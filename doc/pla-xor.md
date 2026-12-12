@@ -109,6 +109,19 @@ is folded into the macrocells that use it. A buried node in XOR form gets
 no pin, and an output or node in XOR form that the design reads back is
 read from its feedback, as any other.
 
+A group can also use the XOR gate of its macrocell. The sum then takes the
+operands whose XOR, multiplied out, has at most four product terms, and the
+gate XORs one more operand into it, held in the fifth product term: an
+input or pin, or the XOR of a group of the level before, which then has a
+macrocell of its own. A group uses the gate only where that puts more
+operands into the macrocell than a group without it, and the last level of
+a register's input, or of a signal that has further functions, does not use
+it. Each macrocell with the gate takes up to four new operands, so the
+parity of 16 inputs takes 5 macrocells. A function that no longer has the
+gate's form when the fitter places it is built as any other, and a design
+that does not fit with the gates is fitted again without them.
+`LINCUPL_FIT150X_XOR_GATE=off` leaves the gates out.
+
 `xc95fit` builds the function of `y` from the functions of its operands and
 maps it as any other output; its mapping finds the XOR in it.
 

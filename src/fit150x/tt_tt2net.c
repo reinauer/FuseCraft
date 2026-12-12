@@ -857,6 +857,56 @@ static int tt2_xor_operands(FitList *dotted, const char *base, FitVariable ***op
  * of an XOR form are put together in groups whose XOR, multiplied out, has
  * no more terms, either way round. */
 #define TT2_XOR_GROUP_TERMS 5
+/* The same with the macrocell's XOR gate: one product term goes to the
+ * gate, the sum keeps the other four. */
+#define TT2_XOR_GATE_SUM_TERMS 4
+
+/* Functions of the XOR form that use the macrocell's XOR gate, by name,
+ * and the sums they read (the same position): the fit driver adds them to
+ * the XOR list; and the XORs of the groups, each in a macrocell of its own
+ * (tt.h) */
+FitList *g_tt2_gate_xors;
+FitList *g_tt2_gate_sums;
+FitList *g_tt2_xor_nodes;
+
+static void tt2_free_name(void **ref)
+{
+    free(*ref);
+    *ref = NULL;
+}
+
+static void tt2_add_name(FitList **list, const char *name)
+{
+    if (*list == NULL)
+        *list = list_create();
+    list_add(*list, util_strdup(name));
+}
+
+void tt2_reset_xor_gates(void)
+{
+    list_free_all(&g_tt2_gate_xors, tt2_free_name);
+    list_free_all(&g_tt2_gate_sums, tt2_free_name);
+    list_free_all(&g_tt2_xor_nodes, tt2_free_name);
+}
+
+int tt2_is_xor_node(const char *name)
+{
+    for (int i = 0; g_tt2_xor_nodes != NULL && i < g_tt2_xor_nodes->count; i++)
+        if (util_str_icmp(name, (const char *)g_tt2_xor_nodes->items[i]) == 0)
+            return 1;
+    return 0;
+}
+
+/* `name` uses the XOR gate with the sum of the group `group`
+ * (tt2_xor_group_tree) */
+static void tt2_add_gate(const char *name, const char *group)
+{
+    char sum[FIT_NAME_MAX + 24];
+
+    snprintf(sum, sizeof sum, "%s_XS", group);
+    tt2_add_name(&g_tt2_gate_xors, name);
+    tt2_add_name(&g_tt2_gate_sums, sum);
+}
 
 /* product terms of the function of `id` (*p) and of its complement (*q):
  * a literal or a product of literals, else a signal of its own (1 and 1) */
@@ -882,13 +932,131 @@ static void tt2_xor_operand_size(FitEntity *entity, int id, int *p, int *q)
     }
 }
 
+/* the macrocell's XOR gate is used for the XOR form unless
+ * $LINCUPL_FIT150X_XOR_GATE is "off" */
+static int tt2_use_xor_gate(void)
+{
+    const char *env = getenv("LINCUPL_FIT150X_XOR_GATE");
+
+    return env == NULL || util_str_icmp(env, "off") != 0;
+}
+
+/* The operand `id` as the input of an XOR gate: an operand that is a copy
+ * or the complement (*neg set) of an input or pin, as that signal; else 0 */
+static int tt2_xor_gate_literal(FitEntity *entity, int id, int *neg)
+{
+    FitFct *fct = entity_find_fct(entity, id);
+    FitFctTree *t = fct != NULL ? fct->tree[0] : NULL;
+
+    *neg = 0;
+    /* a sum of one product of one literal */
+    while (t != NULL && (t->sel == FIT_SEL_OR || t->sel == FIT_SEL_AND)
+           && t->u.children != NULL && t->u.children->count == 1)
+        t = t->u.children->items[0];
+    if (t != NULL && t->sel == FIT_SEL_NOT && t->u.children != NULL && t->u.children->count == 1) {
+        *neg = 1;
+        t = t->u.children->items[0];
+    }
+    if (t != NULL && t->sel == FIT_SEL_ID && t->u.id != id && !entity_is_local(entity, t->u.id))
+        return t->u.id;
+    *neg = 0;
+    return 0;
+}
+
+/* new local `name` of entity with the function t */
+static int tt2_xor_local(FitEntity *entity, const char *name, FitFctTree *t)
+{
+    FitVariable *node = tt2_new_named_var(name);
+    FitFct *fct = fct_new();
+
+    entity->locals = tt2_list_add_counted(entity->locals, node, &entity->n_local);
+    fct->var_id = node->id;
+    fct->tree[0] = t;
+    list_add(entity->fcts, fct);
+    return node->id;
+}
+
+/* The operands ids[i] ... of a level that go into one macrocell: returns
+ * the end of the group.  With the XOR gate (gate set) the sum takes
+ * operands whose XOR has at most TT2_XOR_GATE_SUM_TERMS terms and the gate
+ * one more operand, the last of the group, which must be one the gate can
+ * take (el); *gated tells whether the group uses the gate.  Without, the
+ * group's XOR has at most TT2_XOR_GROUP_TERMS terms.  The gate is used
+ * only where it puts more operands into the macrocell. */
+static int tt2_xor_group_end(const int *pp, const int *qq, const int *el, int i, int n, int gate,
+                             int *gated)
+{
+    int limit = gate ? TT2_XOR_GATE_SUM_TERMS : TT2_XOR_GROUP_TERMS;
+    int p = pp[i], q = qq[i], j = i + 1;
+
+    *gated = 0;
+    while (j < n) {
+        int np = p * qq[j] + q * pp[j], nq = p * pp[j] + q * qq[j];
+
+        if (np > limit || nq > limit)
+            break;
+        p = np;
+        q = nq;
+        j++;
+    }
+    if (gate) {
+        /* the gate takes the next operand, or at the end of the level the
+         * last one of the sum; only where that holds more operands than a
+         * group without the gate */
+        int plain = tt2_xor_group_end(pp, qq, el, i, n, 0, gated);
+        int end = 0;
+
+        if (j < n && el[j])
+            end = j + 1;
+        else if (j - i >= 2 && el[j - 1])
+            end = j;
+        if (end > plain) {
+            *gated = 1;
+            return end;
+        }
+        return plain;
+    }
+    return j;
+}
+
+/* The function of a group ids[i] ... ids[end - 1]: the XOR of the
+ * operands, or with the gate (gated) the XOR gate form
+ * a & !b # !a & b of a local a, the XOR of all operands but the last
+ * (named `name`_XS), and b, the last: the input or pin it copies, or the
+ * XOR of a group of the level before. */
+static FitFctTree *tt2_xor_group_tree(FitEntity *entity, const int *ids, int i, int end,
+                                      int gated, const char *name)
+{
+    FitFctTree *t = fcttree_new_id(ids[i]);
+    int last = gated ? end - 1 : end;
+    int j, a, b, neg;
+    char local[FIT_NAME_MAX + 24];
+
+    for (j = i + 1; j < last; j++)
+        t = fcttree_new_binary(FIT_SEL_XOR, t, fcttree_new_id(ids[j]));
+    if (!gated)
+        return t;
+    b = tt2_xor_gate_literal(entity, ids[last], &neg);
+    if (b == 0)
+        b = ids[last];
+    if (neg)
+        t = fcttree_new_not(t);
+    snprintf(local, sizeof local, "%s_XS", name);
+    a = tt2_xor_local(entity, local, t);
+    return fcttree_new_binary(FIT_SEL_OR,
+                              fcttree_new_binary(FIT_SEL_AND, fcttree_new_id(a),
+                                                 fcttree_new_not(fcttree_new_id(b))),
+                              fcttree_new_binary(FIT_SEL_AND, fcttree_new_not(fcttree_new_id(a)),
+                                                 fcttree_new_id(b)));
+}
+
 /* x.X1 ... x.Xk (k > 2), the operands of an XOR form, become locals x_X1 ...
  * and x (or x.D when the node has further signals) their XOR.  The XOR is
  * built level by level: the operands of a level are taken in order into
- * groups whose XOR, multiplied out, fits in a macrocell
- * (TT2_XOR_GROUP_TERMS); the XOR of each group of more than one is a local
- * x_XN1, x_XN2, ..., an operand of the next level as a signal of its own.
- * The level that is one group, or two operands, is x.
+ * groups that fit in a macrocell (tt2_xor_group_end); the XOR of each
+ * group of more than one is a local x_XN1, x_XN2, ..., an operand of the
+ * next level as a signal of its own.  The level that is one group is x.
+ * A group that uses the macrocell's XOR gate is listed in g_tt2_gate_xors.
  * Removes the operands from `dotted`. */
 static void tt2_build_xor_form(FitVariable **ops, int k, const char *base, FitList *dotted,
                                FitEntity *entity, int with_others)
@@ -897,7 +1065,9 @@ static void tt2_build_xor_form(FitVariable **ops, int k, const char *base, FitLi
     int *ids = util_calloc((size_t)k, sizeof *ids);
     int *pp = util_calloc((size_t)k, sizeof *pp);
     int *qq = util_calloc((size_t)k, sizeof *qq);
+    int *el = util_calloc((size_t)k, sizeof *el);
     int n = k, inner = 0, i;
+    int gate = tt2_use_xor_gate();
     char stem[FIT_NAME_MAX];
 
     util_str_copy_n(stem, base, FIT_NAME_MAX, 0);
@@ -921,80 +1091,62 @@ static void tt2_build_xor_form(FitVariable **ops, int k, const char *base, FitLi
         ids[i] = v->id;
         tt2_xor_operand_size(entity, v->id, &pp[i], &qq[i]);
     }
+    for (i = 0; i < k; i++) {
+        int neg;
+
+        el[i] = tt2_xor_gate_literal(entity, ids[i], &neg) != 0;
+    }
 
     result = tt2_xor_result(base, entity, with_others);
 
     for (;;) {
-        int m = 0, last;
+        int m = 0, gated, end;
 
-        /* the groups of this level; is the whole level one group? */
-        for (i = 0, last = 1; i < n && last; ) {
-            int p = pp[i], q = qq[i], j = i + 1;
-
-            while (j < n) {
-                int np = p * qq[j] + q * pp[j], nq = p * pp[j] + q * qq[j];
-
-                if (np > TT2_XOR_GROUP_TERMS || nq > TT2_XOR_GROUP_TERMS)
-                    break;
-                p = np;
-                q = nq;
-                j++;
-            }
-            if (i > 0 || j < n)
-                last = 0;
-            i = j;
-        }
-        if (last || n == 2) {
+        /* a register's input or a signal with further functions keeps a
+         * plain sum: the gate is used in the groups before */
+        end = tt2_xor_group_end(pp, qq, el, 0, n, gate && !tt2_name_has_dot(result->name), &gated);
+        if (end == n) {
+            /* the whole level is one group: the result */
             FitFct *fct = fct_new();
-            FitFctTree *t = fcttree_new_id(ids[0]);
+            char name[FIT_NAME_MAX + 16];
 
-            for (i = 1; i < n; i++)
-                t = fcttree_new_binary(FIT_SEL_XOR, t, fcttree_new_id(ids[i]));
+            snprintf(name, sizeof name, "%s_XN%d", stem, ++inner);
             fct->var_id = result->id;
-            fct->tree[0] = t;
+            fct->tree[0] = tt2_xor_group_tree(entity, ids, 0, n, gated, name);
             list_add(entity->fcts, fct);
+            if (gated)
+                tt2_add_gate(result->name, name);
             break;
         }
-        for (i = 0; i < n; ) {
-            int p = pp[i], q = qq[i], j = i + 1;
-            FitFctTree *t = fcttree_new_id(ids[i]);
-
-            while (j < n) {
-                int np = p * qq[j] + q * pp[j], nq = p * pp[j] + q * qq[j];
-
-                if (np > TT2_XOR_GROUP_TERMS || nq > TT2_XOR_GROUP_TERMS)
-                    break;
-                t = fcttree_new_binary(FIT_SEL_XOR, t, fcttree_new_id(ids[j]));
-                p = np;
-                q = nq;
-                j++;
-            }
-            if (j == i + 1) {
-                fcttree_free(&t);
+        for (i = 0; i < n; i = end) {
+            end = tt2_xor_group_end(pp, qq, el, i, n, gate, &gated);
+            if (end == i + 1) {
                 ids[m] = ids[i];
+                el[m] = el[i];
             } else {
                 char name[FIT_NAME_MAX + 16];
-                FitVariable *node;
-                FitFct *fct = fct_new();
 
                 snprintf(name, sizeof name, "%s_XN%d", stem, ++inner);
-                node = tt2_new_named_var(name);
-                entity->locals = tt2_list_add_counted(entity->locals, node, &entity->n_local);
-                fct->var_id = node->id;
-                fct->tree[0] = t;
-                list_add(entity->fcts, fct);
-                ids[m] = node->id;
+                ids[m] = tt2_xor_local(entity, name,
+                                       tt2_xor_group_tree(entity, ids, i, end, gated, name));
+                if (gated)
+                    tt2_add_gate(name, name);
+                /* the XOR of a group is a macrocell of its own; the gate
+                 * of the next level can take it */
+                if (gate)
+                    tt2_add_name(&g_tt2_xor_nodes, name);
+                el[m] = 1;
             }
             pp[m] = 1;
             qq[m] = 1;
             m++;
-            i = j;
         }
         n = m;
     }
     free(ids);
     free(pp);
     free(qq);
+    free(el);
     if (tt2_name_has_dot(result->name))
         list_add(dotted, result);
 }

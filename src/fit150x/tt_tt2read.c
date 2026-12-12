@@ -49,6 +49,7 @@ static void tt2_lex_setup(void)
     lex_set_extra_char_table(8, '%', '_', -1, '#', '$', '&', '.', '~');
     g_tt2_next_id = 1;
     g_tt2_node_decls = NULL;
+    tt2_reset_xor_gates();
 }
 
 /* skip to the next token that is one of the keywords 1..10 (at least one

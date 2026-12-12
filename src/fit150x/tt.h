@@ -192,6 +192,14 @@ int tt2_read(FILE *in, FitEntity **entity, FitList *job);
 
 /* limit on the number of product terms while flattening (second
  * argument of flatten_entity). */
+/* Names of the functions of an XOR form that use the macrocell's XOR
+ * gate (tt_tt2net.c), which the fit driver adds to the XOR list, and of
+ * the XORs of its groups, each in a macrocell of its own */
+extern FitList *g_tt2_gate_xors;
+extern FitList *g_tt2_gate_sums;
+extern FitList *g_tt2_xor_nodes;
+int tt2_is_xor_node(const char *name);
+
 extern int g_flatten_max_terms;
 
 /* when nonzero the limit is also applied to the terms collected

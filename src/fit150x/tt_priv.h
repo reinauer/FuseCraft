@@ -112,6 +112,7 @@ FitList *tt2_collect_dotted(FitEntity *entity);
 int  tt2_apply_node_decls(FitEntity *entity);
 int  tt2_find_node_decl(const char *name);
 void tt2_xor_pass_active(const char *op, const char *result);
+void tt2_reset_xor_gates(void);
 
 /* tt_tt2prop.c */
 void tt2_property(void);

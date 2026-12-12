@@ -18,6 +18,12 @@ the fitter implements one of the node's own operands complemented: every
 reference to that operand must be inverted once, also where the node is
 substituted into more than one function (tg_f1504_{flat,xor}.tt2).
 
+tests/pla_xor/gx.pld is a design whose XOR form for the ATF1504 uses the
+XOR gates of the macrocells for a wide XOR, and whose minimisation folds
+those functions into their readers and gives new functions their ids: the
+fitter must not take such a function for an XOR of the list, nor stop
+with an internal error (gx_f1504_{flat,xor}.tt2).
+
 Usage: pla_xor_read.py <bindir>
 """
 import os
@@ -35,11 +41,13 @@ LINE = re.compile(r'^#\d+\s+in:(.*?)\|\s*out:(.*)$')
 F1504 = ['-CUPL', '-dev', 'P1504C84', '-JTAG', 'OFF']
 XR = (['a', 'b', 'c', 'd', 'e', 'clk'], ['y', 'z', 'q', 't', 'w'])
 TG = (['i0', 'i1', 'i2', 'i3', 'i4', 'i5', 'clk'], ['o0', 'o1', 'o2', 'o3'])
+GX = (['i0', 'i1', 'i2', 'i3', 'i4', 'i5', 'i6', 'i7'], ['o0', 'o1', 'o2'])
 # fixture, design, fitter, its arguments after the input file, (inputs, outputs)
 CASES = [
     ('xr_f1504', 'xr', 'tt2', 'fit1504', F1504, XR),
     ('xr_xc95144xl', 'xr', 'pla', 'xc95fit', ['-p', 'xc95144xl-tq100'], XR),
     ('tg_f1504', 'tg', 'tt2', 'fit1504', F1504, TG),
+    ('gx_f1504', 'gx', 'tt2', 'fit1504', F1504, GX),
 ]
 
 
@@ -95,6 +103,9 @@ def main():
                 cmd += ['-i', source] + args if fitter != 'xc95fit' else [source] + args
                 p = subprocess.run(cmd, cwd=work, capture_output=True, text=True, timeout=120)
                 assert p.returncode == 0 and (work / (design + '.jed')).exists(), (fixture, form, p.stdout + p.stderr)
+                # a fit that stops with an internal error and succeeds only
+                # in a second run (without the XOR gates) is a failure too
+                assert 'internal error' not in p.stdout + p.stderr, (fixture, form, p.stdout + p.stderr)
                 results[form] = (work, design, pins_of(work, design))
             for form, (work, _, pins) in results.items():
                 missing = [o for o in outputs + inputs if o not in pins]

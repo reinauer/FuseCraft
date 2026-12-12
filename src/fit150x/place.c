@@ -30,7 +30,7 @@ void place_trap(const char *what)
 {
     fflush(stdout);
     fprintf(stderr, "fit150x: internal error: %s\n", what);
-    exit(3);
+    fit_exit_after_error();
 }
 
 static void *copy_list_cb(void *list)
@@ -1030,6 +1030,15 @@ int place_count_xor_uses(FitEntity *ent, int id)
     return n;
 }
 
+/* id is the XOR of a group of an XOR form (g_tt2_xor_nodes), a macrocell
+ * of its own: the XOR gate of another macrocell takes it as a signal */
+static int place_is_xor_node(FitEntity *ent, int id)
+{
+    FitVariable *v = entity_var_by_id(ent, id);
+
+    return v != NULL && tt2_is_xor_node(v->name);
+}
+
 FitList *place_xor_local_ids(FitEntity *ent)
 {
     FitList *res = list_create();
@@ -1053,6 +1062,7 @@ FitList *place_xor_local_ids(FitEntity *ent)
     while (j < PLACE_COUNT(res)) {
         id = PLACE_ID(res, j);
         if (list_find(ent->locals, FIT_INT2PTR(id), var_id_eq) == 0
+            || place_is_xor_node(ent, id)
             || ((n = tt2_count_id_uses(ent, id)) > 2
                 && place_count_xor_uses(ent, id) < n)) {
             list_del_shift(res, pos);
