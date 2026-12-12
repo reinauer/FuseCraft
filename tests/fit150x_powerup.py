@@ -80,6 +80,13 @@ q0.ck = clk; q1.ck = clk; q2.ck = clk;
 q0.oe = c; q1.oe = c; q2.oe = c;
 """, 3, [({}, {'q0': 'L', 'q1': 'H', 'q2': 'H'}), ({}, {'q0': 'H', 'q1': 'L', 'q2': 'H'}),
          ({}, {'q0': 'L', 'q1': 'L', 'q2': 'H'}), ({}, {'q0': 'H', 'q1': 'H', 'q2': 'L'})]),
+    # active-low T register whose toggle function reads a buried node that
+    # the fitter implements complemented
+    'low_t_node': ("""\
+pin = clk; pin = a; pin = b; pin = e; pin = !q; pinnode = n;
+n = a # b; q.t = n & e; q.ck = clk;
+""", None, [({'a': 1, 'b': 1, 'e': 1}, {'q': 'L'}), ({'a': 1}, {'q': 'L'}), ({'e': 1}, {'q': 'L'}),
+            ({'b': 1, 'e': 1}, {'q': 'H'})]),
     # active-low T register with output enable and preset, assigned pin
     't_oe': ("""\
 pin = clk; pin 4 = c; pin 5 = a; pin 6 = s; pin 24 = !q;
