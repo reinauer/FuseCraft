@@ -78,6 +78,15 @@ export default function AboutDialog({
               <a href="./licenses.txt" target="_blank" rel="noreferrer">
                 Third-party notices
               </a>
+              {__LINCUPL_BROWSER__ && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <a href="./wasm/iverilog-v13_0-sources.tar.gz" download>
+                    Icarus source materials
+                  </a>
+                </>
+              )}
             </p>
           </div>
           <button ref={close} type="button" className="about-close" onClick={onClose}>

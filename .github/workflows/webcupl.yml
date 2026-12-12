@@ -9,6 +9,7 @@ on:
       - 'devices/**'
       - 'doc/help/**'
       - 'doc/images/**'
+      - 'packaging/icarus/**'
       - 'src/**'
       - 'tests/**'
       - 'tools/**'
@@ -53,6 +54,8 @@ jobs:
       - name: Build WebAssembly tools and application
         shell: bash
         run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf bison flex gperf
           source build/emsdk/emsdk_env.sh
           emcmake cmake -S . -B build/wasm -DLINCUPL_BUILD_WEB_STATIC=ON \
             -DLINCUPL_NATIVE_BIN_DIR="$PWD/build/native/bin"

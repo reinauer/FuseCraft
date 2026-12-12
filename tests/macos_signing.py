@@ -22,6 +22,16 @@ SPEC.loader.exec_module(package)
 
 
 class SigningTests(unittest.TestCase):
+    def test_nested_simulator_executables_inherit_the_sandbox(self):
+        contents = Path("LinCUPL.app/Contents")
+        for relative in ("bin/iverilog", "bin/vvp", "lib/ivl/ivl", "lib/ivl/ivlpp", "lib/ivl/vhdlpp"):
+            path = contents / "Helpers/iverilog" / relative
+            self.assertEqual(package.helper_identifier(contents, path, "org.lincupl.LinCUPL"),
+                             f"org.lincupl.LinCUPL.icarus.{path.name}")
+        for relative in ("lib/ivl/system.vpi", "lib/ivl/vvp.tgt"):
+            self.assertIsNone(package.helper_identifier(contents, contents / "Helpers/iverilog" / relative,
+                                                        "org.lincupl.LinCUPL"))
+
     def test_package_version_follows_the_configured_build(self):
         with tempfile.TemporaryDirectory() as temporary:
             build = Path(temporary)

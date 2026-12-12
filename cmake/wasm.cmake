@@ -34,6 +34,7 @@ foreach(_tool IN ITEMS cbld jedinspect jededit jedsim backpin cfitr
 endforeach()
 
 set(_wasm_runtime "${CMAKE_CURRENT_SOURCE_DIR}/src/webcupl/wasm")
+include("${CMAKE_SOURCE_DIR}/cmake/icarus_wasm.cmake")
 configure_file("${_wasm_runtime}/fitters.mjs.in"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/fitters.mjs" @ONLY)
 configure_file("${EMSCRIPTEN_ROOT_PATH}/LICENSE"
@@ -60,9 +61,9 @@ add_custom_target(webcupl_wasm ALL
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         "${LINCUPL_MERGED_DL}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/lincupl.dl"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${_wasm_runtime}/run.mjs" "${_wasm_runtime}/worker.mjs"
+        "${_wasm_runtime}/run.mjs" "${_wasm_runtime}/worker.mjs" "${_wasm_runtime}/timing.mjs"
         "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-    DEPENDS ${_wasm_tools} lincupl_dl
+    DEPENDS ${_wasm_tools} lincupl_dl icarus_wasm_stage
     COMMENT "Staging the WebAssembly tools and device library"
     VERBATIM
 )
@@ -75,6 +76,9 @@ if(LINCUPL_NATIVE_BIN_DIR)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_parity.mjs"
         "${LINCUPL_NATIVE_BIN_DIR}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
     set_tests_properties(wasm_parity PROPERTIES TIMEOUT 120)
+    add_test(NAME icarus_wasm COMMAND "${LINCUPL_NODE_EXECUTABLE}"
+        "${CMAKE_SOURCE_DIR}/tests/icarus_wasm.mjs" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+    set_tests_properties(icarus_wasm PROPERTIES TIMEOUT 60)
     add_test(NAME webcupl_offline COMMAND "${LINCUPL_NODE_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/webcupl_offline.mjs")
     add_test(NAME webcupl_site COMMAND "${Python3_EXECUTABLE}"

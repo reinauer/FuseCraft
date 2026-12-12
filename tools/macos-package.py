@@ -186,6 +186,16 @@ def signature_details(path):
     return dict(re.findall(r"^([A-Za-z]+)=(.*)$", result.stderr, re.MULTILINE))
 
 
+def helper_identifier(contents, path, bundle_id):
+    if path.parent == contents / "MacOS":
+        return f"{bundle_id}.{path.name}"
+    runtime = contents / "Helpers/iverilog"
+    if path in [runtime / relative for relative in
+                ("bin/iverilog", "bin/vvp", "lib/ivl/ivl", "lib/ivl/ivlpp", "lib/ivl/vhdlpp")]:
+        return f"{bundle_id}.icarus.{path.name}"
+    return None
+
+
 def verify_sandbox(app, info, binaries):
     mode = info.get("LinCUPLDistributionChannel", "direct")
     if mode == "direct":
@@ -219,13 +229,14 @@ def verify_sandbox(app, info, binaries):
     for path in binaries:
         if path == contents / "MacOS/lincupl":
             continue
-        is_helper = path.parent == contents / "MacOS"
+        identifier = helper_identifier(contents, path, info["CFBundleIdentifier"])
+        is_helper = identifier is not None
         if signed_entitlements(path) != (helper if is_helper else {}):
             raise ValueError(f"Unexpected or missing entitlements: {path}")
         details = signature_details(path)
         if details.get("TeamIdentifier") != signature.get("TeamIdentifier"):
             raise ValueError(f"A nested executable was signed by a different team: {path}")
-        if is_helper and details.get("Identifier") != f"{info['CFBundleIdentifier']}.{path.name}":
+        if is_helper and details.get("Identifier") != identifier:
             raise ValueError(f"Unexpected helper signing identifier: {path}")
     print(f"Verified {mode} entitlements and nested signatures")
 
@@ -267,12 +278,17 @@ def verify(app):
     for tool in TOOLS:
         if not os.access(contents / "MacOS" / tool, os.X_OK):
             raise RuntimeError(f"Missing executable: {tool}")
+    for tool in ("bin/iverilog", "bin/vvp", "lib/ivl/ivl", "lib/ivl/ivlpp"):
+        if not os.access(contents / "Helpers/iverilog" / tool, os.X_OK):
+            raise RuntimeError(f"Missing bundled timing simulator: {tool}")
     for resource in ("LinCUPL.icns", "share/lincupl/lincupl.dl", "share/lincupl/help/index.html",
                      "share/lincupl/verilog/atf150x_cells.v", "share/lincupl/verilog/xc95xl_cells.v",
                      "licenses/Qt/SOURCE.md", "licenses/Qt/LICENSES/LGPL-3.0-only.txt",
                      "licenses/Qt/LICENSES/GPL-3.0-only.txt", "licenses/Qt/source/clang-acle.patch",
                      "licenses/Qt/source/tools/macos-build-qt.py", "licenses/Qt/source/cmake/macos-qt.json",
-                     "licenses/Qt/source/cmake/qt-notices.py"):
+                     "licenses/Qt/source/cmake/qt-notices.py",
+                     "licenses/Icarus/iverilog-v13_0-sources.tar.gz",
+                     "licenses/Icarus/source-manifest.json", "licenses/Icarus/licenses/COPYING"):
         if not (contents / "Resources" / resource).is_file():
             raise RuntimeError(f"Missing resource: {resource}")
     installer = contents / "Resources/install-command-line-tools.sh"
@@ -340,7 +356,19 @@ def bundle(args):
         directory.mkdir(parents=True, exist_ok=True)
     for name in TOOLS:
         shutil.copy2(build / "bin" / name, binaries / name)
-    shutil.copytree(build / "share/lincupl", resources / "share/lincupl")
+    shutil.copytree(build / "share/lincupl", resources / "share/lincupl",
+                    ignore=shutil.ignore_patterns("iverilog"))
+    icarus = args.icarus.resolve()
+    icarus_metadata = json.loads((icarus / "lincupl-icarus.json").read_text())
+    if (icarus_metadata.get("target") != "native" or
+            version_tuple(icarus_metadata.get("macos_deployment_target", "99")) >
+            version_tuple(CONFIG["deployment_target"])):
+        raise RuntimeError("Rebuild the bundled timing simulator for the macOS release baseline")
+    runtime = contents / "Helpers/iverilog"
+    for directory in ("bin", "lib"):
+        shutil.copytree(icarus / directory, runtime / directory)
+    shutil.copytree(icarus / "share/lincupl/icarus-sources", resources / "licenses/Icarus")
+    shutil.copy2(icarus / "lincupl-icarus.json", runtime)
     shutil.copy2(ROOT / "packaging/macos/LinCUPL.icns", resources)
     shutil.copy2(ROOT / "LICENSE", resources / "LICENSE")
     shutil.copy2(ROOT / "third_party/espresso/COPYRIGHT", resources / "espresso-COPYRIGHT")
@@ -443,8 +471,9 @@ def bundle(args):
             if path == binaries / "lincupl":
                 continue
             options = []
-            if entitlements and path.parent == binaries:
-                options = ["--identifier", f"{args.bundle_id}.{path.name}",
+            identifier = helper_identifier(contents, path, args.bundle_id)
+            if entitlements and identifier:
+                options = ["--identifier", identifier,
                            "--entitlements", ENTITLEMENTS / "helper.entitlements"]
             run("codesign", *signing, *options, path)
         if sparkle:
@@ -468,6 +497,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=ROOT / "build/macos")
     parser.add_argument("--qt", type=Path, default=ROOT / "build/macos-qt/install")
+    parser.add_argument("--icarus", type=Path, default=ROOT / "build/icarus-native/install")
     parser.add_argument("--output", type=Path, default=ROOT / "build/package")
     parser.add_argument("--version", help="Release version; must match the configured build (the default)")
     parser.add_argument("--build-number", help="CFBundleVersion, increment for each uploaded build")
