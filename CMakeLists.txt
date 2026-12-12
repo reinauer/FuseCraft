@@ -474,6 +474,20 @@ if(LINCUPL_BUILD_WEB)
     add_subdirectory(src/webcupl)
 endif()
 
+if(TARGET Qt6::Widgets)
+    add_executable(timing_report_test tests/timing_report.cpp
+        src/gui/common/timing_report.cpp src/gui/common/timing_widget.cpp
+        src/gui/lincupl/pin_diagram.cpp src/gui/linsim/WaveformView.cpp
+        src/gui/linsim/SimDocument.cpp src/gui/common/line_endings.cpp
+        src/gui/common/project_write.cpp)
+    set_target_properties(timing_report_test PROPERTIES AUTOMOC ON)
+    target_include_directories(timing_report_test PRIVATE src/gui/common)
+    target_link_libraries(timing_report_test PRIVATE Qt6::Widgets)
+    target_compile_features(timing_report_test PRIVATE cxx_std_17)
+    add_test(NAME timing_report COMMAND timing_report_test)
+    set_tests_properties(timing_report PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
 if(APPLE AND TARGET Qt6::Widgets)
     add_executable(project_access_paths_test tests/project_access_paths.cpp
         src/gui/common/project_access_paths.cpp)

@@ -46,7 +46,7 @@ constexpr qint64 maxFile = 4 * 1024 * 1024;
 constexpr qint64 maxBody = 8 * maxFile;
 const QStringList sourceTypes{"pld", "si", "inc", "dev"};
 const QStringList textTypes{"pld", "si", "inc", "dev", "jed", "doc",
-                            "lst", "so", "wo",  "sim", "fit", "txt", "edf", "pla"};
+                            "lst", "so", "wo",  "sim", "fit", "tal", "txt", "edf", "pla"};
 
 QByteArray digest(const QByteArray &data) {
     return QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex();

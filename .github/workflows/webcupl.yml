@@ -62,6 +62,7 @@ jobs:
           ctest --test-dir build/wasm --output-on-failure
           node --experimental-strip-types tests/webcupl_browser_storage.ts
           node --experimental-strip-types tests/webcupl_browser_backend.ts
+          node --experimental-strip-types tests/webcupl_timing.ts
           node --experimental-strip-types tests/webcupl_vectors.ts build/native/bin
       - name: Assemble website
         env:

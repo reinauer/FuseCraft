@@ -295,6 +295,7 @@ void MainWindow::buildUi() {
     auto *diagSplitter = new QSplitter(Qt::Horizontal, diagContainer);
 
     m_diagTree = new QTreeWidget(diagSplitter);
+    m_diagTree->setObjectName(QStringLiteral("BuildDiagnostics"));
     m_diagTree->setRootIsDecorated(false);
     m_diagTree->setAlternatingRowColors(false);
     m_diagTree->setHeaderLabels({
@@ -335,9 +336,11 @@ void MainWindow::buildUi() {
     m_bottomTabs->addTab(diagContainer, QStringLiteral("Diagnostics (0)"));
 
     m_buildLogEdit = new QPlainTextEdit(m_bottomTabs);
+    m_buildLogEdit->setObjectName(QStringLiteral("BuildLog"));
     m_buildLogEdit->setReadOnly(true);
     m_buildLogEdit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     m_bottomTabs->addTab(m_buildLogEdit, QStringLiteral("Output"));
+    buildTimingWorkbench();
 
     m_bottomDock->setWidget(m_bottomTabs);
     addDockWidget(Qt::BottomDockWidgetArea, m_bottomDock);
@@ -1870,6 +1873,7 @@ void MainWindow::refreshCompanionTabs(const QString &designSourcePath, bool auto
         }
     }
     updateCompanionSidebar();
+    refreshTimingWorkbench();
 }
 
 void MainWindow::updateCompanionSidebar() {
@@ -1901,7 +1905,9 @@ void MainWindow::updateCompanionSidebar() {
         {QStringLiteral("sim"), QStringLiteral("Simulator equations")},
         {QStringLiteral("pla"), QStringLiteral("Berkeley PLA")},
         {QStringLiteral("so"),  QStringLiteral("Simulation listing")},
-        {QStringLiteral("wo"),  QStringLiteral("Waveforms")}
+        {QStringLiteral("wo"),  QStringLiteral("Waveforms")},
+        {QStringLiteral("fit"), QStringLiteral("Fitter report and timing")},
+        {QStringLiteral("tal"), QStringLiteral("Timing report")}
     };
     for (const CompanionRole &spec : specs) {
         const QString found = findCompanionFile(base, spec.ext);
@@ -2219,6 +2225,7 @@ void MainWindow::actionAbout() {
 void MainWindow::onCurrentTabChanged(int /*index*/) {
     updateCompanionSidebar();
     updateWindowTitleAndStatus();
+    refreshTimingWorkbench();
 }
 
 void MainWindow::updateWindowTitleAndStatus() {

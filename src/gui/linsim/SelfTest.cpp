@@ -2,6 +2,7 @@
 #include "MainWindow.h"
 #include "SimDocument.h"
 #include "WaveformView.h"
+#include "../common/timing_widget.h"
 
 #include <QAction>
 #include <QApplication>
@@ -23,6 +24,7 @@
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QTimer>
+#include <QTreeWidget>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -849,7 +851,7 @@ int runLinSimSelfTest() {
                  QStringLiteral("Find vector comment 'carry' steps through vectors 10, 21 and wraps"),
                  QString::number(ed->cursorVector() + 1));
 
-        win.viewTabs()->setCurrentIndex(2);
+        win.viewTabs()->setCurrentWidget(win.siSourceEditor()->parentWidget());
         QPlainTextEdit *siEd = win.siSourceEditor();
         siEd->moveCursor(QTextCursor::Start);
         st.check(win.find(QStringLiteral("vectors:"), Target::SignalName, false, false, false) &&
@@ -879,6 +881,32 @@ int runLinSimSelfTest() {
                      QStringLiteral("Find Next from the menu finds the Find box text"), selectedName());
             dlg->close();
         }
+
+        QFile timingFile(QDir(findDir).filePath(QStringLiteral("COUNT10.FIT")));
+        const bool timingWritten = timingFile.open(QIODevice::WriteOnly) && timingFile.write(
+            "** Path Delays **\n"
+            "Timing model : ATF1504AS(L), speed grade -7\n"
+            "Outputs\n"
+            "Pin Output Type Slew tPD from tCO clock tAO from tOE tOD OE\n"
+            "14 carry C fast 7.5 dir - - - - - - on\n") > 0;
+        timingFile.close();
+        st.check(timingWritten && win.openDocument(findSi, &err),
+                 QStringLiteral("Load companion timing report"), err);
+        TimingWidget *timing = win.timingView();
+        st.check(win.viewTabs()->tabText(1) == QStringLiteral("Timing") &&
+                     timing->report().paths.size() == 5 &&
+                     timing->report().paths.first().from == QStringLiteral("dir"),
+                 QStringLiteral("Timing follows Waveforms and preserves report endpoints"));
+        win.viewTabs()->setCurrentWidget(timing->parentWidget());
+        QTreeWidget *paths = timing->findChild<QTreeWidget *>(QStringLiteral("TimingPaths"));
+        QStringList pathNames;
+        const auto connection = QObject::connect(timing, &TimingWidget::pathSelected,
+            [&pathNames](const QStringList &names, const QStringList &) { pathNames = names; });
+        if (paths && paths->topLevelItemCount()) paths->setCurrentItem(paths->topLevelItem(0));
+        st.check(pathNames.contains(QStringLiteral("dir")) && pathNames.contains(QStringLiteral("carry")),
+                 QStringLiteral("Timing row selection exposes both connected signals"));
+        QObject::disconnect(connection);
+        win.viewTabs()->setCurrentIndex(0);
     }
 
     // 7. Print Colors: colour and black-and-white rendering for Print / PDF

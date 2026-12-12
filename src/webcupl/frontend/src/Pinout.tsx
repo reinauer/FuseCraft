@@ -1,23 +1,32 @@
 // SPDX-License-Identifier: BSD-2-Clause
 import { Cpu } from 'lucide-react';
 import type { Design } from './workspace';
+import { signalMatches } from './timing';
 
 export default function Pinout({
   design,
   select,
+  selectedSignals = [],
+  selectedPins = [],
 }: {
   design: Design;
+  selectedSignals?: string[];
+  selectedPins?: string[];
   select: (name: string) => void;
 }) {
   const byNumber = new Map(design.assignments.map((pin) => [pin.number, pin]));
   const twoRows = design.pins <= 40 && design.pins % 2 === 0 && design.package !== 'LCC / PLCC';
   function pin(number: number) {
     const assignment = byNumber.get(number);
+    const selected =
+      selectedPins.includes(String(number)) ||
+      (assignment && signalMatches(assignment.name, selectedSignals));
     const label = assignment ? `${assignment.activeLow ? '!' : ''}${assignment.name}` : '—';
     return (
       <button
         key={number}
-        className={`package-pin ${assignment?.output ? 'output' : ''} ${assignment ? '' : 'unassigned'}`}
+        className={`package-pin ${assignment?.output ? 'output' : ''} ${assignment ? '' : 'unassigned'} ${selected ? 'timing-selected' : ''}`}
+        aria-pressed={Boolean(selected)}
         disabled={!assignment}
         aria-label={`Pin ${number}: ${assignment ? label : 'not assigned in source'}`}
         title={`Pin ${number}: ${assignment ? label : 'not assigned in source'}`}

@@ -5,6 +5,7 @@
 
 #include <QImage>
 #include <QScrollBar>
+#include <QSet>
 #include <QWidget>
 
 struct VisibleWaveformRow {
@@ -22,6 +23,8 @@ public:
 
     void setDocument(SimDocument *doc);
     SimDocument *document() const { return doc_; }
+    void setReadOnly(bool readOnly) { readOnly_ = readOnly; }
+    void setHighlightedSignals(const QStringList &names);
 
     void rebuildRows();
     void refreshAll();
@@ -103,6 +106,7 @@ private:
 
     const WaveformColorTheme &paintTheme() const;
     QColor signalColor(const SignalItem &sig) const;
+    bool rowHighlighted(const VisibleWaveformRow &row) const;
 
     void updateScrollBars();
     void zoomAt(int width, int anchorX);
@@ -122,6 +126,8 @@ private:
     void showRulerContextMenu(const QPoint &globalPos, int vecIdx);
 
     SimDocument *doc_ = nullptr;
+    bool readOnly_ = false;
+    QSet<QString> highlightedSignals_;
     QVector<VisibleWaveformRow> rows_;
     WaveformColorTheme theme_;
 

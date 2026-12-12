@@ -6,12 +6,15 @@
 #include "../common/cupl_highlighter.h"
 #include "../common/desktop_theme.h"
 #include "../common/help_window.h"
+#include "../common/timing_widget.h"
+#include "../lincupl/pin_diagram.h"
 
 #include <QApplication>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QCoreApplication>
 #include <QDir>
+#include <QDateTime>
 #include <QDockWidget>
 #include <QEventLoop>
 #include <QFile>
@@ -33,6 +36,7 @@
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QScreen>
+#include <QScrollArea>
 #include <QSettings>
 #include <QSplitter>
 #include <QStandardPaths>
@@ -345,8 +349,8 @@ void MainWindow::setupUi() {
     layout->addWidget(centralTabs_, 1);
     setCentralWidget(workspace);
 
-    // Tab 0: Waveform Editor + collapsible Signal Definitions Inspector
-    auto *wavePage = new QWidget(centralTabs_);
+    // Waveform Editor + collapsible Signal Definitions Inspector
+    auto *wavePage = wavePage_ = new QWidget(centralTabs_);
     auto *waveLayout = new QVBoxLayout(wavePage);
     waveLayout->setContentsMargins(0, 0, 0, 0);
     waveLayout->setSpacing(0);
@@ -370,7 +374,28 @@ void MainWindow::setupUi() {
     waveSplitter_->setStretchFactor(1, 1);
     centralTabs_->addTab(wavePage, QStringLiteral("Waveforms"));
 
-    // Tab 1: Simulation Listing (.SO)
+    timingPage_ = new QWidget(centralTabs_);
+    auto *timingLayout = new QHBoxLayout(timingPage_);
+    timingLayout->setContentsMargins(0, 0, 0, 0);
+    timingView_ = new TimingWidget(timingPage_);
+    auto *pinArea = new QScrollArea(timingPage_);
+    pinArea->setWidgetResizable(true);
+    pinArea->setFrameShape(QFrame::NoFrame);
+    pinArea->setMinimumWidth(260);
+    pinArea->setMaximumWidth(360);
+    timingPinDiagram_ = new PinDiagram(pinArea);
+    timingPinDiagram_->setObjectName(QStringLiteral("TimingPinDiagram"));
+    pinArea->setWidget(timingPinDiagram_);
+    timingLayout->addWidget(timingView_, 1);
+    timingLayout->addWidget(pinArea);
+    centralTabs_->addTab(timingPage_, QStringLiteral("Timing"));
+    connect(timingView_, &TimingWidget::pathSelected, this,
+            [this](const QStringList &names, const QStringList &pins) {
+        waveformEditor_->setHighlightedSignals(names);
+        timingPinDiagram_->setHighlightedSignals(names, pins);
+    });
+
+    // Simulation Listing (.SO)
     soListingView_ = new QPlainTextEdit(centralTabs_);
     soListingView_->setReadOnly(true);
     soListingView_->setLineWrapMode(QPlainTextEdit::NoWrap);
@@ -379,8 +404,8 @@ void MainWindow::setupUi() {
                                               CuplHighlighter::Language::SiListing);
     centralTabs_->addTab(soListingView_, QStringLiteral("Run listing"));
 
-    // Tab 2: Simulation Source (.SI)
-    auto *siTabContainer = new QWidget(centralTabs_);
+    // Simulation Source (.SI)
+    auto *siTabContainer = siPage_ = new QWidget(centralTabs_);
     auto *siLay = new QVBoxLayout(siTabContainer);
     siLay->setContentsMargins(0, 0, 0, 0);
     siLay->setSpacing(0);
@@ -422,7 +447,8 @@ void MainWindow::setupUi() {
         refreshCompanionTabs();
     });
     connect(centralTabs_, &QTabWidget::currentChanged, this, [this](int idx) {
-        if (idx == 2 && !siEditorDirty_) {
+        if (centralTabs_->widget(idx) == timingPage_) refreshTimingReport();
+        if (centralTabs_->widget(idx) == siPage_ && !siEditorDirty_) {
             syncingSiEditor_ = true;
             siSourceEdit_->setPlainText(doc_.serializeSi());
             syncingSiEditor_ = false;
@@ -454,7 +480,7 @@ void MainWindow::setupUi() {
         const int vecIdx = item->data(Qt::UserRole).toInt();
         const QString sig = item->data(Qt::UserRole + 1).toString();
         if (vecIdx >= 0) {
-            centralTabs_->setCurrentIndex(0);
+            centralTabs_->setCurrentWidget(wavePage_);
             waveformEditor_->jumpToSignalAndVector(sig, vecIdx);
         }
     });
@@ -742,13 +768,16 @@ void MainWindow::setupMenusAndToolbar() {
     // 6. Window menu
     QMenu *winMenu = menuBar()->addMenu(QStringLiteral("&Window"));
     winMenu->addAction(QStringLiteral("&Waveform Editor"), QKeySequence(Qt::ALT | Qt::Key_1), this, [this]() {
-        centralTabs_->setCurrentIndex(0);
+        centralTabs_->setCurrentWidget(wavePage_);
+    });
+    winMenu->addAction(QStringLiteral("&Timing"), QKeySequence(Qt::ALT | Qt::Key_4), this, [this]() {
+        centralTabs_->setCurrentWidget(timingPage_);
     });
     winMenu->addAction(QStringLiteral("Simulation &Listing (.SO)"), QKeySequence(Qt::ALT | Qt::Key_2), this, [this]() {
-        centralTabs_->setCurrentIndex(1);
+        centralTabs_->setCurrentWidget(soListingView_);
     });
     winMenu->addAction(QStringLiteral("Simulation &Source (.SI)"), QKeySequence(Qt::ALT | Qt::Key_3), this, [this]() {
-        centralTabs_->setCurrentIndex(2);
+        centralTabs_->setCurrentWidget(siPage_);
     });
     winMenu->addSeparator();
     winMenu->addAction(simConsoleDock_->toggleViewAction());
@@ -1043,14 +1072,12 @@ bool findInTextEdit(QPlainTextEdit *ed, const QString &needle, bool caseSensitiv
 bool MainWindow::find(const QString &needle, FindDialog::Target target, bool caseSensitive,
                       bool wholeWords, bool backward) {
     bool found = false;
-    switch (centralTabs_->currentIndex()) {
-    case 1:
+    QWidget *current = centralTabs_->currentWidget();
+    if (current == soListingView_) {
         found = findInTextEdit(soListingView_, needle, caseSensitive, wholeWords, backward);
-        break;
-    case 2:
+    } else if (current == siPage_) {
         found = findInTextEdit(siSourceEdit_, needle, caseSensitive, wholeWords, backward);
-        break;
-    default:
+    } else if (current == wavePage_) {
         switch (target) {
         case FindDialog::Target::SignalName:
             found = waveformEditor_->findSignal(needle, caseSensitive, wholeWords, backward);
@@ -1067,7 +1094,6 @@ bool MainWindow::find(const QString &needle, FindDialog::Target target, bool cas
             found = waveformEditor_->findVectorText(needle, caseSensitive, wholeWords, backward);
             break;
         }
-        break;
     }
     if (!found) {
         statusBar()->showMessage(QStringLiteral("'%1' not found").arg(needle), 4000);
@@ -1089,14 +1115,14 @@ FindDialog *MainWindow::findDialog() {
 void MainWindow::updateFindScope() {
     if (!findDialog_) return;
     const int idx = centralTabs_->currentIndex();
-    findDialog_->setScope(centralTabs_->tabText(idx), idx == 0);
+    findDialog_->setScope(centralTabs_->tabText(idx), centralTabs_->currentWidget() == wavePage_);
 }
 
 void MainWindow::onFind() {
     QString seed;
-    if (centralTabs_->currentIndex() == 1) {
+    if (centralTabs_->currentWidget() == soListingView_) {
         seed = soListingView_->textCursor().selectedText();
-    } else if (centralTabs_->currentIndex() == 2) {
+    } else if (centralTabs_->currentWidget() == siPage_) {
         seed = siSourceEdit_->textCursor().selectedText();
     }
     if (seed.contains(QChar::ParagraphSeparator)) seed.clear();
@@ -1229,7 +1255,7 @@ bool MainWindow::navigateMismatch(bool backward) {
     for (int step = 1; step <= size; ++step) {
         const int next = (current + (backward ? -step : step) + size) % size;
         if (doc_.vectors[next].errors.isEmpty()) continue;
-        centralTabs_->setCurrentIndex(0);
+        centralTabs_->setCurrentWidget(wavePage_);
         waveformEditor_->jumpToSignalAndVector(doc_.vectors[next].errors.first().pinName, next);
         waveformEditor_->setFocus();
         return true;
@@ -1254,6 +1280,7 @@ void MainWindow::changeEvent(QEvent *event) {
 }
 
 void MainWindow::refreshCompanionTabs() {
+    refreshTimingReport();
     // Update .SI source tab
     syncingSiEditor_ = true;
     siSourceEdit_->setPlainText(doc_.serializeSi());
@@ -1275,6 +1302,49 @@ void MainWindow::refreshCompanionTabs() {
         soListingView_->setPlainText(
             QStringLiteral("No .SO simulation listing file found yet.\nRun Simulator -> Simulate (F9) to generate listing."));
     }
+}
+
+void MainWindow::refreshTimingReport() {
+    timingView_->setDeviceContext(doc_.header.device);
+    QStringList bases;
+    if (!doc_.filePath.isEmpty()) {
+        bases.append(doc_.filePath);
+        const QString name = doc_.header.name.trimmed();
+        if (!name.isEmpty() && QFileInfo(name).fileName() == name)
+            bases.append(QFileInfo(doc_.filePath).dir().filePath(name + QStringLiteral(".si")));
+    }
+    TimingReport report;
+    QString error, pldPath;
+    for (const auto &base : bases) {
+        if (pldPath.isEmpty()) pldPath = SimDocument::findCompanionFile(base, QStringLiteral(".pld"));
+        for (const auto &suffix : {QStringLiteral(".fit"), QStringLiteral(".tal")}) {
+            const QString path = SimDocument::findCompanionFile(base, suffix);
+            if (path.isEmpty() || !ProjectAccess::ensureFile(path, this, nullptr, false)) continue;
+            report = TimingReport::load(path, &error);
+            if (report.recognized()) break;
+        }
+        if (report.recognized()) break;
+    }
+    if (report.recognized()) {
+        if (!pldPath.isEmpty() && QFileInfo(report.sourcePath).lastModified() < QFileInfo(pldPath).lastModified())
+            report.notes.prepend(QStringLiteral("The design has changed since this report. Recompile to refresh timing."));
+        timingView_->setReport(report);
+    } else {
+        timingView_->clear(error.isEmpty()
+            ? QStringLiteral("No timing report is available. Compile with the fitter's timing report option enabled.") : error);
+    }
+
+    const QString libraryPath = resolveActiveLibrary();
+    if (!libraryPath.isEmpty() && (timingDeviceLibrary_.libraryPath() != QFileInfo(libraryPath).canonicalFilePath()
+                                  || !timingDeviceLibrary_.isLoaded()))
+        timingDeviceLibrary_.loadLibrary(libraryPath);
+    const DeviceInfo device = timingDeviceLibrary_.findDevice(doc_.header.device);
+    QString source;
+    if (!pldPath.isEmpty() && ProjectAccess::ensureFile(pldPath, this, nullptr, false)) {
+        QFile file(pldPath);
+        if (file.open(QIODevice::ReadOnly)) source = QString::fromLatin1(file.readAll());
+    }
+    timingPinDiagram_->setDesign(doc_.header.device, device.pins, device.packageGroup, source);
 }
 
 void MainWindow::refreshSignalDefinitionPane(int sigIndex) {

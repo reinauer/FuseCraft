@@ -2,17 +2,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { ZoomIn, ZoomOut, Scan, Activity, ChevronRight, CornerDownRight } from 'lucide-react';
 import type { WaveData } from './workspace';
+import { signalMatches } from './timing';
 const colors = ['#81CBB9', '#D5B0EC', '#8CB6E4', '#E3BF7E', '#ACBE8C', '#7ED7CF', '#C8A7EE'];
 export default function Waveform({
   data,
   theme,
   run,
   busy,
+  selectedSignals = [],
 }: {
   data: WaveData | null;
   theme: string;
   run: () => void;
   busy: boolean;
+  selectedSignals?: string[];
 }) {
   const host = useRef<HTMLDivElement>(null),
     canvas = useRef<HTMLCanvasElement>(null);
@@ -66,6 +69,10 @@ export default function Waveform({
     data.signals.forEach((signal, index) => {
       const y = 32 + index * 36,
         color = colors[index % colors.length];
+      if (signalMatches(signal.name, selectedSignals)) {
+        c.fillStyle = light ? '#237a5d10' : '#9ce2c710';
+        c.fillRect(0, y, width, 36);
+      }
       c.strokeStyle = light ? '#E7EDEA' : '#202A32';
       c.beginPath();
       c.moveTo(0, y + 35.5);
@@ -153,7 +160,7 @@ export default function Waveform({
       c.lineTo(x, 31);
       c.fill();
     }
-  }, [data, unit, cursor, scroll, width, theme]);
+  }, [data, unit, cursor, scroll, width, theme, selectedSignals]);
   if (!data)
     return (
       <div className="wave-empty">
@@ -203,7 +210,11 @@ export default function Waveform({
             SIGNAL <span>VALUE</span>
           </div>
           {data.signals.map((s, i) => (
-            <div className="signal-row" key={s.name}>
+            <div
+              className={`signal-row ${signalMatches(s.name, selectedSignals) ? 'timing-selected' : ''}`}
+              key={s.name}
+              aria-selected={signalMatches(s.name, selectedSignals)}
+            >
               <span style={{ color: colors[i % colors.length] }}>
                 {s.bus ? <ChevronRight size={13} /> : <Activity size={12} />}
               </span>
