@@ -11,6 +11,7 @@
 #include "xc95_dev.h"
 
 #include <ctype.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int lower_equal(const char *a, const char *b, size_t n)
@@ -76,6 +77,34 @@ const Xc95Device *xc95_device_by_name(const char *name, const Xc95Package **pack
     if (package) *package = p;
     return best;
 }
+
+int xc95_name_grade(const char *name)
+{
+    const Xc95Device *d = xc95_device_by_name(name, NULL);
+    if (!d) return 0;
+    /* after the device name: "-10", "-10-tq100", "-10tq100" */
+    const char *s = strchr(name, '-');
+    if (!s || !isdigit((unsigned char)s[1])) return 0;
+    return atoi(s + 1);
+}
+
+const Xc95Speed *xc95_speed(const Xc95Device *device, int grade)
+{
+    if (!device || !device->n_speeds) return NULL;
+    if (!grade) return &device->speeds[0];
+    for (int i = 0; i < device->n_speeds; i++)
+        if (device->speeds[i].grade == grade) return &device->speeds[i];
+    return NULL;
+}
+
+const char *const xc95_delay_names[XC95_T_COUNT] = {
+    "DEL_CLK_Q", "DEL_D_Q_COMB", "DEL_EXP_D", "DEL_EXP_EXP", "DEL_IBUF_FCLK", "DEL_IBUF_FOE",
+    "DEL_IBUF_FSR", "DEL_IBUF_IMUX", "DEL_IMUX_D_HP", "DEL_IMUX_D_LP", "DEL_IMUX_PT_CE",
+    "DEL_IMUX_PT_CLK", "DEL_IMUX_PT_OE", "DEL_IMUX_PT_SR", "DEL_OBUF_FAST", "DEL_OBUF_SLOW",
+    "DEL_SR_Q", "DEL_UIM_IMUX", "RECREM_SR_CLK recovery", "RECREM_SR_CLK removal",
+    "SETUPHOLD_CE_CLK setup", "SETUPHOLD_CE_CLK hold", "SETUPHOLD_D_CLK setup",
+    "SETUPHOLD_D_CLK hold", "WIDTH_CLK", "WIDTH_CLK_PT", "WIDTH_SR",
+};
 
 const Xc95Device *xc95_device_by_fuses(unsigned long n_fuses)
 {

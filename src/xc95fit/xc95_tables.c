@@ -357,6 +357,25 @@ static const Xc95Package packages_xc9536xl[4] = {
     {"vq64", 64, 0, pins_xc9536xl_vq64, {15, 16, 17}, {5, 2, 0, 0}, 64, {28, 29, 30, 53}},
 };
 
+/* xc9536xl: speed grades -5, -7, -10, in ps: CLK_Q, D_Q_COMB, EXP_D, EXP_EXP, IBUF_FCLK, IBUF_FOE, IBUF_FSR, IBUF_IMUX, IMUX_D_HP, IMUX_D_LP, IMUX_PT_CE, IMUX_PT_CLK, IMUX_PT_OE, IMUX_PT_SR, OBUF_FAST, OBUF_SLOW, SR_Q, UIM_IMUX, RECOVERY_SR_CLK, REMOVAL_SR_CLK, SETUP_CE_CLK, HOLD_CE_CLK, SETUP_D_CLK, HOLD_D_CLK, WIDTH_CLK, WIDTH_CLK_PT, WIDTH_SR */
+static const Xc95Speed speeds_xc9536xl[3] = {
+    {5, {
+        400, 500, 700, 300, 1100, 4000, 2000, 1500, 1000,
+        5000, 1000, 1600, 5500, 1000, 2000, 5000, 6000, 1900,
+        5000, 0, 2300, 1400, 2300, 1400, 2800, 5000, 5000,
+    }},
+    {7, {
+        500, 1300, 800, 300, 1500, 5000, 3100, 2300, 1400,
+        6400, 1400, 2400, 7200, 1400, 2500, 6500, 6400, 3500,
+        7500, 0, 2600, 2200, 2600, 2200, 4000, 6500, 6500,
+    }},
+    {10, {
+        1000, 1700, 1000, 400, 1800, 7000, 4500, 3500, 1800,
+        7300, 1800, 2700, 7500, 1800, 3000, 7500, 7000, 4200,
+        10000, 0, 3000, 3500, 3000, 3500, 4500, 7000, 7000,
+    }},
+};
+
 /* xc9572xl: 4 function blocks */
 static const int8_t iob_bank_xc9572xl[72] = {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -729,6 +748,25 @@ static const Xc95Package packages_xc9572xl[5] = {
     {"tq100", 100, 0, pins_xc9572xl_tq100, {22, 23, 27}, {3, 4, 0, 0}, 99, {45, 47, 48, 83}},
     {"vq44", 44, 0, pins_xc9572xl_vq44, {43, 44, 1}, {36, 34, 0, 0}, 33, {9, 10, 11, 24}},
     {"vq64", 64, 0, pins_xc9572xl_vq64, {15, 16, 17}, {5, 2, 0, 0}, 64, {28, 29, 30, 53}},
+};
+
+/* xc9572xl: speed grades -5, -7, -10, in ps: CLK_Q, D_Q_COMB, EXP_D, EXP_EXP, IBUF_FCLK, IBUF_FOE, IBUF_FSR, IBUF_IMUX, IMUX_D_HP, IMUX_D_LP, IMUX_PT_CE, IMUX_PT_CLK, IMUX_PT_OE, IMUX_PT_SR, OBUF_FAST, OBUF_SLOW, SR_Q, UIM_IMUX, RECOVERY_SR_CLK, REMOVAL_SR_CLK, SETUP_CE_CLK, HOLD_CE_CLK, SETUP_D_CLK, HOLD_D_CLK, WIDTH_CLK, WIDTH_CLK_PT, WIDTH_SR */
+static const Xc95Speed speeds_xc9572xl[3] = {
+    {5, {
+        400, 500, 700, 300, 1100, 4000, 2000, 1500, 1000,
+        5000, 1000, 1600, 5500, 1000, 2000, 5000, 6000, 1900,
+        5000, 0, 2300, 1400, 2300, 1400, 2800, 5000, 5000,
+    }},
+    {7, {
+        500, 1300, 800, 300, 1500, 5000, 3100, 2300, 1400,
+        6400, 1400, 2400, 7200, 1400, 2500, 6500, 6400, 3500,
+        7500, 0, 2600, 2200, 2600, 2200, 4000, 6500, 6500,
+    }},
+    {10, {
+        1000, 1700, 1000, 400, 1800, 7000, 4500, 3500, 1800,
+        7300, 1800, 2700, 7500, 1800, 3000, 7500, 7000, 4200,
+        10000, 0, 3000, 3500, 3000, 3500, 4500, 7000, 7000,
+    }},
 };
 
 /* xc95144xl: 8 function blocks */
@@ -1177,6 +1215,25 @@ static const Xc95Package packages_xc95144xl[3] = {
     {"cs144", 144, 1, pins_xc95144xl_cs144, {94, 106, 133}, {43, 42, 14, 28}, 2, {114, 141, 115, 34}},
     {"tq100", 100, 0, pins_xc95144xl_tq100, {22, 23, 27}, {3, 4, 1, 2}, 99, {45, 47, 48, 83}},
     {"tq144", 144, 0, pins_xc95144xl_tq144, {30, 32, 38}, {5, 6, 2, 3}, 143, {63, 65, 67, 122}},
+};
+
+/* xc95144xl: speed grades -5, -7, -10, in ps: CLK_Q, D_Q_COMB, EXP_D, EXP_EXP, IBUF_FCLK, IBUF_FOE, IBUF_FSR, IBUF_IMUX, IMUX_D_HP, IMUX_D_LP, IMUX_PT_CE, IMUX_PT_CLK, IMUX_PT_OE, IMUX_PT_SR, OBUF_FAST, OBUF_SLOW, SR_Q, UIM_IMUX, RECOVERY_SR_CLK, REMOVAL_SR_CLK, SETUP_CE_CLK, HOLD_CE_CLK, SETUP_D_CLK, HOLD_D_CLK, WIDTH_CLK, WIDTH_CLK_PT, WIDTH_SR */
+static const Xc95Speed speeds_xc95144xl[3] = {
+    {5, {
+        400, 500, 700, 300, 1100, 4000, 2000, 1500, 1000,
+        5000, 1000, 1600, 5500, 1000, 2000, 5000, 6000, 1900,
+        5000, 0, 2300, 1400, 2300, 1400, 2800, 5000, 5000,
+    }},
+    {7, {
+        500, 1300, 800, 300, 1500, 5000, 3100, 2300, 1400,
+        6400, 1400, 2400, 7200, 1400, 2500, 6500, 6400, 3500,
+        7500, 0, 2600, 2200, 2600, 2200, 4000, 6500, 6500,
+    }},
+    {10, {
+        1000, 1700, 1000, 400, 1800, 7000, 4500, 3500, 1800,
+        7300, 1800, 2700, 7500, 1800, 3000, 7500, 7000, 4200,
+        10000, 0, 3000, 3500, 3000, 3500, 4500, 7000, 7000,
+    }},
 };
 
 /* xc95288xl: 16 function blocks */
@@ -1942,11 +1999,30 @@ static const Xc95Package packages_xc95288xl[5] = {
     {"tq144", 144, 0, pins_xc95288xl_tq144, {30, 32, 38}, {5, 6, 2, 3}, 143, {63, 65, 67, 122}},
 };
 
+/* xc95288xl: speed grades -6, -7, -10, in ps: CLK_Q, D_Q_COMB, EXP_D, EXP_EXP, IBUF_FCLK, IBUF_FOE, IBUF_FSR, IBUF_IMUX, IMUX_D_HP, IMUX_D_LP, IMUX_PT_CE, IMUX_PT_CLK, IMUX_PT_OE, IMUX_PT_SR, OBUF_FAST, OBUF_SLOW, SR_Q, UIM_IMUX, RECOVERY_SR_CLK, REMOVAL_SR_CLK, SETUP_CE_CLK, HOLD_CE_CLK, SETUP_D_CLK, HOLD_D_CLK, WIDTH_CLK, WIDTH_CLK_PT, WIDTH_SR */
+static const Xc95Speed speeds_xc95288xl[3] = {
+    {6, {
+        200, 400, 800, 300, 1200, 4500, 2200, 2200, 1000,
+        5500, 1000, 2000, 6200, 1000, 2400, 5900, 6200, 1600,
+        6000, 0, 2000, 1600, 2000, 1600, 2400, 6000, 6000,
+    }},
+    {7, {
+        500, 1300, 800, 300, 1500, 5000, 3100, 2300, 1400,
+        6400, 1400, 2400, 7200, 1400, 2500, 6500, 6400, 3500,
+        7500, 0, 2600, 2200, 2600, 2200, 4000, 6500, 6500,
+    }},
+    {10, {
+        1000, 1700, 1000, 400, 1800, 7000, 4500, 3500, 1800,
+        7300, 1800, 2700, 7500, 1800, 3000, 7500, 7000, 4200,
+        10000, 0, 3000, 3500, 3000, 3500, 4500, 7000, 7000,
+    }},
+};
+
 const Xc95Device xc95_devices[4] = {
-    {"xc9536xl", &xc95_family_xl, 0x09602093u, 2, 23328, 2, {2, 4, 6}, {20, 22, -1, -1}, 23, iob_bank_xc9536xl, imux_xc9536xl, packages_xc9536xl, 4},
-    {"xc9572xl", &xc95_family_xl, 0x09604093u, 4, 46656, 2, {8, 10, 13}, {24, 28, -1, -1}, 26, iob_bank_xc9572xl, imux_xc9572xl, packages_xc9572xl, 5},
-    {"xc95144xl", &xc95_family_xl, 0x09608093u, 8, 93312, 4, {16, 37, 43}, {25, 26, 22, 23}, 19, iob_bank_xc95144xl, imux_xc95144xl, packages_xc95144xl, 3},
-    {"xc95288xl", &xc95_family_xl, 0x09616093u, 16, 186624, 4, {45, 49, 79}, {61, 65, 55, 58}, 104, iob_bank_xc95288xl, imux_xc95288xl, packages_xc95288xl, 5},
+    {"xc9536xl", &xc95_family_xl, 0x09602093u, 2, 23328, 2, {2, 4, 6}, {20, 22, -1, -1}, 23, iob_bank_xc9536xl, imux_xc9536xl, packages_xc9536xl, 4, speeds_xc9536xl, 3},
+    {"xc9572xl", &xc95_family_xl, 0x09604093u, 4, 46656, 2, {8, 10, 13}, {24, 28, -1, -1}, 26, iob_bank_xc9572xl, imux_xc9572xl, packages_xc9572xl, 5, speeds_xc9572xl, 3},
+    {"xc95144xl", &xc95_family_xl, 0x09608093u, 8, 93312, 4, {16, 37, 43}, {25, 26, 22, 23}, 19, iob_bank_xc95144xl, imux_xc95144xl, packages_xc95144xl, 3, speeds_xc95144xl, 3},
+    {"xc95288xl", &xc95_family_xl, 0x09616093u, 16, 186624, 4, {45, 49, 79}, {61, 65, 55, 58}, 104, iob_bank_xc95288xl, imux_xc95288xl, packages_xc95288xl, 5, speeds_xc95288xl, 3},
 };
 
 const int xc95_n_devices = 4;

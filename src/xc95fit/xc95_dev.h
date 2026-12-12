@@ -167,6 +167,43 @@ typedef struct Xc95Package {
     int jtag[4];                /* TDI, TMS, TCK, TDO */
 } Xc95Package;
 
+/* Delays and timing limits of a speed grade, in ps. */
+enum Xc95Delay {
+    XC95_T_CLK_Q,               /* clock at the register to its output */
+    XC95_T_D_Q_COMB,            /* sum to the combinational output */
+    XC95_T_EXP_D,               /* an imported chain into the sum */
+    XC95_T_EXP_EXP,             /* each further macrocell of a chain */
+    XC95_T_IBUF_FCLK,           /* pad to a global clock */
+    XC95_T_IBUF_FOE,            /* pad to a global output enable at the pins */
+    XC95_T_IBUF_FSR,            /* pad to the global set/reset */
+    XC95_T_IBUF_IMUX,           /* pad to a block input */
+    XC95_T_IMUX_D_HP,           /* block input through a term to the sum */
+    XC95_T_IMUX_D_LP,           /* the same in a low-power macrocell */
+    XC95_T_IMUX_PT_CE,          /* block input to a term clock enable */
+    XC95_T_IMUX_PT_CLK,         /* block input to a term clock */
+    XC95_T_IMUX_PT_OE,          /* block input to a term output enable at the pin */
+    XC95_T_IMUX_PT_SR,          /* block input to a term set or reset */
+    XC95_T_OBUF_FAST,           /* macrocell output to the pin, fast slew */
+    XC95_T_OBUF_SLOW,           /* the same, slow slew */
+    XC95_T_SR_Q,                /* set or reset to the register output */
+    XC95_T_UIM_IMUX,            /* macrocell output to a block input */
+    XC95_T_RECOVERY_SR_CLK,     /* set/reset released before the clock */
+    XC95_T_REMOVAL_SR_CLK,
+    XC95_T_SETUP_CE_CLK,        /* clock enable before / after the clock */
+    XC95_T_HOLD_CE_CLK,
+    XC95_T_SETUP_D_CLK,         /* data before / after the clock */
+    XC95_T_HOLD_D_CLK,
+    XC95_T_WIDTH_CLK,           /* clock high or low, global clock */
+    XC95_T_WIDTH_CLK_PT,        /* the same, term clock */
+    XC95_T_WIDTH_SR,            /* set or reset pulse */
+    XC95_T_COUNT
+};
+
+typedef struct Xc95Speed {
+    int grade;                  /* 5 for -5 */
+    int ps[XC95_T_COUNT];
+} Xc95Speed;
+
 typedef struct Xc95Device {
     const char *name;           /* "xc95144xl" */
     const Xc95FamilyDesc *family;
@@ -181,6 +218,8 @@ typedef struct Xc95Device {
     const Xc95Imux *imux;       /* family n_imux entries */
     const Xc95Package *packages;
     int n_packages;
+    const Xc95Speed *speeds;    /* fastest grade first */
+    int n_speeds;
 } Xc95Device;
 
 /* xc95_tables.c */
@@ -194,6 +233,15 @@ extern const int xc95_n_devices;
  * ("xc95144xl-10-tq100", "xc95144xltq100"). *package is set to the
  * package the name gives, else NULL. NULL for an unknown name. */
 const Xc95Device *xc95_device_by_name(const char *name, const Xc95Package **package);
+
+/* The speed grade a part name gives ("xc95144xl-10-tq100": 10), else 0. */
+int xc95_name_grade(const char *name);
+
+/* A speed grade of the device; grade 0 the fastest. NULL if it has none. */
+const Xc95Speed *xc95_speed(const Xc95Device *device, int grade);
+
+/* Data names of the delays: "DEL_CLK_Q", ... */
+extern const char *const xc95_delay_names[XC95_T_COUNT];
 
 /* The device with this JEDEC fuse count, NULL if none. */
 const Xc95Device *xc95_device_by_fuses(unsigned long n_fuses);
