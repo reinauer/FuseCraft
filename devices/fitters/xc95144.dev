@@ -203,6 +203,6 @@ device xc95144pq160 : FITTER_XC95144 {
         ports group59 : io2 { pins = [158] }
         ports group60 : io { pins = [159] }
         ports group61 : ground { pins = [160] }
-        ports group62 : register_feedback { pins = [161..255] }
+        ports group62 : register_feedback { pins = [161..304] }
     }
 }

@@ -162,6 +162,6 @@ device xc95144xltq144 : FITTER_XC95144XL {
         ports group47 : supply { pins = [141] }
         ports group48 : io2 { pins = [142, 143] }
         ports group49 : ground { pins = [144] }
-        ports group50 : register_feedback { pins = [145..255] }
+        ports group50 : register_feedback { pins = [145..288] }
     }
 }

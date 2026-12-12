@@ -99,10 +99,11 @@ its source is a signal or product resource. These graphs preserve fitting
 contracts and do not add a native fitter or establish a complete silicon
 fuse map for those devices.
 
-Every emitted image except `f1502plcc44` and `f1504plcc44` is byte-identical
-to its selected archival image; "ATF1504 PLCC44 nodes and pin-4 views" and
-"ATF1502 PLCC44 nodes and pin-4 views" describe the pin records added to
-those entries. Identity includes inactive address markers,
+Every emitted image except `f1502plcc44`, `f1504plcc44` and the nine
+entries of "Node numbers past 255" is byte-identical to its selected
+archival image; "ATF1504 PLCC44 nodes and pin-4 views" and "ATF1502 PLCC44
+nodes and pin-4 views" describe the pin records added to the first two.
+Identity includes inactive address markers,
 spare capacities, sequence descriptors,
 compatibility bytes, empty argument records and unusual terminal mappings.
 For example, F1504 PLCC68 retains compiler signal 33 at terminal 32, and
@@ -111,9 +112,9 @@ terminal views are explicit exact repeats; conflicting views are rejected.
 These retained mappings are compatibility data, not corrections to package
 pinouts. Archival descriptions remain unchanged.
 
-`devfitters` compares 237 complete images with their archival images,
-audits the 66 pin records added to `f1504plcc44` and the 34 added to
-`f1502plcc44`, and checks default and
+`devfitters` compares 228 complete images with their archival images,
+audits the 66 pin records added to `f1504plcc44`, the 34 added to
+`f1502plcc44` and the 877 node lines past 255, and checks default and
 selected catalogs,
 all native-reader results and fitter exchange output for both data polarities.
 The generic interfaces also exercise caller-assigned terminal numbers. It
@@ -208,10 +209,10 @@ simulation, extension alias and PLA settings. Every I/O pin has the
 combinational, registered, buried-register and `.io` views, and the three
 global clock pins also the clock view. Ground, supply and the four JTAG pins
 have no logic views. Buried nodes are numbered from the pin after the last
-package pin, one per macrocell, and end at node 255 where the package leaves
-fewer numbers than macrocells (`xc95144xltq144` and `xc95288xltq144` 111
-nodes, `xc95288xlpq208` 47). The header counts the device's macrocells as
-internal nodes. Ball-grid packages have no entries: CUPL pins are numbers.
+package pin, one per macrocell: 145–288 on `xc95144xltq144`, 145–432 on
+`xc95288xltq144` and 209–496 on `xc95288xlpq208`. The header counts the
+device's macrocells as internal nodes. Ball-grid packages have no entries:
+CUPL pins are numbers.
 
 These entries have no archival images; the catalog descriptions are the
 compiled fitter images. `cupl` compiles designs for them, writes the PLA
@@ -221,6 +222,54 @@ report (`.fit`) next to the design; a design that does not fit makes
 [the JEDEC tools](jed-tools.md#xc9500xl-configurations):
 [mapping](jed-tools.md#mapping-xc9500xl-designs) and
 [fitting XC9500XL designs](jed-tools.md#fitting-xc9500xl-designs).
+
+## Node numbers past 255
+
+Pin and node numbers are 16-bit values in the catalog and in the compiler.
+The compiler compares them whole when it looks up the record of a pin or
+node; it does not reduce them to their low eight bits, which would bind
+node 300 to the record of pin 44 and node 256 to that of pin 0. A number
+without a record of its own binds to record zero on an external-fitter
+entry, as before.
+
+The external-fitter entries number one node per macrocell after the last
+package pin. Where a package has more pins and macrocells together than 255,
+the node lines continue past 255:
+
+| Entry | Pins | Macrocells | Nodes |
+|---|---:|---:|---|
+| `xc95108pq160` | 160 | 108 | 161–268 |
+| `xc95144pq160` | 160 | 144 | 161–304 |
+| `xc95180pq160` | 160 | 180 | 161–340 |
+| `xc95180hq208` | 208 | 180 | 209–388 |
+| `xc95216pq160` | 160 | 216 | 161–376 |
+| `xc95216hq208` | 208 | 216 | 209–424 |
+| `xc95288hq208` | 208 | 288 | 209–496 |
+| `f1508pqfp160`, `f1508isppqfp160` | 160 | 128 | 161–288 |
+
+The archival images of these nine entries end at node 255. The generated
+images repeat the register-feedback record of node 255 on its own line for
+each further node, 877 records in all, after every archival record; the
+header and every other record keep their archival bytes. The XC9500XL
+entries `xc95144xltq144`, `xc95288xltq144` and `xc95288xlpq208` have the
+same node lines in their catalog descriptions ("XC9500XL entries").
+
+A node past 255 names its own record, so it compiles like the nodes below
+it. The PLA and TT2 files carry the node numbers unchanged: `xc95fit`
+places buried nodes by name; the ATF150x fitters report a node number below
+300 as a bad pin assignment in their first pass and place the node
+themselves in the second, as for nodes 161–255. ATF150x designs that number nodes from 301 or 601 by macrocell are
+not affected by the node lines; with the whole comparison those numbers
+have no record, and their symbols in the absolute file name none.
+
+`devfitters` checks that each added record repeats the node-255 record on
+its own line and that the node lines of all twelve entries end at the
+package pins plus the macrocells. `devdefault` removes the added records
+again and requires the archival image byte for byte. `cupl_node_numbers`
+compiles 120 unnumbered buried nodes on `xc95288xlpq208` and on
+`f1508pqfp160` and the numbered nodes 256, 300 and 496 on `xc95288xlpq208`,
+fits them with `xc95fit` and `fit1508`, and steps the fuse maps with
+`jedsim` against a model of each design.
 
 ## ATF1504 44-pin aliases
 

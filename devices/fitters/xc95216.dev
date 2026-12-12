@@ -152,7 +152,7 @@ family FITTER_XC95216 {
         ports group59 : io2 { pins = [158] }
         ports group60 : io { pins = [159] }
         ports group61 : ground { pins = [160] }
-        ports group62 : register_feedback { pins = [161..255] }
+        ports group62 : register_feedback { pins = [161..376] }
     }
     logic {
         reserved { selector = unused17 }
@@ -252,6 +252,6 @@ device xc95216hq208 : FITTER_XC95216 {
         ports group85 : io { pins = [206] }
         ports group86 : ground { pins = [207] }
         ports group87 : io2 { pins = [208] }
-        ports group88 : register_feedback { pins = [209..255] }
+        ports group88 : register_feedback { pins = [209..424] }
     }
 }

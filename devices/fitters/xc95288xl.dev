@@ -114,7 +114,7 @@ family FITTER_XC95288XL {
         ports group47 : supply { pins = [141] }
         ports group48 : io2 { pins = [142, 143] }
         ports group49 : ground { pins = [144] }
-        ports group50 : register_feedback { pins = [145..255] }
+        ports group50 : register_feedback { pins = [145..432] }
     }
     logic {
         reserved { selector = unused17 }
@@ -202,6 +202,6 @@ device xc95288xlpq208 : FITTER_XC95288XL {
         ports group73 : io2 { pins = [205, 206] }
         ports group74 : ground { pins = [207] }
         ports group75 : io2 { pins = [208] }
-        ports group76 : register_feedback { pins = [209..255] }
+        ports group76 : register_feedback { pins = [209..496] }
     }
 }
