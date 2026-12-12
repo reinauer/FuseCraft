@@ -39,6 +39,7 @@ class QToolBar;
 class QTextBrowser;
 class QTreeWidget;
 class QTreeWidgetItem;
+class TimingSimulationRunner;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -57,6 +58,9 @@ public:
 
     void startCompile(bool deviceIndependent = false);
     void startSimulate(bool deviceIndependent = false);
+    bool startTimingSimulation(quint64 vectorPeriodPs, QString *error = nullptr,
+                               const QString &outputPath = QString());
+    void stopTimingSimulation();
     void startBackpin(const BackpinRequest &req);
     bool waitForActiveProcess(int timeoutMs = 15000);
 
@@ -168,6 +172,7 @@ private slots:
     void actionSimulateDependent();
     void actionSimulateIndependent();
     void actionCompileAndSimulate();
+    void actionRunTimingSimulation();
     void actionLaunchLinSim();
     void actionRunBackpin();
     void actionInspectLibraryToc();
@@ -293,6 +298,10 @@ private:
     TimedWaveformView *m_timedWaveformView = nullptr;
     QStackedWidget *m_waveformStack = nullptr;
     QComboBox *m_waveformMode = nullptr;
+    TimingSimulationRunner *m_timingRunner = nullptr;
+    QAction *m_runTimingAction = nullptr;
+    QAction *m_cancelTimingAction = nullptr;
+    bool m_timingCancelled = false;
 
     QMenu *m_recentMenu = nullptr;
     QMenu *m_windowMenu = nullptr;

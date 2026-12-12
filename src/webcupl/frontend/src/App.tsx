@@ -182,6 +182,7 @@ export default function App({
   const [fileError, setFileError] = useState('');
   const [managing, setManaging] = useState(false);
   const [showTools, setShowTools] = useState(false);
+  const [toolTab, setToolTab] = useState<'compiler' | 'timing'>('compiler');
   const [showAbout, setShowAbout] = useState(false);
   const [compiler, setCompiler] = useSaved<CompilerOptions>('webcupl-compiler', defaultCompiler);
   const [vectorView, setVectorView] = useSaved('webcupl-vector-view', false);
@@ -709,7 +710,10 @@ export default function App({
       name: 'Compiler and JEDEC tools',
       detail: 'Tools',
       icon: Settings2,
-      run: () => setShowTools(true),
+      run: () => {
+        setToolTab('compiler');
+        setShowTools(true);
+      },
     },
     { name: 'Build current design', detail: '⌘ Enter', icon: Hammer, run: () => void run('build') },
     { name: 'Run simulation', detail: '⌘ ⇧ Enter', icon: Play, run: () => void run('simulate') },
@@ -1049,7 +1053,10 @@ export default function App({
               aria-label="Compiler and JEDEC tools"
               title="Compiler and JEDEC tools"
               disabled={busy}
-              onClick={() => setShowTools(true)}
+              onClick={() => {
+                setToolTab('compiler');
+                setShowTools(true);
+              }}
             >
               <Settings2 size={16} />
             </button>
@@ -1479,6 +1486,11 @@ export default function App({
                   ) : pane === 'timing' ? (
                     <TimingPanel
                       report={timing}
+                      runSimulation={() => {
+                        setToolTab('timing');
+                        setShowTools(true);
+                      }}
+                      busy={busy}
                       paths={timingFiles}
                       source={displayedTimingPath}
                       setSource={setTimingPath}
@@ -1500,7 +1512,7 @@ export default function App({
                         <Terminal size={15} />
                         <span>
                           {job.id
-                            ? `${job.action === 'simulate' ? 'Compile + simulate' : 'Compile'} · ${basename(job.source)}`
+                            ? `${job.action === 'timing' ? 'Timing simulation' : job.action === 'simulate' ? 'Compile + simulate' : 'Compile'} · ${basename(job.source)}`
                             : 'Build output'}
                         </span>
                         <span className="muted">
@@ -1633,6 +1645,8 @@ export default function App({
         <ToolDialog
           files={workspace?.files || []}
           selected={active}
+          target={target}
+          initialTab={toolTab}
           compiler={compiler}
           onCompilerChange={setCompiler}
           onClose={() => setShowTools(false)}

@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "../common/timing_runner.h"
 #include "command_line_tools.h"
 #include "software_update.h"
 #include "../common/project_access.h"
@@ -79,8 +80,10 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_process, &QProcess::finished, this, &MainWindow::onProcessFinished);
     connect(m_process, &QProcess::errorOccurred, this, &MainWindow::onProcessError);
     connect(m_process, &QProcess::stateChanged, this, [this](QProcess::ProcessState state) {
-        m_stopToolAction->setEnabled(state != QProcess::NotRunning);
+        m_stopToolAction->setEnabled(state != QProcess::NotRunning || m_timingRunner->isRunning());
+        m_runTimingAction->setEnabled(state == QProcess::NotRunning && !m_timingRunner->isRunning());
     });
+    connect(m_stopToolAction, &QAction::triggered, this, &MainWindow::stopTimingSimulation);
 
     m_findDialog = new FindReplaceDialog([this]() { return currentEditor(); }, this);
 
@@ -92,6 +95,10 @@ MainWindow::MainWindow(QWidget *parent)
 }
 
 MainWindow::~MainWindow() {
+    if (m_timingRunner) {
+        disconnect(m_timingRunner, nullptr, this, nullptr);
+        m_timingRunner->cancel();
+    }
     if (m_process && m_process->state() != QProcess::NotRunning) {
         m_process->kill();
         m_process->waitForFinished(1000);
@@ -559,6 +566,7 @@ void MainWindow::buildMenusAndToolbars() {
         lincuplIcon(QStringLiteral("compile-simulate")),
         QStringLiteral("Compile && Simulate"), QKeySequence(Qt::Key_F11),
         this, &MainWindow::actionCompileAndSimulate);
+    runMenu->addAction(m_runTimingAction);
     runMenu->addSeparator();
     QAction *actLinSim = runMenu->addAction(
         lincuplIcon(QStringLiteral("app-linsim")),
@@ -1537,6 +1545,12 @@ bool MainWindow::ensureActiveSourceSaved(const QStringList &allowedExts, QString
 }
 
 void MainWindow::startCompile(bool deviceIndependent) {
+    if (m_timingRunner->isRunning()) {
+        if (m_activeJob == JobKind::CompileThenSimulate) m_activeJob = JobKind::None;
+        QMessageBox::information(this, QStringLiteral("Tool Busy"),
+                                 QStringLiteral("A timing simulation is already running."));
+        return;
+    }
     if (!confirmCompileTarget()) {
         if (m_activeJob == JobKind::CompileThenSimulate) {
             m_activeJob = JobKind::None;
@@ -1626,7 +1640,7 @@ void MainWindow::runToolCommand(JobKind kind,
                                 const QStringList &args,
                                 const QString &workingDir,
                                 const QString &primarySourcePath) {
-    if (m_process->state() != QProcess::NotRunning) {
+    if (m_process->state() != QProcess::NotRunning || m_timingRunner->isRunning()) {
         QMessageBox::information(this, QStringLiteral("Tool Busy"),
                                  QStringLiteral("A compiler/simulator process is already running."));
         return;
@@ -1824,17 +1838,18 @@ void MainWindow::onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus
 }
 
 bool MainWindow::waitForActiveProcess(int timeoutMs) {
-    if (!m_process || m_process->state() == QProcess::NotRunning) {
+    if ((!m_process || m_process->state() == QProcess::NotRunning) && !m_timingRunner->isRunning()) {
         return true;
     }
     QEventLoop loop;
     QTimer timer;
     timer.setSingleShot(true);
     connect(m_process, &QProcess::finished, &loop, &QEventLoop::quit);
+    connect(m_timingRunner, &TimingSimulationRunner::finished, &loop, &QEventLoop::quit);
     connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
     timer.start(timeoutMs);
     loop.exec();
-    return m_process->state() == QProcess::NotRunning;
+    return m_process->state() == QProcess::NotRunning && !m_timingRunner->isRunning();
 }
 
 QString MainWindow::buildLogText() const {
@@ -2321,7 +2336,8 @@ void MainWindow::setWorkspaceState(const QString &text, const QString &state) {
 void MainWindow::invalidateWorkspaceResult(bool edited) {
     ++m_workspaceGeneration;
     m_workspaceEdited = edited;
-    if (m_process && m_process->state() != QProcess::NotRunning) return;
+    if ((m_process && m_process->state() != QProcess::NotRunning) ||
+        (m_timingRunner && m_timingRunner->isRunning())) return;
     setWorkspaceState(edited ? QStringLiteral("Edited") : QStringLiteral("Ready"),
                       edited ? QStringLiteral("warning") : QStringLiteral("neutral"));
 }

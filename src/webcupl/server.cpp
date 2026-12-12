@@ -2,6 +2,7 @@
 #include "../gui/lincupl/device_library.h"
 #include "../gui/lincupl/error_catalog.h"
 #include "../gui/linsim/SimDocument.h"
+#include "../gui/common/timing_runner.h"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -97,6 +98,7 @@ class Workspace : public QObject {
     QString root, tools, library, token, origin;
     QTcpServer server;
     QProcess process;
+    TimingSimulationRunner timingRunner;
     QTimer deadline;
     DeviceLibrary devices;
     ErrorCatalog catalog;
@@ -117,6 +119,18 @@ class Workspace : public QObject {
             token +=
                 QString::number(QRandomGenerator::system()->generate(), 16).rightJustified(8, '0');
         devices.loadLibrary(library);
+        connect(&timingRunner, &TimingSimulationRunner::output, this, [this](const QString &text) {
+            if (output.size() < 1024 * 1024) output += text.left(1024 * 1024 - output.size());
+        });
+        connect(&timingRunner, &TimingSimulationRunner::phaseChanged, this,
+                [this](const QString &value) { phase = value; });
+        connect(&timingRunner, &TimingSimulationRunner::finished, this,
+                [this](bool succeeded, const QString &vcd, const QString &message) {
+                    if (!message.isEmpty()) output += message + '\n';
+                    if (succeeded && !cancelled) waveform = QDir(root).relativeFilePath(vcd);
+                    collectDiagnostics();
+                    finish(succeeded ? 0 : 1);
+                });
         process.setProcessChannelMode(QProcess::MergedChannels);
 #ifdef Q_OS_UNIX
         process.setChildProcessModifier([this] {
@@ -164,12 +178,18 @@ class Workspace : public QObject {
     }
     ~Workspace() override {
         cancelled = true;
+        timingRunner.disconnect(this);
+        timingRunner.cancel();
         if (process.state() != QProcess::NotRunning) {
             stopProcess();
             process.waitForFinished(3000);
         }
     }
     void stopProcess() {
+        if (timingRunner.isRunning()) {
+            timingRunner.cancel();
+            return;
+        }
         if (process.state() == QProcess::NotRunning)
             return;
         // Wait until the child has established its session before killing it.
@@ -314,7 +334,7 @@ class Workspace : public QObject {
         running = false;
         exitCode = cancelled ? -1 : code;
         duration = clock.elapsed();
-        if ((phase == "simulate" || phase == "jedec") && !cancelled) {
+        if (action != "timing" && (phase == "simulate" || phase == "jedec") && !cancelled) {
             QFileInfo p(path(source));
             const QString wo = p.path() + '/' + p.completeBaseName() + ".wo";
             if (QFileInfo(wo).lastModified().toMSecsSinceEpoch() >= started)
@@ -515,7 +535,7 @@ class Workspace : public QObject {
                 return error(socket, 409, "A job is already running");
             const QString selected = path(data["source"].toString());
             const QString next = data["action"].toString();
-            if (next != "build" && next != "simulate" && next != "jedec" && next != "compare")
+            if (next != "build" && next != "simulate" && next != "jedec" && next != "compare" && next != "timing")
                 return error(socket, 400, "Unknown job action");
             const bool jed = next == "jedec" || next == "compare";
             if (selected.isEmpty() || QFileInfo(selected).suffix().toLower() != (jed ? "jed" : "pld"))
@@ -527,6 +547,15 @@ class Workspace : public QObject {
             if (data.contains("options") && !data["options"].isObject())
                 return error(socket, 400, "Invalid tool options");
             const QJsonObject options = data["options"].toObject();
+            quint64 periodPs = 100000;
+            if (next == "timing" && options.contains("vectorPeriodPs")) {
+                const auto value = options["vectorPeriodPs"];
+                const double number = value.toDouble(-1);
+                if (!value.isDouble() || !std::isfinite(number) || number != std::floor(number) ||
+                    number < 4 || number > 1000000000000.0 || qint64(number) % 4)
+                    return error(socket, 400, "The vector period must be a multiple of 4 ps from 4 ps to 1 second");
+                periodPs = quint64(number);
+            }
             if (options.contains("compiler") && !options["compiler"].isObject())
                 return error(socket, 400, "Invalid compiler options");
             const QJsonObject compiler = options["compiler"].toObject();
@@ -594,7 +623,33 @@ class Workspace : public QObject {
             exitCode = 0;
             clock.start();
             deadline.start(180000);
-            launch();
+            if (next == "timing") {
+                TimingSimulationOptions timing;
+                timing.sourcePath = selected;
+                timing.projectDirectory = root;
+                timing.simulationPath = SimDocument::findCompanionFile(selected, QStringLiteral(".si"));
+#ifdef Q_OS_WIN
+                timing.compilerProgram = tools + QStringLiteral("/cupl.exe");
+#else
+                timing.compilerProgram = tools + QStringLiteral("/cupl");
+#endif
+                timing.compilerArguments = compilerArguments;
+                timing.libraryPath = library;
+                timing.vectorPeriodPs = periodPs;
+                timing.outputPath = QFileInfo(selected).dir().filePath(
+                    QFileInfo(selected).completeBaseName() + QStringLiteral(".timing.vcd"));
+                const QStringList cellCandidates{
+                    QFileInfo(library).dir().filePath(QStringLiteral("verilog/atf150x_cells.v")),
+                    QDir(tools).filePath(QStringLiteral("../share/lincupl/verilog/atf150x_cells.v"))};
+                for (const auto &candidate : cellCandidates) {
+                    if (QFileInfo::exists(candidate)) { timing.cellsPath = candidate; break; }
+                }
+                QString failure;
+                if (!timingRunner.start(timing, &failure)) {
+                    output += failure + '\n';
+                    finish(1);
+                }
+            } else launch();
             return json(socket, job());
         }
         if (endpoint == "/api/stop" && method == "POST") {

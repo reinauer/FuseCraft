@@ -502,6 +502,20 @@ if(TARGET Qt6::Widgets)
     add_test(NAME timed_waveform COMMAND timed_waveform_test
         "${CMAKE_SOURCE_DIR}/tests/waveforms/timed_aliases.vcd")
     set_tests_properties(timed_waveform PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_executable(timing_simulation_test tests/timing_simulation_test.cpp
+        src/gui/common/timing_runner.cpp src/gui/common/timing_stimulus.cpp
+        src/gui/common/vcd_document.cpp src/gui/linsim/SimDocument.cpp
+        src/gui/common/line_endings.cpp src/gui/common/project_write.cpp)
+    target_include_directories(timing_simulation_test PRIVATE src/gui/common)
+    target_link_libraries(timing_simulation_test PRIVATE Qt6::Gui)
+    target_compile_features(timing_simulation_test PRIVATE cxx_std_17)
+    set_target_properties(timing_simulation_test PROPERTIES AUTOMOC ON)
+    if(LINCUPL_ICARUS_PREFIX)
+        add_dependencies(timing_simulation_test cupl fit1502 lincupl_data lincupl_icarus)
+        add_test(NAME timing_simulation COMMAND timing_simulation_test
+            "${CMAKE_SOURCE_DIR}" "$<TARGET_FILE_DIR:cupl>" "${LINCUPL_ICARUS_PREFIX}")
+        set_tests_properties(timing_simulation PROPERTIES TIMEOUT 180)
+    endif()
 endif()
 
 if(APPLE AND TARGET Qt6::Widgets)

@@ -4,6 +4,7 @@
 #include "WaveformView.h"
 #include "TimedWaveformView.h"
 #include "../common/timing_widget.h"
+#include "../common/timing_runner.h"
 
 #include <QAction>
 #include <QApplication>
@@ -11,6 +12,8 @@
 #include <QDateTime>
 #include <QDialog>
 #include <QDir>
+#include <QDoubleSpinBox>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -457,6 +460,7 @@ int runLinSimSelfTest() {
              QStringLiteral("Grid Size..."),
              QStringLiteral("Waveform Colors..."),
              QStringLiteral("Set Library..."),
+             QStringLiteral("Run Timing Simulation..."),
              QStringLiteral("Waveform States Shortcuts...")}) {
         QAction *action = nullptr;
         for (QAction *candidate : win.findChildren<QAction *>()) {
@@ -467,11 +471,14 @@ int runLinSimSelfTest() {
             }
         }
         bool opened = false;
+        bool nanosecondPeriod = false;
         QTimer closer;
         closer.setSingleShot(true);
         QObject::connect(&closer, &QTimer::timeout, &win, [&]() {
             if (auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget())) {
                 opened = !dialog->grab().isNull();
+                if (auto *period = dialog->findChild<QDoubleSpinBox *>())
+                    nanosecondPeriod = period->value() == 100.0 && period->minimum() == 0.004 && period->decimals() == 3;
                 dialog->reject();
             }
         });
@@ -481,6 +488,8 @@ int runLinSimSelfTest() {
             closer.stop();
         }
         st.check(opened, QStringLiteral("Open and dismiss menu dialog: %1").arg(label));
+        if (label == QStringLiteral("Run Timing Simulation..."))
+            st.check(nanosecondPeriod, QStringLiteral("Timing period dialog uses nanoseconds with picosecond precision"));
     }
 
     QString simLog;
@@ -1195,6 +1204,53 @@ int runLinSimSelfTest() {
             st.check(MainWindow::windows().size() == 1,
                      QStringLiteral("Close the Save All windows"));
         }
+    }
+
+    // The timing action uses the current vector document and opens its VCD
+    // without replacing editable stimulus after the asynchronous run.
+    {
+        TimingSimulationOptions tools;
+        TimingSimulationRunner::discoverIcarus(&tools);
+        if (!tools.iverilogProgram.isEmpty() && !tools.vvpProgram.isEmpty()) {
+            const QString timingDir = QDir(tempDir.path()).filePath(QStringLiteral("timing_ui"));
+            QDir().mkpath(timingDir);
+            const QString sourcePath = QDir(timingDir).filePath(QStringLiteral("timingui.pld"));
+            const QString vectorsPath = QDir(timingDir).filePath(QStringLiteral("timingui.si"));
+            QFile source(sourcePath), vectors(vectorsPath);
+            const bool written = source.open(QIODevice::WriteOnly) && source.write(
+                "Name timingui; Device f1502plcc44;\npin 4 = a; pin 5 = b; pin 16 = y;\ny = a & b;\n") > 0 &&
+                vectors.open(QIODevice::WriteOnly) && vectors.write(
+                "Name timingui; Device f1502plcc44;\nORDER: a,b,y;\nVECTORS:\n0 1 X\n1 1 X\n0 1 X\n") > 0;
+            source.close(); vectors.close();
+            MainWindow timedWin;
+            timedWin.setCustomLibraryPath(libs.first());
+            st.check(written && timedWin.openDocument(vectorsPath, &err),
+                     QStringLiteral("Open the timing-simulation UI fixture"), err);
+            timedWin.document().setPinState(0, QStringLiteral("a"), QLatin1Char('1'));
+            const QString savedVectors = timedWin.document().serializeSi();
+            auto *runner = timedWin.findChild<TimingSimulationRunner *>();
+            QEventLoop loop;
+            QTimer deadline;
+            deadline.setSingleShot(true);
+            bool succeeded = false;
+            if (runner) {
+                QObject::connect(runner, &TimingSimulationRunner::finished, &loop,
+                    [&](bool ok, const QString &, const QString &error) { succeeded = ok; err = error; loop.quit(); });
+                QObject::connect(&deadline, &QTimer::timeout, &loop, [&] { runner->cancel(); loop.quit(); });
+            }
+            const bool started = runner && timedWin.runTimingSimulation(100000, false, &err);
+            if (started && runner->isRunning()) { deadline.start(90000); loop.exec(); }
+            st.check(started && succeeded && timedWin.timedWaveformsActive() &&
+                         timedWin.timedWaveformView()->document() && timedWin.timedWaveformView()->document()->endTime > 0 &&
+                         timedWin.document().serializeSi() == savedVectors && timedWin.hasUnsavedChanges(),
+                     QStringLiteral("Run Timing Simulation opens VCD and preserves unsaved vectors"),
+                     err + (runner ? runner->log() : QString()));
+            const auto *runAction = timedWin.findChild<QAction *>(QStringLiteral("RunTimingSimulation"));
+            const auto *cancelAction = timedWin.findChild<QAction *>(QStringLiteral("CancelTimingSimulation"));
+            st.check(runAction && runAction->isEnabled() && cancelAction && !cancelAction->isEnabled(),
+                     QStringLiteral("Timing simulation restores run and cancellation controls"));
+            timedWin.document().modified = false;
+        } else std::fprintf(stdout, "  [SKIP] Icarus Verilog is unavailable for the timing action test\n");
     }
 
     std::fprintf(stdout, "=== Summary: %d passed, %d failed ===\n", st.passed, st.failed);

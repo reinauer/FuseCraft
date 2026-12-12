@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 import { useEffect, useRef, useState } from 'react';
-import { Cpu, Equal, Hammer, Play, X } from 'lucide-react';
+import { Clock3, Cpu, Equal, Hammer, Play, X } from 'lucide-react';
 import type { ProjectFile } from './workspace';
 import {
   compilerArgs,
@@ -14,6 +14,8 @@ import './tool-dialog.css';
 export default function ToolDialog({
   files,
   selected,
+  target,
+  initialTab = 'compiler',
   compiler,
   onCompilerChange,
   onRun,
@@ -21,13 +23,20 @@ export default function ToolDialog({
 }: {
   files: ProjectFile[];
   selected: string;
+  target: string;
+  initialTab?: 'compiler' | 'timing';
   compiler: CompilerOptions;
   onCompilerChange(value: CompilerOptions): void;
   onRun(source: string, action: ToolAction, options: ToolOptions): void;
   onClose(): void;
 }) {
   const jedFiles = files.filter((file) => /\.jed$/i.test(file.path));
-  const [tab, setTab] = useState<'compiler' | 'jedec' | 'compare'>('compiler');
+  const [tab, setTab] = useState<'compiler' | 'jedec' | 'compare' | 'timing'>(initialTab);
+  const pldFiles = files.filter((file) => /\.pld$/i.test(file.path));
+  const [timingSource, setTimingSource] = useState(
+    pldFiles.find((file) => file.path === target)?.path || pldFiles[0]?.path || '',
+  );
+  const [periodNs, setPeriodNs] = useState(100);
   const [source, setSource] = useState(
     jedFiles.find((file) => file.path === selected)?.path || jedFiles[0]?.path || '',
   );
@@ -111,6 +120,7 @@ export default function ToolDialog({
             [
               ['compiler', Hammer, 'Compiler'],
               ['jedec', Cpu, 'JEDEC simulation'],
+              ['timing', Clock3, 'Timing simulation'],
               ['compare', Equal, 'Equivalence'],
             ] as const
           ).map(([id, Icon, label]) => (
@@ -187,7 +197,8 @@ export default function ToolDialog({
             className="tool-content"
             onSubmit={(event) => {
               event.preventDefault();
-              onRun(source, tab, {
+              onRun(tab === 'timing' ? timingSource : source, tab, {
+                vectorPeriodPs: tab === 'timing' ? Math.round(periodNs * 1000) : undefined,
                 device,
                 reference: tab === 'compare' ? reference : undefined,
                 sequential,
@@ -198,11 +209,47 @@ export default function ToolDialog({
             }}
           >
             <p>
-              {tab === 'jedec'
-                ? 'Simulate the programmed fuse map using its matching .si vector file. This does not rebuild the source.'
-                : 'Compare physical pin behavior, including output enables. A limit reached is inconclusive, never a successful proof.'}
+              {tab === 'timing'
+                ? 'Rebuild an ATF150x design with its fitted netlist and SDF, drive the companion .si vectors, and open a timestamped waveform recording.'
+                : tab === 'jedec'
+                  ? 'Simulate the programmed fuse map using its matching .si vector file. This does not rebuild the source.'
+                  : 'Compare physical pin behavior, including output enables. A limit reached is inconclusive, never a successful proof.'}
             </p>
-            {fileSelect(tab === 'compare' ? 'Left JEDEC file' : 'JEDEC file', source, setSource)}
+            {tab === 'timing' ? (
+              <>
+                <label className="tool-field">
+                  <span>CUPL source</span>
+                  <select
+                    value={timingSource}
+                    onChange={(event) => setTimingSource(event.target.value)}
+                    required
+                  >
+                    {!pldFiles.length && <option value="">Open a CUPL source first</option>}
+                    {pldFiles.map((file) => (
+                      <option key={file.path}>{file.path}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="tool-field">
+                  <span>Vector period (ns)</span>
+                  <input
+                    type="number"
+                    min={0.004}
+                    max={1000000000}
+                    step={0.004}
+                    required
+                    value={periodNs}
+                    onChange={(event) => setPeriodNs(event.target.valueAsNumber)}
+                  />
+                </label>
+                <p className="muted">
+                  C/K pulses switch at ¼ and ¾ of each period. SDF propagation delays are simulated;
+                  setup/hold checks and output expectations are not evaluated.
+                </p>
+              </>
+            ) : (
+              fileSelect(tab === 'compare' ? 'Left JEDEC file' : 'JEDEC file', source, setSource)
+            )}
             {tab === 'compare' && fileSelect('Right JEDEC file', reference, setReference)}
             {tab === 'compare' && (
               <>
@@ -271,15 +318,21 @@ export default function ToolDialog({
             )}
             <footer>
               <span className="muted">
-                Results appear in {tab === 'jedec' ? 'Waveforms' : 'Output'}.
+                Results appear in {tab === 'compare' ? 'Output' : 'Waveforms'}.
               </span>
               <button
                 className="button primary"
                 type="submit"
-                disabled={!source || (tab === 'compare' && !reference)}
+                disabled={
+                  tab === 'timing' ? !timingSource : !source || (tab === 'compare' && !reference)
+                }
               >
                 <Play size={14} />
-                {tab === 'jedec' ? 'Simulate JEDEC' : 'Compare JEDEC files'}
+                {tab === 'timing'
+                  ? 'Run Timing Simulation'
+                  : tab === 'jedec'
+                    ? 'Simulate JEDEC'
+                    : 'Compare JEDEC files'}
               </button>
             </footer>
           </form>

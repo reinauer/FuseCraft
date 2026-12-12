@@ -2,6 +2,7 @@
 import { parseDesign, parseDiagnostics, parseWaveform, type DeviceCatalog } from './artifacts.ts';
 import type { BrowserToolProject, BrowserFile } from './browser_storage.ts';
 import type { Job, WorkspaceBackend } from './workspace';
+import { makeTimingStimulus, parseTimingNetlist, timingFitterCommand } from './timing_stimulus.ts';
 import {
   compilerArgs,
   compareArgs,
@@ -32,7 +33,7 @@ const emptyJob = (): Job => ({
   diagnostics: [],
   waveform: '',
 });
-const generated = /\.(abs|doc|jed|lst|sim|so|wo|fit|tt2|tt3|io|pin|pla|edf)$/i;
+const generated = /\.(abs|doc|jed|lst|sim|so|wo|fit|tal|tt2|tt3|io|pin|pla|edf|vo|sdo|vcd)$/i;
 const simulationOutputs = /\.(sim|so|wo)$/i;
 
 export function createBrowserBackend(project: BrowserToolProject): WorkspaceBackend {
@@ -67,6 +68,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     library: Uint8Array,
     cwd: string,
     active: Job,
+    extra: { sources?: string[]; top?: string } = {},
   ): Promise<Result> {
     return new Promise((resolve, reject) => {
       const worker = new Worker(assetUrl('wasm/worker.js'), { type: 'module' });
@@ -103,8 +105,111 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
         if (data.error) reject(new Error(data.error));
         else resolve(data.result);
       };
-      worker.postMessage({ id: active.id, tool, args, files, library, cwd });
+      worker.postMessage({ id: active.id, tool, args, files, library, cwd, ...extra });
     });
+  }
+  async function executeTiming(
+    active: Job,
+    snapshot: Awaited<ReturnType<BrowserToolProject['snapshot']>>,
+    options: ToolOptions,
+    library: Uint8Array,
+  ) {
+    const stem = active.source.replace(/\.pld$/i, '');
+    const slash = active.source.lastIndexOf('/');
+    const cwd = slash < 0 ? '' : active.source.slice(0, slash);
+    const prefix = cwd ? cwd + '/' : '';
+    const basename = active.source.slice(slash + 1);
+    const name = basename.startsWith('-') ? './' + basename : basename;
+    const cancelled = () => job !== active || active.cancelled;
+    const removed = snapshot.files
+      .filter((file) => generated.test(file.path) && file.path.replace(/\.[^.]+$/, '') === stem)
+      .map((file) => file.path);
+    let files = snapshot.files.filter((file) => !removed.includes(file.path));
+    async function phase(
+      tool: string,
+      args: string[],
+      label: string,
+      extra?: { sources: string[]; top: string },
+    ) {
+      active.phase = label;
+      active.output += `\n› ${tool} ${args.join(' ')}\n\n`;
+      const result = await invoke(tool, args, files, library, cwd, active, extra);
+      if (cancelled()) throw new Error('Stopped');
+      active.exitCode = result.status;
+      if (tool === 'cupl')
+        active.diagnostics.push(
+          ...parseDiagnostics(
+            [...result.stdout, ...result.stderr].join('\n'),
+            active.source,
+            decode(files, active.source),
+          ),
+        );
+      if (result.status) throw new Error(`${label} failed with exit ${result.status}`);
+      return result;
+    }
+    const compiledResult = await phase(
+      'cupl',
+      [...compilerArgs(options.compiler), name],
+      'compile',
+    );
+    files = compiledResult.files;
+    const report = files.find((file) => file.path.toLowerCase() === (stem + '.fit').toLowerCase());
+    if (!report)
+      throw new Error(
+        'No fitter timing report was produced. Timing simulation currently requires an ATF150x design.',
+      );
+    const invocation = timingFitterCommand(decode(files, report.path));
+    const fitted = await phase(invocation.tool, invocation.args, 'fit timing netlist');
+    files = fitted.files;
+    const netlistPath = report.path.replace(/\.fit$/i, '.vo');
+    const sdfPath = report.path.replace(/\.fit$/i, '.sdo');
+    if (
+      !files.some((file) => file.path === netlistPath) ||
+      !files.some((file) => file.path === sdfPath)
+    )
+      throw new Error('The fitter did not produce a timing netlist and SDF for this device.');
+    const recordingPath = stem + '.timing.vcd';
+    const stimulus = makeTimingStimulus(
+      decode(files, stem + '.si'),
+      decode(files, active.source),
+      parseTimingNetlist(decode(files, netlistPath)),
+      options.vectorPeriodPs,
+      recordingPath.slice(slash + 1),
+    );
+    active.output += stimulus.notes.join('\n') + '\n';
+    const cellResponse = await fetch(assetUrl('wasm/atf150x_cells.v'));
+    if (!cellResponse.ok) throw new Error('The ATF150x timing cell library could not be loaded');
+    if (cancelled()) return;
+    const unique = (suffix: string) => {
+      let name = '__lincupl_' + suffix;
+      while (files.some((file) => file.path === prefix + name)) name = '_' + name;
+      return prefix + name;
+    };
+    const cellPath = unique('timing_cells.v'),
+      benchPath = unique('timing_tb.v');
+    const artifacts = files;
+    files = [
+      ...files.filter((file) => file.path !== recordingPath),
+      { path: cellPath, data: new Uint8Array(await cellResponse.arrayBuffer()) },
+      { path: benchPath, data: new TextEncoder().encode(stimulus.verilog) },
+    ];
+    const result = await phase('timing', [], 'simulate timing', {
+      sources: [cellPath, netlistPath, benchPath],
+      top: 'lincupl_tb',
+    });
+    if (!result.stdout.some((line) => line.includes('LINCUPL_TIMING_COMPLETE')))
+      throw new Error('Timing simulation stopped before its stimulus completed');
+    const recording = result.files.find((file) => file.path === recordingPath);
+    if (!recording) throw new Error('Timing simulation produced no waveform recording');
+    await project.publish(
+      [...artifacts.filter((file) => file.path !== recordingPath), recording],
+      snapshot.generation,
+      removed,
+    );
+    if (cancelled()) return;
+    compiled.set(active.source, decode(artifacts, active.source));
+    active.waveform = recordingPath;
+    active.exitCode = 0;
   }
   async function execute(
     active: Job,
@@ -123,6 +228,10 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     try {
       const { library } = await loadAssets();
       if (job !== active || active.cancelled) return;
+      if (active.action === 'timing') {
+        await executeTiming(active, snapshot, options, library);
+        return;
+      }
       const slash = active.source.lastIndexOf('/');
       const cwd = active.action === 'compare' || slash < 0 ? '' : active.source.slice(0, slash);
       const basename = active.source.slice(slash + 1);
@@ -235,7 +344,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
       },
       async run(source, action, options = {}) {
         if (job.running) throw new Error('A job is already running');
-        if (!['build', 'simulate', 'jedec', 'compare'].includes(action))
+        if (!['build', 'simulate', 'jedec', 'compare', 'timing'].includes(action))
           throw new Error('Unknown tool action');
         const checked = normalizeToolOptions(options);
         const snapshot = await project.snapshot();
@@ -254,7 +363,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
         )
           throw new Error('Select an existing reference JEDEC file');
         if (
-          (action === 'simulate' || action === 'jedec') &&
+          (action === 'simulate' || action === 'jedec' || action === 'timing') &&
           !snapshot.files.some((file) => file.path === source.replace(/\.(pld|jed)$/i, '.si'))
         )
           throw new Error('Add a companion .si file with simulation vectors');

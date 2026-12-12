@@ -4,6 +4,7 @@
 
 #include "../common/cupl_highlighter.h"
 #include "../common/help_window.h"
+#include "../common/timing_runner.h"
 #include "../linsim/TimedWaveformView.h"
 #include "code_editor.h"
 #include "command_line_tools.h"
@@ -996,6 +997,56 @@ int run() {
         errDlg.show();
         QApplication::processEvents();
         allOk &= check(!errDlg.grab().isNull(), "Offscreen render of ErrorViewerDialog");
+    }
+
+    {
+        TimingSimulationOptions tools;
+        TimingSimulationRunner::discoverIcarus(&tools);
+        if (!tools.iverilogProgram.isEmpty() && !tools.vvpProgram.isEmpty()) {
+            QTemporaryDir timingDirectory;
+            const QDir directory(timingDirectory.path());
+            const QString source = directory.filePath(QStringLiteral("timing_test.pld"));
+            const QString vectors = directory.filePath(QStringLiteral("timing_test.si"));
+            const QString recording = directory.filePath(QStringLiteral("timing-result.vcd"));
+            const QByteArray design = "Name timing_test;\nDevice f1502plcc44;\nPin 2 = a;\nPin 4 = y;\ny = !a;\n";
+            const QByteArray stimulus = "Name timing_test;\nDevice f1502plcc44;\nORDER: a, y;\nVECTORS:\n0 H\n1 L\n";
+            QFile pld(source), si(vectors);
+            const bool prepared = pld.open(QIODevice::WriteOnly) && pld.write(design) == design.size() &&
+                si.open(QIODevice::WriteOnly) && si.write(stimulus) == stimulus.size();
+            pld.close(); si.close();
+            MainWindow timingWindow;
+            timingWindow.deviceLibrary().loadLibrary(win.deviceLibrary().libraryPath());
+            timingWindow.compilerOptions().jedec = false;
+            timingWindow.compilerOptions().simulate = false;
+            QString error;
+            allOk &= check(prepared && timingWindow.openFile(source), "Open isolated timing simulation design");
+            allOk &= check(!timingWindow.startTimingSimulation(5, &error, recording) && !error.isEmpty(),
+                           "Timing simulation rejects a fractional quarter-vector interval");
+            const bool started = timingWindow.startTimingSimulation(100000, &error, recording);
+            allOk &= check(started, "Start timing simulation from editor compiler options", error);
+            if (started) {
+                allOk &= check(!timingWindow.startTimingSimulation(100000, &error, recording),
+                               "Timing simulation rejects concurrent runs");
+                const bool finished = timingWindow.waitForActiveProcess(60000);
+                allOk &= check(finished && timingWindow.lastRunSucceeded(),
+                               "Editor fits and simulates a timing netlist", timingWindow.buildLogText());
+                auto *view = timingWindow.findChild<TimedWaveformView *>();
+                allOk &= check(view && view->document()->filePath == recording &&
+                                   view->document()->endTime > 0 && timingWindow.tabCount() == 1,
+                               "Timing simulation automatically opens its VCD without replacing the source");
+                allOk &= check(!timingWindow.compilerOptions().jedec,
+                               "Timing fitting leaves the saved compiler options unchanged");
+                allOk &= check(pld.open(QIODevice::ReadOnly) && pld.readAll() == design &&
+                                   si.open(QIODevice::ReadOnly) && si.readAll() == stimulus,
+                               "Timing simulation preserves design and vector files");
+                const QString cancelled = directory.filePath(QStringLiteral("cancelled.vcd"));
+                const bool cancelling = timingWindow.startTimingSimulation(100000, &error, cancelled);
+                timingWindow.stopTimingSimulation();
+                allOk &= check(cancelling && timingWindow.waitForActiveProcess(5000) &&
+                                   !timingWindow.lastRunSucceeded() && !QFileInfo::exists(cancelled),
+                               "Cancelling timing simulation leaves no partial recording");
+            }
+        }
     }
 
     // Options > Font...: editor, message and sidebar fonts, kept in QSettings;

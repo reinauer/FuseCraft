@@ -8,6 +8,7 @@
 #include "../common/desktop_theme.h"
 #include "../common/help_window.h"
 #include "../common/timing_widget.h"
+#include "../common/timing_runner.h"
 #include "../lincupl/pin_diagram.h"
 
 #include <QApplication>
@@ -48,6 +49,7 @@
 #include <QTabWidget>
 #include <QToolBar>
 #include <QToolButton>
+#include <QTimer>
 #include <QStyle>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
@@ -75,6 +77,34 @@ MainWindow::MainWindow(QWidget *parent)
 
     setupUi();
     setupMenusAndToolbar();
+    timingRunner_ = new TimingSimulationRunner(this);
+    connect(timingRunner_, &TimingSimulationRunner::output, this, [this](const QString &text) {
+        simConsoleOut_->moveCursor(QTextCursor::End);
+        simConsoleOut_->insertPlainText(text);
+        simConsoleOut_->moveCursor(QTextCursor::End);
+    });
+    connect(timingRunner_, &TimingSimulationRunner::phaseChanged, this, [this](const QString &phase) {
+        setRunStatus(phase);
+    });
+    connect(timingRunner_, &TimingSimulationRunner::finished, this, [this](bool ok, const QString &path, const QString &error) {
+        actSimulate_->setEnabled(true);
+        actCompileSimulate_->setEnabled(true);
+        actTimingSimulate_->setEnabled(true);
+        actCancelTiming_->setEnabled(false);
+        QString loadError;
+        if (ok && importVcd(path, &loadError)) {
+            setRunStatus(QStringLiteral("Timing recording ready"), QStringLiteral("success"));
+        } else {
+            const QString message = loadError.isEmpty() ? error : loadError;
+            setRunStatus(error.contains(QStringLiteral("cancelled")) ? QStringLiteral("Cancelled") : QStringLiteral("Timing failed"));
+            if (timingInteractive_ && !closeAfterTiming_ && !error.contains(QStringLiteral("cancelled")))
+                QMessageBox::warning(this, QStringLiteral("Timing Simulation"), message);
+        }
+        if (closeAfterTiming_) {
+            closeAfterTiming_ = false;
+            QTimer::singleShot(0, this, &QWidget::close);
+        }
+    });
     loadSettings();
 
     waveformEditor_->setDocument(&doc_);
@@ -795,6 +825,14 @@ void MainWindow::setupMenusAndToolbar() {
     actCompileSimulate_ = simMenu->addAction(lincuplIcon(QStringLiteral("compile-simulate")), QStringLiteral("&Compile && Simulate"), QKeySequence(Qt::SHIFT | Qt::Key_F9), this, [this]() {
         runSimulation(true, true);
     });
+    actTimingSimulate_ = simMenu->addAction(lincuplIcon(QStringLiteral("simulate")), QStringLiteral("Run &Timing Simulation..."),
+        QKeySequence(Qt::CTRL | Qt::Key_F9), this, &MainWindow::onRunTimingSimulation);
+    actTimingSimulate_->setObjectName(QStringLiteral("RunTimingSimulation"));
+    actCancelTiming_ = simMenu->addAction(QStringLiteral("Cancel Timing Simulation"), this, [this] {
+        if (timingRunner_) timingRunner_->cancel();
+    });
+    actCancelTiming_->setObjectName(QStringLiteral("CancelTimingSimulation"));
+    actCancelTiming_->setEnabled(false);
     simMenu->addSeparator();
     vectorActions_.append(simMenu->addAction(QStringLiteral("&Assign Simulator Results"), this, &MainWindow::onAssignSimulatorResults));
     simMenu->addSeparator();
@@ -1024,6 +1062,12 @@ void MainWindow::rebuildWindowList() {
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {
+    if (timingRunner_ && timingRunner_->isRunning()) {
+        closeAfterTiming_ = true;
+        timingRunner_->cancel();
+        event->ignore();
+        return;
+    }
     if (simulationRunning_) {
         // The simulation runs in a nested event loop of this window.
         statusBar()->showMessage(QStringLiteral("Wait for the simulation to finish before closing."), 4000);
@@ -1572,7 +1616,7 @@ void MainWindow::populateDiagnosticsFromLog(const QString &logText, bool succeed
 }
 
 bool MainWindow::runSimulation(bool compileFirst, bool interactive, QString *logOut) {
-    if (simulationRunning_) {
+    if (simulationRunning_ || (timingRunner_ && timingRunner_->isRunning())) {
         if (logOut) *logOut = QStringLiteral("A simulation is already running in this window.");
         return false;
     }
@@ -1768,6 +1812,77 @@ bool MainWindow::runSimulation(bool compileFirst, bool interactive, QString *log
     if (logOut) *logOut = combinedLog;
     succeeded = ranOk && (csimExit == 0);
     return succeeded;
+}
+
+void MainWindow::onRunTimingSimulation() {
+    QSettings settings;
+    bool accepted = false;
+    const double nanoseconds = QInputDialog::getDouble(this, QStringLiteral("Run Timing Simulation"),
+        QStringLiteral("Time between stimulus vectors (ns).\nUse a multiple of 0.004 ns (4 ps)."),
+        settings.value(QStringLiteral("timing/vectorPeriodNs"), 100.0).toDouble(),
+        0.004, 1000000000.0, 3, &accepted);
+    if (!accepted) return;
+    const quint64 period = static_cast<quint64>(qRound64(nanoseconds * 1000.0));
+    QString error;
+    if (!runTimingSimulation(period, true, &error)) {
+        QMessageBox::warning(this, QStringLiteral("Timing Simulation"), error);
+        return;
+    }
+    settings.setValue(QStringLiteral("timing/vectorPeriodNs"), nanoseconds);
+}
+
+bool MainWindow::runTimingSimulation(quint64 vectorPeriodPs, bool interactive, QString *errorOut) {
+    if (vectorPeriodPs < 4 || vectorPeriodPs > 1000000000000ULL || vectorPeriodPs % 4) {
+        if (errorOut) *errorOut = QStringLiteral("Choose a multiple of 0.004 ns (4 ps) between 0.004 ns and 1 second.");
+        return false;
+    }
+    if (simulationRunning_ || timingRunner_->isRunning()) {
+        if (errorOut) *errorOut = QStringLiteral("A simulation is already running in this window.");
+        return false;
+    }
+    if (siEditorDirty_) {
+        onApplySiSourceEdits();
+        if (siEditorDirty_) {
+            if (errorOut) *errorOut = QStringLiteral("Correct the test-vector source before running timing simulation.");
+            return false;
+        }
+    }
+    if (doc_.filePath.isEmpty() && (!interactive || !onFileSaveAs())) {
+        if (errorOut) *errorOut = QStringLiteral("Save the simulation input next to its CUPL design first.");
+        return false;
+    }
+    QString source = SimDocument::findCompanionFile(doc_.filePath, QStringLiteral(".pld"));
+    if (source.isEmpty() && !doc_.header.name.isEmpty())
+        source = SimDocument::findCompanionFile(QFileInfo(doc_.filePath).dir().filePath(doc_.header.name), QStringLiteral(".pld"));
+    if (source.isEmpty()) {
+        if (errorOut) *errorOut = QStringLiteral("No companion CUPL .pld source was found for these vectors.");
+        return false;
+    }
+    if (!ProjectAccess::ensureDirectory(QFileInfo(source).absolutePath(), this, errorOut, interactive)) return false;
+    TimingSimulationOptions options;
+    options.sourcePath = source;
+    options.simulationPath = doc_.filePath;
+    options.compilerProgram = findCliBinary(QStringLiteral("cupl"));
+    options.libraryPath = resolveActiveLibrary();
+    options.vectorPeriodPs = vectorPeriodPs;
+    options.outputPath = QFileInfo(source).dir().filePath(QFileInfo(source).completeBaseName() + QStringLiteral(".timing.vcd"));
+    const QDir app(QCoreApplication::applicationDirPath());
+    const QStringList cells = {QDir(QFileInfo(options.libraryPath).absolutePath()).filePath(QStringLiteral("verilog/atf150x_cells.v")),
+        app.filePath(QStringLiteral("../Resources/share/lincupl/verilog/atf150x_cells.v")),
+        app.filePath(QStringLiteral("../share/lincupl/verilog/atf150x_cells.v"))};
+    for (const QString &path : cells) if (QFileInfo(path).isFile()) { options.cellsPath = path; break; }
+    if (!ProjectAccess::prepareChild(options.environment, errorOut)) return false;
+    timingInteractive_ = interactive;
+    simConsoleOut_->clear();
+    simConsoleDock_->show();
+    if (!timingRunner_->start(options, doc_, errorOut)) return false;
+    if (timingRunner_->isRunning()) {
+        actSimulate_->setEnabled(false);
+        actCompileSimulate_->setEnabled(false);
+        actTimingSimulate_->setEnabled(false);
+        actCancelTiming_->setEnabled(true);
+    }
+    return true;
 }
 
 void MainWindow::onFileNew() {

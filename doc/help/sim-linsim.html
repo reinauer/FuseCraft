@@ -16,11 +16,13 @@ which opens the vectors of the current design, or on its own with a
 <tt>.si</tt> or <tt>.wo</tt> file.</p>
 
 <h2 id="window">The window</h2>
-<p>Each document has a window of its own with three tabs, also reached
+<p>Each document has a window of its own with four tabs, also reached
 through the <b>Window</b> menu:</p>
 <ul>
-<li><b>Waveform Editor</b> (<kbd>Alt+1</kbd>): one row per signal, one
+<li><b>Waveforms</b> (<kbd>Alt+1</kbd>): one row per signal, one
 column per vector.  Buses (fields) can be expanded into their bits.</li>
+<li><b>Timing</b>: fitted propagation delays, register requirements and
+clock limits.</li>
 <li><b>Simulation Listing (.SO)</b> (<kbd>Alt+2</kbd>): the
 <a href="sim-listing.html">listing</a> of the last run.</li>
 <li><b>Simulation Source (.SI)</b> (<kbd>Alt+3</kbd>): the text of the
@@ -107,6 +109,27 @@ without a timescale use raw ticks. Select signals by name, choose a bus
 radix, and zoom in to inspect transitions. Click to place cursor A and
 Shift-click to place cursor B; the cursor labels show both timestamps
 and their difference. Import errors leave the previous recording open.</p>
+
+<h2 id="timing-simulation">Running a timing simulation</h2>
+<p><b>Run Timing Simulation</b> compiles a snapshot of the design, generates
+an ATF150x Verilog netlist and SDF delay file, and runs Icarus Verilog.
+The resulting <tt>.vcd</tt> recording opens automatically under
+<b>Waveforms</b>. The command is available in LinCUPL's <b>Run</b> menu,
+LinSim's <b>Simulator</b> menu and WebCUPL's <b>Timing</b> tab. Desktop
+packages include Icarus; a development build can also use an installed
+<tt>iverilog</tt> and <tt>vvp</tt>. WebCUPL runs the compiler, fitter and
+simulator locally in the browser.</p>
+<p>The matching <tt>.si</tt> file supplies the input stimulus. Choose the
+duration of each vector; the default is 100 ns. Clock states <tt>C</tt>
+and <tt>K</tt> transition at one quarter and three quarters of the vector
+period. Output expectations release bidirectional pins for observation.
+Programming preload states (<tt>P</tt>) are not supported by this mode.
+The editable vectors remain available after viewing the recording.</p>
+<p>This mode applies SDF propagation and output-enable delays. Icarus does
+not enforce SDF setup and hold checks; review those requirements in the
+<b>Timing</b> tab. Devices without an ATF150x timing netlist or a known
+speed grade cannot produce this simulation. A failed or cancelled run
+keeps the previous recording.</p>
 
 <h2 id="output">Saving, printing and export</h2>
 <p><b>File &gt; Save (.SI)</b> writes the vectors as a <tt>.si</tt> file,

@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: BSD-2-Clause
+import { parseVectorDocument } from './vector_document.ts';
+export interface TimingPort {
+  name: string;
+  direction: 'input' | 'output' | 'inout';
+}
+export interface TimingNetlist {
+  module: string;
+  ports: TimingPort[];
+}
+const nameOf = (name: string) => name.trim().replace(/^\\/, '');
+const identifier = (name: string) => '\\' + name + ' ';
+const validName = (name: string) =>
+  name.length > 0 && name.length <= 1024 && /^[!-\x7e]+$/.test(name) && !name.includes('\\');
+export function parseTimingNetlist(text: string): TimingNetlist {
+  if (text.length > 16 * 1024 * 1024) throw new Error('Timing netlist exceeds 16 MiB');
+  const source = text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, ' ');
+  const id = '(\\\\[^\\s]+|[A-Za-z_][A-Za-z0-9_$]*)';
+  const modules = [
+    ...source.matchAll(new RegExp('\\bmodule\\s+' + id + '\\s*\\((.*?)\\)\\s*;', 'gs')),
+  ];
+  if (modules.length !== 1)
+    throw new Error(
+      'A fitted timing netlist must contain exactly one module with a scalar interface',
+    );
+  const module = nameOf(modules[0][1]);
+  if (!validName(module)) throw new Error('Invalid fitted module name');
+  const declarations = new Map<string, TimingPort['direction']>();
+  for (const match of source.matchAll(
+    new RegExp('\\b(input|output|inout)\\s+' + id + '\\s*;', 'g'),
+  )) {
+    const name = nameOf(match[2]);
+    if (!validName(name) || declarations.has(name))
+      throw new Error('Invalid or duplicate fitted port ' + name);
+    declarations.set(name, match[1] as TimingPort['direction']);
+  }
+  const names = modules[0][2].split(',').map(nameOf);
+  if (!names.length || names.length > 1024)
+    throw new Error('The fitted interface must contain between 1 and 1024 ports');
+  const seen = new Set<string>();
+  const ports = names.map((name) => {
+    const direction = declarations.get(name);
+    if (!validName(name) || !direction || seen.has(name.toLowerCase()))
+      throw new Error('Missing scalar declaration or ambiguous fitted port ' + name);
+    seen.add(name.toLowerCase());
+    return { name, direction };
+  });
+  if (ports.length !== declarations.size)
+    throw new Error('The fitted port declarations differ from the module interface');
+  return { module, ports };
+}
+export function makeTimingStimulus(
+  vectors: string,
+  source: string,
+  netlist: TimingNetlist,
+  periodPs = 100000,
+  dumpFile = 'design.timing.vcd',
+): { verilog: string; durationPs: bigint; notes: string[] } {
+  if (!Number.isSafeInteger(periodPs) || periodPs < 4 || periodPs > 1000000000000 || periodPs % 4)
+    throw new Error('The vector period must be a multiple of 4 ps, from 4 ps to 1 second');
+  if (!dumpFile || /[\\/"\r\n\x00-\x1f]/.test(dumpFile))
+    throw new Error('The waveform output needs a plain file name');
+  const document = parseVectorDocument(vectors, source);
+  if (!document.steps || document.steps > 100000)
+    throw new Error('Timing simulation requires between 1 and 100000 test vectors');
+  if (document.steps * document.columns.length > 4000000)
+    throw new Error('Timing stimulus exceeds four million pin states');
+  const columns = new Map<string, { index: number; inverted: boolean }>();
+  document.columns.forEach((column, index) => {
+    const key = column.name.replace(/^!/, '').toLowerCase();
+    if (columns.has(key)) throw new Error('Signal occurs more than once in ORDER: ' + key);
+    columns.set(key, {
+      index,
+      inverted: column.name.startsWith('!') !== column.group.startsWith('!'),
+    });
+  });
+  for (const port of netlist.ports) {
+    if (port.direction === 'input' && !columns.has(port.name.toLowerCase()))
+      throw new Error('Input is missing from ORDER: ' + port.name);
+  }
+  const names = new Set(netlist.ports.map((port) => port.name.toLowerCase()));
+  let prefix = '__lincupl_';
+  while (netlist.ports.some((port) => port.name.startsWith(prefix))) prefix = '_' + prefix;
+  if (document.steps * netlist.ports.length * (prefix.length + 80) * 3 > 64 * 1024 * 1024)
+    throw new Error('Generated timing stimulus would exceed 64 MiB');
+  const instance = prefix + 'dut';
+  const lines = ['`timescale 1ps/1ps', 'module lincupl_tb;'];
+  for (const [index, port] of netlist.ports.entries()) {
+    lines.push(`    wire ${identifier(port.name)};`);
+    if (port.direction !== 'output')
+      lines.push(
+        `    reg ${prefix}drive_${index} = 1'bz;`,
+        `    assign ${identifier(port.name)}= ${prefix}drive_${index};`,
+      );
+  }
+  lines.push(
+    `    ${identifier(netlist.module)}${instance} (${netlist.ports.map((port) => identifier(port.name)).join(', ')});`,
+    '    initial begin',
+    `        $dumpfile("${dumpFile}");`,
+    `        $dumpvars(0, ${instance});`,
+  );
+  const quarter = periodPs / 4;
+  for (const row of document.rows) {
+    const states = row.cells.map((cell) => cell.states).join('');
+    document.columns.forEach((column, index) => {
+      const state = states[index];
+      if (state === 'P')
+        throw new Error(
+          `Vector ${row.step} uses register preload P on ${column.name}. Timing netlists do not model programming preload.`,
+        );
+      if (/[01CK]/.test(state) && !names.has(column.name.replace(/^!/, '').toLowerCase()))
+        throw new Error(
+          `Vector ${row.step} drives ${column.name}, which is not an external port in the fitted netlist`,
+        );
+    });
+    if (row.repeat > 1) lines.push(`        repeat (${row.repeat}) begin`);
+    lines.push(`        // Vector ${row.step}`);
+    for (let phase = 0; phase < 3; phase++) {
+      if (phase) lines.push(`        #${phase === 1 ? quarter : quarter * 2};`);
+      for (const [index, port] of netlist.ports.entries()) {
+        const column = columns.get(port.name.toLowerCase());
+        const state = column ? states[column.index] : 'X';
+        if (port.direction === 'output') {
+          if (/[01CK]/.test(state))
+            throw new Error(
+              `Vector ${row.step} drives output-only port ${port.name}. Use L/H for expected output levels.`,
+            );
+          continue;
+        }
+        const clock = state === 'C' || state === 'K';
+        if (phase && !clock) continue;
+        let value = 'z';
+        if (clock) value = (state === 'C') === (phase === 1) ? '1' : '0';
+        else if (state === '0' || state === '1') value = state;
+        else if (port.direction === 'input') {
+          if (state === 'X') value = 'x';
+          else if (state !== 'Z')
+            throw new Error(
+              `Vector ${row.step} has output expectation ${state} on input-only port ${port.name}`,
+            );
+        }
+        if (column?.inverted && (value === '0' || value === '1')) value = value === '0' ? '1' : '0';
+        lines.push(`        ${prefix}drive_${index} = 1'b${value};`);
+      }
+    }
+    lines.push(`        #${quarter};`);
+    if (row.repeat > 1) lines.push('        end');
+    if (lines.length > 2000000)
+      throw new Error('Generated timing stimulus exceeds two million statements');
+  }
+  lines.push(
+    '        $display("LINCUPL_TIMING_COMPLETE");',
+    '        $finish;',
+    '    end\nendmodule\n',
+  );
+  const verilog = lines.join('\n');
+  if (verilog.length > 64 * 1024 * 1024)
+    throw new Error('Generated timing stimulus exceeds 64 MiB');
+  return {
+    verilog,
+    durationPs: BigInt(document.steps) * BigInt(periodPs),
+    notes: [
+      'SDF propagation delays are simulated; Icarus Verilog does not enforce setup/hold timing checks.',
+      'C/K pulses switch at one quarter and three quarters of the vector period. Output expectations are observed, not driven or checked.',
+    ],
+  };
+}
+/** Recover the fresh fitter invocation, preserving its package and strategies. */
+export function timingFitterCommand(report: string): { tool: string; args: string[] } {
+  const command = report.split(/\r?\n/).find((line) => /^fit150[248]\s/i.test(line));
+  if (!command)
+    throw new Error('Timing simulation requires an ATF150x fitted netlist and SDF report');
+  const words: string[] = [];
+  let word = '',
+    quote = '',
+    present = false;
+  for (const char of command.trim()) {
+    if (quote) {
+      if (char === quote) quote = '';
+      else word += char;
+      present = true;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+      present = true;
+    } else if (/\s/.test(char)) {
+      if (present) {
+        words.push(word);
+        word = '';
+        present = false;
+      }
+    } else {
+      word += char;
+      present = true;
+    }
+  }
+  if (quote) throw new Error('Unterminated quoted argument in fitted report');
+  if (present) words.push(word);
+  return {
+    tool: words[0].toLowerCase(),
+    args: [...words.slice(1), '-str', 'timing_netlist', 'ON', '-str', 'timing_report', 'ON'],
+  };
+}

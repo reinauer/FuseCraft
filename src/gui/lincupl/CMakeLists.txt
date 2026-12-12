@@ -62,6 +62,10 @@ set(LINCUPL_SOURCES
     mainwindow_timing.cpp
     ../common/timing_report.cpp
     ../common/timing_widget.cpp
+    ../common/timing_runner.cpp
+    ../common/timing_runner.h
+    ../common/timing_stimulus.cpp
+    ../common/timing_stimulus.h
     ../linsim/SimDocument.cpp
     ../linsim/WaveformView.cpp
     ../common/vcd_document.cpp
