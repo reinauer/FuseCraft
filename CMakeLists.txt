@@ -431,13 +431,17 @@ if(NOT EMSCRIPTEN)
             ${_device_install_depends})
 endif()
 
-# Cell library of the Verilog netlists the ATF150x fitters write
-# (-str Verilog_sim): staged beside the device library, where the tests
-# and the macOS bundle take it from, and installed to share/lincupl/verilog.
+# Cell libraries of the Verilog netlists the ATF150x fitters and xc95fit
+# write (-str Verilog_sim): staged beside the device library, where the
+# tests and the macOS bundle take them from, and installed to
+# share/lincupl/verilog.
 set(LINCUPL_FIT150X_CELLS "${CMAKE_CURRENT_SOURCE_DIR}/src/fit150x/atf150x_cells.v")
+set(LINCUPL_XC95FIT_CELLS "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit/xc95xl_cells.v")
 configure_file("${LINCUPL_FIT150X_CELLS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/atf150x_cells.v" COPYONLY)
+configure_file("${LINCUPL_XC95FIT_CELLS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/xc95xl_cells.v" COPYONLY)
 if(NOT EMSCRIPTEN)
-    install(FILES "${LINCUPL_FIT150X_CELLS}" DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/verilog")
+    install(FILES "${LINCUPL_FIT150X_CELLS}" "${LINCUPL_XC95FIT_CELLS}"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/verilog")
 endif()
 
 # Help pages of the GUI programs (doc/help): staged into
@@ -1464,6 +1468,12 @@ if(Python3_EXECUTABLE)
     add_test(NAME xc95fit_fit
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/xc95fit_fit.py" "$<TARGET_FILE_DIR:xc95fit>")
     set_tests_properties(xc95fit_fit PROPERTIES TIMEOUT 120)
+    add_test(NAME xc95fit_timing
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/xc95fit_timing.py" "$<TARGET_FILE_DIR:xc95fit>")
+    set_tests_properties(xc95fit_timing PROPERTIES TIMEOUT 300)
+    add_test(NAME xc95fit_verilog
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/xc95fit_verilog.py" "$<TARGET_FILE_DIR:xc95fit>")
+    set_tests_properties(xc95fit_verilog PROPERTIES TIMEOUT 600)
     add_test(NAME seq_api
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/seq_api.py" "$<TARGET_FILE_DIR:jedcompare>")
     set_tests_properties(seq_api PROPERTIES TIMEOUT 120)
