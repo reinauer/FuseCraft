@@ -47,6 +47,7 @@
 #include <string.h>
 #include <time.h>
 #include "locate.h"
+#include "runfit.h"
 #include "strutil.h"
 #include "cupl_phases.h"
 #include "expand_int.h"
@@ -112,6 +113,9 @@ int expand_error_count;
 static int g_listing;                  /* 'l' flag, errors are copied to the .lst file */
 static int g_long_messages;            /* 'q' flag, "file(line) : Error" format */
 int expand_keep_xor;
+int expand_xor_form;
+int cupl_xor_form_written;
+int cupl_xor_form_off;
 static FILE *g_list_file;
 static char *g_list_name;
 static int g_line_known;               /* equations are being read; messages show expand_line */
@@ -333,6 +337,51 @@ void *expand_alloc_tracked(size_t size, const char *context)
  * Phase driver
  * ------------------------------------------------------------------------- */
 
+/* The fitters that read the XOR form of the fitter PLA (doc/pla-xor.md):
+ * LinCUPL's own programs.  The device library names the ATF150x fitters
+ * through their launchers "find150x". */
+static int fitter_reads_xor_form(void)
+{
+    static const char *const k_fitters[] = { "fit1502", "fit1504", "fit1508", "xc95fit", NULL };
+    char name[16];
+    char program[PATH_MAX];
+    if (dev_u8(dev_info(INFO_PLA_FORMAT)) < 2) {
+        return 0;
+    }
+    dev_string(dev_info(INFO_FITTER), name, sizeof(name));
+    if (strncmp(name, "find", 4) == 0) {
+        memmove(name + 3, name + 4, strlen(name + 4) + 1);
+        name[1] = 'i';
+        name[2] = 't';
+    }
+    for (int i = 0; k_fitters[i] != NULL; i++) {
+        if (strcmp(name, k_fitters[i]) == 0) {
+            /* a native program; a Windows fitter of that name is Atmel's */
+            return runfit_find_fitter(name, expand_args[2], program, sizeof(program)) == 1;
+        }
+    }
+    return 0;
+}
+
+/* How the equations of the current device treat XOR: $LINCUPL_PLA_XOR
+ * "flat" multiplies every XOR out as for any fitter, "always" keeps every
+ * XOR the fitter can take (a test aid); otherwise an XOR is kept where its
+ * sum of products would be large. */
+static int xor_form_mode(void)
+{
+    const char *env = getenv("LINCUPL_PLA_XOR");
+    if (cupl_xor_form_off || (env != NULL && strcmp(env, "flat") == 0)) {
+        return XOR_FORM_NEVER;
+    }
+    if (!fitter_reads_xor_form()) {
+        return XOR_FORM_NEVER;
+    }
+    if (env != NULL && strcmp(env, "always") == 0) {
+        return XOR_FORM_ALWAYS;
+    }
+    return XOR_FORM_LARGE;
+}
+
 /* All equations of a design section.  Returns what
  * expand_read_equation() returned last. */
 static int process_equations(void)
@@ -397,6 +446,7 @@ static void process_file(void)
             snprintf(expand_device_name, CF_HDR_EXTRA - CF_HDR_DEVICE, "%s", alt_name);
         }
         expand_write_section_header();
+        expand_xor_form = xor_form_mode();
         expand_set_polarity_states();
         expand_write_symbols();
         expand_expr = NULL;
@@ -481,6 +531,8 @@ static void reset_state(void)
     g_listing = 0;
     g_long_messages = 0;
     expand_keep_xor = 0;
+    expand_xor_form = XOR_FORM_NEVER;
+    cupl_xor_form_written = 0;
     g_list_file = NULL;
     g_list_name = NULL;
     g_line_known = 0;

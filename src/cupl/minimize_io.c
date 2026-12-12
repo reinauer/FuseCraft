@@ -444,6 +444,104 @@ void minimize_free_frame(frame_t *f)
     phase_free(f);
 }
 
+/* -------------------------------------------------------------------------
+ * XOR form: a frame whose rows are the operands of an XOR, each ended by a
+ * separator row but the last (expand_frame.c).  Every operand is minimized
+ * on its own; a frame of two operands goes through the sections of
+ * next_row() like the XOR of a device's macrocell.
+ * ------------------------------------------------------------------------- */
+
+/* number of operands of a frame */
+int minimize_frame_sections(const frame_t *f)
+{
+    int n = 1;
+    for (int i = 0; i < (int)f->num_rows - 1 && i < f->alloc_rows; i++) {
+        if (row_mask(f, i)[0] == ROW_SEPARATOR) {
+            n++;
+        }
+    }
+    return n;
+}
+
+/* a new frame with the rows of one operand (none for section -1) */
+frame_t *minimize_section_frame(const frame_t *f, int section)
+{
+    frame_t *copy = minimize_alloc_tracked(sizeof(*copy), "XOR form");
+    *copy = *f;
+    copy->next = NULL;
+    copy->presolved = 0;
+    int first = 0, s = 0, end = 0;
+    if (section >= 0) {
+        for (end = 0; end < (int)f->num_rows; end++) {
+            int separator = end < (int)f->num_rows - 1 && row_mask(f, end)[0] == ROW_SEPARATOR;
+            if (s == section && (separator || end == (int)f->num_rows - 1)) {
+                end++;
+                break;
+            }
+            if (separator) {
+                s++;
+                first = end + 1;
+            }
+        }
+    }
+    int rows = section >= 0 ? end - first : 0;
+    copy->num_rows = (uint16_t)rows;
+    copy->alloc_rows = rows;
+    copy->total_words = rows * f->row_words;
+    copy->data = minimize_alloc_tracked((size_t)(rows > 0 ? rows : 1) * (size_t)f->row_words * sizeof(uint16_t),
+                                        "XOR form");
+    if (rows > 0) {
+        memcpy(copy->data, row_out(f, first), (size_t)rows * (size_t)f->row_words * sizeof(uint16_t));
+        row_mask(copy, rows - 1)[0] = 0;
+    }
+    return copy;
+}
+
+/* append the rows of a minimized operand; all but the last operand end
+ * with a separator.  An operand without rows is 0 and is left out; when
+ * nothing is left, the frame is the constant 0. */
+void minimize_append_section(frame_t *dst, const frame_t *src, int last)
+{
+    int rows = src->num_rows;
+    int at = dst->num_rows;
+    int add = rows > 0 ? rows : (last && at == 0 ? 1 : 0);
+    if (add == 0) {
+        if (last && at > 0) {
+            row_mask(dst, at - 1)[0] = 0;
+        }
+        return;
+    }
+    uint16_t *data = minimize_alloc_tracked((size_t)(at + add) * (size_t)dst->row_words * sizeof(uint16_t),
+                                            "XOR form");
+    if (at > 0) {
+        memcpy(data, dst->data, (size_t)at * (size_t)dst->row_words * sizeof(uint16_t));
+    }
+    phase_free(dst->data);
+    dst->data = data;
+    dst->alloc_rows = at + add;
+    dst->num_rows = (uint16_t)(at + add);
+    dst->total_words = (at + add) * dst->row_words;
+    if (rows > 0) {
+        memcpy(row_out(dst, at), src->data, (size_t)rows * (size_t)dst->row_words * sizeof(uint16_t));
+    } else {
+        /* the constant 0: symbol 0 in the mask and value planes */
+        int plane_words = dst->row_words / 3;
+        memcpy(row_out(dst, at), src->data, (size_t)plane_words * sizeof(uint16_t));
+        memset(row_mask(dst, at), 0, (size_t)plane_words * 2 * sizeof(uint16_t));
+        row_mask(dst, at)[1] = 1;
+        row_val(dst, at)[1] = 1;
+    }
+    row_mask(dst, at + add - 1)[0] = last ? 0 : ROW_SEPARATOR;
+}
+
+/* replace the queue of frames to minimize; returns the old one */
+frame_t *minimize_swap_queue(frame_t *queue)
+{
+    frame_t *old = g_frames;
+    g_frames = queue;
+    return old;
+}
+
 /* resize the frame to the given number of rows; the output
  * plane of the last row is taken from the first row */
 static void resize_frame(frame_t *f, int rows)
@@ -744,7 +842,7 @@ static int parse_pla(pla_t *PLA, int level)
         PLA->D = minimize_new_cover(10);
     }
     for (frame_t *f = g_frames; f != NULL; f = f->next) {
-        if ((f->flags & FRAME_LEVEL_MASK) == level) {
+        if ((f->flags & FRAME_LEVEL_MASK) == level && !f->presolved) {
             found = 1;
             minimize_begin_frame(f);
             while (next_row(line, f)) {
@@ -795,7 +893,7 @@ void minimize_store_pla(pla_t *PLA, int level)
     phase_free(text);
 
     for (frame_t *f = g_frames; f != NULL; f = f->next) {
-        if ((f->flags & FRAME_LEVEL_MASK) != level) {
+        if ((f->flags & FRAME_LEVEL_MASK) != level || f->presolved) {
             continue;
         }
         int n = 0;                      /* rows the frame has now */

@@ -10,7 +10,8 @@ build XOR from several macrocells, so the multiplied-out form throws away
 structure the fitters can use.
 
 LinCUPL's own fitters (`fit1502`, `fit1504`, `fit1508` and `xc95fit`) read
-an extension of the PLA that keeps such an XOR: the *XOR form*.
+an extension of the PLA that keeps such an XOR: the *XOR form*. `cupl` writes
+it only for these programs.
 
 ## The XOR form
 
@@ -50,6 +51,49 @@ y = y.X1 $ y.X2 $ ... $ y.Xk
 
 Only the `.ob` names change. The `#$` lines (`#$ PINS`, `#$ NODES`, ...)
 name the outputs as before.
+
+## When `cupl` writes it
+
+`cupl` keeps XOR for the fitter only when the device's fitter is one of
+LinCUPL's own programs (`fit1502`, `fit1504`, `fit1508` or `xc95fit`) and
+`cupl` runs it natively. When the fitter that would run is a Windows program
+of that name, or the device is fitted by any other program, the PLA is
+written as before.
+
+An equation is written in XOR form when
+
+- its sum of products, multiplied out without minimization, would have more
+  than 256 product terms, and
+- the XOR form, counting one more term for each operand, is smaller than
+  that sum would be after minimization. `cupl` does not minimize the sum to
+  find out; it takes the smaller of two bounds: the number of terms
+  multiplied out, and 2^(v-1) for an equation of v variables, which no
+  function of v variables exceeds.
+
+Every other equation is multiplied out as before, so a design without such
+an equation gets exactly the PLA it got before. GAL, PAL and the other
+devices that `cupl` fuses itself are not affected.
+
+To get the XOR form, `cupl` moves every XOR to the top of the equation:
+AND distributes over XOR, `a # b` is `a $ b $ a & b`, and a negated XOR
+becomes a constant 1, which goes into the operand whose complement is
+smallest. Operands that are the same cancel. A part of the equation whose
+XOR form would not be smaller than its sum of products stays one operand
+and is multiplied out. Each operand is then minimized on its own.
+
+If the fitter cannot fit the design with XOR kept, `cupl` compiles the
+design again with every XOR multiplied out and runs the fitter on that, so
+a design that fits multiplied out always fits. A design that fits neither
+way takes as long to report so as it did before the XOR form existed.
+
+### Environment
+
+`LINCUPL_PLA_XOR` changes the choice:
+
+| Value    | Effect                                                         |
+|----------|----------------------------------------------------------------|
+| `flat`   | Every XOR is multiplied out, for any fitter: the PLA as before. |
+| `always` | Every equation with XOR that has an XOR form of at least two operands is written in XOR form, whatever its size. For tests. |
 
 ## What the fitters do with it
 

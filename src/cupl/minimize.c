@@ -236,6 +236,29 @@ static int minimize_level(int level)
     return 1;
 }
 
+/* Minimize every operand of a frame in XOR form on its own; returns the
+ * new frame.  The queue of frames waiting for shared minimization is put
+ * aside meanwhile. */
+static frame_t *minimize_xor_form(const frame_t *f, int level)
+{
+    int n = minimize_frame_sections(f);
+    frame_t *saved = minimize_swap_queue(NULL);
+    frame_t *out = minimize_section_frame(f, -1);
+    for (int s = 0; s < n; s++) {
+        frame_t *section = minimize_section_frame(f, s);
+        minimize_sf_forget();
+        minimize_queue_frame(section);
+        minimize_free_frame(section);
+        minimize_level(level);
+        frame_t *done = minimize_dequeue_frame();
+        minimize_append_section(out, done, s == n - 1);
+        minimize_free_frame(done);
+        phase_pool_free_all(&g_work_allocs);
+    }
+    minimize_swap_queue(saved);
+    return out;
+}
+
 /* the next frame to process; designs after the first have their
  * header copied on the way.  A frame that is minimized in two sections is
  * returned twice. */
@@ -274,6 +297,16 @@ static void minimize_design(void)
         /* product terms may be shared: minimize all frames together */
         minimize_shared_mode = 1;
         while (next_frame(&frame)) {
+            int level = frame.flags & FRAME_LEVEL_MASK;
+            if (level >= 2 && minimize_split_state == 0 && minimize_frame_sections(&frame) > 2) {
+                minimize_shared_mode = 0;
+                f = minimize_xor_form(&frame, level);
+                minimize_shared_mode = 1;
+                f->presolved = 1;
+                minimize_queue_frame(f);
+                minimize_free_frame(f);
+                continue;
+            }
             minimize_queue_frame(&frame);
         }
         for (int level = 2; level <= 4; level++) {
@@ -289,6 +322,12 @@ static void minimize_design(void)
             int level = frame.flags & FRAME_LEVEL_MASK;
             if (level < 2) {
                 minimize_write_frame(&frame);
+                continue;
+            }
+            if (minimize_split_state == 0 && minimize_frame_sections(&frame) > 2) {
+                f = minimize_xor_form(&frame, level);
+                minimize_write_frame(f);
+                minimize_free_frame(f);
                 continue;
             }
             minimize_sf_forget();

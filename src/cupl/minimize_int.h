@@ -183,6 +183,7 @@ typedef struct frame {
     int row_words;
     int total_words;
     int alloc_rows;         /* rows the buffer has room for */
+    int presolved;          /* XOR form minimized on its own (shared mode) */
     struct frame *next;
 } frame_t;
 
@@ -231,6 +232,10 @@ void minimize_write_frame(frame_t *f);
 void minimize_queue_frame(const frame_t *f);
 frame_t *minimize_dequeue_frame(void);
 void minimize_free_frame(frame_t *f);
+int minimize_frame_sections(const frame_t *f);
+frame_t *minimize_section_frame(const frame_t *f, int section);
+void minimize_append_section(frame_t *dst, const frame_t *src, int last);
+frame_t *minimize_swap_queue(frame_t *queue);
 void minimize_begin_frame(frame_t *f);
 pla_t *minimize_new_PLA(int pla_type);
 void minimize_free_PLA(pla_t *PLA);
