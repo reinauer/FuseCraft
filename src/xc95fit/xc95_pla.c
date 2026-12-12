@@ -15,6 +15,9 @@
  *                    label complements the function
  *   .phase <0|1...>  0: the rows give the complement of that output
  *
+ * An output given in XOR form (doc/pla-xor.md) has one label per operand,
+ * <label>.X1 ... <label>.X<k>; the function is the XOR of their sums.
+ *
  * Extensions: none (combinational), .d, .t, .l (latch data), .c and .cc
  * (clock; .cc asks for a global clock), .cce (clock enable), .ar, .ap,
  * .oe and .coe (output enable; .coe asks for a global one), .le and .cle
@@ -236,6 +239,7 @@ int xc95_read_pla(FILE *fp, const char *file, XNet *net)
     Macro *macro = NULL;
     int n_macro = 0;
     int *in_sig = NULL, *in_inv = NULL, *out_neg = NULL;
+    int *xor_lead = NULL, *xor_num = NULL;
     XBdd *out_f = NULL;
     char *line;
 
@@ -357,13 +361,36 @@ int xc95_read_pla(FILE *fp, const char *file, XNet *net)
     /* outputs by name and role */
     macro = calloc((size_t)no + 1, sizeof(Macro));
     out_neg = calloc((size_t)no + 1, sizeof(int));
-    if (!macro || !out_neg) exit(2);
+    xor_lead = malloc(((size_t)no + 1) * sizeof(int));
+    xor_num = calloc((size_t)no + 1, sizeof(int));
+    if (!macro || !out_neg || !xor_lead || !xor_num) exit(2);
     for (int k = 0; k < no; k++) {
         char *label = ob.v[k];
         size_t len = strlen(label);
+        xor_lead[k] = k;
         if (len && label[len - 1] == '-') {
             label[--len] = '\0';
             out_neg[k] = 1;
+        }
+        /* an operand of an XOR form: .X<n> */
+        char *xd = strrchr(label, '.');
+        if (xd && xd[1] == 'X' && xd[2] >= '1' && xd[2] <= '9' &&
+            strspn(xd + 2, "0123456789") == strlen(xd + 2) && strlen(xd + 2) < 7) {
+            xor_num[k] = atoi(xd + 2);
+            *xd = '\0';
+            len = strlen(label);
+            int lead = -1;
+            for (int j = 0; j < k; j++)
+                if (xor_num[j] && xor_lead[j] == j && !strcmp(ob.v[j], label)) lead = j;
+            if (lead >= 0) {
+                for (int j = 0; j < k; j++)
+                    if (xor_lead[j] == lead && xor_num[j] == xor_num[k]) {
+                        fprintf(stderr, "xc95fit: %s: %s.X%d is given twice\n", file, label, xor_num[k]);
+                        goto done;
+                    }
+                xor_lead[k] = lead;
+                continue;
+            }
         }
         char *dot = strrchr(label, '.');
         char base[256], ext[32];
@@ -499,6 +526,26 @@ int xc95_read_pla(FILE *fp, const char *file, XNet *net)
         if (out_neg[k] ^ (phase && phase[k] == '0')) out_f[k] = xbdd_not(out_f[k]);
         too_large |= out_f[k] < 0;
     }
+    /* the operands of an XOR form: numbered 1 to k, XORed into the first */
+    for (int k = 0; k < no && !too_large; k++) {
+        if (!xor_num[k] || xor_lead[k] != k) continue;
+        int count = 0;
+        for (int j = k; j < no; j++) count += xor_lead[j] == k;
+        for (int n = 1; n <= count; n++) {
+            int found = 0;
+            for (int j = k; j < no; j++) found += xor_lead[j] == k && xor_num[j] == n;
+            if (found != 1) {
+                fprintf(stderr, "xc95fit: %s: %s: the XOR operands are not numbered 1 to %d\n", file,
+                        ob.v[k], count);
+                goto done;
+            }
+        }
+        for (int j = k + 1; j < no && !too_large; j++)
+            if (xor_lead[j] == k) {
+                out_f[k] = xbdd_xor(out_f[k], out_f[j]);
+                too_large |= out_f[k] < 0;
+            }
+    }
     if (too_large) {
         fprintf(stderr, "xc95fit: %s: the functions are too large\n", file);
         goto done;
@@ -608,6 +655,8 @@ done:
     free(in_sig);
     free(in_inv);
     free(out_neg);
+    free(xor_lead);
+    free(xor_num);
     free(out_f);
     free(phase);
     free_words(&ilb);
