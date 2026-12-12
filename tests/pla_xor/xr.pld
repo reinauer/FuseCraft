@@ -1,0 +1,18 @@
+Name xr; PartNo 0; Date 0; Revision 0; Designer x; Company x; Assembly x; Location x;
+Device f1504plcc84;
+PIN = clk;
+PIN = [a,b,c,d,e];
+PIN = y;
+PIN = !z;
+PIN = !q;
+PIN = t;
+PIN = w;
+PINNODE = n;
+y = a $ b $ (c & d) $ e;
+z = (a # b) $ c $ (d & e);
+q.d = a $ b $ c $ q;
+q.ck = clk;
+t.t = a $ d $ e;
+t.ck = clk;
+n = b $ c $ d;
+w = n & e # a;

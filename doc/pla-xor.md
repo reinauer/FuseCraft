@@ -1,0 +1,72 @@
+# XOR in the fitter PLA
+
+For a device that a fitter implements (ATF1502, ATF1504, ATF1508 and the
+XC9500XL family), `cupl` writes the design as a Berkeley PLA: a sum of
+products for every output. An equation with XOR has to be multiplied out for
+that, and the sum grows exponentially. The parity of 16 inputs is 32,768
+product terms; at around 22 inputs the sum no longer fits in `cupl` at all.
+The ATF150x and XC9500XL macrocells have an XOR gate, and both fitters can
+build XOR from several macrocells, so the multiplied-out form throws away
+structure the fitters can use.
+
+LinCUPL's own fitters (`fit1502`, `fit1504`, `fit1508` and `xc95fit`) read
+an extension of the PLA that keeps such an XOR: the *XOR form*.
+
+## The XOR form
+
+An output `y` in XOR form is written as `k` outputs, its operands, `y.X1`,
+`y.X2`, ... `y.Xk` (k >= 2). Each operand is an ordinary sum of products of
+the inputs in the rows of the PLA. The output is their XOR:
+
+```text
+y = y.X1 $ y.X2 $ ... $ y.Xk
+```
+
+```text
+.ilb  a0 a1 a2 a3
+.ob   y.X1 y.X2 y.X3 y.X4
+.phase 1111
+.p 4
+1--- 1000
+-1-- 0100
+--1- 0010
+---1 0001
+.e
+```
+
+- The extension goes after the rest of the name: a register's data input
+  is `q.REG.X1`, `q.REG.X2`, ..., a T input `q.T.X1`, ..., a node's `n.X1`.
+  Other signals of the same name (`q.C`, `q.OE`, ...) are written as
+  before.
+- The operands are numbered from 1 without gaps, each number once. With
+  two operands the form is the `.X1`/`.X2` pair that the PLA format already
+  had.
+- `.phase` has an entry for every column; it is always `1`.
+- A `-` after the last operand marks an active-low pin or node, as after
+  any other output name in `.ob`. It applies to the output `y`, not to one
+  operand.
+- An operand that is the constant 0 is left out. When every operand is,
+  the output is written as the constant 0 in the usual way.
+
+Only the `.ob` names change. The `#$` lines (`#$ PINS`, `#$ NODES`, ...)
+name the outputs as before.
+
+## What the fitters do with it
+
+`fit1502`, `fit1504` and `fit1508` read `y.X1` ... `y.Xk` as buried
+signals and build `y` from them. Operands that are single literals or
+single products are put together in groups whose XOR, multiplied out, fits
+in the five product terms of one macrocell; each group of more than one
+operand becomes a buried signal of its own, and the groups are combined the
+same way, level by level, until one function is left: `y`. An operand that
+is a larger sum stays a signal of its own. The fitter then places the
+operands and the groups as any other logic: a signal that is small enough
+is folded into the macrocells that use it. A buried node in XOR form gets
+no pin, and an output or node in XOR form that the design reads back is
+read from its feedback, as any other.
+
+`xc95fit` builds the function of `y` from the functions of its operands and
+maps it as any other output; its mapping finds the XOR in it.
+
+A PLA written by another program never has more than the `.X1`/`.X2` pair,
+which both fitters read as before.

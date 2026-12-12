@@ -746,6 +746,20 @@ static FitVariable *tt2_find_xor_sibling(FitList *signals)
     return NULL;
 }
 
+/* the output `base` (or base.D when the node has further signals) that
+ * an XOR of operands .X<n> drives.  A pin or node that the design also
+ * reads (in .ilb) gets an output of its own as any other output in .ob,
+ * which tt2_apply_node_decls joins with the input as it does for those. */
+static FitVariable *tt2_xor_result(const char *base, FitEntity *entity, int with_others)
+{
+    FitVariable *result = tt2_new_named_var(base);
+
+    if (with_others)
+        util_str_cat_n(result->name, ".D", FIT_NAME_MAX);   /* sprintf "%s.D" onto itself */
+    entity->outputs = tt2_list_add_counted(entity->outputs, result, &entity->n_out);
+    return result;
+}
+
 /* x.X1 and x.X2 become locals x_X1 and x_X2, and x (or x.D when
  * the node has further signals) the output x_X1 $ x_X2 */
 static FitVariable *tt2_make_xor(FitVariable *a, FitVariable *b, const char *base,
@@ -753,8 +767,9 @@ static FitVariable *tt2_make_xor(FitVariable *a, FitVariable *b, const char *bas
 {
     FitVariable *result;
     FitFct *fct;
-    int pos;
 
+    tt2_xor_pass_active(a->name, base);
+    tt2_xor_pass_active(b->name, base);
     tt2_dots_to_underscores(a->name);
     tt2_dots_to_underscores(b->name);
     if (entity->locals == NULL)
@@ -770,17 +785,7 @@ static FitVariable *tt2_make_xor(FitVariable *a, FitVariable *b, const char *bas
     }
     entity->n_local += 2;
 
-    result = tt2_new_named_var(base);
-    if (with_others)
-        util_str_cat_n(result->name, ".D", FIT_NAME_MAX);   /* sprintf "%s.D" onto itself */
-    pos = list_find(entity->inputs, result, var_same_name);
-    if (pos == 0) {
-        entity->outputs = tt2_list_add_counted(entity->outputs, result, &entity->n_out);
-    } else {
-        var_free(&result);
-        result = entity->inputs->items[pos - 1];
-        lib_move_variable(result->id, entity->inputs, entity->outputs);
-    }
+    result = tt2_xor_result(base, entity, with_others);
     fct = fct_new();
     fct->var_id = result->id;
     fct->tree[0] = fcttree_new_binary_ids(FIT_SEL_XOR, a->id, b->id);
@@ -794,6 +799,206 @@ static void xor_warning(FitVariable *v, const char *base)
     tt2_dots_to_underscores(v->name);
 }
 
+/* n of an extension ".X<n>" (an operand of the XOR form, doc/pla-xor.md),
+ * else 0 */
+static int tt2_xor_operand_number(const char *ext)
+{
+    int n = 0;
+
+    if (ext == NULL || ext[0] != '.' || ext[1] != 'X' || ext[2] < '1' || ext[2] > '9')
+        return 0;
+    for (ext += 2; *ext; ext++) {
+        if (*ext < '0' || *ext > '9' || n > 100000)
+            return 0;
+        n = n * 10 + (*ext - '0');
+    }
+    return n;
+}
+
+/* the .X<n> signals of `base` in `dotted`, by number (index n - 1) in
+ * *ops; returns their count, or -1 when the numbers are not 1..count, each
+ * once.  *others: the count of the other signals of the base. */
+static int tt2_xor_operands(FitList *dotted, const char *base, FitVariable ***ops, int *others)
+{
+    int n = tt_count(dotted);
+    int count = 0, i;
+    FitVariable **v = util_calloc((size_t)n + 1, sizeof *v);
+
+    *others = 0;
+    for (i = 0; i < n; i++) {
+        FitVariable *d = dotted->items[i];
+        char *ext, *b;
+        int k;
+
+        tt2_split_extension(d->name, &ext, &b);
+        if (strcmp(b, base) == 0) {
+            k = tt2_xor_operand_number(ext);
+            if (k == 0) {
+                /* the pin feedback (.PIN) is no signal of the node */
+                if (!ext_is(ext, ".PIN"))
+                    (*others)++;
+            } else if (k > n || v[k - 1] != NULL) {
+                count = -1;
+            } else if (count >= 0) {
+                v[k - 1] = d;
+                count++;
+            }
+        }
+        free(b);
+    }
+    for (i = 0; i < count; i++)
+        if (v[i] == NULL)
+            count = -1;
+    *ops = v;
+    return count;
+}
+
+/* Product terms of a sum in one macrocell, without expanders: the operands
+ * of an XOR form are put together in groups whose XOR, multiplied out, has
+ * no more terms, either way round. */
+#define TT2_XOR_GROUP_TERMS 5
+
+/* product terms of the function of `id` (*p) and of its complement (*q):
+ * a literal or a product of literals, else a signal of its own (1 and 1) */
+static void tt2_xor_operand_size(FitEntity *entity, int id, int *p, int *q)
+{
+    FitFct *fct = entity_find_fct(entity, id);
+    FitFctTree *t = fct != NULL ? fct->tree[0] : NULL;
+
+    *p = 1;
+    *q = 1;
+    if (t != NULL && t->sel == FIT_SEL_AND && t->u.children != NULL) {
+        int i;
+
+        for (i = 0; i < t->u.children->count; i++) {
+            FitFctTree *c = t->u.children->items[i];
+
+            if (c->sel != FIT_SEL_ID && !(c->sel == FIT_SEL_NOT && c->u.children != NULL
+                                          && c->u.children->count == 1
+                                          && ((FitFctTree *)c->u.children->items[0])->sel == FIT_SEL_ID))
+                return;
+        }
+        *q = t->u.children->count;
+    }
+}
+
+/* x.X1 ... x.Xk (k > 2), the operands of an XOR form, become locals x_X1 ...
+ * and x (or x.D when the node has further signals) their XOR.  The XOR is
+ * built level by level: the operands of a level are taken in order into
+ * groups whose XOR, multiplied out, fits in a macrocell
+ * (TT2_XOR_GROUP_TERMS); the XOR of each group of more than one is a local
+ * x_XN1, x_XN2, ..., an operand of the next level as a signal of its own.
+ * The level that is one group, or two operands, is x.
+ * Removes the operands from `dotted`. */
+static void tt2_build_xor_form(FitVariable **ops, int k, const char *base, FitList *dotted,
+                               FitEntity *entity, int with_others)
+{
+    FitVariable *result;
+    int *ids = util_calloc((size_t)k, sizeof *ids);
+    int *pp = util_calloc((size_t)k, sizeof *pp);
+    int *qq = util_calloc((size_t)k, sizeof *qq);
+    int n = k, inner = 0, i;
+    char stem[FIT_NAME_MAX];
+
+    util_str_copy_n(stem, base, FIT_NAME_MAX, 0);
+    tt2_dots_to_underscores(stem);
+    if (entity->locals == NULL)
+        entity->locals = list_create();
+    for (i = 0; i < k; i++) {
+        FitVariable *v = ops[i];
+
+        list_del_shift(dotted, list_find(dotted, v, var_same_name));
+        tt2_xor_pass_active(v->name, base);
+        tt2_dots_to_underscores(v->name);
+        if (list_find(entity->inputs, v, var_same_name) == 0) {
+            lib_move_variable(v->id, entity->outputs, entity->locals);
+            entity->n_out--;
+        } else {
+            lib_move_variable(v->id, entity->inputs, entity->locals);
+            entity->n_in--;
+        }
+        entity->n_local++;
+        ids[i] = v->id;
+        tt2_xor_operand_size(entity, v->id, &pp[i], &qq[i]);
+    }
+
+    result = tt2_xor_result(base, entity, with_others);
+
+    for (;;) {
+        int m = 0, last;
+
+        /* the groups of this level; is the whole level one group? */
+        for (i = 0, last = 1; i < n && last; ) {
+            int p = pp[i], q = qq[i], j = i + 1;
+
+            while (j < n) {
+                int np = p * qq[j] + q * pp[j], nq = p * pp[j] + q * qq[j];
+
+                if (np > TT2_XOR_GROUP_TERMS || nq > TT2_XOR_GROUP_TERMS)
+                    break;
+                p = np;
+                q = nq;
+                j++;
+            }
+            if (i > 0 || j < n)
+                last = 0;
+            i = j;
+        }
+        if (last || n == 2) {
+            FitFct *fct = fct_new();
+            FitFctTree *t = fcttree_new_id(ids[0]);
+
+            for (i = 1; i < n; i++)
+                t = fcttree_new_binary(FIT_SEL_XOR, t, fcttree_new_id(ids[i]));
+            fct->var_id = result->id;
+            fct->tree[0] = t;
+            list_add(entity->fcts, fct);
+            break;
+        }
+        for (i = 0; i < n; ) {
+            int p = pp[i], q = qq[i], j = i + 1;
+            FitFctTree *t = fcttree_new_id(ids[i]);
+
+            while (j < n) {
+                int np = p * qq[j] + q * pp[j], nq = p * pp[j] + q * qq[j];
+
+                if (np > TT2_XOR_GROUP_TERMS || nq > TT2_XOR_GROUP_TERMS)
+                    break;
+                t = fcttree_new_binary(FIT_SEL_XOR, t, fcttree_new_id(ids[j]));
+                p = np;
+                q = nq;
+                j++;
+            }
+            if (j == i + 1) {
+                fcttree_free(&t);
+                ids[m] = ids[i];
+            } else {
+                char name[FIT_NAME_MAX + 16];
+                FitVariable *node;
+                FitFct *fct = fct_new();
+
+                snprintf(name, sizeof name, "%s_XN%d", stem, ++inner);
+                node = tt2_new_named_var(name);
+                entity->locals = tt2_list_add_counted(entity->locals, node, &entity->n_local);
+                fct->var_id = node->id;
+                fct->tree[0] = t;
+                list_add(entity->fcts, fct);
+                ids[m] = node->id;
+            }
+            pp[m] = 1;
+            qq[m] = 1;
+            m++;
+            i = j;
+        }
+        n = m;
+    }
+    free(ids);
+    free(pp);
+    free(qq);
+    if (tt2_name_has_dot(result->name))
+        list_add(dotted, result);
+}
+
 /* pairs the .X1 / .X2 signal v with its partner into an XOR; removes both
  * from `dotted` */
 static void tt2_build_xor(FitVariable *v, FitList *dotted, FitEntity *entity)
@@ -805,6 +1010,18 @@ static void tt2_build_xor(FitVariable *v, FitList *dotted, FitEntity *entity)
     int with_others = 0;
 
     tt2_split_extension(v->name, &ext, &base);
+    if (tt2_xor_operand_number(ext) != 0) {
+        FitVariable **ops;
+        int others;
+        int k = tt2_xor_operands(dotted, base, &ops, &others);
+
+        if (k > 2) {
+            tt2_build_xor_form(ops, k, base, dotted, entity, others > 0);
+            free(ops);
+            return;
+        }
+        free(ops);
+    }
     if (ext_is(ext, ".X1")) {
         wanted = ".X2";
     } else if (ext_is(ext, ".X2")) {
@@ -820,8 +1037,15 @@ static void tt2_build_xor(FitVariable *v, FitList *dotted, FitEntity *entity)
         list_del_shift(dotted, list_find(dotted, v, var_same_name));
         return;
     }
-    if (signals != NULL && signals->count > 1)
-        with_others = 1;
+    for (int i = 0; signals != NULL && i < signals->count; i++) {
+        char *s_ext, *s_base;
+
+        tt2_split_extension(((FitVariable *)signals->items[i])->name, &s_ext, &s_base);
+        /* other than the partner and the pin feedback (.PIN) */
+        if (((FitVariable *)signals->items[i]) != other && !ext_is(s_ext, ".PIN"))
+            with_others = 1;
+        free(s_base);
+    }
     list_destroy(&signals);
     tt2_split_extension(other->name, &other_ext, &other_base);
     if (ext_is(other_ext, wanted)) {

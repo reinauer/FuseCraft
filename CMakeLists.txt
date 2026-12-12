@@ -1521,6 +1521,10 @@ if(Python3_EXECUTABLE)
     add_test(NAME cupl_node_numbers
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/cupl_node_numbers.py" "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(cupl_node_numbers PROPERTIES TIMEOUT 300)
+    add_test(NAME pla_xor_read
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/pla_xor_read.py"
+            "$<TARGET_FILE_DIR:xc95fit>")
+    set_tests_properties(pla_xor_read PROPERTIES TIMEOUT 120)
     add_test(NAME seq_api
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/seq_api.py" "$<TARGET_FILE_DIR:jedcompare>")
     set_tests_properties(seq_api PROPERTIES TIMEOUT 120)
