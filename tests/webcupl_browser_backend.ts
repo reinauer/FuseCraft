@@ -44,6 +44,8 @@ interface WorkerRequest {
   args: string[];
   cwd: string;
   files: BrowserFile[];
+  sources?: string[];
+  top?: string;
 }
 
 async function until(
@@ -80,13 +82,13 @@ async function fixture(extraFiles: BrowserFile[] = []) {
     terminate() {
       this.terminated = true;
     }
-    complete(files: BrowserFile[], status = 0) {
+    complete(files: BrowserFile[], status = 0, stdout: string[] = []) {
       this.onmessage?.({
         data: {
           id: this.request.id,
           result: {
             status,
-            stdout: [],
+            stdout,
             stderr: [],
             files: structuredClone(files),
           },
@@ -115,6 +117,8 @@ async function fixture(extraFiles: BrowserFile[] = []) {
           return new Response("{}", {
             headers: { "Content-Type": "application/json" },
           });
+        if (input.href === "https://webcupl.test/wasm/atf150x_cells.v")
+          return new Response("// timing cells");
         throw new Error(`Unexpected asset request: ${input}`);
       },
     },
@@ -504,4 +508,150 @@ test("browser tool controls preserve inputs and report proof outcomes", async (t
       }
     },
   );
+});
+
+test("timing simulation publishes only a complete isolated result", async (t) => {
+  async function start() {
+    const f = await fixture();
+    const before = await f.project.snapshot();
+    await f.backend.tools.run(sourcePath, "timing", { vectorPeriodPs: 200000 });
+    await until(() => f.workers.length === 1, "Timing compiler did not start");
+    const compiled = [
+      ...f.workers[0].request.files,
+      {
+        path: "nested/part.fit",
+        data: encode("fit1504 -i part.tt2 -CUPL -dev P1504C44\n"),
+      },
+      { path: "nested/part.tt2", data: encode("PLA") },
+      { path: "nested/part.jed", data: encode("new fuse map") },
+    ];
+    f.workers[0].complete(compiled);
+    await until(() => f.workers.length === 2, "Timing fitter did not start");
+    assert.deepEqual(await f.project.snapshot(), before);
+    assert.equal(f.workers[1].request.tool, "fit1504");
+    assert.deepEqual(f.workers[1].request.args.slice(-6), [
+      "-str",
+      "timing_netlist",
+      "ON",
+      "-str",
+      "timing_report",
+      "ON",
+    ]);
+    f.workers[1].complete([
+      ...compiled,
+      {
+        path: "nested/part.vo",
+        data: encode("module part(a,q); input a; output q; endmodule"),
+      },
+      { path: "nested/part.sdo", data: encode("SDF") },
+    ]);
+    await until(() => f.workers.length === 3, "Timing simulator did not start");
+    assert.deepEqual(await f.project.snapshot(), before);
+    assert.equal(f.workers[2].request.tool, "timing");
+    assert.equal(f.workers[2].request.top, "lincupl_tb");
+    assert.equal(f.workers[2].request.sources?.length, 3);
+    const bench = f.workers[2].request.files.find((file) =>
+      file.path.endsWith("timing_tb.v"),
+    );
+    assert.ok(bench);
+    assert.ok(new TextDecoder().decode(bench.data).includes("#50000;"));
+    return { f, before };
+  }
+  await t.test(
+    "success opens its VCD and keeps helper sources private",
+    async () => {
+      const { f } = await start();
+      try {
+        f.workers[2].complete(
+          [{ path: "nested/part.timing.vcd", data: encode("recording") }],
+          0,
+          ["LINCUPL_TIMING_COMPLETE"],
+        );
+        await until(
+          async () => !(await f.backend.tools.status()).running,
+          "Timing job did not finish",
+        );
+        assert.equal(
+          (await f.backend.tools.status()).waveform,
+          "nested/part.timing.vcd",
+        );
+        assert.equal(
+          (await f.project.read("nested/part.jed")).text,
+          "new fuse map",
+        );
+        assert.ok(
+          !(await f.project.snapshot()).files.some((file) =>
+            file.path.includes("__lincupl_"),
+          ),
+        );
+      } finally {
+        await f.cleanup();
+      }
+    },
+  );
+  await t.test(
+    "incomplete simulation leaves previous artifacts untouched",
+    async () => {
+      const { f, before } = await start();
+      try {
+        f.workers[2].complete([
+          { path: "nested/part.timing.vcd", data: encode("truncated") },
+        ]);
+        await until(
+          async () => !(await f.backend.tools.status()).running,
+          "Timing job did not stop",
+        );
+        assert.notEqual((await f.backend.tools.status()).exitCode, 0);
+        assert.deepEqual(await f.project.snapshot(), before);
+      } finally {
+        await f.cleanup();
+      }
+    },
+  );
+  await t.test(
+    "cancellation does not publish completed compilation",
+    async () => {
+      const { f, before } = await start();
+      try {
+        await f.backend.tools.stop();
+        f.workers[2].complete(
+          [{ path: "nested/part.timing.vcd", data: encode("late") }],
+          0,
+          ["LINCUPL_TIMING_COMPLETE"],
+        );
+        await nextTurn();
+        assert.deepEqual(await f.project.snapshot(), before);
+      } finally {
+        await f.cleanup();
+      }
+    },
+  );
+});
+
+test("timing compiler failure retains clickable diagnostics and previous outputs", async () => {
+  const f = await fixture();
+  try {
+    const original = await f.project.read(sourcePath);
+    await f.project.write(
+      sourcePath,
+      source.replace("; Device", ";\nDevice"),
+      original.revision,
+    );
+    const before = await f.project.snapshot();
+    await f.backend.tools.run(sourcePath, "timing");
+    await until(() => f.workers.length === 1, "Compiler did not start");
+    f.workers[0].complete([], 1, ["[0016ca] device not in library"]);
+    await until(
+      async () => !(await f.backend.tools.status()).running,
+      "Failed compilation did not stop",
+    );
+    const job = await f.backend.tools.status();
+    assert.equal(job.diagnostics.length, 1);
+    assert.equal(job.diagnostics[0].file, sourcePath);
+    assert.equal(job.diagnostics[0].line, 2);
+    assert.deepEqual(await f.project.snapshot(), before);
+    assert.equal(f.workers.length, 1);
+  } finally {
+    await f.cleanup();
+  }
 });

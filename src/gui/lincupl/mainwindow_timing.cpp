@@ -2,25 +2,85 @@
 #include "mainwindow.h"
 #include "code_editor.h"
 #include "pin_diagram.h"
+#include "tool_paths.h"
+#include "../common/action_icons.h"
+#include "../common/timing_runner.h"
 #include "../common/timing_widget.h"
 #include "../common/project_access.h"
 #include "../linsim/WaveformView.h"
 #include "../linsim/TimedWaveformView.h"
 
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDockWidget>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
+#include <QInputDialog>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QPlainTextEdit>
+#include <QSettings>
+#include <QStatusBar>
 #include <QTabWidget>
 #include <QStackedWidget>
 #include <QToolBar>
+#include <QTextCursor>
+#include <QTextBrowser>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 
 void MainWindow::buildTimingWorkbench() {
+    m_timingRunner = new TimingSimulationRunner(this);
+    m_runTimingAction = new QAction(lincuplIcon(QStringLiteral("simulate")),
+                                   QStringLiteral("Run Timing Simulation…"), this);
+    m_runTimingAction->setObjectName(QStringLiteral("RunTimingSimulation"));
+    m_runTimingAction->setToolTip(QStringLiteral("Fit a saved design and simulate its Verilog netlist with SDF delays"));
+    connect(m_runTimingAction, &QAction::triggered, this, &MainWindow::actionRunTimingSimulation);
+    m_cancelTimingAction = new QAction(QStringLiteral("Cancel timing"), this);
+    m_cancelTimingAction->setObjectName(QStringLiteral("CancelTimingSimulation"));
+    m_cancelTimingAction->setEnabled(false);
+    connect(m_cancelTimingAction, &QAction::triggered, this, &MainWindow::stopTimingSimulation);
+    connect(m_timingRunner, &TimingSimulationRunner::output, this, [this](const QString &text) {
+        QTextCursor cursor = m_buildLogEdit->textCursor();
+        cursor.movePosition(QTextCursor::End);
+        cursor.insertText(text);
+        m_buildLogEdit->setTextCursor(cursor);
+        m_buildLogEdit->ensureCursorVisible();
+    });
+    connect(m_timingRunner, &TimingSimulationRunner::phaseChanged, this, [this](const QString &phase) {
+        setWorkspaceState(phase, QStringLiteral("running"));
+        m_waveformStatus->setText(phase);
+    });
+    connect(m_timingRunner, &TimingSimulationRunner::finished, this,
+            [this](bool succeeded, const QString &vcdPath, const QString &error) {
+        m_runTimingAction->setEnabled(m_process->state() == QProcess::NotRunning);
+        m_cancelTimingAction->setEnabled(false);
+        m_stopToolAction->setEnabled(m_process->state() != QProcess::NotRunning);
+        m_lastRunOk = succeeded;
+        m_lastExitCode = succeeded ? 0 : -1;
+        if (!error.isEmpty()) m_buildLogEdit->appendPlainText(QStringLiteral("\n[Timing] %1").arg(error));
+        QString message = m_timingCancelled ? QStringLiteral("Timing simulation stopped")
+            : succeeded ? QStringLiteral("Timing simulation complete") : QStringLiteral("Timing simulation failed");
+        if (succeeded && m_jobWorkspaceGeneration == m_workspaceGeneration) {
+            QString loadError;
+            if (!openRecording(vcdPath, &loadError)) {
+                m_lastRunOk = false;
+                m_lastExitCode = -1;
+                message = QStringLiteral("Cannot open timing recording");
+                m_buildLogEdit->appendPlainText(loadError);
+            }
+        } else if (succeeded) {
+            m_buildLogEdit->appendPlainText(QStringLiteral(
+                "Source or target changed during timing simulation. Recording saved to %1.").arg(vcdPath));
+        }
+        finishWorkspaceState(message, m_lastRunOk ? QStringLiteral("success")
+                                                : m_timingCancelled ? QStringLiteral("neutral") : QStringLiteral("error"));
+        statusBar()->showMessage(message, 5000);
+        updateCompanionSidebar();
+    });
     m_waveformPage = new QWidget(m_bottomTabs);
     auto *layout = new QVBoxLayout(m_waveformPage);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -69,6 +129,9 @@ void MainWindow::buildTimingWorkbench() {
         if (m_waveformMode->currentIndex()) m_timedWaveformView->zoomFit(); else m_waveformView->zoomFit();
     });
     toolbar->addAction(QStringLiteral("Edit vectors in LinSIM"), this, &MainWindow::actionLaunchLinSim);
+    toolbar->addSeparator();
+    toolbar->addAction(m_runTimingAction);
+    toolbar->addAction(m_cancelTimingAction);
     layout->addWidget(toolbar);
     layout->addWidget(m_waveformStack, 1);
     m_bottomTabs->addTab(m_waveformPage, QStringLiteral("Waveforms"));
@@ -143,4 +206,128 @@ bool MainWindow::openRecording(const QString &path, QString *error) {
     m_bottomDock->show();
     m_outputAutoShown = false;
     return true;
+}
+
+void MainWindow::actionRunTimingSimulation() {
+    if (!confirmCompileTarget()) return;
+    QSettings settings;
+    bool accepted = false;
+    const double nanoseconds = QInputDialog::getDouble(this, QStringLiteral("Run Timing Simulation"),
+        QStringLiteral("Time between stimulus vectors (ns).\nUse a multiple of 0.004 ns (4 ps)."),
+        settings.value(QStringLiteral("timing/vectorPeriodNs"), 100.0).toDouble(),
+        0.004, 1000000000.0, 3, &accepted);
+    if (!accepted) return;
+    const quint64 period = static_cast<quint64>(qRound64(nanoseconds * 1000.0));
+    QString error;
+    if (!startTimingSimulation(period, &error)) {
+        if (!error.isEmpty()) QMessageBox::warning(this, QStringLiteral("Timing Simulation"), error);
+        return;
+    }
+    settings.setValue(QStringLiteral("timing/vectorPeriodNs"), nanoseconds);
+}
+
+bool MainWindow::startTimingSimulation(quint64 vectorPeriodPs, QString *error,
+                                       const QString &outputPath) {
+    auto fail = [error](const QString &message) {
+        if (error) *error = message;
+        return false;
+    };
+    if (error) error->clear();
+    if (vectorPeriodPs < 4 || vectorPeriodPs % 4)
+        return fail(QStringLiteral("The vector period must be at least 4 ps and divisible by 4 ps."));
+    if (m_process->state() != QProcess::NotRunning || m_timingRunner->isRunning())
+        return fail(QStringLiteral("A compiler or simulator is already running."));
+    QString sourcePath = activeDesignPldPath(), simulationPath;
+    if (sourcePath.isEmpty() && !ensureActiveSourceSaved({QStringLiteral("pld")}, &sourcePath))
+        return fail(QStringLiteral("Open and save a .PLD design before running timing simulation."));
+    simulationPath = findCompanionFile(sourcePath, QStringLiteral("si"));
+    if (simulationPath.isEmpty())
+        return fail(QStringLiteral("A companion .SI file is needed to drive the timing simulation."));
+    for (const QString &path : {sourcePath, simulationPath}) {
+        if (CodeEditor *editor = editorForPath(path)) {
+            if (editor->document()->isModified() && !saveTab(m_tabWidget->indexOf(editor), false))
+                return fail(QStringLiteral("Save the design and test vectors before running timing simulation."));
+        }
+        if (!ProjectAccess::ensureFile(path, this, error)) return false;
+    }
+
+    TimingSimulationOptions options;
+    options.sourcePath = sourcePath;
+    options.simulationPath = simulationPath;
+    options.projectDirectory = QFileInfo(sourcePath).absolutePath();
+    options.compilerProgram = ToolPaths::findExecutable(QStringLiteral("cupl"));
+    if (options.compilerProgram.isEmpty())
+        return fail(QStringLiteral("Could not find the CUPL compiler."));
+    CompilerOptions timingOptions = m_compilerOpts;
+    timingOptions.jedec = true; // Fitting is needed even when normal builds omit JEDEC output.
+    options.compilerArguments = timingOptions.buildFlagArgs(false);
+    options.libraryPath = m_deviceLib.libraryPath().isEmpty()
+        ? ToolPaths::activeDeviceLibrary() : m_deviceLib.libraryPath();
+    if (!options.libraryPath.isEmpty()) {
+        if (!ProjectAccess::ensureFile(options.libraryPath, this, error)) return false;
+        options.compilerArguments << QStringLiteral("-u") << options.libraryPath;
+    }
+    if (!m_deviceOverride.isEmpty()) options.compilerArguments << m_deviceOverride;
+    const QDir application(QCoreApplication::applicationDirPath());
+    QStringList cellLibraries = {
+        application.filePath(QStringLiteral("../Resources/share/lincupl/verilog/atf150x_cells.v")),
+        application.filePath(QStringLiteral("../share/lincupl/verilog/atf150x_cells.v")),
+        QDir(QFileInfo(options.libraryPath).absolutePath()).filePath(QStringLiteral("verilog/atf150x_cells.v"))
+    };
+#ifndef LINCUPL_APP_STORE
+#ifdef LINCUPL_SOURCE_ROOT
+    cellLibraries << QDir(QStringLiteral(LINCUPL_SOURCE_ROOT)).filePath(QStringLiteral("src/fit150x/atf150x_cells.v"));
+#endif
+#endif
+    for (const QString &path : cellLibraries) {
+        if (QFileInfo(path).isFile()) {
+            options.cellsPath = QFileInfo(path).canonicalFilePath();
+            break;
+        }
+    }
+    options.vectorPeriodPs = vectorPeriodPs;
+    options.outputPath = outputPath;
+    if (options.outputPath.isEmpty()) {
+        const QDir directory(options.projectDirectory);
+        const QString stem = QFileInfo(sourcePath).completeBaseName() + QStringLiteral("-timing");
+        options.outputPath = directory.filePath(stem + QStringLiteral(".vcd"));
+        int suffix = 2;
+        while (QFileInfo::exists(options.outputPath))
+            options.outputPath = directory.filePath(stem + QStringLiteral("-%1.vcd").arg(suffix++));
+    } else if (QFileInfo::exists(options.outputPath)) {
+        return fail(QStringLiteral("Choose a new VCD output path; this file already exists."));
+    }
+    if (!ProjectAccess::ensureFile(options.outputPath, this, error, true, true)) return false;
+    if (!ProjectAccess::prepareChild(options.environment, error)) return false;
+
+    m_buildLogEdit->clear();
+    m_diagnostics.clear();
+    m_diagTree->clear();
+    m_errorExplainBrowser->clear();
+    m_explainPane->hide();
+    m_bottomTabs->setTabText(0, QStringLiteral("Diagnostics (0)"));
+    applyDiagnosticsToEditors();
+    m_bottomTabs->setCurrentWidget(m_buildLogEdit);
+    m_bottomDock->show();
+    m_outputAutoShown = false;
+    m_jobWorkspaceGeneration = m_workspaceGeneration;
+    m_workspaceEdited = false;
+    m_timingCancelled = false;
+    m_lastRunOk = false;
+    m_lastExitCode = -1;
+    if (!m_timingRunner->start(options, error)) {
+        if (error && !error->isEmpty()) m_buildLogEdit->appendPlainText(*error);
+        finishWorkspaceState(QStringLiteral("Cannot start timing simulation"), QStringLiteral("error"));
+        return false;
+    }
+    m_runTimingAction->setEnabled(false);
+    m_cancelTimingAction->setEnabled(true);
+    m_stopToolAction->setEnabled(true);
+    return true;
+}
+
+void MainWindow::stopTimingSimulation() {
+    if (!m_timingRunner || !m_timingRunner->isRunning()) return;
+    m_timingCancelled = true;
+    m_timingRunner->cancel();
 }

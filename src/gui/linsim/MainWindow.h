@@ -24,6 +24,7 @@ class QTabWidget;
 class PinDiagram;
 class TimingWidget;
 class TimedWaveformView;
+class TimingSimulationRunner;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -64,6 +65,8 @@ public:
     bool saveDocumentAs(const QString &path, QString *errorOut = nullptr);
 
     bool runSimulation(bool compileFirst = false, bool interactive = true, QString *logOut = nullptr);
+    bool runTimingSimulation(quint64 vectorPeriodPs = 100000, bool interactive = true,
+                             QString *errorOut = nullptr);
 
     SimDocument &document() { return doc_; }
     const SimDocument &document() const { return doc_; }
@@ -142,6 +145,7 @@ private:
     void onFileNew();
     void onFileOpen();
     void onImportVcd();
+    void onRunTimingSimulation();
     bool onFileSave();
     bool onFileSaveAs();
     void onDesignProperties();
@@ -178,6 +182,8 @@ private:
     bool simulateJedec_ = false;
     bool loadingSettings_ = false;
     bool simulationRunning_ = false;
+    bool timingInteractive_ = false;
+    bool closeAfterTiming_ = false;
     bool followAppearance_ = true;
     bool siEditorDirty_ = false;
     bool syncingSiEditor_ = false;
@@ -221,6 +227,9 @@ private:
     QAction *actNextMismatch_ = nullptr;
     QAction *actSimulate_ = nullptr;
     QAction *actCompileSimulate_ = nullptr;
+    QAction *actTimingSimulate_ = nullptr;
+    QAction *actCancelTiming_ = nullptr;
+    TimingSimulationRunner *timingRunner_ = nullptr;
     QAction *actRedo_ = nullptr;
     QAction *actFindNext_ = nullptr;
     QAction *actFindPrev_ = nullptr;

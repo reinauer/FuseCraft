@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, ArrowRight, Clock3, FileText, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowRight, Clock3, FileText, RefreshCw, Play } from 'lucide-react';
 import type { TimingReport, TimingValue } from './timing';
 import './timing.css';
 
@@ -117,6 +117,8 @@ export default function TimingPanel({
   refresh,
   contextDevice,
   stale,
+  runSimulation,
+  busy,
 }: {
   report: TimingReport | null;
   paths: string[];
@@ -130,6 +132,8 @@ export default function TimingPanel({
   refresh: () => void;
   contextDevice: string;
   stale: boolean;
+  runSimulation: () => void;
+  busy: boolean;
 }) {
   const pathsUnit = report?.unit || 'ns';
   const range = pathsUnit !== 'ns';
@@ -153,6 +157,14 @@ export default function TimingPanel({
           </select>
         )}
         <div className="spacer" />
+        <button
+          className="button subtle timing-show-signals"
+          disabled={busy}
+          onClick={runSimulation}
+        >
+          <Play size={13} />
+          Run Timing Simulation
+        </button>
         {selected && (
           <button className="button subtle timing-show-signals" onClick={showSignals}>
             Show signals <ArrowRight size={13} />

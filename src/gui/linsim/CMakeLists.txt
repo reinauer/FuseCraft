@@ -45,6 +45,10 @@ set(LINSIM_SOURCES
     TimedWaveformView.cpp
     ../common/vcd_document.h
     ../common/vcd_document.cpp
+    ../common/timing_stimulus.h
+    ../common/timing_stimulus.cpp
+    ../common/timing_runner.h
+    ../common/timing_runner.cpp
     Dialogs.h
     Dialogs.cpp
     MainWindow.h

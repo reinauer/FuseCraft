@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-export type ToolAction = 'build' | 'simulate' | 'jedec' | 'compare';
+export type ToolAction = 'build' | 'simulate' | 'jedec' | 'compare' | 'timing';
 export interface CompilerOptions {
   minimization: number;
   secureDevice: boolean;
@@ -20,6 +20,7 @@ export interface ToolOptions {
   maxInputs?: number;
   maxStates?: number;
   maxTransitions?: number;
+  vectorPeriodPs?: number;
 }
 export const defaultCompiler: CompilerOptions = {
   minimization: 4,
@@ -79,6 +80,14 @@ export function normalizeToolOptions(options: ToolOptions = {}): ToolOptions {
     if (value !== undefined && (!Number.isInteger(value) || value < min || value > max))
       throw new Error(`${key} must be between ${min} and ${max}`);
   }
+  if (
+    options.vectorPeriodPs !== undefined &&
+    (!Number.isSafeInteger(options.vectorPeriodPs) ||
+      options.vectorPeriodPs < 4 ||
+      options.vectorPeriodPs > 1000000000000 ||
+      options.vectorPeriodPs % 4)
+  )
+    throw new Error('The vector period must be a multiple of 4 ps, from 4 ps to 1 second');
   return { ...options, compiler };
 }
 export function compilerArgs(compiler: CompilerOptions = defaultCompiler): string[] {
