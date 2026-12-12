@@ -993,7 +993,8 @@ static int fit_prep_inline_small(FitEntity *ent, int gain)
     for (i = 0; i < LN(g_opt.xor_list); i++) {
         FitFct *fct = entity_find_fct(ent, FIT_PTR2INT(g_opt.xor_list->items[i]));
 
-        fcttree_collect_ids(fct->tree[0], xor_inputs);
+        if (fct != NULL)
+            fcttree_collect_ids(fct->tree[0], xor_inputs);
     }
     i = 0;
     for (;;) {
@@ -2260,7 +2261,7 @@ static void fit_prep_drop_xor_users(FitEntity *ent, int id)
         if (LN(g_opt.xor_list) <= i)
             break;
         fct = entity_find_fct(ent, FIT_PTR2INT(g_opt.xor_list->items[i]));
-        if (fcttree_count_id(fct->tree[0], id) != 0) {
+        if (fct != NULL && fcttree_count_id(fct->tree[0], id) != 0) {
             list_del_shift(g_opt.xor_list, pos);
             i--;
             pos--;
@@ -2285,9 +2286,9 @@ static void fit_prep_filter_xor_list(FitEntity *ent)
         if (LN(g_opt.xor_list) <= i)
             break;
         fct = entity_find_fct(ent, FIT_PTR2INT(g_opt.xor_list->items[i]));
-        if (fct == NULL)        /* no function: stop */
-            fit_internal_error("fit_prep_filter_xor_list: XOR output without function");
-        if (fit_prep_is_xor_form(ent, fct) == 0) {
+        /* a local of the XOR form that the minimisation folded into its
+         * readers has no function any more */
+        if (fct == NULL || fit_prep_is_xor_form(ent, fct) == 0) {
             list_del_shift(g_opt.xor_list, pos);
             i--;
             pos--;
@@ -2305,20 +2306,57 @@ static void fit_prep_filter_xor_list(FitEntity *ent)
     }
 }
 
-/* of two versions of the design keeps the one that needs fewer
- * macrocells (a when strictly fewer) and frees the other */
-static FitEntity *fit_prep_pick_smaller(FitEntity *a, FitEntity *b)
+/* the names of the functions of the XOR list in ent */
+static FitList *fit_prep_xor_names(FitEntity *ent)
 {
-    FitList *xor_start = list_copy(g_opt.xor_list);
+    FitList *names = list_create();
+    int i;
+
+    for (i = 0; i < LN(g_opt.xor_list); i++) {
+        FitVariable *v = entity_var_by_id(ent, FIT_PTR2INT(g_opt.xor_list->items[i]));
+
+        if (v != NULL)
+            list_add(names, v->name);
+    }
+    return names;
+}
+
+/* The XOR list for ent, a version of the design the minimisation made:
+ * the functions of these names it still has.  The minimisation folds
+ * locals into their readers and gives its own new locals the ids that
+ * became free, so an id of the list may now name another function. */
+static void fit_prep_xor_rebind(FitEntity *ent, FitList *names)
+{
+    int i;
+
+    if (g_opt.xor_list == NULL)
+        return;
+    list_destroy(&g_opt.xor_list);
+    g_opt.xor_list = list_create();
+    for (i = 0; i < LN(names); i++) {
+        int id = entity_var_id_by_name(ent, (const char *)names->items[i]);
+
+        if (id != 0)
+            list_add(g_opt.xor_list, FIT_INT2PTR(id));
+    }
+}
+
+/* of two versions of the design keeps the one that needs fewer
+ * macrocells (a when strictly fewer) and frees the other; names: the
+ * XOR list by name */
+static FitEntity *fit_prep_pick_smaller(FitEntity *a, FitEntity *b, FitList *names)
+{
     FitList *xor_a, *fb_a;
     int n_a, n_b;
 
+    fit_prep_xor_rebind(a, names);
     fit_prep_filter_xor_list(a);
     fit_prep_find_foldbacks(a);
     n_a = alloc_build_fct_list(a, place_xor_local_ids(a));
     xor_a = g_opt.xor_list;
     fb_a = list_copy(g_fit_foldback_ids);
-    g_opt.xor_list = list_copy(xor_start);
+    g_opt.xor_list = xor_a != NULL ? list_create() : NULL;
+    fit_prep_xor_rebind(b, names);
     fit_prep_filter_xor_list(b);
     fit_prep_find_foldbacks(b);
     n_b = alloc_build_fct_list(b, place_xor_local_ids(b));
@@ -2338,11 +2376,13 @@ static FitEntity *fit_prep_reduce(FitEntity *ent, int criterion, int target)
 {
     FitList *xor_start = list_copy(g_opt.xor_list);
     FitEntity *work = entity_copy(ent);
+    FitList *names = fit_prep_xor_names(ent);
     FitEntity *min, *fact, *fmin;
 
     fit_prep_inline_small(work, 1);
     min = domlist_minimise_entity(work, 1, 1, 0x32);
     entity_free(&work);
+    fit_prep_xor_rebind(min, names);
     fit_prep_filter_xor_list(min);
     fit_prep_collapse_foldbacks(min);
     if (g_dev->n_macrocells < alloc_build_fct_list(min, place_xor_local_ids(min))) {
@@ -2350,11 +2390,15 @@ static FitEntity *fit_prep_reduce(FitEntity *ent, int criterion, int target)
         fit_drv_inline_ctrl_products(fact);
         fmin = domlist_minimise_entity(fact, 1, 1, 0x32);
         entity_free(&fact);
+        fit_prep_xor_rebind(fmin, names);
         fit_prep_filter_xor_list(fmin);
         fit_prep_collapse_foldbacks(fmin);
         g_opt.xor_list = list_copy(xor_start);
-        return fit_prep_pick_smaller(fmin, min);
+        min = fit_prep_pick_smaller(fmin, min, names);
+        list_destroy(&names);
+        return min;
     }
+    list_destroy(&names);
     return min;
 }
 
@@ -2362,6 +2406,7 @@ static FitEntity *fit_prep_reduce(FitEntity *ent, int criterion, int target)
 static FitEntity *fit_prep_optimise(FitEntity *ent, int criterion)
 {
     FitList *xor_start = list_copy(g_opt.xor_list);
+    FitList *names = fit_prep_xor_names(ent);
     FitEntity *reduced, *best;
     char *cycle = NULL;
 
@@ -2372,7 +2417,8 @@ static FitEntity *fit_prep_optimise(FitEntity *ent, int criterion)
         reduced = fit_prep_reduce(ent, criterion, 1);
     }
     g_opt.xor_list = list_copy(xor_start);
-    best = fit_prep_pick_smaller(reduced, entity_copy(ent));
+    best = fit_prep_pick_smaller(reduced, entity_copy(ent), names);
+    list_destroy(&names);
     fit_prep_collapse_foldbacks(best);
     return best;
 }
