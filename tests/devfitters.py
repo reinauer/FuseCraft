@@ -109,6 +109,43 @@ def check_plcc44(generated, archival, sibling, internal, jtag, sections):
 DELIBERATE = {'f1502plcc44': ('f1502ispplcc44', 32, (7, 13, 32, 38), [6, 11]),
               'f1504plcc44': ('f1504a', 64, (), [6, 7, 11])}
 
+# Fitter images whose node lines continue past 255, one per macrocell: the
+# number of macrocells. The archival images end at node 255, which leaves
+# these packages fewer node numbers than macrocells.
+EXTENDED = {'xc95108pq160': 108, 'xc95144pq160': 144, 'xc95180pq160': 180,
+            'xc95180hq208': 180, 'xc95216pq160': 216, 'xc95216hq208': 216,
+            'xc95288hq208': 288, 'f1508pqfp160': 128, 'f1508isppqfp160': 128}
+# The XC9500XL entries have no archival images; their catalog descriptions
+# are the fitter images, with node lines up to the last macrocell.
+COMPLETE = {'xc95144xltq144': 144, 'xc95288xltq144': 288, 'xc95288xlpq208': 288}
+
+
+def last_node(image, macrocells):
+    """The node lines follow the last package pin, one per macrocell."""
+    records = catalog.records(image)
+    pins = records[3][0][8]
+    numbers = [struct.unpack_from('<H', row, 2)[0] for row in records[6]]
+    tail = numbers[numbers.index(pins + 1):]
+    assert tail == list(range(pins + 1, pins + macrocells + 1)), (pins, tail[:3], tail[-3:])
+    return pins + macrocells
+
+
+def check_extended(generated, archival, macrocells):
+    """Audit node lines added past 255 to an archival fitter image.
+
+    The archival image ends with the register-feedback line of node 255.
+    The generated image repeats that record on its own line for every
+    further macrocell and keeps every other record.
+    """
+    new, old = catalog.records(generated), catalog.records(archival)
+    assert [n for n, (a, b) in enumerate(zip(new, old)) if a != b] == [6]
+    rows, base = [bytes(r) for r in new[6]], [bytes(r) for r in old[6]]
+    assert struct.unpack_from('<HH', base[-1]) == (255, 255)
+    last = last_node(generated, macrocells)
+    nodes = [struct.pack('<HH', n, n) + base[-1][4:] for n in range(256, last + 1)]
+    assert rows == base + nodes
+    return len(nodes)
+
 
 def nodes_exchange(bindir, old, new, root):
     """Buried nodes and pin-4 views reach the fitter unchanged.
@@ -319,7 +356,7 @@ def main():
     archive = {e['name']: e for e in catalog.entries(
         devcompile.compile_directory(ROOT / 'devices', hardware=False))}
     default = {e['name']: e for e in catalog.entries(devcompile.compile_directory(ROOT / 'devices'))}
-    entries, sources, added = {}, set(), 0
+    entries, sources, added, extended = {}, set(), 0, 0
     for definition in manifest['fitters']:
         path = ROOT / 'devices' / definition['file']
         sources.add(path.resolve())
@@ -334,10 +371,14 @@ def main():
                 sibling, *facts = DELIBERATE[name]
                 added += check_plcc44(item['image'], archive[name]['image'],
                                       default[sibling]['image'], *facts)
+            elif name in EXTENDED:
+                extended += check_extended(item['image'], archive[name]['image'], EXTENDED[name])
             else:
                 assert item['image'] == archive[name]['image'], name
+            if name in COMPLETE:
+                last_node(item['image'], COMPLETE[name])
             entries[name] = item
-    assert len(entries) == 239 and added == 100
+    assert len(entries) == 239 and added == 100 and extended == 877
     # Both packages have the same pins; the completed pin records of the
     # ATF1502 are those of the ATF1504 up to its last macrocell, node 76.
     assert (catalog.records(entries['f1502plcc44']['image'])[6] ==
@@ -367,12 +408,13 @@ def main():
                                           capture_output=True, text=True, timeout=15)
                     assert proc.returncode == 0, (name, proc.stdout, proc.stderr)
                     images.append(output.read_bytes())
-                assert (images[0] == images[1]) == (name not in DELIBERATE), name
+                assert (images[0] == images[1]) == (name not in DELIBERATE and name not in EXTENDED), name
                 native += 1
             cases = exchange(bindir, old, new, list(entries.values()), root)
             node_cases = nodes_exchange(bindir, old, new, root)
-    print(f'PASS: {len(entries) - len(DELIBERATE)} exact fitter images, {added} audited '
-          f'f1502plcc44 and f1504plcc44 pin records, {native} native readers, '
+    print(f'PASS: {len(entries) - len(DELIBERATE) - len(EXTENDED)} exact fitter images, {added} audited '
+          f'f1502plcc44 and f1504plcc44 pin records, {extended} audited node lines past 255, '
+          f'{native} native readers, '
           f'{cases} fitter exchange cases, '
           f'{node_cases} node exchange cases, {rejected_count} malformed models/registrations')
 

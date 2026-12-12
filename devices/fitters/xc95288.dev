@@ -174,7 +174,7 @@ family FITTER_XC95288 {
         ports group85 : io { pins = [206] }
         ports group86 : ground { pins = [207] }
         ports group87 : io2 { pins = [208] }
-        ports group88 : register_feedback { pins = [209..255] }
+        ports group88 : register_feedback { pins = [209..496] }
     }
     logic {
         reserved { selector = unused17 }

@@ -748,6 +748,12 @@ device f1508pqfp160 : FITTER_F1508 {
                 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536,
                 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536]
         }
+        ports group58 : register_feedback {
+            pins = [256..288]
+            selector = [unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16,
+                unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16,
+                unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16]
+        }
     }
 }
 
@@ -862,6 +868,12 @@ device f1508isppqfp160 : FITTER_F1508 {
                 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536,
                 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536,
                 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536]
+        }
+        ports group59 : register_feedback {
+            pins = [256..288]
+            selector = [unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16,
+                unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16,
+                unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16, unused16]
         }
     }
 }
