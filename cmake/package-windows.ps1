@@ -32,6 +32,15 @@ foreach ($plugin in 'platforms/qwindows.dll', 'iconengines/qsvgicon.dll', 'image
         throw "Missing Qt plugin: $plugin"
     }
 }
+$icarus = "$package/share/lincupl/iverilog"
+foreach ($tool in 'bin/iverilog.exe', 'bin/vvp.exe', 'lib/ivl/ivl.exe', 'lib/ivl/ivlpp.exe') {
+    if (!(Test-Path "$icarus/$tool")) {
+        throw "Missing bundled timing simulator: $tool"
+    }
+}
+if (!(Test-Path "$icarus/share/lincupl/icarus-sources/iverilog-v13_0-sources.tar.gz")) {
+    throw 'Missing Icarus source archive'
+}
 Copy-Item README.md, LICENSE, wincupl-extract-data $package
 Copy-Item doc/windows.md "$package/WINDOWS.md"
 New-Item -ItemType Directory -Force "$package/licenses", dist | Out-Null

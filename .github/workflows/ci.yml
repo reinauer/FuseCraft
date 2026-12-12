@@ -46,14 +46,29 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y qt6-base-dev qt6-tools-dev qt6-tools-dev-tools
+          sudo apt-get install -y qt6-base-dev qt6-tools-dev qt6-tools-dev-tools autoconf bison flex gperf
 
       # The macOS archive links Homebrew's Qt, which is built for the runner's
       # system. It stays a per-commit artifact; releases ship the DMG instead,
       # whose Qt is built for macOS 13 (macos-app).
       - name: Install macOS Qt dependencies
         if: runner.os == 'macOS'
-        run: brew install qt
+        run: brew install qt autoconf bison flex gperf
+
+      - name: Cache native timing simulator
+        id: icarus
+        uses: actions/cache@v5
+        with:
+          path: build/icarus-native/install
+          key: icarus-${{ runner.os }}-${{ matrix.architecture }}-${{ hashFiles('tools/icarus_source.py', 'tools/build_icarus_native.py', 'packaging/icarus/native.patch', 'packaging/icarus/README.md') }}
+
+      - name: Build native timing simulator
+        if: steps.icarus.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          options=()
+          if [[ "$RUNNER_OS" == macOS ]]; then options+=(--macos-architectures arm64); fi
+          python3 tools/build_icarus_native.py --jobs 3 "${options[@]}"
 
       - name: Configure
         run: >-
@@ -61,6 +76,7 @@ jobs:
           -DCMAKE_C_COMPILER=${{ matrix.cc }}
           -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
           -DLINCUPL_BUILD_GUI=ON
+          -DLINCUPL_ICARUS_PREFIX=${{ github.workspace }}/build/icarus-native/install
 
       - name: Build
         run: cmake --build build --parallel 3
@@ -148,9 +164,41 @@ jobs:
       - name: Run full regressions
         run: ctest --test-dir build --parallel 4 --output-on-failure --no-tests=error
 
+  icarus-windows:
+    name: Bundled Windows timing simulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Install native Windows cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf bison flex gperf mingw-w64
+
+      - name: Cache Windows timing simulator
+        id: icarus
+        uses: actions/cache@v5
+        with:
+          path: build/icarus-native/install
+          key: icarus-windows-x86_64-${{ hashFiles('tools/icarus_source.py', 'tools/build_icarus_native.py', 'packaging/icarus/native.patch', 'packaging/icarus/README.md') }}
+
+      - name: Build standalone Windows executables
+        if: steps.icarus.outputs.cache-hit != 'true'
+        run: python3 tools/build_icarus_native.py --target windows --jobs 3
+
+      - name: Upload timing simulator and sources
+        uses: actions/upload-artifact@v7
+        with:
+          name: icarus-windows-x86_64
+          path: build/icarus-native/install
+          if-no-files-found: error
+
   windows:
     name: windows-x86_64 (MSVC)
     runs-on: windows-2022
+    needs: icarus-windows
     timeout-minutes: 60
     defaults:
       run:
@@ -168,6 +216,15 @@ jobs:
           cache: npm
           cache-dependency-path: src/webcupl/frontend/package-lock.json
 
+      - name: Download bundled timing simulator
+        uses: actions/download-artifact@v8
+        with:
+          name: icarus-windows-x86_64
+          path: build/icarus-native/install
+
+      - name: Test bundled timing simulator on Windows
+        run: python tools/build_icarus_native.py --test-prefix build/icarus-native/install
+
       - name: Install Qt for MSVC
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -183,6 +240,7 @@ jobs:
           -DCMAKE_PREFIX_PATH="$env:QT_ROOT"
           -DLINCUPL_BUILD_GUI=ON
           -DLINCUPL_BUILD_WEB=ON
+          -DLINCUPL_ICARUS_PREFIX="$PWD/build/icarus-native/install"
 
       - name: Build
         run: cmake --build build --config Release --parallel 3
@@ -239,11 +297,22 @@ jobs:
           python-version: '3.13'
 
       - name: Install build tools
-        run: brew install ninja
+        run: brew install ninja autoconf bison flex gperf
 
       - name: Identify SDK
         id: sdk
         run: echo "version=$(xcrun --show-sdk-version)-$(xcodebuild -version | tail -1 | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache universal timing simulator
+        id: icarus
+        uses: actions/cache@v5
+        with:
+          path: build/icarus-native/install
+          key: icarus-macos-universal-${{ steps.sdk.outputs.version }}-${{ hashFiles('tools/icarus_source.py', 'tools/build_icarus_native.py', 'packaging/icarus/native.patch', 'packaging/icarus/README.md') }}
+
+      - name: Build timing simulator for macOS 13
+        if: steps.icarus.outputs.cache-hit != 'true'
+        run: python3 tools/build_icarus_native.py --jobs 3
 
       - name: Cache private Qt runtime and sources
         id: qt
@@ -349,6 +418,7 @@ jobs:
             '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' \
             -DQt6_DIR="$PWD/build/macos-qt/install/lib/cmake/Qt6" \
             -DLINCUPL_USE_QTHELP=OFF \
+            -DLINCUPL_ICARUS_PREFIX="$PWD/build/icarus-native/install" \
             -DLINCUPL_SPARKLE_FRAMEWORK="$LINCUPL_SPARKLE_FRAMEWORK"
           cmake --build build/macos --parallel 3
 
@@ -356,6 +426,7 @@ jobs:
         run: |
           python3 tools/macos-package.py
           python3 tests/macos_package.py build/package/LinCUPL.app
+          python3 tools/build_icarus_native.py --test-prefix build/package/LinCUPL.app/Contents/Helpers/iverilog
 
       - name: Create disk image
         run: |
@@ -363,6 +434,7 @@ jobs:
           python3 tools/macos-dmg.py build/package/LinCUPL.app "dist/lincupl-$version-macos-universal.dmg"
           cp build/package/LinCUPL.app/Contents/Resources/licenses/Qt/SOURCE.md dist/Qt-source.md
           ditto -c -k --keepParent build/package/LinCUPL.app/Contents/Resources/licenses/Qt/source dist/Qt-rebuild.zip
+          cp build/package/LinCUPL.app/Contents/Resources/licenses/Icarus/iverilog-v13_0-sources.tar.gz dist/
 
       # The update feed of a release: the app reads appcast.xml from the
       # latest release and installs only DMGs signed with this key.
@@ -420,6 +492,7 @@ jobs:
             dist/appcast.xml
             dist/Qt-source.md
             dist/Qt-rebuild.zip
+            dist/iverilog-v13_0-sources.tar.gz
           if-no-files-found: error
 
       - name: Build and verify sandbox packaging
@@ -461,8 +534,11 @@ jobs:
           mkdir -p dist
           previous=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)
           {
-            echo 'Qt source-download instructions and checksums are in `Qt-source.md`.'
-            echo '`Qt-rebuild.zip` contains the compatibility patch and build recipe.'
+            cat <<'NOTICES'
+          Qt source-download instructions and checksums are in `Qt-source.md`.
+          `Qt-rebuild.zip` contains the compatibility patch and build recipe.
+          `iverilog-v13_0-sources.tar.gz` contains complete timing simulator sources and build recipes.
+          NOTICES
             if [[ -n "$previous" ]]; then
               echo
               echo "**Full list of changes:** ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${previous}...${GITHUB_REF_NAME}"
@@ -496,7 +572,8 @@ jobs:
           test -s dist/Qt-source.md
           test -s dist/Qt-rebuild.zip
           test -s dist/appcast.xml
-          (cd dist && sha256sum lincupl-*.tar.gz lincupl-*.zip lincupl-*.dmg lincupl-*.pkg appcast.xml Qt-source.md Qt-rebuild.zip > SHA256SUMS)
+          test -s dist/iverilog-v13_0-sources.tar.gz
+          (cd dist && sha256sum lincupl-*.tar.gz lincupl-*.zip lincupl-*.dmg lincupl-*.pkg appcast.xml Qt-source.md Qt-rebuild.zip iverilog-v13_0-sources.tar.gz > SHA256SUMS)
 
       - name: Publish release
         uses: softprops/action-gh-release@v3
@@ -509,6 +586,7 @@ jobs:
             dist/appcast.xml
             dist/Qt-source.md
             dist/Qt-rebuild.zip
+            dist/iverilog-v13_0-sources.tar.gz
             dist/SHA256SUMS
           # Only the Qt notes and the comparison link: the summary of a
           # release is written by hand on its page once it is published.

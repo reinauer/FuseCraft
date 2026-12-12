@@ -1,0 +1,72 @@
+--- a/t-dll.cc
++++ b/t-dll.cc
+@@ -38,7 +38,21 @@
+ 
+ struct dll_target dll_target_obj;
+ 
+-#if defined(__WIN32__)
++#if defined(__EMSCRIPTEN__)
++// The browser compiler has one statically linked code generator.
++extern "C" int target_design(ivl_design_t);
++extern "C" const char *target_query(const char *);
++inline ivl_dll_t ivl_dlopen(const char *) { return reinterpret_cast<void *>(1); }
++inline void ivl_dlclose(ivl_dll_t) {}
++inline void *ivl_dlsym(ivl_dll_t, const char *name)
++{
++      if (strcmp(name, "target_design") == 0)
++            return reinterpret_cast<void *>(target_design);
++      if (strcmp(name, "target_query") == 0)
++            return reinterpret_cast<void *>(target_query);
++      return nullptr;
++}
++#elif defined(__WIN32__)
+ 
+ inline ivl_dll_t ivl_dlopen(const char *name)
+ {
+--- a/vvp/vpi_modules.cc
++++ b/vvp/vpi_modules.cc
+@@ -142,6 +142,38 @@
+       dll_list_cnt = 0;
+ }
+ 
++#ifdef __EMSCRIPTEN__
++// Browser builds have no shared libraries; register the bundled VPI tables.
++extern "C" {
++extern void (*lincupl_system_startup[])(void);
++extern void (*lincupl_v2005_startup[])(void);
++extern void (*lincupl_v2009_startup[])(void);
++extern void (*lincupl_va_startup[])(void);
++}
++void vpip_load_module(const char *name)
++{
++      const char *base = strrchr(name, '/');
++      base = base ? base + 1 : name;
++      struct Module { const char *name; void (**startup)(void); };
++      const Module modules[] = {
++            {"system", lincupl_system_startup},
++            {"v2005_math", lincupl_v2005_startup},
++            {"v2009", lincupl_v2009_startup},
++            {"va_math", lincupl_va_startup}
++      };
++      for (const auto &module : modules) {
++            const size_t length = strlen(module.name);
++            if (strncmp(base, module.name, length) != 0 ||
++                (base[length] && strcmp(base + length, ".vpi") != 0)) continue;
++            vpi_mode_flag = VPI_MODE_REGISTER;
++            for (auto routine = module.startup; *routine; ++routine) (*routine)();
++            vpi_mode_flag = VPI_MODE_NONE;
++            return;
++      }
++      fprintf(stderr, "Unsupported browser VPI module: %s\n", name);
++      exit(1);
++}
++#else
+ void vpip_load_module(const char*name)
+ {
+       struct stat sb;
+@@ -260,3 +290,5 @@
+ 	    (routines[tmp])();
+       vpi_mode_flag = VPI_MODE_NONE;
+ }
++
++#endif // __EMSCRIPTEN__

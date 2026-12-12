@@ -467,6 +467,7 @@ endif()
 # Native regressions use the generated library. Additional catalog
 # comparisons use optional reference libraries staged with support data.
 enable_testing()
+include(cmake/icarus.cmake)
 add_test(NAME macos_signing COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_signing.py")
 add_test(NAME macos_dmg_layout COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_dmg_layout.py")
 add_test(NAME macos_cli_install COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_cli_install.py")

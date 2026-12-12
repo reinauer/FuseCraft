@@ -1,0 +1,206 @@
+--- a/driver/main.c
++++ b/driver/main.c
+@@ -58,6 +58,9 @@
+ #include <assert.h>
+ 
+ #include <sys/types.h>
++#ifdef __APPLE__
++# include <mach-o/dyld.h>
++#endif
+ #ifdef HAVE_SYS_WAIT_H
+ #include <sys/wait.h>
+ #endif
+@@ -112,6 +115,8 @@
+ const char*ivlpp_dir = 0;
+ const char*vhdlpp_dir= 0;
+ const char*vhdlpp_work = 0;
++static const char *ivl_command;
++static const char *ivlpp_command;
+ const char*mtm  = 0;
+ const char*opath = "a.out";
+ const char*npath = 0;
+@@ -321,6 +326,62 @@
+       return pathbuf;
+ }
+ 
++/* Keep each generated path one literal shell argument. */
++struct command_argument {
++      struct command_argument *next;
++      char text[];
++};
++static struct command_argument *command_arguments;
++
++static void free_command_arguments(void)
++{
++      while (command_arguments) {
++            struct command_argument *argument = command_arguments;
++            command_arguments = argument->next;
++            free(argument);
++      }
++}
++
++static const char *quoted_argument(const char *path)
++{
++      struct command_argument *argument = malloc(sizeof *argument + 4 * strlen(path) + 3);
++      char *dest;
++      assert(argument);
++      if (!command_arguments) atexit(free_command_arguments);
++      argument->next = command_arguments;
++      command_arguments = argument;
++      dest = argument->text;
++#ifdef __MINGW32__
++      *dest++ = '"';
++      while (*path) *dest++ = *path++;
++      *dest++ = '"';
++#else
++      *dest++ = '\'';
++      while (*path) {
++            if (*path == '\'') {
++                  memcpy(dest, "'\\''", 4);
++                  dest += 4;
++            } else *dest++ = *path;
++            ++path;
++      }
++      *dest++ = '\'';
++#endif
++      *dest = 0;
++      return argument->text;
++}
++
++static const char *command_path(const char *directory, const char *program)
++{
++      size_t size = strlen(directory) + strlen(program) + 2;
++      char *path = malloc(size);
++      const char *quoted;
++      assert(path);
++      snprintf(path, size, "%s%c%s", directory, sep, program);
++      quoted = quoted_argument(path);
++      free(path);
++      return quoted;
++}
++
+ static int t_version_only(void)
+ {
+       int rc;
+@@ -328,15 +389,15 @@
+       free(source_path);
+ 
+       fflush(0);
+-      snprintf(tmp, sizeof tmp, "%s%civlpp -V", ivlpp_dir, sep);
++      snprintf(tmp, sizeof tmp, "%s -V", ivlpp_command);
+       rc = system(tmp);
+       if (rc != 0) {
+ 	    fprintf(stderr, "Unable to get version from \"%s\"\n", tmp);
+       }
+ 
+       fflush(0);
+-      snprintf(tmp, sizeof tmp, "%s%civl -V -C\"%s\" -C\"%s\"", base, sep,
+-	       iconfig_path, iconfig_common_path);
++      snprintf(tmp, sizeof tmp, "%s -V -C%s -C%s", ivl_command,
++	       quoted_argument(iconfig_path), quoted_argument(iconfig_common_path));
+       rc = system(tmp);
+       if (rc != 0) {
+ 	    fprintf(stderr, "Unable to get version from \"%s\"\n", tmp);
+@@ -356,14 +417,14 @@
+ 
+ static void build_preprocess_command(int e_flag)
+ {
+-      snprintf(tmp, sizeof tmp, "%s%civlpp%s%s%s -F\"%s\" -f\"%s\" -p\"%s\"%s",
+-	       ivlpp_dir, sep,
++      snprintf(tmp, sizeof tmp, "%s%s%s%s -F%s -f%s -p%s%s",
++	       ivlpp_command,
+                verbose_flag ? " -v" : "",
+ 	       e_flag ? "" : " -L",
+                strchr(warning_flags, 'r') ? " -Wredef-all" :
+                strchr(warning_flags, 'R') ? " -Wredef-chg" : "",
+-               defines_path, source_path,
+-	       compiled_defines_path,
++               quoted_argument(defines_path), quoted_argument(source_path),
++	       quoted_argument(compiled_defines_path),
+ 	       e_flag ? "" : " |");
+ }
+ 
+@@ -380,7 +441,7 @@
+       strcpy(cmd, tmp);
+ 
+       if (strcmp(opath,"-") != 0) {
+-	    snprintf(tmp, sizeof tmp, " > \"%s\"", opath);
++	    snprintf(tmp, sizeof tmp, " > %s", quoted_argument(opath));
+ 	    cmd = realloc(cmd, ncmd+strlen(tmp)+1);
+ 	    strcpy(cmd+ncmd, tmp);
+       }
+@@ -442,7 +503,7 @@
+ #endif
+ 
+ 	/* Build the ivl command. */
+-      snprintf(tmp, sizeof tmp, "%s%civl", base, sep);
++      snprintf(tmp, sizeof tmp, "%s", ivl_command);
+       rc = strlen(tmp);
+       cmd = realloc(cmd, ncmd+rc+1);
+       strcpy(cmd+ncmd, tmp);
+@@ -457,27 +518,27 @@
+       }
+ 
+       if (npath != 0) {
+-	    snprintf(tmp, sizeof tmp, " -N\"%s\"", npath);
++	    snprintf(tmp, sizeof tmp, " -N%s", quoted_argument(npath));
+ 	    rc = strlen(tmp);
+ 	    cmd = realloc(cmd, ncmd+rc+1);
+ 	    strcpy(cmd+ncmd, tmp);
+ 	    ncmd += rc;
+       }
+ 
+-      snprintf(tmp, sizeof tmp, " -C\"%s\"", iconfig_path);
++      snprintf(tmp, sizeof tmp, " -C%s", quoted_argument(iconfig_path));
+       rc = strlen(tmp);
+       cmd = realloc(cmd, ncmd+rc+1);
+       strcpy(cmd+ncmd, tmp);
+       ncmd += rc;
+ 
+-      snprintf(tmp, sizeof tmp, " -C\"%s\"", iconfig_common_path);
++      snprintf(tmp, sizeof tmp, " -C%s", quoted_argument(iconfig_common_path));
+       rc = strlen(tmp);
+       cmd = realloc(cmd, ncmd+rc+1);
+       strcpy(cmd+ncmd, tmp);
+       ncmd += rc;
+ 
+       if (separate_compilation_flag)
+-	    snprintf(tmp, sizeof tmp, " -F\"%s\"", source_path);
++	    snprintf(tmp, sizeof tmp, " -F%s", quoted_argument(source_path));
+       else
+ 	    snprintf(tmp, sizeof tmp, " -- -");
+       rc = strlen(tmp);
+@@ -1330,6 +1391,8 @@
+ 	    vpi_dir = base;
+       if (ivlpp_dir == 0)
+ 	    ivlpp_dir = base;
++      ivl_command = command_path(base, "ivl");
++      ivlpp_command = command_path(ivlpp_dir, "ivlpp");
+       if (vhdlpp_dir == 0)
+ 	    vhdlpp_dir = base;
+ 
+@@ -1484,11 +1547,11 @@
+ 	/* Write the preprocessor command needed to preprocess a
+ 	   single file. This may be used to preprocess library
+ 	   files. */
+-      fprintf(iconfig_file, "ivlpp:%s%civlpp %s -L -F\"%s\" -P\"%s\"\n",
+-	      ivlpp_dir, sep,
++      fprintf(iconfig_file, "ivlpp:%s %s -L -F%s -P%s\n",
++	      ivlpp_command,
+               strchr(warning_flags, 'r') ? "-Wredef-all" :
+               strchr(warning_flags, 'R') ? "-Wredef-chg" : "",
+-              defines_path, compiled_defines_path
++              quoted_argument(defines_path), quoted_argument(compiled_defines_path)
+       );
+ 
+ 	/* Done writing to the iconfig file. Close it now. */
+--- a/configure.ac
++++ b/configure.ac
+@@ -60,6 +60,7 @@
+ fi
+ 
+ AC_EXEEXT
++EXEEXT="$ac_cv_exeext"
+ AC_SUBST(EXEEXT)
+ 
+ # Combined check for Microsoft-related bogosities; sets WIN32 if found
