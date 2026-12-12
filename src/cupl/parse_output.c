@@ -171,7 +171,7 @@ static void settle_demorgan(symbol_t *sym)
     if (sym->expr != NULL && sym->type != SYM_FIELD && sym->type != SYM_GROUP
         && sym->type != SYM_VARIABLE && sym->type != SYM_FUNCTION) {
         int code = parse_dev_ext_code(sym->ext, g_parse_device);
-        int index = parse_dev_pin_index(sym->pin & 0xff, code, g_parse_device);
+        int index = parse_dev_pin_index(sym->pin, code, g_parse_device);
         if (index < 0) {
             sym->demorgan = 0;
         } else {
