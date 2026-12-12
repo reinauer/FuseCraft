@@ -998,15 +998,9 @@ int run() {
             const QFont f = win.editorAt(i)->font();
             editorsOk &= f.pointSize() == 17 && f.bold() && f.family() == QStringLiteral("Courier New");
         }
-        QPlainTextEdit *buildLog = nullptr;
-        QTreeWidget *diagTree = nullptr;
-        QTreeWidget *sidebar = nullptr;
-        for (QPlainTextEdit *pe : win.findChildren<QPlainTextEdit *>()) {
-            if (!qobject_cast<CodeEditor *>(pe)) buildLog = pe;
-        }
-        for (QTreeWidget *tw : win.findChildren<QTreeWidget *>()) {
-            (tw->columnCount() == 5 ? diagTree : sidebar) = tw;
-        }
+        auto *buildLog = win.findChild<QPlainTextEdit *>(QStringLiteral("BuildLog"));
+        auto *diagTree = win.findChild<QTreeWidget *>(QStringLiteral("BuildDiagnostics"));
+        auto *sidebar = win.findChild<QTreeWidget *>(QStringLiteral("ProjectFiles"));
         allOk &= check(editorsOk && buildLog && buildLog->font().italic() && buildLog->font().pointSize() == 9 &&
                            diagTree && diagTree->font().italic() &&
                            sidebar && sidebar->font().pointSize() == 15,

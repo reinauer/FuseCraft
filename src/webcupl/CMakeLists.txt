@@ -61,6 +61,8 @@ add_test(NAME webcupl_backend COMMAND "${WEB_CUPL_NODE}" --experimental-strip-ty
 set_tests_properties(webcupl_backend PROPERTIES TIMEOUT 60)
 add_test(NAME webcupl_artifacts COMMAND "${WEB_CUPL_NODE}" --experimental-strip-types
     "${CMAKE_SOURCE_DIR}/tests/webcupl_artifacts.ts" "$<TARGET_FILE:webcupl>")
+add_test(NAME webcupl_timing COMMAND "${WEB_CUPL_NODE}" --experimental-strip-types
+    "${CMAKE_SOURCE_DIR}/tests/webcupl_timing.ts")
 set_tests_properties(webcupl_artifacts PROPERTIES TIMEOUT 60)
 add_test(NAME webcupl_browser_storage COMMAND "${WEB_CUPL_NODE}" --experimental-strip-types
     "${CMAKE_SOURCE_DIR}/tests/webcupl_browser_storage.ts")

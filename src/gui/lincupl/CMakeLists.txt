@@ -59,6 +59,11 @@ set(LINCUPL_SOURCES
     mainwindow_project.cpp
     mainwindow_tools.cpp
     mainwindow_pins.cpp
+    mainwindow_timing.cpp
+    ../common/timing_report.cpp
+    ../common/timing_widget.cpp
+    ../linsim/SimDocument.cpp
+    ../linsim/WaveformView.cpp
     selftest.h
     selftest.cpp
 )

@@ -111,8 +111,9 @@ protected:
             : pin_.name.isEmpty() ? muted : pin_.output ? QColor(dark ? "#b8a4e4" : "#7351a4")
             : palette().color(QPalette::Link);
         const QRectF box = QRectF(rect()).adjusted(1, 2, -1, -2);
-        if (isEnabled() && (underMouse() || hasFocus() || isDown())) {
-            p.setPen(hasFocus() ? QPen(color, 1) : Qt::NoPen);
+        const bool selected = property("timingSelected").toBool();
+        if (selected || (isEnabled() && (underMouse() || hasFocus() || isDown()))) {
+            p.setPen(selected || hasFocus() ? QPen(color, 1) : Qt::NoPen);
             p.setBrush(palette().color(QPalette::Highlight));
             p.drawRoundedRect(box, 4, 4);
         }
@@ -216,6 +217,22 @@ void PinDiagram::setDesign(const QString &device, int pinCount, const QString &p
 
 QSize PinDiagram::sizeHint() const {
     return QSize(300, m_pinCount ? (m_twoBanks ? m_pinCount / 2 : (m_pinCount + 1) / 2) * rowHeight + topMargin * 2 + 24 : 80);
+}
+
+void PinDiagram::setHighlightedSignals(const QStringList &names,
+                                      const QStringList &pins) {
+    QSet<QString> selected;
+    for (QString name : names) {
+        if (name.startsWith(QLatin1Char('!'))) name.remove(0, 1);
+        selected.insert(name.toLower());
+    }
+    for (auto *button : m_buttons) {
+        QString name = button->text();
+        if (name.startsWith(QLatin1Char('!'))) name.remove(0, 1);
+        button->setProperty("timingSelected", selected.contains(name.toLower()) ||
+            pins.contains(QString::number(button->property("pinNumber").toInt())));
+        button->update();
+    }
 }
 
 void PinDiagram::layoutPins() {

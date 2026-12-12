@@ -49,6 +49,14 @@ set(LINSIM_SOURCES
     ../common/cupl_highlighter.cpp
     ../common/line_endings.h
     ../common/line_endings.cpp
+    ../common/timing_report.h
+    ../common/timing_report.cpp
+    ../common/timing_widget.h
+    ../common/timing_widget.cpp
+    ../lincupl/device_library.h
+    ../lincupl/device_library.cpp
+    ../lincupl/pin_diagram.h
+    ../lincupl/pin_diagram.cpp
     SelfTest.h
     SelfTest.cpp
 )

@@ -6,6 +6,7 @@
 #include "error_catalog.h"
 #include "font_settings.h"
 #include "user_tools.h"
+#include "../linsim/SimDocument.h"
 
 #include <QElapsedTimer>
 #include <QList>
@@ -19,6 +20,8 @@
 
 class CodeEditor;
 class PinDiagram;
+class TimingWidget;
+class WaveformEditorWidget;
 class FindReplaceDialog;
 class QAction;
 class QDockWidget;
@@ -68,6 +71,7 @@ public:
     CodeEditor *editorForPath(const QString &filePath) const;
     int tabCount() const;
     void refreshCompanionTabs(const QString &designSourcePath, bool autoOpenGenerated = true);
+    void refreshTimingWorkbench();
     void activateDiagnostic(int index);
     bool updateActivePldDevice(const QString &mnemonic);
 
@@ -195,6 +199,7 @@ private:
 
     void setupDataFiles();
     void buildUi();
+    void buildTimingWorkbench();
     void buildMenusAndToolbars();
     void updateWindowTitleAndStatus();
     void updateTabTitle(int index);
@@ -275,6 +280,11 @@ private:
     QTreeWidget *m_diagTree = nullptr;
     QTextBrowser *m_errorExplainBrowser = nullptr;
     QPlainTextEdit *m_buildLogEdit = nullptr;
+    TimingWidget *m_timingWidget = nullptr;
+    WaveformEditorWidget *m_waveformView = nullptr;
+    QWidget *m_waveformPage = nullptr;
+    QLabel *m_waveformStatus = nullptr;
+    SimDocument m_waveformDocument;
 
     QMenu *m_recentMenu = nullptr;
     QMenu *m_windowMenu = nullptr;

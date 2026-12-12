@@ -19,6 +19,8 @@ public:
     explicit PinDiagram(QWidget *parent = nullptr);
     void setDesign(const QString &device, int pinCount, const QString &package,
                    const QString &source);
+    void setHighlightedSignals(const QStringList &names,
+                               const QStringList &pins = {});
     static QMap<int, SourcePin> sourcePins(const QString &source, int pinCount);
     static bool hasTwoBanks(const QString &device, int pinCount, const QString &package);
     QSize sizeHint() const override;

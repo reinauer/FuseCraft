@@ -250,7 +250,7 @@ protected:
         const VisibleWaveformRow &vr = owner_->rows_[row];
         if (!vr.isBusMember() && owner_->doc_->signalsList[vr.sigIndex].isBus()) {
             owner_->toggleBusExpanded(vr.sigIndex);
-        } else if (!vr.isBusMember()) {
+        } else if (!vr.isBusMember() && !owner_->readOnly_) {
             emit owner_->requestRenameSignal(vr.sigIndex);
         }
     }
@@ -389,7 +389,7 @@ protected:
         if (!vr.isBusMember() && sig.isBus()) {
             int v0, v1;
             owner_->selectedVectorRange(v0, v1);
-            emit owner_->requestSetBusValue(vr.sigIndex, v0, v1);
+            if (!owner_->readOnly_) emit owner_->requestSetBusValue(vr.sigIndex, v0, v1);
         } else {
             const QString pin = vr.isBusMember() ? sig.members[vr.memberIndex] : sig.members.first();
             const QChar cur = owner_->doc_->pinState(vec, pin);
@@ -528,6 +528,31 @@ void WaveformEditorWidget::zoomFit() {
     int availW = qMax(120, canvasWidget_->width() - 16);
     int fitW = availW / doc_->vectors.size();
     setCellWidth(qBound(10, fitW, 96));
+}
+
+bool WaveformEditorWidget::rowHighlighted(const VisibleWaveformRow &row) const {
+    if (!doc_ || row.sigIndex < 0 || row.sigIndex >= doc_->signalsList.size()) return false;
+    const auto &sig = doc_->signalsList[row.sigIndex];
+    if (row.isBusMember()) return highlightedSignals_.contains(sig.members.value(row.memberIndex).toLower());
+    if (highlightedSignals_.contains(sig.name.toLower())) return true;
+    for (const auto &member : sig.members)
+        if (highlightedSignals_.contains(member.toLower())) return true;
+    return false;
+}
+
+void WaveformEditorWidget::setHighlightedSignals(const QStringList &names) {
+    highlightedSignals_.clear();
+    for (QString name : names) {
+        if (name.startsWith(QLatin1Char('!'))) name.remove(0, 1);
+        highlightedSignals_.insert(name.toLower());
+    }
+    for (int row = 0; row < rows_.size(); ++row) {
+        if (rowHighlighted(rows_[row])) {
+            ensureVisible(row, cursorVec_);
+            break;
+        }
+    }
+    refreshAll();
 }
 
 int WaveformEditorWidget::selectedSignalIndex() const {
@@ -696,6 +721,7 @@ bool WaveformEditorWidget::selectVector(int vecIdx) {
 }
 
 void WaveformEditorWidget::applyStateToSelection(QChar state) {
+    if (readOnly_) return;
     if (!doc_ || rows_.isEmpty() || doc_->vectors.isEmpty()) return;
     if (!SimDocument::isValidStateChar(state)) return;
 
@@ -725,6 +751,7 @@ void WaveformEditorWidget::applyStateToSelection(QChar state) {
 }
 
 void WaveformEditorWidget::applyStateToWholeSignal(int sigIndex, QChar state) {
+    if (readOnly_) return;
     if (!doc_ || sigIndex < 0 || sigIndex >= doc_->signalsList.size()) return;
     if (doc_->vectors.isEmpty() || !SimDocument::isValidStateChar(state)) return;
 
@@ -944,7 +971,7 @@ void WaveformEditorWidget::keyPressEvent(QKeyEvent *event) {
         if (!vr.isBusMember() && doc_->signalsList[vr.sigIndex].isBus()) {
             int v0, v1;
             selectedVectorRange(v0, v1);
-            emit requestSetBusValue(vr.sigIndex, v0, v1);
+            if (!readOnly_) emit requestSetBusValue(vr.sigIndex, v0, v1);
             return;
         }
         break;
@@ -1116,7 +1143,7 @@ void WaveformEditorWidget::paintHeaders(QPainter &p, const QRect &rect, int scro
         const VisibleWaveformRow &vr = rows_[r];
         const SignalItem &sig = doc_->signalsList[vr.sigIndex];
 
-        if (r >= selR0 && r <= selR1) {
+        if (rowHighlighted(vr) || (r >= selR0 && r <= selR1)) {
             p.fillRect(rowRect, th.headerSelectedBg);
         } else if (r % 2 == 1) {
             p.fillRect(rowRect, th.canvasAltRowBg);
@@ -1469,6 +1496,13 @@ void WaveformEditorWidget::paintWaveforms(QPainter &p, const QRect &rect, int sc
     busFont.setPointSizeF(9.5);
     busFont.setBold(true);
 
+    if (!monochrome_) {
+        for (int row = rStart; row <= rEnd; ++row)
+            if (rowHighlighted(rows_[row]))
+                p.fillRect(QRect(0, row * rowHeight_ - scrollY, rect.width(), rowHeight_),
+                           th.selectionFill);
+    }
+
     // Draw waveforms row by row
     for (int r = rStart; r <= rEnd; ++r) {
         const int y = r * rowHeight_ - scrollY;
@@ -1623,6 +1657,7 @@ void WaveformEditorWidget::paintWaveforms(QPainter &p, const QRect &rect, int sc
 }
 
 void WaveformEditorWidget::showCanvasContextMenu(const QPoint &globalPos, int rowIdx, int vecIdx) {
+    if (readOnly_) return;
     if (!doc_ || rowIdx < 0 || rowIdx >= rows_.size()) return;
     const VisibleWaveformRow &vr = rows_[rowIdx];
     SignalItem &sig = doc_->signalsList[vr.sigIndex];
@@ -1741,6 +1776,7 @@ void WaveformEditorWidget::showCanvasContextMenu(const QPoint &globalPos, int ro
 }
 
 void WaveformEditorWidget::showHeaderContextMenu(const QPoint &globalPos, int rowIdx) {
+    if (readOnly_) return;
     if (!doc_ || rowIdx < 0 || rowIdx >= rows_.size()) return;
     const VisibleWaveformRow &vr = rows_[rowIdx];
     const int sigIdx = vr.sigIndex;
@@ -1813,6 +1849,7 @@ void WaveformEditorWidget::showHeaderContextMenu(const QPoint &globalPos, int ro
 }
 
 void WaveformEditorWidget::showRulerContextMenu(const QPoint &globalPos, int vecIdx) {
+    if (readOnly_) return;
     if (!doc_) return;
     QMenu menu(this);
 

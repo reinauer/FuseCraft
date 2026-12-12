@@ -3,6 +3,7 @@
 #include "Dialogs.h"
 #include "SimDocument.h"
 #include "WaveformView.h"
+#include "../lincupl/device_library.h"
 
 #include <QMainWindow>
 
@@ -17,6 +18,8 @@ class QPlainTextEdit;
 class QScreen;
 class QSplitter;
 class QTabWidget;
+class PinDiagram;
+class TimingWidget;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -58,6 +61,7 @@ public:
     SimDocument &document() { return doc_; }
     const SimDocument &document() const { return doc_; }
     WaveformEditorWidget *waveformEditor() const { return waveformEditor_; }
+    TimingWidget *timingView() const { return timingView_; }
 
     QString soListingText() const;
     QString siSourceText() const;
@@ -119,6 +123,7 @@ private:
 
     void refreshWindowTitle();
     void refreshCompanionTabs();
+    void refreshTimingReport();
     void refreshSignalDefinitionPane(int sigIndex);
     void populateDiagnosticsFromLog(const QString &logText, bool succeeded = false);
 
@@ -165,6 +170,12 @@ private:
     bool syncingSiEditor_ = false;
 
     QTabWidget *centralTabs_ = nullptr;
+    QWidget *wavePage_ = nullptr;
+    QWidget *siPage_ = nullptr;
+    QWidget *timingPage_ = nullptr;
+    TimingWidget *timingView_ = nullptr;
+    PinDiagram *timingPinDiagram_ = nullptr;
+    DeviceLibrary timingDeviceLibrary_;
     QToolBar *waveformToolbar_ = nullptr;
     QLabel *designTitle_ = nullptr;
     QLabel *designDetails_ = nullptr;

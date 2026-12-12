@@ -13,6 +13,7 @@ import {
   ChevronRight,
   CircleAlert,
   CircleCheck,
+  Clock3,
   Command,
   Cpu,
   FileCode2,
@@ -42,6 +43,8 @@ import {
 import type { editor as MonacoEditor } from 'monaco-editor';
 import Editor from './Editor';
 import Waveform from './Waveform';
+import TimingPanel, { type TimingSelection } from './TimingPanel';
+import { parseTimingReport, type TimingReport } from './timing';
 import Pinout from './Pinout';
 import ProjectDialog from './ProjectDialogs';
 import ToolDialog from './ToolDialog';
@@ -66,7 +69,7 @@ import {
   type WorkspaceBackend,
 } from './workspace';
 
-type Pane = 'waveforms' | 'problems' | 'output';
+type Pane = 'waveforms' | 'timing' | 'problems' | 'output';
 type Modal = 'commands' | 'help' | null;
 const emptyJob: Job = {
   id: '',
@@ -148,6 +151,12 @@ export default function App({
   const [job, setJob] = useState<Job>(emptyJob),
     [wave, setWave] = useState<WaveData | null>(null),
     [design, setDesign] = useState<Design | null>(null);
+  const [timing, setTiming] = useState<TimingReport | null>(null);
+  const [timingPath, setTimingPath] = useState('');
+  const [timingLoading, setTimingLoading] = useState(false);
+  const [timingError, setTimingError] = useState('');
+  const [timingReload, setTimingReload] = useState(0);
+  const [timingSelection, setTimingSelection] = useState<TimingSelection | null>(null);
   const [pane, setPane] = useState<Pane>('waveforms'),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('');
@@ -231,6 +240,11 @@ export default function App({
       setTabs((t) => (t.includes(path) ? t : [...t, path]));
       setActive(path);
       if (extension(path) === 'pld') setTarget(path);
+      if (['fit', 'tal'].includes(extension(path))) {
+        setTimingPath(path);
+        setPane('timing');
+        setPanelOpen(true);
+      }
       if (line)
         setTimeout(() => {
           editorRef.current?.revealLineInCenter(line);
@@ -384,6 +398,56 @@ export default function App({
       cancelled = true;
     };
   }, [target, job.id, job.running]);
+  const timingFiles =
+    workspace?.files.filter((file) => /\.(fit|tal)$/i.test(file.path)).map((file) => file.path) ||
+    [];
+  const targetDirectory = target.slice(0, target.lastIndexOf('/') + 1);
+  const targetStem = target.replace(/\.[^.]+$/, '').toLowerCase();
+  const headerName = buffers[target]?.saved.match(/(?:^|[;\n])\s*Name\s+([^;\s]+)\s*;/i)?.[1];
+  const reportStems = [
+    targetStem,
+    headerName ? (targetDirectory + headerName).toLowerCase() : '',
+  ].filter(Boolean);
+  const displayedTimingPath =
+    timingPath ||
+    timingFiles.find((path) => reportStems.includes(path.replace(/\.[^.]+$/, '').toLowerCase())) ||
+    '';
+  const timingContext = reportStems.includes(
+    displayedTimingPath.replace(/\.[^.]+$/, '').toLowerCase(),
+  );
+  useEffect(() => {
+    setTimingPath('');
+    setTimingSelection(null);
+  }, [target]);
+  useEffect(() => {
+    let cancelled = false;
+    setTiming(null);
+    setTimingError('');
+    setTimingSelection(null);
+    if (!displayedTimingPath) {
+      setTimingLoading(false);
+      return;
+    }
+    setTimingLoading(true);
+    void backend.files
+      .read(displayedTimingPath)
+      .then((document) => {
+        if (!cancelled) setTiming(parseTimingReport(displayedTimingPath, document.text));
+      })
+      .catch((error) => {
+        if (!cancelled) setTimingError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        if (!cancelled) setTimingLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [displayedTimingPath, job.id, job.running, timingReload]);
+  function selectTiming(selection: TimingSelection) {
+    setTimingSelection(selection);
+    if (timingContext) setInspector(true);
+  }
   useEffect(() => {
     let disposed = false;
     setVectorSource('');
@@ -1178,7 +1242,17 @@ export default function App({
                         Build this design to inspect its compiled pin assignments.
                       </p>
                     )}
-                    <Pinout design={design} select={inspectPin} />
+                    <Pinout
+                      design={design}
+                      select={inspectPin}
+                      selectedSignals={timingContext ? timingSelection?.signals : undefined}
+                      selectedPins={timingContext ? timingSelection?.pins : undefined}
+                    />
+                    {timingContext && timingSelection && (
+                      <p className="inspector-description">
+                        Selected path: {timingSelection.signals.join(' → ')}
+                      </p>
+                    )}
                     <div className="pin-legend">
                       <span>
                         <i />
@@ -1243,6 +1317,20 @@ export default function App({
                   </button>
                   <button
                     role="tab"
+                    aria-selected={pane === 'timing'}
+                    className={pane === 'timing' ? 'active' : ''}
+                    onClick={() => setPane('timing')}
+                  >
+                    <Clock3 size={14} />
+                    Timing
+                    {timing && (
+                      <span>
+                        {timing.paths.length + timing.registers.length + timing.clocks.length}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    role="tab"
                     aria-selected={pane === 'problems'}
                     className={pane === 'problems' ? 'active' : ''}
                     onClick={() => setPane('problems')}
@@ -1296,6 +1384,25 @@ export default function App({
                       theme={theme}
                       run={() => void run('simulate')}
                       busy={busy}
+                      selectedSignals={timingContext ? timingSelection?.signals : undefined}
+                    />
+                  ) : pane === 'timing' ? (
+                    <TimingPanel
+                      report={timing}
+                      paths={timingFiles}
+                      source={displayedTimingPath}
+                      setSource={setTimingPath}
+                      loading={timingLoading}
+                      error={timingError}
+                      selected={timingSelection}
+                      select={selectTiming}
+                      showSignals={() => setPane('waveforms')}
+                      refresh={() => setTimingReload((value) => value + 1)}
+                      contextDevice={timingContext ? design?.device?.toUpperCase() || '' : ''}
+                      stale={
+                        timingContext &&
+                        (dirty.length > 0 || busy || (job.source === target && job.exitCode !== 0))
+                      }
                     />
                   ) : pane === 'output' ? (
                     <div className="output-pane">
