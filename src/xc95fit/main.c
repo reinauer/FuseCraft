@@ -3,9 +3,8 @@
  *
  * main.c - command line of xc95fit, the fitter for the XC9500XL CPLDs.
  *
- *   xc95fit <design.pla>             fit a design (cupl starts it so):
- *                                    it is read and mapped, placement is
- *                                    not implemented yet, so it is refused
+ *   xc95fit <design.pla>             fit a design (cupl starts it so) and
+ *                                    write its JEDEC file and fit report
  *   xc95fit -map <design> [-o <file>] write the mapped netlist of a design
  *                                    (a PLA, or EDIF from Yosys)
  *   xc95fit -config <file> [-o <jed>] write the JEDEC file of a
@@ -13,14 +12,18 @@
  *   xc95fit -dump <jed> [-p <part>] [-o <file>]
  *                                    write the configuration of a JEDEC
  *                                    file in the text form
+ *   xc95fit -timing <jed> [-p <part>] [-str tPD <n>] [-o <file>]
+ *                                    write the path delays of a JEDEC file
  *
- * The part of -dump comes from -p, else from the "N DEVICE" note of the
- * map, else from the fuse count (then the package is unknown).
+ * The part of -dump and -timing comes from -p, else from the "N DEVICE"
+ * note of the map, else from the fuse count (then the package is unknown).
  */
 #include "xc95_cfg.h"
 #include "xc95_net.h"
 #include "xc95_min.h"
 #include "xc95_place.h"
+#include "xc95_simout.h"
+#include "xc95_timing.h"
 #include "cli.h"
 #include "jedread.h"
 
@@ -40,6 +43,7 @@ static void usage(FILE *fp)
             "usage: xc95fit <design.pla|design.edf> [-p <part>] [-o <file.jed>] [options]\n"
             "       xc95fit -config <configuration> [-o <file.jed>]\n"
             "       xc95fit -dump <file.jed> [-p <part>] [-o <configuration>]\n"
+            "       xc95fit -timing <file.jed> [-p <part>] [-str tPD <n>] [-o <file>]\n"
             "       xc95fit -map <design.pla|design.edf> [-p <part>] [-o <file>]\n"
             "\n"
             "Fitter for the Xilinx XC9500XL CPLDs (XC9536XL, XC9572XL, XC95144XL,\n"
@@ -47,14 +51,23 @@ static void usage(FILE *fp)
             "and writes its JEDEC fuse map and a fit report (.fit) next to it; the\n"
             "part comes from the design or -p (xc95144xltq100). -config writes the\n"
             "fuse map of a device configuration, -dump the configuration of a fuse\n"
-            "map, -map the design mapped to macrocells.\n"
+            "map, -timing its path delays, -map the design mapped to macrocells.\n"
             "\n"
             "Mapping options:\n"
             "  -optimize speed|density  collapse logic whenever it fits a macrocell\n"
             "                           (speed), or only when it saves macrocells\n"
             "  -pterms <n>              most product terms of one function (36)\n"
             "  -inputs <n>              most inputs of one function (54)\n"
-            "  -nocheck                 do not compare the result with the design\n");
+            "  -nocheck                 do not compare the result with the design\n"
+            "\n"
+            "Timing options (also PROPERTY xilinx { name = value } in the design):\n"
+            "  -str timing_report ON    add the path delays to the fit report\n"
+            "  -str tPD <n>             speed grade -n of the path delays (default:\n"
+            "                           the grade of the part name, else the fastest)\n"
+            "  -str Verilog_sim sdf|Verilog|OFF\n"
+            "                           write a Verilog netlist (.vo) of the fitted\n"
+            "                           device, with sdf also its delays (.sdo)\n"
+            "  -str timing_netlist ON   the same as -str Verilog_sim sdf\n");
 }
 
 static FILE *open_output(const char *name, const char *mode)
@@ -123,7 +136,12 @@ static int write_config_jed(const char *config, const char *output)
     return ok ? 0 : 2;
 }
 
-static int dump_jed(const char *input, const char *part, const char *output)
+static XTiming *timing_model(const XNet *net, const XPlace *pl, const Xc95Config *cfg, int grade);
+static const char *str_value(const char *name);
+static int speed_grade_of(const char *tpd, const char *part, const Xc95Device *d, char *err, size_t size);
+
+/* -dump, and -timing: the path delays of a fuse map */
+static int dump_jed(const char *input, const char *part, const char *output, int timing)
 {
     char err[300];
     static Xc95Config cfg;
@@ -167,10 +185,30 @@ static int dump_jed(const char *input, const char *part, const char *output)
     }
     xc95_cfg_decode(&cfg, map.fuses);
     jed_free(&map);
+    if (timing && !cfg.package) {
+        fprintf(stderr, "xc95fit: %s: the package is not known; name the part with -p\n", input);
+        return 2;
+    }
+    XTiming *t = NULL;
+    if (timing) {
+        int grade = speed_grade_of(str_value("tPD"), part, cfg.device, err, sizeof(err));
+        if (grade < 0) {
+            fprintf(stderr, "xc95fit: %s: %s\n", input, err);
+            return 2;
+        }
+        if (!(t = timing_model(NULL, NULL, &cfg, grade))) return 2;
+    }
     FILE *out = open_output(output, "w");
     if (!out) return 2;
-    fprintf(out, "# configuration of %s\n", input);
-    xc95_cfg_write(out, &cfg);
+    if (t) {
+        fprintf(out, "Path delays of %s (%s)\n", input, part);
+        xc95_timing_report(out, t);
+        xc95_timing_free(t);
+        free(t);
+    } else {
+        fprintf(out, "# configuration of %s\n", input);
+        xc95_cfg_write(out, &cfg);
+    }
     return close_output(out, output) ? 0 : 2;
 }
 
@@ -246,6 +284,77 @@ static char *with_extension(const char *design, const char *ext)
     return name;
 }
 
+/* -str name value of the command line */
+static const char *str_opt[2 * 32];
+static int n_str_opt;
+
+static int same_name(const char *a, const char *b)
+{
+    while (*a && tolower((unsigned char)*a) == tolower((unsigned char)*b)) a++, b++;
+    return !*a && !*b;
+}
+
+static const char *str_value(const char *name)
+{
+    for (int i = n_str_opt - 1; i >= 0; i--)
+        if (same_name(str_opt[2 * i], name)) return str_opt[2 * i + 1];
+    return NULL;
+}
+
+/* an option: the command line, else the design's PROPERTY */
+static const char *option(const XNet *net, const char *name)
+{
+    const char *v = str_value(name);
+    return v ? v : xnet_prop(net, name);
+}
+
+static const char *const known_options[] = { "timing_report", "tPD", "Verilog_sim", "timing_netlist", NULL };
+
+static int known_option(const char *name)
+{
+    for (int i = 0; known_options[i]; i++)
+        if (same_name(name, known_options[i])) return 1;
+    return 0;
+}
+
+/* the speed grade of the timing: tPD, else the part name's, else 0 (the
+ * fastest); -1 for one the device does not have */
+static int speed_grade_of(const char *tpd, const char *part, const Xc95Device *d, char *err, size_t size)
+{
+    int grade = tpd ? atoi(tpd) : part ? xc95_name_grade(part) : 0;
+    if (grade < 0) grade = -grade;
+    if (xc95_speed(d, grade)) return grade;
+    int n = snprintf(err, size, "%s has no speed grade -%d (", d->name, grade);
+    for (int i = 0; i < d->n_speeds && n > 0 && (size_t)n < size; i++)
+        n += snprintf(err + n, size - (size_t)n, "%s-%d", i ? " " : "", d->speeds[i].grade);
+    if (n > 0 && (size_t)n < size) snprintf(err + n, size - (size_t)n, ")");
+    return -1;
+}
+
+static int speed_grade(const XNet *net, const Xc95Device *d, char *err, size_t size)
+{
+    return speed_grade_of(option(net, "tPD"), net->device, d, err, size);
+}
+
+/* the timing model of a fitted design, with the names of its signals */
+static XTiming *timing_model(const XNet *net, const XPlace *pl, const Xc95Config *cfg, int grade)
+{
+    char err[200];
+    XTiming *t = malloc(sizeof(*t));
+    if (!t) exit(2);
+    if (!xc95_timing_build(t, cfg, grade, err, sizeof(err))) {
+        fprintf(stderr, "xc95fit: %s\n", err);
+        free(t);
+        return NULL;
+    }
+    for (int m = 0; pl && m < pl->n_slots; m++) {
+        const XSlot *s = &pl->slot[m];
+        if (s->pad_sig >= 0) t->pad_name[m] = net->sig[s->pad_sig].name;
+        if (s->node >= 0) t->mc_name[m] = net->sig[net->node[s->node].sig].name;
+    }
+    return t;
+}
+
 static int write_fit(const char *design, const char *output, XNet *net, const XMapStats *st,
                      const XPlace *pl)
 {
@@ -267,11 +376,35 @@ static int write_fit(const char *design, const char *output, XNet *net, const XM
     free(fuses);
     char *fit = with_extension(output ? output : design, ".fit");
     out = ok ? open_output(fit, "w") : NULL;
+    const char *v = option(net, "timing_report");
+    int report = v && !same_name(v, "OFF"), netlist = 0;
+    if ((v = option(net, "Verilog_sim")) != NULL)
+        netlist = same_name(v, "OFF") ? 0 : same_name(v, "Verilog") ? 1 : 2;
+    else if ((v = option(net, "timing_netlist")) != NULL)
+        netlist = same_name(v, "OFF") ? 0 : 2;
+    XTiming *timing = NULL;
+    if (ok && (report || netlist)) {
+        int grade = speed_grade(net, cfg.device, err, sizeof(err));
+        if (grade < 0) fprintf(stderr, "xc95fit: %s: %s\n", design, err);
+        timing = grade < 0 ? NULL : timing_model(net, pl, &cfg, grade);
+        if (!timing) ok = 0;
+    }
     if (out) {
         xc95_place_report(out, net, st, pl, design);
+        if (timing && report) xc95_timing_report(out, timing);
         ok = close_output(out, fit) && ok;
     } else {
         ok = 0;
+    }
+    if (ok && timing && netlist) {
+        char *base = with_extension(output ? output : design, "");
+        const char *slash = strrchr(base, '/');
+        ok = xc95_simout_write(timing, base, slash ? slash + 1 : base, netlist == 2, LINCUPL_VERSION);
+        free(base);
+    }
+    if (timing) {
+        xc95_timing_free(timing);
+        free(timing);
     }
     int mcs = 0, pts = 0;
     for (int j = 0; j < pl->n_slots; j++) {
@@ -293,7 +426,7 @@ static int fit_design(const char *design, const char *part, const XMapOptions *o
         { opt->density, opt->pterms }, { 1, opt->pterms }, { 1, 25 }, { 1, 16 }, { 1, 8 },
     };
     char err[300] = "";
-    int status = 1, refused = 0;
+    int status = 1, refused = 0, warned = 0;
     for (size_t t = 0; t < sizeof(tries) / sizeof(tries[0]) && status == 1; t++) {
         if (t && tries[t].pterms > opt->pterms) continue;
         if (t && tries[t].density == tries[t - 1].density && tries[t].pterms == tries[t - 1].pterms)
@@ -305,6 +438,11 @@ static int fit_design(const char *design, const char *part, const XMapOptions *o
         XMapStats st;
         xnet_init(&net);
         int mapped = map_design(design, part, &o, 0, &net, &st);
+        for (int i = 0; !mapped && !warned && i < net.n_prop; i++)
+            if (!known_option(net.prop[2 * i]))
+                fprintf(stderr, "xc95fit: %s: warning: PROPERTY xilinx %s is not known and ignored\n", design,
+                        net.prop[2 * i]);
+        warned |= !mapped;
         if (mapped) {
             status = mapped;
         } else {
@@ -330,7 +468,7 @@ static int fit_design(const char *design, const char *part, const XMapOptions *o
 int main(int argc, char **argv)
 {
     const char *config = NULL, *dump = NULL, *part = NULL, *output = NULL, *design = NULL;
-    const char *map = NULL, *optimize = NULL, *pterms = NULL, *inputs = NULL;
+    const char *map = NULL, *optimize = NULL, *pterms = NULL, *inputs = NULL, *timing = NULL;
     XMapOptions opt;
     xc95_map_defaults(&opt);
     if (cli_version_option(argc, argv, "xc95fit")) return 0;
@@ -343,9 +481,27 @@ int main(int argc, char **argv)
         const char **value = !strcmp(a, "-config") ? &config : !strcmp(a, "-dump") ? &dump :
                              !strcmp(a, "-p") ? &part : !strcmp(a, "-o") ? &output :
                              !strcmp(a, "-map") ? &map : !strcmp(a, "-optimize") ? &optimize :
+                             !strcmp(a, "-timing") ? &timing :
                              !strcmp(a, "-pterms") ? &pterms : !strcmp(a, "-inputs") ? &inputs : NULL;
         if (!strcmp(a, "-nocheck")) {
             opt.check = 0;
+        } else if (!strcmp(a, "-str") || !strcmp(a, "-strategy")) {
+            if (i + 2 >= argc) {
+                fprintf(stderr, "xc95fit: %s needs a name and a value\n", a);
+                return 2;
+            }
+            if (!known_option(argv[i + 1])) {
+                fprintf(stderr, "xc95fit: unknown option %s %s\n", a, argv[i + 1]);
+                return 2;
+            }
+            if (n_str_opt == 32) {
+                fprintf(stderr, "xc95fit: too many %s options\n", a);
+                return 2;
+            }
+            str_opt[2 * n_str_opt] = argv[i + 1];
+            str_opt[2 * n_str_opt + 1] = argv[i + 2];
+            n_str_opt++;
+            i += 2;
         } else if (value) {
             if (i + 1 == argc) {
                 fprintf(stderr, "xc95fit: %s needs a value\n", a);
@@ -378,9 +534,10 @@ int main(int argc, char **argv)
         fprintf(stderr, "xc95fit: -inputs takes 2 to 54\n");
         return 2;
     }
-    int modes = !!config + !!dump + !!map + !!design;
+    int modes = !!config + !!dump + !!map + !!design + !!timing;
     if (modes == 1 && config) return write_config_jed(config, output);
-    if (modes == 1 && dump) return dump_jed(dump, part, output);
+    if (modes == 1 && dump) return dump_jed(dump, part, output, 0);
+    if (modes == 1 && timing) return dump_jed(timing, part, output, 1);
     if (modes == 1 && map) return write_map(map, part, &opt, output);
     if (modes == 1 && design) return fit_design(design, part, &opt, output);
     usage(stderr);

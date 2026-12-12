@@ -5,6 +5,7 @@
  */
 #include "xc95_net.h"
 
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -23,6 +24,32 @@ void xnet_init(XNet *net)
     memset(net, 0, sizeof(*net));
 }
 
+static char *copy(const char *s)
+{
+    size_t n = strlen(s) + 1;
+    char *d = grow(NULL, n, 1);
+    memcpy(d, s, n);
+    return d;
+}
+
+void xnet_add_prop(XNet *net, const char *name, const char *value)
+{
+    net->prop = grow(net->prop, (size_t)(2 * net->n_prop + 2), sizeof(char *));
+    net->prop[2 * net->n_prop] = copy(name);
+    net->prop[2 * net->n_prop + 1] = copy(value);
+    net->n_prop++;
+}
+
+const char *xnet_prop(const XNet *net, const char *name)
+{
+    for (int i = net->n_prop - 1; i >= 0; i--) {
+        const char *a = net->prop[2 * i], *b = name;
+        while (*a && tolower((unsigned char)*a) == tolower((unsigned char)*b)) a++, b++;
+        if (!*a && !*b) return net->prop[2 * i + 1];
+    }
+    return NULL;
+}
+
 void xnet_free(XNet *net)
 {
     for (int i = 0; i < net->n_sig; i++) free(net->sig[i].name);
@@ -32,6 +59,8 @@ void xnet_free(XNet *net)
         xcover_free(&n->xor_pt);
         for (int k = 0; k < XC_COUNT; k++) xcover_free(&n->c[k].pt);
     }
+    for (int i = 0; i < 2 * net->n_prop; i++) free(net->prop[i]);
+    free(net->prop);
     free(net->sig);
     free(net->node);
     free(net->source);

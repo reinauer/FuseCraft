@@ -84,9 +84,17 @@ typedef struct {
     int n_node, cap_node;
     char device[64];        /* as the design names it, or "" */
     char *source;           /* file name, for messages */
+    char **prop;            /* fitter options of the design: name, value, ... */
+    int n_prop;
 } XNet;
 
 void xnet_init(XNet *net);
+
+/* A fitter option of the design (PROPERTY xilinx name = value); the last
+ * one of a name counts. xnet_prop: its value, NULL if not given; the
+ * name is compared without case. */
+void xnet_add_prop(XNet *net, const char *name, const char *value);
+const char *xnet_prop(const XNet *net, const char *name);
 void xnet_free(XNet *net);
 int xnet_add_sig(XNet *net, const char *name, int kind);
 int xnet_add_node(XNet *net, int sig, int kind);

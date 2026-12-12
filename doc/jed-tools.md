@@ -933,6 +933,93 @@ block inputs and pins it uses, the global nets, every pin with its
 macrocell, and every macrocell with its signal and the terms it uses or
 lends to its neighbours.
 
+### XC9500XL path delays and timing simulation
+
+Timing options are set in the design with a PROPERTY statement of class
+`xilinx`, which cupl passes to `xc95fit` in the PLA, or on the command
+line with `-str name value`, which wins over the property:
+
+```
+property xilinx { timing_report = on; tPD = 10; timing_netlist = on };
+```
+
+```sh
+xc95fit design.pla -str timing_report ON -str tPD 7
+xc95fit design.pla -str Verilog_sim sdf      # design.vo and design.sdo
+xc95fit -timing design.jed                   # the path delays of any fuse map
+```
+
+| Option | Values (default first) | Effect |
+|---|---|---|
+| `timing_report` | `off`, `on` | Add the path delays to the `.fit` report. |
+| `tPD` | the grade of the part name, else the fastest | Speed grade of the delays: `tPD = 10` for `-10`. |
+| `timing_netlist` | `off`, `on` | The same as `Verilog_sim sdf`. |
+| `Verilog_sim` | `OFF`, `Verilog`, `sdf` | Write a Verilog netlist of the fitted device, with `sdf` also an SDF file of its delays. |
+
+The speed grades are those of the devices: `-5`, `-7` and `-10` for
+the XC9536XL, XC9572XL and XC95144XL, `-6`, `-7` and `-10` for the
+XC95288XL. A part named with its grade (`-p xc95144xl-7-tq100`) selects
+it; a grade the device does not have is an error. A PROPERTY of another
+class, such as `atmel`, is left to the other fitters; an unknown name of
+class `xilinx` is reported and ignored.
+
+The section *Path Delays* adds up the delays of the device's speed data
+along the paths of the fitted design: input buffer to block input,
+macrocell output to block input (feedback through the switch matrix),
+product term into the sum (high-performance or low-power macrocell),
+one import delay for terms taken from a neighbour and one step for each
+further macrocell of the export chain, the combinational output, clock
+to output, set/reset to output, the global clock, set/reset and output
+enable drivers, the product-term clock, clock enable, set/reset and
+output enable, and the output buffer by slew rate. It lists
+
+- per output pin: `tPD` from an input pin through logic only, `tCO`
+  from a clock pin (also through registers whose clock is a product term
+  of another register's output, and through an output enable driven by a
+  register), `tAO` from a set or reset pin, and `tOE` from an output
+  enable pin, each with the pin of the worst path;
+- per register: its clock and `tSU` and `tH` of its data and clock
+  enable against the clock pin (a negative time shown as 0; none for a
+  clock that passes through another register);
+- per clock pin: the worst register to register path and the minimum
+  clock period, which is at least twice the clock pulse width, and fMAX.
+  A product-term clock of several pins counts for each of them.
+
+`xc95fit -timing` prints the same section for a fuse map; the part comes
+from `-p` or the `N DEVICE` note, and the names are those of the pins and
+macrocells.
+
+With `Verilog_sim sdf` (or `timing_netlist = on`) `xc95fit` also writes
+
+- `design.vo`: a structural Verilog netlist of the device as programmed,
+  built from the same configuration as the fuse map. Every element is an
+  instance of a cell of `xc95xl_cells.v`: the input buffer of each pin
+  (`P12$ibuf`), each block input of the switch matrix (`FB1$uim7`), the
+  global clock, set/reset and output enable drivers (`GCK1$glob`,
+  `GSR$glob`, `GTS2$glob`), each product term (`FB1_5$pt2`), the terms
+  taken from neighbours (`FB1_5$exp0`), the sum, the XOR gate with the
+  polarity, the combinational output, the D or T register with its
+  clock, clock enable, reset and set, and the output buffer with its
+  output enable. The module has the design's name and one port per pin
+  used, named after the signal on it, at pin level; nodes appear as
+  wires of their names.
+- `design.sdo`: an SDF 3.0 file with the delay of every instance from
+  the same speed data, so that the delays along a path add up to the
+  path delay section; the registers get SETUP and HOLD checks.
+
+`-str Verilog_sim Verilog` writes the netlist alone, `OFF` neither file;
+the option changes no other output. The cell library is installed to
+`share/lincupl/verilog/xc95xl_cells.v`; its cells have no delays of their
+own, so without the SDF file the netlist simulates the logic only. A
+testbench annotates the instance (`$sdf_annotate("design.sdo", dut)`),
+or the netlist compiled with `LINCUPL_SDF_ANNOTATE` defined annotates
+itself from `design.sdo` in the current directory:
+
+```sh
+iverilog -gspecify -o sim design_tb.v design.vo /usr/local/share/lincupl/verilog/xc95xl_cells.v
+vvp sim
+```
+
 ## Stepping a fuse map
 
 ```sh

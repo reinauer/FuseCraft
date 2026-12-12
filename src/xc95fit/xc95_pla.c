@@ -6,6 +6,7 @@
  *   #$ DEVICE <device>
  *   #$ PINS <n> <name><+|->:<pin> ...   pins; '-' marks an active-low pin
  *   #$ NODES <n> <name><+|->:<n> ...    buried nodes
+ *   #$ PROPERTY xilinx <name> = <value>  fitter options (PROPERTY statement)
  *   .i/.o/.type f/.p/.e
  *   .ilb <names>     the inputs of the rows: a pin's level, the value of
  *                    a node or output, <name>.pin the level at the pad of
@@ -140,6 +141,37 @@ static void add_word(Words *w, const char *s, size_t n)
     w->v[w->n++] = dup(s, n);
 }
 
+/* "#$ PROPERTY xilinx name = value;" and "{ a = b; c = d }": the options
+ * of class xilinx; the other classes are for other fitters */
+static void property(XNet *net, const Words *w)
+{
+    const char *cls = w->v[1];
+    if (strlen(cls) != 6) return;
+    for (int i = 0; i < 6; i++)
+        if (tolower((unsigned char)cls[i]) != "xilinx"[i]) return;
+    size_t n = 1;
+    for (int i = 2; i < w->n; i++) n += strlen(w->v[i]) + 1;
+    char *text = malloc(n), *s = text;
+    if (!text) exit(2);
+    *s = 0;
+    for (int i = 2; i < w->n; i++) {
+        strcat(s, w->v[i]);
+        strcat(s, " ");
+    }
+    for (char *p = text; *p; p++)
+        if (*p == '{' || *p == '}' || *p == '=') *p = ' ';
+    for (char *item = strtok(text, ";"); item; item = strtok(NULL, ";")) {
+        char name[64], value[192];
+        int got = sscanf(item, " %63s %191[^\n]", name, value);
+        if (got < 1) continue;
+        if (got < 2) value[0] = 0;
+        size_t len = strlen(value);
+        while (len && isspace((unsigned char)value[len - 1])) value[--len] = 0;
+        xnet_add_prop(net, name, value);
+    }
+    free(text);
+}
+
 static void split(Words *w, const char *s)
 {
     while (*s) {
@@ -215,7 +247,9 @@ int xc95_read_pla(FILE *fp, const char *file, XNet *net)
             Words w = { 0 };
             current = NULL;
             split(&w, s + 2);
-            if (w.n >= 2 && !strcmp(w.v[0], "DEVICE")) {
+            if (w.n >= 3 && !strcmp(w.v[0], "PROPERTY")) {
+                property(net, &w);
+            } else if (w.n >= 2 && !strcmp(w.v[0], "DEVICE")) {
                 snprintf(net->device, sizeof(net->device), "%s", w.v[1]);
             } else if (w.n >= 1 && (!strcmp(w.v[0], "PINS") || !strcmp(w.v[0], "NODES"))) {
                 for (int i = 2; i < w.n; i++) {
