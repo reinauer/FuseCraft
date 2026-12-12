@@ -907,14 +907,20 @@ The placement
 - spreads the product terms: term 0 the clock, 1 the output enable, 2 the
   reset or clock enable, 3 the set or clock enable, 4 the XOR input, the
   rest for the sum; a sum of more terms takes them through the export
-  chains, which run in one direction around the block, through macrocells
-  that use their own terms too (a macrocell that takes terms from the
-  chain sends its own spare terms on); macrocells move within the block
-  until every sum has its terms;
+  chains from the nearest macrocells with spare terms, below it, above
+  it or on both sides, through macrocells that use their own terms too;
+  the macrocells between two such sums are split between them so that
+  the sums reach their terms in the fewest hops. Where no such split
+  gives every sum its terms, the chains run in one direction around the
+  block (a macrocell that takes terms from the chain sends its own spare
+  terms on). Macrocells move within the block until every sum has its
+  terms;
 - matches the signals each block reads to its 54 inputs, each of which
   can select only a few pins and macrocell outputs; input pins without a
   number go where the matching works, and buried nodes move between the
-  macrocells of their block until every signal has an input.
+  macrocells of their block until every signal has an input;
+- then moves buried nodes within their block where that shortens the
+  export chains and every block still gets its inputs.
 
 When the design does not fit, `xc95fit` tries again with other orders,
 then maps it again with `-optimize density` and fewer product terms per

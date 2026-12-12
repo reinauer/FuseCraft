@@ -70,6 +70,7 @@ typedef struct {
     int unmatched[XC95_MAX_FBS];
     unsigned rng;
     int deficit;            /* terms the last allocation could not give */
+    int hops;               /* the hops of its chains (see chain_hops) */
     char *err;
     size_t err_size;
 } P;
@@ -526,18 +527,153 @@ static int own_capacity(const NInfo *ni)
 
 /* Spread the terms of every macrocell of the block.
  *
- * The export chains carry terms in one direction around the block: a
- * macrocell passes on what reaches it and adds its spare terms, or, if
- * its function needs more terms than it has, takes in everything that
- * reaches it (at most the cubes it lacks plus the ones it would rather
- * give its own terms to) and sends its own spare terms on. One flow up
- * or down the ring, started after each macrocell that needs terms, is
- * tried until one gives every function its terms; p->deficit is the
- * fewest terms still missing. */
+ * A macrocell whose function needs more terms than it has takes them
+ * from the macrocells next to it, on one side or on both: the chain from
+ * below ends in its upward import, the chain from above in its downward
+ * import, and every macrocell on a chain passes on what reaches it and
+ * adds its spare terms.  A macrocell sends its chain one way only, so
+ * the run of macrocells between two such consumers is split: the lower
+ * part lends to the consumer below, the upper part to the one above.
+ * The splits are chosen so that the consumers reach their terms in the
+ * fewest hops (the sum over the consumers of the farthest lender).
+ *
+ * When no split gives every function its terms, the terms flow in one
+ * direction around the block instead: a macrocell passes on what reaches
+ * it and adds its spare terms, or, if its function needs more terms
+ * than it has, takes in everything that reaches it (at most the cubes it
+ * lacks plus the ones it would rather give its own terms to) and sends
+ * its own spare terms on.  One flow up or down the ring, started after
+ * each macrocell that needs terms, is tried until one gives every
+ * function its terms; p->deficit is the fewest terms still missing. */
 typedef struct {
     int need[XC95_MCS], k[XC95_MCS], cap[XC95_MCS], spare[XC95_MCS];
     int f[XC95_MCS], give[XC95_MCS], to[XC95_MCS], on_path[XC95_MCS];
 } Flow;
+
+/* the chains of a block, by macrocell */
+typedef struct {
+    int f_up[XC95_MCS], f_down[XC95_MCS];   /* terms taken from below, from above */
+    int give[XC95_MCS], to[XC95_MCS];       /* terms lent, and to which macrocell */
+    unsigned char chained[XC95_MCS], down[XC95_MCS];
+} Chains;
+
+#define FAR (XC95_MCS * XC95_MCS)
+
+typedef struct {
+    const Flow *w;
+    int n, cons[XC95_MCS], len[XC95_MCS];
+} Near;
+
+/* macrocell t of gap g, the run of macrocells above consumer g */
+static int gap_mc(const Near *z, int g, int t)
+{
+    return (z->cons[g] + 1 + t) % XC95_MCS;
+}
+
+/* Hops consumer i needs when the gap below it gives the consumer below
+ * its first sb macrocells and the gap above gives it its first sa. */
+static int near_hops(const Near *z, int i, int sb, int sa)
+{
+    int below = (i + z->n - 1) % z->n, nb = z->len[below] - sb, have = 0;
+    int need = z->w->need[z->cons[i]];
+    for (int h = 1; h < XC95_MCS; h++) {
+        if (h <= sa) have += z->w->spare[gap_mc(z, i, h - 1)];
+        if (h <= nb) have += z->w->spare[gap_mc(z, below, z->len[below] - h)];
+        if (have >= need) return h;
+        if (h >= sa && h >= nb) break;
+    }
+    return FAR;
+}
+
+static int near_try(const Flow *w, Chains *c)
+{
+    Near z;
+    z.w = w;
+    z.n = 0;
+    memset(c, 0, sizeof(*c));
+    for (int j = 0; j < XC95_MCS; j++) {
+        c->to[j] = -1;
+        if (w->need[j] > 0) z.cons[z.n++] = j;
+    }
+    if (!z.n) return 0;
+    for (int g = 0; g < z.n; g++)
+        z.len[g] = (z.cons[(g + 1) % z.n] - z.cons[g] - 1 + XC95_MCS) % XC95_MCS;
+    if (z.n == 1) z.len[0] = XC95_MCS - 1;
+    /* split[g]: the first split[g] macrocells of gap g lend to consumer g,
+     * the rest to consumer g + 1; dp over the consumers for every split
+     * of the last gap */
+    int best = FAR, split[XC95_MCS];
+    int last = z.n - 1;
+    for (int sl = 0; sl <= z.len[last]; sl++) {
+        if (z.n == 1) {
+            int h = near_hops(&z, 0, sl, sl);
+            if (h < best) {
+                best = h;
+                split[0] = sl;
+            }
+            continue;
+        }
+        int cost[XC95_MCS][XC95_MCS], from[XC95_MCS][XC95_MCS];
+        for (int i = 0; i < last; i++)
+            for (int s = 0; s <= z.len[i]; s++) {
+                cost[i][s] = FAR;
+                from[i][s] = 0;
+                int lo = i ? 0 : sl, hi = i ? z.len[i - 1] : sl;
+                for (int sb = lo; sb <= hi; sb++) {
+                    int prev = i ? cost[i - 1][sb] : 0;
+                    if (prev >= FAR) continue;
+                    int h = near_hops(&z, i, sb, s);
+                    if (h < FAR && prev + h < cost[i][s]) {
+                        cost[i][s] = prev + h;
+                        from[i][s] = sb;
+                    }
+                }
+            }
+        for (int sb = 0; sb <= z.len[last - 1]; sb++) {
+            if (cost[last - 1][sb] >= FAR) continue;
+            int h = near_hops(&z, last, sb, sl);
+            if (h >= FAR || cost[last - 1][sb] + h >= best) continue;
+            best = cost[last - 1][sb] + h;
+            split[last] = sl;
+            split[last - 1] = sb;
+            for (int i = last - 1; i > 0; i--) split[i - 1] = from[i][split[i]];
+        }
+    }
+    if (best >= FAR) return -1;
+    /* the lenders, nearest first, alternately above and below */
+    for (int i = 0; i < z.n; i++) {
+        int j = z.cons[i], below = (i + z.n - 1) % z.n;
+        int sa = split[i], nb = z.len[below] - split[below], left = w->need[j];
+        int far_up = 0, far_down = 0;
+        for (int h = 1; left > 0 && h < XC95_MCS; h++)
+            for (int side = 0; side < 2 && left > 0; side++) {
+                int m;
+                if (side == 0 && h <= sa) m = gap_mc(&z, i, h - 1);
+                else if (side == 1 && h <= nb) m = gap_mc(&z, below, z.len[below] - h);
+                else continue;
+                int g = w->spare[m] < left ? w->spare[m] : left;
+                if (!g) continue;
+                c->give[m] = g;
+                c->to[m] = j;
+                left -= g;
+                if (side) {
+                    c->f_up[j] += g;
+                    far_down = h;
+                } else {
+                    c->f_down[j] += g;
+                    far_up = h;
+                }
+            }
+        if (left > 0) return -1;
+        for (int h = 1; h <= far_up; h++) {
+            int m = (j + h) % XC95_MCS;
+            c->chained[m] = 1;
+            c->down[m] = 1;
+        }
+        for (int h = 1; h <= far_down; h++) c->chained[(j - h + XC95_MCS) % XC95_MCS] = 1;
+    }
+    return best;
+}
 
 static int flow_try(Flow *w, int start)
 {
@@ -579,12 +715,75 @@ static int flow_try(Flow *w, int start)
     return deficit;
 }
 
+/* the sum over the consumers of the hops to their farthest lender */
+static int chain_hops(const Chains *c)
+{
+    int far[XC95_MCS] = { 0 }, total = 0;
+    for (int m = 0; m < XC95_MCS; m++) {
+        if (c->to[m] < 0 || !c->give[m]) continue;
+        int h = c->down[m] ? (m - c->to[m] + XC95_MCS) % XC95_MCS : (c->to[m] - m + XC95_MCS) % XC95_MCS;
+        if (h > far[c->to[m]]) far[c->to[m]] = h;
+    }
+    for (int j = 0; j < XC95_MCS; j++) total += far[j];
+    return total;
+}
+
+/* the best one-way flow, as chains; the fewest terms missing */
+static int flow_chains(Flow *w, int n_cons, Chains *c)
+{
+    int best = -1, best_dir = 0, best_start = 0;
+    Flow mirror = *w, *use = w;
+    for (int j = 0; j < XC95_MCS; j++) {
+        int m = XC95_MCS - 1 - j;
+        mirror.need[m] = w->need[j];
+        mirror.k[m] = w->k[j];
+        mirror.cap[m] = w->cap[j];
+        mirror.spare[m] = w->spare[j];
+    }
+    /* up (0) or down (1) the block, from each start */
+    for (int dir = 0; dir < 2 && best != 0; dir++) {
+        Flow *x = dir ? &mirror : w;
+        for (int st = 0; st < XC95_MCS && best != 0; st++) {
+            int prev = (st + XC95_MCS - 1) % XC95_MCS;
+            if (n_cons && x->need[prev] <= 0) continue;
+            if (!n_cons && st) break;
+            int d = flow_try(x, st);
+            if (best < 0 || d < best) {
+                best = d;
+                best_dir = dir;
+                best_start = st;
+            }
+        }
+    }
+    if (best) return best;
+    if (n_cons) {
+        use = best_dir ? &mirror : w;
+        flow_try(use, best_start);
+    }
+    /* back to macrocell numbers */
+    memset(c, 0, sizeof(*c));
+    for (int j = 0; j < XC95_MCS; j++) {
+        int m = best_dir ? XC95_MCS - 1 - j : j;
+        int f = n_cons ? use->f[m] : 0, t = n_cons ? use->to[m] : -1;
+        if (best_dir) c->f_down[j] = f;
+        else c->f_up[j] = f;
+        c->give[j] = n_cons ? use->give[m] : 0;
+        c->to[j] = t < 0 ? -1 : best_dir ? XC95_MCS - 1 - t : t;
+        if ((n_cons && use->on_path[m]) || c->give[j]) {
+            c->chained[j] = 1;
+            c->down[j] = (unsigned char)best_dir;
+        }
+    }
+    return 0;
+}
+
 static int alloc_block(P *p, int fb)
 {
     XPlace *pl = p->pl;
     XNet *net = p->net;
     int base = fb * XC95_MCS;
     Flow w;
+    Chains c;
     int own_use[XC95_MCS], n_cons = 0;
     for (int j = 0; j < XC95_MCS; j++) {
         XSlot *s = &pl->slot[base + j];
@@ -606,57 +805,20 @@ static int alloc_block(P *p, int fb)
         w.spare[j] = w.need[j] < 0 ? -w.need[j] : 0;
         n_cons += w.need[j] > 0;
     }
-    /* the best flow: up (0) or down (1) the block, from each start */
-    int best = -1, best_dir = 0, best_start = 0;
-    Flow mirror = w, *use = &w;
-    for (int j = 0; j < XC95_MCS; j++) {
-        int m = XC95_MCS - 1 - j;
-        mirror.need[m] = w.need[j];
-        mirror.k[m] = w.k[j];
-        mirror.cap[m] = w.cap[j];
-        mirror.spare[m] = w.spare[j];
-    }
-    for (int dir = 0; dir < 2 && best != 0; dir++) {
-        Flow *x = dir ? &mirror : &w;
-        for (int st = 0; st < XC95_MCS && best != 0; st++) {
-            int prev = (st + XC95_MCS - 1) % XC95_MCS;
-            if (n_cons && x->need[prev] <= 0) continue;
-            if (!n_cons && st) break;
-            int d = flow_try(x, st);
-            if (best < 0 || d < best) {
-                best = d;
-                best_dir = dir;
-                best_start = st;
-            }
-        }
-    }
-    p->deficit = best;
-    if (best) return 0;
-    if (n_cons) {
-        use = best_dir ? &mirror : &w;
-        flow_try(use, best_start);
-    }
-    /* back to macrocell numbers */
-    int f[XC95_MCS], give[XC95_MCS], to[XC95_MCS], path[XC95_MCS];
-    for (int j = 0; j < XC95_MCS; j++) {
-        int m = best_dir ? XC95_MCS - 1 - j : j;
-        f[j] = n_cons ? use->f[m] : 0;
-        give[j] = n_cons ? use->give[m] : 0;
-        int t = n_cons ? use->to[m] : -1;
-        to[j] = t < 0 ? -1 : best_dir ? XC95_MCS - 1 - t : t;
-        path[j] = n_cons ? use->on_path[m] : 0;
+    p->deficit = 0;
+    p->hops = near_try(&w, &c);
+    if (p->hops < 0) {
+        p->deficit = flow_chains(&w, n_cons, &c);
+        if (p->deficit) return 0;
+        p->hops = chain_hops(&c);
     }
     for (int j = 0; j < XC95_MCS; j++) {
         XSlot *s = &pl->slot[base + j];
-        own_use[j] = s->node >= 0 ? w.k[j] - f[j] : 0;
-        if (f[j]) {
-            if (best_dir) s->down_sum = 1;
-            else s->up_sum = 1;
-        }
-        if (path[j] || give[j]) {
-            s->chained = 1;
-            s->dir_down = (unsigned char)best_dir;
-        }
+        own_use[j] = s->node >= 0 ? w.k[j] - c.f_up[j] - c.f_down[j] : 0;
+        s->up_sum = c.f_up[j] > 0;
+        s->down_sum = c.f_down[j] > 0;
+        s->chained = c.chained[j];
+        s->dir_down = c.down[j];
     }
     /* the terms: controls, the own sum, then the exported cubes */
     int next_cube[XC95_MCS];
@@ -683,9 +845,9 @@ static int alloc_block(P *p, int fb)
         }
     }
     for (int j = 0; j < XC95_MCS; j++) {
-        if (to[j] < 0 || !give[j]) continue;
+        if (c.to[j] < 0 || !c.give[j]) continue;
         XSlot *s = &pl->slot[base + j];
-        int cj = to[j], n = pl->slot[base + cj].node, left = give[j];
+        int cj = c.to[j], n = pl->slot[base + cj].node, left = c.give[j];
         for (int t = 0; t < XC95_PTS && left; t++) {
             if (s->use[t] != XT_NONE) continue;
             s->use[t] = XT_EXPORT;
@@ -1057,6 +1219,73 @@ static int repair_step(P *p)
     return ok;
 }
 
+/* ---- shorter chains ---- */
+
+static int movable(P *p, int slot)
+{
+    int i = p->pl->slot[slot].node;
+    return i < 0 || (!p->net->node[i].pad && p->ni[i].lock < 0);
+}
+
+/* Swap macrocells a and b of block fb if that shortens its chains and
+ * every block still gets its inputs; 1 if it did. */
+static int try_swap(P *p, int fb, int a, int b)
+{
+    XNet *net = p->net;
+    int na = p->pl->slot[a].node, nb = p->pl->slot[b].node;
+    swap_slots(p, a, b);
+    if (alloc_block(p, fb)) {
+        int all[XC95_MAX_FBS], old[XC95_MAX_FBS], n = 0;
+        for (int k = 0; k < p->n_fbs; k++) {
+            const char *in = p->fb_in + (size_t)k * net->n_sig;
+            if (k == fb || (na >= 0 && in[net->node[na].sig]) || (nb >= 0 && in[net->node[nb].sig]))
+                all[n++] = k;
+        }
+        rematch(p, all, n, old);
+        if (!total_unmatched(p)) return 1;
+        for (int k = 0; k < n; k++) p->unmatched[all[k]] = old[k];
+    }
+    swap_slots(p, a, b);
+    alloc_block(p, fb);
+    return 0;
+}
+
+/* Move the functions of each block so that the terms they borrow come
+ * from as near as the block allows: the swap that saves the most hops
+ * first, as long as one does. */
+static void shorten_chains(P *p)
+{
+    for (int fb = 0; fb < p->n_fbs; fb++) {
+        int base = fb * XC95_MCS;
+        if (!alloc_block(p, fb) || !p->hops) continue;
+        for (int cur = p->hops; cur > 0;) {
+            int cand[XC95_MCS * XC95_MCS][3], n = 0;
+            for (int a = base; a < base + XC95_MCS; a++)
+                for (int b = a + 1; b < base + XC95_MCS; b++) {
+                    if ((p->pl->slot[a].node < 0 && p->pl->slot[b].node < 0) ||
+                        !movable(p, a) || !movable(p, b))
+                        continue;
+                    swap_slots(p, a, b);
+                    if (alloc_block(p, fb) && p->hops < cur) {
+                        cand[n][0] = p->hops;
+                        cand[n][1] = a;
+                        cand[n++][2] = b;
+                    }
+                    swap_slots(p, a, b);
+                }
+            alloc_block(p, fb);
+            int done = 0;
+            for (int h = 0; h < cur && !done; h++)
+                for (int k = 0; k < n && !done; k++)
+                    if (cand[k][0] == h && try_swap(p, fb, cand[k][1], cand[k][2])) {
+                        cur = h;
+                        done = 1;
+                    }
+            if (!done) break;
+        }
+    }
+}
+
 /* ---- the whole ---- */
 
 static void name_part(XPlace *pl)
@@ -1204,6 +1433,7 @@ int xc95_place(XNet *net, const XMapStats *st, int seed, XPlace *pl, char *err, 
                 break;
             }
         } else {
+            shorten_chains(&p);
             for (int fb = 0; fb < p.n_fbs; fb++) match_block(&p, fb, 1);
         }
     }
