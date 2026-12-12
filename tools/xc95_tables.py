@@ -45,6 +45,35 @@ GLOBAL_FIELDS = {
     'FOE1_ENABLE': 'foe_enable[1]', 'FOE2_ENABLE': 'foe_enable[2]',
     'FOE3_ENABLE': 'foe_enable[3]',
 }
+# speed data: database item -> C enum names of its values (in that order)
+DELAYS = {
+    'DEL_CLK_Q': ('delay', ['CLK_Q']),
+    'DEL_D_Q_COMB': ('delay', ['D_Q_COMB']),
+    'DEL_EXP_D': ('delay', ['EXP_D']),
+    'DEL_EXP_EXP': ('delay', ['EXP_EXP']),
+    'DEL_IBUF_FCLK': ('delay', ['IBUF_FCLK']),
+    'DEL_IBUF_FOE': ('delay', ['IBUF_FOE']),
+    'DEL_IBUF_FSR': ('delay', ['IBUF_FSR']),
+    'DEL_IBUF_IMUX': ('delay', ['IBUF_IMUX']),
+    'DEL_IMUX_D_HP': ('delay', ['IMUX_D_HP']),
+    'DEL_IMUX_D_LP': ('delay', ['IMUX_D_LP']),
+    'DEL_IMUX_PT_CE': ('delay', ['IMUX_PT_CE']),
+    'DEL_IMUX_PT_CLK': ('delay', ['IMUX_PT_CLK']),
+    'DEL_IMUX_PT_OE': ('delay', ['IMUX_PT_OE']),
+    'DEL_IMUX_PT_SR': ('delay', ['IMUX_PT_SR']),
+    'DEL_OBUF_FAST': ('delay', ['OBUF_FAST']),
+    'DEL_OBUF_SLOW': ('delay', ['OBUF_SLOW']),
+    'DEL_SR_Q': ('delay', ['SR_Q']),
+    'DEL_UIM_IMUX': ('delay', ['UIM_IMUX']),
+    'RECREM_SR_CLK': ('recovery removal', ['RECOVERY_SR_CLK', 'REMOVAL_SR_CLK']),
+    'SETUPHOLD_CE_CLK': ('setup hold', ['SETUP_CE_CLK', 'HOLD_CE_CLK']),
+    'SETUPHOLD_D_CLK': ('setup hold', ['SETUP_D_CLK', 'HOLD_D_CLK']),
+    'WIDTH_CLK': ('pulsewidth', ['WIDTH_CLK']),
+    'WIDTH_CLK_PT': ('pulsewidth', ['WIDTH_CLK_PT']),
+    'WIDTH_SR': ('pulsewidth', ['WIDTH_SR']),
+}
+DELAY_ORDER = [n for _, (_, names) in DELAYS.items() for n in names]
+
 PADS = {'NC': 'NC', 'GND': 'GND', 'VCCINT': 'VCCINT', 'TDI': 'TDI', 'TMS': 'TMS',
         'TCK': 'TCK', 'TDO': 'TDO'}
 
@@ -108,13 +137,18 @@ def parse_tile(lines, i):
 
 def parse(text):
     lines = text.split('\n')
-    db = {'chips': {}, 'bonds': {}, 'devices': {}, 'tiles': {}}
+    db = {'chips': {}, 'bonds': {}, 'devices': {}, 'tiles': {}, 'speeds': {}}
     i = 0
+    comment = ''
     while i < len(lines):
         line = lines[i]
         i += 1
-        if not line.strip() or line.startswith('//'):
+        if line.startswith('//'):
+            comment = line[2:].strip()
             continue
+        if not line.strip():
+            continue
+        above, comment = comment, ''
         m = re.fullmatch(r'chip (\S+) \{', line)
         if m:
             chip = {'io': {}, 'special': {}}
@@ -162,13 +196,38 @@ def parse(text):
             continue
         m = re.fullmatch(r'speed (\S+) \{', line)
         if m:
+            # the comment above names the parts and grades: "xc9536xl--5 ..."
+            grades = {}
+            for word in above.split():
+                g = re.fullmatch(r'(x[ac]\w+)--(\d+)', word)
+                if not g:
+                    fail(f'speed {m.group(1)}: bad part {word!r}')
+                grades[g.group(1)] = int(g.group(2))
+            values = {}
             while lines[i].strip() != '}':
+                words = lines[i].split()
                 i += 1
+                if not words:
+                    continue
+                if len(words) < 4 or words[1] != ':' or words[0] not in DELAYS:
+                    fail(f'unknown speed line {lines[i - 1]!r}')
+                kinds, names = DELAYS[words[0]]
+                kinds = kinds.split()
+                if words[2::2] != kinds or len(words) != 2 + 2 * len(kinds):
+                    fail(f'speed {m.group(1)}: {words[0]} is not {" ".join(kinds)}')
+                for name, v in zip(names, words[3::2]):
+                    ps = re.fullmatch(r'(\d+)ps', v)
+                    if not ps:
+                        fail(f'speed {m.group(1)}: {words[0]} value {v}')
+                    values[name] = int(ps.group(1))
             i += 1
+            if set(values) != set(DELAY_ORDER):
+                fail(f'speed {m.group(1)}: missing {sorted(set(DELAY_ORDER) - set(values))}')
+            db['speeds'][m.group(1)] = {'grades': grades, 'values': values}
             continue
         m = re.fullmatch(r'device (\S+) \{', line)
         if m:
-            device = {'bonds': {}}
+            device = {'bonds': {}, 'speeds': []}
             while True:
                 s = lines[i].strip().rstrip(';')
                 i += 1
@@ -179,7 +238,9 @@ def parse(text):
                     device['chip'] = words[1]
                 elif words[0] == 'bond' and words[2] == '=':
                     device['bonds'][words[1]] = words[3]
-                elif words[0] != 'speed':
+                elif words[0] == 'speed':
+                    device['speeds'].append(words[1])
+                else:
                     fail(f'unknown device line {s!r}')
             db['devices'][m.group(1)] = device
             continue
@@ -372,6 +433,24 @@ def generate(db, source_name):
         out.extend(packages)
         w('};')
         w('')
+        speeds = []
+        for speed in device['speeds']:
+            block = db['speeds'].get(speed)
+            if not block or name not in block['grades']:
+                fail(f'{name}: speed {speed} has no grade for it')
+            speeds.append((block['grades'][name], speed, block['values']))
+        speeds.sort()
+        w(f'/* {name}: speed grades {", ".join("-%d" % g for g, _, _ in speeds)}, in ps: '
+          f'{", ".join(DELAY_ORDER)} */')
+        w(f'static const Xc95Speed speeds_{name}[{len(speeds)}] = {{')
+        for grade, speed, values in speeds:
+            v = [str(values[n]) for n in DELAY_ORDER]
+            w(f'    {{{grade}, {{')
+            for k in range(0, len(v), 9):
+                w('        ' + ', '.join(v[k:k + 9]) + ',')
+            w('    }},')
+        w('};')
+        w('')
     w(f'const Xc95Device xc95_devices[{len(devices)}] = {{')
     for name, device in devices:
         chip = db['chips'][device['chip']]
@@ -385,7 +464,7 @@ def generate(db, source_name):
         goe = ', '.join(str(sp.get(f'GOE{k}', -1)) for k in range(4))
         w(f'    {{"{name}", &xc95_family_xl, {chip["idcode"]}u, {n_fbs}, {108 * 108 * n_fbs}, '
           f'{n_goe}, {{{gclk}}}, {{{goe}}}, {sp["GSR"]}, iob_bank_{name}, imux_{name}, '
-          f'packages_{name}, {len(device["bonds"])}}},')
+          f'packages_{name}, {len(device["bonds"])}, speeds_{name}, {len(device["speeds"])}}},')
     w('};')
     w('')
     w(f'const int xc95_n_devices = {len(devices)};')
