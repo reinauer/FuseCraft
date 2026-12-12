@@ -372,7 +372,7 @@ def main():
                 # 22V10, an input register): refused, not mapped
                 print(f'{name}: refused: {refused.group(1)}')
                 continue
-            assert 'placing designs is not implemented yet' in out, out[-2000:]
+            assert re.search(r'\.jed written|the design does not fit', out), out[-2000:]
             assert '# unused' in mapped and ', unchecked 0' in mapped, mapped[-500:]
             pla = Pla(pla_file.read_text(encoding='latin-1'))
             net = Mapped(mapped)

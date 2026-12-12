@@ -1,0 +1,23 @@
+Name fit_bidir; Partno none; Date 12/11/26; Revision 01; Designer LinCUPL; Company LinCUPL; Assembly none; Location none;
+Device xc9536xlvq44;
+/* A bidirectional pin read back by the logic, a register with a clock
+   enable and an asynchronous preset, an output enable from a pin. */
+pin = clk;
+pin = [a, b, c];
+pin = dir;
+pin = t;
+pin = r;
+pin = ce;
+pin = pre;
+pin = q;
+pin = oe;
+pin = y;
+t = a & b;
+t.oe = dir;
+r = t.io & c;
+q.d = a $ c;
+q.ck = clk;
+q.ce = ce;
+q.ap = pre;
+y = a # b;
+y.oe = oe;

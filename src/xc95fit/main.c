@@ -20,10 +20,12 @@
 #include "xc95_cfg.h"
 #include "xc95_net.h"
 #include "xc95_min.h"
+#include "xc95_place.h"
 #include "cli.h"
 #include "jedread.h"
 
 #include <ctype.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,15 +37,17 @@
 static void usage(FILE *fp)
 {
     fprintf(fp,
-            "usage: xc95fit <design.pla>\n"
+            "usage: xc95fit <design.pla|design.edf> [-p <part>] [-o <file.jed>] [options]\n"
             "       xc95fit -config <configuration> [-o <file.jed>]\n"
             "       xc95fit -dump <file.jed> [-p <part>] [-o <configuration>]\n"
             "       xc95fit -map <design.pla|design.edf> [-p <part>] [-o <file>]\n"
             "\n"
             "Fitter for the Xilinx XC9500XL CPLDs (XC9536XL, XC9572XL, XC95144XL,\n"
-            "XC95288XL). -config writes the JEDEC fuse map of a device configuration,\n"
-            "-dump writes the configuration of a fuse map, -map the design mapped to\n"
-            "macrocells. Placing designs is not implemented yet.\n"
+            "XC95288XL). It fits a design (the PLA cupl writes, or EDIF from Yosys)\n"
+            "and writes its JEDEC fuse map and a fit report (.fit) next to it; the\n"
+            "part comes from the design or -p (xc95144xltq100). -config writes the\n"
+            "fuse map of a device configuration, -dump the configuration of a fuse\n"
+            "map, -map the design mapped to macrocells.\n"
             "\n"
             "Mapping options:\n"
             "  -optimize speed|density  collapse logic whenever it fits a macrocell\n"
@@ -230,19 +234,96 @@ static int write_map(const char *design, const char *part, const XMapOptions *op
     return status;
 }
 
-static int fit_design(const char *design, const char *part, const XMapOptions *opt)
+/* the design's name without its extension, with a new one */
+static char *with_extension(const char *design, const char *ext)
 {
-    XNet net;
-    XMapStats st;
-    int status = map_design(design, part, opt, 0, &net, &st);
-    if (!status) {
-        printf("xc95fit: %s: %d macrocells, %d product terms\n", design, st.macrocells, st.pterms);
-        fprintf(stderr, "xc95fit: %s: placing designs is not implemented yet\n", design);
-        status = 1;
+    const char *slash = strrchr(design, '/'), *dot = strrchr(design, '.');
+    size_t n = dot && (!slash || dot > slash) ? (size_t)(dot - design) : strlen(design);
+    char *name = malloc(n + strlen(ext) + 1);
+    if (!name) exit(2);
+    memcpy(name, design, n);
+    strcpy(name + n, ext);
+    return name;
+}
+
+static int write_fit(const char *design, const char *output, XNet *net, const XMapStats *st,
+                     const XPlace *pl)
+{
+    Xc95Config cfg;
+    char err[300];
+    if (!xc95_place_config(net, pl, design, &cfg, err, sizeof(err))) {
+        fprintf(stderr, "xc95fit: %s: %s\n", design, err);
+        return 2;
     }
-    xnet_free(&net);
-    xc95_min_reset();
-    xbdd_done();
+    uint8_t *fuses = malloc((size_t)cfg.device->n_fuses);
+    if (!fuses) exit(2);
+    int ok = xc95_cfg_encode(&cfg, fuses, err, sizeof(err));
+    if (!ok) fprintf(stderr, "xc95fit: %s: %s\n", design, err);
+    char *jed = output ? NULL : with_extension(design, ".jed");
+    const char *target = output ? output : jed;
+    FILE *out = ok ? open_output(target, "wb") : NULL;
+    ok = out && xc95_jed_write(out, &cfg, fuses, "xc95fit " LINCUPL_VERSION);
+    ok = out && close_output(out, target) && ok;
+    free(fuses);
+    char *fit = with_extension(output ? output : design, ".fit");
+    out = ok ? open_output(fit, "w") : NULL;
+    if (out) {
+        xc95_place_report(out, net, st, pl, design);
+        ok = close_output(out, fit) && ok;
+    } else {
+        ok = 0;
+    }
+    int mcs = 0, pts = 0;
+    for (int j = 0; j < pl->n_slots; j++) {
+        mcs += pl->slot[j].node >= 0;
+        for (int t = 0; t < XC95_PTS; t++) pts += pl->slot[j].use[t] != XT_NONE;
+    }
+    if (ok) printf("xc95fit: %s: %d macrocells, %d product terms; %s written\n", design, mcs, pts, target);
+    free(fit);
+    free(jed);
+    return ok ? 0 : 2;
+}
+
+/* Map and place; when the design does not fit, again with fewer terms
+ * per function and collapsing only where it saves macrocells. */
+static int fit_design(const char *design, const char *part, const XMapOptions *opt,
+                      const char *output)
+{
+    struct { int density, pterms; } tries[] = {
+        { opt->density, opt->pterms }, { 1, opt->pterms }, { 1, 25 }, { 1, 16 }, { 1, 8 },
+    };
+    char err[300] = "";
+    int status = 1, refused = 0;
+    for (size_t t = 0; t < sizeof(tries) / sizeof(tries[0]) && status == 1; t++) {
+        if (t && tries[t].pterms > opt->pterms) continue;
+        if (t && tries[t].density == tries[t - 1].density && tries[t].pterms == tries[t - 1].pterms)
+            continue;
+        XMapOptions o = *opt;
+        o.density = tries[t].density;
+        o.pterms = tries[t].pterms;
+        XNet net;
+        XMapStats st;
+        xnet_init(&net);
+        int mapped = map_design(design, part, &o, 0, &net, &st);
+        if (mapped) {
+            status = mapped;
+        } else {
+            for (int seed = 0; seed < 4 && status == 1; seed++) {
+                XPlace pl;
+                int r = xc95_place(&net, &st, seed, &pl, err, sizeof(err));
+                if (r > 0) status = write_fit(design, output, &net, &st, &pl);
+                else if (r < 0) status = 2, refused = 1;
+                xc95_place_free(&pl);
+            }
+        }
+        xnet_free(&net);
+        xc95_min_reset();
+        xbdd_done();
+    }
+    if (status == 1 || refused) {
+        if (err[0]) fprintf(stderr, "xc95fit: %s: %s\n", design, err);
+        if (status == 1) fprintf(stderr, "xc95fit: %s: the design does not fit\n", design);
+    }
     return status;
 }
 
@@ -301,7 +382,7 @@ int main(int argc, char **argv)
     if (modes == 1 && config) return write_config_jed(config, output);
     if (modes == 1 && dump) return dump_jed(dump, part, output);
     if (modes == 1 && map) return write_map(map, part, &opt, output);
-    if (modes == 1 && design) return fit_design(design, part, &opt);
+    if (modes == 1 && design) return fit_design(design, part, &opt, output);
     usage(stderr);
     return 2;
 }

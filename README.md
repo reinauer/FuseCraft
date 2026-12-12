@@ -38,7 +38,7 @@ and [static hosting setup](doc/webcupl-hosting.md).
 | `jedcompare` | Checks combinational or sequential JEDEC pin equivalence and reports counterexamples |
 | `jedsim` | Steps the fuse map of a JEDEC file interactively or from a script, or prints its logic as CUPL equations |
 | `fit1502`, `fit1504`, `fit1508` | Fitters for ATF150x CPLDs, accepting truth tables, EDIF and Boolean equations |
-| `xc95fit` | Fitter for XC9500XL CPLDs; so far it maps designs (cupl PLA or Yosys EDIF) to macrocells and writes fuse maps from device configurations, placing designs is not implemented yet |
+| `xc95fit` | Fitter for XC9500XL CPLDs: fits designs (cupl PLA or Yosys EDIF) and writes their fuse maps and a fit report; also writes fuse maps from device configurations |
 | `machfitr` | Fitter for MACH 1, 2, 3 and 4 CPLDs, from [OpenMACHXL](https://github.com/reinauer/OpenMachXL) |
 | `cbld` | Lists the devices of a device library (`.dl`) and builds libraries |
 | `backpin` | Writes the pins a fitter chose back into the `.pld` file |
@@ -221,7 +221,7 @@ src/cupl/      compiler: preprocessor, parser, expansion, minimizer, fuse map an
 src/sim/       simulator
 tests/         csim_jed.py: `csim -f` against the simulation of the compiled design (run by `ctest`)
 src/fit150x/   ATF1502/1504/1508 fitters
-src/xc95fit/   XC9500XL fitter: device tables, mapping
+src/xc95fit/   XC9500XL fitter: device tables, mapping, placement
 src/tools/     cbld, backpin, cfitr
 src/shared/    code used by several programs (library files, paths, checksums)
 src/gui/       lincupl, linsim and their shared code

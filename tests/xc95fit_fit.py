@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause
+"""Designs fitted by xc95fit behave as designed.
+
+cupl compiles each design of tests/xc95fit/fit_*.pld for its XC9500XL
+device and starts xc95fit, which writes the fuse map and the fit report.
+jedsim steps the fuse map through sequences of pin levels, and every
+output level is compared with a model of the design written here:
+
+  fit_count   T flip-flop counter with enable, reset and terminal count,
+              a buried counter, an active-low output (XC9572XL)
+  fit_wide    the primes below 256 (export chains), a parity, a
+              multiplexer (XC95144XL)
+  fit_bidir   a bidirectional pin read back, clock enable, preset, an
+              output enable from a pin (XC9536XL)
+  fit_locks   locked pins on the XC95288XL, kept in the fit report
+
+Then: xc95fit refuses a pin the package does not have, and a design too
+large for its device does not fit (exit 1, which cupl reports).
+
+Usage: xc95fit_fit.py <bindir>
+"""
+import random
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+DESIGNS = ROOT / 'xc95fit'
+PRIMES = {n for n in range(2, 256) if all(n % d for d in range(2, int(n ** 0.5) + 1))}
+
+
+class Sim:
+    """jedsim on a fuse map: commands collected, run at once"""
+
+    def __init__(self, bindir, work, jed, report):
+        self.bindir, self.work, self.jed = bindir, work, jed
+        self.commands, self.expect, self.lines = [], [], 0
+        # the pins the fitter chose, from the pin list of its report
+        self.pin = {m.group(2): m.group(1) for m in
+                    re.finditer(r'^\s+(P\d+)\s+\S+\s+\S+\s+(\S+)$', report, re.M)}
+        self.name = {v: k for k, v in self.pin.items()}
+
+    def set(self, **levels):
+        self.commands.append('set ' + ' '.join('%s=%s' % (self.pin[k], int(v) if isinstance(v, bool) else v)
+                                               for k, v in levels.items()))
+
+    def step(self):
+        self.commands.append('step')
+        self.lines += 1
+
+    def clock(self, pin='clk'):
+        self.commands.append('clock ' + self.pin[pin])
+        self.lines += 1
+
+    def check(self, what, **levels):
+        """the output levels after the last step or clock (each prints a
+        line): True/False or 'Z'"""
+        self.expect.append((self.lines - 1, what, levels))
+
+    def run(self):
+        p = subprocess.run([str(self.bindir / 'jedsim'), '-e', ';'.join(self.commands), self.jed],
+                           cwd=self.work, capture_output=True, text=True)
+        assert p.returncode == 0, p.stdout + p.stderr
+        shows = [line for line in p.stdout.splitlines() if '| out:' in line]
+        assert len(shows) == self.lines, (len(shows), self.lines, p.stdout[-2000:])
+        for index, what, levels in self.expect:
+            line = shows[index]
+            got = {self.name.get(k, k): v for k, v in
+                   (w.split('=') for w in line.split('| out:')[1].split())}
+            for pin, want in levels.items():
+                level = want if isinstance(want, str) else 'H' if want else 'L'
+                assert got.get(pin) == level, '%s: %s: %s is %s, want %s\n%s' % (
+                    self.jed, what, pin, got.get(pin), level, line)
+        return len(self.expect)
+
+
+def count(sim):
+    rng = random.Random(1)
+    sim.set(rst=1, en=0, clk=0)
+    sim.step()
+    sim.set(rst=0)
+    sim.step()
+    q = s = 0
+    sim.check('reset', **{'q%d' % i: False for i in range(8)})
+    for n in range(300):
+        en = rng.random() < 0.8
+        sim.set(en=en)
+        sim.clock()
+        if en:
+            q = (q + 1) & 255
+        s = (s + 1) & 15
+        levels = {'q%d' % i: bool(q >> i & 1) for i in range(8)}
+        levels['tc'] = q == 255 and en
+        levels['nz'] = s != 15          # active low: low when all of s are 1
+        sim.check('clock %d, en %d' % (n, en), **levels)
+    sim.set(rst=1)
+    sim.step()
+    sim.check('reset again', **{'q%d' % i: False for i in range(8)})
+
+
+def wide(sim):
+    for v in range(256):
+        sim.set(**{'a%d' % i: v >> i & 1 for i in range(8)}, sel=v & 1)
+        sim.step()
+        par = bin(v & 63).count('1') & 1
+        m = (v >> 6 & 1) if v & 1 else (v >> 7 & 1)
+        sim.check('a = %d' % v, prime=v in PRIMES, par=bool(par), m=bool(m))
+
+
+def bidir(sim):
+    rng = random.Random(2)
+    sim.set(clk=0, pre=1, ce=0, a=0, b=0, c=0, dir=1, oe=1, t='*')
+    sim.step()
+    sim.set(pre=0)
+    sim.step()
+    q = True
+    sim.check('preset', q=True)
+    for n in range(200):
+        a, b, c = (rng.random() < 0.5 for _ in range(3))
+        d, ce, oe = (rng.random() < 0.5 for _ in range(3))
+        drive = rng.random() < 0.5
+        levels = dict(a=a, b=b, c=c, dir=d, ce=ce, oe=oe)
+        levels['t'] = '*' if d else int(drive)
+        sim.set(**levels)
+        sim.clock()
+        if ce:
+            q = a != c
+        pin = (a and b) if d else drive
+        want = dict(r=pin and c, q=q, y=(a or b) if oe else 'Z')
+        if d:
+            want['t'] = a and b
+        sim.check('step %d' % n, **want)
+
+
+def locks(sim):
+    for v in range(16):
+        a, b, c, d = (bool(v >> i & 1) for i in range(4))
+        sim.set(a=a, b=b, c=c, d=d, clk=0)
+        sim.clock()
+        sim.check('v = %d' % v, x=a and b, y=c or d, z=a != d)
+
+
+def main():
+    bindir = Path(sys.argv[1]).resolve()
+
+    def run(args, cwd, expected=0):
+        p = subprocess.run([str(bindir / args[0])] + args[1:], cwd=cwd,
+                           capture_output=True, text=True)
+        out = p.stdout + p.stderr
+        if expected is not None:
+            assert p.returncode == expected, '%s: exit %d\n%s' % (' '.join(args), p.returncode, out)
+        return out
+
+    with tempfile.TemporaryDirectory(prefix='xc95fit_fit_') as tmp:
+        root = Path(tmp)
+        for name, model in [('fit_count', count), ('fit_wide', wide), ('fit_bidir', bidir),
+                            ('fit_locks', locks)]:
+            work = root / name
+            work.mkdir()
+            shutil.copy(DESIGNS / (name + '.pld'), work)
+            out = run(['cupl', '-jx', name + '.pld'], work)
+            assert '%s.jed written' % name in out, out[-2000:]
+            report = (work / (name + '.fit')).read_text()
+            sim = Sim(bindir, work, name + '.jed', report)
+            model(sim)
+            steps = sim.run()
+            used = re.search(r'Total\s+(\d+)/\d+\s+(\d+)/\d+', report)
+            print('%s: %s macrocells, %s product terms; %d checks' % (
+                name, used.group(1), used.group(2), steps), flush=True)
+            if name == 'fit_locks':
+                for pin, sig in [('P2', 'a'), ('P11', 'x'), ('P100', 'y'), ('P140', 'z'),
+                                 ('P30', 'clk')]:
+                    assert re.search(r'^\s+%s\s+\S+\s+\S+\s+%s$' % (pin, sig), report, re.M), (pin, report)
+                assert re.search(r'GCK\d\s+clk', report), report
+
+        # a pin the package does not have
+        work = root / 'badpin'
+        work.mkdir()
+        (work / 'badpin.pld').write_text(
+            'Name badpin; Device xc9536xlvq44;\npin 45 = a; pin 2 = y;\ny = a;\n')
+        out = run(['cupl', '-jx', 'badpin.pld'], work, expected=None)
+        assert 'a: pin 45 is not a pin of the package' in out, out[-2000:]
+        assert 'Fitter could not fit design' in out, out[-2000:]
+        out = run(['xc95fit', 'badpin.pla'], work, expected=2)
+        assert 'pin 45 is not a pin of the package' in out, out
+        print('badpin: refused')
+
+        # too large: a shift register of 41 stages on the 36 macrocells of
+        # the XC9536XL
+        work = root / 'large'
+        work.mkdir()
+        lines = ['Name large; Device xc9536xlvq44;', 'pin = clk; pin = i; pin = o;',
+                 'pinnode = [s0..39];', 's0.d = i; s0.ck = clk;']
+        for k in range(1, 40):
+            lines.append('s%d.d = s%d; s%d.ck = clk;' % (k, k - 1, k))
+        lines.append('o.d = s39; o.ck = clk;')
+        (work / 'large.pld').write_text('\n'.join(lines) + '\n')
+        out = run(['cupl', '-jx', 'large.pld'], work, expected=None)
+        assert 'Fitter could not fit design' in out, out[-2000:]
+        out = run(['xc95fit', 'large.pla'], work, expected=1)
+        assert 'the design does not fit' in out, out
+        print('large: does not fit')
+    print('xc95fit_fit: ok')
+
+
+if __name__ == '__main__':
+    main()

@@ -215,10 +215,12 @@ internal nodes. Ball-grid packages have no entries: CUPL pins are numbers.
 
 These entries have no archival images; the catalog descriptions are the
 compiled fitter images. `cupl` compiles designs for them, writes the PLA
-file and starts `xc95fit`. `xc95fit` cannot fit designs yet: it stops with
-a message, and `cupl` reports that the fitter could not fit the design.
-What it does so far is described in [the JEDEC tools](jed-tools.md#xc9500xl-configurations)
-and [mapping XC9500XL designs](jed-tools.md#mapping-xc9500xl-designs).
+file and starts `xc95fit`, which writes the fuse map (`.jed`) and a fit
+report (`.fit`) next to the design; a design that does not fit makes
+`cupl` report that the fitter could not fit it. `xc95fit` is described in
+[the JEDEC tools](jed-tools.md#xc9500xl-configurations):
+[mapping](jed-tools.md#mapping-xc9500xl-designs) and
+[fitting XC9500XL designs](jed-tools.md#fitting-xc9500xl-designs).
 
 ## ATF1504 44-pin aliases
 

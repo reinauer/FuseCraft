@@ -1,0 +1,12 @@
+Name fit_locks; Partno none; Date 12/11/26; Revision 01; Designer LinCUPL; Company LinCUPL; Assembly none; Location none;
+Device xc95288xltq144;
+/* Locked pins on the largest device: inputs, outputs and the clock pin. */
+pin 30 = clk;
+pin [2, 3, 4, 5] = [a, b, c, d];
+pin 11 = x;
+pin 100 = y;
+pin 140 = z;
+x = a & b;
+y = c # d;
+z.d = a $ d;
+z.ck = clk;

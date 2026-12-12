@@ -25,6 +25,7 @@
 #include <setjmp.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "edif.h"
 
@@ -415,6 +416,25 @@ int xc95_read_edif(FILE *fp, const char *file, XNet *net)
             int node = xnet_add_node(net, s, XN_COMB);
             net->node[node].f = xbdd_var(w->sig);
             net->node[node].pad = 1;
+        }
+        /* pins from the LOC, PIN or PIN_NUMBER property of a port */
+        for (EdTop *p = r->ports; p; p = p->next) {
+            for (EdNode *n = ed_arg(p->node, 2); n; n = n->next) {
+                if (!ed_is(n, "property")) continue;
+                const char *name = ed_name(r, ed_arg(n, 1), 1);
+                if (strcasecmp(name, "LOC") && strcasecmp(name, "PIN") && strcasecmp(name, "PIN_NUMBER"))
+                    continue;
+                EdNode *value = ed_arg(ed_arg(n, 2), 1);
+                const char *text = value && value->text ? value->text : "";
+                char *end;
+                long pin = strtol(text + (*text == 'P' || *text == 'p'), &end, 10);
+                if (pin <= 0 || pin > 1000 || *end)
+                    ed_error(r, n, "bad pin location '%s'", text);
+                if (strchr(p->name, '['))
+                    ed_error(r, n, "a pin location on the bus '%s'", p->name);
+                int s = xnet_find_sig(net, p->name);
+                if (s >= 0) net->sig[s].pin = (int)pin;
+            }
         }
         ok = 1;
     }

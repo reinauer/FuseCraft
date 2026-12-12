@@ -1,0 +1,23 @@
+Name fit_wide; Partno none; Date 12/11/26; Revision 01; Designer LinCUPL; Company LinCUPL; Assembly none; Location none;
+Device xc95144xltq100;
+/* Functions wider than a macrocell: the primes below 256 take their terms
+   from the export chains; a 6-input parity; a multiplexer. */
+pin = [a0..7];
+pin = prime;
+pin = par;
+pin = sel;
+pin = m;
+field a = [a7..0];
+table a => prime {
+    'h'02 => 'b'1; 'h'03 => 'b'1; 'h'05 => 'b'1; 'h'07 => 'b'1; 'h'0b => 'b'1; 'h'0d => 'b'1;
+    'h'11 => 'b'1; 'h'13 => 'b'1; 'h'17 => 'b'1; 'h'1d => 'b'1; 'h'1f => 'b'1; 'h'25 => 'b'1;
+    'h'29 => 'b'1; 'h'2b => 'b'1; 'h'2f => 'b'1; 'h'35 => 'b'1; 'h'3b => 'b'1; 'h'3d => 'b'1;
+    'h'43 => 'b'1; 'h'47 => 'b'1; 'h'49 => 'b'1; 'h'4f => 'b'1; 'h'53 => 'b'1; 'h'59 => 'b'1;
+    'h'61 => 'b'1; 'h'65 => 'b'1; 'h'67 => 'b'1; 'h'6b => 'b'1; 'h'6d => 'b'1; 'h'71 => 'b'1;
+    'h'7f => 'b'1; 'h'83 => 'b'1; 'h'89 => 'b'1; 'h'8b => 'b'1; 'h'95 => 'b'1; 'h'97 => 'b'1;
+    'h'9d => 'b'1; 'h'a3 => 'b'1; 'h'a7 => 'b'1; 'h'ad => 'b'1; 'h'b3 => 'b'1; 'h'b5 => 'b'1;
+    'h'bf => 'b'1; 'h'c1 => 'b'1; 'h'c5 => 'b'1; 'h'c7 => 'b'1; 'h'd3 => 'b'1; 'h'df => 'b'1;
+    'h'e3 => 'b'1; 'h'e5 => 'b'1; 'h'e9 => 'b'1; 'h'ef => 'b'1; 'h'f1 => 'b'1; 'h'fb => 'b'1;
+}
+par = a0 $ a1 $ a2 $ a3 $ a4 $ a5;
+m = sel & a6 # !sel & a7;

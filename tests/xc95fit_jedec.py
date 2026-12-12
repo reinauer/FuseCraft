@@ -12,8 +12,8 @@
 2. The fuse maps of tests/xc95xl, made by the Xilinx fitter, are read into
    configurations and written again; the result must have the same fuses
    and decode to the same equations.
-3. A design is refused clearly: cupl starts xc95fit for an XC9500XL device,
-   and xc95fit says that fitting is not implemented yet.
+3. cupl starts xc95fit for an XC9500XL device, which writes the fuse map
+   of the design; jedsim steps it as the design says.
 4. Configuration errors are reported with file and line.
 
 Usage: xc95fit_jedec.py <bindir>
@@ -125,7 +125,7 @@ def main():
             assert left == right, name
             print(f'{name}: written again fuse by fuse', flush=True)
 
-        # cupl starts xc95fit, which maps the design but cannot place it
+        # cupl starts xc95fit, which fits the design
         work = root / 'cupl'
         work.mkdir()
         (work / 'test.pld').write_text(
@@ -133,10 +133,11 @@ def main():
             'pin 22 = clk; pin 24 = q; pin [11, 12] = [a, b];\n'
             'q.d = a $ b; q.ck = clk;\n')
         out = run('cupl', ['-jbam1', 'test.pld'], work, expected=None)
-        assert 'placing designs is not implemented yet' in out, out[-2000:]
-        assert 'Fitter could not fit design' in out, out[-2000:]
-        out = run('xc95fit', ['test.pla'], work, expected=1)
-        assert 'not implemented yet' in out, out
+        assert 'test.jed written' in out, out[-2000:]
+        out = run('jedsim', ['-e', 'set a=1 b=0 clk=0; step; clock clk; set b=1; clock clk', 'test.jed'],
+                  work)
+        levels = re.findall(r'\| out: q=([HL])', out)
+        assert levels == ['L', 'H', 'L'], out
 
         # errors in a configuration
         bad = root / 'bad.cfg'

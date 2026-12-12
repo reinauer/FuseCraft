@@ -768,8 +768,7 @@ numbered pins (`xc9536xlpc44`, `xc9536xlvq44`, `xc9536xlvq64`,
 `xc9572xlpc44`, `xc9572xlvq44`, `xc9572xlvq64`, `xc9572xltq100`,
 `xc95144xltq100`, `xc95144xltq144`, `xc95288xltq144`,
 `xc95288xlpq208`); `cupl` compiles designs for them to the PLA file of
-the `xc95fit` fitter, which maps designs to macrocells but cannot place
-them yet.
+the `xc95fit` fitter, which fits them and writes their fuse maps.
 
 ### XC9500XL configurations
 
@@ -826,7 +825,7 @@ is written again fuse by fuse.
 ### Mapping XC9500XL designs
 
 `xc95fit -map` reads a design and prints it mapped to XC9500XL macrocells,
-the step before placing it (which `xc95fit` does not do yet):
+the step before placing it:
 
 ```sh
 xc95fit -map design.pla                      # the PLA cupl writes
@@ -846,7 +845,8 @@ yosys -p 'read_verilog design.v; tribuf; synth -top top -flatten -noabc;
 
 Every gate is a node of its own there, so an XOR stays an XOR until the
 mapping decides how to build it; `$_TBUF_` drives an output or
-bidirectional port with an output enable.
+bidirectional port with an output enable. A `LOC`, `PIN` or `PIN_NUMBER`
+property of a port (`"P22"` or `22`) puts it on that pin.
 
 The mapping
 - removes buried nodes no other node reads, then collapses combinational
@@ -875,6 +875,63 @@ The mapped netlist lists the inputs, the global nets and one `mc` line per
 macrocell with its sum, XOR term and controls; a register that took over
 another node says so with `takes`. The last two comment lines count
 macrocells, registers and product terms.
+
+### Fitting XC9500XL designs
+
+`xc95fit` with a design and no other mode maps it, places it on the
+device and writes its fuse map and a fit report next to it; `cupl` starts
+it this way for an XC9500XL device:
+
+```sh
+xc95fit design.pla                           # design.jed and design.fit
+xc95fit design.edf -p xc95144xltq100 -o out.jed   # out.jed and out.fit
+```
+
+It exits with 0 when the design fits, 1 when it does not, and 2 for an
+error in the design, such as a pin the package does not have.
+
+The placement
+- puts every pin with a number on that pin; a number that is not an I/O
+  pin of the package is an error;
+- puts the global clocks, the global set/reset and the global output
+  enables on the global pins the package has (three clocks, one
+  set/reset, two or four output enables); a global net locked to another
+  pin, or one for which no global pin is left, becomes a product term of
+  every macrocell that uses it;
+- splits a pin whose block cannot read the inputs of all the pins locked
+  there: the logic moves to a buried macrocell, and the pin's macrocell
+  only passes its value on;
+- gives each node a function block with room for it (18 macrocells, 90
+  product terms, 54 block inputs, a free pin for an output), the one that
+  gains the fewest new inputs, and a macrocell in it;
+- spreads the product terms: term 0 the clock, 1 the output enable, 2 the
+  reset or clock enable, 3 the set or clock enable, 4 the XOR input, the
+  rest for the sum; a sum of more terms takes them through the export
+  chains, which run in one direction around the block, through macrocells
+  that use their own terms too (a macrocell that takes terms from the
+  chain sends its own spare terms on); macrocells move within the block
+  until every sum has its terms;
+- matches the signals each block reads to its 54 inputs, each of which
+  can select only a few pins and macrocell outputs; input pins without a
+  number go where the matching works, and buried nodes move between the
+  macrocells of their block until every signal has an input.
+
+When the design does not fit, `xc95fit` tries again with other orders,
+then maps it again with `-optimize density` and fewer product terms per
+function (25, 16, 8).
+
+The fuse map leaves everything the design does not use erased: unused
+pins are held by the bus keepers, unused blocks and macrocells are off.
+Output pins have the fast slew rate, and an output without an output
+enable is always on. The power-up level of every register is the one
+the design gives it, also where the mapping took over an inverted
+register. The user code is the first four characters of the design's
+name.
+
+The fit report lists per function block the macrocells, product terms,
+block inputs and pins it uses, the global nets, every pin with its
+macrocell, and every macrocell with its signal and the terms it uses or
+lends to its neighbours.
 
 ## Stepping a fuse map
 

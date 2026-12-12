@@ -1,0 +1,31 @@
+Name fit_count; Partno none; Date 12/11/26; Revision 01; Designer LinCUPL; Company LinCUPL; Assembly none; Location none;
+Device xc9572xltq100;
+/* An 8-bit counter of T flip-flops with an enable, an asynchronous reset
+   and a terminal count; a 4-bit buried counter and an active-low output.
+   The pins are left to the fitter. */
+pin = clk;
+pin = rst;
+pin = en;
+pin = [q0..7];
+pin = tc;
+pin = !nz;
+pinnode = [s0..3];
+q0.t = en;
+q1.t = en & q0;
+q2.t = en & q0 & q1;
+q3.t = en & q0 & q1 & q2;
+q4.t = en & q0 & q1 & q2 & q3;
+q5.t = en & q0 & q1 & q2 & q3 & q4;
+q6.t = en & q0 & q1 & q2 & q3 & q4 & q5;
+q7.t = en & q0 & q1 & q2 & q3 & q4 & q5 & q6;
+q0.ck = clk; q1.ck = clk; q2.ck = clk; q3.ck = clk;
+q4.ck = clk; q5.ck = clk; q6.ck = clk; q7.ck = clk;
+q0.ar = rst; q1.ar = rst; q2.ar = rst; q3.ar = rst;
+q4.ar = rst; q5.ar = rst; q6.ar = rst; q7.ar = rst;
+tc = en & q0 & q1 & q2 & q3 & q4 & q5 & q6 & q7;
+s0.d = !s0 & !rst;
+s1.d = (s1 $ s0) & !rst;
+s2.d = (s2 $ (s1 & s0)) & !rst;
+s3.d = (s3 $ (s2 & s1 & s0)) & !rst;
+s0.ck = clk; s1.ck = clk; s2.ck = clk; s3.ck = clk;
+nz = s0 & s1 & s2 & s3;
