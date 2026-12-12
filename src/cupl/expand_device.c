@@ -166,20 +166,21 @@ static int not_found(void)
 }
 
 /* Pin function of a pin for an extension, preferably the given
- * variant.  Pin numbers are deliberately compared modulo 256 here and below;
- * this decides which function is found for pin numbers above 255. */
+ * variant.  Pin and node numbers are compared whole here and below.  The
+ * original compared only their low eight bits, so a node above 255 took
+ * the function of the pin or node 256 below it. */
 static int find_pin_function(unsigned pin, int ext, int variant)
 {
     int count = (int)dev_u16(DEV_PINFN_COUNT);
     for (int i = 0; i < count; i++) {
-        if (dev_u16(dev_pinfn(i, PINFN_PIN)) == (pin & 0xff) &&
+        if (dev_u16(dev_pinfn(i, PINFN_PIN)) == pin &&
             dev_u8(dev_pinfn(i, PINFN_EXT)) == (unsigned)(ext & 0xff) &&
             dev_u8(dev_pinfn(i, PINFN_VARIANT)) == (unsigned)variant) {
             return i;
         }
     }
     for (int i = 0; i < count; i++) {
-        if (dev_u16(dev_pinfn(i, PINFN_PIN)) == (pin & 0xff) &&
+        if (dev_u16(dev_pinfn(i, PINFN_PIN)) == pin &&
             dev_u8(dev_pinfn(i, PINFN_EXT)) == (unsigned)(ext & 0xff)) {
             return i;
         }
@@ -192,7 +193,7 @@ static int find_pin_variant(unsigned pin, int variant)
 {
     int count = (int)dev_u16(DEV_PINFN_COUNT);
     for (int i = 0; i < count; i++) {
-        if (dev_u16(dev_pinfn(i, PINFN_PIN)) == (pin & 0xff) &&
+        if (dev_u16(dev_pinfn(i, PINFN_PIN)) == pin &&
             dev_u8(dev_pinfn(i, PINFN_VARIANT)) == (unsigned)(variant & 0xff)) {
             return i;
         }
@@ -205,7 +206,7 @@ static int find_node_function(unsigned pin, int ext)
 {
     int count = (int)dev_u16(DEV_NODEFN_COUNT);
     for (int i = 0; i < count; i++) {
-        if (dev_u16(dev_nodefn(i, NODEFN_PIN)) == (pin & 0xff) &&
+        if (dev_u16(dev_nodefn(i, NODEFN_PIN)) == pin &&
             dev_u8(dev_nodefn(i, NODEFN_EXT)) == (unsigned)(ext & 0xff)) {
             return i;
         }
@@ -219,7 +220,7 @@ static int find_active_node_function(unsigned pin, int ext)
 {
     int count = (int)dev_u16(DEV_NODEFN_COUNT);
     for (int i = 0; i < count; i++) {
-        if (dev_u16(dev_nodefn(i, NODEFN_PIN)) == (pin & 0xff) &&
+        if (dev_u16(dev_nodefn(i, NODEFN_PIN)) == pin &&
             dev_u8(dev_nodefn(i, NODEFN_EXT)) == (unsigned)(ext & 0xff) &&
             dev_u8(dev_nodefn(i, NODEFN_POLARITY)) == 1) {
             return i;
@@ -561,8 +562,8 @@ static int pick_alternative_device(char *name, size_t size)
 /* First symbol on the same product term line and in the same
  * group as `sym`.  The original read the group of `sym` as 16 bits only
  * (and the pin in find_function_user as 8); both fields are compared
- * whole.  No library record has a group above 0xffff or a pin above
- * 0xff, so this changes nothing for the shipped devices. */
+ * whole.  No library record has a group above 0xffff, so the group
+ * changes nothing for the shipped devices. */
 int expand_find_line_sharer(const symbol_t *sym)
 {
     for (int i = 0; i < expand_symbol_count; i++) {
