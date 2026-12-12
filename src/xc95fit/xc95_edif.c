@@ -25,7 +25,6 @@
 #include <setjmp.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include "edif.h"
 
@@ -422,7 +421,7 @@ int xc95_read_edif(FILE *fp, const char *file, XNet *net)
             for (EdNode *n = ed_arg(p->node, 2); n; n = n->next) {
                 if (!ed_is(n, "property")) continue;
                 const char *name = ed_name(r, ed_arg(n, 1), 1);
-                if (strcasecmp(name, "LOC") && strcasecmp(name, "PIN") && strcasecmp(name, "PIN_NUMBER"))
+                if (!ed_ieq(name, "LOC") && !ed_ieq(name, "PIN") && !ed_ieq(name, "PIN_NUMBER"))
                     continue;
                 EdNode *value = ed_arg(ed_arg(n, 2), 1);
                 const char *text = value && value->text ? value->text : "";
