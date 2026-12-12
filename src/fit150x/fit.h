@@ -85,6 +85,10 @@ int fit_drv_fast_inlatch_node(int in_id);
 extern int g_fit_route_failed;        /* cleared before every pass; set when routing fails */
 extern int g_fit_place_failed;        /* cleared before every pass */
 extern int g_fit_retry_count;         /* retries through fit_drv_relax (at most 2) */
+/* run on an internal error before the exit: a run of its own that fits
+ * the design another way; its exit status, or -1 for none (main.c) */
+extern int (*g_fit_error_retry)(void);
+void fit_exit_after_error(void);      /* fit_drv.c */
 extern int g_fit_plan_done;           /* set once the macrocell plan fit_prep_plan has run */
 extern int g_fit_report_failures;     /* set while route_retry_with_feedback runs:
                                          failures are reported */

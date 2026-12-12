@@ -33,6 +33,7 @@
 int g_fit_route_failed;
 int g_fit_place_failed;
 int g_fit_retry_count;
+int (*g_fit_error_retry)(void);
 int g_fit_plan_done;
 int g_fit_report_failures;
 int g_fit_preassign_used = 1;
@@ -131,6 +132,21 @@ void fit_internal_error(const char *what)
 {
     fflush(stdout);
     fprintf(stderr, "fit150x: internal error: %s\n", what);
+    fit_exit_after_error();
+}
+
+/* exit with status 3, or with that of g_fit_error_retry when it ran */
+void fit_exit_after_error(void)
+{
+    int (*retry)(void) = g_fit_error_retry;
+
+    g_fit_error_retry = NULL;
+    if (retry != NULL) {
+        int r = retry();
+
+        if (r >= 0)
+            exit(r);
+    }
     exit(3);
 }
 

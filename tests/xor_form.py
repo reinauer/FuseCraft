@@ -11,7 +11,8 @@ ways, and jedsim steps both fuse maps through the same random sequences of
 input levels; every output must agree.  The pins are matched by name,
 since the two fits may place them differently.  Wide parity functions are
 then compiled and fitted with the default setting and checked against
-their model.
+their model; on the ATF150x also without the XOR gates of the macrocells
+(LINCUPL_FIT150X_XOR_GATE=off), which must take more macrocells.
 
 Usage: xor_form.py <bindir> [--seed N] [--count N] [--keep DIR]
        xor_form.py <bindir> --compare DIR_A DIR_B DESIGN [--steps N]
@@ -31,12 +32,16 @@ LINE = re.compile(r'^#\d+\s+in:(.*?)\|\s*out:(.*)$')
 EXE = '.exe' if os.name == 'nt' else ''
 
 
-def run_cupl(bindir, work, name, mode, timeout=600):
-    """compile and fit work/name.pld; mode is 'flat', 'always' or None (default)"""
+def run_cupl(bindir, work, name, mode, timeout=600, gate=True):
+    """compile and fit work/name.pld; mode is 'flat', 'always' or None
+    (default); gate=False: fit1502/1504/1508 leave out the XOR gates"""
     env = dict(os.environ)
     env.pop('LINCUPL_PLA_XOR', None)
+    env.pop('LINCUPL_FIT150X_XOR_GATE', None)
     if mode:
         env['LINCUPL_PLA_XOR'] = mode
+    if not gate:
+        env['LINCUPL_FIT150X_XOR_GATE'] = 'off'
     for ext in ('.jed', '.pin', '.fit', '.tt2', '.pla'):
         p = work / (name + ext)
         if p.exists():
@@ -346,9 +351,21 @@ def parity_model(n):
     return model
 
 
+def macrocells(work, name):
+    """the macrocells of a fit1502/1504/1508 fit, None for another fitter"""
+    fit = work / (name + '.fit')
+    m = re.search(r'Total Nodes\+FB/MCells\s+(\d+)/', fit.read_text(errors='replace')) if fit.exists() else None
+    return int(m.group(1)) if m else None
+
+
 def check_parity(bindir, rng, keep):
+    """the wide parity designs fit and follow their model; on the ATF150x
+    also without the XOR gates of the macrocells, which then take more
+    macrocells"""
     failures = 0
-    for n, device in ((16, 'f1504plcc84'), (20, 'f1508plcc84'), (24, 'xc95144xltq100'), (32, 'f1508plcc84')):
+    cells = {}
+    for n, device, gate in ((16, 'f1504plcc84', True), (16, 'f1504plcc84', False), (20, 'f1508plcc84', True),
+                            (24, 'xc95144xltq100', True), (32, 'f1508plcc84', True), (32, 'f1508plcc84', False)):
         name = 'par%d' % n
         text = ('Name %s; PartNo 0; Date 0; Revision 0; Designer x; Company x; Assembly x; Location x;\n'
                 'Device %s;\nPIN = [i0..i%d];\nPIN = en;\nPIN = y;\nPIN = !z;\n'
@@ -358,11 +375,12 @@ def check_parity(bindir, rng, keep):
         work = Path(tempfile.mkdtemp(prefix='xorpar_'))
         try:
             (work / (name + '.pld')).write_text(text)
-            ok, log = run_cupl(bindir, work, name, None, timeout=120)
+            ok, log = run_cupl(bindir, work, name, None, timeout=120, gate=gate)
             if not ok:
                 failures += 1
                 print('FAIL %s on %s does not fit:\n%s' % (name, device, log[-2000:]))
                 continue
+            cells[(n, gate)] = macrocells(work, name)
             f = Fitted(bindir, work, name)
             ins = ['i%d' % k for k in range(n)] + ['en']
             vectors = [{k: rng.randint(0, 1) for k in ins} for _ in range(300)]
@@ -381,6 +399,11 @@ def check_parity(bindir, rng, keep):
             if keep and failures:
                 shutil.copytree(work, Path(keep) / name, dirs_exist_ok=True)
             shutil.rmtree(work, ignore_errors=True)
+    for n in (16, 32):
+        on, off = cells.get((n, True)), cells.get((n, False))
+        if on is not None and off is not None and not on < off:
+            failures += 1
+            print('FAIL par%d: %d macrocells with the XOR gates, %d without' % (n, on, off))
     print('wide parity: %d failures' % failures)
     return failures
 

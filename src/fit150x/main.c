@@ -1929,6 +1929,31 @@ static int main_retry_fewer_terms(void)
     return r < 0 ? FIT_EXIT_NO_FIT : r;
 }
 
+/* The design does not fit where the XOR form uses the macrocells' XOR
+ * gates (g_tt2_gate_xors): the run is repeated in a process of its own
+ * without them ($LINCUPL_FIT150X_XOR_GATE=off), which writes the results
+ * and its messages, and tries the polarity with fewer product terms itself.
+ * Also run on an internal error (g_fit_error_retry).  Returns its exit
+ * status, or -1 when there were no XOR gates. */
+static int main_retry_without_xor_gate(void)
+{
+    char exe[PATH_MAX];
+    const char *progs[2] = { exe, NULL };
+    const char *gate = getenv("LINCUPL_FIT150X_XOR_GATE");
+    int r;
+
+    if (g_tt2_gate_xors == NULL || g_tt2_gate_xors->count == 0 || g_fit_fewer_terms != 0
+        || g_fit_probe != 0 || g_main_argv == NULL
+        || (gate != NULL && util_str_icmp(gate, "off") == 0)
+        || lincupl_get_exe_path(exe, sizeof(exe)) == 0)
+        return -1;
+    fprintf(g_msg, " Trying the XOR form without the XOR gates of the macrocells ... \n");
+    main_set_env("LINCUPL_FIT150X_XOR_GATE", "off");
+    fflush(NULL);
+    r = runfit_spawn(progs, g_main_argv, NULL);
+    return r < 0 ? FIT_EXIT_NO_FIT : r;
+}
+
 /* run the job once.  Fatal errors and signals longjmp back to
  * the setjmp here; the second return ends the function at once. */
 static void main_run_job(const char *command)
@@ -1945,6 +1970,7 @@ static void main_run_job(const char *command)
     g_job_entered++;
     params = NULL;
     util_job_init();
+    g_fit_error_retry = main_retry_without_xor_gate;
     r = main_parse_command(command, &params);
     if (r == 0)
         g_exit_code = FIT_EXIT_USAGE;
@@ -1961,7 +1987,9 @@ static void main_run_job(const char *command)
         if (g_exit_code == 0)
             g_exit_code = FIT_EXIT_NO_FIT;
         if (main_is_no_fit(g_exit_code)) {
-            r = main_retry_fewer_terms();
+            r = main_retry_without_xor_gate();
+            if (r < 0)
+                r = main_retry_fewer_terms();
             if (r >= 0) {
                 /* that run has written the results and its messages */
                 g_exit_code = r;

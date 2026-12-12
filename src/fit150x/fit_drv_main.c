@@ -415,6 +415,87 @@ static void fit_drv_names_to_ids(FitEntity *ent)
     }
 }
 
+/* the variable ids of the two operands of the product p of two */
+/* 1 when the literal t is negated */
+static int fit_drv_literal_neg(const FitFctTree *t)
+{
+    int neg = 0;
+
+    while (t->sel == FIT_SEL_NOT) {
+        neg = !neg;
+        t = t->u.children->items[0];
+    }
+    return neg;
+}
+
+/* the literal of id in the product p (of two literals) is negated */
+static int fit_drv_product_neg(const FitFctTree *p, int id)
+{
+    const FitFctTree *c = p->u.children->items[0];
+
+    if (jed_tree_var_id(c) != id)
+        c = p->u.children->items[1];
+    return fit_drv_literal_neg(c);
+}
+
+static int fit_drv_product_ids(const FitFctTree *p, int *a, int *b)
+{
+    if (p->sel != FIT_SEL_AND || LN(p->u.children) != 2)
+        return 0;
+    *a = jed_tree_var_id(p->u.children->items[0]);
+    *b = jed_tree_var_id(p->u.children->items[1]);
+    return *a != 0 && *b != 0;
+}
+
+/* t is the XOR of the sum `sum` and a signal the XOR gate can take: a pin
+ * or input, or the XOR of a group (a macrocell of its own) */
+static int fit_drv_is_gate_xor(FitEntity *ent, const FitFctTree *t, const char *sum)
+{
+    int a0, b0, a1, b1, s, other;
+    const FitFctTree *p0, *p1;
+    FitVariable *v;
+
+    if (t == NULL || t->sel != FIT_SEL_OR || LN(t->u.children) != 2
+        || !fit_drv_product_ids(t->u.children->items[0], &a0, &b0)
+        || !fit_drv_product_ids(t->u.children->items[1], &a1, &b1))
+        return 0;
+    if (a0 == b0 || !((a0 == a1 && b0 == b1) || (a0 == b1 && b0 == a1)))
+        return 0;
+    /* each signal is negated in one of the two products: XOR or XNOR */
+    p0 = t->u.children->items[0];
+    p1 = t->u.children->items[1];
+    if (fit_drv_product_neg(p0, a0) == fit_drv_product_neg(p1, a0)
+        || fit_drv_product_neg(p0, b0) == fit_drv_product_neg(p1, b0))
+        return 0;
+    s = entity_var_id_by_name(ent, sum);
+    if (s == 0 || (a0 != s && b0 != s))
+        return 0;
+    other = a0 == s ? b0 : a0;
+    v = entity_var_by_id(ent, other);
+    return v != NULL && (!entity_is_local(ent, other) || tt2_is_xor_node(v->name));
+}
+
+/* The functions of an XOR form that use the macrocell's XOR gate
+ * (g_tt2_gate_xors) join the XOR list, where they are still the XOR of
+ * their sum and the signal for the gate: a & !b # !a & b */
+static void fit_drv_add_gate_xors(FitEntity *ent)
+{
+    int i;
+
+    for (i = 0; i < LN(g_tt2_gate_xors); i++) {
+        int id = entity_var_id_by_name(ent, (const char *)g_tt2_gate_xors->items[i]);
+        FitFct *fct = id != 0 ? entity_find_fct(ent, id) : NULL;
+
+        if (fct == NULL
+            || !fit_drv_is_gate_xor(ent, fct->tree[0], (const char *)g_tt2_gate_sums->items[i]))
+            continue;
+        if (g_opt.xor_list == NULL)
+            g_opt.xor_list = list_create();
+        if (list_find(g_opt.xor_list, FIT_INT2PTR(id), list_ptr_eq) == 0)
+            list_add(g_opt.xor_list, FIT_INT2PTR(id));
+    }
+}
+
 /* user foldbacks that are plain copies or inversions are
  * implemented complemented */
 static void fit_drv_invert_user_foldbacks(FitEntity *ent)
@@ -978,6 +1059,7 @@ int fit_driver(FitEntity *ent, char *out_base, int preassign, int do_latch_synth
         netlist_absorb_tristates(work);
     if (g_opt.xor_synthesis != 0 || n_xor != 0)
         fit_prep_detect_xor(work, n_xor);
+    fit_drv_add_gate_xors(work);
     used = place_xor_local_ids(work);
     if (do_latch_synthesis != 0)
         latch_synthesis(&work);
