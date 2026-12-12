@@ -985,11 +985,14 @@ output enable, and the output buffer by slew rate. It lists
   register), `tAO` from a set or reset pin, and `tOE` from an output
   enable pin, each with the pin of the worst path;
 - per register: its clock and `tSU` and `tH` of its data and clock
-  enable against the clock pin (a negative time shown as 0; none for a
-  clock that passes through another register);
+  enable against the clock pin (a negative time shown as 0). A
+  product-term clock from another register's output is a derived clock:
+  the register's times count from the clock of that other register;
 - per clock pin: the worst register to register path and the minimum
   clock period, which is at least twice the clock pulse width, and fMAX.
-  A product-term clock of several pins counts for each of them.
+  A product-term clock of several pins counts for each of them;
+- per derived clock, listed apart from the clock pins: the same for the
+  registers it clocks.
 
 `xc95fit -timing` prints the same section for a fuse map; the part comes
 from `-p` or the `N DEVICE` note, and the names are those of the pins and
