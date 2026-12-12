@@ -942,8 +942,13 @@ FitEntity *fit_prep_working_copy(FitEntity *ent)
                 FitVariable *v = (FitVariable *)e->locals->items[i];
 
                 if (v->polarity != 1) {
+                    int id = entity_var_id_by_name(e, v->name);
+
                     v->polarity = 1;
-                    entity_toggle_inv(e, entity_var_id_by_name(e, v->name));
+                    entity_toggle_inv(e, id);
+                    /* the complements taken from comp for the registers
+                     * (fit_prep_register_polarities) read it the same way */
+                    entity_toggle_inv(comp, id);
                 }
             }
             break;
