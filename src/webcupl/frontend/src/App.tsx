@@ -43,6 +43,8 @@ import {
 import type { editor as MonacoEditor } from 'monaco-editor';
 import Editor from './Editor';
 import Waveform from './Waveform';
+import TimedWaveform from './TimedWaveform';
+import { maxVcdBytes, parseVcd, type VcdDocument } from './vcd';
 import TimingPanel, { type TimingSelection } from './TimingPanel';
 import { parseTimingReport, type TimingReport } from './timing';
 import Pinout from './Pinout';
@@ -151,6 +153,10 @@ export default function App({
   const [job, setJob] = useState<Job>(emptyJob),
     [wave, setWave] = useState<WaveData | null>(null),
     [design, setDesign] = useState<Design | null>(null);
+  const [recording, setRecording] = useState<VcdDocument | null>(null);
+  const [recordingView, setRecordingView] = useState(false);
+  const recordingInput = useRef<HTMLInputElement>(null);
+  const [readingRecording, setReadingRecording] = useState(false);
   const [timing, setTiming] = useState<TimingReport | null>(null);
   const [timingPath, setTimingPath] = useState('');
   const [timingLoading, setTimingLoading] = useState(false);
@@ -229,8 +235,31 @@ export default function App({
     };
   }, [modal]);
 
+  function showRecording(path: string, text: string) {
+    setRecording(parseVcd(path, text));
+    setRecordingView(true);
+    setPane('waveforms');
+    setPanelOpen(true);
+  }
+  async function importRecording(file: File | undefined) {
+    if (!file) return;
+    setReadingRecording(true);
+    try {
+      if (file.size > maxVcdBytes) throw new Error('VCD file exceeds 64 MiB');
+      showRecording(file.name, await file.text());
+    } catch (error) {
+      showError(error);
+    } finally {
+      setReadingRecording(false);
+    }
+  }
   async function openFile(path: string, line = 0) {
     try {
+      if (extension(path) === 'vcd') {
+        const document = await backend.files.read(path);
+        showRecording(path, document.text);
+        return;
+      }
       if (!buffersRef.current[path]) {
         const data = await backend.files.read(path);
         const buffer = { ...data, saved: data.text };
@@ -363,8 +392,16 @@ export default function App({
         if (!next.running && next.waveform && loadedWave.current !== next.id) {
           loadedWave.current = next.id;
           try {
-            const result = await backend.tools.waveform(next.waveform);
-            if (!cancelled) setWave(result);
+            if (/\.vcd$/i.test(next.waveform)) {
+              const document = await backend.files.read(next.waveform);
+              if (!cancelled) showRecording(next.waveform, document.text);
+            } else {
+              const result = await backend.tools.waveform(next.waveform);
+              if (!cancelled) {
+                setWave(result);
+                setRecordingView(false);
+              }
+            }
           } catch (error) {
             if (!cancelled) {
               setWave(null);
@@ -495,7 +532,10 @@ export default function App({
         ...options,
       });
       setJob(result);
-      if (action === 'simulate' || action === 'jedec') setWave(null);
+      if (action === 'simulate' || action === 'jedec') {
+        setWave(null);
+        setRecordingView(false);
+      }
       setPane(action === 'simulate' || action === 'jedec' ? 'waveforms' : 'output');
       void refresh();
     } catch (e) {
@@ -1379,13 +1419,63 @@ export default function App({
                 </div>
                 <div className="results-content">
                   {pane === 'waveforms' ? (
-                    <Waveform
-                      data={wave}
-                      theme={theme}
-                      run={() => void run('simulate')}
-                      busy={busy}
-                      selectedSignals={timingContext ? timingSelection?.signals : undefined}
-                    />
+                    <div className="wave-results">
+                      <div className="recording-toolbar">
+                        <div className="recording-kind" aria-label="Waveform source">
+                          <button
+                            aria-pressed={!recordingView}
+                            onClick={() => setRecordingView(false)}
+                          >
+                            Vector results
+                          </button>
+                          <button
+                            aria-pressed={recordingView}
+                            disabled={!recording}
+                            onClick={() => setRecordingView(true)}
+                          >
+                            VCD recording
+                          </button>
+                        </div>
+                        {recordingView && recording && (
+                          <span title={recording.path}>{basename(recording.path)}</span>
+                        )}
+                        <div className="spacer" />
+                        <input
+                          ref={recordingInput}
+                          type="file"
+                          accept=".vcd"
+                          hidden
+                          aria-label="Open VCD recording"
+                          onChange={(event) => {
+                            void importRecording(event.target.files?.[0]);
+                            event.target.value = '';
+                          }}
+                        />
+                        <button
+                          className="button subtle"
+                          disabled={readingRecording}
+                          onClick={() => recordingInput.current?.click()}
+                        >
+                          <FolderOpen size={13} />
+                          {readingRecording ? 'Reading…' : 'Open VCD'}
+                        </button>
+                      </div>
+                      {recordingView && recording ? (
+                        <TimedWaveform
+                          data={recording}
+                          theme={theme}
+                          selectedSignals={timingContext ? timingSelection?.signals : undefined}
+                        />
+                      ) : (
+                        <Waveform
+                          data={wave}
+                          theme={theme}
+                          run={() => void run('simulate')}
+                          busy={busy}
+                          selectedSignals={timingContext ? timingSelection?.signals : undefined}
+                        />
+                      )}
+                    </div>
                   ) : pane === 'timing' ? (
                     <TimingPanel
                       report={timing}

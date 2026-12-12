@@ -3,6 +3,7 @@
 #include "Dialogs.h"
 #include "SimDocument.h"
 #include "WaveformView.h"
+#include "../common/vcd_document.h"
 #include "../lincupl/device_library.h"
 
 #include <QMainWindow>
@@ -11,15 +12,18 @@ class QAction;
 class CuplHighlighter;
 class QToolBar;
 class QDockWidget;
+class QComboBox;
 class QLabel;
 class QListWidget;
 class QMenu;
 class QPlainTextEdit;
 class QScreen;
 class QSplitter;
+class QStackedWidget;
 class QTabWidget;
 class PinDiagram;
 class TimingWidget;
+class TimedWaveformView;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -53,6 +57,9 @@ public:
     QString documentDisplayName() const;
 
     bool openDocument(const QString &path, QString *errorOut = nullptr);
+    bool importVcd(const QString &path, QString *errorOut = nullptr);
+    bool timedWaveformsActive() const;
+    void showVectorWaveforms();
     bool saveDocument(QString *errorOut = nullptr);
     bool saveDocumentAs(const QString &path, QString *errorOut = nullptr);
 
@@ -62,6 +69,7 @@ public:
     const SimDocument &document() const { return doc_; }
     WaveformEditorWidget *waveformEditor() const { return waveformEditor_; }
     TimingWidget *timingView() const { return timingView_; }
+    TimedWaveformView *timedWaveformView() const { return timedWaveform_; }
 
     QString soListingText() const;
     QString siSourceText() const;
@@ -107,6 +115,9 @@ private:
     void setRunStatus(const QString &text, const QString &tone = QString());
 
     void adoptDocument(SimDocument &&doc);
+    void adoptTimedDocument(VcdDocument &&doc);
+    void setWaveformMode(bool timed);
+    QImage currentWaveformImage(bool monochrome);
     void rebuildWindowList();
 
     bool maybeSaveInteractive();
@@ -130,6 +141,7 @@ private:
     // Menu/Dialog handlers
     void onFileNew();
     void onFileOpen();
+    void onImportVcd();
     bool onFileSave();
     bool onFileSaveAs();
     void onDesignProperties();
@@ -155,6 +167,7 @@ private:
     void onAbout();
 
     SimDocument doc_;
+    VcdDocument timedDocument_;
     QVector<SimDocument> undoStack_;
     QVector<SimDocument> redoStack_;
     QVector<VectorRow> vectorClipboard_;
@@ -171,6 +184,11 @@ private:
 
     QTabWidget *centralTabs_ = nullptr;
     QWidget *wavePage_ = nullptr;
+    QWidget *vectorPage_ = nullptr;
+    QStackedWidget *waveformStack_ = nullptr;
+    QComboBox *waveformMode_ = nullptr;
+    TimedWaveformView *timedWaveform_ = nullptr;
+    QList<QAction *> vectorActions_;
     QWidget *siPage_ = nullptr;
     QWidget *timingPage_ = nullptr;
     TimingWidget *timingView_ = nullptr;

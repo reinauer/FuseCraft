@@ -2,6 +2,7 @@
 #include "MainWindow.h"
 #include "SimDocument.h"
 #include "WaveformView.h"
+#include "TimedWaveformView.h"
 #include "../common/timing_widget.h"
 
 #include <QAction>
@@ -906,6 +907,46 @@ int runLinSimSelfTest() {
         st.check(pathNames.contains(QStringLiteral("dir")) && pathNames.contains(QStringLiteral("carry")),
                  QStringLiteral("Timing row selection exposes both connected signals"));
         QObject::disconnect(connection);
+
+        const QString vcdPath = QDir(findDir).filePath(QStringLiteral("recording.VCD"));
+        QFile vcd(vcdPath);
+        const QByteArray recording = "$timescale 1 ps $end\n$scope module top $end\n"
+            "$var wire 1 ! dir $end\n$var wire 1 ? carry $end\n$upscope $end\n"
+            "$enddefinitions $end\n$dumpvars\n0!\nx?\n$end\n#10\n1!\n#17\n1?\n#30\n";
+        const bool vcdWritten = vcd.open(QIODevice::WriteOnly) && vcd.write(recording) == recording.size();
+        vcd.close();
+        const QString vectorsBefore = win.document().serializeSi();
+        const QString sourceBefore = win.siSourceText();
+        const QString stimulusPath = win.document().filePath;
+        win.document().modified = true;
+        st.check(vcdWritten && win.openDocument(vcdPath, &err) && win.timedWaveformsActive() &&
+                     win.document().serializeSi() == vectorsBefore && win.siSourceText() == sourceBefore &&
+                     win.document().filePath == stimulusPath && win.hasUnsavedChanges(),
+                 QStringLiteral("Import VCD preserves unsaved editable vectors and source text"), err);
+        st.check(win.timedWaveformView()->document() &&
+                     win.timedWaveformView()->document()->formatTime(17) == QStringLiteral("17 ps"),
+                 QStringLiteral("Imported waveforms retain physical timestamps"));
+        timing->pathSelected({QStringLiteral("dir"), QStringLiteral("carry")}, {});
+        st.check(win.timedWaveformView()->selectedSignals() ==
+                     QStringList{QStringLiteral("top.dir"), QStringLiteral("top.carry")},
+                 QStringLiteral("Timing paths select imported waveform signals"));
+        st.check(!win.saveDocumentAs(vcdPath, &err) && vcd.open(QIODevice::ReadOnly) &&
+                     vcd.readAll() == recording,
+                 QStringLiteral("Saving vectors cannot overwrite a VCD recording"));
+        vcd.close();
+        const QString invalidPath = QDir(findDir).filePath(QStringLiteral("invalid.vcd"));
+        QFile invalid(invalidPath);
+        if (invalid.open(QIODevice::WriteOnly)) { invalid.write("$timescale 1 ns"); invalid.close(); }
+        st.check(!win.importVcd(invalidPath, &err) && win.timedWaveformsActive() &&
+                     win.timedWaveformView()->document()->endTime == 30 &&
+                     win.document().serializeSi() == vectorsBefore,
+                 QStringLiteral("Invalid VCD preserves both the current recording and vectors"));
+        st.check(MainWindow::openInWindow(vcdPath, &win, &err) == &win,
+                 QStringLiteral("Reopening an imported recording reuses its window"), err);
+        win.showVectorWaveforms();
+        st.check(!win.timedWaveformsActive() && win.document().serializeSi() == vectorsBefore,
+                 QStringLiteral("Returning to editable waveforms preserves the vector workflow"));
+        win.document().modified = false;
         win.viewTabs()->setCurrentIndex(0);
     }
 

@@ -33,7 +33,7 @@ int main(int argc, char *argv[]) {
 
     QCommandLineParser parser;
     parser.setApplicationDescription(
-        QStringLiteral("LinSim — Interactive CUPL Digital Waveform Simulator & Test-Vector Editor (.SI / .WO)"));
+        QStringLiteral("LinSim — CUPL simulation, test vectors and timed waveforms (.SI / .WO / .VCD)"));
     parser.addHelpOption();
     parser.addVersionOption();
 
@@ -50,8 +50,8 @@ int main(int argc, char *argv[]) {
 
     parser.addPositionalArgument(
         QStringLiteral("file"),
-        QStringLiteral("Optional simulation input (.si) or waveform output (.wo) file to open."),
-        QStringLiteral("[file.si|file.wo]"));
+        QStringLiteral("Optional simulation input (.si), waveform output (.wo) or timed recording (.vcd) to open."),
+        QStringLiteral("[file.si|file.wo|file.vcd]"));
 
 #ifdef LINCUPL_APP_STORE
     QCommandLineOption workflowOpt(QStringLiteral("sandbox-workflow"),

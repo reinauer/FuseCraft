@@ -41,6 +41,10 @@ set(LINSIM_SOURCES
     ColorTheme.h
     WaveformView.h
     WaveformView.cpp
+    TimedWaveformView.h
+    TimedWaveformView.cpp
+    ../common/vcd_document.h
+    ../common/vcd_document.cpp
     Dialogs.h
     Dialogs.cpp
     MainWindow.h

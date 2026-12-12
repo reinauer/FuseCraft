@@ -64,6 +64,8 @@ set(LINCUPL_SOURCES
     ../common/timing_widget.cpp
     ../linsim/SimDocument.cpp
     ../linsim/WaveformView.cpp
+    ../common/vcd_document.cpp
+    ../linsim/TimedWaveformView.cpp
     selftest.h
     selftest.cpp
 )

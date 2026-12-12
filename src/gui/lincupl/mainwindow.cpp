@@ -784,6 +784,8 @@ bool MainWindow::openFile(const QString &filePath, bool activateTab) {
     if (filePath.isEmpty()) {
         return false;
     }
+    if (QFileInfo(filePath).suffix().compare(QStringLiteral("vcd"), Qt::CaseInsensitive) == 0)
+        return openRecording(filePath);
     if (!ProjectAccess::ensureFile(filePath, this)) return false;
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly)) {
@@ -1105,7 +1107,7 @@ void MainWindow::actionOpenFile() {
 
     const QStringList files = QFileDialog::getOpenFileNames(
         this, QStringLiteral("Open CUPL / Simulation File"), startDir,
-        QStringLiteral("CUPL & Simulation Files (*.pld *.PLD *.si *.SI *.m *.mac *.doc *.jed *.lst *.so *.pla *.abs *.sim);;All Files (*)"));
+        QStringLiteral("CUPL & Simulation Files (*.pld *.PLD *.si *.SI *.vcd *.VCD *.m *.mac *.doc *.jed *.lst *.so *.pla *.abs *.sim);;All Files (*)"));
     for (const QString &f : files) {
         openFile(f, true);
     }

@@ -486,6 +486,21 @@ if(TARGET Qt6::Widgets)
     target_compile_features(timing_report_test PRIVATE cxx_std_17)
     add_test(NAME timing_report COMMAND timing_report_test)
     set_tests_properties(timing_report PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_executable(vcd_document_test tests/vcd_document_test.cpp src/gui/common/vcd_document.cpp)
+    target_include_directories(vcd_document_test PRIVATE src/gui/common)
+    target_link_libraries(vcd_document_test PRIVATE Qt6::Core)
+    target_compile_features(vcd_document_test PRIVATE cxx_std_17)
+    add_test(NAME vcd_document COMMAND vcd_document_test
+        "${CMAKE_SOURCE_DIR}/tests/waveforms/timed_aliases.vcd")
+    add_executable(timed_waveform_test tests/timed_waveform_test.cpp
+        src/gui/common/vcd_document.cpp src/gui/linsim/TimedWaveformView.cpp)
+    target_include_directories(timed_waveform_test PRIVATE src/gui/linsim)
+    target_link_libraries(timed_waveform_test PRIVATE Qt6::Widgets)
+    target_compile_features(timed_waveform_test PRIVATE cxx_std_17)
+    set_target_properties(timed_waveform_test PROPERTIES AUTOMOC ON)
+    add_test(NAME timed_waveform COMMAND timed_waveform_test
+        "${CMAKE_SOURCE_DIR}/tests/waveforms/timed_aliases.vcd")
+    set_tests_properties(timed_waveform PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 if(APPLE AND TARGET Qt6::Widgets)

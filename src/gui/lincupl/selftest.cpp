@@ -4,6 +4,7 @@
 
 #include "../common/cupl_highlighter.h"
 #include "../common/help_window.h"
+#include "../linsim/TimedWaveformView.h"
 #include "code_editor.h"
 #include "command_line_tools.h"
 #include "compiler_options.h"
@@ -19,6 +20,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDir>
 #include <QDockWidget>
 #include <QElapsedTimer>
@@ -944,6 +946,26 @@ int run() {
         const QPixmap shot = win.grab();
         allOk &= check(!shot.isNull() && shot.width() > 200, "Offscreen render of MainWindow & CodeEditor");
         captureWorkspace(QStringLiteral("lincupl-editor.png"));
+        const int sourceTabs = win.tabCount();
+        const auto *activeSource = win.currentEditor();
+        const QString vcdPath = QDir(tempDir.path()).filePath(QStringLiteral("recording.vcd"));
+        QFile recording(vcdPath);
+        const bool written = recording.open(QIODevice::WriteOnly) && recording.write(
+            "$timescale 1 ns $end\n$scope module dut $end\n$var wire 1 ! q $end\n"
+            "$upscope $end\n$enddefinitions $end\n#0 0!\n#5 1!\n") > 0;
+        recording.close();
+        QString error;
+        allOk &= check(written && win.openRecording(vcdPath, &error),
+                       "Open VCD in the editor workbench", error);
+        auto *timed = win.findChild<TimedWaveformView *>();
+        allOk &= check(timed && timed->document()->endTime == 5 &&
+                           win.tabCount() == sourceTabs && win.currentEditor() == activeSource,
+                       "VCD recording preserves source tabs and exact timestamps");
+        allOk &= check(!win.openRecording(tempPldPath, &error) && timed->document()->endTime == 5,
+                       "Invalid VCD preserves the previous recording");
+        captureWorkspace(QStringLiteral("lincupl-timed-waveforms.png"));
+        if (auto *mode = win.findChild<QComboBox *>(QStringLiteral("WorkbenchWaveformMode")))
+            mode->setCurrentIndex(0);
         if (!captureDir.isEmpty()) {
             auto *appearance = win.findChild<QMenu *>(QStringLiteral("AppearanceMenu"));
             QAction *restore = nullptr;
