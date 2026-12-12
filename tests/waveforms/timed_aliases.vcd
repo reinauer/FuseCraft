@@ -1,0 +1,38 @@
+$date December 2026 $end
+$version LinCUPL waveform regression $end
+$timescale
+  10 ps
+$end
+$scope module tb $end
+$var wire 1 ! request $end
+$var reg 1 " clock $end
+$var wire 8 # data [7:0] $end
+$var wire 8 $ \escaped.signal [0:7] $end
+$var real 1 % temperature $end
+$scope module dut $end
+$var wire 1 " clock_alias $end
+$var wire 8 # data_alias [7:0] $end
+$upscope $end
+$upscope $end
+$enddefinitions $end
+$dumpvars
+0!
+0"
+b1 #
+bz $
+r1.25 %
+$end
+#100
+1!
+1"
+b1010 #
+b10xz $
+#105
+b1001 #
+b11 #
+r-2.5e1 %
+#115
+z!
+0"
+$comment The final timestamp includes an idle tail. $end
+#250

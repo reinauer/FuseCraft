@@ -86,6 +86,28 @@ for JEDEC</b> adds <tt>-n</tt> (see <a href="sim-overview.html#csim">csim</a>).<
 <li><b>Set Library</b> chooses the device library.</li>
 </ul>
 
+<h2 id="timing">Timing reports</h2>
+<p>The <b>Timing</b> tab beside <b>Waveforms</b> reads the design's
+<tt>.fit</tt> or <tt>.tal</tt> report. Click a column heading to sort
+propagation delays, setup and hold requirements, or clock limits.
+Selecting a path highlights its reported signals and package pins.
+The report's device, speed grade, units and qualifications remain visible.
+Missing values are shown as unavailable, not zero. MACH routing passes
+and interconnect levels describe structure, not a delay in nanoseconds.</p>
+
+<h2 id="vcd">Timestamped recordings</h2>
+<p>Use <b>File &gt; Import VCD Recording</b> to open a simulator's
+<tt>.vcd</tt> output. The waveform source selector switches between
+<b>Editable vectors</b> and the read-only <b>Timed recording</b> without
+replacing the vectors or their undo history. LinCUPL's Waveforms panel
+and WebCUPL also provide an <b>Open VCD</b> control.</p>
+<p>The recording retains signal hierarchy, aliases, buses and unknown
+or high-impedance values. Its axis uses the file's timescale; files
+without a timescale use raw ticks. Select signals by name, choose a bus
+radix, and zoom in to inspect transitions. Click to place cursor A and
+Shift-click to place cursor B; the cursor labels show both timestamps
+and their difference. Import errors leave the previous recording open.</p>
+
 <h2 id="output">Saving, printing and export</h2>
 <p><b>File &gt; Save (.SI)</b> writes the vectors as a <tt>.si</tt> file,
 with the line ends (CR LF or LF) of the file it was opened from;

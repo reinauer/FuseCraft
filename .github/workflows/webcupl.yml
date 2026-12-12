@@ -63,6 +63,7 @@ jobs:
           node --experimental-strip-types tests/webcupl_browser_storage.ts
           node --experimental-strip-types tests/webcupl_browser_backend.ts
           node --experimental-strip-types tests/webcupl_timing.ts
+          node --experimental-strip-types tests/webcupl_vcd.ts
           node --experimental-strip-types tests/webcupl_vectors.ts build/native/bin
       - name: Assemble website
         env:

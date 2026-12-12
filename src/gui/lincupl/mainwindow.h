@@ -7,6 +7,7 @@
 #include "font_settings.h"
 #include "user_tools.h"
 #include "../linsim/SimDocument.h"
+#include "../common/vcd_document.h"
 
 #include <QElapsedTimer>
 #include <QList>
@@ -22,6 +23,8 @@ class CodeEditor;
 class PinDiagram;
 class TimingWidget;
 class WaveformEditorWidget;
+class TimedWaveformView;
+class QComboBox;
 class FindReplaceDialog;
 class QAction;
 class QDockWidget;
@@ -72,6 +75,7 @@ public:
     int tabCount() const;
     void refreshCompanionTabs(const QString &designSourcePath, bool autoOpenGenerated = true);
     void refreshTimingWorkbench();
+    bool openRecording(const QString &path, QString *error = nullptr);
     void activateDiagnostic(int index);
     bool updateActivePldDevice(const QString &mnemonic);
 
@@ -285,6 +289,10 @@ private:
     QWidget *m_waveformPage = nullptr;
     QLabel *m_waveformStatus = nullptr;
     SimDocument m_waveformDocument;
+    VcdDocument m_recording;
+    TimedWaveformView *m_timedWaveformView = nullptr;
+    QStackedWidget *m_waveformStack = nullptr;
+    QComboBox *m_waveformMode = nullptr;
 
     QMenu *m_recentMenu = nullptr;
     QMenu *m_windowMenu = nullptr;

@@ -46,7 +46,12 @@ constexpr qint64 maxFile = 4 * 1024 * 1024;
 constexpr qint64 maxBody = 8 * maxFile;
 const QStringList sourceTypes{"pld", "si", "inc", "dev"};
 const QStringList textTypes{"pld", "si", "inc", "dev", "jed", "doc",
-                            "lst", "so", "wo",  "sim", "fit", "tal", "txt", "edf", "pla"};
+                            "lst", "so", "wo", "vcd", "vo", "sdo", "sim", "fit", "tal", "txt", "edf", "pla"};
+
+qint64 fileReadLimit(const QString &path) {
+    return QFileInfo(path).suffix().compare(QStringLiteral("vcd"), Qt::CaseInsensitive) == 0
+        ? 64 * 1024 * 1024 : maxFile;
+}
 
 QByteArray digest(const QByteArray &data) {
     return QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex();
@@ -202,7 +207,7 @@ class Workspace : public QObject {
         const QString canonical = info.canonicalFilePath();
         if (!info.isFile() || info.isSymLink() || !canonical.startsWith(root + '/'))
             return {};
-        if (!textTypes.contains(info.suffix().toLower()) || info.size() > maxFile)
+        if (!textTypes.contains(info.suffix().toLower()) || info.size() > fileReadLimit(relative))
             return {};
         return canonical;
     }
@@ -246,7 +251,7 @@ class Workspace : public QObject {
                         entry.fileName() != "build")
                         dirs.append(entry.filePath());
                 } else if (textTypes.contains(entry.suffix().toLower()) &&
-                           entry.size() <= maxFile) {
+                           entry.size() <= fileReadLimit(rel)) {
                     result.append(
                         QJsonObject{{"path", rel},
                                     {"size", entry.size()},
@@ -463,9 +468,10 @@ class Workspace : public QObject {
             QFile input(file);
             if (!input.open(QIODevice::ReadOnly))
                 return error(socket, 403, "Could not read the file: " + input.errorString());
-            QByteArray bytes = input.read(maxFile + 1);
-            if (input.error() != QFileDevice::NoError || bytes.size() > maxFile)
-                return error(socket, 413, "File cannot be read within the 4 MiB limit");
+            const qint64 limit = fileReadLimit(file);
+            QByteArray bytes = input.read(limit + 1);
+            if (input.error() != QFileDevice::NoError || bytes.size() > limit)
+                return error(socket, 413, QStringLiteral("File cannot be read within the %1 MiB limit").arg(limit / (1024 * 1024)));
             input.close();
             bool latin;
             const QString text = readText(bytes, &latin);

@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 #include "../common/project_access.h"
 #include "Dialogs.h"
+#include "TimedWaveformView.h"
 #include "../common/action_icons.h"
 #include "../common/about_dialog.h"
 #include "../common/cupl_highlighter.h"
@@ -12,6 +13,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QDir>
 #include <QDateTime>
@@ -29,6 +31,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPdfWriter>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
@@ -39,6 +42,7 @@
 #include <QScrollArea>
 #include <QSettings>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTabWidget>
@@ -106,14 +110,27 @@ MainWindow *MainWindow::newWindow(MainWindow *placeNear) {
 MainWindow *MainWindow::openInWindow(const QString &path, MainWindow *origin, QString *errorOut) {
     if (!ProjectAccess::ensureFile(path, origin, errorOut)) return nullptr;
     const QString canonical = QFileInfo(path).canonicalFilePath();
+    const bool timed = path.endsWith(QStringLiteral(".vcd"), Qt::CaseInsensitive);
     for (MainWindow *w : windows()) {
-        if (!canonical.isEmpty() && !w->doc_.filePath.isEmpty() &&
-            QFileInfo(w->doc_.filePath).canonicalFilePath() == canonical) {
+        const QString current = timed ? w->timedDocument_.filePath : w->doc_.filePath;
+        if (!canonical.isEmpty() && !current.isEmpty() && QFileInfo(current).canonicalFilePath() == canonical) {
+            w->setWaveformMode(timed);
+            w->centralTabs_->setCurrentWidget(w->wavePage_);
             if (w->isMinimized()) w->showNormal();
             w->raise();
             w->activateWindow();
             return w;
         }
+    }
+
+    if (timed) {
+        VcdDocument loaded;
+        if (!loaded.loadFile(path, errorOut)) return nullptr;
+        MainWindow *target = origin ? origin : newWindow();
+        target->adoptTimedDocument(std::move(loaded));
+        target->raise();
+        target->activateWindow();
+        return target;
     }
 
     SimDocument loaded;
@@ -230,10 +247,12 @@ bool MainWindow::saveAll(bool interactive, QString *errorOut) {
 }
 
 bool MainWindow::isUntouched() const {
-    return doc_.filePath.isEmpty() && !doc_.modified && !siEditorDirty_ && undoStack_.isEmpty();
+    return doc_.filePath.isEmpty() && timedDocument_.filePath.isEmpty() &&
+           !doc_.modified && !siEditorDirty_ && undoStack_.isEmpty();
 }
 
 QString MainWindow::documentDisplayName() const {
+    if (timedWaveformsActive()) return QFileInfo(timedDocument_.filePath).fileName();
     if (!doc_.filePath.isEmpty()) return QFileInfo(doc_.filePath).fileName();
     return doc_.header.name.isEmpty() ? QStringLiteral("Untitled") : doc_.header.name;
 }
@@ -354,13 +373,31 @@ void MainWindow::setupUi() {
     auto *waveLayout = new QVBoxLayout(wavePage);
     waveLayout->setContentsMargins(0, 0, 0, 0);
     waveLayout->setSpacing(0);
-    waveformToolbar_ = new QToolBar(QStringLiteral("Waveform controls"), wavePage);
+    auto *modeBar = new QWidget(wavePage);
+    auto *modeLayout = new QHBoxLayout(modeBar);
+    modeLayout->setContentsMargins(8, 4, 8, 4);
+    waveformMode_ = new QComboBox(modeBar);
+    waveformMode_->setObjectName(QStringLiteral("WaveformMode"));
+    waveformMode_->setAccessibleName(QStringLiteral("Waveform source"));
+    waveformMode_->addItems({QStringLiteral("Editable vectors"), QStringLiteral("Timed recording")});
+    modeLayout->addWidget(waveformMode_);
+    modeLayout->addStretch();
+    modeBar->hide();
+    waveLayout->addWidget(modeBar);
+    waveformStack_ = new QStackedWidget(wavePage);
+    waveLayout->addWidget(waveformStack_, 1);
+    vectorPage_ = new QWidget(waveformStack_);
+    auto *vectorLayout = new QVBoxLayout(vectorPage_);
+    vectorLayout->setContentsMargins(0, 0, 0, 0);
+    vectorLayout->setSpacing(0);
+    waveformStack_->addWidget(vectorPage_);
+    waveformToolbar_ = new QToolBar(QStringLiteral("Waveform controls"), vectorPage_);
     waveformToolbar_->setObjectName(QStringLiteral("WaveformToolbar"));
     waveformToolbar_->setIconSize(QSize(18, 18));
     waveformToolbar_->setMovable(false);
-    waveLayout->addWidget(waveformToolbar_);
-    waveSplitter_ = new QSplitter(Qt::Vertical, wavePage);
-    waveLayout->addWidget(waveSplitter_, 1);
+    vectorLayout->addWidget(waveformToolbar_);
+    waveSplitter_ = new QSplitter(Qt::Vertical, vectorPage_);
+    vectorLayout->addWidget(waveSplitter_, 1);
     waveformEditor_ = new WaveformEditorWidget(waveSplitter_);
 
     sigDefView_ = new QPlainTextEdit(waveSplitter_);
@@ -372,6 +409,10 @@ void MainWindow::setupUi() {
 
     waveSplitter_->setStretchFactor(0, 5);
     waveSplitter_->setStretchFactor(1, 1);
+    timedWaveform_ = new TimedWaveformView(waveformStack_);
+    waveformStack_->addWidget(timedWaveform_);
+    connect(waveformMode_, &QComboBox::currentIndexChanged, this,
+            [this](int index) { setWaveformMode(index == 1); });
     centralTabs_->addTab(wavePage, QStringLiteral("Waveforms"));
 
     timingPage_ = new QWidget(centralTabs_);
@@ -392,6 +433,7 @@ void MainWindow::setupUi() {
     connect(timingView_, &TimingWidget::pathSelected, this,
             [this](const QStringList &names, const QStringList &pins) {
         waveformEditor_->setHighlightedSignals(names);
+        timedWaveform_->setSelectedSignals(names);
         timingPinDiagram_->setHighlightedSignals(names, pins);
     });
 
@@ -453,6 +495,7 @@ void MainWindow::setupUi() {
             siSourceEdit_->setPlainText(doc_.serializeSi());
             syncingSiEditor_ = false;
         }
+        if (centralTabs_->widget(idx) == siPage_) setWaveformMode(false);
     });
     connect(centralTabs_, &QTabWidget::currentChanged, this, &MainWindow::updateFindScope);
 
@@ -480,7 +523,7 @@ void MainWindow::setupUi() {
         const int vecIdx = item->data(Qt::UserRole).toInt();
         const QString sig = item->data(Qt::UserRole + 1).toString();
         if (vecIdx >= 0) {
-            centralTabs_->setCurrentWidget(wavePage_);
+            showVectorWaveforms();
             waveformEditor_->jumpToSignalAndVector(sig, vecIdx);
         }
     });
@@ -490,6 +533,9 @@ void MainWindow::setupUi() {
     // The cursor line is long; it is cut off in a narrow window instead of
     // setting the window's minimum width.
     cursorStatusLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    connect(timedWaveform_, &TimedWaveformView::cursorChanged, this, [this](const QString &text) {
+        if (timedWaveformsActive()) cursorStatusLabel_->setText(text);
+    });
     libStatusLabel_ = new QLabel(this);
     statusBar()->addWidget(cursorStatusLabel_, 1);
     statusBar()->addPermanentWidget(libStatusLabel_);
@@ -550,13 +596,16 @@ void MainWindow::setupMenusAndToolbar() {
         newWindow(this);
     });
     QAction *actOpen = fileMenu->addAction(lincuplIcon(QStringLiteral("open")), QStringLiteral("&Open..."), QKeySequence::Open, this, &MainWindow::onFileOpen);
+    auto *importVcd = fileMenu->addAction(QStringLiteral("Import &VCD Recording..."), this, &MainWindow::onImportVcd);
+    importVcd->setObjectName(QStringLiteral("ImportVcd"));
     QAction *actSave = fileMenu->addAction(lincuplIcon(QStringLiteral("save")), QStringLiteral("&Save (.SI)"), QKeySequence::Save, this, &MainWindow::onFileSave);
-    fileMenu->addAction(QStringLiteral("Save &As (.SI)..."), QKeySequence::SaveAs, this, &MainWindow::onFileSaveAs);
+    vectorActions_.append(actSave);
+    vectorActions_.append(fileMenu->addAction(QStringLiteral("Save &As (.SI)..."), QKeySequence::SaveAs, this, &MainWindow::onFileSaveAs));
     fileMenu->addAction(QStringLiteral("Save A&ll"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_S), this, []() {
         saveAll(true);
     });
     fileMenu->addSeparator();
-    fileMenu->addAction(QStringLiteral("Design &Properties..."), this, &MainWindow::onDesignProperties);
+    vectorActions_.append(fileMenu->addAction(QStringLiteral("Design &Properties..."), this, &MainWindow::onDesignProperties));
     fileMenu->addSeparator();
     fileMenu->addAction(QStringLiteral("Export Waveform &PNG..."), this, &MainWindow::onExportPng);
     fileMenu->addAction(QStringLiteral("Export Waveform P&DF..."), this, &MainWindow::onExportPdf);
@@ -588,6 +637,7 @@ void MainWindow::setupMenusAndToolbar() {
     editMenu->addAction(lincuplIcon(QStringLiteral("copy")), QStringLiteral("&Copy Vectors"), QKeySequence::Copy, this, &MainWindow::copySelectedVectors);
     editMenu->addAction(lincuplIcon(QStringLiteral("paste")), QStringLiteral("&Paste Vectors"), QKeySequence::Paste, this, &MainWindow::pasteVectors);
     editMenu->addAction(QStringLiteral("Select &All"), QKeySequence::SelectAll, waveformEditor_, &WaveformEditorWidget::selectAll);
+    vectorActions_.append(editMenu->actions());
     editMenu->addSeparator();
     editMenu->addAction(lincuplIcon(QStringLiteral("find")), QStringLiteral("&Find..."), QKeySequence::Find, this, &MainWindow::onFind);
     // The platform's Find Next / Find Previous keys, and F3 / Shift+F3 everywhere.
@@ -603,20 +653,27 @@ void MainWindow::setupMenusAndToolbar() {
 
     // 3. View menu (WinSim.cnt: Signal Definitions, Grid, Grid Size, Wide Signals, Colors + Zoom)
     QMenu *viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
-    QAction *actZoomIn = viewMenu->addAction(lincuplIcon(QStringLiteral("zoom-in")), QStringLiteral("Zoom &In"), QKeySequence::ZoomIn, waveformEditor_, &WaveformEditorWidget::zoomIn);
-    QAction *actZoomOut = viewMenu->addAction(lincuplIcon(QStringLiteral("zoom-out")), QStringLiteral("Zoom &Out"), QKeySequence::ZoomOut, waveformEditor_, &WaveformEditorWidget::zoomOut);
-    QAction *actZoomFit = viewMenu->addAction(lincuplIcon(QStringLiteral("zoom-fit")), QStringLiteral("Zoom &Fit"), QKeySequence(Qt::CTRL | Qt::Key_0), waveformEditor_, &WaveformEditorWidget::zoomFit);
-    viewMenu->addAction(lincuplIcon(QStringLiteral("rows-taller")), QStringLiteral("&Taller Rows"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Equal), this, [this]() {
+    QAction *actZoomIn = viewMenu->addAction(lincuplIcon(QStringLiteral("zoom-in")), QStringLiteral("Zoom &In"), QKeySequence::ZoomIn, this, [this] {
+        if (timedWaveformsActive()) timedWaveform_->zoomIn(); else waveformEditor_->zoomIn();
+    });
+    QAction *actZoomOut = viewMenu->addAction(lincuplIcon(QStringLiteral("zoom-out")), QStringLiteral("Zoom &Out"), QKeySequence::ZoomOut, this, [this] {
+        if (timedWaveformsActive()) timedWaveform_->zoomOut(); else waveformEditor_->zoomOut();
+    });
+    QAction *actZoomFit = viewMenu->addAction(lincuplIcon(QStringLiteral("zoom-fit")), QStringLiteral("Zoom &Fit"), QKeySequence(Qt::CTRL | Qt::Key_0), this, [this] {
+        if (timedWaveformsActive()) timedWaveform_->zoomFit(); else waveformEditor_->zoomFit();
+    });
+    vectorActions_.append(viewMenu->addAction(lincuplIcon(QStringLiteral("rows-taller")), QStringLiteral("&Taller Rows"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Equal), this, [this]() {
         waveformEditor_->setRowHeight(waveformEditor_->rowHeight() + 4);
         settingsChanged();
-    });
-    viewMenu->addAction(lincuplIcon(QStringLiteral("rows-shorter")), QStringLiteral("S&horter Rows"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Minus), this, [this]() {
+    }));
+    vectorActions_.append(viewMenu->addAction(lincuplIcon(QStringLiteral("rows-shorter")), QStringLiteral("S&horter Rows"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Minus), this, [this]() {
         waveformEditor_->setRowHeight(waveformEditor_->rowHeight() - 4);
         settingsChanged();
-    });
+    }));
     viewMenu->addSeparator();
 
     actShowGrid_ = viewMenu->addAction(QStringLiteral("&Grid"));
+    vectorActions_.append(actShowGrid_);
     actShowGrid_->setCheckable(true);
     actShowGrid_->setChecked(true);
     connect(actShowGrid_, &QAction::toggled, this, [this](bool on) {
@@ -624,9 +681,10 @@ void MainWindow::setupMenusAndToolbar() {
         settingsChanged();
     });
 
-    viewMenu->addAction(QStringLiteral("Grid Si&ze..."), this, &MainWindow::onGridSizeDialog);
+    vectorActions_.append(viewMenu->addAction(QStringLiteral("Grid Si&ze..."), this, &MainWindow::onGridSizeDialog));
 
     actWideSignals_ = viewMenu->addAction(QStringLiteral("&Wide Signals"));
+    vectorActions_.append(actWideSignals_);
     actWideSignals_->setCheckable(true);
     actWideSignals_->setChecked(false);
     connect(actWideSignals_, &QAction::toggled, this, [this](bool on) {
@@ -635,6 +693,7 @@ void MainWindow::setupMenusAndToolbar() {
     });
 
     actShowSigDef_ = viewMenu->addAction(QStringLiteral("&Signal Definitions"));
+    vectorActions_.append(actShowSigDef_);
     actShowSigDef_->setCheckable(true);
     actShowSigDef_->setChecked(false);
     connect(actShowSigDef_, &QAction::toggled, this, [this](bool show) {
@@ -643,7 +702,7 @@ void MainWindow::setupMenusAndToolbar() {
     });
 
     viewMenu->addSeparator();
-    viewMenu->addAction(QStringLiteral("Waveform &Colors..."), this, &MainWindow::onColorsDialog);
+    vectorActions_.append(viewMenu->addAction(QStringLiteral("Waveform &Colors..."), this, &MainWindow::onColorsDialog));
     actFollowAppearance_ = viewMenu->addAction(QStringLiteral("Use Application Colors"));
     actFollowAppearance_->setCheckable(true);
     connect(actFollowAppearance_, &QAction::toggled, this, [this](bool enabled) {
@@ -725,6 +784,9 @@ void MainWindow::setupMenusAndToolbar() {
         });
     }
 
+    vectorActions_.append(sigMenu->actions());
+    vectorActions_.append(stateSub->actions());
+
     // 5. Simulator menu (WinSim.cnt: Simulate F9, Compile & Simulate, Assign Simulator Results, Set Library)
     QMenu *simMenu = menuBar()->addMenu(QStringLiteral("S&imulator"));
     actSimulate_ = simMenu->addAction(lincuplIcon(QStringLiteral("simulate")), QStringLiteral("&Simulate"), QKeySequence(Qt::Key_F9), this, [this]() {
@@ -734,7 +796,7 @@ void MainWindow::setupMenusAndToolbar() {
         runSimulation(true, true);
     });
     simMenu->addSeparator();
-    simMenu->addAction(QStringLiteral("&Assign Simulator Results"), this, &MainWindow::onAssignSimulatorResults);
+    vectorActions_.append(simMenu->addAction(QStringLiteral("&Assign Simulator Results"), this, &MainWindow::onAssignSimulatorResults));
     simMenu->addSeparator();
 
     actSimulateJedec_ = simMenu->addAction(QStringLiteral("Simulate JEDEC &Fuse Map (-f)"));
@@ -768,6 +830,11 @@ void MainWindow::setupMenusAndToolbar() {
     // 6. Window menu
     QMenu *winMenu = menuBar()->addMenu(QStringLiteral("&Window"));
     winMenu->addAction(QStringLiteral("&Waveform Editor"), QKeySequence(Qt::ALT | Qt::Key_1), this, [this]() {
+        showVectorWaveforms();
+    });
+    winMenu->addAction(QStringLiteral("Timed &Recording"), QKeySequence(Qt::ALT | Qt::Key_5), this, [this] {
+        if (timedDocument_.signalsList.isEmpty()) { onImportVcd(); return; }
+        setWaveformMode(true);
         centralTabs_->setCurrentWidget(wavePage_);
     });
     winMenu->addAction(QStringLiteral("&Timing"), QKeySequence(Qt::ALT | Qt::Key_4), this, [this]() {
@@ -1077,6 +1144,24 @@ bool MainWindow::find(const QString &needle, FindDialog::Target target, bool cas
         found = findInTextEdit(soListingView_, needle, caseSensitive, wholeWords, backward);
     } else if (current == siPage_) {
         found = findInTextEdit(siSourceEdit_, needle, caseSensitive, wholeWords, backward);
+    } else if (current == wavePage_ && timedWaveformsActive()) {
+        const Qt::CaseSensitivity cs = caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive;
+        const QStringList selected = timedWaveform_->selectedSignals();
+        int currentSignal = backward ? 0 : -1;
+        for (int i = 0; i < timedDocument_.signalsList.size(); ++i)
+            if (selected.contains(timedDocument_.signalsList[i].fullName)) { currentSignal = i; break; }
+        const int count = int(timedDocument_.signalsList.size());
+        for (int step = 1; !needle.isEmpty() && step <= count; ++step) {
+            const int index = (currentSignal + (backward ? -step : step) + count) % count;
+            const auto &signal = timedDocument_.signalsList[index];
+            const bool matches = wholeWords ? signal.reference.compare(needle, cs) == 0 ||
+                                              signal.fullName.compare(needle, cs) == 0
+                                            : signal.fullName.contains(needle, cs);
+            if (!matches) continue;
+            timedWaveform_->setSelectedSignals({signal.fullName});
+            found = true;
+            break;
+        }
     } else if (current == wavePage_) {
         switch (target) {
         case FindDialog::Target::SignalName:
@@ -1115,7 +1200,9 @@ FindDialog *MainWindow::findDialog() {
 void MainWindow::updateFindScope() {
     if (!findDialog_) return;
     const int idx = centralTabs_->currentIndex();
-    findDialog_->setScope(centralTabs_->tabText(idx), centralTabs_->currentWidget() == wavePage_);
+    const bool timed = centralTabs_->currentWidget() == wavePage_ && timedWaveformsActive();
+    findDialog_->setScope(timed ? QStringLiteral("Timed recording signals") : centralTabs_->tabText(idx),
+                          centralTabs_->currentWidget() == wavePage_ && !timed);
 }
 
 void MainWindow::onFind() {
@@ -1141,6 +1228,7 @@ bool MainWindow::findNext(bool backward) {
 }
 
 bool MainWindow::openDocument(const QString &path, QString *errorOut) {
+    if (path.endsWith(QStringLiteral(".vcd"), Qt::CaseInsensitive)) return importVcd(path, errorOut);
     if (!ProjectAccess::ensureFile(path, this, errorOut)) return false;
     SimDocument loaded;
     if (!loaded.loadFile(path, errorOut)) {
@@ -1150,7 +1238,52 @@ bool MainWindow::openDocument(const QString &path, QString *errorOut) {
     return true;
 }
 
+bool MainWindow::importVcd(const QString &path, QString *errorOut) {
+    if (!ProjectAccess::ensureFile(path, this, errorOut)) return false;
+    VcdDocument loaded;
+    if (!loaded.loadFile(path, errorOut)) return false;
+    adoptTimedDocument(std::move(loaded));
+    return true;
+}
+
+void MainWindow::adoptTimedDocument(VcdDocument &&doc) {
+    timedDocument_ = std::move(doc);
+    timedWaveform_->setDocument(&timedDocument_);
+    waveformMode_->parentWidget()->show();
+    waveformMode_->setToolTip(QStringLiteral("The timed recording is read-only. Editable vectors are kept separately."));
+    setWaveformMode(true);
+    centralTabs_->setCurrentWidget(wavePage_);
+    setRunStatus(QStringLiteral("Recording loaded"));
+}
+
+bool MainWindow::timedWaveformsActive() const {
+    return waveformStack_ && waveformStack_->currentWidget() == timedWaveform_;
+}
+
+void MainWindow::setWaveformMode(bool timed) {
+    timed = timed && !timedDocument_.signalsList.isEmpty();
+    {
+        const QSignalBlocker blocker(waveformMode_);
+        waveformMode_->setCurrentIndex(timed ? 1 : 0);
+    }
+    waveformStack_->setCurrentWidget(timed ? static_cast<QWidget *>(timedWaveform_) : vectorPage_);
+    for (QAction *action : vectorActions_) action->setEnabled(!timed);
+    actUndo_->setEnabled(!timed && !undoStack_.isEmpty());
+    actRedo_->setEnabled(!timed && !redoStack_.isEmpty());
+    refreshWindowTitle();
+    updateFindScope();
+}
+
+void MainWindow::showVectorWaveforms() {
+    setWaveformMode(false);
+    centralTabs_->setCurrentWidget(wavePage_);
+}
+
 void MainWindow::adoptDocument(SimDocument &&doc) {
+    timedWaveform_->setDocument(nullptr);
+    timedDocument_.clear();
+    waveformMode_->parentWidget()->hide();
+    setWaveformMode(false);
     undoStack_.clear();
     redoStack_.clear();
     actUndo_->setEnabled(false);
@@ -1193,6 +1326,10 @@ bool MainWindow::saveDocument(QString *errorOut) {
 }
 
 bool MainWindow::saveDocumentAs(const QString &path, QString *errorOut) {
+    if (path.endsWith(QStringLiteral(".vcd"), Qt::CaseInsensitive)) {
+        if (errorOut) *errorOut = QStringLiteral("A VCD recording cannot be overwritten with editable vectors. Save vectors as an .SI file.");
+        return false;
+    }
     if (!ProjectAccess::ensureFile(path, this, errorOut, true, true)) return false;
     if (siEditorDirty_) {
         onApplySiSourceEdits();
@@ -1235,8 +1372,12 @@ void MainWindow::setRunStatus(const QString &text, const QString &tone) {
 void MainWindow::refreshWorkspaceHeader() {
     if (!designTitle_) return;
     designTitle_->setText(documentDisplayName());
-    designTitle_->setToolTip(doc_.filePath);
-    designDetails_->setText(QStringLiteral("%1  ·  %2 signals  ·  %3 vectors%4")
+    designTitle_->setToolTip(timedWaveformsActive() ? timedDocument_.filePath : doc_.filePath);
+    if (timedWaveformsActive()) {
+        designDetails_->setText(QStringLiteral("Read-only recording  ·  %1 signals  ·  %2  ·  Editable vectors retained%3")
+            .arg(timedDocument_.signalsList.size()).arg(timedDocument_.formatTime(timedDocument_.endTime))
+            .arg(hasUnsavedChanges() ? QStringLiteral(" (unsaved)") : QString()));
+    } else designDetails_->setText(QStringLiteral("%1  ·  %2 signals  ·  %3 vectors%4")
         .arg(doc_.header.device.isEmpty() ? QStringLiteral("Select a device") : doc_.header.device.toUpper())
         .arg(doc_.signalsList.size()).arg(doc_.vectors.size())
         .arg(doc_.modified || siEditorDirty_ ? QStringLiteral("  ·  Unsaved changes") : QString()));
@@ -1244,8 +1385,8 @@ void MainWindow::refreshWorkspaceHeader() {
     for (const VectorRow &vector : doc_.vectors) errors += vector.errors.size();
     if (mismatchLabel_) mismatchLabel_->setText(errors
         ? QStringLiteral("%1 mismatches").arg(errors) : QStringLiteral("No mismatches"));
-    if (actNextMismatch_) actNextMismatch_->setEnabled(errors > 0);
-    if (actPreviousMismatch_) actPreviousMismatch_->setEnabled(errors > 0);
+    if (actNextMismatch_) actNextMismatch_->setEnabled(errors > 0 && !timedWaveformsActive());
+    if (actPreviousMismatch_) actPreviousMismatch_->setEnabled(errors > 0 && !timedWaveformsActive());
 }
 
 bool MainWindow::navigateMismatch(bool backward) {
@@ -1255,7 +1396,7 @@ bool MainWindow::navigateMismatch(bool backward) {
     for (int step = 1; step <= size; ++step) {
         const int next = (current + (backward ? -step : step) + size) % size;
         if (doc_.vectors[next].errors.isEmpty()) continue;
-        centralTabs_->setCurrentWidget(wavePage_);
+        showVectorWaveforms();
         waveformEditor_->jumpToSignalAndVector(doc_.vectors[next].errors.first().pinName, next);
         waveformEditor_->setFocus();
         return true;
@@ -1435,6 +1576,7 @@ bool MainWindow::runSimulation(bool compileFirst, bool interactive, QString *log
         if (logOut) *logOut = QStringLiteral("A simulation is already running in this window.");
         return false;
     }
+    showVectorWaveforms();
     simulationRunning_ = true;
     bool started = false;
     bool succeeded = false;
@@ -1648,13 +1790,22 @@ void MainWindow::onFileOpen() {
     const QString startDir = doc_.filePath.isEmpty() ? QString() : QFileInfo(doc_.filePath).absolutePath();
     const QString fn = QFileDialog::getOpenFileName(
         this, QStringLiteral("Open Simulation or Waveform File"), startDir,
-        QStringLiteral("Simulation & Waveform Files (*.si *.SI *.wo *.WO);;Simulation Input (*.si *.SI);;Waveform Output (*.wo *.WO);;All Files (*)"));
+        QStringLiteral("Simulation & Waveform Files (*.si *.SI *.wo *.WO *.vcd *.VCD);;Simulation Input (*.si *.SI);;Waveform Output (*.wo *.WO);;Timed Recording (*.vcd *.VCD);;All Files (*)"));
     if (fn.isEmpty()) return;
 
     QString err;
     if (!openInWindow(fn, this, &err)) {
         QMessageBox::critical(this, QStringLiteral("Error Opening File"), err);
     }
+}
+
+void MainWindow::onImportVcd() {
+    const QString startDir = doc_.filePath.isEmpty() ? QString() : QFileInfo(doc_.filePath).absolutePath();
+    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Import VCD Recording"), startDir,
+                                                    QStringLiteral("VCD Recordings (*.vcd *.VCD);;All Files (*)"));
+    if (path.isEmpty()) return;
+    QString error;
+    if (!importVcd(path, &error)) QMessageBox::critical(this, QStringLiteral("Import Error"), error);
 }
 
 bool MainWindow::onFileSave() {
@@ -1715,7 +1866,10 @@ void MainWindow::onExportPng() {
     if (fn.isEmpty()) return;
 
     QString err;
-    if (!waveformEditor_->exportPng(fn, &err)) {
+    const bool ok = timedWaveformsActive() ? currentWaveformImage(false).save(fn, "PNG")
+                                         : waveformEditor_->exportPng(fn, &err);
+    if (!ok) {
+        if (err.isEmpty()) err = QStringLiteral("Cannot write the waveform image.");
         QMessageBox::critical(this, QStringLiteral("Export Error"), err);
         return;
     }
@@ -1730,7 +1884,21 @@ void MainWindow::onExportPdf() {
     if (fn.isEmpty()) return;
 
     QString err;
-    if (!waveformEditor_->exportPdf(fn, &err, printColors())) {
+    bool ok;
+    if (timedWaveformsActive()) {
+        QPdfWriter writer(fn);
+        writer.setPageOrientation(QPageLayout::Landscape);
+        writer.setTitle(documentDisplayName());
+        QPainter painter(&writer);
+        ok = painter.isActive();
+        if (ok) {
+            const QImage image = currentWaveformImage(!printColors());
+            const QSize size = image.size().scaled(painter.viewport().size(), Qt::KeepAspectRatio);
+            painter.drawImage(QRect(painter.viewport().topLeft(), size), image);
+            ok = painter.end();
+        } else err = QStringLiteral("Cannot write the waveform PDF.");
+    } else ok = waveformEditor_->exportPdf(fn, &err, printColors());
+    if (!ok) {
         QMessageBox::critical(this, QStringLiteral("Export Error"), err);
         return;
     }
@@ -1745,6 +1913,12 @@ void MainWindow::setPrintColors(bool on) {
     actPrintColors_->setChecked(on);
 }
 
+QImage MainWindow::currentWaveformImage(bool monochrome) {
+    if (!timedWaveformsActive()) return waveformEditor_->renderToImage(256, monochrome);
+    const QImage image = timedWaveform_->grab().toImage();
+    return monochrome ? image.convertToFormat(QImage::Format_Grayscale8) : image;
+}
+
 void MainWindow::onPrint() {
 #ifdef LINSIM_HAS_PRINTSUPPORT
     QPrinter printer(QPrinter::HighResolution);
@@ -1754,7 +1928,7 @@ void MainWindow::onPrint() {
 
     QPainter painter(&printer);
     if (!painter.isActive()) return;
-    const QImage img = waveformEditor_->renderToImage(256, !printColors());
+    const QImage img = currentWaveformImage(!printColors());
     const QRect area = painter.viewport();
     const QSize scaled = img.size().scaled(area.size(), Qt::KeepAspectRatio);
     painter.drawImage(QRect(area.topLeft(), scaled), img);
