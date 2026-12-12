@@ -19,6 +19,8 @@ by hand here:
   p.ck = a & b                product term clock
   k1.d = k1 $ k0              register to register through the switch
                               matrix: the clock period
+  w.d = c, w.ck = q           a derived clock: clock to output through
+                              q; setup and hold against the clock of q
 
 The grade comes from the tPD option or property, else from the part
 name, else it is the fastest; a grade the device does not have is an
@@ -45,20 +47,20 @@ ROOT = Path(__file__).resolve().parent
 SPEED = {
     5: dict(CLK_Q=0.4, COMB=0.5, EXP_D=0.7, EXP_EXP=0.3, FCLK=1.1, FOE=4.0, FSR=2.0, IMUX=1.5, HP=1.0,
             LP=5.0, PT_CE=1.0, PT_CLK=1.6, PT_OE=5.5, PT_SR=1.0, FAST=2.0, SLOW=5.0, SR_Q=6.0, UIM=1.9,
-            SU=2.3, H=1.4, SU_CE=2.3, W=2.8),
+            SU=2.3, H=1.4, SU_CE=2.3, W=2.8, W_PT=5.0),
     7: dict(CLK_Q=0.5, COMB=1.3, EXP_D=0.8, EXP_EXP=0.3, FCLK=1.5, FOE=5.0, FSR=3.1, IMUX=2.3, HP=1.4,
             LP=6.4, PT_CE=1.4, PT_CLK=2.4, PT_OE=7.2, PT_SR=1.4, FAST=2.5, SLOW=6.5, SR_Q=6.4, UIM=3.5,
-            SU=2.6, H=2.2, SU_CE=2.6, W=4.0),
+            SU=2.6, H=2.2, SU_CE=2.6, W=4.0, W_PT=6.5),
     10: dict(CLK_Q=1.0, COMB=1.7, EXP_D=1.0, EXP_EXP=0.4, FCLK=1.8, FOE=7.0, FSR=4.5, IMUX=3.5, HP=1.8,
              LP=7.3, PT_CE=1.8, PT_CLK=2.7, PT_OE=7.5, PT_SR=1.8, FAST=3.0, SLOW=7.5, SR_Q=7.0, UIM=4.2,
-             SU=3.0, H=3.5, SU_CE=3.0, W=4.5),
+             SU=3.0, H=3.5, SU_CE=3.0, W=4.5, W_PT=7.0),
 }
 
 DESIGN = """\
 Name paths; Device xc95144xltq100;
 pin 22 = clk; pin 99 = rst; pin 4 = en;
 pin 1 = a; pin 2 = b; pin 3 = c;
-pin 11 = y; pin 12 = q; pin 13 = z; pin 14 = r; pin 15 = t; pin 16 = u; pin 17 = p; pin 19 = k0; pin 20 = k1;
+pin 11 = y; pin 12 = q; pin 13 = z; pin 14 = r; pin 15 = t; pin 16 = u; pin 17 = p; pin 19 = k0; pin 20 = k1; pin 23 = w;
 y = a & b;
 q.d = a; q.ck = clk;
 z = q & b;
@@ -67,6 +69,7 @@ t = a # c; t.oe = en;
 u = b; u.oe = a & c;
 p.d = c; p.ck = a & b;
 k0.d = !k0; k1.d = k1 $ k0; [k0, k1].ck = clk;
+w.d = c; w.ck = q;
 """
 
 
@@ -81,6 +84,7 @@ def expected(g):
     d = SPEED[g]
     pad = d['IMUX'] + d['HP']
     period = max(d['CLK_Q'] + d['UIM'] + d['HP'] + d['SU'], 2 * d['W'])
+    qclk = d['CLK_Q'] + d['UIM'] + d['PT_CLK']     # the clock of w from the clock of q
     return {
         ('y', 'tPD'): pad + d['COMB'] + d['FAST'],
         ('q', 'tCO'): d['FCLK'] + d['CLK_Q'] + d['FAST'],
@@ -95,6 +99,10 @@ def expected(g):
         ('p', 'tSU'): max(0, pad + d['SU'] - d['IMUX'] - d['PT_CLK']),
         ('p', 'tH'): max(0, d['IMUX'] + d['PT_CLK'] + d['H'] - pad),
         ('clk', 'period'): period,
+        ('w', 'tCO'): d['FCLK'] + qclk + d['CLK_Q'] + d['FAST'],
+        ('w', 'tSU'): max(0, pad + d['SU'] - qclk),
+        ('w', 'tH'): max(0, qclk + d['H'] - pad),
+        ('q', 'derived period'): 2 * d['W_PT'],
     }
 
 
@@ -107,7 +115,7 @@ def parse(text):
     start = text.index('** Path Delays **')
     got, part = {}, None
     for line in text[start:].splitlines():
-        if line in ('Outputs', 'Registers', 'Clock frequency'):
+        if line in ('Outputs', 'Registers', 'Clock frequency', 'Derived clocks'):
             part = line
             continue
         if not line.strip():
@@ -125,6 +133,10 @@ def parse(text):
             if m:
                 got[(m.group(1), 'period')] = float(m.group(2))
                 got[(m.group(1), 'fMAX')] = float(m.group(3))
+        elif part == 'Derived clocks':
+            m = re.match(r'(\S+) \(derived, .*minimum clock period ([\d.]+) ns', line)
+            if m:
+                got[(m.group(1), 'derived period')] = float(m.group(2))
     return got
 
 
@@ -213,6 +225,7 @@ def main():
         checks += compare('-timing -str tPD 5', parse(out),
                           {('FB4_2', 'tPD'): d['IMUX'] + d['LP'] + d['COMB'] + d['EXP_D'] + d['EXP_EXP'] +
                            d['SLOW']})
+
         # a wide sum: its terms from both sides, one hop away
         (work / 'wide.pld').write_text('property xilinx { timing_report = on; tPD = 10 };\n' + WIDE)
         out = run(['cupl', '-jx', 'wide.pld'], work)

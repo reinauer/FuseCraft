@@ -338,9 +338,12 @@ static void worst_add(Worst *w, int v, int vmin, int from)
  * earliest arrival from a clock pad, the pad of the latest (-1 none), and
  * whether the clock passes through another register (a term clock from a
  * register output: the arrival is that register's clock, its clock to
- * output delay and the path from its output). */
+ * output delay and the path from its output).  Such a register also has
+ * a derived clock: the latest register its clock term reads (dreg) and
+ * the delays from that register's clock to its own clock input. */
 typedef struct {
     int *max, *min, *src, *reg;
+    int *dreg, *dmax, *dmin;
     unsigned char *state;
     unsigned char *pads;        /* [m * n + p]: pad p reaches the clock of register m */
 } Clocks;
@@ -349,7 +352,7 @@ static void reg_clock(XTiming *t, Clocks *k, int m)
 {
     if (k->state[m]) return;        /* done, or a loop of clocks: cut */
     k->state[m] = 1;
-    k->max[m] = k->min[m] = k->src[m] = -1;
+    k->max[m] = k->min[m] = k->src[m] = k->dreg[m] = k->dmax[m] = k->dmin[m] = -1;
     k->reg[m] = 0;
     const XTMc *c = &t->mc[m];
     if (c->used && !c->comb && c->clk != XTC_NONE) {
@@ -365,6 +368,12 @@ static void reg_clock(XTiming *t, Clocks *k, int m)
             if (s >= n) {
                 int r = s - n;
                 k->reg[m] = 1;
+                if (k->dreg[m] < 0 || hi + t->sp->ps[XC95_T_CLK_Q] > k->dmax[m]) {
+                    k->dreg[m] = r;
+                    k->dmax[m] = hi + t->sp->ps[XC95_T_CLK_Q];
+                }
+                if (k->dmin[m] < 0 || lo + t->sp->ps[XC95_T_CLK_Q] < k->dmin[m])
+                    k->dmin[m] = lo + t->sp->ps[XC95_T_CLK_Q];
                 reg_clock(t, k, r);
                 if (k->max[r] < 0) continue;
                 for (int p = 0; p < n; p++) k->pads[(size_t)m * n + p] |= k->pads[(size_t)r * n + p];
@@ -409,7 +418,10 @@ void xc95_timing_report(FILE *fp, XTiming *t)
     int *clk_max = xalloc((size_t)n * sizeof(int)), *clk_min = xalloc((size_t)n * sizeof(int));
     int *clk_src = xalloc((size_t)n * sizeof(int)), *clk_reg = xalloc((size_t)n * sizeof(int));
     int *sr_max = xalloc((size_t)n * sizeof(int)), *sr_src = xalloc((size_t)n * sizeof(int));
-    Clocks clocks = { clk_max, clk_min, clk_src, clk_reg, xalloc((size_t)n), xalloc((size_t)n * n) };
+    int *dreg = xalloc((size_t)n * sizeof(int)), *dmax = xalloc((size_t)n * sizeof(int));
+    int *dmin = xalloc((size_t)n * sizeof(int));
+    Clocks clocks = { clk_max, clk_min, clk_src, clk_reg, dreg, dmax, dmin, xalloc((size_t)n),
+                      xalloc((size_t)n * n) };
     const unsigned char *on = clocks.pads;
     for (int m = 0; m < n; m++) reg_clock(t, &clocks, m);
     for (int m = 0; m < n; m++) {
@@ -489,7 +501,7 @@ void xc95_timing_report(FILE *fp, XTiming *t)
     }
 
     /* registers */
-    fprintf(fp, "\nRegisters\n%-7s %-12s %-4s %-12s %-6s %6s %6s %-12s %6s %6s\n", "MC", "Register", "Type",
+    fprintf(fp, "\nRegisters\n%-7s %-12s %-4s %-12s %-7s %6s %6s %-12s %6s %6s\n", "MC", "Register", "Type",
             "Clock", "Kind", "tSU", "tH", "data", "tSU CE", "tH CE");
     for (int m = 0; m < n; m++) {
         const XTMc *c = &t->mc[m];
@@ -497,21 +509,23 @@ void xc95_timing_report(FILE *fp, XTiming *t)
         Worst su = { -1, -1, -1 }, ce = { -1, -1, -1 };
         int hold = -1, ce_hold = -1;
         const int *x = t->d_max + (size_t)m * ns_, *y = t->d_min + (size_t)m * ns_;
-        /* setup and hold against a clock pad; not for a clock that
-         * passes through a register */
-        if (clk_max[m] >= 0 && !clk_reg[m]) {
+        /* setup and hold of the inputs against a clock pad, or, for a
+         * clock that passes through a register, against the clock of
+         * that register (the derived clock) */
+        int kmax = clk_reg[m] ? dmax[m] : clk_max[m], kmin = clk_reg[m] ? dmin[m] : clk_min[m];
+        if (clk_max[m] >= 0 && kmax >= 0) {
             for (int s = 0; s < n; s++) {
                 if (x[s] < 0) continue;
-                worst_add(&su, at_least0(x[s] + ps[XC95_T_SETUP_D_CLK] - clk_min[m]), 0, s);
-                int h = clk_max[m] + ps[XC95_T_HOLD_D_CLK] - y[s];
+                worst_add(&su, at_least0(x[s] + ps[XC95_T_SETUP_D_CLK] - kmin), 0, s);
+                int h = kmax + ps[XC95_T_HOLD_D_CLK] - y[s];
                 if (h > hold) hold = h;
             }
             if (c->ce_pt) {
                 control_arrival(t, m, XTC_PT, 0, -1, c->ce_pt, ps[XC95_T_IMUX_PT_CE], ax, an);
                 for (int s = 0; s < n; s++) {
                     if (ax[s] < 0) continue;
-                    worst_add(&ce, at_least0(ax[s] + ps[XC95_T_SETUP_CE_CLK] - clk_min[m]), 0, s);
-                    int h = clk_max[m] + ps[XC95_T_HOLD_CE_CLK] - an[s];
+                    worst_add(&ce, at_least0(ax[s] + ps[XC95_T_SETUP_CE_CLK] - kmin), 0, s);
+                    int h = kmax + ps[XC95_T_HOLD_CE_CLK] - an[s];
                     if (h > ce_hold) ce_hold = h;
                 }
             }
@@ -521,10 +535,11 @@ void xc95_timing_report(FILE *fp, XTiming *t)
         ns(b2, sizeof(b2), su.max >= 0 || hold >= 0 ? (hold > 0 ? hold : 0) : -1);
         ns(b3, sizeof(b3), ce.max);
         ns(b4, sizeof(b4), ce.max >= 0 ? (ce_hold > 0 ? ce_hold : 0) : -1);
-        fprintf(fp, "%-7s %-12s %-4s %-12s %-6s %6s %6s %-12s %6s %6s\n", b8,
+        fprintf(fp, "%-7s %-12s %-4s %-12s %-7s %6s %6s %-12s %6s %6s\n", b8,
                 xc95_timing_source(t, n + m, b5, sizeof(b5)), c->tff ? "T" : "D",
+                clk_reg[m] && dreg[m] >= 0 ? xc95_timing_source(t, n + dreg[m], b6, sizeof(b6)) :
                 clk_src[m] >= 0 ? xc95_timing_source(t, clk_src[m], b6, sizeof(b6)) : "-",
-                c->clk == XTC_GLOBAL ? "global" : c->clk == XTC_PT ? (clk_reg[m] ? "PT-fb" : "PT") : "none",
+                c->clk == XTC_GLOBAL ? "global" : c->clk == XTC_PT ? (clk_reg[m] ? "derived" : "PT") : "none",
                 b1, b2, su.max >= 0 ? xc95_timing_source(t, su.from, b7, sizeof(b7)) : "-", b3, b4);
     }
 
@@ -575,12 +590,45 @@ void xc95_timing_report(FILE *fp, XTiming *t)
         fprintf(fp, "minimum clock period %s ns, fMAX %.1f MHz\n", b2, 1e6 / period);
     }
     if (!any) fprintf(fp, "(no registers on clocks from pins)\n");
+    /* derived clocks: per register whose output clocks other registers,
+     * the registers it clocks, against its clock */
+    int derived = 0;
+    for (int r0 = 0; r0 < n; r0++) {
+        int regs = 0, path = -1, from = -1, to = -1;
+        for (int m = 0; m < n; m++) {
+            if (!clk_reg[m] || dreg[m] != r0) continue;
+            regs++;
+            const int *x = t->d_max + (size_t)m * ns_;
+            for (int r = 0; r < n; r++) {
+                if (!clk_reg[r] || dreg[r] != r0 || x[n + r] < 0) continue;
+                int p = dmax[r] + ps[XC95_T_CLK_Q] + x[n + r] + ps[XC95_T_SETUP_D_CLK] - dmin[m];
+                if (p > path) {
+                    path = p;
+                    from = r;
+                    to = m;
+                }
+            }
+        }
+        if (!regs) continue;
+        if (!derived++) fprintf(fp, "\nDerived clocks\n");
+        int width = 2 * ps[XC95_T_WIDTH_CLK_PT];
+        int period = path > width ? path : width;
+        ns(b1, sizeof(b1), path);
+        ns(b2, sizeof(b2), period);
+        fprintf(fp, "%s (derived, %d registers): ", xc95_timing_source(t, n + r0, b3, sizeof(b3)), regs);
+        if (path >= 0)
+            fprintf(fp, "register to register %s ns (%s to %s), ", b1,
+                    xc95_timing_source(t, n + from, b4, sizeof(b4)), xc95_timing_source(t, n + to, b5, sizeof(b5)));
+        fprintf(fp, "minimum clock period %s ns, fMAX %.1f MHz\n", b2, 1e6 / period);
+    }
     fprintf(fp, "\ntPD: input to output through logic only.  tCO: clock input to output,\n"
                 "also through the output enable.\n"
                 "tAO: set or reset input to output.  tOE, tOD: output enable input to\n"
                 "output enabled, disabled.  tSU, tH: data or clock enable inputs against\n"
                 "the clock input of the register (CE: of the clock enable term).  A\n"
-                "negative setup or hold time is shown as 0.  - : no such path.\n");
+                "negative setup or hold time is shown as 0.  - : no such path.\n"
+                "A derived clock is a product-term clock from a register output; its\n"
+                "times count from the clock of that register.\n");
     free(cx);
     free(cn);
     free(ax);
@@ -589,6 +637,9 @@ void xc95_timing_report(FILE *fp, XTiming *t)
     free(clk_min);
     free(clk_src);
     free(clk_reg);
+    free(dreg);
+    free(dmax);
+    free(dmin);
     free(sr_max);
     free(sr_src);
     free(clocks.state);
