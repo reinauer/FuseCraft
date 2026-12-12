@@ -19,6 +19,7 @@ static frame_t g_frame;
 static int g_row_capacity;
 static int g_xor_row;                  /* last row of the first XOR operand (16 bit), -1 if none */
 static int g_in_xor;
+static int g_group_start;              /* first row of the XOR operand being built (XOR form) */
 static row_compare_t g_compare;
 static int g_term_count;
 
@@ -290,7 +291,7 @@ static int merge_row(int no_adjacent)
     }
     for (int i = 0; i < (int)g_frame.row_count; i++, r_out += g_frame.row_words,
              r_used += g_frame.row_words, r_true += g_frame.row_words) {
-        if (c_used == r_used) {
+        if (c_used == r_used || i < g_group_start) {
             continue;
         }
         if ((side == 2 && !(split < r_used)) || (side == 1 && !(r_used <= split))) {
@@ -340,10 +341,10 @@ static void reduce_rows(void)
     uint16_t *l_out, *l_used, *l_true;
     int again;
     do {
-        if (g_frame.row_count < 2) {
+        if ((int)g_frame.row_count - g_group_start < 2) {
             return;
         }
-        g_frame.cur_out = g_frame.rows;
+        g_frame.cur_out = g_frame.rows + (size_t)g_group_start * row;
         g_frame.cur_used = g_frame.cur_out + words;
         g_frame.cur_true = g_frame.cur_used + words;
         int side = g_xor_row >= 0;
@@ -355,7 +356,7 @@ static void reduce_rows(void)
         l_out = g_frame.rows + (size_t)(g_frame.row_count - 1) * row;
         l_used = l_out + words;
         l_true = l_used + words;
-        int i = 0;
+        int i = g_group_start;
         again = 0;
         while (i < (int)g_frame.row_count) {
             int group = 0;
@@ -364,7 +365,7 @@ static void reduce_rows(void)
             }
             g_compare.relation = 0;
             switch (side) {
-            case 0: group = g_frame.row_count; break;
+            case 0: group = (int)g_frame.row_count - g_group_start; break;
             case 1: group = g_xor_row + 1; break;
             case 2: group = (int)g_frame.row_count - g_xor_row - 1; break;
             }
@@ -573,6 +574,103 @@ static void emit_tree(const node_t *n)
     }
 }
 
+/* Point the maps of the row being built at row `row` */
+static void set_current_row(int row)
+{
+    size_t words = map_words();
+    while (row >= g_row_capacity) {
+        frame_grow();
+    }
+    g_frame.cur_out = g_frame.rows + (size_t)row * g_frame.row_words;
+    g_frame.cur_used = g_frame.cur_out + words;
+    g_frame.cur_true = g_frame.cur_used + words;
+}
+
+/* Rows of one operand of an XOR form, from row g_group_start on: the
+ * rows of an equation (see emit_equation) */
+static void emit_xor_operand(const node_t *n, int right_side)
+{
+    size_t words = map_words();
+    g_group_start = (int)g_frame.row_count;
+    set_current_row(g_group_start);
+    set_output_bit();
+    if ((right_side ? right_kind(n) : left_kind(n)) == K_NODE) {
+        emit_tree(right_side ? n->right.node : n->left.node);
+    } else {
+        emit_operand(n, right_side);
+    }
+    if (expand_min_level == 0 || merge_row(0) < 0) {
+        g_frame.row_count++;
+        set_output_bit();
+        if (g_frame.cur_used[1] & 1) {
+            set_row_constant(g_frame.cur_used, g_frame.cur_true, BIT_FALSE, words);
+        }
+    }
+    if (expand_min_level != 0) {
+        reduce_rows();
+    }
+    /* the last row of the operand ends it */
+    g_frame.rows[(size_t)(g_frame.row_count - 1) * g_frame.row_words + words] = 0;
+}
+
+/* The rows from `first` on are all the constant 0 */
+static int rows_are_false(int first)
+{
+    size_t words = map_words();
+    for (int i = first; i < (int)g_frame.row_count; i++) {
+        const uint16_t *used = g_frame.rows + (size_t)i * g_frame.row_words + words;
+        const uint16_t *is_true = used + words;
+        if (!(used[1] & is_true[1] & (1u << BIT_FALSE))) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Rows of an equation in XOR form (expand_tree.c): the operands one after
+ * the other, the last row of every operand but the last marked with
+ * ROW_XOR_SPLIT.  An operand that is 0 is left out; when all are, the
+ * frame is the constant 0. */
+static void emit_xor_form(const node_t *chain)
+{
+    size_t words = map_words();
+    int kept = 0;
+    for (int right = 0;;) {
+        int first = (int)g_frame.row_count;
+        emit_xor_operand(chain, right);
+        if (rows_are_false(first)) {
+            for (int i = first; i < (int)g_frame.row_count; i++) {
+                uint16_t *row = g_frame.rows + (size_t)i * g_frame.row_words;
+                clear_row(row, row + words, row + 2 * words, words);
+            }
+            g_frame.row_count = (uint16_t)first;
+        } else {
+            if (kept > 0) {
+                g_frame.rows[(size_t)(first - 1) * g_frame.row_words + words] = ROW_XOR_SPLIT;
+            }
+            kept++;
+        }
+        if (right) {
+            break;
+        }
+        if (right_kind(chain) == K_NODE && op_of(chain->right.node->type) == OP_XOR &&
+            (chain->right.node->flags & NODE_KEEP_XOR)) {
+            chain = chain->right.node;
+        } else {
+            right = 1;
+        }
+    }
+    g_group_start = 0;
+    if (kept == 0) {
+        set_current_row(0);
+        set_output_bit();
+        set_row_constant(g_frame.cur_used, g_frame.cur_true, BIT_FALSE, words);
+        g_frame.cur_used[0] = 0;
+        g_frame.row_count = 1;
+    }
+    set_current_row((int)g_frame.row_count - 1);
+}
+
 /* Rows of an equation */
 static void emit_equation(const node_t *expr)
 {
@@ -583,6 +681,11 @@ static void emit_equation(const node_t *expr)
         expand_report_pin_error(ERR_INVALID_OUTPUT, expand_cur_sym);
     }
     g_xor_row = -1;
+    if (expand_xor_form_used && expr != NULL && op_of(expr->type) == OP_XOR &&
+        (expr->flags & NODE_KEEP_XOR) && kind != SYM_FIELD && kind != SYM_FIELD2) {
+        emit_xor_form(expr);
+        return;
+    }
     set_output_bit();
     emit_tree(expr);
     if (kind == SYM_FIELD || kind == SYM_FIELD2) {
@@ -814,5 +917,6 @@ void expand_frame_reset(void)
     g_row_capacity = 0;
     g_xor_row = -1;
     g_in_xor = 0;
+    g_group_start = 0;
     memset(&g_compare, 0, sizeof(g_compare));
 }

@@ -6,10 +6,12 @@
  * an equation is a sum of products.  The node layout and the 25 operand
  * forms of every operator are described in expand_int.h.
  */
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include "expand_int.h"
+#include "cupl_phases.h"
 
 /* -------------------------------------------------------------------------
  * Operand forms
@@ -1116,6 +1118,430 @@ static int operand_is_or(const node_t *n, int right_side)
 }
 
 /* -------------------------------------------------------------------------
+ * XOR form
+ *
+ * A fitter that reads the XOR form of the PLA (expand_xor_form) gets an
+ * equation whose sum of products would be large as
+ *
+ *     X1 $ X2 $ ... $ Xk
+ *
+ * where no operand contains an XOR; each operand is multiplied out (and
+ * later minimized) on its own.  Every XOR can be moved to the top: AND
+ * distributes over XOR, (a $ b) & c = a & c $ b & c, an OR is
+ * a # b = a $ b $ a & b, and a negated XOR is an XOR with the constant 1,
+ * which ends up in the complement of one operand.
+ * ------------------------------------------------------------------------- */
+
+/* A sum of products of more terms than this (as multiplied out, before
+ * minimization) is replaced by the XOR form */
+#define XOR_FORM_TERMS 256.0
+/* The XOR form is given up when it would have more operands */
+#define XOR_FORM_MAX_OPERANDS 4096
+
+int expand_xor_form_used;
+
+/* Number of product terms of a tree and of its complement as multiplied
+ * out; an upper bound, saturated */
+typedef struct {
+    double p, q;
+} sop_size_t;
+
+static double saturate(double x)
+{
+    return x > 1e30 ? 1e30 : x;
+}
+
+static sop_size_t leaf_size(operand_kind_t k)
+{
+    sop_size_t r = { 1, 1 };
+    if (k == K_ZERO) {
+        r.p = 0;
+    } else if (k == K_ONE) {
+        r.q = 0;
+    }
+    return r;
+}
+
+static sop_size_t tree_size(const node_t *n);
+
+static sop_size_t operand_size(const node_t *n, int right_side)
+{
+    operand_kind_t k = right_side ? right_kind(n) : left_kind(n);
+    if (k == K_NODE) {
+        return tree_size(right_side ? n->right.node : n->left.node);
+    }
+    return leaf_size(k);
+}
+
+static sop_size_t tree_size(const node_t *n)
+{
+    sop_size_t r = { 1, 1 };
+    if (n == NULL) {
+        return r;
+    }
+    int op = op_of(n->type);
+    if (op == 0) {
+        return leaf_size(kind_of(n));
+    }
+    sop_size_t a = operand_size(n, 0), b = operand_size(n, 1);
+    if (op == OP_AND) {
+        r.p = saturate(a.p * b.p);
+        r.q = saturate(a.q + b.q);
+    } else if (op == OP_OR) {
+        r.p = saturate(a.p + b.p);
+        r.q = saturate(a.q * b.q);
+    } else {
+        r.p = saturate(a.p * b.q + a.q * b.p);
+        r.q = saturate(a.p * b.p + a.q * b.q);
+    }
+    if (n->flags & NODE_NEGATED) {
+        double t = r.p;
+        r.p = r.q;
+        r.q = t;
+    }
+    return r;
+}
+
+/* The distinct variables of a tree, counted up to VARS_COUNTED */
+#define VARS_COUNTED 40
+typedef struct {
+    uintptr_t var[VARS_COUNTED];
+    int count;
+} var_set_t;
+
+static void var_set_add(var_set_t *v, uintptr_t var)
+{
+    for (int i = 0; i < v->count; i++) {
+        if (v->var[i] == var) {
+            return;
+        }
+    }
+    if (v->count < VARS_COUNTED) {
+        v->var[v->count++] = var;
+    }
+}
+
+static void collect_vars(const node_t *n, var_set_t *v)
+{
+    if (n == NULL || v->count >= VARS_COUNTED) {
+        return;
+    }
+    if (op_of(n->type) == 0) {
+        if (n->type == NODE_VAR) {
+            var_set_add(v, n->right.raw);
+        }
+        return;
+    }
+    for (int side = 0; side < 2; side++) {
+        operand_kind_t k = side ? right_kind(n) : left_kind(n);
+        operand_t o = side ? n->right : n->left;
+        if (k == K_NODE) {
+            collect_vars(o.node, v);
+        } else if (k == K_VAR || k == K_NVAR) {
+            var_set_add(v, o.raw);
+        }
+    }
+}
+
+/* The size of the sum of products of a tree after minimization: tree_size
+ * bounds it as multiplied out, and no function of v variables needs more
+ * than 2^(v-1) products */
+static double minimized_size(const node_t *n)
+{
+    var_set_t v;
+    v.count = 0;
+    collect_vars(n, &v);
+    double p = tree_size(n).p;
+    if (v.count < VARS_COUNTED) {
+        double bound = v.count > 0 ? ldexp(1.0, v.count - 1) : 1;
+        if (bound < p) {
+            p = bound;
+        }
+    }
+    return p;
+}
+
+/* The tree has an XOR (1), only AND, OR, variables and constants (0), or
+ * something else (-1) */
+static int xor_content(const node_t *n)
+{
+    if (n == NULL) {
+        return -1;
+    }
+    int op = op_of(n->type);
+    if (op == 0) {
+        return (n->type == NODE_VAR || n->type == NODE_CONST) ? 0 : -1;
+    }
+    if (op != OP_XOR && (n->flags & NODE_NEGATED)) {
+        return -1;
+    }
+    int found = op == OP_XOR;
+    if (has_left_node(n)) {
+        int c = xor_content(n->left.node);
+        if (c < 0) {
+            return -1;
+        }
+        found |= c;
+    }
+    if (has_right_node(n)) {
+        int c = xor_content(n->right.node);
+        if (c < 0) {
+            return -1;
+        }
+        found |= c;
+    }
+    return found;
+}
+
+/* The operands of an XOR form and its constant */
+typedef struct {
+    node_t **op;
+    int count;
+    int cap;
+    int parity;
+    int overflow;
+} xsum_t;
+
+static void xsum_add(xsum_t *x, node_t *tree)
+{
+    if (x->count >= XOR_FORM_MAX_OPERANDS) {
+        x->overflow = 1;
+        return;
+    }
+    if (x->count == x->cap) {
+        int cap = x->cap ? x->cap * 2 : 16;
+        node_t **op = expand_alloc_tracked((size_t)cap * sizeof(*op), "XOR form");
+        if (x->count > 0) {
+            memcpy(op, x->op, (size_t)x->count * sizeof(*op));
+        }
+        phase_free(x->op);
+        x->op = op;
+        x->cap = cap;
+    }
+    x->op[x->count++] = tree;
+}
+
+static void xsum_free(xsum_t *x)
+{
+    phase_free(x->op);
+    memset(x, 0, sizeof(*x));
+}
+
+static node_t *make_and(node_t *left, node_t *right)
+{
+    node_t *n = make_node(OP_AND, left, right);
+    free_if_leaf(left);
+    free_if_leaf(right);
+    return n;
+}
+
+static void hoist_xor(const node_t *n, xsum_t *x);
+static void cancel_operands(xsum_t *x);
+
+/* An operand of a node into the XOR form */
+static void hoist_operand(const node_t *n, int right_side, xsum_t *x)
+{
+    operand_kind_t k = right_side ? right_kind(n) : left_kind(n);
+    switch (k) {
+    case K_NODE: hoist_xor(right_side ? n->right.node : n->left.node, x); break;
+    case K_ONE: x->parity ^= 1; break;
+    case K_ZERO: break;
+    default: xsum_add(x, operand_as_tree(k, right_side ? n->right : n->left)); break;
+    }
+}
+
+/* x ^= a & b */
+static void add_product(const xsum_t *a, const xsum_t *b, xsum_t *x)
+{
+    x->parity ^= a->parity & b->parity;
+    if (a->parity) {
+        for (int j = 0; j < b->count; j++) {
+            xsum_add(x, tree_copy(b->op[j]));
+        }
+    }
+    if (b->parity) {
+        for (int i = 0; i < a->count; i++) {
+            xsum_add(x, tree_copy(a->op[i]));
+        }
+    }
+    for (int i = 0; i < a->count && !x->overflow; i++) {
+        for (int j = 0; j < b->count && !x->overflow; j++) {
+            xsum_add(x, make_and(tree_copy(a->op[i]), tree_copy(b->op[j])));
+        }
+    }
+}
+
+/* x ^= the tree n, which has had its negations pushed down */
+static void hoist_xor(const node_t *n, xsum_t *x)
+{
+    if (x->overflow) {
+        return;
+    }
+    if (xor_content(n) == 0) {
+        switch (kind_of(n)) {
+        case K_ONE: x->parity ^= 1; break;
+        case K_ZERO: break;
+        default: xsum_add(x, tree_copy(n)); break;
+        }
+        return;
+    }
+    int op = op_of(n->type);
+    if (op == OP_XOR) {
+        hoist_operand(n, 0, x);
+        hoist_operand(n, 1, x);
+        if (n->flags & NODE_NEGATED) {
+            x->parity ^= 1;
+        }
+        return;
+    }
+    xsum_t a = { 0 }, b = { 0 }, t = { 0 };
+    hoist_operand(n, 0, &a);
+    hoist_operand(n, 1, &b);
+    t.overflow = a.overflow | b.overflow;
+    if (op == OP_OR) {
+        /* a # b = a $ b $ a & b */
+        t.parity = a.parity ^ b.parity;
+        for (int i = 0; i < a.count; i++) {
+            xsum_add(&t, tree_copy(a.op[i]));
+        }
+        for (int j = 0; j < b.count; j++) {
+            xsum_add(&t, tree_copy(b.op[j]));
+        }
+    }
+    if (!t.overflow) {
+        add_product(&a, &b, &t);
+    }
+    xsum_free(&a);
+    xsum_free(&b);
+    if (!t.overflow) {
+        cancel_operands(&t);
+    }
+    /* where the XOR form of the sub-tree is not smaller than its sum of
+     * products, the sub-tree stays one operand, multiplied out with its
+     * XORs */
+    double cost = 0;
+    for (int i = 0; i < t.count && !t.overflow; i++) {
+        sop_size_t s = tree_size(t.op[i]);
+        cost = saturate(cost + 1 + s.p + (i == 0 && t.parity ? s.q : 0));
+    }
+    if (t.overflow || cost >= minimized_size(n)) {
+        xsum_add(x, tree_copy(n));
+    } else {
+        x->parity ^= t.parity;
+        for (int i = 0; i < t.count; i++) {
+            xsum_add(x, t.op[i]);
+        }
+    }
+    xsum_free(&t);
+}
+
+/* The trees are the same but for a negation at the top */
+static int tree_same(const node_t *a, const node_t *b, int top)
+{
+    if (a == b) {
+        return 1;
+    }
+    if (a == NULL || b == NULL || a->type != b->type ||
+        (!top && ((a->flags ^ b->flags) & NODE_NEGATED))) {
+        return 0;
+    }
+    int op = op_of(a->type);
+    if (op == 0) {
+        return (a->type == NODE_VAR || a->type == NODE_CONST) && a->right.raw == b->right.raw;
+    }
+    if (has_left_node(a) ? !tree_same(a->left.node, b->left.node, 0) : a->left.raw != b->left.raw) {
+        return 0;
+    }
+    return has_right_node(a) ? tree_same(a->right.node, b->right.node, 0) : a->right.raw == b->right.raw;
+}
+
+/* Operands that are the same cancel: t $ t = 0, t $ !t = 1 */
+static void cancel_operands(xsum_t *x)
+{
+    for (int i = 0; i < x->count; i++) {
+        if (x->op[i] == NULL) {
+            continue;
+        }
+        for (int j = i + 1; j < x->count; j++) {
+            if (x->op[j] != NULL && tree_same(x->op[i], x->op[j], 1)) {
+                x->parity ^= ((x->op[i]->flags ^ x->op[j]->flags) & NODE_NEGATED) != 0;
+                x->op[i] = x->op[j] = NULL;
+                break;
+            }
+        }
+    }
+    int n = 0;
+    for (int i = 0; i < x->count; i++) {
+        if (x->op[i] != NULL) {
+            x->op[n++] = x->op[i];
+        }
+    }
+    x->count = n;
+}
+
+/* XOR node kept for the fitter */
+static node_t *make_kept_xor(node_t *left, node_t *right)
+{
+    node_t *n = node_new();
+    operand_kind_t lk = kind_of(left), rk = kind_of(right);
+    n->type = (uint8_t)(OP_XOR + k_form_of[lk][rk]);
+    n->flags = NODE_KEEP_XOR;
+    set_left(n, lk, left);
+    set_right(n, rk, right);
+    free_if_leaf(left);
+    free_if_leaf(right);
+    return n;
+}
+
+/* Bring expand_expr to its XOR form when the fitter takes it and it is
+ * smaller than the sum of products; sets expand_xor_form_used */
+static void try_xor_form(void)
+{
+    node_t *expr = expand_expr;
+    if (expr == NULL || xor_content(expr) != 1) {
+        return;
+    }
+    sop_size_t flat = tree_size(expr);
+    if (expand_xor_form == XOR_FORM_LARGE && flat.p <= XOR_FORM_TERMS) {
+        return;
+    }
+    xsum_t x = { 0 };
+    hoist_xor(expr, &x);
+    cancel_operands(&x);
+    double cost = 0;
+    int easiest = -1;
+    double easiest_q = 0;
+    for (int i = 0; i < x.count && !x.overflow; i++) {
+        sop_size_t s = tree_size(x.op[i]);
+        cost = saturate(cost + 1 + s.p);
+        if (easiest < 0 || s.q < easiest_q) {
+            easiest = i;
+            easiest_q = s.q;
+        }
+    }
+    if (x.overflow || x.count < 2 ||
+        (expand_xor_form == XOR_FORM_LARGE &&
+         saturate(cost + (x.parity ? easiest_q : 0)) >= minimized_size(expr))) {
+        xsum_free(&x);
+        return;
+    }
+    if (x.parity) {
+        /* the constant 1 goes into the operand with the smallest complement */
+        g_root = x.op[easiest];
+        negate_tree(x.op[easiest]);
+    }
+    node_t *chain = x.op[x.count - 1];
+    for (int i = x.count - 2; i >= 0; i--) {
+        chain = make_kept_xor(x.op[i], chain);
+    }
+    xsum_free(&x);
+    expand_expr = chain;
+    g_root = chain;
+    expand_xor_form_used = 1;
+    cupl_xor_form_written = 1;
+}
+
+/* -------------------------------------------------------------------------
  * Expanding one equation
  * ------------------------------------------------------------------------- */
 
@@ -1144,7 +1570,14 @@ void expand_equation(void)
 {
     g_root = expand_expr;
     push_negation(expand_expr);
-    mark_kept_xor(expand_expr);
+    expand_xor_form_used = 0;
+    if (expand_xor_form != XOR_FORM_NEVER) {
+        try_xor_form();
+    }
+    if (!expand_xor_form_used) {
+        mark_kept_xor(expand_expr);
+    }
+    /* in the XOR form, the XORs inside an operand */
     expand_xors(expand_expr);
     collect_and_nodes(expand_expr);
     while (g_and_list != NULL) {
@@ -1175,6 +1608,7 @@ void expand_tree_release(node_t *expr)
 void expand_tree_reset(void)
 {
     g_root = NULL;
+    expand_xor_form_used = 0;
     g_free_nodes = NULL;
     g_node_blocks = NULL;
     g_live_nodes = 0;

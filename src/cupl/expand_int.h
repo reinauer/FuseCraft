@@ -254,11 +254,13 @@ typedef struct {
 #define INFO_EXTRA_B 0x0f          /* u8  */
 #define INFO_EXTRA_C 0x10          /* u8  */
 #define INFO_FAMILY 0x11           /* u8: 8 and 9 are the virtual devices */
+#define INFO_PLA_FORMAT 0x12       /* u8: 0 = no fitter, else its PLA format */
 #define INFO_DEFAULT_EXT 0x1c      /* u8  */
 #define INFO_MAX_TERMS 0x25        /* u16: product terms a frame starts with */
 #define INFO_TERM_LINES 0x27       /* u16 */
 #define INFO_INPUT_LINES 0x29      /* u16 */
 #define INFO_EXTRA_SYMBOLS 0x2c    /* u16 */
+#define INFO_FITTER 0x43           /* char[]: the fitter program */
 
 /* Pin function record */
 #define PINFN_LINE 0x00            /* u16 */
@@ -348,6 +350,9 @@ extern const char *expand_args[10];     /* copy of the phase argv */
 extern const char *expand_mode;         /* argv[7]: "1" for virtual devices */
 extern int expand_error_count;
 extern int expand_keep_xor;             /* 'kx' flag */
+/* XOR in the equations of a fitter that reads the XOR form of the PLA */
+enum { XOR_FORM_NEVER, XOR_FORM_LARGE, XOR_FORM_ALWAYS };
+extern int expand_xor_form;             /* XOR_FORM_xxx for the current device */
 
 /* expand.c: intermediate files */
 extern FILE *expand_in;
@@ -629,5 +634,9 @@ void expand_write_section_header(void);
 void expand_write_symbols(void);
 void expand_write_marker(unsigned kind);
 void expand_build_frame(const node_t *expr, int preset);
+
+/* expand_tree.c: the equation was brought to its XOR form, a chain of
+ * XOR nodes with NODE_KEEP_XOR whose operands are sums of products */
+extern int expand_xor_form_used;
 
 #endif /* LINCUPL_EXPAND_INT_H */

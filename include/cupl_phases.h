@@ -67,6 +67,14 @@ int minimize_run(int argc, char **argv);
 enum { CUPL_RETRY_MINIMIZATION = 2 };
 int fusemap_run(int argc, char **argv, int retry_minimize);
 
+/* The XOR form of the fitter PLA (doc/pla-xor.md).  expand_run sets
+ * cupl_xor_form_written when it keeps an XOR for the fitter; with
+ * cupl_xor_form_off set it multiplies every XOR out.  The driver sets
+ * cupl_xor_form_off to compile again when the design does not fit that
+ * way. */
+extern int cupl_xor_form_written;
+extern int cupl_xor_form_off;
+
 /* The simulator; vsima 0 simulates the fuse map (csima), 1 the equations
  * of a virtual or fitted device (vsima). */
 int sim_run(int vsima, int argc, char **argv);

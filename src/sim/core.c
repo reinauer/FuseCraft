@@ -446,58 +446,59 @@ static void eval_rows(const term_entry_t *t)
 }
 
 /* OR the rows that drive `sym`.  A row whose plane 1 header has bit 1 set
- * ends the first group; two groups are XORed. */
+ * ends a group; the groups are XORed (two for the XOR of a macrocell, any
+ * number for the XOR form of a fitter's equations). */
 static void combine_rows(const term_entry_t *t, int sym)
 {
     const uint16_t *plane0 = t->frame->rows;
     const uint16_t *plane1 = plane0 + g_plane_words;
-    int n_unknown[2] = { 0, 0 }, n_high[2] = { 0, 0 }, n_low[2] = { 0, 0 };
-    int n_high_unstable[2] = { 0, 0 }, n_unstable[2] = { 0, 0 }, value[2] = { 0, 0 };
-    int group = 0;
+    int n_unknown = 0, n_high = 0, n_high_unstable = 0, n_unstable = 0;
+    int result = LV_LOW;
     int unstable = 0;
     int row = t->first_row;
     for (int r = 0; r < t->nrows; r++, row++) {
+        int ends_group = r == t->nrows - 1;
         if (bit_test(plane0 + 1, sym)) {
             if (g_row_value[row] == LV_LOW) {
-                n_low[group]++;
+                /* nothing */
             } else if (g_row_value[row] == LV_HIGH) {
-                n_high[group]++;
+                n_high++;
                 if (!g_row_stable[row]) {
-                    n_high_unstable[group]++;
+                    n_high_unstable++;
                 }
             } else {
-                n_unknown[group]++;
+                n_unknown++;
             }
             if (!g_row_stable[row]) {
-                n_unstable[group]++;
+                n_unstable++;
             }
-            if ((plane1[0] & 2) && ++group > 1) {
-                fatal_error(0x3ff, "");
+            if (plane1[0] & 2) {
+                ends_group = 1;
             }
+        }
+        if (ends_group) {
+            int value = n_high != 0 ? LV_HIGH : (n_unknown != 0 ? LV_UNKNOWN : LV_LOW);
+            if (value == LV_HIGH || n_unstable < 1) {
+                if (n_high == n_high_unstable && n_high_unstable > 0) {
+                    unstable = 1;
+                }
+            } else {
+                unstable = 1;
+            }
+            if (result == LV_UNKNOWN || value == LV_UNKNOWN) {
+                result = LV_UNKNOWN;
+            } else if (value == LV_HIGH) {
+                result = result == LV_HIGH ? LV_LOW : LV_HIGH;
+            }
+            n_unknown = n_high = n_high_unstable = n_unstable = 0;
         }
         plane0 += g_row_words;
         plane1 += g_row_words;
     }
-    (void)n_low;
-    for (int k = 0; k <= group; k++) {
-        value[k] = n_high[k] != 0 ? LV_HIGH : (n_unknown[k] != 0 ? LV_UNKNOWN : LV_LOW);
-        if (value[k] == LV_HIGH || n_unstable[k] < 1) {
-            if (n_high[k] == n_high_unstable[k] && n_high_unstable[k] > 0) {
-                unstable = 1;
-            }
-        } else {
-            unstable = 1;
-        }
+    if (t->nrows <= 0) {
+        result = LV_LOW;
     }
-    if (group < 1) {
-        g_sig_value[sym] = (uint8_t)value[0];
-    } else if (value[0] == LV_LOW) {
-        g_sig_value[sym] = (uint8_t)value[1];
-    } else if (value[0] == LV_UNKNOWN) {
-        g_sig_value[sym] = LV_UNKNOWN;
-    } else {
-        g_sig_value[sym] = (uint8_t)k_invert_level[value[1]];
-    }
+    g_sig_value[sym] = (uint8_t)result;
     g_sig_unstable[sym] = (uint8_t)unstable;
 }
 

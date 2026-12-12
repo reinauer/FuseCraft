@@ -73,8 +73,14 @@ class Pla:
                 neg = not neg
             cubes = [[(i, c == '1') for i, c in enumerate(ins) if c in '01']
                      for ins, outs in self.rows if outs[k] in '14']
+            # an operand .X<n> of the XOR form (doc/pla-xor.md): the
+            # function is the XOR of the sums of its operands
+            xor = re.match(r'(.+)\.X\d+$', label)
+            if xor:
+                label = xor.group(1)
             base, _, ext = label.rpartition('.') if '.' in label else (label, '', '')
-            self.funcs.setdefault(base, {})[ext.lower()] = (cubes, neg)
+            groups, was_neg = self.funcs.get(base, {}).get(ext.lower(), ([], False)) if xor else ([], False)
+            self.funcs.setdefault(base, {})[ext.lower()] = (groups + [cubes], neg or was_neg)
 
     def low(self, name):
         return self.pins.get(name, (False, False))[1]
@@ -97,8 +103,10 @@ def pla_model(pla, pads, state):
         return pads[name] ^ pla.low(name)
 
     def func(base, ext):
-        cubes, neg = pla.funcs[base][ext]
-        v = any(all(signal(pla.inputs[i]) == want for i, want in cube) for cube in cubes)
+        groups, neg = pla.funcs[base][ext]
+        v = False
+        for cubes in groups:
+            v ^= any(all(signal(pla.inputs[i]) == want for i, want in cube) for cube in cubes)
         return v ^ neg
 
     def kind(base):

@@ -1307,10 +1307,9 @@ static void write_fitter_file(const char *path, int format, unsigned pf)
                 col += put_xor_pair(fp, name, sizeof(name));
             }
         } else {
-            append(name, sizeof(name), ".X0");
+            /* the operands of an XOR: <name>.X1 ... <name>.X<splits + 1> */
             for (int k = 0; k <= splits; k++) {
-                name[strlen(name) - 1]++;
-                col += stream_printf(fp, "%s", name);
+                col += stream_printf(fp, "%s.X%d", name, k + 1);
                 if (k != splits) {
                     col += put_blanks(fp, 1);
                 }
@@ -1326,8 +1325,9 @@ static void write_fitter_file(const char *path, int format, unsigned pf)
                 stream_printf(fp, "-");
             }
         }
-        append(s_phase, phase_cap, "1");
-        if (splits > 0) {
+        /* one entry per column: the two of an XOR pair, the operands of
+         * an XOR form */
+        for (int k = 0; k <= splits && (k < 2 || format != 0x0a); k++) {
             append(s_phase, phase_cap, "1");
         }
         col += put_blanks(fp, 1);

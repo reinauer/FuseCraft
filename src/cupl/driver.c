@@ -369,7 +369,7 @@ static int cuplk_read_line(FILE *fp, char *buf, int size)
 
 /* run the fitter named in runfit.$$$ (see above) and wait for it; sets
  * *phase_ret to 1 if the program cannot be found or started */
-static int cuplk_run_fitter(int *phase_ret)
+static int cuplk_run_fitter(int *phase_ret, int *no_fit)
 {
     char head[256];
     char args[512];
@@ -464,6 +464,11 @@ static int cuplk_run_fitter(int *phase_ret)
         cuplk_fitter_error(11, "Fatal fitter error during processing", "");
         *phase_ret = 1;
     } else if (rc != 0) {
+        if (cupl_xor_form_written && !cupl_xor_form_off) {
+            /* compiled again with every XOR multiplied out (the driver) */
+            *no_fit = 1;
+            return 0;
+        }
         cuplk_fitter_error(10, "Fitter could not fit design", "");
         *phase_ret = 1;
     }
@@ -548,6 +553,8 @@ int cupl_driver_run(const struct cupl_options *opt)
     }
     g_sim_virtual = 0;
     g_err_prefix_printed = 0;
+    cupl_xor_form_off = 0;
+    cupl_xor_form_written = 0;
 
     memset(g_flags_buf, 0, sizeof(g_flags_buf));
     snprintf(g_flags_buf, sizeof(g_flags_buf), "%s", opt->flags);
@@ -611,7 +618,18 @@ int cupl_driver_run(const struct cupl_options *opt)
             }
             time_t phase_start = time(NULL);
             if (phase->id == 9) {
-                dispatch_err = cuplk_run_fitter(&phase_ret);
+                int no_fit = 0;
+                dispatch_err = cuplk_run_fitter(&phase_ret, &no_fit);
+                if (no_fit) {
+                    /* The fitter's input kept some XORs (doc/pla-xor.md).
+                     * The design is compiled again with every XOR
+                     * multiplied out, the input of any fitter. */
+                    print_flushed("The design does not fit with XOR kept; retrying with every XOR multiplied out.\n");
+                    cupl_xor_form_off = 1;
+                    rerun = 1;
+                    phase = &g_phases[1];
+                    continue;
+                }
             } else {
                 dispatch_err = cuplk_dispatch_phase(
                     phase, phase->name, phase->name,
