@@ -12,6 +12,12 @@ and jedsim steps the two fuse maps through the same random sequences of
 input levels: every output must agree, the pins matched by name, since the
 two fits may place them differently.
 
+tests/pla_xor/tg.pld is a design whose XOR form for the ATF1504 has a
+buried node, itself the XOR of others, read by several XOR operands, while
+the fitter implements one of the node's own operands complemented: every
+reference to that operand must be inverted once, also where the node is
+substituted into more than one function (tg_f1504_{flat,xor}.tt2).
+
 Usage: pla_xor_read.py <bindir>
 """
 import os
@@ -26,29 +32,33 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent / 'pla_xor'
 EXE = '.exe' if os.name == 'nt' else ''
 LINE = re.compile(r'^#\d+\s+in:(.*?)\|\s*out:(.*)$')
-# fixture, fitter, its arguments after the input file
+F1504 = ['-CUPL', '-dev', 'P1504C84', '-JTAG', 'OFF']
+XR = (['a', 'b', 'c', 'd', 'e', 'clk'], ['y', 'z', 'q', 't', 'w'])
+TG = (['i0', 'i1', 'i2', 'i3', 'i4', 'i5', 'clk'], ['o0', 'o1', 'o2', 'o3'])
+# fixture, design, fitter, its arguments after the input file, (inputs, outputs)
 CASES = [
-    ('xr_f1504', 'tt2', 'fit1504', ['-CUPL', '-dev', 'P1504C84', '-JTAG', 'OFF']),
-    ('xr_xc95144xl', 'pla', 'xc95fit', ['-p', 'xc95144xl-tq100']),
+    ('xr_f1504', 'xr', 'tt2', 'fit1504', F1504, XR),
+    ('xr_xc95144xl', 'xr', 'pla', 'xc95fit', ['-p', 'xc95144xl-tq100'], XR),
+    ('tg_f1504', 'tg', 'tt2', 'fit1504', F1504, TG),
 ]
 
 
-def pins_of(work):
+def pins_of(work, design):
     """{signal: 'P<n>'} from the .pin file (fit150x) or the fit report (xc95fit)"""
     pins = {}
-    pin = work / 'xr.pin'
+    pin = work / (design + '.pin')
     if pin.exists():
         for m in re.finditer(r'^(\w+)\s*:\s*(\d+)\s*$', pin.read_text(errors='replace'), re.M):
             if int(m.group(2)) < 600:
                 pins[m.group(1)] = 'P' + m.group(2)
-    fit = work / 'xr.fit'
+    fit = work / (design + '.fit')
     if not pins and fit.exists():
         for m in re.finditer(r'^\s+(P\d+)\s+\S+\s+\S+\s+(\S+)$', fit.read_text(errors='replace'), re.M):
             pins[m.group(2)] = m.group(1)
     return pins
 
 
-def simulate(bindir, work, pins, vectors):
+def simulate(bindir, work, design, pins, vectors):
     """output levels by signal name after power-up and after each vector"""
     cmds = ['step']
     for v in vectors:
@@ -56,7 +66,7 @@ def simulate(bindir, work, pins, vectors):
         if levels:
             cmds.append('set ' + levels)
         cmds.append('step')
-    p = subprocess.run([str(Path(bindir) / ('jedsim' + EXE)), str(work / 'xr.jed')],
+    p = subprocess.run([str(Path(bindir) / ('jedsim' + EXE)), str(work / (design + '.jed'))],
                        input='\n'.join(cmds) + '\n', capture_output=True, text=True, timeout=120)
     by_pin = {p: n for n, p in pins.items()}
     rows = []
@@ -72,27 +82,27 @@ def simulate(bindir, work, pins, vectors):
 def main():
     bindir = Path(sys.argv[1]).resolve()
     failures = 0
-    for fixture, ext, fitter, args in CASES:
+    for fixture, design, ext, fitter, args, (inputs, outputs) in CASES:
         results = {}
         tmp = Path(tempfile.mkdtemp(prefix='plaxor_'))
         try:
             for form in ('flat', 'xor'):
                 work = tmp / form
                 work.mkdir()
-                shutil.copy(ROOT / ('%s_%s.%s' % (fixture, form, ext)), work / ('xr.' + ext))
+                source = design + '.' + ext
+                shutil.copy(ROOT / ('%s_%s.%s' % (fixture, form, ext)), work / source)
                 cmd = [str(bindir / (fitter + EXE))]
-                cmd += ['-i', 'xr.' + ext] + args if fitter != 'xc95fit' else ['xr.' + ext] + args
+                cmd += ['-i', source] + args if fitter != 'xc95fit' else [source] + args
                 p = subprocess.run(cmd, cwd=work, capture_output=True, text=True, timeout=120)
-                assert p.returncode == 0 and (work / 'xr.jed').exists(), (fixture, form, p.stdout + p.stderr)
-                results[form] = (work, pins_of(work))
-            outputs = ['y', 'z', 'q', 't', 'w']
-            for form, (work, pins) in results.items():
-                missing = [o for o in outputs + ['a', 'b', 'c', 'd', 'e', 'clk'] if o not in pins]
+                assert p.returncode == 0 and (work / (design + '.jed')).exists(), (fixture, form, p.stdout + p.stderr)
+                results[form] = (work, design, pins_of(work, design))
+            for form, (work, _, pins) in results.items():
+                missing = [o for o in outputs + inputs if o not in pins]
                 assert not missing, (fixture, form, 'no pin for', missing)
                 assert 'n' not in pins, (fixture, form, 'the node n has a pin')
             rng = random.Random(1)
             for seq in range(8):
-                vectors = [{k: rng.randint(0, 1) for k in ('a', 'b', 'c', 'd', 'e', 'clk')} for _ in range(48)]
+                vectors = [{k: rng.randint(0, 1) for k in inputs} for _ in range(48)]
                 ra = simulate(bindir, *results['flat'], vectors)
                 rb = simulate(bindir, *results['xor'], vectors)
                 for i, (x, y) in enumerate(zip(ra, rb)):

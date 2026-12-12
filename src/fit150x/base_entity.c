@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
 
 #include "base_int.h"
 #include "lib.h"
@@ -1431,10 +1432,57 @@ int netlist_absorb_tristate(FitEntity *e, FitInstance *th)
     return 0;
 }
 
-/* turn every leaf `id` into "!id" and every "!x" whose operand
- * carries the value id into the plain leaf. */
-static void fcttree_toggle_inv(FitFctTree *t, int id)
+/* The nodes a toggle has been through (a set of pointers, open
+ * addressing): a tree can share a subtree with another tree or with
+ * itself (tt2_substitute_fct puts the same tree of a local in place of
+ * each of its references), and the toggle, which changes the nodes in
+ * place, must change each one once. */
+struct toggle_seen {
+    const void **slot;
+    size_t size;      /* a power of two */
+    size_t used;
+};
+
+static size_t toggle_seen_hash(const void *p, size_t size)
 {
+    uintptr_t h = (uintptr_t)p;
+
+    h ^= h >> 17;
+    h *= (uintptr_t)0x9e3779b97f4a7c15ull;
+    h ^= h >> 29;
+    return (size_t)h & (size - 1);
+}
+
+/* adds p; 0 when it was there already */
+static int toggle_seen_add(struct toggle_seen *s, const void *p)
+{
+    size_t k;
+
+    if (2 * (s->used + 1) > s->size) {
+        struct toggle_seen bigger = { NULL, s->size != 0 ? 2 * s->size : 256, 0 };
+
+        bigger.slot = util_calloc(bigger.size, sizeof *bigger.slot);
+        for (k = 0; k < s->size; k++)
+            if (s->slot[k] != NULL)
+                toggle_seen_add(&bigger, s->slot[k]);
+        free(s->slot);
+        *s = bigger;
+    }
+    for (k = toggle_seen_hash(p, s->size); s->slot[k] != NULL; k = (k + 1) & (s->size - 1))
+        if (s->slot[k] == p)
+            return 0;
+    s->slot[k] = p;
+    s->used++;
+    return 1;
+}
+
+/* turn every leaf `id` into "!id" and every "!x" whose operand
+ * carries the value id into the plain leaf; a node met before (seen) is
+ * left as it is. */
+static void fcttree_toggle_inv(FitFctTree *t, int id, struct toggle_seen *seen)
+{
+    if (toggle_seen_add(seen, t) == 0)
+        return;
     switch (t->sel) {
     case FIT_SEL_NOT: {
         FitFctTree *child = t->u.children->items[0];
@@ -1444,14 +1492,13 @@ static void fcttree_toggle_inv(FitFctTree *t, int id)
         if (child->u.id == id) {
             t->sel = FIT_SEL_ID;
             t->u.id = id;
-            free(child);
         }
         break;
     }
     case FIT_SEL_AND:
     case FIT_SEL_OR:
         for (int i = 0; i < (t->u.children == NULL ? 0 : t->u.children->count); i++)
-            fcttree_toggle_inv(t->u.children->items[i], id);
+            fcttree_toggle_inv(t->u.children->items[i], id, seen);
         break;
     case FIT_SEL_ID:
         if (t->u.id == id) {
@@ -1473,8 +1520,11 @@ static void fcttree_toggle_inv(FitFctTree *t, int id)
 /* id <-> !id in tree[0] of every function */
 void entity_toggle_inv(FitEntity *e, int id)
 {
+    struct toggle_seen seen = { NULL, 0, 0 };
+
     for (int i = 0; i < (e->fcts == NULL ? 0 : e->fcts->count); i++)
-        fcttree_toggle_inv(((FitFct *)e->fcts->items[i])->tree[0], id);
+        fcttree_toggle_inv(((FitFct *)e->fcts->items[i])->tree[0], id, &seen);
+    free(seen.slot);
 }
 
 /* reset the statics of this file at the start of a run */
