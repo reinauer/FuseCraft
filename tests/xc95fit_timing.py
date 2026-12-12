@@ -27,6 +27,9 @@ comb.cfg (low-power terms, slow slew), export.cfg (terms taken from one
 and two macrocells away) and regs.cfg (clock enable, product term clock,
 set and reset, inverted clock) are checked with it.
 
+wide.pld: a sum of 14 terms takes 9 from its neighbours; with one
+lender on each side each term is one hop away.
+
 Usage: xc95fit_timing.py <bindir>
 """
 import re
@@ -65,6 +68,13 @@ u = b; u.oe = a & c;
 p.d = c; p.ck = a & b;
 k0.d = !k0; k1.d = k1 $ k0; [k0, k1].ck = clk;
 """
+
+
+WIDE = """\
+Name wide; Device xc95144xltq100;
+pin 11 = v;
+""" + ''.join('pin = i%d;\n' % k for k in range(28)) + \
+    'v = ' + ' # '.join('i%d & i%d' % (2 * k, 2 * k + 1) for k in range(14)) + ';\n'
 
 
 def expected(g):
@@ -203,6 +213,13 @@ def main():
         checks += compare('-timing -str tPD 5', parse(out),
                           {('FB4_2', 'tPD'): d['IMUX'] + d['LP'] + d['COMB'] + d['EXP_D'] + d['EXP_EXP'] +
                            d['SLOW']})
+        # a wide sum: its terms from both sides, one hop away
+        (work / 'wide.pld').write_text('property xilinx { timing_report = on; tPD = 10 };\n' + WIDE)
+        out = run(['cupl', '-jx', 'wide.pld'], work)
+        assert 'wide.jed written' in out, out[-2000:]
+        d = SPEED[10]
+        checks += compare('wide sum', parse((work / 'wide.fit').read_text()),
+                          {('v', 'tPD'): d['IMUX'] + d['HP'] + d['EXP_D'] + d['COMB'] + d['FAST']})
     print('xc95fit timing: %d delays checked' % checks)
 
 
