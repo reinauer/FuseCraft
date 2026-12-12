@@ -13,6 +13,8 @@
  */
 #include "tt_priv.h"
 
+#include <ctype.h>
+
 int      g_tt2_next_id;         /* next variable id while reading */
 FitList *g_tt2_node_decls;      /* TtNodeDecl of the names seen with + / - or in PINS / NODES */
 
@@ -138,6 +140,25 @@ static TtNodeDecl *tt2_node_decl(const char *name)
     decl->declared = 1;
     list_add(g_tt2_node_decls, decl);
     return decl;
+}
+
+/* An operand `op` of an XOR form (or of an .X1/.X2 pair) that carries the
+ * '-' of an active-low output passes it on to the output `result` the
+ * operands make up (doc/pla-xor.md); the operand loses its declaration. */
+void tt2_xor_pass_active(const char *op, const char *result)
+{
+    int pos = tt2_find_node_decl(op);
+    TtNodeDecl *decl;
+
+    if (pos == 0)
+        return;
+    decl = g_tt2_node_decls->items[pos - 1];
+    if (decl->active == 2)
+        tt2_node_decl(result)->active = 2;
+    /* the operand is no pin or node of its own */
+    list_del_shift(g_tt2_node_decls, pos);
+    free(decl->name);
+    free(decl);
 }
 
 /* a name must start with a letter or one of _ $ & ~; 0 after an error
@@ -555,8 +576,33 @@ static int tt2_read_header(unsigned *n_in, unsigned *n_out, char **type, unsigne
     }
 }
 
-/* an input that has the name of an output is the pin feedback of
- * that output: it becomes "<name>.PIN". */
+/* 1 when `ob` has an operand "<name>.X<n>" of an XOR (doc/pla-xor.md) */
+static int tt2_has_xor_operand(FitList *ob, const char *name)
+{
+    size_t len = strlen(name);
+    int i;
+
+    for (i = 0; ob != NULL && i < ob->count; i++) {
+        const char *o = ((FitVariable *)ob->items[i])->name;
+        const char *d;
+        size_t k;
+
+        for (k = 0; k < len && o[k] != '\0'
+                    && tolower((unsigned char)o[k]) == tolower((unsigned char)name[k]); k++)
+            ;
+        if (k < len || o[len] != '.' || o[len + 1] != 'X')
+            continue;
+        for (d = o + len + 2; *d >= '0' && *d <= '9'; d++)
+            ;
+        if (d > o + len + 2 && *d == '\0')
+            return 1;
+    }
+    return 0;
+}
+
+/* an input that has the name of an output, or of the XOR of the
+ * operands <name>.X1, <name>.X2, ..., is the pin feedback of that output:
+ * it becomes "<name>.PIN". */
 static int tt2_mark_pin_inputs(FitList *ilb, FitList *ob)
 {
     int ok = 1;
@@ -568,7 +614,7 @@ static int tt2_mark_pin_inputs(FitList *ilb, FitList *ob)
         FitVariable *v = ilb->items[i];
         char *pin_name;
 
-        if (var_list_find_name(ob, v->name) == NULL)
+        if (var_list_find_name(ob, v->name) == NULL && !tt2_has_xor_operand(ob, v->name))
             continue;
         pin_name = util_strdup(v->name);
         util_str_append(&pin_name, ".PIN");

@@ -111,6 +111,7 @@ void tt2_merge_pin_inputs(FitEntity *entity, FitList *dotted);
 FitList *tt2_collect_dotted(FitEntity *entity);
 int  tt2_apply_node_decls(FitEntity *entity);
 int  tt2_find_node_decl(const char *name);
+void tt2_xor_pass_active(const char *op, const char *result);
 
 /* tt_tt2prop.c */
 void tt2_property(void);

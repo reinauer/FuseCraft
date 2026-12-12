@@ -1,0 +1,38 @@
+#$ TOOL CUPL
+# Berkeley PLA format generated using LinCUPL 2.0.0
+# Created  Sat Dec 12 11:25:52 2026
+#
+#    Name        xr
+#    Partno      0
+#    Revision    0
+#    Date        0
+#    Designer    x
+#    Company     x
+#    Assembly    x
+#    Location    x
+#
+#$ TITLE  xr
+#$ MODULE  xr
+#$ JEDECFILE  xr
+#$ DEVICE  xc95144xltq100
+#$ PINS  11 a+:0 b+:0 c+:0 clk+:0 d+:0 e+:0 q-:0 t+:0 w+:0 y+:0 z+:0 
+#$ NODES  1 n+:0 
+.i 8
+.o 20
+.type f
+.ilb  a b c clk d e n q 
+.ob   n.X1 n.X2 n.X3 q.d.X1 q.d.X2 q.d.X3 q.d.X4 q.c t.t.X1 t.t.X2 t.t.X3 
+      t.c w y.X1 y.X2 y.X3 y.X4 z.X1 z.X2 z.X3- 
+.phase 11111111111111111111
+.p 10
+-1------ 10001000000000100100
+--1----- 01000100000000000010
+----1--- 00100000010000000000
+1------- 00010000100011000100
+-------1 00000010000000000000
+---1---- 00000001000100000000
+-----1-- 00000000001000001000
+-----11- 00000000000010000000
+--1-1--- 00000000000000010000
+----11-- 00000000000000000001
+.e
