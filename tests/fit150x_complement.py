@@ -19,7 +19,12 @@ the design:
   - a control term (output enable, reset) that is a sum of literals is made
     the complement of a new foldback node; a user of the control signal that
     took it complemented was left with the node uncomplemented, which the
-    foldback line cannot give (ctrl_sum_oe, ctrl_sum_ar).
+    foldback line cannot give (ctrl_sum_oe, ctrl_sum_ar);
+  - a node that is a sum of literals, implemented complemented as a product
+    and so taken as a foldback term, was read uncomplemented by its users
+    when a later function's complement was a single literal: the functions
+    after that one were not looked at, and the node was not given back its
+    polarity (foldback_reader: y4 read the foldback line inverted).
 
     fit150x_complement.py BIN_DIR
 """
@@ -124,6 +129,22 @@ y0.ck = clk;
 y0.ar = n0;
 y1 = !n0 & i1;
 """,
+    # n1 is the product !(i0 & i3); the active-low y3 has the complement !i0
+    'foldback_reader': """\
+Name foldback_reader; Device f1504plcc84;
+pin 83 = clk;
+pin 4 = i0; pin 5 = i1; pin 6 = i2; pin 8 = i3; pin 9 = i4;
+pin 10 = y1; pin 11 = y2; pin 12 = !y3; pin 15 = y4;
+pinnode = n0; pinnode = n1;
+n0 = i1;
+n1 = !i3 # !i0;
+y1.d = i2;
+y1.ck = clk;
+y2.d = i4;
+y2.ck = clk;
+y3 = i0 & !n1 # i0 & i1 & !i2 # i0 & !i1 & i2 # i0 & !i1 & !n0 # i0 & i1 & n0 # i0 & y1 & !y2;
+y4 = n1 & i2 # !n1 & i4;
+""",
 }
 
 
@@ -136,7 +157,8 @@ class Design:
 
     def __init__(self, text):
         self.device = re.search(r'Device (\w+);', text).group(1)
-        self.pins = {n: p for p, n in re.findall(r'pin (\d+) = (\w+);', text)}
+        self.pins = {n: p for p, _, n in re.findall(r'pin (\d+) = (!?)(\w+);', text)}
+        self.active_low = {n for _, low, n in re.findall(r'pin (\d+) = (!?)(\w+);', text) if low}
         self.inputs = [n for n in self.pins if n.startswith('i')]
         self.eqs = {}
         self.order = []
@@ -174,7 +196,7 @@ class Design:
                 if (y, '.oe') in self.eqs and not self.value((y, '.oe'), env):
                     row[y] = 'Z'
                 else:
-                    row[y] = 'H' if level else 'L'
+                    row[y] = 'H' if level != (y in self.active_low) else 'L'
             rows.append(row)
         return rows
 
