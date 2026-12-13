@@ -918,8 +918,10 @@ static void fit_prep_register_polarities(FitEntity *ent, FitEntity *comp)
 /* A local function implemented complemented (polarity -1) gets polarity 1
  * back, and the functions that read it read its complement instead: a
  * foldback term, which a local function may become, gives its product as it
- * is.  The complements in comp, which fit_prep_register_polarities may take
- * for the registers, read it the same way. */
+ * is, and the steps that put a local function into its users
+ * (fit_prep_inline_small, the collapse of foldbacks) take it as it is.  The
+ * complements in comp, which fit_prep_register_polarities may take for the
+ * registers, read it the same way; comp may be NULL. */
 static void fit_prep_uncomplement_locals(FitEntity *e, FitEntity *comp)
 {
     int i;
@@ -932,7 +934,8 @@ static void fit_prep_uncomplement_locals(FitEntity *e, FitEntity *comp)
 
             v->polarity = 1;
             entity_toggle_inv(e, id);
-            entity_toggle_inv(comp, id);
+            if (comp != NULL)
+                entity_toggle_inv(comp, id);
         }
     }
 }
@@ -953,7 +956,10 @@ FitEntity *fit_prep_working_copy(FitEntity *ent)
     fit_prep_complement_hoisted(e);
     comp = esp_complement_entity(e);
     if (fit_prep_same_shape(e, comp) == 0) {
+        /* no complement is taken, but the functions flatten split up are
+         * complemented already (fit_prep_complement_hoisted) */
         entity_free(&comp);
+        fit_prep_uncomplement_locals(e, NULL);
         fit_prep_register_polarities(e, NULL);
         return e;
     }
