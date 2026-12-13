@@ -41,6 +41,11 @@ def layouts():
         args = ('--no-names', '--equations', f)
         graph = json.loads(run('jedsim', *args, '--format=graph-json'))
         assert run('jedsim', *args, '--format=opal').strip(), d
+        if d.name == 'EC16P8':
+            run('jed2pld', '-s', '-o', '-', f, expected=2)
+            for fmt in ('opal', 'cupl'):
+                text = run('jed2pld', '-s', '-o', '-', '-dEC16P8', '--format=' + fmt, f)
+                assert run('jed2pld', '--version').splitlines()[0] in text
         # Unresolvable LIBCUPL suppresses system library search. Explicit
         # -u must still fail even though this model is built into the CLI.
         isolated = dict(os.environ, LIBCUPL=str(Path('absent.dl').resolve()))

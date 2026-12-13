@@ -239,7 +239,8 @@ execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY "${CMAKE_CU
 if(NOT _pld_revision)
     set(_pld_revision unknown)
 endif()
-set_property(SOURCE src/sim/pld/convert.c APPEND PROPERTY COMPILE_DEFINITIONS
+set_property(SOURCE src/sim/pld/convert.c src/sim/pld/cupl.c src/sim/pld/opal.c
+    APPEND PROPERTY COMPILE_DEFINITIONS
     JED2PLD_VERSION="V1.0" JED2PLD_GIT_HASH="${_pld_revision}")
 
 add_executable(jedsim src/tools/jedsim.c)
