@@ -561,10 +561,13 @@ def device_tables(db, w, devices):
                 fail(f'speed {speed}: missing {sorted(missing)}, not {sorted(expected)}')
             values = dict(block['values'])
             if 'IMUX_PT_SR' not in values:
-                # The XC9500 data give no delay of its own for a set or reset
-                # term. Such a term is an ordinary product term led to the
-                # register; it takes the delay of a term into the sum, which
-                # is also what the set/reset term of the XC9500XL takes.
+                # The XC9500 has no delay of its own for a set or reset
+                # term, and needs none: such a term is an ordinary product
+                # term led to the register and has the delay of a term into
+                # the sum, IMUX_D_HP or IMUX_D_LP by its power setting, in
+                # every part and grade (xc95_timing_sr_term reads it so).
+                # The high-performance delay stands here, which is also what
+                # the set/reset term of the XC9500XL takes.
                 values['IMUX_PT_SR'] = values['IMUX_D_HP']
             speeds.append((block['grades'][name], speed, values))
         speeds.sort()

@@ -55,6 +55,11 @@ int xc95_timing_term(const XTiming *t, int m, int pt, int hops)
     return d;
 }
 
+int xc95_timing_sr_term(const XTiming *t, int m, int pt)
+{
+    return t->xc9500 ? xc95_timing_term(t, m, pt, 0) : t->sp->ps[XC95_T_IMUX_PT_SR];
+}
+
 /* ---- the model ---- */
 
 static void imports(XTiming *t, int fb, const int *up, const int *down, const int *dir, int enable)
@@ -535,7 +540,7 @@ void xc95_timing_report(FILE *fp, XTiming *t)
         if (!c->used || c->comb) continue;
         for (int which = 0; which < 2; which++) {
             control_arrival(t, m, which ? c->set : c->rst, ps[XC95_T_IBUF_FSR], t->fsr, which ? 3 : 2,
-                            ps[XC95_T_IMUX_PT_SR], ax, an);
+                            xc95_timing_sr_term(t, m, which ? 3 : 2), ax, an);
             for (int s = 0; s < n; s++)
                 if (ax[s] >= 0 && ax[s] + ps[XC95_T_SR_Q] > sr_max[m]) {
                     sr_max[m] = ax[s] + ps[XC95_T_SR_Q];

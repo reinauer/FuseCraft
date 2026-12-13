@@ -98,6 +98,12 @@ void xc95_timing_free(XTiming *t);
  * of export chain before it (0: its own sum). */
 int xc95_timing_term(const XTiming *t, int m, int pt, int hops);
 
+/* The delay of set or reset term pt (2 or 3) of macrocell m. On the
+ * XC9500 such a term is a term like those of the sum and has their delay,
+ * in high performance or low power as the term is; the XC9500XL has a
+ * delay of its own for it. */
+int xc95_timing_sr_term(const XTiming *t, int m, int pt);
+
 /* The path delay section of the fit report. */
 void xc95_timing_report(FILE *fp, XTiming *t);
 
