@@ -46,6 +46,7 @@ def layouts():
             assert {port['data'], port['enable']} <= nodes, (d, port)
         assert run('jedsim', *args, '--json') == run(
             'jedsim', *args, '-d', graph['device'], '--format=json'), d
+        assert graph == json.loads(run('jedsim', *args, '-d', d.name, '--format=graph-json')), d
         run('jedsim', '--no-names', '-e', 'step', f)
         if d.kind in ('C', 'T', '6001', 'V10', 'V8'):
             cmd = f'step;set P{d.x}=1;step;set P{d.y}=1;step'

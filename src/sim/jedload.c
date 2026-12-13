@@ -5447,6 +5447,9 @@ sym_t *jedec_pin_symbol(const char *name, int *inverted, int *node_level)
 static const char *programmer_part(const char *name)
 {
     static const struct { const char *part, *entry; } names[] = {
+        {"GAL16V8", "g16v8"}, {"GAL16V8A", "g16v8"}, {"GAL16V8QS", "g16v8"},
+        {"GAL20V8", "g20v8"}, {"GAL20V8A", "g20v8"}, {"GAL20V8QS", "g20v8"},
+        {"GAL20V8V", "g20v8lcc"}, {"GAL20V8AV", "g20v8lcc"}, {"GAL20V8QSV", "g20v8lcc"},
         {"EC16P8", "p1016p8"}, {"GAL20RA10", "g20ra10"},
         {"PAL22V10", "p22v10"}, {"GAL22V10", "g22v10"},
         {"GAL22V10V", "g22v10lcc"}, {"GAL22CV10", "p22v10"},
