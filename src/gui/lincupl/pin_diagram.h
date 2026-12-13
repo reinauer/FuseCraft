@@ -10,6 +10,7 @@ struct SourcePin {
     int line = 0;
     bool output = false;
     bool ambiguous = false;
+    QString symbol;
 };
 
 // A source-level view, deliberately independent of preprocessing and fitting.
@@ -19,6 +20,8 @@ public:
     explicit PinDiagram(QWidget *parent = nullptr);
     void setDesign(const QString &device, int pinCount, const QString &package,
                    const QString &source);
+    void setMappedDesign(const QString &device, int pinCount, const QString &package,
+                         const QMap<int, SourcePin> &pins);
     void setHighlightedSignals(const QStringList &names,
                                const QStringList &pins = {});
     static QMap<int, SourcePin> sourcePins(const QString &source, int pinCount);

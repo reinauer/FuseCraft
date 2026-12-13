@@ -91,6 +91,7 @@ public:
         setObjectName(QStringLiteral("SourcePin%1").arg(number));
         setProperty("pinNumber", number);
         setProperty("sourceLine", pin_.line);
+        setProperty("sourceSymbol", pin_.symbol);
         setText(pin_.ambiguous ? QStringLiteral("Multiple") : pin_.name);
         const QString description = pin_.name.isEmpty() ? QStringLiteral("not assigned directly in source")
             : pin_.ambiguous ? QStringLiteral("multiple declarations: %1").arg(pin_.name) : pin_.name;
@@ -188,7 +189,7 @@ QMap<int, SourcePin> PinDiagram::sourcePins(const QString &source, int pinCount)
                 result[pin].name += QStringLiteral(", ") + names.at(i);
             } else {
                 QString name = names.at(i);
-                result.insert(pin, {name, line, outputs.contains(QString(name).remove(QLatin1Char('!')).toLower()), false});
+                result.insert(pin, {name, line, outputs.contains(QString(name).remove(QLatin1Char('!')).toLower()), false, {}});
             }
         }
     }
@@ -196,12 +197,16 @@ QMap<int, SourcePin> PinDiagram::sourcePins(const QString &source, int pinCount)
 }
 
 void PinDiagram::setDesign(const QString &device, int pinCount, const QString &package, const QString &source) {
+    setMappedDesign(device, pinCount, package, sourcePins(source, pinCount));
+}
+
+void PinDiagram::setMappedDesign(const QString &device, int pinCount, const QString &package,
+                                const QMap<int, SourcePin> &pins) {
     m_device = device.toUpper();
     m_pinCount = pinCount >= 1 && pinCount <= 1024 ? pinCount : 0;
     m_twoBanks = hasTwoBanks(device, m_pinCount, package);
     qDeleteAll(m_buttons);
     m_buttons.clear();
-    const auto pins = sourcePins(source, m_pinCount);
     for (int number = 1; number <= m_pinCount; ++number) {
         auto *button = new PinButton(number, pins.value(number), number > m_pinCount / 2, m_twoBanks, this);
         connect(button, &QAbstractButton::clicked, this, [this, line = pins.value(number).line] {
@@ -230,6 +235,7 @@ void PinDiagram::setHighlightedSignals(const QStringList &names,
         QString name = button->text();
         if (name.startsWith(QLatin1Char('!'))) name.remove(0, 1);
         button->setProperty("timingSelected", selected.contains(name.toLower()) ||
+            selected.contains(button->property("sourceSymbol").toString().toLower()) ||
             pins.contains(QString::number(button->property("pinNumber").toInt())));
         button->update();
     }

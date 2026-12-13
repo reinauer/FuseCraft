@@ -205,8 +205,10 @@ bool TimingSimulationRunner::start(const TimingSimulationOptions &options, const
 
 bool TimingSimulationRunner::prepareProject(QString *errorOut) {
     const QFileInfo source(options_.sourcePath);
-    if (!source.isFile() || source.suffix().compare(QStringLiteral("pld"), Qt::CaseInsensitive))
-        return fail(errorOut, QStringLiteral("Timing simulation requires a saved CUPL .pld source."));
+    const bool verilog = source.suffix().compare(QStringLiteral("v"), Qt::CaseInsensitive) == 0 ||
+                         source.suffix().compare(QStringLiteral("sv"), Qt::CaseInsensitive) == 0;
+    if (!source.isFile() || (!verilog && source.suffix().compare(QStringLiteral("pld"), Qt::CaseInsensitive)))
+        return fail(errorOut, QStringLiteral("Timing simulation requires a saved CUPL or Verilog source."));
     // Copy the source and the include files it names, rather than recursively
     // copying a repository, build directory or unrelated user documents.
     QMap<QString, QByteArray> files;
@@ -214,9 +216,23 @@ bool TimingSimulationRunner::prepareProject(QString *errorOut) {
     const QString project = source.absolutePath();
     QString root = options_.projectDirectory.isEmpty() ? project : QFileInfo(options_.projectDirectory).absoluteFilePath();
     if (!QFileInfo(root).isDir()) return fail(errorOut, QStringLiteral("The timing project directory does not exist."));
+    QStringList includeDirectories{project};
+    if (verilog) {
+        for (int i = 0; i + 1 < options_.compilerArguments.size(); ++i) {
+            const QString flag = options_.compilerArguments[i];
+            if (flag != QStringLiteral("--source") && flag != QStringLiteral("--pins") &&
+                flag != QStringLiteral("--include")) continue;
+            const QString path = QDir(project).absoluteFilePath(options_.compilerArguments[++i]);
+            if (flag == QStringLiteral("--include")) includeDirectories.append(path);
+            else queue.append(QFileInfo(path).absoluteFilePath());
+        }
+    }
     quint64 total = 0;
     static const QRegularExpression include(QStringLiteral("^\\s*\\$include\\s+(?:\"([^\"]+)\"|([^\\s;]+))"),
                                              QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression verilogInclude(QStringLiteral(R"rx(^\s*`include\s+"([^"\r\n]+)")rx"),
+                                                     QRegularExpression::MultilineOption);
+    const QRegularExpression &includePattern = verilog ? verilogInclude : include;
     while (!queue.isEmpty()) {
         const QString path = queue.takeFirst();
         if (files.contains(path)) continue;
@@ -232,13 +248,21 @@ bool TimingSimulationRunner::prepareProject(QString *errorOut) {
             if (parent == root) return fail(errorOut, QStringLiteral("Timing source files must share a filesystem root."));
             root = parent;
         }
-        auto matches = include.globalMatch(QString::fromUtf8(data));
+        auto matches = includePattern.globalMatch(QString::fromUtf8(data));
         while (matches.hasNext()) {
             const auto match = matches.next();
             QString name = match.captured(1).isEmpty() ? match.captured(2) : match.captured(1);
             name.replace(QLatin1Char('\\'), QLatin1Char('/'));
-            QFileInfo local(QDir::isAbsolutePath(name) ? name : QDir(project).filePath(name));
-            if (!local.isFile() && !name.contains(QLatin1Char('/'))) local = QFileInfo(QDir(source.absolutePath()).filePath(name));
+            const QString includeBase = verilog ? QFileInfo(path).absolutePath() : project;
+            QFileInfo local(QDir::isAbsolutePath(name) ? name : QDir(includeBase).filePath(name));
+            if (!verilog && !local.isFile() && !name.contains(QLatin1Char('/')))
+                local = QFileInfo(QDir(source.absolutePath()).filePath(name));
+            if (verilog && !local.isFile()) {
+                for (const QString &directory : includeDirectories) {
+                    const QFileInfo candidate(QDir(directory).filePath(name));
+                    if (candidate.isFile()) { local = candidate; break; }
+                }
+            }
             if (local.isFile()) queue.append(local.absoluteFilePath());
             // Bare library macros are resolved by the compiler using the
             // explicitly selected library. Conditional missing includes are
@@ -249,14 +273,15 @@ bool TimingSimulationRunner::prepareProject(QString *errorOut) {
     for (auto it = files.cbegin(); it != files.cend(); ++it) {
         QByteArray bytes = it.value();
         QString text = QString::fromUtf8(bytes);
-        auto matches = include.globalMatch(text);
+        auto matches = includePattern.globalMatch(text);
         QVector<QPair<QPair<qsizetype, qsizetype>, QString>> replacements;
         while (matches.hasNext()) {
             const auto match = matches.next();
             const int group = match.captured(1).isEmpty() ? 2 : 1;
             const QString name = match.captured(group);
             if (!QDir::isAbsolutePath(name) || !QFileInfo(name).isFile()) continue;
-            const QString relative = QDir(project).relativeFilePath(QFileInfo(name).absoluteFilePath());
+            const QString includeBase = verilog ? QFileInfo(it.key()).absolutePath() : project;
+            const QString relative = QDir(includeBase).relativeFilePath(QFileInfo(name).absoluteFilePath());
             if (QDir::isAbsolutePath(relative)) return fail(errorOut, QStringLiteral("Timing source files must share a filesystem root."));
             replacements.append({{match.capturedStart(group), match.capturedLength(group)}, relative});
         }
@@ -470,6 +495,9 @@ bool TimingSimulationRunner::prepareSimulation(QString *errorOut) {
     if (!annotate.hasMatch() || annotate.captured(1) != QFileInfo(sdfPath_).fileName() ||
         !netlistText.contains(QStringLiteral("LINCUPL_SDF_ANNOTATE")))
         return fail(errorOut, QStringLiteral("The fitted netlist and SDF file do not have matching self-annotation metadata."));
+    if (!sourceArgument_.isEmpty())
+        stimulus_.loadCompanionMetadata(QDir(workingDirectory_).filePath(sourceArgument_));
+    if (!stimulus_.resolvePhysicalPinNames(errorOut)) return false;
     TimingNetlist interface;
     TimingStimulus generated;
     if (!parseTimingNetlist(netlistText, &interface, errorOut) ||

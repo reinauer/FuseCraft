@@ -4,6 +4,7 @@
 #include "error_catalog.h"
 
 #include <QDialog>
+#include <QHash>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -169,7 +170,8 @@ class NewSimDialog : public QDialog {
 public:
     explicit NewSimDialog(const QString &pldText,
                           const QString &defaultSiPath,
-                          QWidget *parent = nullptr);
+                          QWidget *parent = nullptr,
+                          const QHash<QString, QString> &signalLabels = {});
 
     QString siFilePath() const;
     QString generatedSiText() const;

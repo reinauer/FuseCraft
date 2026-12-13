@@ -55,6 +55,18 @@ bool run(TimingSimulationRunner &runner, const TimingSimulationOptions &options,
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     const QStringList arguments = app.arguments();
+    if (arguments.size() >= 3 && arguments[1] == QStringLiteral("--inspect-rtl-snapshot")) {
+        check(get(QStringLiteral("sub/inner.vh")) == "local include\n", "snapshot nested header");
+        check(!QFileInfo::exists(QStringLiteral("inner.vh")), "snapshot excludes shadowed project header");
+        check(get(QStringLiteral("fallback.vh")) == "project fallback\n", "snapshot project fallback");
+        check(get(QStringLiteral("includes/configured.vh")) == "configured include\n", "snapshot include directory");
+        check(get(QStringLiteral("shared.vh")) == "absolute include\n", "snapshot absolute header");
+        check(get(QStringLiteral("sub/outer.vh")).contains("`include \"../shared.vh\""),
+              "snapshot absolute include rewrite", QString::fromUtf8(get(QStringLiteral("sub/outer.vh"))));
+        if (!failures) std::puts("VERILOG_SNAPSHOT_OK");
+        // This helper inspects the snapshot without invoking synthesis.
+        return 1;
+    }
     if (arguments.size() >= 3 && arguments[1] == QStringLiteral("--crlf-compiler")) {
         QProcess compiler;
         compiler.setProcessChannelMode(QProcess::ForwardedChannels);
@@ -171,6 +183,36 @@ int main(int argc, char **argv) {
     put(dir.filePath(QStringLiteral("timed.jed")), previous);
     put(dir.filePath(QStringLiteral("timed.fit")), previous);
     TimingSimulationRunner runner;
+    {
+        const QDir rtl(dir.filePath(QStringLiteral("rtl")));
+        check(QDir().mkpath(rtl.filePath(QStringLiteral("sub"))) &&
+                  QDir().mkpath(rtl.filePath(QStringLiteral("includes"))),
+              "create nested Verilog include folders");
+        TimingSimulationOptions snapshot = options;
+        snapshot.projectDirectory = rtl.absolutePath();
+        snapshot.sourcePath = rtl.filePath(QStringLiteral("top.v"));
+        snapshot.outputPath = rtl.filePath(QStringLiteral("snapshot.vcd"));
+        snapshot.compilerProgram = QCoreApplication::applicationFilePath();
+        snapshot.compilerArguments = {QStringLiteral("--inspect-rtl-snapshot"),
+            QStringLiteral("--include"), QStringLiteral("includes")};
+        const QString absoluteHeader = QDir(QFileInfo(rtl.path()).canonicalFilePath()).filePath(QStringLiteral("shared.vh"));
+        const QByteArray header = "`include \"inner.vh\"\n`include \"fallback.vh\"\n"
+            "`include \"configured.vh\"\n`include \"" + absoluteHeader.toUtf8() + "\"\n";
+        check(put(snapshot.sourcePath, "`include \"sub/outer.vh\"\n") &&
+                  put(rtl.filePath(QStringLiteral("sub/outer.vh")), header) &&
+                  put(rtl.filePath(QStringLiteral("sub/inner.vh")), "local include\n") &&
+                  put(rtl.filePath(QStringLiteral("inner.vh")), "wrong project include\n") &&
+                  put(rtl.filePath(QStringLiteral("fallback.vh")), "project fallback\n") &&
+                  put(rtl.filePath(QStringLiteral("includes/configured.vh")), "configured include\n") &&
+                  put(rtl.filePath(QStringLiteral("shared.vh")), "absolute include\n"),
+              "write nested Verilog include fixture");
+        check(!run(runner, snapshot, stimulus, 0, &error) &&
+                  runner.log().contains(QStringLiteral("VERILOG_SNAPSHOT_OK")),
+              "Verilog snapshots resolve nested includes before project and configured fallbacks",
+              error + runner.log());
+        check(get(rtl.filePath(QStringLiteral("sub/outer.vh"))) == header,
+              "snapshot include rewriting preserves the original header");
+    }
     const SimDocument physicalStimulus = [&] {
         SimDocument doc;
         doc.loadSiText(QStringLiteral("Name test; FIELD data = [!d0,d1];\n"

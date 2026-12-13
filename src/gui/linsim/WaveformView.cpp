@@ -349,7 +349,7 @@ protected:
                 const QString pin = vr.isBusMember() ? sig.members[vr.memberIndex] : sig.members.first();
                 const QChar st = owner_->doc_->pinState(vec, pin);
                 tip = QStringLiteral("%1 @ Vec %2: %3")
-                          .arg(vr.isBusMember() ? pin : sig.displayLabel())
+                          .arg(vr.isBusMember() ? owner_->doc_->displayPinName(pin) : sig.displayLabel())
                           .arg(vec + 1, 4, 10, QLatin1Char('0'))
                           .arg(st);
                 if (const SimError *se = owner_->doc_->findError(vec, pin)) {
@@ -534,9 +534,11 @@ bool WaveformEditorWidget::rowHighlighted(const VisibleWaveformRow &row) const {
     if (!doc_ || row.sigIndex < 0 || row.sigIndex >= doc_->signalsList.size()) return false;
     const auto &sig = doc_->signalsList[row.sigIndex];
     if (row.isBusMember()) return highlightedSignals_.contains(sig.members.value(row.memberIndex).toLower());
-    if (highlightedSignals_.contains(sig.name.toLower())) return true;
+    if (highlightedSignals_.contains(sig.name.toLower()) ||
+        highlightedSignals_.contains(sig.displayName.toLower())) return true;
     for (const auto &member : sig.members)
-        if (highlightedSignals_.contains(member.toLower())) return true;
+        if (highlightedSignals_.contains(member.toLower()) ||
+            highlightedSignals_.contains(doc_->displayPinName(member).toLower())) return true;
     return false;
 }
 
@@ -602,6 +604,7 @@ void WaveformEditorWidget::jumpToSignalAndVector(const QString &pinOrSigName, in
             }
         } else {
             if (sig.name.compare(pinOrSigName, Qt::CaseInsensitive) == 0 ||
+                sig.displayLabel().compare(pinOrSigName, Qt::CaseInsensitive) == 0 ||
                 sig.members.contains(pinOrSigName, Qt::CaseInsensitive)) {
                 targetRow = r;
                 break;
@@ -637,7 +640,8 @@ bool WaveformEditorWidget::findSignal(const QString &needle, bool caseSensitive,
     auto matches = [&](const VisibleWaveformRow &n) {
         const SignalItem &sig = doc_->signalsList[n.sigIndex];
         if (n.isBusMember()) {
-            return textMatches(sig.members[n.memberIndex], needle, caseSensitive, wholeWords);
+            return textMatches(sig.members[n.memberIndex], needle, caseSensitive, wholeWords) ||
+                   textMatches(doc_->displayPinName(sig.members[n.memberIndex]), needle, caseSensitive, wholeWords);
         }
         return textMatches(sig.displayLabel(), needle, caseSensitive, wholeWords) ||
                textMatches(sig.name, needle, caseSensitive, wholeWords);
@@ -876,7 +880,7 @@ void WaveformEditorWidget::emitCursorStatus() {
     } else {
         const QString pin = vr.isBusMember() ? sig.members[vr.memberIndex] : sig.members.first();
         const QChar st = doc_->pinState(v, pin);
-        parts.append(QStringLiteral("%1 = %2").arg(vr.isBusMember() ? pin : sig.displayLabel(), QString(st)));
+        parts.append(QStringLiteral("%1 = %2").arg(vr.isBusMember() ? doc_->displayPinName(pin) : sig.displayLabel(), QString(st)));
         if (const SimError *se = doc_->findError(v, pin)) {
             parts.append(QStringLiteral("MISMATCH(Expected: %1, Actual: %2)").arg(se->expected, st));
         }
@@ -1250,7 +1254,7 @@ void WaveformEditorWidget::paintHeaders(QPainter &p, const QRect &rect, int scro
         nf.setBold(!vr.isBusMember() && sig.isBus());
         p.setFont(nf);
         p.setPen(vr.isBusMember() ? th.headerFg.darker(112) : th.headerFg);
-        const QString dispName = vr.isBusMember() ? sig.members[vr.memberIndex] : sig.displayLabel();
+        const QString dispName = vr.isBusMember() ? doc_->displayPinName(sig.members[vr.memberIndex]) : sig.displayLabel();
         const int availNameW = qMax(24, badgeRect.left() - xCursor - 6);
         QFontMetrics nfm(nf);
         p.drawText(QRect(xCursor, y, availNameW, rowHeight_),

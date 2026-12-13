@@ -57,6 +57,8 @@ set(LINCUPL_SOURCES
     mainwindow.cpp
     mainwindow_fonts.cpp
     mainwindow_project.cpp
+    mainwindow_verilog.cpp
+    verilog_project.cpp
     mainwindow_tools.cpp
     mainwindow_pins.cpp
     mainwindow_timing.cpp

@@ -25,6 +25,7 @@
 #include <QDir>
 #include <QDockWidget>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -40,6 +41,7 @@
 #include <QRegularExpression>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QTableWidget>
 #include <QMap>
 #include <QMenu>
 #include <QTextBlock>
@@ -280,6 +282,115 @@ QStringList flagChange(const QStringList &before, const QStringList &after) {
         if (!after.contains(f)) change << QStringLiteral("-") + f;
     }
     return change;
+}
+
+// Portable Verilog settings, editing and signal labels shared by the views.
+bool checkVerilogProject() {
+    QTemporaryDir directory;
+    if (!check(directory.isValid(), "Create Verilog project workspace")) return false;
+    const QString source = directory.filePath(QStringLiteral("main.sv"));
+    VerilogProject project = VerilogProject::defaults(source);
+    project.device = QStringLiteral("g22v10");
+    project.top = QStringLiteral("counter_top");
+    project.sources << QStringLiteral("logic/counter.v");
+    project.includeDirectories << QStringLiteral(".") << QStringLiteral("shared headers");
+    project.defines.insert(QStringLiteral("WIDTH"), QStringLiteral("4"));
+    project.defines.insert(QStringLiteral("EMPTY"), QString());
+    project.defines.insert(QStringLiteral("LABEL"), QStringLiteral("a value with spaces"));
+    QString error;
+    bool ok = check(project.save(source, &error), "Save portable Verilog synthesis settings", error);
+    VerilogProject loaded;
+    ok &= check(VerilogProject::load(source, &loaded, &error) && loaded.top == project.top &&
+                    loaded.device == project.device && loaded.sources == project.sources &&
+                    loaded.pinFile == project.pinFile && loaded.includeDirectories == project.includeDirectories &&
+                    loaded.defines == project.defines,
+                "Read complete Verilog project settings", error);
+    ok &= check(loaded.arguments(source).contains(QStringLiteral("LABEL=a value with spaces")) &&
+                    loaded.arguments(source).contains(QStringLiteral("EMPTY=")) &&
+                    loaded.arguments(source).contains(QStringLiteral("logic/counter.v")) &&
+                    !loaded.arguments(source).contains(QStringLiteral("main.sv")),
+                "Pass additional sources and definitions as separate compiler arguments");
+    loaded.sources.removeAll(QStringLiteral("main.sv"));
+    ok &= check(!loaded.validate(source, &error), "Reject a project without its primary source");
+    loaded = project;
+    loaded.pinFile = QStringLiteral("../outside.pins");
+    ok &= check(!loaded.validate(source, &error), "Keep portable pin constraints inside the project");
+    loaded = project;
+    loaded.defines.insert(QStringLiteral("INVALID$MACRO"), QStringLiteral("1"));
+    ok &= check(!loaded.validate(source, &error), "Macro names use preprocessor identifier rules");
+    loaded = project;
+    loaded.top = QStringLiteral("counter; exit");
+    ok &= check(!loaded.validate(source, &error), "Reject invalid Verilog top module names");
+    ErrorCatalog catalog;
+    const auto diagnostics = catalog.parseToolOutput(QStringLiteral(
+        "logic/my%20module.v:7.4-7.8: ERROR: syntax error\n"
+        "defs.vh:3: warning: macro warning\n"), source);
+    ok &= check(diagnostics.size() == 2 && diagnostics[0].line == 7 &&
+                    diagnostics[0].column == 4 &&
+                    diagnostics[0].filePath == directory.filePath(QStringLiteral("logic/my module.v")) &&
+                    diagnostics[1].severity == QStringLiteral("Warning"),
+                "Shared diagnostics resolve Verilog locations and encoded filenames");
+    ok &= check(CuplHighlighter::languageForFile(source) == CuplHighlighter::Language::Verilog &&
+                    CuplHighlighter::languageForFile(QStringLiteral("header.vh")) == CuplHighlighter::Language::Verilog &&
+                    CuplHighlighter::languageForFile(QStringLiteral("main.synth")) == CuplHighlighter::Language::Pld,
+                "Select Verilog and synthesized CUPL editor languages");
+    ok &= checkHighlighting("Verilog highlighting respects comments, strings and case", QStringLiteral(
+        "module Module(input wire clk); // always\n"
+        "`include \"defs.vh\"\n"
+        "/* assign\n"
+        "endmodule */ always @(posedge clk) count <= 4'b1010;\n"
+        "endmodule\n"), CuplHighlighter::Language::Verilog,
+        {{0, "module", 0, "keyword"}, {0, "Module", 0, "plain"}, {0, "input", 0, "keyword"},
+         {0, "always", 0, "comment"}, {1, "`include", 0, "directive"}, {1, "\"defs.vh\"", 0, "string"},
+         {2, "assign", 0, "comment"}, {3, "endmodule", 0, "comment"}, {3, "always", 0, "keyword"},
+         {3, "4'b1010", 0, "number"}, {4, "endmodule", 0, "keyword"}}, true);
+    const QString synthesized = directory.filePath(QStringLiteral("main.synth"));
+    const QString mapped = directory.filePath(QStringLiteral("main.rtlmap"));
+    ok &= check(ProjectAccess::writeFile(synthesized,
+        "Name main; Device g22v10; PIN 1 = n0; PIN 23 = n1; n1 = n0;\n", &error) &&
+        ProjectAccess::writeFile(mapped,
+            R"({"device":"g22v10","signals":[{"name":"clk","symbol":"n0","pin":1,"direction":"input","internal":false},{"name":"count[0]","symbol":"n1","pin":23,"direction":"output","internal":false}]})", &error),
+        "Write synthesized metadata for waveform labels", error);
+    SimDocument simulation;
+    ok &= check(simulation.loadSiText(QStringLiteral(
+        "Name main; Device g22v10; ORDER: n0, n1; VECTORS: 0 L 1 H\n"),
+        directory.filePath(QStringLiteral("main.si")), &error) &&
+        simulation.signalsList.size() == 2 &&
+        simulation.signalsList[1].displayLabel() == QStringLiteral("count[0]") &&
+        simulation.signalsList[1].orderToken() == QStringLiteral("n1") &&
+        simulation.isPinOutput(QStringLiteral("n1")) &&
+        simulation.displayPinName(QStringLiteral("P23")) == QStringLiteral("count[0]"),
+        "Verilog waveform labels retain simulation symbols and pin directions", error);
+    ok &= check(!simulation.serializeSi().contains(QStringLiteral("count[0]")) &&
+                    simulation.serializeSi().contains(QStringLiteral("n1")),
+                "Display aliases never alter saved simulation identifiers");
+    NewSimDialog wizard(QStringLiteral("Name main; Device g22v10; PIN 1 = n0; PIN 23 = n1; n1 = n0;\n"),
+                        directory.filePath(QStringLiteral("main.si")), nullptr, simulation.signalLabels);
+    auto *signalTable = wizard.findChild<QTableWidget *>();
+    const auto *clockRole = signalTable ? qobject_cast<QComboBox *>(signalTable->cellWidget(0, 4)) : nullptr;
+    ok &= check(signalTable && signalTable->rowCount() == 2 &&
+                    signalTable->item(0, 1)->text() == QStringLiteral("clk") &&
+                    signalTable->item(1, 1)->text() == QStringLiteral("count[0]") &&
+                    clockRole && clockRole->currentIndex() == 1,
+                "Simulation wizard displays original Verilog names and recognizes clocks");
+    SimDocument wizardVectors;
+    ok &= check(wizardVectors.loadSiText(wizard.generatedSiText(), wizard.siFilePath(), &error) &&
+                    wizardVectors.allOrderedPins() == QStringList{QStringLiteral("n0"), QStringLiteral("n1")} &&
+                    wizardVectors.pinState(0, QStringLiteral("n0")) == QLatin1Char('C'),
+                "Verilog wizard labels serialize valid simulation identifiers and clock pulses", error);
+    if (signalTable && signalTable->rowCount() == 2) {
+        signalTable->item(1, 1)->setText(QStringLiteral("manual_signal"));
+        ok &= check(wizard.generatedSiText().contains(QStringLiteral("manual_signal")),
+                    "Simulation wizard retains explicit signal-name edits");
+    }
+    SimDocument physical;
+    ok &= check(physical.loadSiText(QStringLiteral(
+        "Name main; Device g22v10; ORDER: P1, P23; VECTORS: 0 L 1 H\n"),
+        directory.filePath(QStringLiteral("main.si")), &error) &&
+        physical.resolvePhysicalPinNames(&error) && physical.allOrderedPins() == QStringList{QStringLiteral("n0"), QStringLiteral("n1")} &&
+        physical.pinState(1, QStringLiteral("n1")) == QLatin1Char('H'),
+        "Timing simulation resolves physical pins to synthesized port names", error);
+    return ok;
 }
 
 // Options > Compiler Options and Simulator Options: every box gives the
@@ -761,6 +872,7 @@ int run() {
 
     // 3. Verify Compiler & Simulator option flag generation
     allOk &= checkCompilerOptions();
+    allOk &= checkVerilogProject();
     allOk &= checkCommandLineTools();
 
     // 4. Verify New Design & New .SI Wizards
@@ -1605,6 +1717,57 @@ int run() {
                            "Clear Recent Files also removes welcome project buttons");
         }
 
+        if (qEnvironmentVariable("LINCUPL_SELFTEST_VERILOG") == QStringLiteral("1")) {
+            QTemporaryDir rtlDirectory;
+            const QString primary = rtlDirectory.filePath(QStringLiteral("gates.v"));
+            QString error;
+            VerilogProject rtl = VerilogProject::defaults(primary);
+            rtl.top = QStringLiteral("gates");
+            rtl.device = QStringLiteral("g22v10");
+            rtl.sources << QStringLiteral("leaf module.v");
+            const bool ready = rtlDirectory.isValid() && rtl.save(primary, &error) &&
+                ProjectAccess::writeFile(primary, "module gates(input a, input b, output y); leaf u(a,b,y); endmodule\n", &error) &&
+                ProjectAccess::writeFile(rtlDirectory.filePath(QStringLiteral("leaf module.v")),
+                    "module leaf(input a, input b, output y); assign y = a & b; endmodule\n", &error) &&
+                ProjectAccess::writeFile(rtlDirectory.filePath(QStringLiteral("gates.pins")), "a : 2\nb : 3\ny : 23\n", &error) &&
+                ProjectAccess::writeFile(rtlDirectory.filePath(QStringLiteral("gates.si")),
+                    "Name gates; Device g22v10; ORDER: P2, P3, P23; VECTORS:\n0 0 L\n0 1 L\n1 0 L\n1 1 H\n", &error);
+            allOk &= check(ready, "Create a multi-source native Verilog project", error);
+            if (ready) {
+                win.openProject(primary);
+                win.openFile(rtlDirectory.filePath(QStringLiteral("leaf module.v")), true);
+                win.startCompile();
+                win.waitForActiveProcess(60000);
+                allOk &= check(win.lastRunSucceeded() &&
+                    QFileInfo::exists(rtlDirectory.filePath(QStringLiteral("gates.jed"))) &&
+                    QFileInfo::exists(rtlDirectory.filePath(QStringLiteral("gates.abs"))),
+                    "Native Compile builds the primary Verilog project from an additional source tab", win.buildLogText());
+                if (win.lastRunSucceeded()) {
+                    win.startSimulate();
+                    win.waitForActiveProcess(30000);
+                    allOk &= check(win.lastRunSucceeded(), "Native Verilog output uses the existing ABS simulation workflow", win.buildLogText());
+                    auto *pin = win.findChild<QAbstractButton *>(QStringLiteral("SourcePin23"));
+                    allOk &= check(pin && pin->text() == QStringLiteral("y"),
+                        "Native chip diagram uses original Verilog port names");
+                }
+                if (win.lastRunSucceeded()) {
+                    auto *leaf = win.editorForPath(rtlDirectory.filePath(QStringLiteral("leaf module.v")));
+                    if (leaf) {
+                        leaf->setPlainText(QStringLiteral("module leaf(input a, input b, output y); assign y = ; endmodule\n"));
+                        leaf->document()->setModified(true);
+                    }
+                    win.startCompile();
+                    win.waitForActiveProcess(30000);
+                    bool located = false;
+                    for (const auto &diagnostic : win.currentDiagnostics())
+                        located |= QFileInfo(diagnostic.filePath).fileName() == QStringLiteral("leaf module.v") && diagnostic.line == 1;
+                    allOk &= check(!win.lastRunSucceeded() && located,
+                        "Verilog diagnostics navigate to source paths containing spaces", win.buildLogText());
+                }
+                win.closeProject();
+            }
+        }
+
         {
             auto *output = win.findChild<QDockWidget *>(QStringLiteral("BuildDiagnosticsDock"));
             if (output) output->hide();
@@ -1676,6 +1839,33 @@ int run() {
                                    win.buildLogText().contains(QStringLiteral("Stopped by the user")),
                                "A running user tool can be stopped",
                                QStringLiteral("%1 ms").arg(t.elapsed()));
+#ifdef Q_OS_UNIX
+                const QString treeScript = QDir(tempDir.path()).filePath(QStringLiteral("child-tool.sh"));
+                const QString childMarker = QDir(tempDir.path()).filePath(QStringLiteral("child-survived"));
+                QString scriptError;
+                const bool treeReady = ProjectAccess::writeFile(treeScript,
+                    "(sleep 1; : > \"$1\") &\necho child-ready\nwait\n", &scriptError);
+                allOk &= check(treeReady, "Create compiler descendant cancellation fixture", scriptError);
+                if (treeReady) {
+                    UserTool treeTool;
+                    treeTool.menuName = QStringLiteral("Compiler descendants");
+                    treeTool.command = QStringLiteral("/bin/sh");
+                    treeTool.arguments = QStringLiteral("\"%1\" \"%2\"").arg(treeScript, childMarker);
+                    win.setUserTools({treeTool});
+                    win.runUserTool(0);
+                    bool childStarted = false;
+                    QTimer::singleShot(300, &win, [&win, &childStarted] {
+                        childStarted = win.buildLogText().contains(QStringLiteral("child-ready"));
+                        win.stopRunningTool();
+                    });
+                    win.waitForActiveProcess(10000);
+                    QEventLoop pause;
+                    QTimer::singleShot(1300, &pause, &QEventLoop::quit);
+                    pause.exec();
+                    allOk &= check(childStarted && !QFileInfo::exists(childMarker),
+                        "Stop terminates compiler descendant processes");
+                }
+#endif
                 win.closeProject();
             } else {
                 std::fprintf(stdout, "[INFO] /bin/echo or /bin/sleep missing; skipped running user tools.\n");
