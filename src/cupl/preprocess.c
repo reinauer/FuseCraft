@@ -2526,12 +2526,13 @@ static void directory_of(const char *path, char *dir, size_t dir_size, const cha
 
 /* Run both passes: <design>.pld -> <design>.mx -> CA<pid>.  The .mx file is
  * deleted unless 'e' was given; any error abandons the phase. */
-static void run_phase(void)
+static void run_phase(const char *input_path)
 {
     const char *source = g_args[5];
     parse_flags(g_args[6]);
 
-    char *pld_name = phase_file_name(&g_rt, phase_dir_prefix(&g_rt, source), source, ".pld");
+    char *pld_name = input_path ? phase_strdup(&g_rt, input_path, "") :
+        phase_file_name(&g_rt, phase_dir_prefix(&g_rt, source), source, ".pld");
     FILE *pld = open_file(pld_name, "rt");
     if (pld == NULL) {
         fatal_error(ERR_OPEN, pld_name, 0);
@@ -2578,7 +2579,7 @@ static void run_phase(void)
 /* Phase entry point.  argv[2] is the device library (its directory is
  * searched for include files), argv[3] the process id, argv[5] the design
  * file and argv[6] the option letters.  Returns 0 on success. */
-int preprocess_run(int argc, char **argv)
+int preprocess_run_source(int argc, char **argv, const char *input_path)
 {
     volatile int result = 1;
 
@@ -2596,10 +2597,15 @@ int preprocess_run(int argc, char **argv)
     }
 
     if (argc >= 7 && setjmp(g_abort_jmp) == 0) {
-        run_phase();
+        run_phase(input_path);
         result = 0;
     }
 
     phase_end(&g_rt);
     return result;
+}
+
+int preprocess_run(int argc, char **argv)
+{
+    return preprocess_run_source(argc, argv, NULL);
 }

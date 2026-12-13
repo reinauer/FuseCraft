@@ -81,8 +81,13 @@ def tables(text):
             r'static const devdecode_v8_(?:cell|route)_t (v8_(?:cells|routes)_\d+)\[\] = \{\n(.*?)\n\};',
             text, re.S):
         arrays[name] = literal('{' + body + '}')
+    declarations = re.findall(
+        r'^const devdecode_v8_t lincupl_v8_decoders\[\] = \{\n(.*?)^\};$',
+        text, re.M | re.S)
+    assert len(declarations) == 1, 'Expected exactly one V8 decoder table'
     result = {}
-    for row in re.findall(r'^    (\{"g(?:16|20)(?:v(?:p)?8|z8)[^\n]+),$', text, re.M):
+    for row in re.findall(r'^    (\{"g(?:16|20)(?:v(?:p)?8|z8)[^\n]+),$',
+                          declarations[0], re.M):
         row = re.sub(r'\b(v8_(?:cells|routes)_\d+)\b', r'"\1"', row)
         values = literal(row)
         keys = ('name', 'fuses', 'binding', 'pins', 'mode', 'complex_always', 'mode_select',

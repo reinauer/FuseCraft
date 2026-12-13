@@ -46,6 +46,14 @@ static void cupl_usage(void) {
     printf(" -m2 Quine-McCluskey \n");
     printf(" -m3 Presto          \n");
     printf(" -m4 Espresso        \n");
+    printf("Verilog/SystemVerilog input (.v/.sv):\n");
+    printf(" --top module       select the top module (default: automatic)\n");
+    printf(" --pins file.pins   assign Verilog port bits to device pins\n");
+    printf(" --source file.v    add another source file (repeatable)\n");
+    printf(" --include dir      add an include directory (repeatable)\n");
+    printf(" --define NAME=val  define a preprocessor macro (repeatable)\n");
+    printf(" --yosys program    select the synthesis executable\n");
+    printf(" --edif file.edf    import a synthesized netlist instead of running Yosys\n");
     printf("Normal exit\n");
 }
 

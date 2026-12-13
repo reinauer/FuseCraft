@@ -1,0 +1,8 @@
+{
+  "top": "counter",
+  "device": "g22v10",
+  "sources": ["verilog_counter.v"],
+  "pinFile": "verilog_counter.pins",
+  "includeDirectories": [],
+  "defines": {}
+}
