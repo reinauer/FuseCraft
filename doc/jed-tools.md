@@ -1370,6 +1370,13 @@ READY:18  # output
 For equation and graph export, `--labels` enables JEDEC `NOTE PINS`.
 `--pins FILE` enables it too. Explicit entries take priority over
 matching companion PLD declarations, then notes, then generated names.
+Pin labels may contain up to 79 bytes. For names that are reserved,
+too long or otherwise invalid in CUPL, the equation writers use a
+unique identifier such as `JPin9_0`. The original spelling appears
+in the JSON signal's `label` field and in text and CUPL comments.
+Comments escape asterisks, percent signs and nonprinting or non-ASCII
+bytes with a percent sign and two hex digits.
+
 The compatibility writers for PAL and GAL use their own pin-file and
 note conventions. Use `--no-names` alone to ignore external names.
 `--strict` requires STX and ETX in JEDEC, checks numeric fields and

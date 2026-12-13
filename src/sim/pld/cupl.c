@@ -104,7 +104,7 @@ static int is_reserved(const char *name)
     return 0;
 }
 
-static int is_identifier(const char *name)
+int pld_cupl_identifier(const char *name)
 {
     if (!isalpha((unsigned char)*name) || strlen(name) >= MAX_NAME)
         return 0;
@@ -153,7 +153,7 @@ static void choose_names(struct cupl *c)
     for (int p = 1; p <= d->npins; p++) {
         if (!c->used[p])
             continue;
-        if (is_identifier(d->name[p]))
+        if (pld_cupl_identifier(d->name[p]))
             snprintf(c->name[p], MAX_NAME, "%s", d->name[p]);
         else
             snprintf(c->name[p], MAX_NAME, "%s%d", p > d->package_pins ? "node" : "pin", cupl_pin(d, p));

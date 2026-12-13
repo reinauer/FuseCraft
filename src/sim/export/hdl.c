@@ -3,6 +3,7 @@
  * data and register feedback stay separate even on a bidirectional pad.
  */
 #include "graph.h"
+#include "../pld/cupl.h"
 #include "sim_export.h"
 #include "platform.h"
 #include "sim_seq.h"
@@ -191,6 +192,11 @@ static int read_names(graph_t *g, char *line, int explicit_names)
         char *end;
         unsigned long pin = strtoul(colon, &end, 10);
         if (*end || !pin || pin > g->npins || !strcmp(w, "/")) return 0;
+        for (unsigned i = 1; i <= g->npins; i++) {
+            const pad_t *other = &g->pins[i];
+            if (other->named == explicit_names && other->name[0] &&
+                !strcasecmp(other->name, w + (*w == '/'))) return 0;
+        }
         pad_t *p = &g->pins[pin];
         if (p->name[0] && p->named == explicit_names) return 0;
         p->named = explicit_names;
@@ -271,7 +277,7 @@ static int prepare_names(graph_t *g, char *error, size_t size)
 
 /* Equations are in declared polarity. Rebase both the left side and
  * every use of a renamed active-low pin before printing the new names. */
-int export_labels(graph_t *g, sim_equations_t *e, char **notes, const char *pins,
+int export_labels(graph_t *g, sim_equations_t *e, char **notes, const char *pins, eq_label_t **aliases,
                   char *error, size_t size)
 {
     graph_t labels = {.npins = g ? g->npins : e->npins};
@@ -291,18 +297,44 @@ int export_labels(graph_t *g, sim_equations_t *e, char **notes, const char *pins
         free(labels.pins);
         return ok;
     }
+    if (ok && aliases && e->nsignals) {
+        *aliases = calloc(e->nsignals, sizeof(**aliases));
+        if (!*aliases) {
+            snprintf(error, size, "out of memory recording pin labels");
+            ok = 0;
+        }
+    }
     for (unsigned i = 0; ok && i < e->nsignals; i++) {
         sim_eq_signal_t *s = &e->signals[i];
         if (!s->pin || s->pin > e->npins) continue;
         const pad_t *p = &labels.pins[s->pin];
         if (!p->name[0] || (!p->named && s->named)) continue;
-        if (strlen(p->name) >= sizeof(s->name) || !isalpha((unsigned char)p->name[0]) ||
-            strspn(p->name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != strlen(p->name)) {
-            snprintf(error, size, "invalid equation name for pin %u", s->pin);
-            ok = 0;
-            break;
+        if (pld_cupl_identifier(p->name)) {
+            strcpy(s->name, p->name);
+        } else {
+            if (!aliases) {
+                snprintf(error, size, "invalid equation name for pin %u", s->pin);
+                ok = 0;
+                break;
+            }
+            strcpy((*aliases)[i], p->name);
+            /* All extensions of this pin must agree. Avoid both current
+             * signal names and explicit names still to be applied. */
+            for (unsigned n = 0; ; n++) {
+                char id[32];
+                snprintf(id, sizeof(id), "JPin%u_%u", s->pin, n);
+                unsigned k = 0;
+                while (k < e->nsignals && (e->signals[k].pin == s->pin ||
+                       strcasecmp(e->signals[k].name, id))) k++;
+                if (k < e->nsignals) continue;
+                for (k = 1; k <= labels.npins; k++)
+                    if (!strcasecmp(labels.pins[k].name, id)) break;
+                if (k > labels.npins) {
+                    strcpy(s->name, id);
+                    break;
+                }
+            }
         }
-        strcpy(s->name, p->name);
         s->named = 1;
         if (s->low == p->label_low) continue;
         s->low = p->label_low;
@@ -327,8 +359,13 @@ int export_labels(graph_t *g, sim_equations_t *e, char **notes, const char *pins
                 !strcasecmp(e->signals[i].name, e->signals[j].name) &&
                 e->signals[i].pin != e->signals[j].pin) {
                 snprintf(error, size, "duplicate signal name %s", e->signals[i].name);
-                return 0;
+                ok = 0;
+                break;
             }
+    if (!ok && aliases) {
+        free(*aliases);
+        *aliases = NULL;
+    }
     return ok;
 }
 
@@ -344,7 +381,8 @@ static int write_equations(FILE *out, const char *path, const char *library, con
                            unsigned flags, int format, const char *pins, char *error, size_t size)
 {
     sim_equations_t e;
-    if (!sim_load_export(NULL, path, library, device, flags, &e, pins, error, size)) return 0;
+    eq_label_t *aliases = NULL;
+    if (!sim_load_export(NULL, path, library, device, flags, &e, pins, &aliases, error, size)) return 0;
     int ok = 1;
     for (unsigned i = 0; ok && i < e.nequations; i++) {
         if (e.equations[i].truncated && (format == -2 || format == SIM_EQ_PLD || (flags & SIM_LOAD_STRICT))) {
@@ -371,10 +409,11 @@ static int write_equations(FILE *out, const char *path, const char *library, con
         snprintf(error, size, "%s requires an external MAPL fitter", e.device);
         ok = 0;
     }
-    if (ok && !sim_equations_print(out, &e, format)) {
+    if (ok && !print_labeled_equations(out, &e, format, aliases)) {
         snprintf(error, size, "error writing equations");
         ok = 0;
     }
+    free(aliases);
     sim_equations_free(&e);
     return ok;
 }
@@ -396,7 +435,7 @@ int sim_export(FILE *out, const char *path, const char *library, const char *dev
         snprintf(error, size, "unknown source format %s", format);
         return 0;
     }
-    if (!sim_load_export(&g, path, library, device, flags, &e, pins, error, size)) return 0;
+    if (!sim_load_export(&g, path, library, device, flags, &e, pins, NULL, error, size)) return 0;
     int ok = prepare_names(&g, error, size);
     if (ok) {
         if (boolean) ok = graph_boolean(out, &g, format, error, size);
