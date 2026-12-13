@@ -19,6 +19,12 @@ macrocell: the register holds the complement, with the polarity fuse set,
 and drives the pin through the enable.  It used to take two in the legacy
 mode and with assigned pins (a register and a tri-state of its own).
 
+A register whose data becomes a constant only once the fitter has reduced
+it (low_late_const: a D input that is always 1, T inputs that are always 1
+or always 0) keeps the polarity of its power-up level too.  It used to be
+fitted as the other constant in the uninverted polarity, so it powered up
+with the wrong level.
+
 Each design is compiled through cupl and the native fitter for the ATF1502,
 ATF1504 and ATF1508, in legacy and in extended mode.  jedsim settles the fuse
 map from power-up, without a clock and without a reset, with every output
@@ -87,6 +93,17 @@ pin = clk; pin = a; pin = b; pin = e; pin = !q; pinnode = n;
 n = a # b; q.t = n & e; q.ck = clk;
 """, None, [({'a': 1, 'b': 1, 'e': 1}, {'q': 'L'}), ({'a': 1}, {'q': 'L'}), ({'e': 1}, {'q': 'L'}),
             ({'b': 1, 'e': 1}, {'q': 'H'})]),
+    # active-low registers whose data the fitter reduces to a constant after
+    # it moved the pin's inversion in front of the register: D 1 (q), T 1
+    # (t) and T 0 (u)
+    'low_late_const': ("""\
+pin = clk; pin = a; pin = b; pin = !q; pin = !t; pin = !u; pinnode = m; pinnode = n;
+m = a # b; n = a # b;
+q.d = a # q # !a & !q; q.ck = clk;
+t.t = m # !a & !b; t.ck = clk;
+u.t = n & !a & !b; u.ck = clk;
+""", None, [({}, {'q': 'L', 't': 'L', 'u': 'H'}), ({}, {'q': 'L', 't': 'H', 'u': 'H'}),
+            ({}, {'q': 'L', 't': 'L', 'u': 'H'})]),
     # active-low T register with output enable and preset, assigned pin
     't_oe': ("""\
 pin = clk; pin 4 = c; pin 5 = a; pin 6 = s; pin 24 = !q;
@@ -120,7 +137,9 @@ def check(bindir, library, work, name, device, mode):
             pins[m.group(1)] = m.group(2)
     regs = sorted({n for n in re.findall(r'^(\w+)\.[dt]\s*=', body, re.M)})
     low = set(re.findall(r'pin\s*\d*\s*=\s*!(\w+)', body))
-    inputs = [n for n in re.findall(r'pin\s*\d*\s*=\s*(\w+)\s*;', body) if n != 'clk' and n not in regs]
+    # an input that no function reads has no pin
+    inputs = [n for n in re.findall(r'pin\s*\d*\s*=\s*(\w+)\s*;', body)
+              if n != 'clk' and n not in regs and n in pins]
 
     def drive(values):
         return 'set ' + ' '.join(f'P{pins[n]}={1 if n == "c" else values.get(n, 0)}'

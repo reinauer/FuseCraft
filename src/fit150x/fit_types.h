@@ -418,6 +418,8 @@ typedef struct FitSlot {
     int   ar_src;     /* reset source: 4 global clear; 0x11 / 0x12 constant */
     int   oe_src;     /* OE source: 0xb..0x10 global OE 1..6, 0x11 always on, 0x12 off */
     FitInstance *inst; /* the register / tri-state cell placed here */
+    int   inv_const;  /* 1: the register's constant data comes from an inverted sum
+                         (jed_map_inverted_constant) */
 } FitSlot;
 
 /* One block input of the UIM (list of lists g_fit_uim_slots, created by

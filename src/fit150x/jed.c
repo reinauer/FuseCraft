@@ -805,6 +805,50 @@ static int jed_slot_is_empty(const FitSlot *slot)
     return util_str_icmp(slot->cascade, FIT_FREE_NAME) == 0;
 }
 
+/* A register or latch that holds the complement of its state
+ * (FitInstance.inv_state) has to power up 1, which takes the inverted sum
+ * (fit_prep_register_polarities).  A data function that becomes a constant
+ * only after the polarities were chosen (a tautology once a node is
+ * substituted) is written as that constant, which leaves the sum
+ * uninverted.  The macrocell inverts instead, and its sum is the complement
+ * of the constant: empty for 1, one product term without inputs (pt_true)
+ * for 0.  A T register then toggles on the complement of its sum, the same
+ * constant.  When no product term is free, the constant stays uninverted
+ * and the register powers up 1, with a warning. */
+static int jed_map_inverted_constant(FitSlot *slot, FitFct *fct)
+{
+    FitFctTree *t = fct->tree[0];
+    int one;
+    int k;
+
+    one = t->sel == FIT_SEL_CONST ? t->u.value != 0
+                                  : ((FitFctTree *)t->u.children->items[0])->u.value == 0;
+    if (entity_var_by_id(g_jed_ent, fct->var_id)->polarity == -1)
+        one = !one;
+    if (!one) {
+        for (k = 0; k < FIT_PT_PER_MC; k++)
+            if (slot->pt_use[k] == 0)
+                break;
+        if (k == FIT_PT_PER_MC) {
+            static const char text[] = "Warning: Register %s powers up at 1, not 0: its macrocell has"
+                                       " no product term left for its constant data; add a reset (.AR)"
+                                       " to start it at 0\n";
+            const char *name = latch_signal_source(g_jed_ent, slot->inst->q);
+
+            fprintf(g_msg, text, name);
+            fprintf(g_fit_report, text, name);
+            return 1;
+        }
+        k = jed_take_pterm(slot, 1);
+        if (k == 0)
+            return 0;
+        g_jed_map->pt_true[slot->macrocell - 1][k - 1] = 1;
+    }
+    slot->polarity = -1;
+    slot->inv_const = 1;
+    return 1;
+}
+
 /* product terms and control sources of one slot. */
 static int jed_map_slot(FitSlot *slot)
 {
@@ -874,6 +918,10 @@ static int jed_map_slot(FitSlot *slot)
     }
     if (fct == NULL)
         return 0;
+    if (util_str_icmp(slot->fn_kind, "reg") == 0 && inst->inv_state != 0
+        && tt2_tree_is_const(fct->tree[0]) != 0
+        && !(FIT_EXT && slot->fct_id != 0 && util_str_icmp(slot->buried, FIT_FREE_NAME) != 0))
+        return jed_map_inverted_constant(slot, fct);
     /* the extended mode also maps a constant function when the macrocell has a
      * buried signal beside it */
     if (tt2_tree_is_const(fct->tree[0]) == 0
@@ -951,6 +999,8 @@ static int jed_fct_is_one(const FitSlot *slot)
     fct = entity_find_fct(g_jed_ent, id);
     if (fct == NULL)
         return 0;       /* no function */
+    if (slot->inv_const != 0)
+        return 0;       /* the inverted sum gives the constant */
     return fct->tree[0]->sel == FIT_SEL_CONST && fct->tree[0]->u.value == 1;
 }
 

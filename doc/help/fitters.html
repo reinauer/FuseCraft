@@ -129,7 +129,13 @@ keeps them and the board layout stays valid.</p>
 macrocell the polarity fuse, which inverts the sum of products, also sets
 the level the register powers up with.  The fitter therefore gives each
 register the polarity that makes it power up at 0, even where the
-complement of its function has fewer product terms.</p>
+complement of its function has fewer product terms.  This holds for a
+register whose data the fitter reduces to a constant as well: where the
+macrocell has to invert, its sum is the complement of the constant, which
+for the constant 0 takes one product term.  In the rare case that the
+macrocell has no product term left for it, the register powers up at 1 and
+the fitter says so:</p>
+<pre class="output">Warning: Register q powers up at 1, not 0: its macrocell has no product term left for its constant data; add a reset (.AR) to start it at 0</pre>
 <p>When the design does not fit that way, the fitter tries again with
 some registers in the polarity with fewer product terms: as few as it
 needs, those that save the most terms first.  If the design then fits,
