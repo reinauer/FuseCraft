@@ -477,7 +477,11 @@ endif()
 # comparisons use optional reference libraries staged with support data.
 enable_testing()
 include(cmake/icarus.cmake)
+include(cmake/yosys.cmake)
 set(_rtl_test_options)
+if(LINCUPL_YOSYS_PREFIX)
+    list(APPEND _rtl_test_options --yosys "${LINCUPL_YOSYS_PREFIX}/bin/yosys${CMAKE_EXECUTABLE_SUFFIX}")
+endif()
 if(LINCUPL_ICARUS_PREFIX)
     list(APPEND _rtl_test_options --icarus-prefix "${LINCUPL_ICARUS_PREFIX}")
 endif()
@@ -498,6 +502,8 @@ add_test(NAME csim_physical_pins COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_physical_pins.py"
     "$<TARGET_FILE_DIR:cupl>" "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl")
 set_tests_properties(csim_physical_pins PROPERTIES TIMEOUT 60)
+add_test(NAME yosys_runtime COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/yosys_runtime.py")
 add_test(NAME macos_signing COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_signing.py")
 add_test(NAME macos_dmg_layout COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_dmg_layout.py")
 add_test(NAME macos_cli_install COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_cli_install.py")

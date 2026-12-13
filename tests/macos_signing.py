@@ -111,6 +111,57 @@ class SigningTests(unittest.TestCase):
             self.assertIsNone(package.helper_identifier(contents, contents / "Helpers" / f"icarus-{Path(relative).name}",
                                                         "org.lincupl.LinCUPL"))
 
+    def test_yosys_keeps_relocatable_data_and_sibling_abc_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            prefix = root / "prefix"
+            contents = root / "Original.app/Contents"
+            runtime = contents / "Resources/share/lincupl/yosys"
+            for name in ("yosys", "yosys-abc"):
+                path = prefix / "bin" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(bytes.fromhex("cafebabe") + name.encode())
+            data = prefix / "share/yosys"
+            data.mkdir(parents=True)
+            (data / "simlib.v").write_text("module test; endmodule\n")
+            (prefix / "lincupl-yosys.json").write_text('{"target":"Darwin"}\n')
+            package.copy_yosys_runtime(prefix, runtime, contents / "Helpers")
+            self.assertFalse(list(package.macho_files(runtime)))
+            self.assertEqual(len(list(package.macho_files(contents / "Helpers"))), 2)
+            moved = root / "Renamed app with spaces.app"
+            contents.parent.rename(moved)
+            runtime = moved / "Contents/Resources/share/lincupl/yosys"
+            real_binary = (runtime / "bin/yosys").resolve()
+            self.assertEqual(real_binary.parent, (moved / "Contents/Helpers/yosys/bin").resolve())
+            self.assertEqual((real_binary.parent / "yosys-abc").read_bytes(),
+                             (prefix / "bin/yosys-abc").read_bytes())
+            self.assertEqual((real_binary.parent / "../share/yosys/simlib.v").read_text(),
+                             (data / "simlib.v").read_text())
+            self.assertFalse(Path((runtime / "bin/yosys").readlink()).is_absolute())
+            self.assertFalse(Path((real_binary.parent / "../share/yosys").readlink()).is_absolute())
+
+    def test_synthesis_helpers_inherit_the_sandbox(self):
+        contents = Path("LinCUPL.app/Contents")
+        for name in ("yosys", "yosys-abc"):
+            self.assertEqual(package.helper_identifier(contents,
+                             contents / "Helpers/yosys/bin" / name, "org.lincupl.LinCUPL"),
+                             f"org.lincupl.LinCUPL.synthesis.{name}")
+        self.assertIsNone(package.helper_identifier(contents,
+                          contents / "Helpers/yosys/share/yosys/simlib.v", "org.lincupl.LinCUPL"))
+
+    def test_yosys_runtime_does_not_require_unused_abc(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            prefix, runtime = root / "prefix", root / "Contents/Resources/yosys"
+            (prefix / "bin").mkdir(parents=True)
+            (prefix / "bin/yosys").write_bytes(bytes.fromhex("cafebabe") + b"code")
+            (prefix / "share/yosys").mkdir(parents=True)
+            (prefix / "share/yosys/simlib.v").write_text("module test; endmodule\n")
+            (prefix / "lincupl-yosys.json").write_text('{"abc":false}\n')
+            package.copy_yosys_runtime(prefix, runtime, root / "Contents/Helpers")
+            self.assertTrue((runtime / "bin/yosys").is_file())
+            self.assertFalse((runtime / "bin/yosys-abc").exists())
+
     def test_package_version_follows_the_configured_build(self):
         with tempfile.TemporaryDirectory() as temporary:
             build = Path(temporary)

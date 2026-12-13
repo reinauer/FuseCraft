@@ -22,17 +22,24 @@ not replace runtime testing on the oldest supported OS.
 
 ## Build
 
-Use a full Xcode installation, CMake 3.24 or newer, Ninja and Python 3.12
-or newer. Select the desired Xcode without changing the system-wide setting:
+Use a full Xcode installation, CMake 3.28 or newer, Ninja, Python 3.12
+or newer, Autoconf, Bison 3.6 or newer, Flex 2.6 or newer, and gperf.
+Install Bison and Flex with Homebrew (`brew install bison flex`) so the
+synthesis builder uses a matching lexer generator and C++ header.
+Select the desired Xcode without changing the system-wide setting:
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 python3 tools/macos-build-qt.py
+python3 tools/build_icarus_native.py --jobs 3
+python3 tools/build_yosys_native.py --jobs 3
 python3 wincupl-extract-data
 cmake -S . -B build/macos -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
   '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' \
   -DQt6_DIR="$PWD/build/macos-qt/install/lib/cmake/Qt6" \
+  -DLINCUPL_ICARUS_PREFIX="$PWD/build/icarus-native/install" \
+  -DLINCUPL_YOSYS_PREFIX="$PWD/build/yosys-native/install" \
   -DLINCUPL_USE_QTHELP=OFF
 cmake --build build/macos --parallel 8
 python3 tools/macos-package.py
@@ -46,6 +53,11 @@ Qt Help is optional; the package uses the existing offline HTML help viewer
 so QtBase is sufficient. The build remains outside the source checkout's
 tracked files. Output directories must be new to prevent overwriting an
 existing package.
+
+The Icarus and Yosys builders also target both architectures and macOS 13.
+The package includes their runtimes, source archives and license notices;
+users can compile Verilog and run timing simulation without installing
+additional development tools.
 
 The support-data step stages the device categories, diagnostic descriptions,
 macros and reference examples also used by the desktop Windows package.
@@ -235,6 +247,8 @@ cmake -S . -B build/macos-store -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
   '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' \
   -DQt6_DIR="$PWD/build/macos-qt/install/lib/cmake/Qt6" \
+  -DLINCUPL_ICARUS_PREFIX="$PWD/build/icarus-native/install" \
+  -DLINCUPL_YOSYS_PREFIX="$PWD/build/yosys-native/install" \
   -DLINCUPL_USE_QTHELP=OFF -DLINCUPL_APP_STORE=ON
 cmake --build build/macos-store --parallel 8
 python3 tools/macos-package.py --build build/macos-store \

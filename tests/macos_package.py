@@ -54,7 +54,21 @@ def main():
             (project / "test.jed").unlink()
             assert "Design fits successfully" in run("cupl", "-jx", "test.pld")
             assert (project / "test.jed").stat().st_size > 0
-        print(f"Packaged applications, library, simulator and fitters pass ({args.architecture or 'host'})")
+        # PATH contains no developer toolchain: Verilog must use the signed
+        # app's own synthesis executable and executable-relative data files.
+        (project / "rtl.v").write_text(
+            "module counter(input clk, input reset, output reg [3:0] count);\n"
+            "always @(posedge clk) if (reset) count <= 0; else count <= count + 1;\n"
+            "endmodule\n")
+        (project / "rtl.pins").write_text(
+            "clk : 1\nreset : 2\ncount[0] : 23\ncount[1] : 22\ncount[2] : 21\ncount[3] : 20\n")
+        (project / "rtl.si").write_text(
+            "ORDER: P1,P2,P20,P21,P22,P23;\nVECTORS:\nC1LLLL\nC0LLLH\nC0LLHL\nC0LLHH\n")
+        run("cupl", "-ja", "--top", "counter", "g22v10", "rtl.v")
+        assert (project / "rtl.jed").stat().st_size > 0
+        assert (project / "rtl.rtlmap").is_file()
+        run("csim", "-fl", "g22v10", "rtl")
+        print(f"Packaged applications, library, simulator, fitters and synthesis pass ({args.architecture or 'host'})")
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ jobs:
   build:
     name: ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -42,18 +42,23 @@ jobs:
           EXPECTED_ARCH: ${{ matrix.architecture }}
         run: test "$(uname -m)" = "$EXPECTED_ARCH"
 
+      - name: Set up build Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
       - name: Install Linux Qt dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y qt6-base-dev qt6-tools-dev qt6-tools-dev-tools autoconf bison flex gperf
+          sudo apt-get install -y qt6-base-dev qt6-tools-dev qt6-tools-dev-tools autoconf bison flex gperf ninja-build
 
       # The macOS archive links Homebrew's Qt, which is built for the runner's
       # system. It stays a per-commit artifact; releases ship the DMG instead,
       # whose Qt is built for macOS 13 (macos-app).
       - name: Install macOS Qt dependencies
         if: runner.os == 'macOS'
-        run: brew install qt autoconf bison flex gperf
+        run: brew install qt autoconf bison flex gperf ninja
 
       - name: Cache native timing simulator
         id: icarus
@@ -70,6 +75,21 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then options+=(--macos-architectures arm64); fi
           python3 tools/build_icarus_native.py --jobs 3 "${options[@]}"
 
+      - name: Cache native synthesis tools
+        id: yosys
+        uses: actions/cache@v5
+        with:
+          path: build/yosys-native/install
+          key: yosys-${{ runner.os }}-${{ matrix.architecture }}-${{ hashFiles('tools/yosys_source.py', 'tools/build_yosys_native.py') }}
+
+      - name: Build native synthesis tools
+        if: steps.yosys.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          options=()
+          if [[ "$RUNNER_OS" == macOS ]]; then options+=(--macos-architectures arm64); fi
+          python3 tools/build_yosys_native.py --jobs 3 "${options[@]}"
+
       - name: Configure
         run: >-
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -77,6 +97,7 @@ jobs:
           -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
           -DLINCUPL_BUILD_GUI=ON
           -DLINCUPL_ICARUS_PREFIX=${{ github.workspace }}/build/icarus-native/install
+          -DLINCUPL_YOSYS_PREFIX=${{ github.workspace }}/build/yosys-native/install
 
       - name: Build
         run: cmake --build build --parallel 3
@@ -195,10 +216,55 @@ jobs:
           path: build/icarus-native/install
           if-no-files-found: error
 
+  yosys-windows:
+    name: Bundled Windows synthesis tools (MSVC)
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up build Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Cache Windows synthesis tools
+        id: yosys
+        uses: actions/cache@v5
+        with:
+          path: build/yosys-native/install
+          key: yosys-windows-msvc2022-x86_64-${{ hashFiles('tools/yosys_source.py', 'tools/build_yosys_native.py') }}
+
+      - name: Install native parser generators
+        if: steps.yosys.outputs.cache-hit != 'true'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          choco install winflexbison3 --yes --no-progress
+          Get-Command win_bison
+          Get-Command win_flex
+
+      - name: Build native Windows synthesis tools
+        if: steps.yosys.outputs.cache-hit != 'true'
+        run: python tools/build_yosys_native.py --jobs 3
+
+      - name: Test relocated synthesis runtime
+        run: python tools/build_yosys_native.py --test-prefix build/yosys-native/install
+
+      - name: Upload synthesis tools and sources
+        uses: actions/upload-artifact@v7
+        with:
+          name: yosys-windows-x86_64
+          path: build/yosys-native/install
+          if-no-files-found: error
+
   windows:
     name: windows-x86_64 (MSVC)
     runs-on: windows-2022
-    needs: icarus-windows
+    needs: [icarus-windows, yosys-windows]
     timeout-minutes: 90
     defaults:
       run:
@@ -208,6 +274,11 @@ jobs:
         uses: actions/checkout@v7
         with:
           submodules: true
+
+      - name: Set up build Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
 
       - name: Set up Node for WebCUPL
         uses: actions/setup-node@v7
@@ -225,6 +296,15 @@ jobs:
       - name: Test bundled timing simulator on Windows
         run: python tools/build_icarus_native.py --test-prefix build/icarus-native/install
 
+      - name: Download bundled synthesis tools
+        uses: actions/download-artifact@v8
+        with:
+          name: yosys-windows-x86_64
+          path: build/yosys-native/install
+
+      - name: Test bundled synthesis tools on Windows
+        run: python tools/build_yosys_native.py --test-prefix build/yosys-native/install
+
       - name: Install Qt for MSVC
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -241,6 +321,7 @@ jobs:
           -DLINCUPL_BUILD_GUI=ON
           -DLINCUPL_BUILD_WEB=ON
           -DLINCUPL_ICARUS_PREFIX="$PWD/build/icarus-native/install"
+          -DLINCUPL_YOSYS_PREFIX="$PWD/build/yosys-native/install"
 
       - name: Build
         run: cmake --build build --config Release --parallel 3
@@ -319,6 +400,17 @@ jobs:
       - name: Build timing simulator for macOS 13
         if: steps.icarus.outputs.cache-hit != 'true'
         run: python3 tools/build_icarus_native.py --jobs 3
+
+      - name: Cache universal synthesis tools
+        id: yosys
+        uses: actions/cache@v5
+        with:
+          path: build/yosys-native/install
+          key: yosys-macos-universal-${{ steps.sdk.outputs.version }}-${{ hashFiles('tools/yosys_source.py', 'tools/build_yosys_native.py') }}
+
+      - name: Build synthesis tools for macOS 13
+        if: steps.yosys.outputs.cache-hit != 'true'
+        run: python3 tools/build_yosys_native.py --jobs 3
 
       - name: Cache private Qt runtime and sources
         id: qt
@@ -425,6 +517,7 @@ jobs:
             -DQt6_DIR="$PWD/build/macos-qt/install/lib/cmake/Qt6" \
             -DLINCUPL_USE_QTHELP=OFF \
             -DLINCUPL_ICARUS_PREFIX="$PWD/build/icarus-native/install" \
+            -DLINCUPL_YOSYS_PREFIX="$PWD/build/yosys-native/install" \
             -DLINCUPL_SPARKLE_FRAMEWORK="$LINCUPL_SPARKLE_FRAMEWORK"
           cmake --build build/macos --parallel 3
 
@@ -433,6 +526,7 @@ jobs:
           python3 tools/macos-package.py
           python3 tests/macos_package.py build/package/LinCUPL.app
           python3 tools/build_icarus_native.py --test-prefix build/package/LinCUPL.app/Contents/Resources/iverilog
+          python3 tools/build_yosys_native.py --test-prefix build/package/LinCUPL.app/Contents/Resources/share/lincupl/yosys
 
       - name: Create disk image
         run: |
@@ -441,6 +535,7 @@ jobs:
           cp build/package/LinCUPL.app/Contents/Resources/licenses/Qt/SOURCE.md dist/Qt-source.md
           ditto -c -k --keepParent build/package/LinCUPL.app/Contents/Resources/licenses/Qt/source dist/Qt-rebuild.zip
           cp build/package/LinCUPL.app/Contents/Resources/licenses/Icarus/iverilog-v13_0-sources.tar.gz dist/
+          cp build/package/LinCUPL.app/Contents/Resources/licenses/Yosys/yosys-0.71.tar.gz dist/yosys-0.71-sources.tar.gz
 
       # The update feed of a release: the app reads appcast.xml from the
       # latest release and installs only DMGs signed with this key.
@@ -499,6 +594,7 @@ jobs:
             dist/Qt-source.md
             dist/Qt-rebuild.zip
             dist/iverilog-v13_0-sources.tar.gz
+            dist/yosys-0.71-sources.tar.gz
           if-no-files-found: error
 
       - name: Build and verify sandbox packaging
@@ -544,6 +640,7 @@ jobs:
           Qt source-download instructions and checksums are in `Qt-source.md`.
           `Qt-rebuild.zip` contains the compatibility patch and build recipe.
           `iverilog-v13_0-sources.tar.gz` contains complete timing simulator sources and build recipes.
+          `yosys-0.71-sources.tar.gz` contains the unmodified synthesis tool sources and bundled dependency notices.
           NOTICES
             if [[ -n "$previous" ]]; then
               echo
@@ -579,7 +676,8 @@ jobs:
           test -s dist/Qt-rebuild.zip
           test -s dist/appcast.xml
           test -s dist/iverilog-v13_0-sources.tar.gz
-          (cd dist && sha256sum lincupl-*.tar.gz lincupl-*.zip lincupl-*.dmg lincupl-*.pkg appcast.xml Qt-source.md Qt-rebuild.zip iverilog-v13_0-sources.tar.gz > SHA256SUMS)
+          test -s dist/yosys-0.71-sources.tar.gz
+          (cd dist && sha256sum lincupl-*.tar.gz lincupl-*.zip lincupl-*.dmg lincupl-*.pkg appcast.xml Qt-source.md Qt-rebuild.zip iverilog-v13_0-sources.tar.gz yosys-0.71-sources.tar.gz > SHA256SUMS)
 
       - name: Publish release
         uses: softprops/action-gh-release@v3
@@ -593,6 +691,7 @@ jobs:
             dist/Qt-source.md
             dist/Qt-rebuild.zip
             dist/iverilog-v13_0-sources.tar.gz
+            dist/yosys-0.71-sources.tar.gz
             dist/SHA256SUMS
           # Only the Qt notes and the comparison link: the summary of a
           # release is written by hand on its page once it is published.
