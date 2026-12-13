@@ -26,6 +26,7 @@
 #include "xc95_timing.h"
 #include "cli.h"
 #include "jedread.h"
+#include "locate.h"
 
 #include <ctype.h>
 #include <limits.h>
@@ -97,6 +98,33 @@ static int close_output(FILE *fp, const char *name)
     return ok;
 }
 
+/* A JEDEC file is written as "<name>.new" and replaces <name> only when
+ * everything went well, so that a run that fails leaves an existing file
+ * as it was; NULL for standard output */
+static char *temp_name(const char *name)
+{
+    if (!name || !strcmp(name, "-")) return NULL;
+    size_t n = strlen(name);
+    char *temp = malloc(n + sizeof(".new"));
+    if (!temp) exit(2);
+    memcpy(temp, name, n);
+    memcpy(temp + n, ".new", sizeof(".new"));
+    return temp;
+}
+
+static int finish_output(char *temp, int created, const char *name, int ok)
+{
+    if (temp) {
+        if (ok && lincupl_replace_file(temp, name) != 0) {
+            fprintf(stderr, "xc95fit: cannot write %s\n", name);
+            ok = 0;
+        }
+        if (!ok && created) remove(temp);
+        free(temp);
+    }
+    return ok;
+}
+
 /* "<base>.jed" for "<base>.<ext>" */
 static char *jed_name(const char *input)
 {
@@ -138,9 +166,12 @@ static int write_config_jed(const char *config, const char *output)
     }
     char *name = output ? NULL : jed_name(config);
     const char *target = output ? output : name;
-    FILE *out = target ? open_output(target, "wb") : NULL;
+    char *temp = temp_name(target);
+    FILE *out = target ? open_output(temp ? temp : target, "wb") : NULL;
+    int created = out != NULL;
     ok = out && xc95_jed_write(out, &cfg, fuses, "xc95fit " LINCUPL_VERSION);
     ok = out && close_output(out, target) && ok;
+    ok = finish_output(temp, created, target, ok);
     free(name);
     free(fuses);
     return ok ? 0 : 2;
@@ -428,7 +459,9 @@ static int write_fit(const char *design, const char *output, XNet *net, const XM
     if (!ok) fprintf(stderr, "xc95fit: %s: %s\n", design, err);
     char *jed = output ? NULL : with_extension(design, ".jed");
     const char *target = output ? output : jed;
-    FILE *out = ok ? open_output(target, "wb") : NULL;
+    char *temp = temp_name(target);
+    FILE *out = ok ? open_output(temp ? temp : target, "wb") : NULL;
+    int created = out != NULL;
     ok = out && xc95_jed_write(out, &cfg, fuses, "xc95fit " LINCUPL_VERSION);
     ok = out && close_output(out, target) && ok;
     free(fuses);
@@ -490,6 +523,7 @@ static int write_fit(const char *design, const char *output, XNet *net, const XM
         mcs += pl->slot[j].node >= 0;
         for (int t = 0; t < XC95_PTS; t++) pts += pl->slot[j].use[t] != XT_NONE;
     }
+    ok = finish_output(temp, created, target, ok);
     if (ok) printf("xc95fit: %s: %d macrocells, %d product terms; %s written\n", design, mcs, pts, target);
     free(fit);
     free(jed);

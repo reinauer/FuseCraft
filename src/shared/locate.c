@@ -54,6 +54,18 @@ int lincupl_is_reg_file(const char *path) {
     return (stat(path, &st) == 0 && S_ISREG(st.st_mode)) ? 1 : 0;
 }
 
+int lincupl_replace_file(const char *from, const char *to) {
+    char src[PATH_MAX], dst[PATH_MAX];
+    if (!from || !to) return -1;
+    lincupl_normalize_slashes(from, src, sizeof(src));
+    lincupl_normalize_slashes(to, dst, sizeof(dst));
+#ifdef _WIN32
+    return MoveFileExA(src, dst, MOVEFILE_REPLACE_EXISTING) ? 0 : -1;
+#else
+    return rename(src, dst);
+#endif
+}
+
 int lincupl_is_dir(const char *path) {
     struct stat st;
     if (!path || !path[0]) return 0;

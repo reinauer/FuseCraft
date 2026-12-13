@@ -1770,7 +1770,7 @@ static void write_jedec_fuses(void)
 }
 
 /* Create the .jed file, named after the design unless the 'n' option is
- * given */
+ * given.  It replaces an existing file only when the compilation succeeds. */
 static void open_jedec(void)
 {
     if (!(g.options & OPT_N)) {
@@ -1781,7 +1781,7 @@ static void open_jedec(void)
     } else {
         s_jed_name = make_path(source_dir(g.args[5]), g.args[5], ".jed");
     }
-    s_jed_fp = open_file(s_jed_name, "wt");
+    s_jed_fp = open_output(s_jed_name, "wt");
     if (s_jed_fp == NULL) {
         fatal_error(ERR_OPEN, s_jed_name);
     }
