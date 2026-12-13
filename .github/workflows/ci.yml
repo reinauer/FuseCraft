@@ -248,6 +248,12 @@ jobs:
       - name: Stage installation before downloading device data
         run: cmake --install build --config Release --prefix "$PWD/package/stage"
 
+      - name: Check timing and packaging workflows
+        run: >-
+          ctest --test-dir build -C Release --parallel 3
+          -R "^(macos_signing|timing_simulation|webcupl_timing_api)$"
+          --output-on-failure --no-tests=error
+
       - name: Download and verify device data
         run: python wincupl-extract-data
 
