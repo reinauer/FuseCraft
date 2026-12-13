@@ -86,14 +86,79 @@ design again with every XOR multiplied out and runs the fitter on that, so
 a design that fits multiplied out always fits. A design that fits neither
 way takes as long to report so as it did before the XOR form existed.
 
-### Environment
+## Choosing the form
 
-`LINCUPL_PLA_XOR` changes the choice:
+The XOR form is smaller than the sum of products, but it is not always the
+better fit: an operand that is a sum of several products may need a
+macrocell of its own where the multiplied-out sum would not, or the fitter
+may find a smaller cover of the sum than the bounds above suggest. By
+default (`auto`), when `cupl` writes an equation in XOR form, it fits the
+design both ways and keeps the better result:
+
+1. the one with fewer macrocells;
+2. with as many macrocells, the one with fewer product terms;
+3. with as many terms, the one with the shorter worst-case delay: the
+   latest arrival at an output pin, or with the setup time at a register.
+   The fitter computes it from its timing model of the device, whether or
+   not the report shows path delays;
+4. with the same delay, the multiplied-out form.
+
+The macrocells and product terms are those of the fit report (`Total
+Nodes+FB/MCells` and `Total Pts` of the ATF150x fitters, the `Logic:` line
+of `xc95fit`). If only one form fits, `cupl` keeps that one. The files of
+the first fit (the `.jed`, `.fit`, `.tt2`, `.doc` and every other file of
+the design) are kept in memory while the second one is made, and are put
+back when the XOR form is the better one. The screen and the end of the
+kept `.fit` report then say what was compared:
+
+```text
+XOR form: 13 macrocells / 78 terms; multiplied out: 24 macrocells / 56 terms; keeping the XOR form (fewer macrocells).
+```
+
+The delays are shown only when they decide. Multiplying out can take
+`cupl` a long time where the sum of products grows exponentially, as for
+the parity of many inputs, and the fitter longer still. The second compile
+is therefore given a fixed amount of work in the expansion (a count of its
+steps, the same on every machine), a little short of what the parity of 12
+inputs needs; past that it is given up and the XOR form is kept
+(`multiplied out: too large, not fitted`). Comparators, adders and
+other XOR logic of ordinary designs typically stay well below it. If the
+second compile fails for another reason, the XOR form is kept as well
+(`multiplied out: does not compile`).
+
+A design whose equations are all multiplied out anyway is compiled and
+fitted once, as before, and its outputs do not change.
+
+The choice is made per design, not per equation; both fits take the same
+equations, one with the XOR form where `cupl` would write it, the other
+with every XOR multiplied out.
+
+### Settings
+
+The design can choose the form with a property that `cupl` reads itself:
+
+```text
+PROPERTY LINCUPL { xor_form = off; };
+```
+
+The environment variable `LINCUPL_PLA_XOR` takes the same values and,
+when it is set, overrides the property, so that a test or a script can
+compile every design one way. An unknown value of the variable is ignored;
+an unknown item or value of the property is reported as a warning and
+ignored.
 
 | Value    | Effect                                                         |
 |----------|----------------------------------------------------------------|
-| `flat`   | Every XOR is multiplied out, for any fitter: the PLA as before. |
-| `always` | Every equation with XOR that has an XOR form of at least two operands is written in XOR form, whatever its size. For tests. |
+| `auto`   | The default: the XOR form where it is smaller, as above, and the better of the two fits. |
+| `on`     | Every equation with XOR that has an XOR form of at least two operands is written in XOR form, whatever its size; one fit, multiplied out only if that one does not fit. |
+| `off`    | Every XOR is multiplied out, for any fitter: the PLA as before the XOR form existed. |
+
+`flat` and `always`, the names of earlier versions, are taken for `off`
+and `on`.
+
+The other fitters ignore `PROPERTY LINCUPL`: `cupl` copies it into the
+fitter input like any property, and the fitters read only their own
+vendor's (`ATMEL`, `XILINX`).
 
 ## What the fitters do with it
 

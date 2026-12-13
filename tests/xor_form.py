@@ -4,11 +4,16 @@
 
 cupl writes an equation with XOR for fit1502/1504/1508 and xc95fit in its
 XOR form (doc/pla-xor.md) when the sum of products would be large, and
-always with LINCUPL_PLA_XOR=always; LINCUPL_PLA_XOR=flat multiplies every
-XOR out.  Random designs that mix XOR with AND, OR and NOT, with D and T
-registers, buried nodes and active-low pins are compiled and fitted both
-ways, and jedsim steps both fuse maps through the same random sequences of
-input levels; every output must agree.  The pins are matched by name,
+then also fits it multiplied out and keeps the better result
+(LINCUPL_PLA_XOR=auto, the default); LINCUPL_PLA_XOR=on writes every XOR
+in the XOR form, LINCUPL_PLA_XOR=off multiplies every XOR out.  Random
+designs that mix XOR with AND, OR and NOT, with D and T registers, buried
+nodes and active-low pins are compiled and fitted with on and off, and
+jedsim steps both fuse maps through the same random sequences of input
+levels; every output must agree.  With auto, the result must follow the
+equations too, and where both forms were fitted, the one kept must be the
+smaller as the comparison line says, and its fit report must have its
+size.  The pins are matched by name,
 since the two fits may place them differently.  Wide parity functions are
 then compiled and fitted with the default setting and checked against
 their model; on the ATF150x also without the XOR gates of the macrocells
@@ -33,7 +38,7 @@ EXE = '.exe' if os.name == 'nt' else ''
 
 
 def run_cupl(bindir, work, name, mode, timeout=600, gate=True):
-    """compile and fit work/name.pld; mode is 'flat', 'always' or None
+    """compile and fit work/name.pld; mode is 'off', 'on', 'auto' or None
     (default); gate=False: fit1502/1504/1508 leave out the XOR gates"""
     env = dict(os.environ)
     env.pop('LINCUPL_PLA_XOR', None)
@@ -276,7 +281,7 @@ def random_design(rng, name, device):
     return '\n'.join(lines) + '\n'
 
 
-def fit_both(bindir, work, name, text, modes=('flat', 'always')):
+def fit_both(bindir, work, name, text, modes=('off', 'on', 'auto')):
     """fit the design once per mode, each in its own directory"""
     result = {}
     for mode in modes:
@@ -289,6 +294,7 @@ def fit_both(bindir, work, name, text, modes=('flat', 'always')):
 
 
 def check_random(bindir, rng, count, keep):
+    auto_stats = {'compared': 0, 'xor': 0, 'flat': 0}
     failures = 0
     compared = 0
     flat_failures = []
@@ -299,16 +305,17 @@ def check_random(bindir, rng, count, keep):
         work = Path(tempfile.mkdtemp(prefix='xorform_'))
         try:
             res = fit_both(bindir, work, name, text)
-            okf, df, logf = res['flat']
-            okx, dx, logx = res['always']
+            okf, df, logf = res['off']
+            okx, dx, logx = res['on']
+            oka, da, loga = res['auto']
             tt2 = next(iter(dx.glob('*.tt2')), None) or next(iter(dx.glob('*.pla')), None)
             uses_xor = tt2 is not None and '.X1' in tt2.read_text(errors='replace')
             if not okf and not okx:
                 continue
-            problem = None
+            problem = check_auto(bindir, name, n, okf or okx, oka, da, loga, df if okf else None, auto_stats)
             if okf and not okx:
                 problem = 'fits flat but not in XOR form'
-            elif okx and okf:
+            elif okx and okf and not problem:
                 a, b = Fitted(bindir, df, name), Fitted(bindir, dx, name)
                 model = Model(df / (name + '.pld'), df / (name + '.doc'))
                 problem = compare_fits(a, b, random.Random(n), clock='clk')
@@ -342,6 +349,111 @@ def check_random(bindir, rng, count, keep):
             shutil.rmtree(work, ignore_errors=True)
     print('%d random designs, %d compared, %d failures; the flat form left the equations in %d' % (
         count, compared, failures, len(flat_failures)))
+    print('auto: %(compared)d fitted both ways, kept the XOR form %(xor)d times, the multiplied-out '
+          'form %(flat)d times' % auto_stats)
+    return failures
+
+
+COMPARED = re.compile(r'^XOR form: (.*?); multiplied out: (.*?); keeping the (XOR|multiplied-out) form \((.*)\)\.$',
+                      re.M)
+
+
+def size_of(text):
+    """(macrocells, terms) of a side of the comparison line, None"""
+    m = re.match(r'(\d+) macrocells / (\d+) terms', text)
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def fit_size(work, name):
+    """(macrocells, terms) of a fit report"""
+    fit = (work / (name + '.fit')).read_text(errors='replace')
+    m = re.search(r'Total Nodes\+FB/MCells\s+(\d+)/.*?Total Pts\s+(\d+)', fit, re.S)
+    if not m:
+        m = re.search(r'Logic: (\d+) macrocells, \d+ registers, (\d+) product terms', fit)
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def check_auto(bindir, name, n, fits, ok, work, log, flat, stats):
+    """the result of auto: it fits when a form fits, follows the equations,
+    and keeps the form the comparison line says, with its size"""
+    if not ok:
+        return 'auto does not fit, a fixed form does' if fits else None
+    model = Model(work / (name + '.pld'), work / (name + '.doc'))
+    problem = check_model(model, Fitted(bindir, work, name), random.Random(n), clock='clk')
+    if problem and flat and check_model(model, Fitted(bindir, flat, name), random.Random(n), clock='clk'):
+        # the fitter's problem with the multiplied-out form, as above
+        print('note %s: auto, as the flat fit: %s' % (name, problem))
+        problem = None
+    if problem:
+        return 'auto: ' + problem
+    m = COMPARED.search(log)
+    if not m or 'not fitted' in m.group(2):
+        return None
+    stats['compared'] += 1
+    x, f, kept = size_of(m.group(1)), size_of(m.group(2)), m.group(3)
+    stats['xor' if kept == 'XOR' else 'flat'] += 1
+    if x and f and kept == 'XOR' and x > f:
+        return 'auto kept the XOR form, %s, over %s' % (x, f)
+    if x and f and kept != 'XOR' and f > x:
+        return 'auto kept the multiplied-out form, %s, over %s' % (f, x)
+    want = x if kept == 'XOR' else f
+    if want and fit_size(work, name) != want:
+        return 'auto kept %s, but the fit report has %s' % (want, fit_size(work, name))
+    if m.group(0) not in (work / (name + '.fit')).read_text(errors='replace'):
+        return 'auto: the fit report lacks the comparison line'
+    return None
+
+
+# Two designs whose XOR form qualifies: the multiplied-out form takes fewer
+# macrocells in the first, and does not fit in the second
+SETTINGS_DESIGNS = {
+    'sx': ('f1502plcc44', 'PIN = [a0..a5];\nPIN = [b0..b5];\nPIN = s0;\nPIN = c;\n'
+           'c = a0 $ b0 $ a1 $ b1 $ (a2 & b2 # a3 & b3) $ (a4 # b4) $ a5;\n'
+           's0 = (a0 & a1 # b0 & b1) $ (a2 & a3 # b2 & b3) $ (a4 & a5 # b4 & b5);\n', 'multiplied-out'),
+    'px': ('f1502plcc44', 'PIN = [i0..i9];\nPIN = y;\ny = %s;\n' % ' $ '.join('i%d' % k for k in range(10)), 'XOR'),
+}
+
+
+def check_settings(bindir):
+    """auto, on and off from the environment and from PROPERTY LINCUPL"""
+    failures = 0
+    cases = [  # design, property, environment, XOR form in the fitter input, comparison line
+        ('sx', None, None, False, True), ('px', None, None, True, True),
+        ('sx', 'off', None, False, False), ('sx', 'on', None, True, False), ('px', 'on', None, True, False),
+        ('sx', 'auto', None, False, True), ('sx', 'off', 'on', True, False), ('sx', 'on', 'off', False, False),
+        ('sx', None, 'always', True, False), ('sx', None, 'flat', False, False), ('sx', 'on', 'auto', False, True),
+    ]
+    for name, prop, env, xor, line in cases:
+        device, body, kept = SETTINGS_DESIGNS[name]
+        work = Path(tempfile.mkdtemp(prefix='xorset_'))
+        try:
+            text = ('Name %s; PartNo 0; Date 0; Revision 0; Designer x; Company x; Assembly x; Location x;\n'
+                    'Device %s;\n' % (name, device))
+            if prop:
+                text += 'PROPERTY LINCUPL { xor_form = %s; };\n' % prop
+            (work / (name + '.pld')).write_text(text + body)
+            ok, log = run_cupl(bindir, work, name, env)
+            label = '%s property %s environment %s' % (name, prop, env)
+            m = COMPARED.search(log)
+            tt2 = (work / (name + '.tt2')).read_text(errors='replace') if ok else ''
+            fit = (work / (name + '.fit')).read_text(errors='replace') if ok else ''
+            problem = None
+            if not ok:
+                problem = 'does not fit'
+            elif ('.X1' in tt2) != xor:
+                problem = 'the fitter input has %s XOR form' % ('the' if '.X1' in tt2 else 'no')
+            elif bool(m) != line:
+                problem = 'comparison line %s' % ('printed' if m else 'missing')
+            elif m and (m.group(3) != kept or m.group(0) not in fit):
+                problem = 'kept the %s form; fit report: %s' % (m.group(3), m.group(0) in fit)
+            elif m and size_of(m.group(1) if kept == 'XOR' else m.group(2)) != fit_size(work, name):
+                problem = 'the fit report is not that of the kept form'
+            if problem:
+                failures += 1
+                print('FAIL %s: %s' % (label, problem))
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    print('settings: %d failures' % failures)
     return failures
 
 
@@ -428,7 +540,8 @@ def main():
         print(problem or 'no difference found')
         return 1 if problem else 0
     rng = random.Random(a.seed)
-    failures = check_random(a.bindir, rng, a.count, a.keep)
+    failures = check_settings(a.bindir)
+    failures += check_random(a.bindir, rng, a.count, a.keep)
     if not a.no_parity:
         failures += check_parity(a.bindir, rng, a.keep)
     return 1 if failures else 0

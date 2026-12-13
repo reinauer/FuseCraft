@@ -402,6 +402,26 @@ static int write_fit(const char *design, const char *output, XNet *net, const XM
         ok = xc95_simout_write(timing, base, slash ? slash + 1 : base, netlist == 2, LINCUPL_VERSION);
         free(base);
     }
+    /* $LINCUPL_FIT_SUMMARY: cupl compares two fits of a design by it
+     * (doc/pla-xor.md); the worst-case delay */
+    const char *summary = getenv("LINCUPL_FIT_SUMMARY");
+    if (ok && summary && summary[0]) {
+        XTiming *t = timing;
+        if (!t) {
+            int grade = speed_grade(net, cfg.device, err, sizeof(err));
+            t = grade < 0 ? NULL : timing_model(net, pl, &cfg, grade);
+        }
+        FILE *fp = fopen(summary, "w");
+        if (fp) {
+            int worst = t ? xc95_timing_worst(t) : -1;
+            if (worst >= 0) fprintf(fp, "delay %.3f\n", worst / 1000.0);
+            fclose(fp);
+        }
+        if (t && t != timing) {
+            xc95_timing_free(t);
+            free(t);
+        }
+    }
     if (timing) {
         xc95_timing_free(timing);
         free(timing);

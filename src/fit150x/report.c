@@ -1273,6 +1273,26 @@ static void report_write_options_legend_ext(FILE *f)
     fprintf(f, "SSTL input is available only on 1504BE/1508BE I/O pads. \n\n\n");
 }
 
+/* $LINCUPL_FIT_SUMMARY: cupl compares two fits of a design by it
+ * (doc/pla-xor.md); the worst-case delay, which the report does not give
+ * unless asked to */
+static void report_write_summary(FitEntity *ent, FitList *slots, FitList *uim)
+{
+    const char *path = getenv("LINCUPL_FIT_SUMMARY");
+    double delay;
+    FILE *f;
+
+    if (path == NULL || path[0] == '\0')
+        return;
+    f = fopen(path, "w");
+    if (f == NULL)
+        return;
+    delay = timing_worst_delay(ent, slots, uim);
+    if (delay >= 0)
+        fprintf(f, "delay %.3f\n", delay);
+    fclose(f);
+}
+
 void report_write_result(FitEntity *ent, const char *out_base, FitList *slots, FitList *uim)
 {
     FILE *f;
@@ -1324,6 +1344,8 @@ void report_write_result(FitEntity *ent, const char *out_base, FitList *slots, F
     report_write_usage(ent, f, slots, uim);
     if (g_opt.timing_report != 0 && g_report_fits != 0)
         timing_write_report(f, ent, slots, uim);
+    if (g_report_fits != 0)
+        report_write_summary(ent, slots, uim);
     fprintf(f, "\nCreating pla file %s.tt3 with %d inputs %d outputs, %d pins %d nodes and %d pterms...\n",
             g_opt.out_base, g_tt3_n_in, g_tt3_n_out, g_tt3_n_pins, g_tt3_n_nodes, g_tt3_n_pterms);
     if (g_report_fits == 0)

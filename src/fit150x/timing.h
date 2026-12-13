@@ -171,4 +171,9 @@ double timing_global_delay(const FitTiming *t);
  * with one. */
 void timing_write_report(FILE *f, FitEntity *ent, FitList *slots, FitList *uim);
 
+/* The longest path of the fitted design in ns: the latest arrival at an
+ * output pin (tPD, tCO, tAO) or, with the setup time, at the data or clock
+ * enable of a register.  -1 without a timing model of the device. */
+double timing_worst_delay(FitEntity *ent, FitList *slots, FitList *uim);
+
 #endif /* FIT150X_TIMING_H */

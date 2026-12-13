@@ -88,6 +88,10 @@ int xc95_timing_term(const XTiming *t, int m, int pt, int hops);
 /* The path delay section of the fit report. */
 void xc95_timing_report(FILE *fp, XTiming *t);
 
+/* The longest path in ps: the latest arrival at an output pin, or with the
+ * setup time at the data of a register; -1 for none. */
+int xc95_timing_worst(XTiming *t);
+
 /* Name of a source of the arrival arrays: the signal at a pad (or its
  * pin), or the register. */
 const char *xc95_timing_source(const XTiming *t, int s, char *buf, size_t size);

@@ -75,6 +75,24 @@ int fusemap_run(int argc, char **argv, int retry_minimize);
 extern int cupl_xor_form_written;
 extern int cupl_xor_form_off;
 
+/* How the XOR form is used: $LINCUPL_PLA_XOR, else the design's
+ * PROPERTY LINCUPL { xor_form = auto | on | off; } (cupl_xor_form_property,
+ * set by the parser), else auto.  With auto, expand_run sets
+ * cupl_xor_form_auto when it writes the XOR form, and the driver fits the
+ * design both ways and keeps the better result. */
+enum { CUPL_XOR_FORM_UNSET = -1, CUPL_XOR_FORM_OFF, CUPL_XOR_FORM_AUTO, CUPL_XOR_FORM_ON };
+extern int cupl_xor_form_property;
+extern int cupl_xor_form_auto;
+/* auto: the work expand_run may take, 0 for no limit; it sets
+ * cupl_xor_form_over_budget and fails when it needs more */
+extern long cupl_xor_form_budget;
+extern int cupl_xor_form_over_budget;
+/* the design name of the Name field; the .jed file is named after it */
+extern char cupl_design_name[64];
+/* the CUPL_XOR_FORM_* a setting names ("flat" and "always" are the
+ * former names of off and on), CUPL_XOR_FORM_UNSET for another word */
+int cupl_xor_form_value(const char *text);
+
 /* The simulator; vsima 0 simulates the fuse map (csima), 1 the equations
  * of a virtual or fitted device (vsima). */
 int sim_run(int vsima, int argc, char **argv);

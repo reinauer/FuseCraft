@@ -1500,3 +1500,36 @@ void timing_write_report(FILE *f, FitEntity *ent, FitList *slots, FitList *uim)
                "against the clock input of the register.  - : no such path.\n");
     timing_close(&t);
 }
+
+double timing_worst_delay(FitEntity *ent, FitList *slots, FitList *uim)
+{
+    FitTiming *t = timing_open(ent, slots, uim);
+    const FitTimingParams *p;
+    double worst = -1, v;
+    TmCtx *c;
+    int mc, l;
+
+    if (t == NULL)
+        return -1;
+    c = t->c;
+    p = c->p;
+    for (mc = 1; mc <= g_dev->n_macrocells; mc++) {
+        TmCell *cell = &c->cells[mc];
+        FitSlot *s = cell->slot;
+
+        if (s == NULL)
+            continue;
+        if (!tm_is_free(s->signal) && s->fct_id != 0 && s->oe_src != 0x12 && !cell->fastin
+            && tm_worst(c, tm_get(c, mc, Q_PAD), TM_CLASSES, &v, &l) && v > worst)
+            worst = v;
+        if (!cell->has_reg)
+            continue;
+        if (tm_worst(c, tm_get(c, mc, Q_D), TM_CLASSES, &v, &l)
+            && v + (cell->fastin ? p->t_fsu : p->t_su) > worst)
+            worst = v + (cell->fastin ? p->t_fsu : p->t_su);
+        if (tm_worst(c, tm_get(c, mc, Q_CE), TM_CLASSES, &v, &l) && v + p->t_su > worst)
+            worst = v + p->t_su;
+    }
+    timing_close(&t);
+    return worst;
+}
