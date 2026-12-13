@@ -99,9 +99,9 @@ its source is a signal or product resource. These graphs preserve fitting
 contracts and do not add a native fitter or establish a complete silicon
 fuse map for those devices.
 
-Every emitted image except `f1502plcc44`, `f1504plcc44` and the nine
-entries of "Node numbers past 255" is byte-identical to its selected
-archival image; "ATF1504 PLCC44 nodes and pin-4 views" and "ATF1502 PLCC44
+Every emitted image except `f1502plcc44`, `f1504plcc44`, the nine
+entries of "Node numbers past 255" and the eight entries of "XC9500
+package pins" is byte-identical to its selected archival image; "ATF1504 PLCC44 nodes and pin-4 views" and "ATF1502 PLCC44
 nodes and pin-4 views" describe the pin records added to the first two.
 Identity includes inactive address markers,
 spare capacities, sequence descriptors,
@@ -112,10 +112,11 @@ terminal views are explicit exact repeats; conflicting views are rejected.
 These retained mappings are compatibility data, not corrections to package
 pinouts. Archival descriptions remain unchanged.
 
-`devfitters` compares 228 complete images with their archival images,
+`devfitters` compares 225 complete images with their archival images,
 audits the 66 pin records added to `f1504plcc44`, the 34 added to
-`f1502plcc44` and the 877 node lines past 255, and checks default and
-selected catalogs,
+`f1502plcc44` and the 877 node lines past 255, requires the archival
+image of each entry with corrected XC9500 pins once the corrections are
+undone, and checks default and selected catalogs,
 all native-reader results and fitter exchange output for both data polarities.
 The generic interfaces also exercise caller-assigned terminal numbers. It
 rejects malformed capabilities, selectors, resource references, repetitions,
@@ -222,6 +223,62 @@ report (`.fit`) next to the design; a design that does not fit makes
 [the JEDEC tools](jed-tools.md#xc9500xl-configurations):
 [mapping](jed-tools.md#mapping-xc9500xl-designs) and
 [fitting XC9500XL designs](jed-tools.md#fitting-xc9500xl-designs).
+
+## XC9500 package pins
+
+The 5 V XC9500 entries record every package pin with its role. An I/O pin
+has the combinational, registered, buried-register (`.int`) and `.io`
+views. The global clock, set/reset and output-enable pins (GCK, GSR and
+GTS) also have the clock view. Ground and supply pins have one view of
+their role, the four JTAG pins (TDI, TMS, TCK and TDO) are recorded as
+ground, and unconnected pins as not connected. `xc95180pq160` and
+`xc95180hq208` keep their records unchanged.
+
+The archival records of 33 pins in eight entries do not match their
+packages. The generated images record these pins as follows:
+
+| Entry | Pins | Archival record | Package pin |
+|---|---|---|---|
+| `xc9536pc44` | 39, 40, 42 | I/O | I/O and GSR, GTS2, GTS1 |
+| `xc9536vq44` | 26 | ground | supply (VCCIO) |
+| `xc9536vq44` | 33, 34, 36 | I/O | I/O and GSR, GTS2, GTS1 |
+| `xc9572pq100` | 3, 8 | I/O and global pin | I/O |
+| `xc9572pq100` | 4, 9, 21, 26, 36, 45, 48, 75, 82 | ground | not connected |
+| `xc95108pq160` | 3, 67 | ground | not connected |
+| `xc95144pq160` | 2, 4 | I/O | I/O and GTS3, GTS4 |
+| `xc95144pq160` | 38, 39 | not connected | I/O |
+| `xc95216pq160` | 46 | I/O | supply (VCCINT) |
+| `xc95216hq208` | 13 | not connected | ground |
+| `xc95216hq208` | 66, 69 | I/O | ground |
+| `xc95216hq208` | 105 | ground | supply (VCCIO) |
+| `xc95216hq208` | 134 | ground | I/O |
+| `xc95288hq208` | 13 | not connected | ground |
+| `xc95288hq208` | 105 | ground | supply (VCCIO) |
+| `xc95288hq208` | 134 | ground | I/O |
+
+Each corrected pin has the records of another pin of its role in the same
+entry; the header, every other pin record and the node records keep their
+archival bytes. The archival descriptions remain unchanged.
+
+`cupl` rejects a signal on a ground or supply pin and accepts it on an I/O
+pin. It now accepts one on pin 134 of `xc95216hq208` and `xc95288hq208`
+and rejects one on pin 46 of `xc95216pq160` and pins 66 and 69 of
+`xc95216hq208`. On an unconnected pin of an external-fitter entry `cupl`
+binds the signal to record zero and leaves it to the fitter to reject.
+That now includes the unconnected pins of `xc9572pq100` and pins 3 and 67
+of `xc95108pq160`, which `cupl` rejected as ground, and no longer pin 13 of
+`xc95216hq208` and `xc95288hq208`, which are ground. Pins 38 and 39 of
+`xc95144pq160` were accepted through record zero and now have their own
+I/O records. The clock view, and the supply record of a former ground pin,
+do not change compiled designs.
+
+`devxc95_pins` checks the role of every pin of the twelve entries, that
+the archival records differ from the packages on exactly the corrected
+pins and that undoing the corrections gives the archival image. It
+compiles a signal as input, output, register and `.io` feedback on every
+corrected pin through the generated and the archival records and requires
+`cupl` to accept or reject it by the pin's role. `devdefault` undoes the
+corrections and requires the archival images byte for byte.
 
 ## Node numbers past 255
 

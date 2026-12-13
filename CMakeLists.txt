@@ -685,6 +685,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devfitters.py"
             "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(devfitters PROPERTIES TIMEOUT 300)
+    add_test(NAME devxc95_pins
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devxc95_pins.py"
+            "$<TARGET_FILE_DIR:cupl>")
+    set_tests_properties(devxc95_pins PROPERTIES TIMEOUT 120)
     add_test(NAME devcatalog_complete
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devcatalog_complete.py")
     set_tests_properties(devcatalog_complete PROPERTIES TIMEOUT 120)

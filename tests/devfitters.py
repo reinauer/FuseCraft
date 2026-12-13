@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import devcompile
 from devlang import catalog
 from devlang.syntax import Error
+from devxc95_pins import CORRECTED, restore
 
 
 EXAMPLE = '''format = 1
@@ -118,6 +119,8 @@ EXTENDED = {'xc95108pq160': 108, 'xc95144pq160': 144, 'xc95180pq160': 180,
 # The XC9500XL entries have no archival images; their catalog descriptions
 # are the fitter images, with node lines up to the last macrocell.
 COMPLETE = {'xc95144xltq144': 144, 'xc95288xltq144': 288, 'xc95288xlpq208': 288}
+# Every fitter image that differs from its archival image.
+DIFFERENT = set(DELIBERATE) | set(EXTENDED) | set(CORRECTED)
 
 
 def last_node(image, macrocells):
@@ -372,7 +375,12 @@ def main():
                 added += check_plcc44(item['image'], archive[name]['image'],
                                       default[sibling]['image'], *facts)
             elif name in EXTENDED:
-                extended += check_extended(item['image'], archive[name]['image'], EXTENDED[name])
+                image = restore(name, item['image']) if name in CORRECTED else item['image']
+                extended += check_extended(image, archive[name]['image'], EXTENDED[name])
+            elif name in CORRECTED:
+                # devxc95_pins audits the corrected pin records.
+                assert item['image'] != archive[name]['image'], name
+                assert restore(name, item['image']) == archive[name]['image'], name
             else:
                 assert item['image'] == archive[name]['image'], name
             if name in COMPLETE:
@@ -408,12 +416,13 @@ def main():
                                           capture_output=True, text=True, timeout=15)
                     assert proc.returncode == 0, (name, proc.stdout, proc.stderr)
                     images.append(output.read_bytes())
-                assert (images[0] == images[1]) == (name not in DELIBERATE and name not in EXTENDED), name
+                assert (images[0] == images[1]) == (name not in DIFFERENT), name
                 native += 1
             cases = exchange(bindir, old, new, list(entries.values()), root)
             node_cases = nodes_exchange(bindir, old, new, root)
-    print(f'PASS: {len(entries) - len(DELIBERATE) - len(EXTENDED)} exact fitter images, {added} audited '
+    print(f'PASS: {len(entries) - len(DIFFERENT)} exact fitter images, {added} audited '
           f'f1502plcc44 and f1504plcc44 pin records, {extended} audited node lines past 255, '
+          f'{len(CORRECTED)} entries with corrected XC9500 pins, '
           f'{native} native readers, '
           f'{cases} fitter exchange cases, '
           f'{node_cases} node exchange cases, {rejected_count} malformed models/registrations')
