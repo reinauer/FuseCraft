@@ -1401,8 +1401,16 @@ export default function App({
                   {job.id && !busy && (
                     <span className={`job-summary ${job.exitCode !== 0 ? 'failed' : ''}`}>
                       {job.exitCode === 0 ? <Check size={12} /> : <CircleAlert size={12} />}{' '}
-                      {job.cancelled ? 'Stopped' : job.exitCode === 0 ? 'Finished' : 'Failed'} in{' '}
-                      {(job.duration / 1000).toFixed(2)}s
+                      {job.cancelled
+                        ? 'Stopped'
+                        : job.action === 'timing' &&
+                            job.waveform &&
+                            job.diagnostics.some((item) => item.code.startsWith('timing-'))
+                          ? 'Timing violations'
+                          : job.exitCode === 0
+                            ? 'Finished'
+                            : 'Failed'}{' '}
+                      in {(job.duration / 1000).toFixed(2)}s
                     </span>
                   )}
                   <button
@@ -1503,7 +1511,9 @@ export default function App({
                       contextDevice={timingContext ? design?.device?.toUpperCase() || '' : ''}
                       stale={
                         timingContext &&
-                        (dirty.length > 0 || busy || (job.source === target && job.exitCode !== 0))
+                        (dirty.length > 0 ||
+                          busy ||
+                          (job.source === target && job.exitCode !== 0 && !job.waveform))
                       }
                     />
                   ) : pane === 'output' ? (

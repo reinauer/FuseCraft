@@ -59,10 +59,12 @@ void MainWindow::buildTimingWorkbench() {
         m_runTimingAction->setEnabled(m_process->state() == QProcess::NotRunning);
         m_cancelTimingAction->setEnabled(false);
         m_stopToolAction->setEnabled(m_process->state() != QProcess::NotRunning);
-        m_lastRunOk = succeeded;
-        m_lastExitCode = succeeded ? 0 : -1;
+        const auto &violations = m_timingRunner->violations();
+        m_lastRunOk = succeeded && violations.isEmpty();
+        m_lastExitCode = m_lastRunOk ? 0 : succeeded ? 1 : -1;
         if (!error.isEmpty()) m_buildLogEdit->appendPlainText(QStringLiteral("\n[Timing] %1").arg(error));
         QString message = m_timingCancelled ? QStringLiteral("Timing simulation stopped")
+            : succeeded && !violations.isEmpty() ? QStringLiteral("Timing violations")
             : succeeded ? QStringLiteral("Timing simulation complete") : QStringLiteral("Timing simulation failed");
         if (succeeded && m_jobWorkspaceGeneration == m_workspaceGeneration) {
             QString loadError;
@@ -75,6 +77,29 @@ void MainWindow::buildTimingWorkbench() {
         } else if (succeeded) {
             m_buildLogEdit->appendPlainText(QStringLiteral(
                 "Source or target changed during timing simulation. Recording saved to %1.").arg(vcdPath));
+        }
+        if (succeeded && m_jobWorkspaceGeneration == m_workspaceGeneration) {
+            for (const auto &violation : violations) {
+                DiagnosticItem d;
+                d.code = QStringLiteral("timing-") + violation.kind;
+                d.severity = QStringLiteral("Error");
+                d.message = violation.description();
+                d.filePath = violation.filePath;
+                d.line = violation.line;
+                d.vectorNumber = violation.vector;
+                const int index = m_diagnostics.size();
+                m_diagnostics.append(d);
+                auto *item = new QTreeWidgetItem(m_diagTree);
+                item->setText(0, d.severity);
+                item->setText(1, d.code);
+                item->setText(2, QFileInfo(d.filePath).fileName());
+                item->setText(3, d.line > 0 ? QString::number(d.line) : QStringLiteral("Vec %1").arg(d.vectorNumber));
+                item->setText(4, d.message);
+                item->setData(0, Qt::UserRole, index);
+                item->setForeground(0, QColor(210, 45, 55));
+            }
+            m_bottomTabs->setTabText(0, QStringLiteral("Diagnostics (%1)").arg(m_diagnostics.size()));
+            applyDiagnosticsToEditors();
         }
         finishWorkspaceState(message, m_lastRunOk ? QStringLiteral("success")
                                                 : m_timingCancelled ? QStringLiteral("neutral") : QStringLiteral("error"));

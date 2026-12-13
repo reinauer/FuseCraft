@@ -955,6 +955,7 @@ bool SimDocument::loadSiText(const QString &rawText, const QString &contextFileP
     struct SectionSpan {
         QString orderBody;
         QString vectorsBody;
+        int vectorsOffset = 0;
     };
     QVector<SectionSpan> sections;
 
@@ -984,11 +985,12 @@ bool SimDocument::loadSiText(const QString &rawText, const QString &contextFileP
 
         auto vm = reVectors.match(masked, searchStart);
         QString vecRaw;
+        int vecBodyStart = 0;
         if (vm.hasMatch() && vm.capturedStart(0) < nextOrderStart) {
-            int vecBodyStart = vm.capturedEnd(0);
+            vecBodyStart = vm.capturedEnd(0);
             vecRaw = text.mid(vecBodyStart, nextOrderStart - vecBodyStart);
         }
-        sections.append(SectionSpan{orderRaw, vecRaw});
+        sections.append(SectionSpan{orderRaw, vecRaw, vecBodyStart});
     }
 
     // Build master signalsList (merging unique items across sections if multiple ORDER: blocks exist)
@@ -1023,6 +1025,11 @@ bool SimDocument::loadSiText(const QString &rawText, const QString &contextFileP
         if (errorOut) *errorOut = QStringLiteral("No signals defined in ORDER: clause.");
         return false;
     }
+
+    // Locate source lines once; repeated vectors retain the original row.
+    QVector<int> sourceLineStarts{0};
+    for (int i = 0; i < text.size(); ++i)
+        if (text[i] == QLatin1Char('\n')) sourceLineStarts.append(i + 1);
 
     // Parse VECTORS: for each section
     const int radix = static_cast<int>(fileBase);
@@ -1099,6 +1106,8 @@ bool SimDocument::loadSiText(const QString &rawText, const QString &contextFileP
 
             // Parse one full vector across `secOrder`
             VectorRow row;
+            row.sourceLine = int(std::upper_bound(sourceLineStarts.cbegin(), sourceLineStarts.cend(),
+                                                  sections[secIdx].vectorsOffset + pos) - sourceLineStarts.cbegin());
             // Default all signals not in this section to 'X'
             for (const SignalItem &masterSig : signalsList) {
                 for (const QString &m : masterSig.members) {

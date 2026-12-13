@@ -54,14 +54,6 @@ bool writeFile(const QString &path, const QByteArray &data, QString *error) {
     return true;
 }
 
-QString companion(const QString &path, const QString &suffix) {
-    const QFileInfo base(path);
-    const QString wanted = base.completeBaseName() + suffix;
-    for (const QString &name : base.dir().entryList(QDir::Files))
-        if (name.compare(wanted, Qt::CaseInsensitive) == 0) return base.dir().filePath(name);
-    return {};
-}
-
 QString uniqueFile(const QString &directory, const QString &suffix) {
     QString found;
     const QDir dir(directory);
@@ -73,6 +65,11 @@ QString uniqueFile(const QString &directory, const QString &suffix) {
     return found;
 }
 } // namespace
+
+QString TimingViolation::description() const {
+    return QStringLiteral("%1 %2 on %3 at %4 ps: required %5 ps, observed %6 ps (vector %7)")
+        .arg(registerName.isEmpty() ? instance : registerName, kind, signal).arg(timePs).arg(requiredPs).arg(observedPs).arg(vector);
+}
 
 TimingSimulationRunner::TimingSimulationRunner(QObject *parent) : QObject(parent) {
     process_.setProcessChannelMode(QProcess::MergedChannels);
@@ -155,8 +152,6 @@ bool TimingSimulationRunner::start(const TimingSimulationOptions &options, const
     discoverIcarus(&options_);
     if (options_.iverilogProgram.isEmpty() || options_.vvpProgram.isEmpty())
         return fail(errorOut, QStringLiteral("Timing simulation requires Icarus Verilog (iverilog and vvp). Install it or use a LinCUPL package that includes it."));
-    if (options_.cellsPath.isEmpty() || !QFileInfo(options_.cellsPath).isFile())
-        return fail(errorOut, QStringLiteral("The ATF150x simulation cell library was not found."));
     if (options_.processTimeoutMs < 1 || options_.processTimeoutMs > 3600000)
         return fail(errorOut, QStringLiteral("Invalid timing simulation time limit."));
     if (options_.outputPath.isEmpty() || !options_.outputPath.endsWith(QStringLiteral(".vcd"), Qt::CaseInsensitive))
@@ -171,7 +166,12 @@ bool TimingSimulationRunner::start(const TimingSimulationOptions &options, const
     workingDirectory_ = workspace_->path();
     dumpName_ = QFileInfo(options_.outputPath).fileName();
     log_.clear();
-    phaseLog_.clear();
+    violations_.clear();
+    registerNames_.clear();
+    simulationPending_.clear();
+    simulationComplete_ = false;
+    annotationFailed_ = false;
+    omittedViolations_ = 0;
     failure_.clear();
     cancelled_ = false;
     netlistPath_.clear();
@@ -284,7 +284,10 @@ void TimingSimulationRunner::appendLog(const QString &text) {
 
 void TimingSimulationRunner::launch(Phase phase, const QString &program, const QStringList &arguments) {
     phase_ = phase;
-    phaseLog_.clear();
+    simulationPending_.clear();
+    simulationComplete_ = false;
+    annotationFailed_ = false;
+    omittedViolations_ = 0;
     QProcessEnvironment env = options_.environment;
     if (!options_.libraryPath.isEmpty()) {
         env.insert(QStringLiteral("LIBCUPL"), options_.libraryPath);
@@ -312,45 +315,114 @@ void TimingSimulationRunner::launch(Phase phase, const QString &program, const Q
 
 void TimingSimulationRunner::consume() {
     const QString text = QString::fromLocal8Bit(process_.readAllStandardOutput());
-    phaseLog_ += text.left(std::max<qsizetype>(0, 4 * 1024 * 1024 - phaseLog_.size()));
     appendLog(text);
+    if (phase_ != Phase::Simulate) return;
+    simulationPending_ += text;
+    qsizetype start = 0, end;
+    while ((end = simulationPending_.indexOf(QLatin1Char('\n'), start)) >= 0) {
+        consumeSimulationLine(simulationPending_.mid(start, end - start).trimmed());
+        start = end + 1;
+    }
+    simulationPending_.remove(0, start);
+    if (simulationPending_.size() > 65536) {
+        failure_ = QStringLiteral("The simulator returned an oversized diagnostic line.");
+        simulationPending_.clear();
+    }
+}
+
+void TimingSimulationRunner::consumeSimulationLine(const QString &line) {
+    static const QRegularExpression problem(QStringLiteral("^\\s*(?:ERROR:|FATAL:|SDF WARNING:|SDF ERROR:)|Unable to (?:open|match)|Invalid SDF"),
+                                             QRegularExpression::CaseInsensitiveOption);
+    if (!(line.startsWith(QStringLiteral("SDF WARNING:")) && line.contains(QStringLiteral("TIMINGCHECK not supported."))) &&
+        problem.match(line).hasMatch()) annotationFailed_ = true;
+    if (line == QStringLiteral("LINCUPL_TIMING_COMPLETE")) simulationComplete_ = true;
+    if (!line.startsWith(QStringLiteral("LINCUPL_TIMING_VIOLATION\t"))) return;
+    const auto fields = line.split(QLatin1Char('\t'));
+    bool timeOk = false, requiredOk = false, observedOk = false;
+    TimingViolation violation;
+    if (fields.size() != 7) {
+        failure_ = QStringLiteral("Malformed timing violation diagnostic.");
+        return;
+    }
+    violation.timePs = fields[1].toULongLong(&timeOk);
+    violation.instance = fields[2]; violation.kind = fields[3]; violation.signal = fields[4];
+    violation.requiredPs = fields[5].toULongLong(&requiredOk);
+    violation.observedPs = fields[6].toULongLong(&observedOk);
+    if (!timeOk || !requiredOk || !observedOk ||
+        (violation.kind != QStringLiteral("setup") && violation.kind != QStringLiteral("hold")) ||
+        (violation.signal != QStringLiteral("d") && violation.signal != QStringLiteral("t") && violation.signal != QStringLiteral("ce"))) {
+        failure_ = QStringLiteral("Malformed timing violation diagnostic.");
+        return;
+    }
+    violation.vector = int(std::min<quint64>(violation.timePs / options_.vectorPeriodPs + 1,
+                                           quint64(stimulus_.vectors.size())));
+    violation.filePath = options_.simulationPath;
+    if (!stimulus_.modified && violation.vector > 0)
+        violation.line = stimulus_.vectors[violation.vector - 1].sourceLine;
+    QString instance = violation.instance;
+    instance.remove(QRegularExpression(QStringLiteral("\\.checked\\.timing_checks$")));
+    instance = instance.section(QLatin1Char('.'), -1);
+    violation.registerName = registerNames_.value(instance, instance);
+    if (violations_.size() < 10000) violations_.append(violation);
+    else ++omittedViolations_;
 }
 
 bool TimingSimulationRunner::prepareFitter(QString *errorOut) {
-    const QString tt2 = uniqueFile(workingDirectory_, QStringLiteral(".tt2"));
-    if (tt2.isEmpty())
-        return fail(errorOut, QStringLiteral("This design did not produce a single ATF150x fitter input. Timing simulation currently requires an ATF150x timing netlist."));
+    const QString reportPath = uniqueFile(workingDirectory_, QStringLiteral(".fit"));
     QByteArray report;
-    if (!readFile(companion(tt2, QStringLiteral(".fit")), &report, errorOut)) return false;
-    static const QRegularExpression command(QStringLiteral("^fit(1502|1504|1508)(?:\\.exe)?\\s+[^\\r\\n]+"),
-                                             QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
-    const auto match = command.match(QString::fromLocal8Bit(report));
-    if (!match.hasMatch()) return fail(errorOut, QStringLiteral("The fitter report does not contain an ATF150x command."));
-    QStringList arguments = QProcess::splitCommand(match.captured(0));
-    arguments.removeFirst();
-    const QString stem = QFileInfo(tt2).completeBaseName();
-    const QSet<QString> outputOptions = {QStringLiteral("-o"), QStringLiteral("-jedec_file"), QStringLiteral("-vector_file"),
-        QStringLiteral("-verilog_file"), QStringLiteral("-time_file"), QStringLiteral("-log_file"), QStringLiteral("-err_file")};
-    for (int i = 0; i < arguments.size(); ++i) {
-        const QString option = arguments[i].toLower();
-        if (option == QStringLiteral("-verilog_sim") || option == QStringLiteral("-timing_netlist") ||
-            option == QStringLiteral("-timing_report")) {
-            if (i + 1 >= arguments.size()) return fail(errorOut, QStringLiteral("Incomplete fitter timing option."));
-            arguments.removeAt(i);
-            arguments.removeAt(i);
-            --i;
-        } else if (option == QStringLiteral("-i")) {
-            if (++i >= arguments.size()) return fail(errorOut, QStringLiteral("Incomplete fitter input option."));
-            arguments[i] = QFileInfo(tt2).fileName();
-        } else if (outputOptions.contains(option)) {
-            if (++i >= arguments.size()) return fail(errorOut, QStringLiteral("Incomplete fitter output option."));
-            arguments[i] = QFileInfo(arguments[i]).fileName();
+    if (reportPath.isEmpty() || !readFile(reportPath, &report, errorOut))
+        return fail(errorOut, QStringLiteral("No single fitter report was produced. Timing simulation requires an ATF150x or XC9500XL design."));
+    const QString reportText = QString::fromLocal8Bit(report);
+    QString input, fitterName;
+    QStringList arguments;
+    if (reportText.startsWith(QStringLiteral("xc95fit fit report"))) {
+        const auto flags = QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption;
+        const auto design = QRegularExpression(QStringLiteral("^Design:\\s+([^\\r\\n]+)$"), flags).match(reportText);
+        const auto device = QRegularExpression(QStringLiteral("^Device:\\s+(xc95[0-9]+xl[-a-z0-9]*)\\s*$"), flags).match(reportText);
+        if (!design.hasMatch() || !device.hasMatch())
+            return fail(errorOut, QStringLiteral("The XC9500XL fitter report has no valid design and package."));
+        const QString file = QFileInfo(design.captured(1).trimmed()).fileName();
+        input = QDir(workingDirectory_).filePath(file);
+        if (!QFileInfo(input).isFile() ||
+            (QFileInfo(file).suffix().compare(QStringLiteral("pla"), Qt::CaseInsensitive) &&
+             QFileInfo(file).suffix().compare(QStringLiteral("tt2"), Qt::CaseInsensitive)))
+            return fail(errorOut, QStringLiteral("The XC9500XL fitter input is missing."));
+        fitterName = QStringLiteral("xc95fit");
+        arguments = {QStringLiteral("./") + file, QStringLiteral("-p"), device.captured(1)};
+    } else {
+        input = uniqueFile(workingDirectory_, QStringLiteral(".tt2"));
+        static const QRegularExpression command(QStringLiteral("^fit(1502|1504|1508)(?:\\.exe)?\\s+[^\\r\\n]+"),
+                                                 QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
+        const auto match = command.match(reportText);
+        if (input.isEmpty() || !match.hasMatch())
+            return fail(errorOut, QStringLiteral("Timing simulation requires an ATF150x or XC9500XL fitted netlist."));
+        fitterName = QStringLiteral("fit") + match.captured(1);
+        arguments = QProcess::splitCommand(match.captured(0));
+        arguments.removeFirst();
+        const QSet<QString> outputOptions = {QStringLiteral("-o"), QStringLiteral("-jedec_file"), QStringLiteral("-vector_file"),
+            QStringLiteral("-verilog_file"), QStringLiteral("-time_file"), QStringLiteral("-log_file"), QStringLiteral("-err_file")};
+        for (int i = 0; i < arguments.size(); ++i) {
+            const QString option = arguments[i].toLower();
+            if (option == QStringLiteral("-verilog_sim") || option == QStringLiteral("-timing_netlist") ||
+                option == QStringLiteral("-timing_report")) {
+                if (i + 1 >= arguments.size()) return fail(errorOut, QStringLiteral("Incomplete fitter timing option."));
+                arguments.removeAt(i);
+                arguments.removeAt(i);
+                --i;
+            } else if (option == QStringLiteral("-i")) {
+                if (++i >= arguments.size()) return fail(errorOut, QStringLiteral("Incomplete fitter input option."));
+                arguments[i] = QFileInfo(input).fileName();
+            } else if (outputOptions.contains(option)) {
+                if (++i >= arguments.size()) return fail(errorOut, QStringLiteral("Incomplete fitter output option."));
+                arguments[i] = QFileInfo(arguments[i]).fileName();
+            }
         }
     }
+    const QString stem = QFileInfo(input).completeBaseName();
     arguments << QStringLiteral("-str") << QStringLiteral("Verilog_sim") << QStringLiteral("sdf")
               << QStringLiteral("-str") << QStringLiteral("timing_report") << QStringLiteral("on");
-    const QString fitter = executable(QStringLiteral("fit") + match.captured(1), {QFileInfo(options_.compilerProgram).absolutePath()});
-    if (fitter.isEmpty()) return fail(errorOut, QStringLiteral("The ATF150x fitter was not found."));
+    const QString fitter = executable(fitterName, {QFileInfo(options_.compilerProgram).absolutePath()});
+    if (fitter.isEmpty()) return fail(errorOut, QStringLiteral("The %1 fitter was not found.").arg(fitterName));
     netlistPath_ = QDir(workingDirectory_).filePath(stem + QStringLiteral(".vo"));
     sdfPath_ = QDir(workingDirectory_).filePath(stem + QStringLiteral(".sdo"));
     // Do not accept timing files left by the first compiler invocation if a
@@ -365,11 +437,33 @@ bool TimingSimulationRunner::prepareSimulation(QString *errorOut) {
     QByteArray netlist, sdf, cells;
     if (!QFileInfo(sdfPath_).isFile())
         return fail(errorOut, QStringLiteral("No SDF delay data was generated for the selected device and speed grade. A functional-only netlist cannot be used for timing simulation."));
-    if (!readFile(netlistPath_, &netlist, errorOut) || !readFile(sdfPath_, &sdf, errorOut) ||
-        !readFile(options_.cellsPath, &cells, errorOut)) return false;
+    if (!readFile(netlistPath_, &netlist, errorOut) || !readFile(sdfPath_, &sdf, errorOut)) return false;
     if (!sdf.contains("(IOPATH") || !sdf.contains("(DELAYFILE"))
         return fail(errorOut, QStringLiteral("The delay file does not contain SDF path delays."));
     const QString netlistText = QString::fromUtf8(netlist);
+    const bool xc95 = QRegularExpression(QStringLiteral("^[ \\t]*xc95xl_[a-zA-Z0-9_]+\\s"), QRegularExpression::MultilineOption).match(netlistText).hasMatch();
+    const QString cellName = xc95 ? QStringLiteral("xc95xl_cells.v") : QStringLiteral("atf150x_cells.v");
+    const QDir app(QCoreApplication::applicationDirPath());
+    QStringList candidates;
+    if (!options_.cellsPath.isEmpty()) {
+        candidates << QFileInfo(options_.cellsPath).dir().filePath(cellName);
+        if (!xc95) candidates << options_.cellsPath;
+    }
+    if (!options_.libraryPath.isEmpty())
+        candidates << QFileInfo(options_.libraryPath).dir().filePath(QStringLiteral("verilog/") + cellName);
+    candidates << app.filePath(QStringLiteral("../Resources/share/lincupl/verilog/") + cellName)
+               << app.filePath(QStringLiteral("../share/lincupl/verilog/") + cellName);
+    QString cellPath;
+    for (const QString &candidate : candidates)
+        if (QFileInfo(candidate).isFile()) { cellPath = candidate; break; }
+    if (cellPath.isEmpty() || !readFile(cellPath, &cells, errorOut))
+        return fail(errorOut, QStringLiteral("The simulation cell library %1 was not found.").arg(cellName));
+    QByteArray checks;
+    QString checksPath = QFileInfo(cellPath).dir().filePath(QStringLiteral("lincupl_timing_checks.v"));
+    if (!QFileInfo(checksPath).isFile() && !options_.libraryPath.isEmpty())
+        checksPath = QFileInfo(options_.libraryPath).dir().filePath(QStringLiteral("verilog/lincupl_timing_checks.v"));
+    if (!readFile(checksPath, &checks, errorOut) ||
+        !writeFile(QDir(workingDirectory_).filePath(QStringLiteral("lincupl_timing_checks.v")), checks, errorOut)) return false;
     const QRegularExpression annotation(QStringLiteral("\\$sdf_annotate\\s*\\(\\s*\"([^\"]+)\"\\s*\\)"));
     const auto annotate = annotation.match(netlistText);
     if (!annotate.hasMatch() || annotate.captured(1) != QFileInfo(sdfPath_).fileName() ||
@@ -379,13 +473,15 @@ bool TimingSimulationRunner::prepareSimulation(QString *errorOut) {
     TimingStimulus generated;
     if (!parseTimingNetlist(netlistText, &interface, errorOut) ||
         !makeTimingStimulus(stimulus_, interface, {options_.vectorPeriodPs, dumpName_}, &generated, errorOut)) return false;
+    registerNames_ = interface.registers;
     for (const QString &note : generated.notes) appendLog(note + QLatin1Char('\n'));
     if (!writeFile(QDir(workingDirectory_).filePath(QStringLiteral("lincupl_tb.v")), generated.verilog.toUtf8(), errorOut) ||
-        !writeFile(QDir(workingDirectory_).filePath(QStringLiteral("atf150x_cells.v")), cells, errorOut)) return false;
+        !writeFile(QDir(workingDirectory_).filePath(cellName), cells, errorOut)) return false;
     QStringList arguments{QStringLiteral("-g2012"), QStringLiteral("-gspecify"), QStringLiteral("-DLINCUPL_SDF_ANNOTATE"),
+                           QStringLiteral("-DLINCUPL_TIMING_CHECKS"), QStringLiteral("-I"), QStringLiteral("."),
                            QStringLiteral("-s"), QStringLiteral("lincupl_tb"), QStringLiteral("-o"), QStringLiteral("lincupl_timing.vvp")};
     if (!options_.iverilogBase.isEmpty()) arguments << QStringLiteral("-B") << options_.iverilogBase;
-    arguments << QStringLiteral("lincupl_tb.v") << QFileInfo(netlistPath_).fileName() << QStringLiteral("atf150x_cells.v");
+    arguments << QStringLiteral("lincupl_tb.v") << QFileInfo(netlistPath_).fileName() << cellName;
     launch(Phase::Prepare, options_.iverilogProgram, arguments);
     return true;
 }
@@ -414,13 +510,10 @@ void TimingSimulationRunner::processFinished(int code, QProcess::ExitStatus stat
 }
 
 bool TimingSimulationRunner::publishRecording(QString *errorOut) {
-    static const QRegularExpression problem(QStringLiteral("(?:^|\\n)\\s*(?:ERROR:|FATAL:|SDF WARNING:|SDF ERROR:)|Unable to (?:open|match)|Invalid SDF"),
-                                             QRegularExpression::CaseInsensitiveOption);
-    QString diagnostics = phaseLog_;
-    static const QRegularExpression unsupportedCheck(QStringLiteral("^SDF WARNING:[^\\r\\n]*TIMINGCHECK not supported\\.[^\\r\\n]*$"),
-                                                      QRegularExpression::MultilineOption);
-    diagnostics.remove(unsupportedCheck);
-    if (!phaseLog_.contains(QStringLiteral("LINCUPL_TIMING_COMPLETE")) || problem.match(diagnostics).hasMatch())
+    if (!simulationPending_.isEmpty()) consumeSimulationLine(simulationPending_.trimmed());
+    simulationPending_.clear();
+    if (!failure_.isEmpty()) return fail(errorOut, failure_);
+    if (!simulationComplete_ || annotationFailed_)
         return fail(errorOut, QStringLiteral("The simulator did not complete with valid SDF annotation. See the simulation output."));
     const QString path = QDir(workingDirectory_).filePath(dumpName_);
     VcdDocument recording;
@@ -429,7 +522,11 @@ bool TimingSimulationRunner::publishRecording(QString *errorOut) {
         return fail(errorOut, QStringLiteral("The simulator produced an empty or untimed recording."));
     QByteArray bytes;
     if (!readFile(path, &bytes, errorOut, 64 * 1024 * 1024)) return false;
-    return writeFile(options_.outputPath, bytes, errorOut);
+    if (!writeFile(options_.outputPath, bytes, errorOut)) return false;
+    if (!violations_.isEmpty())
+        appendLog(QStringLiteral("%1 setup/hold violation(s); the timing recording is available for inspection.\n").arg(violations_.size()));
+    if (omittedViolations_) appendLog(QStringLiteral("%1 additional timing violations omitted from the diagnostic list.\n").arg(omittedViolations_));
+    return true;
 }
 
 void TimingSimulationRunner::stopProcess() {

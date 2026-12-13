@@ -93,7 +93,16 @@ MainWindow::MainWindow(QWidget *parent)
         actCancelTiming_->setEnabled(false);
         QString loadError;
         if (ok && importVcd(path, &loadError)) {
-            setRunStatus(QStringLiteral("Timing recording ready"), QStringLiteral("success"));
+            const auto &violations = timingRunner_->violations();
+            diagList_->clear();
+            for (const auto &violation : violations) {
+                auto *item = new QListWidgetItem(violation.description(), diagList_);
+                item->setForeground(DesktopTheme::isDark() ? QColor(248, 113, 113) : QColor(180, 45, 55));
+                item->setData(Qt::UserRole, violation.vector - 1);
+                item->setData(Qt::UserRole + 1, violation.registerName);
+            }
+            setRunStatus(violations.isEmpty() ? QStringLiteral("Timing recording ready") : QStringLiteral("Timing violations"),
+                         violations.isEmpty() ? QStringLiteral("success") : QStringLiteral("error"));
         } else {
             const QString message = loadError.isEmpty() ? error : loadError;
             setRunStatus(error.contains(QStringLiteral("cancelled")) ? QStringLiteral("Cancelled") : QStringLiteral("Timing failed"));

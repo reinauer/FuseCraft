@@ -89,7 +89,34 @@ with tempfile.TemporaryDirectory(prefix='webcupl-timing-') as temporary:
         job = wait_job()
         assert job['exitCode'] != 0 and not job['waveform'], job
         assert (project / 'timed.timing.vcd').read_bytes() == recording
-        print('PASS: local timing API, nested includes, VCD, cancellation and preserved artifacts')
+
+        xc_source = ('Name xctimed; Device xc9536xlpc44;\n'
+                     'Pin 5=clk; Pin 1=a; Pin 2=q; q.d=a; q.ck=clk;\n')
+        (project / 'xctimed.pld').write_text(xc_source)
+        xc_payload = {'source': 'nested project/xctimed.pld', 'action': 'timing',
+                      'options': {'vectorPeriodPs': 100000}}
+        for vectors, period, expected_violations in (
+                ('ORDER: clk,a,q; VECTORS:\n00*\nC1*\nC0*\n', 100000, False),
+                ('ORDER: clk,!a,!q; VECTORS:\nP01\nP0N\n01*\n', 100000, False),
+                ('ORDER: clk,a,q; VECTORS:\n00*\nC1*\nC0*\nC1*\n', 8000, True)):
+            (project / 'xctimed.si').write_text(vectors)
+            xc_payload['options']['vectorPeriodPs'] = period
+            assert request('/api/run', xc_payload)[0] == 200
+            job = wait_job()
+            assert job['waveform'] == 'nested project/xctimed.timing.vcd', job
+            assert 'LINCUPL_TIMING_COMPLETE' in job['output'], job
+            assert 'xc95fit' in job['output'], job
+            checks = [item for item in job['diagnostics']
+                      if item['code'] in ('timing-setup', 'timing-hold')]
+            assert bool(checks) == expected_violations, job
+            assert job['exitCode'] == int(expected_violations), job
+            if checks:
+                assert all(item['file'] == 'nested project/xctimed.si'
+                           and item['line'] > 0 and item['vector'] > 0 for item in checks), job
+            assert b'$enddefinitions' in (project / 'xctimed.timing.vcd').read_bytes()
+            assert (project / 'xctimed.pld').read_text() == xc_source
+            assert (project / 'xctimed.si').read_text() == vectors
+        print('PASS: local timing API, both fitters, preload, violations, cancellation and preserved artifacts')
     finally:
         proc.terminate()
         try:

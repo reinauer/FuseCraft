@@ -94,3 +94,129 @@ test("fitter invocation retains quoting and strategy choices", () => {
     parseTimingNetlist("module gate(a); input [3:0] a; endmodule"),
   );
 });
+
+test("XC9500XL rerun retains the report package and forces SDF over a design OFF property", () => {
+  assert.deepEqual(
+    timingFitterCommand(
+      "xc95fit fit report\n\nDesign:  two words.tt2\nDevice:  XC9572XL-10-VQ44\n",
+    ),
+    {
+      tool: "xc95fit",
+      args: [
+        "two words.tt2",
+        "-p",
+        "XC9572XL-10-VQ44",
+        "-str",
+        "Verilog_sim",
+        "sdf",
+        "-str",
+        "timing_report",
+        "ON",
+      ],
+    },
+  );
+  assert.throws(() =>
+    timingFitterCommand(
+      "xc95fit fit report\nDesign: design.jed\nDevice: XC9572XL-PC44",
+    ),
+  );
+  assert.throws(() =>
+    timingFitterCommand(
+      "xc95fit fit report\nDesign: design.tt2\nDevice: XC9572-PC44",
+    ),
+  );
+});
+
+test("P vectors load mapped raw Q, release register pads and suppress clocks", () => {
+  const fitted = parseTimingNetlist(
+    "// LINCUPL_PRELOAD 19 q\nmodule gate(a,clk,q); input a; input clk; inout q; endmodule",
+  );
+  const made = makeTimingStimulus(
+    "ORDER: !a,clk,!q;\nVECTORS:\n0P1\n1PN\n1CL\n",
+    "",
+    fitted,
+    1000,
+  );
+  assert.equal(made.durationPs, 3000n);
+  assert.equal(
+    (made.verilog.match(/\.lincupl\$preload_begin\(\)/g) || []).length,
+    1,
+  );
+  assert.equal(
+    (made.verilog.match(/\.lincupl\$preload_end\(\)/g) || []).length,
+    1,
+  );
+  const preload = made.verilog.slice(
+    made.verilog.indexOf(".lincupl$preload_begin"),
+    made.verilog.indexOf(".lincupl$preload_end"),
+  );
+  assert.match(preload, /lincupl\$preload\(19, 1'b1\)/);
+  assert.match(preload, /drive_0 = 1'b0/);
+  assert.match(preload, /drive_2 = 1'bz/);
+  assert.match(preload, /drive_1 = 1'bz/);
+  assert.ok(!preload.includes("#250;"));
+  assert.match(preload, /#1000;/);
+});
+
+test("preload releases mapped input pads and non-clock tokens", () => {
+  const fitted = parseTimingNetlist(
+    "// LINCUPL_PRELOAD 4 d\nmodule gate(d,clk,q); input d; input clk; output q; endmodule",
+  );
+  const made = makeTimingStimulus(
+    "ORDER: !d,clk,q;\nVECTORS:\n00L\n1PL\n01L\n",
+    "",
+    fitted,
+    1000,
+  );
+  const preload = made.verilog.slice(
+    made.verilog.indexOf(".lincupl$preload_begin"),
+    made.verilog.indexOf(".lincupl$preload_end"),
+  );
+  assert.match(preload, /lincupl\$preload\(4, 1'b1\)/);
+  assert.match(preload, /drive_0 = 1'bz/);
+  assert.match(preload, /drive_1 = 1'bz/);
+});
+test("preload accepts only emitted mappings and rejects ambiguous aliases", () => {
+  const fitted = parseTimingNetlist(
+    "// LINCUPL_PRELOAD 19 q\n// LINCUPL_PRELOAD 19 q_alias\nmodule gate(a,clk,q); input a; input clk; inout q; endmodule",
+  );
+  assert.throws(() =>
+    makeTimingStimulus("ORDER: a,clk,q,node;\nVECTORS:\n0P11\n", "", fitted),
+  );
+  assert.throws(() =>
+    makeTimingStimulus("ORDER: a,clk,q,q_alias;\nVECTORS:\n0P10\n", "", fitted),
+  );
+  assert.throws(() =>
+    parseTimingNetlist(
+      "// LINCUPL_PRELOAD 19 q\n// LINCUPL_PRELOAD 20 q\nmodule gate(q); output q; endmodule",
+    ),
+  );
+  const unknown = makeTimingStimulus(
+    "ORDER: a,clk,q;\nVECTORS:\n0PX\n",
+    "",
+    fitted,
+  );
+  assert.match(unknown.verilog, /lincupl\$preload\(19, 1'bx\)/);
+});
+
+test("preload task arguments are not mistaken for module ports", () => {
+  const fitted = parseTimingNetlist(
+    "// LINCUPL_PRELOAD 19 q\nmodule gate(a,q); input a; output q;\n task lincupl$preload; input integer pin; input value; begin end endtask\nendmodule",
+  );
+  assert.deepEqual(
+    fitted.ports.map((port) => port.name),
+    ["a", "q"],
+  );
+  assert.deepEqual(fitted.preload, [{ key: 19, name: "q" }]);
+});
+
+test("escaped keyword ports remain declarations before preload tasks", () => {
+  const fitted = parseTimingNetlist(
+    "// LINCUPL_REGISTER MC2$reg task\nmodule gate(\\task ,\\function );\ninput \\task ;\noutput \\function ;\n task lincupl$preload; input integer pin; input value; begin end endtask\nendmodule",
+  );
+  assert.deepEqual(fitted.ports, [
+    { name: "task", direction: "input" },
+    { name: "function", direction: "output" },
+  ]);
+  assert.deepEqual(fitted.registers, [{ instance: "MC2$reg", name: "task" }]);
+});

@@ -70,6 +70,7 @@ export async function runTool({
       "csim",
       "jedcompare",
       "machfitr",
+      "xc95fit",
       "fit1502",
       "fit1504",
       "fit1508",
@@ -113,8 +114,8 @@ export async function runTool({
   const requested =
     tool === "cupl"
       ? availableFitters
-      : tool === "machfitr"
-        ? ["machfitr"]
+      : tool === "machfitr" || tool === "xc95fit"
+        ? [tool]
         : tool.startsWith("fit150")
           ? ["fit150x"]
           : [];
@@ -125,6 +126,8 @@ export async function runTool({
       const { default: createFitter } =
         name === "machfitr"
           ? await import("./machfitr.mjs")
+          : name === "xc95fit"
+            ? await import("./xc95fit.mjs")
           : await import("./fit150x.mjs");
       engines.set(
         name,
@@ -135,8 +138,8 @@ export async function runTool({
       );
     }),
   );
-  if (tool === "machfitr" || tool.startsWith("fit150")) {
-    const fitter = engines.get(tool === "machfitr" ? tool : "fit150x");
+  if (tool === "machfitr" || tool === "xc95fit" || tool.startsWith("fit150")) {
+    const fitter = engines.get(tool.startsWith("fit150") ? "fit150x" : tool);
     writeFiles(fitter.FS, files);
     const status = invoke(fitter, args);
     return { status, stdout, stderr, files: readFiles(fitter.FS) };

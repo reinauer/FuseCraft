@@ -210,7 +210,7 @@ export default function ToolDialog({
           >
             <p>
               {tab === 'timing'
-                ? 'Rebuild an ATF150x design with its fitted netlist and SDF, drive the companion .si vectors, and open a timestamped waveform recording.'
+                ? 'Rebuild an ATF150x or XC9500XL design with its fitted netlist and SDF, drive the companion .si vectors, and open a timestamped waveform recording.'
                 : tab === 'jedec'
                   ? 'Simulate the programmed fuse map using its matching .si vector file. This does not rebuild the source.'
                   : 'Compare physical pin behavior, including output enables. A limit reached is inconclusive, never a successful proof.'}
@@ -244,7 +244,9 @@ export default function ToolDialog({
                 </label>
                 <p className="muted">
                   C/K pulses switch at ¼ and ¾ of each period. SDF propagation delays are simulated;
-                  setup/hold checks and output expectations are not evaluated.
+                  modeled setup/hold violations appear under Problems and keep their waveform.
+                  Output expectations are observed, not checked. P vectors load raw register state
+                  without polarity inversion.
                 </p>
               </>
             ) : (

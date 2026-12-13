@@ -99,6 +99,23 @@ int main(int argc, char **argv) {
     check(!TimingValue::parse(QStringLiteral("nan")).known && !TimingValue::parse(QStringLiteral("inf")).known,
           "invalid numeric values cannot become delays");
 
+    const auto xc95 = TimingReport::parse(QStringLiteral(
+        "xc95fit fit report\n** Path Delays **\n"
+        "Timing model : XC9536XL, speed grade -10\n"
+        "Registers\nMC Register Type Clock Kind tSU tH data tSUCE tHCE\n"
+        "FB1_1 q D clk global 7.0 0.0 d 6.0 0.0\n"
+        "Clock frequency\nclk (global): minimum clock period 14.0 ns, fMAX 71.4 MHz\n"
+        "Derived clocks\nq (derived): register to register 18.0 ns (a to b), minimum clock period 21.0 ns, fMAX 47.6 MHz\n"));
+    check(xc95.format == TimingReport::Format::Xc9500xl && xc95.registers.size() == 1 && xc95.clocks.size() == 2,
+          "XC9500XL registers, CE requirements and derived clocks recognized");
+    if (xc95.registers.size() == 1 && xc95.clocks.size() == 2) {
+        check(xc95.registers[0].ceSetup.number == 6.0 && xc95.registers[0].ceHold.known && xc95.registers[0].ceHold.number == 0,
+              "clock-enable setup and zero hold retained");
+        check(!xc95.clocks[0].pathDelay.known && xc95.clocks[0].minPeriod.number == 14.0 &&
+                  xc95.clocks[1].from == QStringLiteral("a") && xc95.clocks[1].to == QStringLiteral("b"),
+              "clock periods without register paths and derived endpoints retained");
+    }
+
     const auto structural = TimingReport::parse(QString::fromLatin1(mach));
     check(structural.paths.size() == 8 && structural.units == QStringLiteral("switch-matrix passes"),
           "MACH structural units preserved");

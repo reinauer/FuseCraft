@@ -129,7 +129,12 @@ class Workspace : public QObject {
                     if (!message.isEmpty()) output += message + '\n';
                     if (succeeded && !cancelled) waveform = QDir(root).relativeFilePath(vcd);
                     collectDiagnostics();
-                    finish(succeeded ? 0 : 1);
+                    for (const auto &violation : timingRunner.violations())
+                        diagnostics.append(QJsonObject{{"file", QDir(root).relativeFilePath(violation.filePath)},
+                            {"line", violation.line}, {"column", 0},
+                            {"code", QStringLiteral("timing-") + violation.kind}, {"severity", "Error"},
+                            {"message", violation.description()}, {"vector", violation.vector}});
+                    finish(succeeded && timingRunner.violations().isEmpty() ? 0 : 1);
                 });
         process.setProcessChannelMode(QProcess::MergedChannels);
 #ifdef Q_OS_UNIX

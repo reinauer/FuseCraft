@@ -111,7 +111,7 @@ TimingWidget::TimingWidget(QWidget *parent) : QWidget(parent) {
         {tr("Path"), tr("From"), tr("To"), tr("Pin"), tr("Minimum"), tr("Delay"), tr("Details")});
     registers_ = makeTable(QStringLiteral("TimingRegisters"),
         {tr("Register"), tr("MC"), tr("Type"), tr("Clock"), tr("Clock kind"), tr("Data / enable"),
-         tr("Setup (ns)"), tr("Hold (ns)")});
+         tr("Setup (ns)"), tr("Hold (ns)"), tr("CE setup (ns)"), tr("CE hold (ns)")});
     clocks_ = makeTable(QStringLiteral("TimingClocks"),
         {tr("Clock"), tr("Kind"), tr("Register path (ns)"), tr("Minimum period (ns)"), tr("Maximum (MHz)"), tr("Details")});
     tables_->addTab(paths_, tr("Propagation"));
@@ -170,7 +170,7 @@ void TimingWidget::setReport(const TimingReport &report) {
         table->setSortingEnabled(false);
         table->clear();
     }
-    const bool physical = report.format == TimingReport::Format::Atf150x;
+    const bool physical = report.format == TimingReport::Format::Atf150x || report.format == TimingReport::Format::Xc9500xl;
     paths_->setColumnHidden(4, physical);
     paths_->headerItem()->setText(4, tr("Minimum (%1)").arg(report.units));
     paths_->headerItem()->setText(5, physical ? tr("Delay (ns)") : tr("Maximum (%1)").arg(report.units));
@@ -184,12 +184,13 @@ void TimingWidget::setReport(const TimingReport &report) {
         auto *item = new TimingItem(registers_, {reg.name, reg.macrocell, reg.type, displayedText(reg.clock),
                                                  displayedText(reg.kind), displayedText(reg.data), {}, {}});
         value(item, 6, reg.setup); value(item, 7, reg.hold);
+        value(item, 8, reg.ceSetup); value(item, 9, reg.ceHold);
         selection(item, {reg.data, reg.name, reg.clock});
     }
     for (const auto &clock : report.clocks) {
         auto *item = new TimingItem(clocks_, {clock.name, clock.kind, {}, {}, {}, clock.detail});
         value(item, 2, clock.pathDelay); value(item, 3, clock.minPeriod); value(item, 4, clock.frequency);
-        selection(item, {clock.name});
+        selection(item, {clock.name, clock.from, clock.to});
     }
     for (auto *table : {paths_, registers_, clocks_}) table->setSortingEnabled(true);
     paths_->sortItems(5, Qt::DescendingOrder);
