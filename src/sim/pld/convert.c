@@ -1359,7 +1359,9 @@ static int convert(const char *input_path, const char *output_path, const char *
         parse_unsigned(start + 3, NULL, &nfuses);
     else if (metadata_number(buf, length, "QF", &nfuses) != 1)
         nfuses = 0;
-    int native = source_format || (output_format == FORMAT_CUPL && (library_arg || nfuses > 14833));
+    int classic = !strncmp(buf, "POF", 3) || nfuses == 6482 || nfuses == 17402 || nfuses == 42490;
+    int native = source_format || (output_format == FORMAT_CUPL &&
+                                   (library_arg || classic || nfuses > 14833));
     struct jedec *j = calloc(1, sizeof(*j));
     if (native)
         snprintf(device, sizeof(device), "%s", device_arg ? device_arg : "");

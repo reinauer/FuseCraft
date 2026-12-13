@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 #include "sim_export.h"
 #include "../pld/model.h"
+#include "../classic.h"
 #include "../../xc95fit/xc95_dev.h"
 #include "../../fit150x/dev.h"
 #include "devdecode.h"
@@ -47,6 +48,7 @@ void sim_export_devices(FILE *out)
     LIST(lincupl_xv_decoders, lincupl_xv_decoder_count);
 #undef LIST
     pld_devices(out);
+    classic_devices(out);
     for (int i = 0; i < xc95_n_devices; i++) {
         const Xc95Device *d = &xc95_devices[i];
         for (int k = 0; k < d->n_packages; k++)
