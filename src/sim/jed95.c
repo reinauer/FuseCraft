@@ -36,6 +36,7 @@
 #include "sim.h"
 #include "seq.h"
 #include "equations.h"
+#include "export/graph.h"
 #include <ctype.h>
 #include "../xc95fit/xc95_dev.h"
 
@@ -1512,5 +1513,46 @@ void jed95_equations(sim_equations_t *e)
                 equation(w, mc_signal(w, i), "", m->xor_out, 1);
             }
         }
+    }
+}
+
+/* Export the live gates before the diagnostic equation walker expands
+ * them into products. Unused configuration bits do not create logic. */
+void jed95_graph(graph_t *g)
+{
+    static const enum gate kind[] = {
+        [X_CONST] = G_CONST, [X_WIRE] = G_WIRE, [X_NOT] = G_NOT,
+        [X_AND] = G_AND, [X_OR] = G_OR, [X_XOR] = G_XOR,
+        [X_PAD] = G_PAD, [X_STATE] = G_STATE, [X_HOLD] = G_WIRE
+    };
+    if (chip->loops) bad("portable export cannot represent a combinational hold loop");
+
+    int count = chip->n_mcs;
+    graph_init(g, g_device_name, chip->nnodes, chip->package->n_pins, count);
+    for (int i = 2; i < chip->nnodes; i++) {
+        const xnode_t *n = &chip->nodes[i];
+        if (!n->used) continue;
+        if (n->op == X_INVALID) bad("invalid live logic source");
+        g->nets[i] = (net_t){kind[n->op], (unsigned)n->a, (unsigned)n->b};
+    }
+    for (unsigned pin = 1; pin <= g->npins; pin++) {
+        if (!chip->input_used[pin] && !chip->output_used[pin]) continue;
+        int low;
+        graph_pin(g, pin, jedec_pin_name(pin, &low), chip->input_used[pin], chip->output_used[pin]);
+        pad_t *p = &g->pins[pin];
+        p->termination = chip->keeper;
+        if (!p->output) continue;
+        const xmc_t *m = &chip->mc[chip->pin_mc[pin]];
+        p->drive = m->iob_gnd ? 0 : m->out;
+        p->enable = m->iob_gnd ? 1 : m->oe;
+    }
+    for (int i = 0; i < count; i++) {
+        const xmc_t *m = &chip->mc[i];
+        if (!m->used) continue;
+        g->regs[i] = (storage_t){
+            .q = m->state, .data = m->data, .clock = m->clock, .enable = m->enable,
+            .clear = m->clear, .preset = m->preset, .toggle = m->toggle,
+            .init = m->init, .reset_first = 1
+        };
     }
 }

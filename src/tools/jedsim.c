@@ -7,6 +7,8 @@
 #include "platform.h"
 #include "sim_seq.h"
 #include "sim_equations.h"
+#include "sim_export.h"
+#include "sim_pld.h"
 #include "locate.h"
 #include "cli.h"
 
@@ -37,7 +39,7 @@ typedef struct {
 static void usage(FILE *out)
 {
     fprintf(out, "Usage: jedsim [-u LIBRARY] [-d DEVICE] [--no-names] [--strict] [-e COMMANDS] FILE.jed\n"
-                 "       jedsim [-u LIBRARY] [-d DEVICE] [--no-names] [--strict] --equations [--pld | --json]\n"
+                 "       jedsim [-u LIBRARY] [-d DEVICE] [--no-names] [--strict] --equations [--pld | --json | --format=NAME]\n"
                  "              FILE.jed\n"
                  "Step the fuse map of a JEDEC file with the csim -f device model.\n"
                  "Commands come from -e (separated by ';') or from stdin, one per line:\n"
@@ -58,6 +60,8 @@ static void usage(FILE *out)
                  "  quit\n"
                  "Inputs start at 0, output pins as '*'. The first transition settles\n"
                  "power-up without a clock edge. Levels are pin levels.\n"
+                 "--format selects text, cupl, json, opal, galette, verilog, vhdl or graph-json.\n"
+                 "--pins FILE supplies pin labels for source export. -a selects alternate OPAL operators.\n"
                  "--strict requires framed JEDEC, well-formed fields and valid checksums.\n"
                  "--equations prints the logic of the fuse map as CUPL equations, like the\n"
                  "Expanded Product Terms of a .doc file; --pld writes a .pld for the same\n"
@@ -481,6 +485,8 @@ int main(int argc, char **argv)
     char library[PATH_MAX], device_name[28], message[256];
     char *script = NULL;
     size_t script_len = 0;
+    const char *target = NULL, *pins = NULL;
+    int alternate = 0;
     unsigned flags = SIM_LOAD_PLD_NAMES;
     int options = 1, result = EXIT_ERROR, equations = 0, format = SIM_EQ_TEXT;
     jedsim_t sim;
@@ -506,10 +512,18 @@ int main(int argc, char **argv)
             flags |= SIM_LOAD_STRICT;
         } else if (options && !strcmp(arg, "--equations")) {
             equations = 1;
-        } else if (options && !strcmp(arg, "--pld") && format == SIM_EQ_TEXT) {
-            format = SIM_EQ_PLD;
-        } else if (options && !strcmp(arg, "--json") && format == SIM_EQ_TEXT) {
-            format = SIM_EQ_JSON;
+        } else if (options && !strcmp(arg, "--pins") && !pins && i+1 < argc) {
+            pins = argv[++i];
+        } else if (options && !strcmp(arg, "-a")) {
+            alternate = 1;
+        } else if (options && !target && !strcmp(arg, "--pld")) {
+            target = "cupl";
+        } else if (options && !target && !strcmp(arg, "--json")) {
+            target = "json";
+        } else if (options && !target && !strncmp(arg, "--format=", 9)) {
+            target = arg + 9;
+        } else if (options && !target && !strcmp(arg, "--format") && i+1 < argc) {
+            target = argv[++i];
         } else if (options && !strcmp(arg, "-e") && i + 1 < argc) {
             size_t len = strlen(argv[++i]);
             char *grown = realloc(script, script_len + len + 2);
@@ -530,7 +544,12 @@ int main(int argc, char **argv)
         }
     }
     if (!path || strlen(device) >= sizeof(device_name) || (equations && script) ||
-        (!equations && format != SIM_EQ_TEXT)) goto bad_usage;
+        (!equations && (target || pins || alternate)) ||
+        (pins && !(flags & SIM_LOAD_PLD_NAMES)) ||
+        (alternate && (!target || strcmp(target, "opal")))) goto bad_usage;
+    if (!target) target = "text";
+    if (!strcmp(target, "cupl")) format = SIM_EQ_PLD;
+    else if (!strcmp(target, "json")) format = SIM_EQ_JSON;
     for (size_t i = 0; i <= strlen(device); i++)
         device_name[i] = (char)tolower((unsigned char)device[i]);
     if (lib_arg) {
@@ -542,6 +561,20 @@ int main(int argc, char **argv)
     if (equations) {
         sim_equations_t description;
         free(script);
+        if (!strcmp(target, "opal") || !strcmp(target, "galette") || !strcmp(target, "galasm")) {
+            if (lib_arg) goto bad_usage;
+            return sim_pld_export(path, device, target, pins, !!(flags & SIM_LOAD_STRICT),
+                                  alternate, !!(flags & SIM_LOAD_PLD_NAMES)) ? 0 : EXIT_ERROR;
+        }
+        if (format == SIM_EQ_TEXT && strcmp(target, "text")) {
+            if (!sim_export(stdout, path, library, device_name, flags, target, pins,
+                            message, sizeof(message))) {
+                fprintf(stderr, "jedsim: %s: %s\n", path, message);
+                return EXIT_ERROR;
+            }
+            return fflush(stdout) ? EXIT_ERROR : 0;
+        }
+        if (pins) goto bad_usage;
         if (!sim_jed_equations(path, library, device_name, flags,
                                &description, message, sizeof(message))) {
             fprintf(stderr, "jedsim: %s: %s\n", path, message);

@@ -77,7 +77,7 @@ static const char *pin_file; /* --pins: names that replace the file's labels */
 static FILE *errors;
 static const char *announce_device, *announce_path;
 
-void report_warning(FILE *err, const char *format, ...)
+void pld_report_warning(FILE *err, const char *format, ...)
 {
     va_list args;
     warnings++;
@@ -291,14 +291,14 @@ static void assign_pin_labels(struct jedec *j, const char *device, const char *p
         char *word = j->label_words[i], *colon = strrchr(word, ':');
         int pin = colon ? atoi(colon + 1) : 0;
         if (pin <= 0 || pin > (int)pins || pin >= MAX_PINS || colon == word) {
-            report_warning(errors, "W0401: Missing/invalid pin number for label '%s' in file '%s'.\n", word, path);
+            pld_report_warning(errors, "W0401: Missing/invalid pin number for label '%s' in file '%s'.\n", word, path);
         } else if (j->label[pin][0]) {
-            report_warning(errors, "W0403: More than one label assigned to pin %d in file '%s'.\n", pin, path);
+            pld_report_warning(errors, "W0403: More than one label assigned to pin %d in file '%s'.\n", pin, path);
         } else {
             copy_substring(j->label[pin], MAX_LABEL, word, colon);
             continue;
         }
-        report_warning(errors, "W0402: Default labels will be used for equations.\n");
+        pld_report_warning(errors, "W0402: Default labels will be used for equations.\n");
         return;
     }
 }
@@ -554,7 +554,7 @@ static int verify_checksums(const struct jedec *j, const char *buf, size_t lengt
         for (unsigned i = 0; i < j->count; i++)
             sum += (unsigned)j->fuse[i] << (i % 8);
         if ((sum & 0xffff) != j->checksum) {
-            report_warning(errors, "Warning: JEDEC fuse checksum mismatch: expected %04X, calculated %04X.\n",
+            pld_report_warning(errors, "Warning: JEDEC fuse checksum mismatch: expected %04X, calculated %04X.\n",
                     j->checksum, sum & 0xffff);
         }
     }
@@ -582,7 +582,7 @@ static int verify_checksums(const struct jedec *j, const char *buf, size_t lengt
     for (p = stx; p <= etx; p++)
         sum += (unsigned char)*p;
     if ((sum & 0xffff) != expected) {
-        report_warning(errors, "Warning: JEDEC transmission checksum mismatch: expected %04X, calculated %04X.\n",
+        pld_report_warning(errors, "Warning: JEDEC transmission checksum mismatch: expected %04X, calculated %04X.\n",
                 expected, sum & 0xffff);
     }
     return 1;
@@ -885,7 +885,7 @@ static int parse_fields(struct jedec *j, const char *buf, size_t length, const c
                     if (cursor < ~0u)
                         cursor++;
                 } else if (!isspace((unsigned char)*q))
-                    report_warning(errors, "W0407: Illegal character '%c' in JEDEC fusemap ignored.\n", *q);
+                    pld_report_warning(errors, "W0407: Illegal character '%c' in JEDEC fusemap ignored.\n", *q);
             if (cursor > j->max_written)
                 j->max_written = cursor;
             /* Reported as soon as the field is read, against QF if it has been
@@ -1149,7 +1149,7 @@ static const struct decoder *load_fuse_map(struct jedec *j, char device[80], con
     int known_device = canonicalize_device_name(device, device_arg == NULL);
     if (!device_arg && !wellon && detect_from_metadata(device, buf, length)) {
         if (known_device)
-            report_warning(errors, "Warning: using %s from JEDEC metadata instead of header name %s.\n",
+            pld_report_warning(errors, "Warning: using %s from JEDEC metadata instead of header name %s.\n",
                     device, j->device);
         known_device = 1;
     }
