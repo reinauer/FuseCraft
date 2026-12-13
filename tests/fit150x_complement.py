@@ -6,7 +6,7 @@ design equations.
 Each design is compiled through cupl and the native fitter in legacy and in
 extended mode; jedsim steps the fuse map with input vectors, and every output
 is compared with the value computed from the design's own equations.  The
-designs cover three ways the fitter used to write logic that differed from
+designs cover the ways the fitter used to write logic that differed from
 the design:
 
   - a function implemented complemented that minimised to a constant: the
@@ -29,7 +29,12 @@ the design:
     implemented complemented; when the complements of the functions did not
     come out in the same shape as the functions, the node kept that
     polarity, and a later step put its function into its only user as it is
-    (hoisted_node: y read the complement of n).
+    (hoisted_node: y read the complement of n);
+  - the data function of a register on an active-low pin, which holds the
+    complement of its state, too large to multiply out and so implemented
+    as the complement of its sum: it was given polarity -1, which it already
+    had, instead of the other one, so the register took the inverted data
+    (split_register: y0 inverted after the first clock).
 
     fit150x_complement.py BIN_DIR
 """
@@ -165,6 +170,19 @@ pinnode = n;
 n = (i0 & i1 & i2 # i0 & i3 & i4 # i0 & i5 & i6 # i0 & i7 & i8 # i0 & i9 & i10 # i0 & i11 & i12) $ (i13 # !i13);
 y = n # i0 & i13;
 """,
+    # !n0 is a product of three sums of four literals, too many terms to be
+    # multiplied out; the active-low y0 holds its complement n0
+    'split_register': """\
+Name split_register; Device f1504plcc84;
+pin 83 = clk;
+pin 4 = i0; pin 5 = i1; pin 6 = i2; pin 8 = i3; pin 9 = i4; pin 10 = i5;
+pin 11 = i6; pin 12 = i7; pin 15 = i8; pin 16 = i9; pin 17 = i10; pin 18 = i11;
+pin = !y0;
+pinnode = n0;
+n0 = i0 & i1 & i2 & i3 # i4 & i5 & i6 & i7 # i8 & i9 & i10 & i11;
+y0.d = !n0;
+y0.ck = clk;
+""",
 }
 
 
@@ -179,8 +197,8 @@ class Design:
 
     def __init__(self, text):
         self.device = re.search(r'Device (\w+);', text).group(1)
-        self.pins = {n: p for p, _, n in re.findall(r'pin (\d+) = (!?)(\w+);', text)}
-        self.active_low = {n for _, low, n in re.findall(r'pin (\d+) = (!?)(\w+);', text) if low}
+        self.pins = {n: p for p, _, n in re.findall(r'pin (\d*) ?= (!?)(\w+);', text)}
+        self.active_low = {n for _, low, n in re.findall(r'pin (\d*) ?= (!?)(\w+);', text) if low}
         self.inputs = [n for n in self.pins if n.startswith('i')]
         self.eqs = {}
         self.order = []
