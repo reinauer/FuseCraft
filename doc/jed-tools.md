@@ -346,9 +346,10 @@ Current proof scope:
   explicit raw-Q preload states.
 - Combinational GAL16V8, GAL20V8, GAL22V10, GAL26CV12 and PAL26V12 maps, including decoded PLCC
   packages and a GAL22V10 map without its signature fuses.
-- Combinational ATF1502AS/1504AS/1508AS maps in the fitter's supported packages,
+- ATF1502AS/1504AS/1508AS maps in the fitter's supported packages,
   including internal feedback, foldback, product-term cascades and output
-  enables. These use the built-in wiring tables. A package name such as
+  enables. Use `--sequential` for registers and for latches built from
+  logic. These use the built-in wiring tables. A package name such as
   `f1504plcc44` is required when QP alone is ambiguous; the native fitters
   write that name in the JEDEC heading. ATF1502BE, ATF1504BE and ATF1508BE
   maps use distinct built-in configuration layouts. A macrocell whose
@@ -577,6 +578,20 @@ pin needs a determinate pull or keeper value when its output is disabled.
 ATF150x power-down retains
 registers, clock history, output values and output enables; logical pin
 keeper state is retained too.
+
+Logic that feeds back on itself without a register in an ATF150x map (a
+latch built from gates, such as `q = d & en # q & !en`, or two
+cross-coupled gates) holds its level, as in
+[XC9500XL maps](#xc9500xl-fuse-maps): each transition evaluates the logic
+again, starting from the levels of the previous one, until no switch
+matrix input, global output enable or foldback term changes, and all of
+them take their new levels in the same round. The loop may run through a
+macrocell's feedback, a pin read back (`.io`), a foldback term or
+several macrocells. A loop starts unknown at power-up and stays `X` until
+its inputs set it; one that finds no stable level, such as a ring of
+inverters or a set/reset latch whose set and reset are released
+together, reads `X`, which `jedsim` shows as `~X`. Power-down keeps the
+loop's levels. A design with such a loop is stateful for `jedcompare`.
 
 RA10 sequential comparison holds the dedicated preload pin inactive;
 `--preload-left` and `--preload-right` select the initial raw-Q states.
