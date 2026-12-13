@@ -59,6 +59,7 @@ typedef struct {
     const Xc95Package *pkg;
     const Xc95Speed *sp;
     int n_slots, n_src;
+    int keeper;                 /* retain undriven input pad levels */
     XTMc mc[XT_MAX_SLOTS];
     signed char src_kind[XC95_MAX_FBS][XC95_MAX_IMUX];  /* XC95_SRC_* */
     short src_mc[XC95_MAX_FBS][XC95_MAX_IMUX];

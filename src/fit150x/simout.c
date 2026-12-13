@@ -310,7 +310,9 @@ static const char *so_pin_in(SoCtx *c, int pin)
     s = place_slot_of_pin(pin);
     if (c->timing != NULL && s != NULL)
         t = timing_input_delay(c->timing, s);
-    so_simple(c, "atf150x_ibuf", inst, "pad", p->name, "o", p->in_net, NULL, t);
+    char params[32];
+    snprintf(params, sizeof(params), "#(.TERM(%d)) ", jed_pin_termination(pin));
+    so_simple(c, "atf150x_ibuf", inst, "pad", p->name, "o", p->in_net, params, t);
     free(inst);
     return p->in_net;
 }
@@ -790,8 +792,10 @@ static const char *so_q(SoCtx *c, int mc)
     inst = so_printf("MC%d$reg", mc);
     so_cell_delays(c, mc, &d);
     so_add(&c->decl, "    wire %s;\n", m->q);
-    so_add(&c->body, "    %s #(.INIT(1'b%d)) %s (.%s(%s), .%s(%s), .ce(%s), .ar(%s), .ap(%s), .q(%s));\n", cell,
-           so_bit(m, C_INVERT), inst, latch ? "d" : m->toggle ? "t" : "d", data, latch ? "g" : "clk", clk, ce,
+    so_add(&c->body, "    %s #(.INIT(1'b%d), .TIMING_CHECKS(%d), .SETUP_PS(%d), .HOLD_PS(%d), "
+           ".CE_SETUP_PS(%d), .CE_HOLD_PS(%d)) %s (.%s(%s), .%s(%s), .ce(%s), .ar(%s), .ap(%s), .q(%s));\n", cell,
+           so_bit(m, C_INVERT), c->timing != NULL, (int)(d.setup * 1000 + 0.5), (int)(d.hold * 1000 + 0.5),
+           latch ? 0 : (int)(d.ce_setup * 1000 + 0.5), latch ? 0 : (int)(d.ce_hold * 1000 + 0.5), inst, latch ? "d" : m->toggle ? "t" : "d", data, latch ? "g" : "clk", clk, ce,
            clr, pre, m->q);
     so_sdf_cell(c, cell, inst);
     so_add(&c->sdf, "    (DELAY (ABSOLUTE\n");
@@ -980,6 +984,47 @@ static char *so_file_name(const char *out_base, const char *ext)
     return so_printf("%s%s", out_base, ext);
 }
 
+/* Preload addresses are physical pads, including pads whose storage is
+ * used only for buried feedback. Unbonded registers have no preload key. */
+static void so_write_preload(FILE *f, const SoCtx *c)
+{
+    int mc;
+    fprintf(f, "\n    // P vectors load raw register state through its bonded pad.\n");
+    for (mc = 1; mc <= g_dev->n_macrocells; mc++) {
+        const SoCell *m = &c->mc[mc];
+        if (m->q == NULL || m->pin == 0) continue;
+        const FitSlot *slot = place_slot_of_pin(m->pin);
+        if (slot != NULL && !so_is_free(slot->signal))
+            fprintf(f, "    // LINCUPL_PRELOAD %d %s\n", m->pin, slot->signal);
+        else
+            fprintf(f, "    // LINCUPL_PRELOAD %d pin$%d\n", m->pin, m->pin);
+    }
+    for (int i = 0; i < LN(g_fit_slots); i++) {
+        const FitSlot *slot = g_fit_slots->items[i];
+        mc = slot->macrocell;
+        if (mc < 1 || mc > g_dev->n_macrocells || c->mc[mc].q == NULL) continue;
+        const char *name = !so_is_free(slot->buried) ? slot->buried : slot->signal;
+        if (!so_is_free(name)) fprintf(f, "    // LINCUPL_REGISTER MC%d$reg %s\n", mc, name);
+    }
+    fprintf(f, "    task lincupl$preload_begin; begin\n");
+    for (mc = 1; mc <= g_dev->n_macrocells; mc++)
+        if (c->mc[mc].q != NULL) fprintf(f, "        MC%d$reg.preload_begin;\n", mc);
+    fprintf(f, "    end endtask\n"
+               "    task lincupl$preload; input integer pin; input value; begin\n"
+               "        case (pin)\n");
+    for (mc = 1; mc <= g_dev->n_macrocells; mc++) {
+        const SoCell *m = &c->mc[mc];
+        if (m->q != NULL && m->pin != 0)
+            fprintf(f, "        %d: MC%d$reg.preload(value);\n", m->pin, mc);
+    }
+    fprintf(f, "        default: $display(\"LINCUPL_PRELOAD_ERROR invalid pin %%0d\", pin);\n"
+               "        endcase\n    end endtask\n"
+               "    task lincupl$preload_end; begin\n");
+    for (mc = 1; mc <= g_dev->n_macrocells; mc++)
+        if (c->mc[mc].q != NULL) fprintf(f, "        MC%d$reg.preload_end;\n", mc);
+    fprintf(f, "    end endtask\n");
+}
+
 /* <out_base>.vo */
 static int so_write_netlist(SoCtx *c, const char *out_base, const char *module, int with_sdf)
 {
@@ -1038,6 +1083,7 @@ static int so_write_netlist(SoCtx *c, const char *out_base, const char *module, 
         free(name);
     }
     fprintf(f, "\n%s", c->body.s != NULL ? c->body.s : "");
+    so_write_preload(f, c);
     if (with_sdf)
         fprintf(f, "\n`ifdef LINCUPL_SDF_ANNOTATE\n    initial $sdf_annotate(\"%s\");\n`endif\n", sdo);
     fprintf(f, "endmodule\n");

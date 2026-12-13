@@ -437,10 +437,12 @@ endif()
 # share/lincupl/verilog.
 set(LINCUPL_FIT150X_CELLS "${CMAKE_CURRENT_SOURCE_DIR}/src/fit150x/atf150x_cells.v")
 set(LINCUPL_XC95FIT_CELLS "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit/xc95xl_cells.v")
+set(LINCUPL_TIMING_CHECKS "${CMAKE_CURRENT_SOURCE_DIR}/src/shared/lincupl_timing_checks.v")
 configure_file("${LINCUPL_FIT150X_CELLS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/atf150x_cells.v" COPYONLY)
 configure_file("${LINCUPL_XC95FIT_CELLS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/xc95xl_cells.v" COPYONLY)
+configure_file("${LINCUPL_TIMING_CHECKS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/lincupl_timing_checks.v" COPYONLY)
 if(NOT EMSCRIPTEN)
-    install(FILES "${LINCUPL_FIT150X_CELLS}" "${LINCUPL_XC95FIT_CELLS}"
+    install(FILES "${LINCUPL_FIT150X_CELLS}" "${LINCUPL_XC95FIT_CELLS}" "${LINCUPL_TIMING_CHECKS}"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/verilog")
 endif()
 
@@ -511,10 +513,20 @@ if(TARGET Qt6::Widgets)
     target_compile_features(timing_simulation_test PRIVATE cxx_std_17)
     set_target_properties(timing_simulation_test PROPERTIES AUTOMOC ON)
     if(LINCUPL_ICARUS_PREFIX)
-        add_dependencies(timing_simulation_test cupl fit1502 lincupl_data lincupl_icarus)
+        add_dependencies(timing_simulation_test cupl csim fit1502 xc95fit lincupl_data lincupl_icarus)
         add_test(NAME timing_simulation COMMAND timing_simulation_test
             "${CMAKE_SOURCE_DIR}" "$<TARGET_FILE_DIR:cupl>" "${LINCUPL_ICARUS_PREFIX}")
         set_tests_properties(timing_simulation PROPERTIES TIMEOUT 180)
+        add_test(NAME timing_cells COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/tests/timing_cells.py"
+            "${LINCUPL_ICARUS_PREFIX}/bin/iverilog${CMAKE_EXECUTABLE_SUFFIX}"
+            "${LINCUPL_ICARUS_PREFIX}/bin/vvp${CMAKE_EXECUTABLE_SUFFIX}")
+        set_tests_properties(timing_cells PROPERTIES TIMEOUT 120)
+        add_test(NAME timing_preload COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_SOURCE_DIR}/tests/timing_preload.py" "$<TARGET_FILE_DIR:cupl>"
+            "${LINCUPL_ICARUS_PREFIX}/bin/iverilog${CMAKE_EXECUTABLE_SUFFIX}"
+            "${LINCUPL_ICARUS_PREFIX}/bin/vvp${CMAKE_EXECUTABLE_SUFFIX}")
+        set_tests_properties(timing_preload PROPERTIES TIMEOUT 120)
     endif()
 endif()
 

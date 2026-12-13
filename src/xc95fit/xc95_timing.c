@@ -111,6 +111,7 @@ int xc95_timing_build(XTiming *t, const Xc95Config *cfg, int grade, char *err, s
             if (t->pkg->pins[p - 1].kind == XC95_PAD_IOB && t->pkg->pins[p - 1].mc >= 0)
                 t->pin_of_mc[t->pkg->pins[p - 1].mc] = p;
     const uint32_t *g = cfg->global;
+    t->keeper = field_value(xc95_global_field(d, XC95_GF_TERM), g[XC95_GF_TERM]) == XC95_V_KEEPER;
     for (int k = 0; k < 3; k++) {
         int pin = t->pkg ? t->pkg->gclk[k] : 0;
         t->fclk[k] = g[XC95_GF_FCLK0 + k] && pin ? t->pkg->pins[pin - 1].mc : -1;

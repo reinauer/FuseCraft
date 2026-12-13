@@ -30,6 +30,8 @@ void dev_params_set_clock_mode(int word, int value);
 FitList *jed_cascade_slots(FitSlot *slot);
 /* BE: the input buffer of the pin has its Schmitt trigger on */
 int jed_be_schmitt_pin(int pin);
+/* Logical input termination: 0 floating, 1 pull-up, 2 pull-down, 3 keeper. */
+int jed_pin_termination(int pin);
 
 /* Column of the literal of block input `index` (0..39), true or negated,
  * in a product term row of g_jed_map. */
