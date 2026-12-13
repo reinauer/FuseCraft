@@ -3,13 +3,16 @@
 """-str Verilog_sim sdf (timing_netlist): the Verilog netlist (.vo) and
 SDF file (.sdo) of xc95fit.
 
-Each design is compiled through cupl for an XC9500XL device, and xc95fit
-is run again on the PLA without the option, with it and with its alias.
+Each design is compiled through cupl for an XC9500XL or XC9500 device,
+and xc95fit is run again on the PLA without the option, with it and with
+its alias.
 The designs cover combinational logic with active-low outputs and Verilog
 keywords as names (the design itself is named reg), registers on global
 and product-term clocks with global and product-term reset and preset, a
 buried counter, product-term and global output enables, and sums that
-take product terms from their neighbours. The checks:
+take product terms from their neighbours; for the XC9500 also local
+feedback, the interconnect, both clock edges and an inverted global
+output enable. The checks:
 
   - the option changes no other output: the JEDEC file and the fit report
     are byte-identical;
@@ -79,6 +82,27 @@ prime = v:[2,3,5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83,89,9
            101,103,107,109,113,127,131,137,139,149,151,157,163,167,173,179,181,191,193,197,199,
            211,223,227,229,233,239,241,251];
 par = a0 $ a1 $ a2 $ a3 $ a4 $ a5;
+"""),
+    # XC9500: local feedback (f) and the interconnect (z), both clock
+    # edges, product-term reset, an inverted global output enable
+    ('regs5', 'xc9572pc84', ['a', 'b', 'c', 'rst', 'en'], ['clk'], """\
+pin 9 = clk; pin 74 = rst; pin 76 = en;
+pin 1 = a; pin 2 = b; pin 3 = c;
+pin 4 = q; pin 5 = f; pin 19 = z; pin 21 = r; pin 25 = s; pin 26 = t; pin 31 = u; pin 33 = n;
+q.d = a $ q; q.ck = clk;
+z = q & b;
+f = q & c;
+r.d = b; r.ck = clk; r.ar = rst;
+s.d = b # s; s.ck = clk; s.ar = a & c;
+t = a # c; t.oe = !en;
+u = b; u.oe = a & c;
+n.d = a; n.ck = !clk;
+"""),
+    ('comb5', 'xc9536pc44', ['a', 'b', 'c', 'd'], [], """\
+pin = a; pin = b; pin = c; pin = d; pin = y; pin = !w; pin = v;
+y = a & b # !c & d;
+w = a $ d;
+v = b # c; v.oe = a;
 """),
 ]
 
@@ -430,6 +454,9 @@ def main():
             elif name == 'regs':
                 setup, change = dict(a=1, b=0, c=0, rst=0, clk=0, pck=0), dict(clk=1)
                 expect = {'q': value(report['q']['tCO'])}
+            elif name == 'regs5':
+                setup, change = dict(a=1, b=1, c=1, rst=0, en=0, clk=0), dict(clk=1)
+                expect = {o: value(report[o]['tCO']) for o in ('q', 'f', 'z')}
             else:
                 continue
             for annotate in (True, False):

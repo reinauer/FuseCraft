@@ -234,7 +234,7 @@ export function parseTimingReport(path: string, text: string): TimingReport {
     }
   } else {
     report.notes.push(
-      'This file has no supported timing section. For an ATF150x or XC9500XL design, enable timing_report in the fitter options and rebuild.',
+      'This file has no supported timing section. For an ATF150x, XC9500XL or XC9500 design, enable timing_report in the fitter options and rebuild.',
     );
   }
   return report;

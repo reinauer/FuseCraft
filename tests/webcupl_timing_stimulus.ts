@@ -95,7 +95,7 @@ test("fitter invocation retains quoting and strategy choices", () => {
   );
 });
 
-test("XC9500XL rerun retains the report package and forces SDF over a design OFF property", () => {
+test("XC9500XL and XC9500 rerun retains the report package and forces SDF over a design OFF property", () => {
   assert.deepEqual(
     timingFitterCommand(
       "xc95fit fit report\n\nDesign:  two words.tt2\nDevice:  XC9572XL-10-VQ44\n",
@@ -120,9 +120,15 @@ test("XC9500XL rerun retains the report package and forces SDF over a design OFF
       "xc95fit fit report\nDesign: design.jed\nDevice: XC9572XL-PC44",
     ),
   );
+  assert.deepEqual(
+    timingFitterCommand(
+      "xc95fit fit report\nDesign: design.pla\nDevice: xc9572-pc84",
+    ).args.slice(0, 3),
+    ["design.pla", "-p", "xc9572-pc84"],
+  );
   assert.throws(() =>
     timingFitterCommand(
-      "xc95fit fit report\nDesign: design.tt2\nDevice: XC9572-PC44",
+      "xc95fit fit report\nDesign: design.tt2\nDevice: XC2C64A-VQ44",
     ),
   );
 });

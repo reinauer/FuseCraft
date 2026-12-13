@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026, LinCUPL team
  *
- * xc95_timing.c - path delays of an XC9500XL configuration; see
- * xc95_timing.h.
+ * xc95_timing.c - path delays of an XC9500XL or XC9500 configuration;
+ * see xc95_timing.h.
  *
  * Arrival times are kept per source: every pad that a block input or a
  * global net reads, and every register output. A path starts at a pad
@@ -112,19 +112,37 @@ int xc95_timing_build(XTiming *t, const Xc95Config *cfg, int grade, char *err, s
                 t->pin_of_mc[t->pkg->pins[p - 1].mc] = p;
     const uint32_t *g = cfg->global;
     t->keeper = field_value(xc95_global_field(d, XC95_GF_TERM), g[XC95_GF_TERM]) == XC95_V_KEEPER;
+    t->xc9500 = d->family->id == XC95_FAMILY_XC9500;
     for (int k = 0; k < 3; k++) {
         int pin = t->pkg ? t->pkg->gclk[k] : 0;
-        t->fclk[k] = g[XC95_GF_FCLK0 + k] && pin ? t->pkg->pins[pin - 1].mc : -1;
+        if (t->xc9500) {
+            /* the multiplexer of the global clock selects its pin */
+            int v = field_value(xc95_global_field(d, XC95_GF_FCLK0_MUX + k), g[XC95_GF_FCLK0_MUX + k]);
+            pin = t->pkg && v >= XC95_V_GCLK0 && v <= XC95_V_GCLK2 ? t->pkg->gclk[v - XC95_V_GCLK0] : 0;
+            t->fclk_inv[k] = g[XC95_GF_FCLK0_INV + k] != 0;
+            t->fclk[k] = pin ? t->pkg->pins[pin - 1].mc : -1;
+        } else {
+            t->fclk[k] = g[XC95_GF_FCLK0 + k] && pin ? t->pkg->pins[pin - 1].mc : -1;
+        }
     }
     for (int k = 0; k < 4; k++) {
         int pin = t->pkg && k < d->n_goe ? t->pkg->goe[k] : 0;
-        t->foe[k] = k < d->n_goe && g[XC95_GF_FOE0 + k] && pin ? t->pkg->pins[pin - 1].mc : -1;
+        if (t->xc9500) {
+            int v = k < d->n_goe ? field_value(xc95_global_field(d, XC95_GF_FOE0_MUX + k), g[XC95_GF_FOE0_MUX + k])
+                                 : -1;
+            pin = t->pkg && v >= XC95_V_GOE0 && v <= XC95_V_GOE3 ? t->pkg->goe[v - XC95_V_GOE0] : 0;
+            t->foe_inv[k] = k < d->n_goe && g[XC95_GF_FOE0_INV + k] != 0;
+            t->foe[k] = pin ? t->pkg->pins[pin - 1].mc : -1;
+        } else {
+            t->foe[k] = k < d->n_goe && g[XC95_GF_FOE0 + k] && pin ? t->pkg->pins[pin - 1].mc : -1;
+        }
     }
     t->fsr = t->pkg && t->pkg->gsr ? t->pkg->pins[t->pkg->gsr - 1].mc : -1;
     t->fsr_inv = xc95_global_field(d, XC95_GF_FSR_INV)->n_bits ? (int)g[XC95_GF_FSR_INV] : 0;
 
     for (int fb = 0; fb < d->n_fbs; fb++) {
         const Xc95FbCfg *b = &cfg->fb[fb];
+        if (t->xc9500) memcpy(t->uim[fb], b->uim, sizeof(t->uim[fb]));
         for (int im = 0; im < d->family->n_imux; im++) {
             const Xc95Imux *x = &d->imux[im];
             t->src_kind[fb][im] = -1;
@@ -133,6 +151,8 @@ int xc95_timing_build(XTiming *t, const Xc95Config *cfg, int grade, char *err, s
                 if (x->choices[c].bits == b->imux[im]) {
                     t->src_kind[fb][im] = (signed char)x->choices[c].kind;
                     t->src_mc[fb][im] = (short)x->choices[c].mc;
+                    if (x->choices[c].kind == XC95_SRC_FBK)  /* a macrocell of this block */
+                        t->src_mc[fb][im] = (short)(fb * XC95_MCS + x->choices[c].mc);
                 }
         }
         int enabled = b->field[XC95_BF_ENABLE] != 0;
@@ -202,6 +222,22 @@ int xc95_timing_build(XTiming *t, const Xc95Config *cfg, int grade, char *err, s
                 m->oe = XTC_NONE;
                 on = m->oe_inv;
             }
+            if (t->xc9500) {
+                /* the enables of the pad and of the interconnect output:
+                 * off, on, or the output enable above */
+                int pad = V(XC95_MF_IOB_OE), drive = V(XC95_MF_UIM_OE);
+                m->oe_mux = m->oe;
+                m->oe_mux_k = m->oe_k;
+                int mux_on = on;
+                if (pad == XC95_V_GND || pad == XC95_V_VCC) {
+                    m->oe = XTC_NONE;
+                    on = pad == XC95_V_VCC;
+                }
+                m->uim_oe = drive == XC95_V_VCC ? XTC_GLOBAL :
+                            drive != XC95_V_OE_MUX ? XTC_NONE :
+                            m->oe_mux != XTC_NONE ? XTC_PT : mux_on ? XTC_GLOBAL : XTC_NONE;
+                m->uim_inv = F(XC95_MF_UIM_INV);
+            }
             m->pin = on ? t->pin_of_mc[fb * XC95_MCS + j] : 0;
 #undef V
 #undef F
@@ -237,20 +273,37 @@ static void merge(int *mx, int *mn, int s, int v)
 }
 
 static void evaluate(XTiming *t, int m);
+static void mc_into(XTiming *t, int src, int add, int *mx, int *mn);
 
 /* Arrivals at block input im of block fb, plus add, merged into mx/mn
  * (per source). */
 static void imux_into(XTiming *t, int fb, int im, int add, int *mx, int *mn)
 {
     const int *ps = t->sp->ps;
-    int src = t->src_mc[fb][im];
+    int src = t->src_mc[fb][im], kind = t->src_kind[fb][im];
+    if (kind == XC95_SRC_UIM) {
+        /* the wired AND: every macrocell that drives it (the data path; a
+         * macrocell that drives it only while its output is enabled is
+         * timed as one that always does) */
+        for (int b = 0; b < t->d->n_fbs; b++)
+            for (int j = 0; j < XC95_MCS; j++)
+                if (t->uim[fb][im][b] >> j & 1 && t->mc[b * XC95_MCS + j].uim_oe != XTC_NONE)
+                    mc_into(t, b * XC95_MCS + j, ps[XC95_T_UIM_IMUX] + add, mx, mn);
+        return;
+    }
     if (src < 0) return;
-    if (t->src_kind[fb][im] == XC95_SRC_IOB) {
+    if (kind == XC95_SRC_IOB) {
         merge(mx, mn, src, ps[XC95_T_IBUF_IMUX] + add);
         return;
     }
-    if (t->src_kind[fb][im] != XC95_SRC_MC || !t->mc[src].used) return;
-    add += ps[XC95_T_UIM_IMUX];
+    if (kind == XC95_SRC_FBK) mc_into(t, src, ps[XC95_T_FBK_IMUX] + add, mx, mn);
+    else if (kind == XC95_SRC_MC) mc_into(t, src, ps[XC95_T_UIM_IMUX] + add, mx, mn);
+}
+
+/* Arrivals at the output of macrocell src, plus add, merged into mx/mn. */
+static void mc_into(XTiming *t, int src, int add, int *mx, int *mn)
+{
+    if (!t->mc[src].used) return;
     if (!t->mc[src].comb) {
         merge(mx, mn, t->n_slots + src, add);
         return;

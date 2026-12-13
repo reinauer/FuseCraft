@@ -206,7 +206,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     const report = files.find((file) => file.path.toLowerCase() === (stem + '.fit').toLowerCase());
     if (!report)
       throw new Error(
-        'No fitter timing report was produced. Timing simulation currently requires an ATF150x or XC9500XL design.',
+        'No fitter timing report was produced. Timing simulation currently requires an ATF150x, XC9500XL or XC9500 design.',
       );
     const invocation = timingFitterCommand(decode(files, report.path));
     const fitted = await phase(invocation.tool, invocation.args, 'fit timing netlist');

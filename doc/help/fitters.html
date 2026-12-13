@@ -386,8 +386,9 @@ that there is no SDF file.  The option changes no other output file.
 <tt>-str Vhdl_sim</tt> and <tt>-str Out_Edif</tt> are not supported: the
 fitter stops with <i>Vhdl_sim / Out_Edif is not supported</i>.</p>
 
-<h2 id="xc95fit">XC9500XL fitter</h2>
+<h2 id="xc95fit">XC9500XL and XC9500 fitter</h2>
 <p>For the XC9500XL devices (<tt>xc9536xlpc44</tt> ... <tt>xc95288xlpq208</tt>)
+and the 5 V XC9500 devices (<tt>xc9536pc44</tt> ... <tt>xc95288hq208</tt>)
 cupl writes the design as a Berkeley PLA (<tt>.pla</tt>) and runs
 <tt>xc95fit</tt>, LinCUPL's own fitter for these CPLDs.  Its options are
 set with a PROPERTY statement of class <tt>xilinx</tt>, which cupl passes
@@ -405,6 +406,13 @@ to the fitter in the PLA:</p>
 <tt>-str spread ON</tt> does the same and wins over the property;
 <tt>xc95fit -h</tt> lists the options.  A name of class <tt>xilinx</tt>
 the fitter does not know is reported and ignored.</p>
+<p>The XC9500 has no clock enable, which the fitter builds into the
+register's data, and no clock or output enable inversion in the
+macrocell: an inverted clock or output enable pin takes a global net of
+that polarity.  A signal on a pin that the package leaves unconnected is
+refused.  The <tt>xc95180pq160</tt> and <tt>xc95180hq208</tt> entries
+cannot be fitted: the fitter has no device data for the XC95180 and
+says so.</p>
 
 <h2 id="command">Running a fitter by hand</h2>
 <pre class="shell">fit1502 -i cpld.tt2 -CUPL -dev P1502C44 -JTAG ON

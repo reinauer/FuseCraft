@@ -37,8 +37,8 @@ struct TimingStimulus {
     quint64 durationPs = 0;
 };
 
-// Reads the scalar-port netlists emitted by the ATF150x and XC9500XL fitters. This is not a
-// general Verilog parser: unsupported interfaces have an explicit diagnostic.
+// Reads the scalar-port netlists emitted by the ATF150x, XC9500XL and XC9500 fitters. This is
+// not a general Verilog parser: unsupported interfaces have an explicit diagnostic.
 bool parseTimingNetlist(const QString &text, TimingNetlist *result, QString *errorOut = nullptr);
 bool makeTimingStimulus(const SimDocument &document, const TimingNetlist &netlist,
                         const TimingStimulusOptions &options, TimingStimulus *result,

@@ -32,6 +32,13 @@ set and reset, inverted clock) are checked with it.
 wide.pld: a sum of 14 terms takes 9 from its neighbours; with one
 lender on each side each term is one hop away.
 
+paths5.pld does the same for an XC9572 (5 V XC9500) at its three
+grades. A register output reaches the logic of its own block by local
+feedback (f) and other blocks through the interconnect (z); a set/reset
+term (s) takes the delay of a term into the sum. The configuration
+xc9500.cfg is timed with -timing: a sum of macrocell outputs from the
+wired AND of the interconnect, low-power terms, slow slew.
+
 Usage: xc95fit_timing.py <bindir>
 """
 import re
@@ -55,6 +62,56 @@ SPEED = {
              LP=7.3, PT_CE=1.8, PT_CLK=2.7, PT_OE=7.5, PT_SR=1.8, FAST=3.0, SLOW=7.5, SR_Q=7.0, UIM=4.2,
              SU=3.0, H=3.5, SU_CE=3.0, W=4.5, W_PT=7.0),
 }
+
+# XC9572, in ns, by grade
+SPEED5 = {
+    7: dict(CLK_Q=0.5, COMB=0.5, FCLK=1.5, FOE=5.5, FSR=4.5, IMUX=2.5, HP=2.0, LP=10.0, PT_CLK=3.0, PT_OE=7.0,
+            PT_SR=2.0, FAST=2.5, SLOW=6.5, SR_Q=6.5, UIM=8.0, FBK=4.0, SU=1.5, H=3.0, W=4.0),
+    10: dict(CLK_Q=0.5, COMB=1.0, FCLK=2.5, FOE=6.0, FSR=6.0, IMUX=3.5, HP=2.5, LP=11.0, PT_CLK=3.0, PT_OE=6.5,
+             PT_SR=2.5, FAST=3.0, SLOW=7.5, SR_Q=7.0, UIM=9.5, FBK=3.5, SU=2.5, H=3.5, W=4.5),
+    15: dict(CLK_Q=0.5, COMB=3.0, FCLK=3.0, FOE=11.0, FSR=7.5, IMUX=4.5, HP=3.0, LP=11.5, PT_CLK=2.5, PT_OE=9.5,
+             PT_SR=3.0, FAST=4.5, SLOW=9.5, SR_Q=8.0, UIM=11.0, FBK=3.5, SU=3.5, H=4.5, W=5.0),
+}
+
+DESIGN5 = """\
+Name paths5; Device xc9572pc84;
+pin 9 = clk; pin 74 = rst; pin 76 = en;
+pin 1 = a; pin 2 = b; pin 3 = c;
+pin 17 = y; pin 4 = q; pin 19 = z; pin 5 = f; pin 21 = r; pin 25 = s; pin 26 = t; pin 31 = u; pin 32 = p;
+pin 33 = n;
+y = a & b;
+q.d = a; q.ck = clk;
+z = q & b;
+f = q & c;
+r.d = b; r.ck = clk; r.ar = rst;
+s.d = b; s.ck = clk; s.ar = a & c;
+t = a # c; t.oe = !en;
+u = b; u.oe = a & c;
+p.d = c; p.ck = a & b;
+n.d = a; n.ck = !clk;
+"""
+
+
+def expected5(g):
+    d = SPEED5[g]
+    pad = d['IMUX'] + d['HP']
+    reg = d['FCLK'] + d['CLK_Q']
+    return {
+        ('y', 'tPD'): pad + d['COMB'] + d['FAST'],
+        ('q', 'tCO'): reg + d['FAST'],
+        ('n', 'tCO'): reg + d['FAST'],
+        ('f', 'tCO'): reg + d['FBK'] + d['HP'] + d['COMB'] + d['FAST'],
+        ('z', 'tCO'): reg + d['UIM'] + d['HP'] + d['COMB'] + d['FAST'],
+        ('r', 'tAO'): d['FSR'] + d['SR_Q'] + d['FAST'],
+        ('s', 'tAO'): d['IMUX'] + d['PT_SR'] + d['SR_Q'] + d['FAST'],
+        ('t', 'tOE'): d['FOE'],
+        ('u', 'tOE'): d['IMUX'] + d['PT_OE'],
+        ('p', 'tCO'): d['IMUX'] + d['PT_CLK'] + d['CLK_Q'] + d['FAST'],
+        ('q', 'tSU'): max(0, pad + d['SU'] - d['FCLK']),
+        ('q', 'tH'): max(0, d['FCLK'] + d['H'] - pad),
+        ('clk', 'period'): 2 * d['W'],
+    }
+
 
 DESIGN = """\
 Name paths; Device xc95144xltq100;
@@ -233,6 +290,28 @@ def main():
         d = SPEED[10]
         checks += compare('wide sum', parse((work / 'wide.fit').read_text()),
                           {('v', 'tPD'): d['IMUX'] + d['HP'] + d['EXP_D'] + d['COMB'] + d['FAST']})
+
+        # the XC9500: the default grade is the part's fastest
+        (work / 'paths5.pld').write_text('property xilinx { timing_report = on };\n' + DESIGN5)
+        out = run(['cupl', '-jx', 'paths5.pld'], work)
+        assert 'paths5.jed written' in out, out[-2000:]
+        checks += compare('XC9572, default grade', parse((work / 'paths5.fit').read_text()), expected5(7))
+        for grade in (7, 10, 15):
+            run(['xc95fit', 'paths5.pla', '-str', 'tPD', str(grade)], work)
+            fit = (work / 'paths5.fit').read_text()
+            assert 'xc9572, speed grade -%d' % grade in fit, fit
+            checks += compare('XC9572 -%d' % grade, parse(fit), expected5(grade))
+        shutil.copy(ROOT / 'xc95fit' / 'xc9500.cfg', work)
+        run(['xc95fit', '-config', 'xc9500.cfg', '-o', 'xc9500.jed'], work)
+        out = run(['xc95fit', '-timing', 'xc9500.jed'], work)
+        d = SPEED5[15]
+        lp = d['IMUX'] + d['LP'] + d['COMB']
+        checks += compare('-timing xc9500', parse(out),
+                          {('FB2_1', 'tPD'): lp + d['SLOW'],
+                           ('FB2_4', 'tPD'): lp + d['UIM'] + d['LP'] + d['COMB'] + d['SLOW'],
+                           ('FB2_6', 'tCO'): d['FCLK'] + d['CLK_Q'] + d['SLOW'],
+                           ('FB2_5', 'tCO'): d['FCLK'] + d['CLK_Q'] + d['SLOW'],
+                           ('P9', 'period'): max(d['CLK_Q'] + d['FBK'] + d['LP'] + d['SU'], 2 * d['W'])})
     print('xc95fit timing: %d delays checked' % checks)
 
 
