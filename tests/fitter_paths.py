@@ -35,6 +35,8 @@ def main():
     # compiler's change-directory adaptation as well.
     cases = [('short dir', 'plain'), ('short dir', "logic's part"),
              ('long ' + 'x' * 80, "logic's part")]
+    if os.name != 'nt':
+        cases.append(('short dir', 'logic"part'))
     with tempfile.TemporaryDirectory(prefix='lincupl fitter ') as directory:
         root = Path(directory)
 
@@ -49,13 +51,7 @@ def main():
         for device, clock, data, output in (
                 ('f1502ispplcc44', 43, 1, 16), ('f1504ispplcc44', 43, 1, 16),
                 ('f1508ispplcc84', 83, 1, 16), ('xc9536xlpc44', 5, 2, 19)):
-            device_cases = cases.copy()
-            # The ATF150x fitter's own command parser does not yet accept a
-            # literal double quote. Exercise the launch protocol with a
-            # fitter that accepts this valid POSIX filename.
-            if os.name != 'nt' and device.startswith('xc'):
-                device_cases.append(('short dir', 'logic"part'))
-            for subdirectory, basename in device_cases:
+            for subdirectory, basename in cases:
                 for source_type in (('pld', 'v') if rtl else ('pld',)):
                     relative = Path(device) / subdirectory / (basename + '.' + source_type)
                     path = root / relative

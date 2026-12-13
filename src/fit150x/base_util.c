@@ -477,7 +477,8 @@ void param_copy_into(FitList *src, FitList *dst, const char *name)
     free(value);
 }
 
-#define WORD_MAX 1000   /* size of the word buffers of util_first_word and util_next_word */
+/* A value may escape every character, with two quotes and a terminator. */
+#define WORD_MAX (2 * FIT_PARAM_VALUE_MAX + 1)
 
 static void skip_spaces(char **pp)
 {
@@ -542,10 +543,10 @@ char *util_first_word(char **pp)
 }
 
 /* the next word of a command string.  A quoted string is one
- * word and keeps its quotes.  With join != 0 (the value of an option whose
- * name starts with "i") all following words up to the next one starting
- * with '-' are joined with single blanks, so that an input file name may
- * contain blanks. */
+ * word and keeps its quotes and escapes for command reporting.  With
+ * join != 0 (the value of an option whose name starts with "i") all
+ * following words up to the next one starting with '-' are joined with
+ * single blanks, so that an input file name may contain blanks. */
 char *util_next_word(char **pp, int join)
 {
     char buf[WORD_MAX];
@@ -560,6 +561,10 @@ char *util_next_word(char **pp, int join)
         cat_char(buf, **pp);
         (*pp)++;
         while (**pp != '"' && **pp != '\0') {
+            if (**pp == '\\' && ((*pp)[1] == '"' || (*pp)[1] == '\\')) {
+                cat_char(buf, **pp);
+                (*pp)++;
+            }
             cat_char(buf, **pp);
             (*pp)++;
         }
@@ -590,6 +595,27 @@ char *util_next_word(char **pp, int join)
     return util_strdup(buf);
 }
 
+/* Decode each quoted argument before storing it or joining repeated
+ * options. Unquoted backslashes are ordinary path separators. */
+static void param_decode_value(char *value)
+{
+    size_t length = strlen(value);
+    char *read, *write, *end;
+
+    if (length < 2 || value[0] != '"' || value[length - 1] != '"')
+        return;
+    read = value + 1;
+    write = value;
+    end = value + length - 1;
+    while (read < end) {
+        if (*read == '\\' && read + 1 < end &&
+            (read[1] == '"' || read[1] == '\\'))
+            read++;
+        *write++ = *read++;
+    }
+    *write = '\0';
+}
+
 /* Extended mode: as param_parse_command, but an option given again adds its value
  * to the first one's, separated by a comma (an option without value
  * clears it), and the value of -lib, like that of -i, may contain blanks */
@@ -607,6 +633,7 @@ static int param_parse_command_ext(char *cmd, FitList **out)
     while (w != NULL && *w != '-') {
         p = util_calloc(1, sizeof(*p));
         p->name[0] = '\0';
+        param_decode_value(w);
         util_str_copy_n(p->value, w, sizeof(p->value), 1);
         list_add(*out, p);
         free(w);
@@ -642,6 +669,7 @@ static int param_parse_command_ext(char *cmd, FitList **out)
             if (w == NULL)
                 return 1;
         } else {
+            param_decode_value(w);
             if (fresh) {
                 util_str_copy_n(p->value, w, sizeof(p->value), 1);
                 list_add(*out, p);
@@ -696,6 +724,7 @@ int param_parse_command(char *cmd, FitList **out)
                     p->value[0] = '\0';
                     list_add(*out, p);
                 } else {
+                    param_decode_value(w);
                     util_str_copy_n(p->value, w, FIT_NAME_MAX, 1);
                     free(w);
                     list_add(*out, p);
@@ -710,6 +739,7 @@ int param_parse_command(char *cmd, FitList **out)
         }
         p = util_calloc(1, sizeof(*p));
         p->name[0] = '\0';
+        param_decode_value(w);
         util_str_copy_n(p->value, w, FIT_NAME_MAX, 1);
         list_add(*out, p);
         free(w);

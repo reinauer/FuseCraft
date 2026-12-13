@@ -1459,7 +1459,11 @@ if(Python3_EXECUTABLE)
     add_test(NAME fit150x_strategy_equals
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fit150x_strategy_equals.py"
             "$<TARGET_FILE:fit1504>")
-    set_tests_properties(fit150x_library fit150x_domlist fit150x_tt_bounds fit150x_strategy_equals
+    add_test(NAME fit150x_quoted_paths
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fit150x_quoted_paths.py"
+            "$<TARGET_FILE:fit1504>")
+    set_tests_properties(fit150x_library fit150x_domlist fit150x_tt_bounds
+        fit150x_strategy_equals fit150x_quoted_paths
         PROPERTIES TIMEOUT 120)
     add_test(NAME fit150x_preassign_doubling
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fit150x_preassign_doubling.py"
