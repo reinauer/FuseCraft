@@ -416,6 +416,16 @@ def expect(results):
         assert net.globals['gck'][0][0] == 'clk', text
 
 
+    if 'xc95fit_cover' in results:
+        net, text = results['xc95fit_cover']
+        # the smallest cover of a function of nine inputs
+        rnd = net.mcs['rnd']
+        assert len(rnd['sum'][0]) + ('xor' in rnd) <= 20, text
+        # one term XORed with another
+        xo = net.mcs['xo']
+        assert 'xor' in xo and len(xo['sum'][0]) == 1, text
+
+
 def edif(root, tool, run, results):
     yosys = shutil.which('yosys')
     designs = sorted(DESIGNS.glob('*.v'))

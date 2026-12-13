@@ -1,7 +1,8 @@
 # Berkeley Espresso in lincupl
 
 `cupl -m4` minimizes with the `espresso()` function of the sources in this
-directory (see `src/cupl/minimize_espresso.c`).
+directory (see `src/cupl/minimize_espresso.c`), and `xc95fit` uses it for
+the sums of products of its macrocells (`src/xc95fit/xc95_esp.c`).
 
 ## Origin
 
@@ -74,7 +75,8 @@ Files added by lincupl (not part of Espresso):
   of the separately compiled upstream files. New upstream symbols must
   be added to this list so they are not exported without the prefix.
 
-Build: `lincupl_embed.c` is compiled into `cupl_phases` with
+Build: `lincupl_embed.c` is compiled into the library `lincupl_espresso`,
+which `cupl_phases` and `xc95fit` link, with
 `-fno-strict-aliasing -fwrapv` and without the warning flags of `src/`.
 `-fwrapv` is there because the set macros of Espresso (`set_insert`,
 `is_in_set`, ...) shift a signed `1` by up to 31 bits.

@@ -123,15 +123,16 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/jedec.c
 )
 
-# Berkeley Espresso 2.5.1 for minimize level 4 (-m4), see
+# Berkeley Espresso 2.5.1 for minimize level 4 (-m4) and xc95fit, see
 # third_party/espresso/README.lincupl.md.  lincupl_embed.c includes the
 # unchanged upstream sources as one translation unit; it is third-party code
 # and is not built with the warning flags of src/.
 set(LINCUPL_ESPRESSO_SOURCES
     third_party/espresso/lincupl_embed.c
 )
+add_library(lincupl_espresso STATIC ${LINCUPL_ESPRESSO_SOURCES})
 
-add_library(cupl_phases STATIC ${LINCUPL_PHASE_SOURCES} ${LINCUPL_ESPRESSO_SOURCES})
+add_library(cupl_phases STATIC ${LINCUPL_PHASE_SOURCES})
 
 target_include_directories(cupl_phases PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -180,7 +181,7 @@ set(LINCUPL_SHARED_SOURCES
 add_library(lincupl_shared STATIC ${LINCUPL_SHARED_SOURCES})
 target_include_directories(lincupl_shared PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/shared")
 target_compile_options(lincupl_shared PRIVATE ${_cli_warn_flags})
-target_link_libraries(cupl_phases PUBLIC lincupl_shared)
+target_link_libraries(cupl_phases PUBLIC lincupl_shared lincupl_espresso)
 
 add_executable(cupl src/cupl/main.c)
 target_link_libraries(cupl PRIVATE cupl_phases)
@@ -252,7 +253,7 @@ list(REMOVE_ITEM LINCUPL_XC95FIT_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit/xc95_dev.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit/xc95_tables.c")
 add_executable(xc95fit ${LINCUPL_XC95FIT_SOURCES})
-target_link_libraries(xc95fit PRIVATE lincupl_shared)
+target_link_libraries(xc95fit PRIVATE lincupl_shared lincupl_espresso)
 target_compile_options(xc95fit PRIVATE ${_cli_warn_flags})
 
 # ------------------------------------------------------------------------------

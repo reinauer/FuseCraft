@@ -3,7 +3,8 @@
  *
  * The files under espresso/ are compiled unchanged as one translation unit
  * (lincupl_embed.c).  This header is included in front of espresso.h by that
- * unit and by the code that calls the library (src/cuplm_espresso.c):
+ * unit and by the code that calls the library (src/cupl/minimize_espresso.c,
+ * src/xc95fit/xc95_esp.c):
  *
  *   - lincupl_rename.h gives every external symbol of the library the
  *     prefix lincupl_esp_, so that names like cube, expand or verify cannot

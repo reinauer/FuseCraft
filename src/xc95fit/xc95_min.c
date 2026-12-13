@@ -13,6 +13,7 @@
  * function), as the mapping asks for the same functions many times.
  */
 #include "xc95_min.h"
+#include "xc95_esp.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -122,11 +123,27 @@ int xc95_min_cover(XBdd f, int max, XCover *out)
          * inputs by their influence */
         int *order, n = influence_order(f, &order);
         int other = xbdd_isop_order(f, terms >= 0 ? terms - 1 : limit, order, n, &isop);
+        free(order);
         if (other >= 0) {
             xcover_copy(&best, &isop);
             terms = other;
         }
-        free(order);
+        /* then Espresso on the smaller one, and the smallest cover of a
+         * function of few inputs */
+        if (terms >= 3) {
+            int r = xc95_esp_minimize(&best, &isop);
+            if (r >= 0 && r < terms) {
+                xcover_copy(&best, &isop);
+                terms = r;
+            }
+        }
+        if (terms >= 3) {
+            int r = xc95_exact_cover(f, terms, &isop);
+            if (r >= 0) {
+                xcover_copy(&best, &isop);
+                terms = r;
+            }
+        }
     }
     e = slot(f);
     if (e->f != f) {
