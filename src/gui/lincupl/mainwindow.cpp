@@ -162,12 +162,16 @@ void MainWindow::buildUi() {
     workspaceLayout->addWidget(header);
 
     m_workspaceStack = new QStackedWidget(workspace);
-    m_welcome = new QWidget(m_workspaceStack);
+    auto *welcomeScroll = new QScrollArea(m_workspaceStack);
+    welcomeScroll->setWidgetResizable(true);
+    welcomeScroll->setFrameShape(QFrame::NoFrame);
+    m_welcome = welcomeScroll;
     m_welcome->setObjectName(QStringLiteral("WelcomePage"));
-    auto *welcomeLayout = new QVBoxLayout(m_welcome);
+    auto *welcomeContents = new QWidget(welcomeScroll);
+    auto *welcomeLayout = new QVBoxLayout(welcomeContents);
     welcomeLayout->setContentsMargins(36, 36, 36, 36);
     welcomeLayout->addStretch();
-    auto *card = new QFrame(m_welcome);
+    auto *card = new QFrame(welcomeContents);
     card->setObjectName(QStringLiteral("WelcomeCard"));
     card->setMaximumWidth(640);
     auto *cardLayout = new QVBoxLayout(card);
@@ -205,8 +209,14 @@ void MainWindow::buildUi() {
     recentLayout->setSpacing(8);
     cardLayout->addWidget(m_welcomeRecent);
     refreshWelcomeRecentProjects();
-    welcomeLayout->addWidget(card, 0, Qt::AlignHCenter);
+    // Measure wrapped text at the card's width, not the wider page width.
+    auto *cardRow = new QHBoxLayout;
+    cardRow->addStretch();
+    cardRow->addWidget(card);
+    cardRow->addStretch();
+    welcomeLayout->addLayout(cardRow);
     welcomeLayout->addStretch();
+    welcomeScroll->setWidget(welcomeContents);
     m_workspaceStack->addWidget(m_welcome);
     m_workspaceStack->addWidget(m_tabWidget);
     workspaceLayout->addWidget(m_workspaceStack, 1);
