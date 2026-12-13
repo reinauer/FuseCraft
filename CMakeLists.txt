@@ -1436,6 +1436,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fit150x_powerup_fallback.py"
             "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(fit150x_powerup_fallback PROPERTIES TIMEOUT 120)
+    add_test(NAME fit150x_unread_node
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fit150x_unread_node.py"
+            "$<TARGET_FILE_DIR:cupl>")
+    set_tests_properties(fit150x_unread_node PROPERTIES TIMEOUT 120)
     add_test(NAME fit150x_timing
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fit150x_timing.py"
             "$<TARGET_FILE_DIR:cupl>")
