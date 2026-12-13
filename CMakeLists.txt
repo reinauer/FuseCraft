@@ -117,6 +117,16 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/seq.c
     src/sim/seqlegacy.c
     src/sim/equations.c
+    src/sim/pld/convert.c
+    src/sim/pld/cupl.c
+    src/sim/pld/design.c
+    src/sim/pld/gal.c
+    src/sim/pld/galette.c
+    src/sim/pld/mapl.c
+    src/sim/pld/opal.c
+    src/sim/pld/output.c
+    src/sim/pld/pal.c
+    src/sim/pld/v10.c
     src/sim/parse.c
     src/sim/core.c
     src/sim/bind.c
@@ -212,6 +222,17 @@ target_compile_options(jededit PRIVATE ${_cli_warn_flags})
 add_executable(jedcompare src/tools/jedcompare.c src/tools/jedcompare_seq.c)
 target_link_libraries(jedcompare PRIVATE cupl_phases)
 target_compile_options(jedcompare PRIVATE ${_cli_warn_flags})
+
+add_executable(jed2pld src/tools/jed2pld.c)
+target_link_libraries(jed2pld PRIVATE cupl_phases)
+target_compile_options(jed2pld PRIVATE ${_cli_warn_flags})
+execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    OUTPUT_VARIABLE _pld_revision OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(NOT _pld_revision)
+    set(_pld_revision unknown)
+endif()
+set_property(SOURCE src/sim/pld/convert.c APPEND PROPERTY COMPILE_DEFINITIONS
+    JED2PLD_VERSION="V1.0" JED2PLD_GIT_HASH="${_pld_revision}")
 
 add_executable(jedsim src/tools/jedsim.c)
 target_link_libraries(jedsim PRIVATE cupl_phases)
@@ -398,7 +419,7 @@ if(LINCUPL_APP_STORE)
         message(FATAL_ERROR "LINCUPL_APP_STORE requires both Qt GUI applications")
     endif()
     foreach(_sandbox_tool IN ITEMS cupl csim cbld backpin cfitr jedinspect jededit
-            jedcompare jedsim jed2svf ${LINCUPL_FIT150X_PROGRAMS} xc95fit ${LINCUPL_MACHFITR_PROGRAMS})
+            jedcompare jedsim jed2pld jed2svf ${LINCUPL_FIT150X_PROGRAMS} xc95fit ${LINCUPL_MACHFITR_PROGRAMS})
         lincupl_sandbox_helper(${_sandbox_tool})
     endforeach()
 endif()
@@ -450,7 +471,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
 endif()
 add_dependencies(lincupl_shared lincupl_dl)
 add_dependencies(lincupl_data lincupl_dl)
-foreach(_tgt IN ITEMS cupl csim cbld backpin cfitr jedcompare jedsim ${LINCUPL_FIT150X_PROGRAMS} xc95fit lincupl linsim)
+foreach(_tgt IN ITEMS cupl csim cbld backpin cfitr jedcompare jedsim jed2pld ${LINCUPL_FIT150X_PROGRAMS} xc95fit lincupl linsim)
     if(TARGET ${_tgt})
         add_dependencies(${_tgt} lincupl_data)
     endif()
@@ -1612,6 +1633,18 @@ if(Python3_EXECUTABLE)
     add_test(NAME jedsim
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim.py" "$<TARGET_FILE_DIR:jedsim>")
     set_tests_properties(jedsim PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+    find_program(GALETTE_EXECUTABLE galette)
+    set(_pld_cases test_regressions test_behavior test_equations)
+    if(GALETTE_EXECUTABLE)
+        list(APPEND _pld_cases galette_roundtrip)
+    endif()
+    foreach(_case IN LISTS _pld_cases)
+        add_test(NAME jed2pld_${_case}
+            COMMAND "${CMAKE_COMMAND}" -E env "JED2PLD=$<TARGET_FILE:jed2pld>"
+                "GALETTE=${GALETTE_EXECUTABLE}" "${Python3_EXECUTABLE}" -B
+                "${CMAKE_CURRENT_SOURCE_DIR}/src/sim/pld/tests/${_case}.py")
+        set_tests_properties(jed2pld_${_case} PROPERTIES TIMEOUT 600)
+    endforeach()
     add_test(NAME jedsim_strict
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_strict.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_equations
@@ -1981,7 +2014,7 @@ if(MSVC)
     set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION "${CMAKE_INSTALL_BINDIR}")
     include(InstallRequiredSystemLibraries)
 endif()
-set(_install_targets cupl csim cbld backpin cfitr jedinspect jededit jedcompare jedsim jed2svf
+set(_install_targets cupl csim cbld backpin cfitr jedinspect jededit jedcompare jedsim jed2pld jed2svf
     ${LINCUPL_FIT150X_PROGRAMS}
     xc95fit ${LINCUPL_MACHFITR_PROGRAMS})
 if(TARGET lincupl)

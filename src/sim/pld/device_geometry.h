@@ -1,3 +1,6 @@
+/* SPDX-License-Identifier: BSD-2-Clause
+ * Copyright (c) 2026, the JED2PLD team
+ */
 /* Device geometry. */
 struct geometry
 {

@@ -28,7 +28,7 @@ foreach(_tool IN LISTS _wasm_tools)
 endforeach()
 
 # One fitter module serves all three devices through the existing -dev option.
-foreach(_tool IN ITEMS cbld jedinspect jededit jedsim jed2svf backpin cfitr
+foreach(_tool IN ITEMS cbld jedinspect jededit jedsim jed2pld jed2svf backpin cfitr
         fit1504 fit1508)
     set_target_properties(${_tool} PROPERTIES EXCLUDE_FROM_ALL TRUE)
 endforeach()
