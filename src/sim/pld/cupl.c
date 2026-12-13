@@ -8,6 +8,7 @@
  * wiring that the device fixes, such as the /OE pin of a registered output,
  * is left out. */
 #include "cupl.h"
+#include "design.h"
 #include "banner.h"
 #include "output.h"
 #include <ctype.h>
@@ -167,13 +168,13 @@ static void choose_names(struct cupl *c)
 
 /* The user signature as PartNo text, if it is printable characters followed
  * by zero bytes; CUPL stores PartNo in the signature. */
-static int signature_text(const struct design *d, char *dst, size_t size)
+int pld_signature_text(const unsigned char *bits, int count, char *dst, size_t size)
 {
-    int bytes = d->ues_bits / 8, len = 0, end = 0, ok = 1;
+    int bytes = count / 8, len = 0, end = 0, ok = 1;
     for (int i = 0; i < bytes && ok; i++) {
         int b = 0;
         for (int k = 0; k < 8; k++)
-            b = b << 1 | d->ues[8 * i + k];
+            b = b << 1 | bits[8 * i + k];
         if (!b) {
             end = 1;
             continue;
@@ -202,7 +203,7 @@ static void write_header(const struct cupl *c, const char *input, const char *de
     for (const char *s = input; *s; s++)
         fputs(s[0] == '*' && s[1] == '/' ? "* " : (char[]){*s, 0}, c->out);
     fputs(".\n */\n\n", c->out);
-    if (d->ues && !signature_text(d, partno, sizeof(partno))) {
+    if (d->ues && !pld_signature_text(d->ues, d->ues_bits, partno, sizeof(partno))) {
         fputs("/* The user signature @ues ", c->out);
         for (int i = 0; i < d->ues_bits / 4; i++)
             fprintf(c->out, "%x",

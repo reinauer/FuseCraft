@@ -1208,7 +1208,7 @@ static void design_name(const char *path, char *name, size_t size)
 }
 
 int sim_load_export(graph_t *graph, const char *path, const char *library, const char *device,
-                    unsigned flags, sim_equations_t *equations, const char *pins, eq_label_t **aliases,
+                    unsigned flags, sim_equations_t *equations, const char *pins, eq_metadata_t *meta,
                     char *error, size_t size)
 {
     volatile int result = 0;
@@ -1257,8 +1257,15 @@ int sim_load_export(graph_t *graph, const char *path, const char *library, const
             eq_finish(equations);
             if (graph) graph_from_equations(graph, equations);
         }
+        if (graph) {
+            eq_metadata_t info = {0};
+            jed_signature(graph->device, &info);
+            strcpy(graph->signature, info.signature);
+        } else if (meta) {
+            jed_signature(equations->device, meta);
+        }
         result = (!pins && !notes) ||
-                 export_labels(graph, equations, notes, pins, aliases, error, size);
+                 export_labels(graph, equations, notes, pins, meta ? &meta->labels : NULL, error, size);
     }
     if (graph || !result) sim_equations_free(equations);
     if (graph && !result) graph_free(graph);

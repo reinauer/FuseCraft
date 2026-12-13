@@ -123,6 +123,27 @@ def boolean():
     run('cupl', '-a', '-u', BIN.parent / 'share/lincupl/lincupl.dl', 'portable.pld')
 
 
+def signatures():
+    for name, start in [('GAL16V8', 2056), ('GAL20V8', 2568), ('GAL22V10', 5828), ('GAL6001', 8222)]:
+        d = next(device for device in DEVICES if device.name == name)
+        bits = probe_map(d, [('X', '!Y')])
+        path = Path(name + '.jed')
+        args = ('--equations', '--no-names', path)
+        for printable in (True, False):
+            data = (b'PLD-0123' if printable else b'X*/;Y' + bytes(3)) + bytes(name == 'GAL6001')
+            bits[start:start+8*len(data)] = [int(b) for byte in data for b in f'{byte:08b}']
+            path.write_bytes(jedec(d, bits))
+            for fmt in ('json', 'graph-json'):
+                doc = json.loads(run('jedsim', *args, '--format=' + fmt))
+                assert doc.get('signature') == data.hex(), name
+            source = run('jedsim', *args, '--pld')
+            if printable:
+                assert 'PartNo   PLD-0123;' in source
+            else:
+                assert '@ues ' + data.hex() in source and 'X*/;Y' not in source
+                run('jedsim', *args, '--strict', '--pld', expected=2)
+
+
 def names():
     f = Path('labels.jed')
     source = gzip.decompress((ROOT/'xc9500/comb-xc9536pc44.jed.gz').read_bytes())
@@ -201,5 +222,6 @@ with tempfile.TemporaryDirectory() as tmp:
         cli()
         boolean()
         layouts()
+        signatures()
     finally:
         os.chdir(cwd)

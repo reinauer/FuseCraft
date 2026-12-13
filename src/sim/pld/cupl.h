@@ -5,8 +5,11 @@
 #ifndef JED2PLD_CUPL_H
 #define JED2PLD_CUPL_H
 
-#include "design.h"
+#include <stdio.h>
 
+struct design;
+
+int pld_signature_text(const unsigned char *bits, int count, char *dst, size_t size);
 int pld_cupl_identifier(const char *name);
 
 /* Write design D as a CUPL source file. INPUT is the JEDEC file name. Returns

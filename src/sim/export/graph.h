@@ -25,7 +25,7 @@ typedef struct {
 } pad_t;
 
 typedef struct {
-    char device[48];
+    char device[48], signature[19];
     unsigned count, capacity, npins, nregs;
     net_t *nets;
     pad_t *pins;
@@ -46,10 +46,16 @@ void cupl_device_name(sim_equations_t *e);
 /* Per-signal original labels for names that CUPL cannot use. Keep them
  * outside the public fixed-size equation records. */
 typedef char eq_label_t[80];
+typedef struct {
+    eq_label_t *labels;
+    char signature[19], partno[10];
+    int printable;
+} eq_metadata_t;
+void jed_signature(const char *device, eq_metadata_t *meta);
 int print_labeled_equations(FILE *out, const sim_equations_t *e, int format,
-                            eq_label_t *labels);
+                            const eq_metadata_t *meta);
 int sim_load_export(graph_t *graph, const char *path, const char *library, const char *device,
-                    unsigned flags, sim_equations_t *equations, const char *pins, eq_label_t **aliases,
+                    unsigned flags, sim_equations_t *equations, const char *pins, eq_metadata_t *meta,
                     char *error, size_t size);
 int export_labels(graph_t *g, sim_equations_t *e, char **notes, const char *pins, eq_label_t **aliases,
                   char *error, size_t size);

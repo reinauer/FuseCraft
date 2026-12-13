@@ -29,6 +29,8 @@
 #include <ctype.h>
 #include "pld/model.h"
 #include "classic.h"
+#include "export/graph.h"
+#include "pld/cupl.h"
 #include "jedread.h"
 #include "strutil.h"
 #include "devdecode.h"
@@ -294,6 +296,28 @@ static struct {
     int16_t valias[MAX_PINS + 1], varray[1024];
     struct { uint32_t first[13]; uint8_t width[13], quadrant, clock_pin; } vrows[1024];
 } g_jed;
+
+/* The GAL signature is stored MSB first. Require the matching family
+ * and full image before reading it. Missing bits are not zero padding. */
+void jed_signature(const char *device, eq_metadata_t *meta)
+{
+    unsigned start, count = 64;
+    if (!strncmp(device, "g22v10", 6)) start = 5828;
+    else if (!strncmp(device, "g16v8", 5) && g_jed.nfuses <= 2195) start = 2056;
+    else if (!strncmp(device, "g20v8", 5) && g_jed.nfuses <= 2707) start = 2568;
+    else if (!strncmp(device, "g6001", 5)) {
+        start = 8222;
+        count = 72;
+    } else return;
+    if (start + count > g_jed.nfuses) return;
+    const unsigned char *bits = g_jed.fuses + start;
+    for (unsigned i = 0; i < count; i += 4) {
+        unsigned nibble = (bits[i]<<3) | (bits[i+1]<<2) | (bits[i+2]<<1) | bits[i+3];
+        meta->signature[i/4] = "0123456789abcdef"[nibble];
+    }
+    meta->signature[count/4] = 0;
+    meta->printable = pld_signature_text(bits, (int)count, meta->partno, sizeof(meta->partno));
+}
 
 /* What was read from <design>.pld (see "Pin names from the design file") */
 #define PLD_MAX_TEXT 0x100000       /* characters of the text that are looked at */
