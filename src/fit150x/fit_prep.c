@@ -915,13 +915,36 @@ static void fit_prep_register_polarities(FitEntity *ent, FitEntity *comp)
     free(cand);
 }
 
+/* A local function implemented complemented (polarity -1) gets polarity 1
+ * back, and the functions that read it read its complement instead: a
+ * foldback term, which a local function may become, gives its product as it
+ * is.  The complements in comp, which fit_prep_register_polarities may take
+ * for the registers, read it the same way. */
+static void fit_prep_uncomplement_locals(FitEntity *e, FitEntity *comp)
+{
+    int i;
+
+    for (i = 0; i < LN(e->locals); i++) {
+        FitVariable *v = (FitVariable *)e->locals->items[i];
+
+        if (v->polarity != 1) {
+            int id = entity_var_id_by_name(e, v->name);
+
+            v->polarity = 1;
+            entity_toggle_inv(e, id);
+            entity_toggle_inv(comp, id);
+        }
+    }
+}
+
 /* the working entity: minimised copy in which each sum is
- * replaced by its complement when that has fewer product terms; the data
- * functions of registers get the polarity of fit_prep_register_polarities */
+ * replaced by its complement when that has fewer product terms (but not by
+ * a single literal); the data functions of registers get the polarity of
+ * fit_prep_register_polarities */
 FitEntity *fit_prep_working_copy(FitEntity *ent)
 {
     FitEntity *e, *comp;
-    int i = 0;
+    int i;
 
     if (g_opt.ifmt_edif == 0)
         g_fit_hoist_mode = 1;
@@ -934,49 +957,30 @@ FitEntity *fit_prep_working_copy(FitEntity *ent)
         fit_prep_register_polarities(e, NULL);
         return e;
     }
-    for (;;) {
-        FitFct *fct;
+    for (i = 0; i < LN(e->fcts); i++) {
+        FitFct *fct = (FitFct *)e->fcts->items[i];
+        FitFct *cf;
+        FitVariable *v;
+        int sel;
 
-        if (LN(e->fcts) <= i) {
-            for (i = 0; i < LN(e->locals); i++) {
-                FitVariable *v = (FitVariable *)e->locals->items[i];
-
-                if (v->polarity != 1) {
-                    int id = entity_var_id_by_name(e, v->name);
-
-                    v->polarity = 1;
-                    entity_toggle_inv(e, id);
-                    /* the complements taken from comp for the registers
-                     * (fit_prep_register_polarities) read it the same way */
-                    entity_toggle_inv(comp, id);
-                }
-            }
-            break;
-        }
-        fct = (FitFct *)e->fcts->items[i];
-        if (fct->tree[0]->sel == FIT_SEL_OR) {
-            FitFct *cf = entity_find_fct(comp, fct->var_id);
-            int sel = cf->tree[0]->sel;
-            FitVariable *v;
-
-            if (sel == FIT_SEL_OR
-                && LN(fct->tree[0]->u.children) <= LN(cf->tree[0]->u.children))
-                goto next;
-            if (sel == FIT_SEL_ID || sel == FIT_SEL_NOT)
-                break;
-            v = entity_var_by_id(e, fct->var_id);
-            if (cf->tree[0]->sel == FIT_SEL_AND
-                && esp_signal_is_control(v->name, e) != 0)
-                goto next;
-            if (fit_prep_storage_of(e, fct->var_id) != NULL)
-                goto next;
-            fct->tree[0] = fcttree_copy(cf->tree[0], NULL);
-            v = entity_var_by_id(e, fct->var_id);
-            v->polarity = (v->polarity != 1) ? 1 : -1;
-        }
-next:
-        i++;
+        if (fct->tree[0]->sel != FIT_SEL_OR)
+            continue;
+        cf = entity_find_fct(comp, fct->var_id);
+        sel = cf->tree[0]->sel;
+        if (sel == FIT_SEL_OR
+            && LN(fct->tree[0]->u.children) <= LN(cf->tree[0]->u.children))
+            continue;
+        if (sel == FIT_SEL_ID || sel == FIT_SEL_NOT)
+            continue;
+        v = entity_var_by_id(e, fct->var_id);
+        if (sel == FIT_SEL_AND && esp_signal_is_control(v->name, e) != 0)
+            continue;
+        if (fit_prep_storage_of(e, fct->var_id) != NULL)
+            continue;
+        fct->tree[0] = fcttree_copy(cf->tree[0], NULL);
+        v->polarity = (v->polarity != 1) ? 1 : -1;
     }
+    fit_prep_uncomplement_locals(e, comp);
     fit_prep_register_polarities(e, comp);
     entity_free(&comp);
     return e;
