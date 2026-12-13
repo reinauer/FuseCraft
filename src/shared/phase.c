@@ -24,6 +24,7 @@ void phase_begin(struct phase_rt *rt)
     rt->status_line[0] = '\0';
     rt->progress_column = 0;
     rt->last_tick = 0;
+    rt->tick_calls = 0;
     rt->allocs.prev = rt->allocs.next = NULL;
     memset(rt->files, 0, sizeof(rt->files));
 }
@@ -113,7 +114,14 @@ void phase_trace(struct phase_rt *rt, const char *text)
 
 void phase_progress_tick(struct phase_rt *rt)
 {
-    time_t now = time(NULL);
+    time_t now;
+
+    if (rt->tick_calls > 0) {
+        rt->tick_calls--;
+        return;
+    }
+    rt->tick_calls = PHASE_PROGRESS_CALLS - 1;
+    now = time(NULL);
     if (now - rt->last_tick > PHASE_PROGRESS_INTERVAL) {
         phase_trace(rt, rt->progress_column % 2 == 0 ? "." : "_");
         if (rt->progress_column < PHASE_PROGRESS_COLUMNS) {
