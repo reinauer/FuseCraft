@@ -23,6 +23,7 @@ typedef int XBdd;
 void xbdd_init(size_t node_limit);
 void xbdd_done(void);
 size_t xbdd_nodes(void);
+size_t xbdd_node_limit(void);
 int xbdd_full(void);           /* the node limit is reached */
 
 XBdd xbdd_var(int var);

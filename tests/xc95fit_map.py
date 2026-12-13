@@ -444,6 +444,13 @@ def main():
             stats = re.search(r'# macrocells (\d+), registers \d+, product terms (\d+)', mapped)
             results[name] = (net, mapped)
             print(f'{name}: {stats.group(1)} macrocells, {stats.group(2)} product terms', flush=True)
+            if name == 'xc95fit_extract':
+                # the same with the shared logic extracted
+                mapped = run([tool('xc95fit'), '-map', pla_file.name, '-optimize', 'density', '-extract'], work)
+                assert ', unchecked 0' in mapped, mapped[-500:]
+                net = Mapped(mapped)
+                compare(pla, net, name + ' -extract')
+                results[name + '-extract'] = (net, mapped)
         expect(results)
         edif(root, tool, run, results)
     print('xc95fit_map: %d designs' % len(results))
@@ -482,6 +489,15 @@ def expect(results):
         assert 'xor' in xo and len(xo['sum'][0]) == 1, text
 
 
+    if 'xc95fit_extract-extract' in results:
+        net, text = results['xc95fit_extract-extract']
+        # the outputs read a node with the shared sums: a few terms each
+        for y in ('y0', 'y1', 'y2', 'y3'):
+            nodes = {n for c in net.mcs[y]['sum'][0] for n, _ in c} - {'e0', 'e1', 'e2', 'e3', 'f0', 'f1', 'f2', 'f3'}
+            assert nodes and set(nodes) <= set(net.mcs), text
+            assert len(net.mcs[y]['sum'][0]) <= 3, text
+        stats = re.search(r'# macrocells (\d+), registers \d+, product terms (\d+)', text)
+        assert int(stats.group(2)) < 50, text
     if 'xc95fit_resub' in results:
         net, text = results['xc95fit_resub']
         # the parity of seven reads the node of the parity of eight

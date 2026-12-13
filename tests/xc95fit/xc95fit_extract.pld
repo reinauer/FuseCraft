@@ -1,0 +1,27 @@
+Name     xc95fit_extract;
+PartNo   00;
+Date     2026-12-13;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   xc95144xltq100;
+
+/* Four outputs share two sums of six terms; multiplied out each output
+   needs 37 terms. Extracted, the two sums are nodes of their own and
+   every output takes two terms. */
+
+Pin = [a0..5];
+Pin = [b0..5];
+Pin = [e0..3];
+Pin = [f0..3];
+Pin = [y0..3];
+
+k0 = a0 & b0 # a1 & b1 # a2 & b2 # a3 & b3 # a4 & b4 # a5 & b5;
+k1 = a0 & !b1 # a1 & !b2 # a2 & !b3 # a3 & !b4 # a4 & !b5 # a5 & !b0;
+
+y0 = k0 & k1 & e0 # f0;
+y1 = k0 & k1 & e1 # f1;
+y2 = k0 & k1 & e2 # f2;
+y3 = k0 & k1 & e3 # f3;

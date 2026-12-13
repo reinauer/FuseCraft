@@ -61,6 +61,9 @@ static void usage(FILE *fp)
             "                           (speed), or only when it saves macrocells\n"
             "  -pterms <n>              most product terms of one function (36)\n"
             "  -inputs <n>              most inputs of one function (54; XC9500: 36)\n"
+            "  -extract                 take logic that functions share out into nodes of\n"
+            "                           its own (without it a fit does so where that is\n"
+            "                           better)\n"
             "  -nocheck                 do not compare the result with the design\n"
             "  -nouim                   XC9500: no wired ANDs of macrocell outputs and no\n"
             "                           output enables on the interconnect (gated buried\n"
@@ -518,13 +521,7 @@ static int write_fit(const char *design, const char *output, XNet *net, const XM
         xc95_timing_free(timing);
         free(timing);
     }
-    int mcs = 0, pts = 0;
-    for (int j = 0; j < pl->n_slots; j++) {
-        mcs += pl->slot[j].node >= 0;
-        for (int t = 0; t < XC95_PTS; t++) pts += pl->slot[j].use[t] != XT_NONE;
-    }
     ok = finish_output(temp, created, target, ok);
-    if (ok) printf("xc95fit: %s: %d macrocells, %d product terms; %s written\n", design, mcs, pts, target);
     free(fit);
     free(jed);
     return ok ? 0 : 2;
@@ -559,99 +556,202 @@ typedef struct {
 enum { W_NEVER, W_ALWAYS, W_PLAIN };
 enum { Q_WARN = 1, Q_FAIL = 2 };
 
-/* Map and place; when the design does not fit, again with fewer terms
- * per function and collapsing only where it saves macrocells. */
-static int fit_run(const char *design, const char *part, const XMapOptions *opt, const char *output,
-                   int write, int quiet, FitResult *res)
+typedef struct {
+    int status;             /* 0 fitted, 1 does not fit or not taken, 2 error */
+    int written;            /* the fit was written */
+    int too_large;          /* the mapping failed on logic too large to work with */
+    int placed;             /* the placement was tried */
+    int refused;            /* the placement refused the design */
+    int map_mcs, map_pts;   /* of the mapping */
+    int mcs, pts, worst;    /* of the fit */
+    int interconnect;       /* wired ANDs and gated nodes */
+} Fit;
+
+/* Is a fit with mcs, pts and worst better than fit a: for speed with no
+ * more macrocells and no slower path, for density with fewer macrocells
+ * or with fewer product terms, at least five (what a macrocell brings)
+ * per macrocell more. */
+static int better(int mcs, int pts, int worst, const Fit *a, int density)
 {
-    struct { int density, pterms; } tries[] = {
-        { opt->density, opt->pterms }, { 1, opt->pterms }, { 1, 25 }, { 1, 16 }, { 1, 8 },
-    };
-    char err[300] = "";
-    int status = 1, refused = 0, warned = 0;
-    for (size_t t = 0; t < sizeof(tries) / sizeof(tries[0]) && status == 1; t++) {
-        if (t && tries[t].pterms > opt->pterms) continue;
-        if (t && tries[t].density == tries[t - 1].density && tries[t].pterms == tries[t - 1].pterms)
-            continue;
-        XMapOptions o = *opt;
-        o.density = tries[t].density;
-        o.pterms = tries[t].pterms;
-        XNet net;
-        XMapStats st;
-        xnet_init(&net);
-        int mapped = map_design(design, part, &o, 0, &net, &st);
-        for (int i = 0; !mapped && !warned && !(quiet & Q_WARN) && i < net.n_prop; i++)
-            if (!known_option(net.prop[2 * i]))
-                fprintf(stderr, "xc95fit: %s: warning: PROPERTY xilinx %s is not known and ignored\n", design,
-                        net.prop[2 * i]);
-        warned |= !mapped;
-        if (mapped) {
-            status = mapped;
-        } else {
-            /* spread, then packed if spreading does not fit; every order
-             * balanced first, then as partitioned if the balanced
-             * placement cannot be routed. Balancing that gave blocks new
-             * inputs is kept only if the worst path gets faster. */
-            const char *v = option(&net, "spread");
-            int spread = v && !same_name(v, "OFF");
-            /* then with the sum of the node that found no block split
-             * over two macrocells, up to MAX_SPLITS times */
-            int fail_node = -1, fail_room = 0;
-            for (int split = 0; split <= MAX_SPLITS && status == 1 && !refused; split++) {
-                if (split && !xc95_place_split(&net, fail_node, fail_room)) break;
-                fail_node = -1;
-                for (int pass = spread ? 0 : 1; pass < 2 && status == 1 && !refused; pass++) {
-                    for (int attempt = 0; attempt < 8 && status == 1 && !refused; attempt++) {
-                        XPlace pl;
-                        int flags = (pass == 0 ? XC95_PLACE_SPREAD : 0) |
-                                    (attempt % 2 ? 0 : XC95_PLACE_BALANCE | XC95_PLACE_WIDEN);
-                        int r = xc95_place(&net, &st, attempt / 2, flags, &pl, err, sizeof(err));
-                        if (r > 0 && pl.widened) {
-                            XPlace narrow;
-                            char err2[300];
-                            int r2 = xc95_place(&net, &st, attempt / 2, flags & ~XC95_PLACE_WIDEN, &narrow,
-                                                err2, sizeof(err2));
-                            if (r2 > 0 &&
-                                placed_worst(&net, &narrow, design) <= placed_worst(&net, &pl, design)) {
-                                xc95_place_free(&pl);
-                                pl = narrow;
-                            } else {
-                                xc95_place_free(&narrow);
-                            }
+    if (density) return mcs < a->mcs || (pts < a->pts && a->pts - pts >= 5 * (mcs - a->mcs));
+    return mcs <= a->mcs && worst <= a->worst && (mcs < a->mcs || pts < a->pts);
+}
+
+/* Map and place with one set of options and take the first placement
+ * that fits, written as write says (see fit_run()). With against, only a
+ * mapping that extracted logic, and only if it is better than that fit
+ * (see better(), for density or speed); else the result is 1. With
+ * need_extracted, only a mapping that extracted logic. Logic too large to
+ * work with is no error with o->quiet: the message goes to large (the
+ * first only). */
+static Fit fit_once(const char *design, const char *part, const XMapOptions *o, const char *output, int write,
+                    int quiet, const Fit *against, int density, int need_extracted, char *err, size_t err_size,
+                    char *large, size_t large_size, int *warned)
+{
+    Fit res = { 1, 0, 0, 0, 0, 0, 0, 0, 0, INT_MAX, 0 };
+    XNet net;
+    XMapStats st;
+    xnet_init(&net);
+    int mapped = map_design(design, part, o, 0, &net, &st);
+    for (int i = 0; !mapped && !*warned && !(quiet & Q_WARN) && i < net.n_prop; i++)
+        if (!known_option(net.prop[2 * i]))
+            fprintf(stderr, "xc95fit: %s: warning: PROPERTY xilinx %s is not known and ignored\n", design,
+                    net.prop[2 * i]);
+    *warned |= !mapped;
+    if (!mapped) {
+        res.map_mcs = st.macrocells;
+        res.map_pts = st.pterms;
+    }
+    Fit map_only = { 1, 0, 0, 0, 0, 0, 0, res.map_mcs, res.map_pts, 0, 0 };
+    if (against) map_only.mcs = against->map_mcs, map_only.pts = against->map_pts;
+    if (mapped) {
+        res.status = mapped;
+        res.too_large = o->quiet && st.message[0];
+        if (res.too_large && !large[0]) snprintf(large, large_size, "%s", st.message);
+    } else if ((need_extracted || against) && !st.extracted) {
+        /* the same mapping as without extraction */
+    } else if (!against || better(st.macrocells, st.pterms, 0, &map_only, density)) {
+        res.placed = 1;
+        /* spread, then packed if spreading does not fit; every order
+         * balanced first, then as partitioned if the balanced
+         * placement cannot be routed. Balancing that gave blocks new
+         * inputs is kept only if the worst path gets faster. */
+        const char *v = option(&net, "spread");
+        int spread = v && !same_name(v, "OFF"), done = 0;
+        /* then with the sum of the node that found no block split
+         * over two macrocells, up to MAX_SPLITS times */
+        int fail_node = -1, fail_room = 0;
+        for (int split = 0; split <= MAX_SPLITS && !done; split++) {
+            if (split && !xc95_place_split(&net, fail_node, fail_room)) break;
+            fail_node = -1;
+            for (int pass = spread ? 0 : 1; pass < 2 && !done; pass++) {
+                for (int attempt = 0; attempt < 8 && !done; attempt++) {
+                    XPlace pl;
+                    int flags = (pass == 0 ? XC95_PLACE_SPREAD : 0) |
+                                (attempt % 2 ? 0 : XC95_PLACE_BALANCE | XC95_PLACE_WIDEN);
+                    int r = xc95_place(&net, &st, attempt / 2, flags, &pl, err, err_size);
+                    if (r > 0 && pl.widened) {
+                        XPlace narrow;
+                        char err2[300];
+                        int r2 = xc95_place(&net, &st, attempt / 2, flags & ~XC95_PLACE_WIDEN, &narrow, err2,
+                                            sizeof(err2));
+                        if (r2 > 0 && placed_worst(&net, &narrow, design) <= placed_worst(&net, &pl, design)) {
+                            xc95_place_free(&pl);
+                            pl = narrow;
+                        } else {
+                            xc95_place_free(&narrow);
                         }
-                        if (r == 0 && fail_node < 0 && pl.fail_node >= 0) {
-                            fail_node = pl.fail_node;
-                            fail_room = pl.fail_room;
-                        }
-                        if (r > 0 && spread && pass == 1) {
-                            if (!(quiet & Q_WARN))
-                                fprintf(stderr, "xc95fit: %s: warning: the design does not fit spread over "
-                                                "the function blocks; it is packed\n", design);
-                            pl.spread = -1;
-                        }
-                        if (r > 0) {
-                            res->interconnect = st.wired + st.gated;
-                            res->mcs = res->pts = 0;
-                            for (int j = 0; j < pl.n_slots; j++) {
-                                res->mcs += pl.slot[j].node >= 0;
-                                for (int k = 0; k < XC95_PTS; k++) res->pts += pl.slot[j].use[k] != XT_NONE;
-                            }
-                            /* the delay only where fits are compared */
-                            res->delay = write == W_NEVER || (write == W_PLAIN && res->interconnect)
-                                         ? placed_worst(&net, &pl, design) : 0;
-                            status = write == W_ALWAYS || (write == W_PLAIN && !res->interconnect)
-                                     ? write_fit(design, output, &net, &st, &pl) : 0;
-                        } else if (r < 0) {
-                            status = 2, refused = 1;
-                        }
-                        xc95_place_free(&pl);
                     }
+                    if (r == 0 && fail_node < 0 && pl.fail_node >= 0) {
+                        fail_node = pl.fail_node;
+                        fail_room = pl.fail_room;
+                    }
+                    if (r > 0) {
+                        done = 1;
+                        res.interconnect = st.wired + st.gated;
+                        res.mcs = res.pts = 0;
+                        for (int j = 0; j < pl.n_slots; j++) {
+                            res.mcs += pl.slot[j].node >= 0;
+                            for (int k = 0; k < XC95_PTS; k++) res.pts += pl.slot[j].use[k] != XT_NONE;
+                        }
+                        res.worst = placed_worst(&net, &pl, design);
+                        if (!against || better(res.mcs, res.pts, res.worst, against, density)) {
+                            if (spread && pass == 1) {
+                                if (!(quiet & Q_WARN))
+                                    fprintf(stderr, "xc95fit: %s: warning: the design does not fit spread "
+                                                    "over the function blocks; it is packed\n", design);
+                                pl.spread = -1;
+                            }
+                            res.status = 0;
+                            if (write == W_ALWAYS || (write == W_PLAIN && !res.interconnect)) {
+                                res.status = write_fit(design, output, &net, &st, &pl);
+                                res.written = res.status == 0;
+                            }
+                        }
+                    } else if (r < 0) {
+                        done = 1;
+                        res.status = 2;
+                        res.refused = 1;
+                    }
+                    xc95_place_free(&pl);
                 }
             }
         }
-        xnet_free(&net);
-        xc95_min_reset();
-        xbdd_done();
+    }
+    xnet_free(&net);
+    xc95_min_reset();
+    xbdd_done();
+    return res;
+}
+
+/* Map and place; when the design does not fit, again collapsing only
+ * where it saves macrocells, then also with fewer terms per function.
+ * The first fit is mapped again with shared logic extracted into nodes
+ * of their own (with the options asked for, then with those of the
+ * retry), kept where that is better for the optimization asked for (see
+ * better()). Only when none of these fit, extracted, and last extracted
+ * without regard to the length of the paths. The run writes its fit
+ * always, never, or only if it does not use the interconnect; quiet
+ * leaves out the warnings (Q_WARN) or the reason a design does not fit
+ * (Q_FAIL). */
+static int fit_run(const char *design, const char *part, const XMapOptions *opt, const char *output,
+                   int write, int quiet, FitResult *res)
+{
+    /* extract: -1 after a fit, 1 or 2 as a try of its own */
+    struct { int density, pterms, extract; } tries[] = {
+        { opt->density, opt->pterms, opt->extract ? 1 : -1 }, { 1, opt->pterms, -1 }, { 1, 25, -1 },
+        { 1, 16, -1 }, { 1, 8, -1 },
+        { opt->density, opt->pterms, 1 }, { 1, opt->pterms, 1 }, { 1, opt->pterms, 2 }, { 1, 16, 2 },
+    };
+    char err[300] = "", large[300] = "";
+    int status = 1, refused = 0, warned = 0, placed = 0;
+    Fit last = { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    for (size_t t = 0; t < sizeof(tries) / sizeof(tries[0]) && status == 1 && !refused; t++) {
+        if (t && tries[t].pterms > opt->pterms) continue;
+        int again = 0;
+        for (size_t u = 0; u < t && !again; u++)
+            again = tries[u].density == tries[t].density && tries[u].pterms == tries[t].pterms &&
+                    (tries[u].extract < 0 ? 0 : tries[u].extract) == (tries[t].extract < 0 ? 0 : tries[t].extract);
+        if (again) continue;
+        XMapOptions o = *opt;
+        o.density = tries[t].density;
+        o.pterms = tries[t].pterms;
+        o.extract = tries[t].extract < 0 ? 0 : tries[t].extract;
+        /* logic too large to work with ends only this try */
+        o.quiet = 1;
+        Fit f = fit_once(design, part, &o, output, write, quiet, NULL, opt->density, t && tries[t].extract > 0,
+                         err, sizeof(err), large, sizeof(large), &warned);
+        if (f.too_large) f.status = 1;
+        /* extracted with the options asked for, then with those of the
+         * try */
+        for (int k = 0; k < 2 && tries[t].extract < 0 && f.status == 0; k++) {
+            if (k && o.density == opt->density && o.pterms == opt->pterms) break;
+            XMapOptions x = k ? o : *opt;
+            x.extract = x.quiet = 1;
+            Fit e = fit_once(design, part, &x, output, write, quiet | Q_WARN, &f, opt->density, 0, err,
+                             sizeof(err), large, sizeof(large), &warned);
+            if (e.status == 0 || (e.status == 2 && !e.too_large)) f = e;
+        }
+        status = f.status;
+        refused = f.refused;
+        placed |= f.placed;
+        last = f;
+    }
+    if (status == 1 && !placed && large[0]) {
+        fprintf(stderr, "xc95fit: %s: %s\n", design, large);
+        return 2;
+    }
+    if (status == 0) {
+        res->mcs = last.mcs;
+        res->pts = last.pts;
+        res->delay = last.worst;
+        res->interconnect = last.interconnect;
+        if (last.written) {
+            char *jed = output ? NULL : with_extension(design, ".jed");
+            printf("xc95fit: %s: %d macrocells, %d product terms; %s written\n", design, last.mcs, last.pts,
+                   output ? output : jed);
+            free(jed);
+        }
     }
     if ((status == 1 && !(quiet & Q_FAIL)) || refused) {
         if (err[0]) fprintf(stderr, "xc95fit: %s: %s\n", design, err);
@@ -710,6 +810,8 @@ int main(int argc, char **argv)
             opt.check = 0;
         } else if (!strcmp(a, "-nouim")) {
             opt.interconnect = 0;
+        } else if (!strcmp(a, "-extract")) {
+            opt.extract = 1;
         } else if (!strcmp(a, "-spread")) {
             if (n_str_opt == 32) {
                 fprintf(stderr, "xc95fit: too many %s options\n", a);
