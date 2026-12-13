@@ -4,7 +4,7 @@
  "ucf": [
   ""
  ],
- "cpldfit_options": "",
+ "fit_options": "",
  "pins": {
   "s0": 92,
   "s1": 130,

@@ -19,7 +19,7 @@
   "NET \"g1\" LOC = \"P37\";",
   "NET \"g2\" LOC = \"P56\";"
  ],
- "cpldfit_options": "-pinfbk -power low -slew slow",
+ "fit_options": "-pinfbk -power low -slew slow",
  "pins": {
   "clk": 9,
   "rst": 74,

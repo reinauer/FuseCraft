@@ -7,7 +7,7 @@
   "NET \"goe2\" LOC = \"P2\";",
   "NET \"goe3\" LOC = \"P3\";"
  ],
- "cpldfit_options": "",
+ "fit_options": "",
  "pins": {
   "clk3": 38,
   "rstn": 143,

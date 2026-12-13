@@ -17,7 +17,7 @@
   "NET \"y4\" LOC = \"P72\";",
   "NET \"y5\" LOC = \"P71\";"
  ],
- "cpldfit_options": "-terminate float -unused ground",
+ "fit_options": "-terminate float -unused ground",
  "pins": {
   "clk": 22,
   "goe": 3,

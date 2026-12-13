@@ -12,7 +12,7 @@
   "NET \"c1\" LOC = \"P81\";",
   "NET \"c2\" LOC = \"P56\";"
  ],
- "cpldfit_options": "",
+ "fit_options": "",
  "pins": {
   "clk": 22,
   "en": 68,

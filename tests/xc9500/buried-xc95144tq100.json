@@ -9,7 +9,7 @@
   "NET \"z\" LOC = \"P81\";",
   "NET \"w\" LOC = \"P85\";"
  ],
- "cpldfit_options": "",
+ "fit_options": "",
  "pins": {
   "clk": 22,
   "go": 93,

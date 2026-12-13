@@ -19,7 +19,7 @@
   "NET \"g1\" LOC = \"P86\";",
   "NET \"g2\" LOC = \"P28\";"
  ],
- "cpldfit_options": "-localfbk",
+ "fit_options": "-localfbk",
  "pins": {
   "clk": 22,
   "rst": 99,
