@@ -312,22 +312,32 @@ static void latches(Map *m)
 
 static void node_fanin(Map *m, int i, IntList *l);
 
-/* A buried node no other node reads has no effect: it goes, and with
- * it the nodes only it read. */
-static void unused(Map *m)
+/* Count each live reader once, excluding a node's own feedback.
+ * For a signal with just one reader, record which node it is. */
+static void count_readers(Map *m, IntList *fanin, int *readers, int *reader)
 {
     XNet *net = m->net;
-    int *readers = xmalloc((size_t)net->n_sig * sizeof(int));
-    IntList l = { 0 };
+    memset(readers, 0, (size_t)net->n_sig * sizeof(int));
+    for (int i = 0; i < net->n_node; i++) {
+        if (net->node[i].dead) continue;
+        node_fanin(m, i, fanin);
+        for (int k = 0; k < fanin->n; k++) {
+            int s = fanin->v[k];
+            if (net->sig[s].node == i) continue;
+            readers[s]++;
+            if (reader) reader[s] = i;
+        }
+    }
+}
+
+/* A buried node no other node reads has no effect: it goes, and with
+ * it the nodes only it read. */
+static void unused(Map *m, IntList *fanin, int *readers)
+{
+    XNet *net = m->net;
     for (int changed = 1; changed;) {
         changed = 0;
-        memset(readers, 0, (size_t)net->n_sig * sizeof(int));
-        for (int i = 0; i < net->n_node; i++) {
-            if (net->node[i].dead) continue;
-            node_fanin(m, i, &l);
-            for (int k = 0; k < l.n; k++)
-                if (net->sig[l.v[k]].node != i) readers[l.v[k]]++;
-        }
+        count_readers(m, fanin, readers, NULL);
         for (int i = 0; i < net->n_node; i++) {
             XNode *n = &net->node[i];
             if (n->dead || n->pad || readers[n->sig]) continue;
@@ -336,8 +346,6 @@ static void unused(Map *m)
             changed = 1;
         }
     }
-    free(l.v);
-    free(readers);
 }
 
 static void order_visit(Map *m, int i, char *state, int *order, int *n_order, IntList *fanin)
@@ -454,24 +462,12 @@ static void collapse(Map *m)
  * own value) takes that node's logic over, so the pair needs one
  * macrocell: holding !n, the data is inverted, reset and set change
  * places and the power-up value is the complement. */
-static void absorb(Map *m)
+static void absorb(Map *m, IntList *fanin, int *readers)
 {
     XNet *net = m->net;
     int nn = net->n_node;
-    int *readers = xmalloc((size_t)net->n_sig * sizeof(int));
     int *reader = xmalloc((size_t)net->n_sig * sizeof(int));
-    IntList l = { 0 };
-    for (int s = 0; s < net->n_sig; s++) readers[s] = 0, reader[s] = -1;
-    for (int i = 0; i < nn; i++) {
-        if (net->node[i].dead) continue;
-        node_fanin(m, i, &l);
-        for (int k = 0; k < l.n; k++) {
-            int s = l.v[k];
-            if (net->sig[s].node == i) continue;    /* its own value */
-            readers[s]++;
-            reader[s] = i;
-        }
-    }
+    count_readers(m, fanin, readers, reader);
     for (int i = 0; i < nn; i++) {
         XNode *y = &net->node[i];
         if (y->dead || !y->pad || y->keep || y->kind != XN_COMB || y->f < 2) continue;
@@ -516,8 +512,6 @@ static void absorb(Map *m)
         n->dead = 1;
         m->st->collapsed++;
     }
-    free(l.v);
-    free(readers);
     free(reader);
 }
 
@@ -1182,9 +1176,14 @@ int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)
         n->orig_f = n->f;
         for (int k = 0; k < XC_COUNT; k++) n->orig_ctl[k] = n->ctl[k];
     }
-    unused(&m);
+    /* A fan-in list contains each signal at most once. */
+    IntList fanin = { xmalloc((size_t)net->n_sig * sizeof(int)), 0, net->n_sig };
+    int *readers = xmalloc((size_t)net->n_sig * sizeof(int));
+    unused(&m, &fanin, readers);
     collapse(&m);
-    absorb(&m);
+    absorb(&m, &fanin, readers);
+    free(readers);
+    free(fanin.v);
     int ok = 1;
     for (int i = 0; i < net->n_node && ok; i++) {
         if (net->node[i].dead) continue;
