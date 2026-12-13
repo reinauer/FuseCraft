@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+#ifndef LINCUPL_SIM_PLD_H
+#define LINCUPL_SIM_PLD_H
+
+int jed2pld_cli(int argc, char **argv);
+int sim_pld_export(const char *path, const char *device, const char *format,
+                   const char *pins, int strict, int alternate, int labels);
+#endif
