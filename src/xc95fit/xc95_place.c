@@ -558,7 +558,7 @@ static int own_capacity(const NInfo *ni)
  * each macrocell that needs terms, is tried until one gives every
  * function its terms; p->deficit is the fewest terms still missing. */
 typedef struct {
-    int need[XC95_MCS], k[XC95_MCS], cap[XC95_MCS], spare[XC95_MCS];
+    int need[XC95_MCS], k[XC95_MCS], spare[XC95_MCS];
     int f[XC95_MCS], give[XC95_MCS], to[XC95_MCS], on_path[XC95_MCS];
 } Flow;
 
@@ -744,12 +744,11 @@ static int chain_hops(const Chains *c)
 static int flow_chains(Flow *w, int n_cons, Chains *c)
 {
     int best = -1, best_dir = 0, best_start = 0;
-    Flow mirror = *w, *use = w;
+    Flow mirror, *use = w;
     for (int j = 0; j < XC95_MCS; j++) {
         int m = XC95_MCS - 1 - j;
         mirror.need[m] = w->need[j];
         mirror.k[m] = w->k[j];
-        mirror.cap[m] = w->cap[j];
         mirror.spare[m] = w->spare[j];
     }
     /* up (0) or down (1) the block, from each start */
@@ -807,13 +806,12 @@ static int alloc_block(P *p, int fb)
         s->up_sum = s->down_sum = s->dir_down = s->chained = s->ce_pt3 = 0;
         if (s->node < 0) {
             w.need[j] = w.k[j] = 0;
-            w.cap[j] = w.spare[j] = XC95_PTS;
+            w.spare[j] = XC95_PTS;
             continue;
         }
         const NInfo *ni = &p->ni[s->node];
-        w.cap[j] = own_capacity(ni);
         w.k[j] = ni->k;
-        w.need[j] = ni->k - w.cap[j];
+        w.need[j] = ni->k - own_capacity(ni);
         w.spare[j] = w.need[j] < 0 ? -w.need[j] : 0;
         n_cons += w.need[j] > 0;
     }
