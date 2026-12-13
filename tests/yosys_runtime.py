@@ -81,9 +81,9 @@ class RuntimeInstallation(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
             self.assertEqual(builder.macos_parser_options((prefix,)), [
-                f'-DBISON_EXECUTABLE={prefix}/opt/bison/bin/bison',
-                f'-DFLEX_EXECUTABLE={prefix}/opt/flex/bin/flex',
-                f'-DFLEX_INCLUDE_DIR={prefix}/opt/flex/include'])
+                f'-DBISON_EXECUTABLE={prefix / "opt/bison/bin/bison"}',
+                f'-DFLEX_EXECUTABLE={prefix / "opt/flex/bin/flex"}',
+                f'-DFLEX_INCLUDE_DIR={prefix / "opt/flex/include"}'])
             (prefix / 'opt/flex/include/FlexLexer.h').unlink()
             with self.assertRaisesRegex(RuntimeError, 'Missing FlexLexer.h'):
                 builder.macos_parser_options((prefix,))
