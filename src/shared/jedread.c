@@ -279,6 +279,34 @@ void jed_free(jed_map_t *map)
 
 int jed_read(FILE *fp, jed_map_t *map, char *err, size_t err_size)
 {
+    return jed_read_ex(fp, map, JED_READ_DEFAULT, err, err_size);
+}
+
+static int strict_field(const char *p, const char *end)
+{
+    while (p < end && is_blank((unsigned char)end[-1])) end--;
+    if (p == end) return 1;
+    int tag = upper((unsigned char)*p++);
+    if (tag == 'F') return end - p == 1 && (*p == '0' || *p == '1');
+    if (tag == 'C') {
+        if (end - p != 4) return 0;
+        while (p < end) {
+            int c = upper((unsigned char)*p++);
+            if (!(c >= '0' && c <= '9') && !(c >= 'A' && c <= 'F')) return 0;
+        }
+        return 1;
+    }
+    if (tag == 'Q' && p < end && (upper(*p) == 'P' || upper(*p) == 'F')) p++;
+    else if (tag != 'L') return 1;
+    if (p == end || *p < '0' || *p > '9') return 0;
+    while (p < end && *p >= '0' && *p <= '9') p++;
+    /* The list reader validates every state after the separator. */
+    return tag == 'L' ? p < end && is_blank((unsigned char)*p) : p == end;
+}
+
+int jed_read_ex(FILE *fp, jed_map_t *map, jed_read_policy_t policy, char *err, size_t err_size)
+{
+    int strict = policy == JED_READ_STRICT, seen_qf = 0, seen_qp = 0;
     fuse_list_t list = { NULL, 0, 0 };
     size_t len = 0;
     char *text;
@@ -311,7 +339,19 @@ int jed_read(FILE *fp, jed_map_t *map, char *err, size_t err_size)
             end = p;
         }
     }
+    if (strict && (!map->has_stx || !map->has_etx ||
+                   memchr(text, JED_ETX, len) != end ||
+                   memchr(start, JED_STX, (size_t)(text + len - start)) ||
+                   memchr(end + 1, JED_ETX, (size_t)(text + len - end - 1)) ||
+                   memchr(start, 0, (size_t)(end - start)))) {
+        free(text);
+        return jed_fail(err, err_size, "strict mode requires one STX/ETX frame without NULs");
+    }
     read_transmission(map, start, end, text + len);
+    if (strict && !jed_check_transmission(map, err, err_size)) {
+        free(text);
+        return 0;
+    }
 
     for (p = start; ok && p < end; ) {
         const char *field = p;
@@ -344,6 +384,10 @@ int jed_read(FILE *fp, jed_map_t *map, char *err, size_t err_size)
         if (field == stop) {
             continue;
         }
+        if (strict && (stop == end || !strict_field(field, stop))) {
+            ok = jed_fail(err, err_size, "malformed %c field in strict mode", *field);
+            break;
+        }
         switch (upper((unsigned char)*field)) {
         case 'Q': {
             int which = field + 1 < stop ? upper((unsigned char)field[1]) : 0;
@@ -358,6 +402,8 @@ int jed_read(FILE *fp, jed_map_t *map, char *err, size_t err_size)
             value = read_number(&q, stop);
             if (value < 0) {
                 ok = jed_fail(err, err_size, "the Q%c field has no valid number", which);
+            } else if (strict && (which == 'F' ? seen_qf++ : seen_qp++)) {
+                ok = jed_fail(err, err_size, "duplicate Q%c field", which);
             } else if (which == 'F') {
                 map->qf = (unsigned long)value;
             } else {
@@ -371,6 +417,8 @@ int jed_read(FILE *fp, jed_map_t *map, char *err, size_t err_size)
                 q++;
             }
             if (q < stop && (*q == '0' || *q == '1')) {
+                if (strict && default_state >= 0)
+                    ok = jed_fail(err, err_size, "duplicate F field");
                 default_state = *q - '0';
             } else {
                 ok = jed_fail(err, err_size, "the F field is neither 0 nor 1");
@@ -400,6 +448,8 @@ int jed_read(FILE *fp, jed_map_t *map, char *err, size_t err_size)
             if (digits == 0 || digits > 8) {
                 ok = jed_fail(err, err_size, "the C field is no hexadecimal number");
             } else {
+                if (strict && map->has_checksum && file_checksum != value)
+                    ok = jed_fail(err, err_size, "conflicting C fields");
                 file_checksum = value & 0xffff;
                 map->has_checksum = 1;
             }

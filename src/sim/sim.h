@@ -656,7 +656,7 @@ void load_design_jedec(void);
 /* JLOAD_NAMES reads pin names from the adjacent .pld; JLOAD_INTERACTIVE
  * is csim: the .pld may choose the device, mode differences are warnings,
  * and a summary is printed. */
-enum { JLOAD_NAMES = 1, JLOAD_INTERACTIVE = 2 };
+enum { JLOAD_NAMES = 1, JLOAD_INTERACTIVE = 2, JLOAD_STRICT = 4 };
 void load_jedec_file(const char *path, int flags);
 /* The .pld name of a pin of the loaded map, NULL if it has none. */
 const char *jedec_pin_name(unsigned pin, int *active_low);

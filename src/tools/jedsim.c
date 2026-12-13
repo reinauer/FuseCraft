@@ -36,8 +36,8 @@ typedef struct {
 
 static void usage(FILE *out)
 {
-    fprintf(out, "Usage: jedsim [-u LIBRARY] [-d DEVICE] [--no-names] [-e COMMANDS] FILE.jed\n"
-                 "       jedsim [-u LIBRARY] [-d DEVICE] [--no-names] --equations [--pld | --json]\n"
+    fprintf(out, "Usage: jedsim [-u LIBRARY] [-d DEVICE] [--no-names] [--strict] [-e COMMANDS] FILE.jed\n"
+                 "       jedsim [-u LIBRARY] [-d DEVICE] [--no-names] [--strict] --equations [--pld | --json]\n"
                  "              FILE.jed\n"
                  "Step the fuse map of a JEDEC file with the csim -f device model.\n"
                  "Commands come from -e (separated by ';') or from stdin, one per line:\n"
@@ -58,6 +58,7 @@ static void usage(FILE *out)
                  "  quit\n"
                  "Inputs start at 0, output pins as '*'. The first transition settles\n"
                  "power-up without a clock edge. Levels are pin levels.\n"
+                 "--strict requires framed JEDEC, well-formed fields and valid checksums.\n"
                  "--equations prints the logic of the fuse map as CUPL equations, like the\n"
                  "Expanded Product Terms of a .doc file; --pld writes a .pld for the same\n"
                  "device instead, --json a description for programs.\n"
@@ -480,7 +481,8 @@ int main(int argc, char **argv)
     char library[PATH_MAX], device_name[28], message[256];
     char *script = NULL;
     size_t script_len = 0;
-    int names = 1, options = 1, result = EXIT_ERROR, equations = 0, format = SIM_EQ_TEXT;
+    unsigned flags = SIM_LOAD_PLD_NAMES;
+    int options = 1, result = EXIT_ERROR, equations = 0, format = SIM_EQ_TEXT;
     jedsim_t sim;
 
     memset(&sim, 0, sizeof(sim));
@@ -499,7 +501,9 @@ int main(int argc, char **argv)
         } else if (options && !strcmp(arg, "-d") && i + 1 < argc && !*device) {
             device = argv[++i];
         } else if (options && !strcmp(arg, "--no-names")) {
-            names = 0;
+            flags &= ~(unsigned)SIM_LOAD_PLD_NAMES;
+        } else if (options && !strcmp(arg, "--strict")) {
+            flags |= SIM_LOAD_STRICT;
         } else if (options && !strcmp(arg, "--equations")) {
             equations = 1;
         } else if (options && !strcmp(arg, "--pld") && format == SIM_EQ_TEXT) {
@@ -538,17 +542,26 @@ int main(int argc, char **argv)
     if (equations) {
         sim_equations_t description;
         free(script);
-        if (!sim_jed_equations(path, library, device_name, names ? SIM_LOAD_PLD_NAMES : 0,
+        if (!sim_jed_equations(path, library, device_name, flags,
                                &description, message, sizeof(message))) {
             fprintf(stderr, "jedsim: %s: %s\n", path, message);
             return EXIT_ERROR;
+        }
+        for (unsigned i = 0; i < description.nequations; i++) {
+            if (description.equations[i].truncated &&
+                (format == SIM_EQ_PLD || (flags & SIM_LOAD_STRICT))) {
+                fprintf(stderr, "jedsim: cannot export truncated equation for %s\n",
+                        description.signals[description.equations[i].signal].name);
+                sim_equations_free(&description);
+                return EXIT_ERROR;
+            }
         }
         result = sim_equations_print(stdout, &description, format) ? 0 : EXIT_ERROR;
         sim_equations_free(&description);
         if (fflush(stdout) == EOF) result = EXIT_ERROR;
         return result;
     }
-    if (!sim_jed_seq_load_ex(path, library, device_name, names ? SIM_LOAD_PLD_NAMES : 0,
+    if (!sim_jed_seq_load_ex(path, library, device_name, flags,
                              &sim.model, message, sizeof(message))) {
         fprintf(stderr, "jedsim: %s: %s\n", path, message);
         free(script);
