@@ -364,7 +364,7 @@ static int read_pin_file(struct jedec *j, const char *device, const char *path)
 static int canonicalize_device_name(char device[80], int automatic);
 
 /* Find the device name in the header (the text before the first '*'). */
-static void scan_device(struct jedec *j, const char *buf, size_t length)
+static void scan_device(struct jedec *j, const char *buf, size_t length, int extended)
 {
     const char *p, *first_star = memchr(buf, '*', length);
     const char *first = NULL, *first_end = NULL;
@@ -378,7 +378,7 @@ static void scan_device(struct jedec *j, const char *buf, size_t length)
             continue;
         if (!starts_with_ignore_case(p, "PAL") && !starts_with_ignore_case(p, "GAL") &&
             !starts_with_ignore_case(p, "MAPL") && !starts_with_ignore_case(p, "PLA") &&
-            !starts_with_ignore_case(p, "ATF") && !starts_with_ignore_case(p, "EC16P8"))
+            !starts_with_ignore_case(p, "ATF") && !(extended && starts_with_ignore_case(p, "EC16P8")))
             continue;
         q = p;
         while (q < first_star && (isalnum((unsigned char)*q) || *q == '_'))
@@ -1150,12 +1150,13 @@ static int open_error_log(const char *path, const char *input_path, const char *
 /* Find the device, select its decoder and read the fuse map and labels.
  * Returns the decoder, or NULL after a diagnostic. */
 static const struct decoder *load_fuse_map(struct jedec *j, char device[80], const char *buf, size_t length,
-                                           const char *device_arg, const char *path)
+                                           const char *device_arg, const char *path, int extended)
 {
     const struct decoder *decoder = NULL;
     if (!strict_framing(buf, length))
         return NULL;
-    scan_device(j, buf, length);
+    /* Historically jed2pld requires -d for a bare EC16P8 header. */
+    scan_device(j, buf, length, extended);
     const char *wellon_device = NULL;
     const char *wellon = strict ? NULL : wellon_fields(buf, buf + length, &wellon_device);
     if (wellon)
@@ -1378,7 +1379,7 @@ static int convert(const char *input_path, const char *output_path, const char *
     if (native)
         snprintf(device, sizeof(device), "%s", device_arg ? device_arg : "");
     else if (j)
-        decoder = load_fuse_map(j, device, buf, length, device_arg, input_path);
+        decoder = load_fuse_map(j, device, buf, length, device_arg, input_path, 0);
     free(buf);
     int ok = j && (native || decoder) && write_equation_file(j, device, decoder, input_path, output_path);
     free(j);
@@ -1516,7 +1517,7 @@ int sim_pld_write(FILE *out, FILE *err, const char *path, const char *device,
             fputs("galette requires a DIP GAL16V8, GAL20V8, GAL22V10 or GAL20RA10\n", err);
             return 0;
         }
-        const struct decoder *d = load_fuse_map(j, name, buf, length, *device ? device : NULL, path);
+        const struct decoder *d = load_fuse_map(j, name, buf, length, *device ? device : NULL, path, 1);
         struct conversion c = {err, name, j->fuse, j->count, (const label_t *)j->label};
         if (d) ok = write_design(out, &c, d, path);
     } else fprintf(err, "cannot read %s\n", path);
