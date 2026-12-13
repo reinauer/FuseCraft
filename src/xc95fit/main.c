@@ -478,6 +478,8 @@ static int placed_worst(XNet *net, const XPlace *pl, const char *design)
     return worst < 0 ? INT_MAX : worst;
 }
 
+#define MAX_SPLITS 8
+
 /* Map and place; when the design does not fit, again with fewer terms
  * per function and collapsing only where it saves macrocells. */
 static int fit_design(const char *design, const char *part, const XMapOptions *opt,
@@ -513,32 +515,44 @@ static int fit_design(const char *design, const char *part, const XMapOptions *o
              * inputs is kept only if the worst path gets faster. */
             const char *v = option(&net, "spread");
             int spread = v && !same_name(v, "OFF");
-            for (int pass = spread ? 0 : 1; pass < 2 && status == 1 && !refused; pass++) {
-                for (int attempt = 0; attempt < 8 && status == 1 && !refused; attempt++) {
-                    XPlace pl;
-                    int flags = (pass == 0 ? XC95_PLACE_SPREAD : 0) |
-                                (attempt % 2 ? 0 : XC95_PLACE_BALANCE | XC95_PLACE_WIDEN);
-                    int r = xc95_place(&net, &st, attempt / 2, flags, &pl, err, sizeof(err));
-                    if (r > 0 && pl.widened) {
-                        XPlace narrow;
-                        char err2[300];
-                        int r2 = xc95_place(&net, &st, attempt / 2, flags & ~XC95_PLACE_WIDEN, &narrow, err2,
-                                            sizeof(err2));
-                        if (r2 > 0 && placed_worst(&net, &narrow, design) <= placed_worst(&net, &pl, design)) {
-                            xc95_place_free(&pl);
-                            pl = narrow;
-                        } else {
-                            xc95_place_free(&narrow);
+            /* then with the sum of the node that found no block split
+             * over two macrocells, up to MAX_SPLITS times */
+            int fail_node = -1, fail_room = 0;
+            for (int split = 0; split <= MAX_SPLITS && status == 1 && !refused; split++) {
+                if (split && !xc95_place_split(&net, fail_node, fail_room)) break;
+                fail_node = -1;
+                for (int pass = spread ? 0 : 1; pass < 2 && status == 1 && !refused; pass++) {
+                    for (int attempt = 0; attempt < 8 && status == 1 && !refused; attempt++) {
+                        XPlace pl;
+                        int flags = (pass == 0 ? XC95_PLACE_SPREAD : 0) |
+                                    (attempt % 2 ? 0 : XC95_PLACE_BALANCE | XC95_PLACE_WIDEN);
+                        int r = xc95_place(&net, &st, attempt / 2, flags, &pl, err, sizeof(err));
+                        if (r > 0 && pl.widened) {
+                            XPlace narrow;
+                            char err2[300];
+                            int r2 = xc95_place(&net, &st, attempt / 2, flags & ~XC95_PLACE_WIDEN, &narrow,
+                                                err2, sizeof(err2));
+                            if (r2 > 0 &&
+                                placed_worst(&net, &narrow, design) <= placed_worst(&net, &pl, design)) {
+                                xc95_place_free(&pl);
+                                pl = narrow;
+                            } else {
+                                xc95_place_free(&narrow);
+                            }
                         }
+                        if (r == 0 && fail_node < 0 && pl.fail_node >= 0) {
+                            fail_node = pl.fail_node;
+                            fail_room = pl.fail_room;
+                        }
+                        if (r > 0 && spread && pass == 1) {
+                            fprintf(stderr, "xc95fit: %s: warning: the design does not fit spread over the "
+                                            "function blocks; it is packed\n", design);
+                            pl.spread = -1;
+                        }
+                        if (r > 0) status = write_fit(design, output, &net, &st, &pl);
+                        else if (r < 0) status = 2, refused = 1;
+                        xc95_place_free(&pl);
                     }
-                    if (r > 0 && spread && pass == 1) {
-                        fprintf(stderr, "xc95fit: %s: warning: the design does not fit spread over the "
-                                        "function blocks; it is packed\n", design);
-                        pl.spread = -1;
-                    }
-                    if (r > 0) status = write_fit(design, output, &net, &st, &pl);
-                    else if (r < 0) status = 2, refused = 1;
-                    xc95_place_free(&pl);
                 }
             }
         }

@@ -56,6 +56,8 @@ typedef struct {
     int gsr_sig, gsr_inv;
     int demoted;                /* global nets turned into product terms */
     int split;                  /* pin nodes split from their logic */
+    int fail_node;              /* the node that found no block, -1 */
+    int fail_room;              /* the most terms free in a block that could read it */
     int spread;                 /* the logic is spread over the blocks; -1 packed
                                  * because spreading did not fit */
     int widened;                /* balancing gave blocks new inputs */
@@ -75,6 +77,10 @@ typedef struct {
 enum { XC95_PLACE_SPREAD = 1, XC95_PLACE_BALANCE = 2, XC95_PLACE_WIDEN = 4 };
 int xc95_place(XNet *net, const XMapStats *st, int seed, int flags, XPlace *pl, char *err,
                size_t err_size);
+/* Split the sum of node i (fail_node of a placement that did not fit):
+ * up to room of its terms (fail_room) go to a new buried node, whose
+ * output takes their place; 0 if the sum is too small to split. */
+int xc95_place_split(XNet *net, int i, int room);
 void xc95_place_free(XPlace *pl);
 
 /* The configuration of a placed design. */

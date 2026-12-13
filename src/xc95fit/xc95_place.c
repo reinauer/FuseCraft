@@ -37,6 +37,10 @@
  *    a block still lacks inputs, sources move: inputs to other pads,
  *    buried nodes to other macrocells of their block.
  *
+ * When a node finds no block, the placement records it and the most terms
+ * a block that could read it has free; xc95_place_split then moves that
+ * many terms of its sum into a new buried node for the next attempt.
+ *
  * Everything depends only on the netlist and the seed.
  */
 #include "xc95_place.h"
@@ -668,6 +672,21 @@ static int partition(P *p, int seed)
                 if (saved[j].node >= 0) p->pl->node_slot[saved[j].node] = fb * XC95_MCS + j;
         }
         if (best < 0) {
+            /* the most terms a block with room for its inputs has free,
+             * if the device has a macrocell and a term to spare */
+            int nodes = 0, pts = 0;
+            for (int k = 0; k < net->n_node; k++)
+                if (!net->node[k].dead) {
+                    nodes++;
+                    pts += p->ni[k].pts;
+                }
+            if (nodes < p->n_slots && pts < p->n_fbs * PT_CAP) p->pl->fail_node = i;
+            for (int fb = 0; fb < p->n_fbs && p->pl->fail_node >= 0; fb++) {
+                int room = PT_CAP - p->fb_pts[fb];
+                if (p->fb_nodes[fb] < XC95_MCS && p->fb_nin[fb] + fb_new_inputs(p, fb, ni) <= p->n_imux &&
+                    room > p->pl->fail_room)
+                    p->pl->fail_room = room;
+            }
             free(ord);
             return fail(p, 0, "%s does not fit in any function block%s",
                         net->sig[net->node[i].sig].name, "");
@@ -1718,6 +1737,7 @@ int xc95_place(XNet *net, const XMapStats *st, int seed, int flags, XPlace *pl, 
     for (int k = 0; k < 3; k++) pl->fclk_gck[k] = -1;
     for (int k = 0; k < 4; k++) pl->foe_goe[k] = -1;
     pl->gsr_sig = -1;
+    pl->fail_node = -1;
     for (int pin = 1; pin <= pkg->n_pins; pin++)
         if (pkg->pins[pin - 1].kind == XC95_PAD_IOB && pkg->pins[pin - 1].mc >= 0)
             p.slot_pin[pkg->pins[pin - 1].mc] = pin;
@@ -1836,6 +1856,37 @@ int xc95_place(XNet *net, const XMapStats *st, int seed, int flags, XPlace *pl, 
     free(p.ni);
     free(p.fb_in);
     return status;
+}
+
+int xc95_place_split(XNet *net, int i, int room)
+{
+    if (i < 0 || net->node[i].dead) return 0;
+    XNode *n = &net->node[i];
+    int k = n->sum.n, moved = room < k - 1 ? room : k - 1;
+    if (moved < 2) return 0;
+    char name[300];
+    snprintf(name, sizeof(name), "%s_PART", net->sig[n->sig].name);
+    while (xnet_find_sig(net, name) >= 0) strncat(name, "_", sizeof(name) - strlen(name) - 1);
+    int s = xnet_add_sig(net, name, XS_NODE);
+    int h = xnet_add_node(net, s, XN_COMB);
+    n = &net->node[i];          /* the nodes may have moved */
+    XNode *m = &net->node[h];
+    XCover keep, rest;
+    xcover_init(&keep);
+    xcover_init(&rest);
+    for (int c = 0; c < k; c++)
+        xcover_add(c < k - moved ? &keep : &rest, &n->sum.lit[n->sum.start[c]],
+                   n->sum.start[c + 1] - n->sum.start[c]);
+    int lit = 2 * s;
+    xcover_add(&keep, &lit, 1);
+    xcover_free(&n->sum);
+    n->sum = keep;
+    m->sum = rest;
+    m->added = 1;
+    m->reg = 0;
+    m->inv = 0;
+    net->sig[s].fanout = 1;
+    return 1;
 }
 
 void xc95_place_free(XPlace *pl)
