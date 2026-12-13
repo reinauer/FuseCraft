@@ -24,7 +24,12 @@ the design:
     and so taken as a foldback term, was read uncomplemented by its users
     when a later function's complement was a single literal: the functions
     after that one were not looked at, and the node was not given back its
-    polarity (foldback_reader: y4 read the foldback line inverted).
+    polarity (foldback_reader: y4 read the foldback line inverted);
+  - a node whose sum of products is too large to multiply out is
+    implemented complemented; when the complements of the functions did not
+    come out in the same shape as the functions, the node kept that
+    polarity, and a later step put its function into its only user as it is
+    (hoisted_node: y read the complement of n).
 
     fit150x_complement.py BIN_DIR
 """
@@ -145,11 +150,28 @@ y2.ck = clk;
 y3 = i0 & !n1 # i0 & i1 & !i2 # i0 & !i1 & i2 # i0 & !i1 & !n0 # i0 & i1 & n0 # i0 & y1 & !y2;
 y4 = n1 & i2 # !n1 & i4;
 """,
+    # n is the complement of six products that all hold i0: in XOR form it
+    # is the complement of a sum whose own complement multiplies out to more
+    # than 50 products, so the node is implemented complemented, and y,
+    # which reads it with i0, makes the complements of the functions differ
+    # in shape from the functions
+    'hoisted_node': """\
+Name hoisted_node; Device f1504plcc84;
+PROPERTY LINCUPL { xor_form = on; };
+pin 4 = i0; pin 5 = i1; pin 6 = i2; pin 8 = i3; pin 9 = i4; pin 10 = i5;
+pin 11 = i6; pin 12 = i7; pin 15 = i8; pin 16 = i9; pin 17 = i10; pin 18 = i11;
+pin 20 = i12; pin 21 = i13; pin 22 = y;
+pinnode = n;
+n = (i0 & i1 & i2 # i0 & i3 & i4 # i0 & i5 & i6 # i0 & i7 & i8 # i0 & i9 & i10 # i0 & i11 & i12) $ (i13 # !i13);
+y = n # i0 & i13;
+""",
 }
 
 
 def python_expr(expr):
-    return expr.replace('!', ' not ').replace('&', ' and ').replace('#', ' or ').strip()
+    """the equation in Python; an XOR ($) only between parenthesised operands"""
+    return (expr.replace('!', ' not ').replace('&', ' and ').replace('#', ' or ')
+            .replace('$', ' != ').strip())
 
 
 class Design:
