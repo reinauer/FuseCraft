@@ -1177,3 +1177,10 @@ device PAL16N8 : PAL16L8 {
     macrocell output13 : combinational { pin = 13 first_row = 12 feedback_column = 26 }
     macrocell output12 : dedicated_output { pin = 12 first_row = 14 }
 }
+device PAL12H10 : PAL12L10 { mnemonic = p12h10 output_polarity = active_high }
+device PAL14H8 : PAL14L8 { mnemonic = p14h8 output_polarity = active_high }
+device PAL16H6 : PAL16L6 { mnemonic = p16h6 output_polarity = active_high }
+device PAL18H4 : PAL18L4 { mnemonic = p18h4 output_polarity = active_high }
+device PAL20H2 : PAL20L2 { mnemonic = p20h2 output_polarity = active_high }
+device PAL20H8 : PAL20L8 { mnemonic = p20h8 output_polarity = active_high }
+device PAL20H10 : PAL20L10 { mnemonic = p20h10 output_polarity = active_high }

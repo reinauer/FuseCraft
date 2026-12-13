@@ -30,10 +30,13 @@ DEDICATED_NAMES = {'p16ld8', 'p16hd8'}
 DECODER_NAMES = {'p6l16', 'p8l14', 'p12l10', 'p12l10lcc', 'p12l10mlcc',
                  'p14l8', 'p14l8lcc', 'p14l8mlcc',
                  'p16l6', 'p16l6lcc', 'p16l6mlcc'}
-NAMES = FIXED_NAMES | WIDE_NAMES | PAL24_NAMES | DEDICATED_NAMES | {'p16n8'}
+HIGH_NAMES = {"p12h10", "p14h8", "p16h6", "p18h4", "p20h2", "p20h8", "p20h10"}
+NAMES = HIGH_NAMES | FIXED_NAMES | WIDE_NAMES | PAL24_NAMES | DEDICATED_NAMES | {'p16n8'}
 
 
 def hardware_geometry(name):
+    if name in HIGH_NAMES:
+        name = name.replace("h", "l")
     if name == 'p16n8':
         columns, outputs, clock, enable, pins, registered = geometry(16, 0, '')
         return columns, outputs, clock, enable, pins, registered, [2] * 8, set(range(8))
@@ -250,6 +253,8 @@ def audit_n8(actual, original, name):
 
 
 def audit(actual, original, name):
+    if name in HIGH_NAMES:
+        name = name.replace("h", "l")
     if name == 'p16n8':
         return audit_n8(actual, original, name)
     if name in DECODER_NAMES:
@@ -324,7 +329,7 @@ def main():
             loaded = work / 'loaded.image'
             run('devlib_read_test', [library, name, loaded], work)
             assert loaded.read_bytes() == installed[name], name
-            active_low = name not in ('p16h8', 'p16hd8')
+            active_low = name not in HIGH_NAMES and name not in ('p16h8', 'p16hd8')
             for pair, pin in enumerate(columns):
                 if pin in outputs:
                     continue

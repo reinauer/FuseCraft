@@ -2,6 +2,7 @@
   "format": "lincupl-device-catalog-set-5",
   "catalogs": ["Atmel", "cupl", "eprom", "cpld", "pld"],
   "hardware": [
+    {"file": "families/pal20p10.dev", "devices": ["p20p10"]},
     {"file": "families/native_pal_p10.dev", "devices": ["p10p8v"]},
     {"file": "families/native_pal_p1012.dev", "devices": ["p1012c4"]},
     {"file": "families/native_pal_p1016.dev", "devices": ["p1016et6", "p1016et6lcc"]},
@@ -199,7 +200,7 @@
         "p20r8",
         "p20r8lcc",
         "p20r8mlcc",
-        "p16h8",
+        "p16h8", "p12h10", "p14h8", "p16h6", "p18h4", "p20h2", "p20h8", "p20h10",
         "p6l16", "p8l14",
         "p12l10", "p12l10lcc", "p12l10mlcc",
         "p14l8", "p14l8lcc", "p14l8mlcc",

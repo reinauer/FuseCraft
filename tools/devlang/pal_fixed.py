@@ -242,8 +242,9 @@ def compile_model(device):
             require((npins, array.rows, array.columns, len(cells), nfuses) == (20, 64, 32, 8, 2056),
                     'unsupported PAL16RP geometry')
         else:
+            short_sums = architecture == "pal20rp" and not clock and array.rows == 40
             require(npins == 24 and array.columns == (44 if xor_cells else 40) and
-                    len(cells) == (10 if pre_register_polarity or xor_cells else 8),
+                    len(cells) == (10 if pre_register_polarity or xor_cells or short_sums else 8),
                     'unsupported PAL20RP geometry')
         require([c['polarity'].positions[0] for c in cells] ==
                 list(range(array.fuse_count, nfuses)), 'polarity fuses must follow the array in row order')
