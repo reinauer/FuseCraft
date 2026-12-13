@@ -1,0 +1,31 @@
+Name rtl_verilog_counter_d0;
+PartNo ;
+Date ;
+Revision ;
+Designer ;
+Company ;
+Assembly ;
+Location ;
+Device g22v10;
+
+ORDER: P1,P2,P20,P21,P22,P23;
+VECTORS:
+C1LLLL
+C0LLLH
+C0LLHL
+C0LLHH
+C0LHLL
+C0LHLH
+C0LHHL
+C0LHHH
+C0HLLL
+C0HLLH
+C0HLHL
+C0HLHH
+C0HHLL
+C0HHLH
+C0HHHL
+C0HHHH
+C0LLLL
+C1LLLL
+C0LLLH

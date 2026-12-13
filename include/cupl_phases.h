@@ -22,6 +22,10 @@ struct cupl_options {
     char library[PATH_MAX];     /* device library */
     char device[128];           /* lower case; "" if none was given */
     char source[PATH_MAX];      /* design file */
+    /* Verilog synthesis options point into the original argv. */
+    const char *rtl_top, *rtl_pins, *rtl_yosys, *rtl_edif;
+    const char *rtl_sources[64], *rtl_includes[64], *rtl_defines[64];
+    unsigned rtl_source_count, rtl_include_count, rtl_define_count;
 };
 
 enum {
@@ -62,6 +66,8 @@ int csim_driver_run(const struct csim_options *opt);
  * directory, library, id, device, source file, flags, ...).  The result is
  * 0 on success. */
 int preprocess_run(int argc, char **argv);
+/* Read generated equations while retaining argv[5] for artifact names. */
+int preprocess_run_source(int argc, char **argv, const char *input_path);
 int parse_run(int argc, char **argv);
 int expand_run(int argc, char **argv);
 int minimize_run(int argc, char **argv);

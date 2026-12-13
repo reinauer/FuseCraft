@@ -196,4 +196,6 @@ def generate(models):
     from .decoder_latch import generate as generate_latch
     out.append(generate_latch(models))
     from .decoder_v5000 import generate as generate_v5000
+    from .rtl import generate as generate_rtl
+    out.append(generate_rtl(models))
     return '\n'.join(out).encode('ascii') + generate_feedback(models) + generate_pls(models) + generate_v5000(models)

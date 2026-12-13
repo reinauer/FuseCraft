@@ -23,6 +23,9 @@ def compile_text(text, filename='<input>', devices=None, *, decoder_models=None)
             if missing:
                 raise Error(f'unknown device selection: {", ".join(sorted(missing))}')
             entries = [e for e in entries if e['name'] in devices]
+        if decoder_models is not None:
+            from devlang.rtl import fitter_models
+            decoder_models.extend(fitter_models(entries))
         return catalog.pack_library(entries)
     if any('representation' in d.fields for d in tree.children):
         lower = interface if any(d.fields.get('representation') == symbol('interface')
@@ -114,7 +117,7 @@ def hardware_entries(source, definitions, entries, selected, *, complete=False, 
     return entries
 
 
-def fitter_entries(source, definitions, entries, selected, reserved):
+def fitter_entries(source, definitions, entries, selected, reserved, decoder_models=None):
     """Install declared fitter contracts without altering their metadata."""
     if not isinstance(definitions, list) or not definitions:
         raise Error('fitter families require a nonempty list')
@@ -149,6 +152,9 @@ def fitter_entries(source, definitions, entries, selected, reserved):
                 if catalog.records(entries[index]['image'])[3][0][17] != 9:
                     raise Error('fitter description cannot replace a native device')
                 entries[index] = dict(entries[index], image=entry['image'])
+                if decoder_models is not None:
+                    from devlang.rtl import fitter_models
+                    decoder_models.extend(fitter_models([entry]))
     return entries
 
 
@@ -269,7 +275,8 @@ def directory_entries(source, selected, depth=0, hardware=True, declared=None, d
             reserved = {n for d in manifest['hardware'] for n in d['devices']}
             if format_name.endswith(('-4', '-5')):
                 if manifest['fitters'] or not complete:
-                    entries = fitter_entries(source, manifest['fitters'], entries, selected, reserved)
+                    entries = fitter_entries(source, manifest['fitters'], entries, selected, reserved,
+                                             decoder_models)
                 reserved.update(n for d in manifest['fitters'] for n in d['devices'])
             if format_name.endswith(('-3', '-4')) and 'interfaces' in manifest:
                 entries = interface_entries(source, manifest['interfaces'], entries, selected, reserved)

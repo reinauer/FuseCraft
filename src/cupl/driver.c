@@ -16,6 +16,7 @@
 #include "cfile.h"
 #include "devlib.h"
 #include "phase.h"
+#include "rtl_input.h"
 
 #ifndef _WIN32
 #include <dirent.h>
@@ -61,6 +62,7 @@ static int g_sim_virtual = 0;             /* simulate a virtual device (vsima mo
 static char g_lib_buf[PATH_MAX];
 static char g_dev_buf[128];
 static char g_source_buf[PATH_MAX];
+static char g_rtl_input[PATH_MAX];
 static char g_err_prefix_printed = 0;     /* blank line before the first message printed */
 
 /* na[0..8]: argument vector passed to every phase */
@@ -216,6 +218,26 @@ int cupl_parse_options(int argc, char **argv, struct cupl_options *opt)
     memset(opt, 0, sizeof(*opt));
     opt->flags[0] = '&';
     for (int i = 1; i < argc; i++) {
+        const char **value = NULL;
+        if (!strcmp(argv[i], "--top")) value = &opt->rtl_top;
+        else if (!strcmp(argv[i], "--pins")) value = &opt->rtl_pins;
+        else if (!strcmp(argv[i], "--yosys")) value = &opt->rtl_yosys;
+        else if (!strcmp(argv[i], "--edif")) value = &opt->rtl_edif;
+        else if (!strcmp(argv[i], "--source")) {
+            if (opt->rtl_source_count == 64) return CUPL_OPTIONS_USAGE;
+            value = &opt->rtl_sources[opt->rtl_source_count++];
+        } else if (!strcmp(argv[i], "--include")) {
+            if (opt->rtl_include_count == 64) return CUPL_OPTIONS_USAGE;
+            value = &opt->rtl_includes[opt->rtl_include_count++];
+        } else if (!strcmp(argv[i], "--define")) {
+            if (opt->rtl_define_count == 64) return CUPL_OPTIONS_USAGE;
+            value = &opt->rtl_defines[opt->rtl_define_count++];
+        }
+        if (value) {
+            if (++i == argc || !argv[i][0]) return CUPL_OPTIONS_USAGE;
+            *value = argv[i];
+            continue;
+        }
         if (argv[i][0] == '-') {
             if (!parse_flag_arg(opt, argv[i], &has_u)) {
                 return CUPL_OPTIONS_USAGE;
@@ -880,7 +902,8 @@ static int cuplk_dispatch_phase(
 
     switch (phase->id) {
     case 2:
-        *phase_ret = preprocess_run(argc, argv);
+        *phase_ret = preprocess_run_source(argc, argv,
+                                           g_rtl_input[0] ? g_rtl_input : NULL);
         return 0;
     case 3:
         *phase_ret = parse_run(argc, argv);
@@ -917,6 +940,24 @@ static int cuplk_dispatch_phase(
  * phase results. */
 int cupl_driver_run(const struct cupl_options *opt)
 {
+    g_rtl_input[0] = '\0';
+    if (cupl_prepare_rtl(opt, g_rtl_input, sizeof(g_rtl_input))) return 1;
+    struct cupl_options rtl_options;
+    if (g_rtl_input[0]) {
+        /* Legacy phases strip .pld when deriving artifact paths. Give them
+         * that naming convention while preprocess reads the .synth file.
+         * A generated Name must never change the user's output basename. */
+        rtl_options = *opt;
+        char *dot = strrchr(rtl_options.source, '.');
+        if (!dot || (size_t)(dot - rtl_options.source) + 5 > sizeof(rtl_options.source)) {
+            fprintf(stderr, "Verilog: the design path is too long.\n");
+            return 1;
+        }
+        strcpy(dot, ".pld");
+        add_flag(&rtl_options, 'n', 0);
+        rtl_options.flag_n = 1;
+        opt = &rtl_options;
+    }
     char local_arg_buf[1024];
     int phase_ret = 0;
     int dispatch_err = 0;

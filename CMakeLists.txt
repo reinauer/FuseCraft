@@ -75,6 +75,8 @@ endforeach()
 # simulator (csimk drives csima or vsima, which share the sim_* sources).
 set(LINCUPL_PHASE_SOURCES
     src/cupl/driver.c
+    src/cupl/rtl_input.c
+    src/cupl/rtl_edif.c
     src/cupl/preprocess.c
     src/cupl/parse.c
     src/cupl/parse_tokens.c
@@ -133,6 +135,10 @@ set(LINCUPL_ESPRESSO_SOURCES
 add_library(lincupl_espresso STATIC ${LINCUPL_ESPRESSO_SOURCES})
 
 add_library(cupl_phases STATIC ${LINCUPL_PHASE_SOURCES})
+if(CMAKE_LIBRARY_ARCHITECTURE)
+    set_property(SOURCE src/cupl/rtl_input.c APPEND PROPERTY COMPILE_DEFINITIONS
+        "LINCUPL_LIBRARY_ARCHITECTURE=\"${CMAKE_LIBRARY_ARCHITECTURE}\"")
+endif()
 
 target_include_directories(cupl_phases PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -471,6 +477,23 @@ endif()
 # comparisons use optional reference libraries staged with support data.
 enable_testing()
 include(cmake/icarus.cmake)
+set(_rtl_test_options)
+if(LINCUPL_ICARUS_PREFIX)
+    list(APPEND _rtl_test_options --icarus-prefix "${LINCUPL_ICARUS_PREFIX}")
+endif()
+add_test(NAME verilog_input COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/verilog_input.py"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl"
+    ${_rtl_test_options})
+set_tests_properties(verilog_input PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
+add_executable(rtl_edif_test tests/rtl_edif_main.c src/cupl/rtl_edif.c)
+target_link_libraries(rtl_edif_test PRIVATE lincupl_shared)
+target_include_directories(rtl_edif_test PRIVATE include)
+add_dependencies(rtl_edif_test lincupl_data)
+add_test(NAME rtl_edif COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/rtl_edif.py"
+    "$<TARGET_FILE:rtl_edif_test>" "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl")
+set_tests_properties(rtl_edif PROPERTIES TIMEOUT 60)
 add_test(NAME csim_physical_pins COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_physical_pins.py"
     "$<TARGET_FILE_DIR:cupl>" "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl")

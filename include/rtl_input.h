@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+#ifndef LINCUPL_RTL_INPUT_H
+#define LINCUPL_RTL_INPUT_H
+
+#include <stddef.h>
+
+struct cupl_options;
+
+/* One for a Verilog/SystemVerilog source, zero for ordinary CUPL. */
+int cupl_is_rtl_source(const char *path);
+
+/* Synthesize/import RTL and write .synth and .rtlmap artifacts. On success,
+ * input_path is the absolute path of the generated equations, or empty
+ * for an ordinary CUPL input. Returns zero on success. */
+int cupl_prepare_rtl(const struct cupl_options *options,
+                     char *input_path, size_t input_size);
+
+#endif

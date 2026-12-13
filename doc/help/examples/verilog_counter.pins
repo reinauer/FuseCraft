@@ -1,0 +1,7 @@
+# GAL22V10 DIP24. Ground is pin 12; supply is pin 24.
+clk : 1
+reset : 2
+count[0] : 23
+count[1] : 22
+count[2] : 21
+count[3] : 20
