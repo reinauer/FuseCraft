@@ -5,7 +5,15 @@
  * Part of the CUPL simulator (see sim.c).
  */
 #include "sim.h"
+#include "sim_export.h"
 #include "strutil.h"
+
+static sim_image_reader_t builtin_reader;
+
+void sim_set_builtin_reader(sim_image_reader_t reader)
+{
+    builtin_reader = reader;
+}
 
 static FILE *g_abs_file;
 static char *g_abs_name;
@@ -114,8 +122,7 @@ const uint8_t *dev_node(int i)
     return dev_record(DEV_SEC_NODES, i, DEV_NODE_REC_SIZE);
 }
 
-/* Load the library entry named g_lib.name into g_dev_rec. */
-static void load_device(void)
+static void load_external_device(void)
 {
     const char *lib_path = g_args[2];
     const char *wanted = g_lib.name;
@@ -154,6 +161,23 @@ static void load_device(void)
     if (got == 0 || size < DL_SECTIONS * DL_SECTION_HEADER_SIZE) {
         fatal_error(ERR_BAD_LIBRARY, g_lib.name);
     }
+    close_file(g_lib.fp);
+    g_lib.fp = NULL;
+}
+
+/* Load the library entry named g_lib.name into g_dev_rec. */
+static void load_device(void)
+{
+    if (builtin_reader && !*g_args[2]) {
+        g_lib.name = dup_string(g_lib.name, "built-in device");
+        size_t bytes = builtin_reader(g_lib.name, NULL);
+        if (!bytes) fatal_error(ERR_NO_DEVICE, g_lib.name);
+        g_dev_rec = alloc_tracked(bytes + 0x200, "built-in device");
+        g_dev_rec_size = builtin_reader(g_lib.name, g_dev_rec);
+        dl_normalize_device_image(g_lib.name, g_dev_rec, g_dev_rec_size);
+    } else {
+        load_external_device();
+    }
     /* p7c335 has the layout of p7c330: .ckmux of an I/O macrocell selects
      * the clock of its input register, never that of the state register. */
     if (strcmp(g_lib.name, "p7c330") == 0 || strcmp(g_lib.name, "p7c335") == 0) {
@@ -164,8 +188,6 @@ static void load_device(void)
         g_options &= (uint16_t)~OPT_JEDEC;
     }
     g_dev_has_class = dev_header()[0x12] >= 1;
-    close_file(g_lib.fp);
-    g_lib.fp = NULL;
 }
 
 void load_device_entry(const char *name)
@@ -178,6 +200,7 @@ void load_device_entry(const char *name)
  * load_device_entry() then reports why.) */
 int device_in_library(const char *name)
 {
+    if (builtin_reader && !*g_args[2]) return builtin_reader(name, NULL) != 0;
     uint8_t header[DL_HEADER_SIZE];
     uint8_t entry[DL_ENTRY_SIZE];
     FILE *fp = open_file(g_args[2], "rb");

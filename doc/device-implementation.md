@@ -4135,6 +4135,12 @@ csim or comparator operation. The compatibility models are still
 separate from some of the generated decoder tables. Keep the standalone
 acceptance cases independent when changing either path.
 
+The CMake build runs `tools/embed_jed.py` on the finished `lincupl.dl`.
+It follows mode aliases, deduplicates 16-byte blocks and links the
+dictionary into jedsim and jed2pld. The simulator applies the same
+in-memory record corrections as for a disk library. The test compares
+each probe's graph with and without the external library.
+
 Run `jedsim_formats` for the 80-layout probes and cross-writer tests,
 `jedsim_packages` for package projections and `seq_counts` for vector
 boundaries. The HDL tests require Icarus Verilog or GHDL. The package

@@ -571,6 +571,7 @@ static int export_design(const char *path, const char *library, const char *devi
 int main(int argc, char **argv)
 {
     lincupl_init_file_mode();
+    sim_set_builtin_reader(sim_builtin_device);
     const char *path = NULL, *device = "", *lib_arg = NULL;
     char library[PATH_MAX], device_name[28], message[256];
     char *script = NULL;
@@ -686,8 +687,8 @@ int main(int argc, char **argv)
             free(script);
             return EXIT_ERROR;
         }
-    } else if (!lincupl_find_default_dl(library, sizeof(library))) {
-        snprintf(library, sizeof(library), "lincupl.dl");
+    } else if (!lincupl_find_default_dl(library, sizeof(library)) || !lincupl_is_reg_file(library)) {
+        library[0] = 0;
     }
     if (project) {
         if (!equations || strcmp(target, "cupl")) {

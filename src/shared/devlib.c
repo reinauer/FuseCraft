@@ -1374,6 +1374,12 @@ size_t dl_read_device_image(FILE *fp, const uint8_t *entry, uint8_t *image, size
     char name[DL_ENTRY_NAME_SIZE + 1];
     memcpy(name, entry, DL_ENTRY_NAME_SIZE);
     name[DL_ENTRY_NAME_SIZE] = '\0';
+    dl_normalize_device_image(name, image, got);
+    return got;
+}
+
+void dl_normalize_device_image(const char *name, uint8_t *image, size_t got)
+{
     correct_mlcc_ground(image, got, name);
     if (strcasecmp(name, "p16ra8") == 0)
         correct_pal16ra8_preload(image, got);
@@ -1541,5 +1547,4 @@ size_t dl_read_device_image(FILE *fp, const uint8_t *entry, uint8_t *image, size
     } else if (strcasecmp(name, "p1016rd4lcc") == 0) {
         correct_ecl_storage_state_polarity(image, got, 28, 4);
     }
-    return got;
 }

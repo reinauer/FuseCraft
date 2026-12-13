@@ -1431,7 +1431,9 @@ variants, pin labels, OPAL page notation and checksum warnings. It works
 without a device library. `--strict` turns warnings into errors. The
 original CUPL restrictions apply by default. Select `--profile=native`
 for the LinCUPL CUPL writer. The newer source formats use LinCUPL's
-decoder and may require the installed device library. An explicit
+decoder. Both commands include a compact subset of the generated
+models for the 80 compatibility layouts when the installed library
+is absent. Other devices may need the full library. An explicit
 `-u LIBRARY` must resolve. MAPL128 and MAPL144 support stepping and
 equation export. Native MAPL fitting requires external software.
 

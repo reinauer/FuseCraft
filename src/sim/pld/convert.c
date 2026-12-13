@@ -378,7 +378,7 @@ static void scan_device(struct jedec *j, const char *buf, size_t length)
             continue;
         if (!starts_with_ignore_case(p, "PAL") && !starts_with_ignore_case(p, "GAL") &&
             !starts_with_ignore_case(p, "MAPL") && !starts_with_ignore_case(p, "PLA") &&
-            !starts_with_ignore_case(p, "ATF"))
+            !starts_with_ignore_case(p, "ATF") && !starts_with_ignore_case(p, "EC16P8"))
             continue;
         q = p;
         while (q < first_star && (isalnum((unsigned char)*q) || *q == '_'))
@@ -1226,8 +1226,8 @@ static int write_design(FILE *out, const struct conversion *c, const struct deco
                 fprintf(c->err, "Cannot locate library %s.\n", library_arg);
                 return 0;
             }
-        } else if (!lincupl_find_default_dl(library, sizeof(library))) {
-            snprintf(library, sizeof(library), "lincupl.dl");
+        } else if (!lincupl_find_default_dl(library, sizeof(library)) || !lincupl_is_reg_file(library)) {
+            library[0] = 0;
         }
         snprintf(device, sizeof(device), "%s", c->device);
         for (char *p = device; *p; p++) *p = (char)tolower((unsigned char)*p);

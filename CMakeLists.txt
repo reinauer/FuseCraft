@@ -472,6 +472,18 @@ add_custom_command(
 )
 add_custom_target(lincupl_dl ALL DEPENDS "${LINCUPL_MERGED_DL}" "${LINCUPL_DECODERS}")
 target_sources(lincupl_shared PRIVATE "${LINCUPL_DECODERS}")
+set(_jed_models "${CMAKE_BINARY_DIR}/generated/jed_models.c")
+add_custom_command(
+    OUTPUT "${_jed_models}"
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_jed.py"
+            "${LINCUPL_MERGED_DL}" "${_jed_models}"
+    DEPENDS lincupl_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_jed.py"
+            ${_device_compiler}
+    VERBATIM)
+add_library(jed_models STATIC "${_jed_models}")
+target_include_directories(jed_models PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(jedsim PRIVATE jed_models)
+target_link_libraries(jed2pld PRIVATE jed_models)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
     # Generated tables must also compile without zero-length array extensions.
     set_source_files_properties("${LINCUPL_DECODERS}" PROPERTIES
