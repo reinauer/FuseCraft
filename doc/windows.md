@@ -12,7 +12,7 @@ The binaries are built with Visual C++ 2022. The archive includes the
 Visual C++ runtime and Qt libraries; no development environment is needed.
 
 The archive includes `share/lincupl/lincupl.dl`, the default device library
-with 684 device mnemonics. The tools find it beside `bin`; no download or
+with 692 device mnemonics. The tools find it beside `bin`; no download or
 Python installation is needed to use the binaries.
 
 To build from source, install Visual Studio 2022 with the C++ desktop
