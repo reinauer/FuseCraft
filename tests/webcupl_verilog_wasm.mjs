@@ -73,3 +73,25 @@ assert.equal(logic.status,0,[...logic.stdout,...logic.stderr].join('\n'));
 const logicSimulation = await runTool({tool:'csim',args:['-lnw','combinational logic'],cwd,library,files:logic.files});
 assert.equal(logicSimulation.status,0,[...logicSimulation.stdout,...logicSimulation.stderr].join('\n'));
 console.log('combinational primary filename with spaces: compiled and all 16 input combinations simulated');
+const fittedSource = cwd + '/fitted logic.v';
+const fittedDevice = 'f1502ispplcc44';
+const fittedFiles = defaultVerilogFiles(fittedSource).map(({path,text}) => ({path,data:encode(
+  path === fittedSource ? 'module fitted_logic(input a,output y); assign y=!a; endmodule\n'
+  : path.endsWith('.pins') ? 'a:2\ny:4\n'
+  : path.endsWith('.rtl.json') ? JSON.stringify({...JSON.parse(text),device:fittedDevice})
+  : path.endsWith('.si') ? text.replace('Device g22v10;', 'Device '+fittedDevice+';')
+    .replace(/ORDER:[\s\S]*/, 'ORDER: P2,P4;\nVECTORS:\n0H\n1L\n')
+  : text)}));
+const fitted = await runVerilog({source:fittedSource,cwd,library,args:['-jalxn','-m4'],files:fittedFiles});
+assert.equal(fitted.status,0,[...fitted.stdout,...fitted.stderr].join('\n'));
+assert.ok(fitted.files.some((file) => file.path === cwd+'/fitted logic.jed'));
+for (const jedec of [false,true]) {
+  const simulated = await runTool({tool:'csim',cwd,library,
+    args:jedec ? ['-flnw',fittedDevice,'fitted logic'] : ['-lnw','fitted logic'],
+    files:jedec ? fitted.files.filter((file) => /\.(jed|si)$/.test(file.path)) : fitted.files});
+  const output = [...simulated.stdout,...simulated.stderr].join('\n');
+  assert.equal(simulated.status,0,(jedec ? 'JEDEC' : 'ABS')+':\n'+output);
+  assert.doesNotMatch(output,/\[0026sa\]/,'The fitted design must keep matching vector metadata');
+  assert.ok(simulated.files.some((file) => file.path === cwd+'/fitted logic.wo'));
+}
+console.log('ATF1502 spaced directory and basename: fitted and simulated through ABS and standalone JEDEC');

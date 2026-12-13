@@ -490,6 +490,11 @@ add_test(NAME verilog_input COMMAND "${Python3_EXECUTABLE}"
     --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl"
     ${_rtl_test_options})
 set_tests_properties(verilog_input PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
+add_test(NAME fitter_paths COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/fitter_paths.py"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl"
+    ${_rtl_test_options})
+set_tests_properties(fitter_paths PROPERTIES TIMEOUT 180)
 add_executable(rtl_edif_test tests/rtl_edif_main.c src/cupl/rtl_edif.c)
 target_link_libraries(rtl_edif_test PRIVATE lincupl_shared)
 target_include_directories(rtl_edif_test PRIVATE include)

@@ -377,22 +377,52 @@ static void cuplk_fitter_error(int code, const char *msg, const char *detail)
     print_flushed("[%04d%c%c] %s%s\n", code, 'c', 'k', msg, detail);
 }
 
-/* read one line without its newline; -1 at end of file */
+/* Read one complete line; -1 at EOF, -2 when it does not fit. */
 static int cuplk_read_line(FILE *fp, char *buf, int size)
 {
-    int c = 0;
+    int c;
     int n = 0;
-    while (c != '\n' && c != EOF && n < size - 1) {
-        c = fgetc(fp);
-        if (c != EOF && c != '\n' && c != '\r') {
-            buf[n++] = (char)c;
+    int overflow = 0;
+    while ((c = fgetc(fp)) != EOF && c != '\n') {
+        if (c != '\r') {
+            if (n < size - 1) buf[n++] = (char)c;
+            else overflow = 1;
         }
     }
     buf[n] = '\0';
-    return c == EOF ? -1 : n;
+    return overflow ? -2 : c == EOF && n == 0 ? -1 : n;
 }
 
 #define CUPLK_FITTER_MAX_ARGS 64
+
+/* Decode the command file's double-quoted filename arguments in place.
+ * Apostrophes stay literal, and unquoted library option fragments retain
+ * their whitespace-separated arguments. This is not a shell command. */
+static int cuplk_fitter_args(char *text, char **argv, int capacity)
+{
+    char *read = text, *write = text;
+    int count = 0;
+    while (*read) {
+        while (isspace((unsigned char)*read)) read++;
+        if (!*read) break;
+        if (count == capacity) return -1;
+        argv[count++] = write;
+        int quoted = 0;
+        while (*read && (quoted || !isspace((unsigned char)*read))) {
+            if (*read == '"') {
+                quoted = !quoted;
+                read++;
+                continue;
+            }
+            if (quoted && *read == '\\' && (read[1] == '"' || read[1] == '\\')) read++;
+            *write++ = *read++;
+        }
+        if (quoted) return -1;
+        while (isspace((unsigned char)*read)) read++;
+        *write++ = '\0';
+    }
+    return count;
+}
 
 /* run the fitter named in runfit.$$$ (see above) and wait for it; sets
  * *phase_ret to 1 if the program cannot be found or started.  *no_fit is
@@ -412,10 +442,15 @@ static int cuplk_run_fitter(int *phase_ret, int *no_fit, int quiet)
     if (fp == NULL) {
         return 0;
     }
-    cuplk_read_line(fp, head, sizeof(head));
-    cuplk_read_line(fp, args, sizeof(args));
+    int head_size = cuplk_read_line(fp, head, sizeof(head));
+    int args_size = cuplk_read_line(fp, args, sizeof(args));
     fclose(fp);
     unlink("runfit.$$$");
+    if (head_size == -2 || args_size == -2) {
+        cuplk_fitter_error(2, "fitter command line is too long", "");
+        *phase_ret = 1;
+        return 0;
+    }
 
     device[0] = fitter[0] = entry[0] = '\0';
     sscanf(head, "%d %63s %127s %127s", &pla_format, device, fitter, entry);
@@ -458,9 +493,13 @@ static int cuplk_run_fitter(int *phase_ret, int *no_fit, int quiet)
         return 0;
     }
     argv[argc++] = program;
-    for (char *tok = strtok(args, " "); tok != NULL && argc < CUPLK_FITTER_MAX_ARGS; tok = strtok(NULL, " ")) {
-        argv[argc++] = tok;
+    int count = cuplk_fitter_args(args, argv + argc, CUPLK_FITTER_MAX_ARGS - argc);
+    if (count < 0) {
+        cuplk_fitter_error(2, "invalid fitter command arguments for:  ", fitter);
+        *phase_ret = 1;
+        return 0;
     }
+    argc += count;
     argv[argc] = NULL;
 
     print_flushed("%s\n", fitter);
