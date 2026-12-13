@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
+#include <QMap>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -13,9 +14,16 @@ struct TimingPort {
     Direction direction = Direction::Input;
 };
 
+struct TimingPreload {
+    int pin = 0;
+    QString name;
+};
+
 struct TimingNetlist {
     QString module;
     QVector<TimingPort> ports;
+    QVector<TimingPreload> preload;
+    QMap<QString, QString> registers;
 };
 
 struct TimingStimulusOptions {
@@ -29,7 +37,7 @@ struct TimingStimulus {
     quint64 durationPs = 0;
 };
 
-// Reads the scalar-port netlists emitted by the ATF150x fitter. This is not a
+// Reads the scalar-port netlists emitted by the ATF150x and XC9500XL fitters. This is not a
 // general Verilog parser: unsupported interfaces have an explicit diagnostic.
 bool parseTimingNetlist(const QString &text, TimingNetlist *result, QString *errorOut = nullptr);
 bool makeTimingStimulus(const SimDocument &document, const TimingNetlist &netlist,

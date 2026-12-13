@@ -192,7 +192,8 @@ export default function TimingPanel({
             <h3>{loading ? 'Reading timing…' : 'Inspect your design’s timing.'}</h3>
             <p>Open a fitter report, or build a design with timing reports enabled.</p>
             <p className="muted">
-              ATF150x: <code>property atmel {'{ timing_report = on };'}</code>
+              Enable <code>timing_report = on</code> in the <code>atmel</code> or{' '}
+              <code>xilinx</code> fitter properties.
             </p>
           </div>
         ) : (
@@ -269,6 +270,7 @@ export default function TimingPanel({
                         'Data',
                         'Setup (ns)',
                         'Hold (ns)',
+                        ...(report.format === 'xc9500xl' ? ['CE setup (ns)', 'CE hold (ns)'] : []),
                       ]}
                       rows={report.registers.map((row) => ({
                         id: row.id,
@@ -282,6 +284,7 @@ export default function TimingPanel({
                           row.data,
                           row.setup,
                           row.hold,
+                          ...(report.format === 'xc9500xl' ? [row.ceSetup, row.ceHold] : []),
                         ],
                       }))}
                       selected={selected?.id || ''}
@@ -292,15 +295,23 @@ export default function TimingPanel({
                       columns={[
                         'Clock',
                         'Kind',
+                        ...(report.format === 'xc9500xl' ? ['From', 'To'] : []),
                         'Register path (ns)',
                         'Minimum period (ns)',
                         'Maximum frequency (MHz)',
                       ]}
                       rows={report.clocks.map((row) => ({
                         id: row.id,
-                        signals: [row.name],
+                        signals: [row.name, row.from, row.to].filter(Boolean),
                         pins: [],
-                        cells: [row.name, row.kind, row.path, row.period, row.frequency],
+                        cells: [
+                          row.name,
+                          row.kind,
+                          ...(report.format === 'xc9500xl' ? [row.from, row.to] : []),
+                          row.path,
+                          row.period,
+                          row.frequency,
+                        ],
                       }))}
                       selected={selected?.id || ''}
                       select={select}

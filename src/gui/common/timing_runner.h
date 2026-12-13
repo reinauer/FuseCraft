@@ -35,6 +35,20 @@ struct TimingSimulationOptions {
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
 };
 
+struct TimingViolation {
+    quint64 timePs = 0;
+    QString instance;
+    QString kind;
+    QString signal;
+    QString registerName;
+    QString filePath;
+    int line = 0;
+    quint64 requiredPs = 0;
+    quint64 observedPs = 0;
+    int vector = 0;
+    QString description() const;
+};
+
 class TimingSimulationRunner : public QObject {
     Q_OBJECT
 public:
@@ -46,6 +60,7 @@ public:
     void cancel();
     bool isRunning() const { return running_; }
     QString log() const { return log_; }
+    const QVector<TimingViolation> &violations() const { return violations_; }
     static void discoverIcarus(TimingSimulationOptions *options);
 
 Q_SIGNALS:
@@ -57,6 +72,7 @@ private:
     enum class Phase { Compile, Fit, Prepare, Simulate };
     void launch(Phase phase, const QString &program, const QStringList &arguments);
     void consume();
+    void consumeSimulationLine(const QString &line);
     void processFinished(int code, QProcess::ExitStatus status);
     void stopProcess();
     void finish(bool succeeded, const QString &error = QString());
@@ -77,8 +93,13 @@ private:
     QString sdfPath_;
     QString dumpName_;
     QString log_;
-    QString phaseLog_;
+    QString simulationPending_;
+    bool simulationComplete_ = false;
+    bool annotationFailed_ = false;
+    quint64 omittedViolations_ = 0;
     QString failure_;
+    QVector<TimingViolation> violations_;
+    QMap<QString, QString> registerNames_;
     Phase phase_ = Phase::Compile;
     bool running_ = false;
     bool cancelled_ = false;

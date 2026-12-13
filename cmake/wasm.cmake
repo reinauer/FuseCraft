@@ -1,8 +1,8 @@
 # Browser tools reuse the CLI entry points, phases and generated device data.
 # Each invocation owns its own module and virtual filesystem.
 set_target_properties(fit1502 PROPERTIES OUTPUT_NAME "fit150x")
-set(_wasm_tools cupl csim jedcompare fit1502 ${LINCUPL_MACHFITR_PROGRAMS})
-set(_wasm_fitters "\"fit150x\"")
+set(_wasm_tools cupl csim jedcompare fit1502 xc95fit ${LINCUPL_MACHFITR_PROGRAMS})
+set(_wasm_fitters "\"fit150x\", \"xc95fit\"")
 if(TARGET machfitr)
     # The fitter reports invalid designs with C++ exceptions. Keep those
     # catches active in WebAssembly, just as in the native executable.
@@ -98,6 +98,8 @@ install(FILES
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/jedcompare.wasm"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/fit150x.mjs"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/fit150x.wasm"
+    "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/xc95fit.mjs"
+    "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/xc95fit.wasm"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/Emscripten-LICENSE.txt"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/Espresso-COPYRIGHT.txt"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/prjcombine-LICENSE.txt"

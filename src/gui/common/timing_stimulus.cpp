@@ -41,7 +41,9 @@ bool parseTimingNetlist(const QString &text, TimingNetlist *result, QString *err
     if (!result) return failed(errorOut, QStringLiteral("Missing netlist destination."));
     if (text.size() > 16 * 1024 * 1024)
         return failed(errorOut, QStringLiteral("The timing netlist exceeds 16 MiB."));
-    const QString source = stripComments(text);
+    QString source = stripComments(text);
+    source.remove(QRegularExpression(QStringLiteral("(?:^|[\\r\\n])[ \\t]*(?:task\\b.*?\\bendtask\\b|function\\b.*?\\bendfunction\\b)"),
+                                     QRegularExpression::DotMatchesEverythingOption));
     static const QString id = QStringLiteral("(\\\\[^\\s]+|[A-Za-z_][A-Za-z0-9_$]*)");
     const QRegularExpression module(QStringLiteral("\\bmodule\\s+") + id + QStringLiteral("\\s*\\((.*?)\\)\\s*;"),
                                      QRegularExpression::DotMatchesEverythingOption);
@@ -76,6 +78,28 @@ bool parseTimingNetlist(const QString &text, TimingNetlist *result, QString *err
     }
     if (used.size() != declarations.size())
         return failed(errorOut, QStringLiteral("The fitted port declarations differ from the module interface."));
+    const QRegularExpression metadata(QStringLiteral("^\\s*// LINCUPL_(PRELOAD|REGISTER) (\\S+) (.+?)\\s*$"),
+                                      QRegularExpression::MultilineOption);
+    auto mappings = metadata.globalMatch(text);
+    QSet<QString> preloadNames;
+    while (mappings.hasNext()) {
+        const auto mapping = mappings.next();
+        const QString name = nameOf(mapping.captured(3));
+        if (!validName(name)) return failed(errorOut, QStringLiteral("Invalid fitted register metadata."));
+        if (mapping.captured(1) == QStringLiteral("PRELOAD")) {
+            bool ok = false;
+            const int pin = mapping.captured(2).toInt(&ok);
+            if (!ok || pin < 1 || preloadNames.contains(name.toLower()) || parsed.preload.size() >= 1024)
+                return failed(errorOut, QStringLiteral("Invalid or duplicate preload mapping."));
+            preloadNames.insert(name.toLower());
+            parsed.preload.append({pin, name});
+        } else {
+            const QString instance = mapping.captured(2);
+            if (!validName(instance) || parsed.registers.contains(instance) || parsed.registers.size() >= 1024)
+                return failed(errorOut, QStringLiteral("Invalid or duplicate register mapping."));
+            parsed.registers.insert(instance, name);
+        }
+    }
     *result = std::move(parsed);
     if (errorOut) errorOut->clear();
     return true;
@@ -118,16 +142,19 @@ bool makeTimingStimulus(const SimDocument &document, const TimingNetlist &netlis
     }
     if (quint64(document.vectors.size()) * quint64(inverted.size()) > 4000000)
         return failed(errorOut, QStringLiteral("Timing stimulus exceeds four million pin states."));
-    for (const auto &signal : document.signalsList)
-        for (const QString &name : signal.members)
-            for (int row = 0; row < document.vectors.size(); ++row) {
-                const QChar state = document.pinState(row, name);
-                if (state == QLatin1Char('P'))
-                    return failed(errorOut, QStringLiteral("Vector %1 uses register preload P on %2. Timing netlists do not model programming preload.").arg(row + 1).arg(name));
-                if (!names.contains(name.toLower()) && (state == QLatin1Char('0') || state == QLatin1Char('1') ||
-                                                       state == QLatin1Char('C') || state == QLatin1Char('K')))
-                    return failed(errorOut, QStringLiteral("Vector %1 drives %2, which is not an external port in the fitted netlist.").arg(row + 1).arg(name));
-            }
+    QHash<QString, int> preloadPins;
+    QSet<int> mappedPins;
+    for (const auto &mapping : netlist.preload) {
+        preloadPins.insert(mapping.name.toLower(), mapping.pin);
+        mappedPins.insert(mapping.pin);
+    }
+    // Source pin aliases are legal only when the fitter recorded storage on
+    // that physical pad. NODE numbers must never become programming targets.
+    for (auto pin = document.pinMeta.cbegin(); pin != document.pinMeta.cend(); ++pin) {
+        bool ok = false;
+        const int number = pin->pinNumber.toInt(&ok);
+        if (ok && mappedPins.contains(number)) preloadPins.insert(pin.key(), number);
+    }
 
     QString prefix = QStringLiteral("__lincupl_");
     while (std::any_of(netlist.ports.cbegin(), netlist.ports.cend(), [&](const TimingPort &port) { return port.name.startsWith(prefix); }))
@@ -153,7 +180,57 @@ bool makeTimingStimulus(const SimDocument &document, const TimingNetlist &netlis
     lines.append(QStringLiteral("        $dumpfile(\"%1\");").arg(options.dumpFileName));
     lines.append(QStringLiteral("        $dumpvars(0, %1);").arg(instance));
     const quint64 quarter = options.vectorPeriodPs / 4;
+    bool preloading = false;
     for (int row = 0; row < document.vectors.size(); ++row) {
+        bool preload = false;
+        for (const auto &state : document.vectors[row].pinStates)
+            preload |= state == QLatin1Char('P');
+        if (preload) {
+            if (netlist.preload.isEmpty())
+                return failed(errorOut, QStringLiteral("Vector %1 requests preload, but the fitted netlist has no register preload mappings.").arg(row + 1));
+            if (!preloading) lines.append(QStringLiteral("        %1.lincupl$preload_begin();").arg(instance));
+            preloading = true;
+            QMap<int, QChar> loads;
+            for (auto signal = inverted.cbegin(); signal != inverted.cend(); ++signal) {
+                const QChar state = document.pinState(row, signal.key());
+                if (state != QLatin1Char('0') && state != QLatin1Char('1') && state != QLatin1Char('X')) continue;
+                const int pin = preloadPins.value(signal.key());
+                if (!pin) {
+                    const bool input = std::any_of(netlist.ports.cbegin(), netlist.ports.cend(), [&](const TimingPort &port) {
+                        return port.direction == TimingPort::Direction::Input && port.name.compare(signal.key(), Qt::CaseInsensitive) == 0;
+                    });
+                    if (!input) return failed(errorOut, QStringLiteral("Vector %1 cannot preload %2: no bonded register mapping is recorded.").arg(row + 1).arg(signal.key()));
+                    continue;
+                }
+                if (loads.contains(pin) && loads.value(pin) != state)
+                    return failed(errorOut, QStringLiteral("Vector %1 gives conflicting preload values for aliases of pin %2.").arg(row + 1).arg(pin));
+                loads.insert(pin, state);
+            }
+            lines.append(QStringLiteral("        // Preload vector %1").arg(row + 1));
+            for (auto load = loads.cbegin(); load != loads.cend(); ++load)
+                lines.append(QStringLiteral("        %1.lincupl$preload(%2, 1'b%3);").arg(instance).arg(load.key()).arg(load.value().toLower()));
+            for (int i = 0; i < netlist.ports.size(); ++i) {
+                const auto &port = netlist.ports[i];
+                if (port.direction == TimingPort::Direction::Output) continue;
+                QChar state = document.pinState(row, port.name);
+                if (preloadPins.contains(port.name.toLower())) state = QLatin1Char('Z');
+                else if (state == QLatin1Char('C') || state == QLatin1Char('K')) continue;
+                else if (state != QLatin1Char('0') && state != QLatin1Char('1') && state != QLatin1Char('X')) state = QLatin1Char('Z');
+                lines.append(QStringLiteral("        %1drive_%2 = 1'b%3;").arg(prefix).arg(i).arg(state.toLower()));
+            }
+            lines.append(QStringLiteral("        #%1;").arg(options.vectorPeriodPs));
+            continue;
+        }
+        if (preloading) {
+            lines.append(QStringLiteral("        %1.lincupl$preload_end();").arg(instance));
+            preloading = false;
+        }
+        for (auto signal = inverted.cbegin(); signal != inverted.cend(); ++signal) {
+            const QChar state = document.pinState(row, signal.key());
+            if (!names.contains(signal.key()) && (state == QLatin1Char('0') || state == QLatin1Char('1') ||
+                                                 state == QLatin1Char('C') || state == QLatin1Char('K')))
+                return failed(errorOut, QStringLiteral("Vector %1 drives %2, which is not an external port in the fitted netlist.").arg(row + 1).arg(signal.key()));
+        }
         lines.append(QStringLiteral("        // Vector %1").arg(row + 1));
         for (int phase = 0; phase < 3; ++phase) {
             if (phase) lines.append(QStringLiteral("        #%1;").arg(phase == 1 ? quarter : quarter * 2));
@@ -190,8 +267,8 @@ bool makeTimingStimulus(const SimDocument &document, const TimingNetlist &netlis
     TimingStimulus generated;
     generated.verilog = lines.join(QLatin1Char('\n'));
     generated.durationPs = quint64(document.vectors.size()) * options.vectorPeriodPs;
-    generated.notes = {QStringLiteral("SDF propagation delays are simulated; Icarus Verilog does not enforce setup/hold timing checks."),
-                       QStringLiteral("C/K pulses switch at one quarter and three quarters of the vector period. Output expectations are observed, not driven or checked.")};
+    generated.notes = {QStringLiteral("SDF propagation delays and modeled data, toggle and clock-enable setup/hold checks are simulated."),
+                       QStringLiteral("C/K pulses switch at one quarter and three quarters of the vector period. Output expectations are observed, not driven or checked. P vectors load mapped registers as raw Q without polarity inversion.")};
     if (generated.verilog.size() > 64 * 1024 * 1024)
         return failed(errorOut, QStringLiteral("The generated timing stimulus exceeds 64 MiB."));
     *result = std::move(generated);

@@ -402,6 +402,109 @@ async function machParity() {
   );
 }
 
+async function xc95Parity() {
+  for (const registered of [false, true]) {
+    const cwd = registered ? "nested/xc95" : "";
+    const prefix = cwd ? `${cwd}/` : "";
+    const vectors = registered
+      ? ["00L", "C1H", "C0L", "01L", "C1H"]
+      : ["00L", "01H", "10L", "11H"];
+    const compiled = await runPair(
+      "cupl",
+      ["-jalxnm4", "part.pld"],
+      [
+        {
+          path: `${prefix}part.pld`,
+          data: Buffer.from(
+            "Name part; Device xc9536xlpc44;\n" +
+              "Property xilinx {Verilog_sim=OFF;};\n" +
+              "Pin 5=clk; Pin 1=a; Pin 2=q;\n" +
+              (registered ? "q.d=a; q.ck=clk;\n" : "q=a;\n"),
+          ),
+        },
+        {
+          path: `${prefix}part.si`,
+          data: Buffer.from(
+            `ORDER: clk,a,q;\nVECTORS:\n${vectors.join("\n")}\n`,
+          ),
+        },
+      ],
+      0,
+      { cwd },
+    );
+    compareArtifacts(compiled.native, compiled.wasm, `${prefix}part`, [
+      "abs",
+      "doc",
+      "jed",
+      "lst",
+      "sim",
+      "pla",
+      "fit",
+    ]);
+    const simulated = await runPair(
+      "csim",
+      ["-flnw", "part.pld"],
+      Object.fromEntries(
+        Object.entries(inputs(compiled)).map(([kind, files]) => [
+          kind,
+          files.filter((entry) => !entry.path.endsWith(".abs")),
+        ]),
+      ),
+      0,
+      { cwd },
+    );
+    compareArtifacts(simulated.native, simulated.wasm, `${prefix}part`, [
+      "so",
+      "wo",
+    ]);
+    assert.deepEqual(
+      file(simulated.wasm, `${prefix}part.wo`)
+        .toString()
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith("#V ")),
+      vectors.map(
+        (vector, index) => `#V ${String(index + 1).padStart(4, "0")} ${vector}`,
+      ),
+    );
+    const fitted = await runPair(
+      "xc95fit",
+      [
+        "part.pla",
+        "-p",
+        "xc9536xl-10-pc44",
+        "-str",
+        "Verilog_sim",
+        "sdf",
+        "-str",
+        "timing_report",
+        "ON",
+      ],
+      inputs(compiled),
+      0,
+      { cwd },
+    );
+    compareArtifacts(fitted.native, fitted.wasm, `${prefix}part`, [
+      "jed",
+      "fit",
+      "vo",
+      "sdo",
+    ]);
+    const netlist = file(fitted.wasm, `${prefix}part.vo`).toString();
+    assert.match(netlist, /\$sdf_annotate/);
+    assert.match(
+      file(fitted.wasm, `${prefix}part.fit`).toString(),
+      /Timing model\s*:\s*XC9536XL, speed grade -10/i,
+    );
+    if (registered) {
+      assert.match(netlist, /LINCUPL_PRELOAD 2 q/);
+      assert.match(netlist, /task lincupl\$preload/);
+    }
+  }
+  console.log(
+    "XC9500XL: JEDEC vectors, nested paths, speed override and timing artifacts match",
+  );
+}
+
 async function compareParity() {
   async function compile(name, body) {
     const pair = await runPair(
@@ -663,6 +766,7 @@ try {
     "Compiler/simulator errors, return codes and subsequent jobs match",
   );
   await atfParity();
+  if (availableFitters.includes("xc95fit")) await xc95Parity();
   if (availableFitters.includes("machfitr")) await machParity();
   await compareParity();
   if (process.argv[4]) {

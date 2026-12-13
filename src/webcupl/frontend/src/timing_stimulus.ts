@@ -7,6 +7,8 @@ export interface TimingPort {
 export interface TimingNetlist {
   module: string;
   ports: TimingPort[];
+  preload: { key: number; name: string }[];
+  registers: { instance: string; name: string }[];
 }
 const nameOf = (name: string) => name.trim().replace(/^\\/, '');
 const identifier = (name: string) => '\\' + name + ' ';
@@ -14,7 +16,9 @@ const validName = (name: string) =>
   name.length > 0 && name.length <= 1024 && /^[!-\x7e]+$/.test(name) && !name.includes('\\');
 export function parseTimingNetlist(text: string): TimingNetlist {
   if (text.length > 16 * 1024 * 1024) throw new Error('Timing netlist exceeds 16 MiB');
-  const source = text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, ' ');
+  const source = text
+    .replace(/\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, ' ')
+    .replace(/^[ \t]*task\b[\s\S]*?\bendtask\b|^[ \t]*function\b[\s\S]*?\bendfunction\b/gm, ' ');
   const id = '(\\\\[^\\s]+|[A-Za-z_][A-Za-z0-9_$]*)';
   const modules = [
     ...source.matchAll(new RegExp('\\bmodule\\s+' + id + '\\s*\\((.*?)\\)\\s*;', 'gs')),
@@ -47,7 +51,30 @@ export function parseTimingNetlist(text: string): TimingNetlist {
   });
   if (ports.length !== declarations.size)
     throw new Error('The fitted port declarations differ from the module interface');
-  return { module, ports };
+  const preload: TimingNetlist['preload'] = [];
+  const mappedNames = new Set<string>();
+  for (const match of text.matchAll(/^\s*\/\/ LINCUPL_PRELOAD (\d+) (.+?)\s*$/gm)) {
+    const key = Number(match[1]),
+      name = nameOf(match[2]);
+    if (
+      !Number.isSafeInteger(key) ||
+      key < 1 ||
+      key > 2147483647 ||
+      !validName(name) ||
+      mappedNames.has(name.toLowerCase())
+    )
+      throw new Error('Invalid or duplicate preload mapping');
+    mappedNames.add(name.toLowerCase());
+    preload.push({ key, name });
+  }
+  const registers: TimingNetlist['registers'] = [];
+  for (const match of text.matchAll(/^\s*\/\/ LINCUPL_REGISTER (\S+) (.+?)\s*$/gm)) {
+    const name = nameOf(match[2]);
+    if (!/^(?:MC\d+|FB\d+_\d+)\$reg$/.test(match[1]) || !validName(name))
+      throw new Error('Invalid register mapping');
+    registers.push({ instance: match[1], name });
+  }
+  return { module, ports, preload, registers };
 }
 export function makeTimingStimulus(
   vectors: string,
@@ -100,15 +127,67 @@ export function makeTimingStimulus(
     `        $dumpvars(0, ${instance});`,
   );
   const quarter = periodPs / 4;
+  const mapped = new Map(netlist.preload.map((item) => [item.name.toLowerCase(), item.key]));
+  const inputNames = new Set(
+    netlist.ports
+      .filter((port) => port.direction === 'input')
+      .map((port) => port.name.toLowerCase()),
+  );
+  let preloading = false;
   for (const row of document.rows) {
     const states = row.cells.map((cell) => cell.states).join('');
-    document.columns.forEach((column, index) => {
-      const state = states[index];
-      if (state === 'P')
+    const preload = states.includes('P');
+    if (preload) {
+      if (!mapped.size)
         throw new Error(
-          `Vector ${row.step} uses register preload P on ${column.name}. Timing netlists do not model programming preload.`,
+          `Vector ${row.step} requests preload, but this fitted netlist has no register preload mappings`,
         );
-      if (/[01CK]/.test(state) && !names.has(column.name.replace(/^!/, '').toLowerCase()))
+      if (!preloading) lines.push(`        ${instance}.lincupl$preload_begin();`);
+      preloading = true;
+      const loads = new Map<number, string>();
+      document.columns.forEach((column, index) => {
+        const key = column.name.replace(/^!/, '').toLowerCase();
+        const state = states[index];
+        if (!/[01X]/.test(state)) return;
+        const mappedKey = mapped.get(key);
+        if (mappedKey === undefined) {
+          if (!inputNames.has(key))
+            throw new Error(
+              `Vector ${row.step} cannot preload ${column.name}: no bonded register mapping is recorded`,
+            );
+          return;
+        }
+        if (loads.has(mappedKey) && loads.get(mappedKey) !== state)
+          throw new Error(
+            `Vector ${row.step} gives conflicting preload values for aliases of pin ${mappedKey}`,
+          );
+        loads.set(mappedKey, state);
+      });
+      if (row.repeat > 1) lines.push(`        repeat (${row.repeat}) begin`);
+      lines.push(`        // Preload vector ${row.step}`);
+      for (const [key, state] of loads)
+        lines.push(`        ${instance}.lincupl$preload(${key}, 1'b${state.toLowerCase()});`);
+      for (const [index, port] of netlist.ports.entries()) {
+        if (port.direction === 'output') continue;
+        const key = port.name.toLowerCase(),
+          column = columns.get(key);
+        const state = column ? states[column.index] : '';
+        if (mapped.has(key)) lines.push(`        ${prefix}drive_${index} = 1'bz;`);
+        else if (/[01X]/.test(state))
+          lines.push(`        ${prefix}drive_${index} = 1'b${state.toLowerCase()};`);
+        else if (state !== 'C' && state !== 'K')
+          lines.push(`        ${prefix}drive_${index} = 1'bz;`);
+      }
+      lines.push(`        #${periodPs};`);
+      if (row.repeat > 1) lines.push('        end');
+      continue;
+    }
+    if (preloading) {
+      lines.push(`        ${instance}.lincupl$preload_end();`);
+      preloading = false;
+    }
+    document.columns.forEach((column, index) => {
+      if (/[01CK]/.test(states[index]) && !names.has(column.name.replace(/^!/, '').toLowerCase()))
         throw new Error(
           `Vector ${row.step} drives ${column.name}, which is not an external port in the fitted netlist`,
         );
@@ -160,16 +239,44 @@ export function makeTimingStimulus(
     verilog,
     durationPs: BigInt(document.steps) * BigInt(periodPs),
     notes: [
-      'SDF propagation delays are simulated; Icarus Verilog does not enforce setup/hold timing checks.',
-      'C/K pulses switch at one quarter and three quarters of the vector period. Output expectations are observed, not driven or checked.',
+      'SDF propagation delays and modeled data, toggle and clock-enable setup/hold checks are simulated.',
+      'C/K pulses switch at one quarter and three quarters of the vector period. Output expectations are observed, not driven or checked. P vectors load mapped registers as raw Q without polarity inversion.',
     ],
   };
 }
 /** Recover the fresh fitter invocation, preserving its package and strategies. */
 export function timingFitterCommand(report: string): { tool: string; args: string[] } {
+  if (/^xc95fit fit report\s*$/m.test(report)) {
+    const design = report.match(/^Design:\s+(.+?)\s*$/m)?.[1];
+    const device = report.match(/^Device:\s+(\S+)\s*$/m)?.[1];
+    if (
+      !design ||
+      !/\.(tt2|pla)$/i.test(design) ||
+      /[\x00-\x1f]/.test(design) ||
+      !device ||
+      !/^xc95[0-9]+xl[a-z0-9_-]*$/i.test(device)
+    )
+      throw new Error('The XC9500XL fit report has no supported design and package');
+    return {
+      tool: 'xc95fit',
+      args: [
+        design.startsWith('-') ? './' + design : design,
+        '-p',
+        device,
+        '-str',
+        'Verilog_sim',
+        'sdf',
+        '-str',
+        'timing_report',
+        'ON',
+      ],
+    };
+  }
   const command = report.split(/\r?\n/).find((line) => /^fit150[248]\s/i.test(line));
   if (!command)
-    throw new Error('Timing simulation requires an ATF150x fitted netlist and SDF report');
+    throw new Error(
+      'Timing simulation requires an ATF150x or XC9500XL fitted netlist and SDF report',
+    );
   const words: string[] = [];
   let word = '',
     quote = '',

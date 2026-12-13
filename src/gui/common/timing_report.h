@@ -36,10 +36,14 @@ struct TimingRegister {
     QString data;
     TimingValue setup;
     TimingValue hold;
+    TimingValue ceSetup;
+    TimingValue ceHold;
 };
 
 struct TimingClock {
     QString name;
+    QString from;
+    QString to;
     QString kind;
     TimingValue pathDelay;
     TimingValue minPeriod;
@@ -48,7 +52,7 @@ struct TimingClock {
 };
 
 struct TimingReport {
-    enum class Format { None, Atf150x, Mach };
+    enum class Format { None, Atf150x, Xc9500xl, Mach };
     Format format = Format::None;
     QString sourcePath;
     QString design;

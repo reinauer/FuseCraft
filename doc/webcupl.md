@@ -65,7 +65,30 @@ external fitter required by a selected device.
   opens its source location. Compiler output remains available separately.
 - Waveforms use LinSIM's `SimDocument`, including bus values and mismatch
   records. The viewer supports zoom, scrolling and a vector cursor. The
-  horizontal scale is vector steps, not propagation timing.
+  horizontal scale is vector steps, not propagation timing. **Open VCD**
+  opens a separate recording with timestamps, two measurement cursors and
+  signal filtering. Switching back to vector results preserves vector editing.
+- The adjacent **Timing** tab shows sortable propagation, register and clock
+  limits from fitter reports. XC9500XL reports also include clock-enable
+  setup/hold requirements and derived clocks. Selecting a path highlights
+  its pins and corresponding waveform signals. Missing timing values remain
+  visibly unavailable; structural switch-matrix counts are not times.
+- **Run Timing Simulation** rebuilds ATF150x and XC9500XL designs with their
+  fitted netlist and SDF, then opens a VCD recording. The vector period defaults
+  to 100 ns; C/K pulses switch at one quarter and three quarters of the period.
+  Modeled data, toggle and clock-enable setup/hold violations appear under
+  **Problems**, with the time, cell instance, required and observed interval.
+  Clicking a violation opens the corresponding `.si` row. Completed runs
+  retain their waveform even when violations occur. Other timing checks
+  (such as recovery/removal and pulse width) and expected L/H output values
+  are not checked by this mode.
+- A vector containing **P** enters register preload. For registers with a
+  mapping in the fitted netlist, 0/1/X load raw Q without ORDER, FIELD or output
+  polarity inversion; other states preserve Q. Register pads are released,
+  clocks do not pulse, and preload is held until the next ordinary vector.
+  Other input pins receive raw 0/1/X during preload, C/K retain their level,
+  and other tokens release the input. A raw load into an
+  unmapped register or node is reported rather than guessed.
 - Device attributes come from the installed library. Pin assignments come
   from the compiled design. The diagram is a logical pin map, not a
   physical package drawing.

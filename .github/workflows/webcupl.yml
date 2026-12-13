@@ -50,7 +50,7 @@ jobs:
       - name: Build native reference tools
         run: |
           cmake -S . -B build/native -DLINCUPL_BUILD_GUI=OFF
-          cmake --build build/native --target cupl csim jedcompare machfitr fit1502 fit1504 fit1508 --parallel 3
+          cmake --build build/native --target cupl csim jedcompare machfitr fit1502 fit1504 fit1508 xc95fit --parallel 3
       - name: Build WebAssembly tools and application
         shell: bash
         run: |
@@ -68,6 +68,7 @@ jobs:
           node --experimental-strip-types tests/webcupl_timing.ts
           node --experimental-strip-types tests/webcupl_vcd.ts
           node --experimental-strip-types tests/webcupl_timing_stimulus.ts
+          node --experimental-strip-types tests/webcupl_timing_diagnostics.ts
           node --experimental-strip-types tests/webcupl_vectors.ts build/native/bin
       - name: Assemble website
         env:

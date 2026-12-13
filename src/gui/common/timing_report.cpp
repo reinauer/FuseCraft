@@ -20,7 +20,7 @@ void appendNote(QStringList &notes, const QString &line) {
     if (!line.isEmpty() && (notes.isEmpty() || notes.last() != line)) notes << line;
 }
 
-void parseAtf(TimingReport &report, const QStringList &lines) {
+void parsePaths(TimingReport &report, const QStringList &lines) {
     enum class Section { None, Metadata, Outputs, Registers, Clocks, Notes };
     Section section = Section::None;
     static const QRegularExpression model(QStringLiteral(
@@ -28,7 +28,7 @@ void parseAtf(TimingReport &report, const QStringList &lines) {
     static const QRegularExpression unavailable(QStringLiteral(
         "^Timing data for (\\S+) is not available.*$"));
     static const QRegularExpression clock(QStringLiteral(
-        "^(.*?) \\((.*?)\\): register to register (\\S+) ns, minimum clock period "
+        "^(.*?) \\((.*?)\\): (?:register to register (\\S+) ns(?: \\((\\S+) to (\\S+)\\))?, )?minimum clock period "
         "(\\S+) ns, fMAX (\\S+) MHz(.*)$"));
     bool continuingCondition = false;
     for (const QString &raw : lines) {
@@ -61,7 +61,7 @@ void parseAtf(TimingReport &report, const QStringList &lines) {
         }
         if (line == QStringLiteral("Outputs")) { section = Section::Outputs; continue; }
         if (line == QStringLiteral("Registers")) { section = Section::Registers; continue; }
-        if (line == QStringLiteral("Clock frequency")) { section = Section::Clocks; continue; }
+        if (line == QStringLiteral("Clock frequency") || line == QStringLiteral("Derived clocks")) { section = Section::Clocks; continue; }
         if (line.startsWith(QStringLiteral("+ :")) || line.startsWith(QStringLiteral("~ :")) ||
             line.startsWith(QStringLiteral("tPD:"))) section = Section::Notes;
         if (section == Section::Metadata) {
@@ -102,7 +102,7 @@ void parseAtf(TimingReport &report, const QStringList &lines) {
             }
         } else if (section == Section::Registers) {
             if (line.startsWith(QStringLiteral("MC "))) continue;
-            if (fields.size() != 8) {
+            if (fields.size() != 8 && fields.size() != 10) {
                 appendNote(report.notes, QStringLiteral("Unrecognized register row: %1").arg(line));
                 continue;
             }
@@ -111,6 +111,10 @@ void parseAtf(TimingReport &report, const QStringList &lines) {
             reg.clock = endpoint(fields[3]); reg.kind = endpoint(fields[4]);
             reg.setup = TimingValue::parse(fields[5]); reg.hold = TimingValue::parse(fields[6]);
             reg.data = endpoint(fields[7]);
+            if (fields.size() == 10) {
+                reg.ceSetup = TimingValue::parse(fields[8]);
+                reg.ceHold = TimingValue::parse(fields[9]);
+            }
             report.registers << reg;
         } else if (section == Section::Clocks) {
             const auto match = clock.match(line);
@@ -118,9 +122,12 @@ void parseAtf(TimingReport &report, const QStringList &lines) {
                 TimingClock entry;
                 entry.name = match.captured(1); entry.kind = match.captured(2);
                 entry.pathDelay = TimingValue::parse(match.captured(3));
-                entry.minPeriod = TimingValue::parse(match.captured(4));
-                entry.frequency = TimingValue::parse(match.captured(5));
-                entry.detail = match.captured(6).trimmed();
+                entry.from = endpoint(match.captured(4));
+                entry.to = endpoint(match.captured(5));
+                entry.minPeriod = TimingValue::parse(match.captured(6));
+                entry.frequency = TimingValue::parse(match.captured(7));
+                entry.detail = match.captured(8).trimmed();
+                if (!entry.from.isEmpty()) entry.detail.prepend(entry.from + QStringLiteral(" → ") + entry.to);
                 report.clocks << entry;
             } else appendNote(report.notes, line);
         } else appendNote(report.notes, line);
@@ -201,9 +208,9 @@ TimingReport TimingReport::parse(const QString &text, const QString &path) {
     report.sourcePath = path;
     const QStringList lines = text.split(QRegularExpression(QStringLiteral("\\r\\n|\\n|\\r")));
     if (text.contains(QStringLiteral("** Path Delays **"))) {
-        report.format = Format::Atf150x;
+        report.format = text.startsWith(QStringLiteral("xc95fit fit report")) ? Format::Xc9500xl : Format::Atf150x;
         report.units = QStringLiteral("ns");
-        parseAtf(report, lines);
+        parsePaths(report, lines);
     } else if (text.contains(QStringLiteral("TIMING ANALYSIS")) &&
                text.contains(QStringLiteral("Timing Analysis KEY:"))) {
         report.format = Format::Mach;

@@ -112,7 +112,7 @@ and their difference. Import errors leave the previous recording open.</p>
 
 <h2 id="timing-simulation">Running a timing simulation</h2>
 <p><b>Run Timing Simulation</b> compiles a snapshot of the design, generates
-an ATF150x Verilog netlist and SDF delay file, and runs Icarus Verilog.
+an ATF150x or XC9500XL Verilog netlist and SDF delay file, and runs Icarus Verilog.
 The resulting <tt>.vcd</tt> recording opens automatically under
 <b>Waveforms</b>. The command is available in LinCUPL's <b>Run</b> menu,
 LinSim's <b>Simulator</b> menu and WebCUPL's <b>Timing</b> tab. Desktop
@@ -123,13 +123,21 @@ simulator locally in the browser.</p>
 duration of each vector; the default is 100 ns. Clock states <tt>C</tt>
 and <tt>K</tt> transition at one quarter and three quarters of the vector
 period. Output expectations release bidirectional pins for observation.
-Programming preload states (<tt>P</tt>) are not supported by this mode.
+A vector containing <tt>P</tt> loads bonded registers from raw
+<tt>0</tt>, <tt>1</tt> or <tt>X</tt> states, without ORDER or output polarity
+inversion. Other register states preserve storage. Preload does not pulse
+clocks or apply asynchronous controls; normal behavior resumes on the
+next ordinary vector. The fitter determines which physical pads reach
+register storage; a requested load without a mapping is reported.
 The editable vectors remain available after viewing the recording.</p>
-<p>This mode applies SDF propagation and output-enable delays. Icarus does
-not enforce SDF setup and hold checks; review those requirements in the
-<b>Timing</b> tab. Devices without an ATF150x timing netlist or a known
-speed grade cannot produce this simulation. A failed or cancelled run
-keeps the previous recording.</p>
+<p>This mode applies SDF propagation and output-enable delays. LinCUPL's
+cell models check data, toggle and clock-enable setup and hold requirements
+using the selected speed grade. Violations appear in Diagnostics with
+the register, vector, timestamp and required and observed intervals.
+The recording still opens so the offending transitions can be inspected.
+Requirements remain available in the <b>Timing</b> tab. Devices without a
+supported timing netlist or a known speed grade cannot produce this
+simulation. A failed or cancelled tool run keeps the previous recording.</p>
 
 <h2 id="output">Saving, printing and export</h2>
 <p><b>File &gt; Save (.SI)</b> writes the vectors as a <tt>.si</tt> file,

@@ -46,7 +46,7 @@ set_target_properties(webcupl PROPERTIES AUTOMOC ON)
 target_compile_definitions(webcupl PRIVATE QT_NO_KEYWORDS)
 target_compile_options(webcupl PRIVATE ${_cli_warn_flags})
 target_link_libraries(webcupl PRIVATE Qt6::Core Qt6::Network Qt6::Gui)
-add_dependencies(webcupl cupl csim jedcompare ${LINCUPL_MACHFITR_PROGRAMS}
+add_dependencies(webcupl cupl csim jedcompare xc95fit ${LINCUPL_MACHFITR_PROGRAMS}
     ${LINCUPL_FIT150X_PROGRAMS} lincupl_data)
 if(TARGET lincupl_icarus)
     add_dependencies(webcupl lincupl_icarus)
@@ -76,6 +76,8 @@ add_test(NAME webcupl_timing COMMAND "${WEB_CUPL_NODE}" --experimental-strip-typ
     "${CMAKE_SOURCE_DIR}/tests/webcupl_timing.ts")
 add_test(NAME webcupl_vcd COMMAND "${WEB_CUPL_NODE}" --experimental-strip-types
     "${CMAKE_SOURCE_DIR}/tests/webcupl_vcd.ts")
+add_test(NAME webcupl_timing_diagnostics COMMAND "${WEB_CUPL_NODE}" --experimental-strip-types
+    "${CMAKE_SOURCE_DIR}/tests/webcupl_timing_diagnostics.ts")
 add_test(NAME webcupl_timing_stimulus COMMAND "${WEB_CUPL_NODE}" --experimental-strip-types
     "${CMAKE_SOURCE_DIR}/tests/webcupl_timing_stimulus.ts")
 set_tests_properties(webcupl_artifacts PROPERTIES TIMEOUT 60)

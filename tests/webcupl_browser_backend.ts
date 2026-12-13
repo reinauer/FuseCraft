@@ -119,6 +119,10 @@ async function fixture(extraFiles: BrowserFile[] = []) {
           });
         if (input.href === "https://webcupl.test/wasm/atf150x_cells.v")
           return new Response("// timing cells");
+        if (input.href === "https://webcupl.test/wasm/xc95xl_cells.v")
+          return new Response("// XC9500XL timing cells");
+        if (input.href === "https://webcupl.test/wasm/lincupl_timing_checks.v")
+          return new Response("// timing checks");
         throw new Error(`Unexpected asset request: ${input}`);
       },
     },
@@ -651,6 +655,129 @@ test("timing compiler failure retains clickable diagnostics and previous outputs
     assert.equal(job.diagnostics[0].line, 2);
     assert.deepEqual(await f.project.snapshot(), before);
     assert.equal(f.workers.length, 1);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("XC9500XL timing uses its fitter and cell library", async () => {
+  const f = await fixture();
+  try {
+    await f.backend.tools.run(sourcePath, "timing");
+    await until(() => f.workers.length === 1, "Compiler did not start");
+    const compiled = [
+      ...f.workers[0].request.files,
+      {
+        path: "nested/part.fit",
+        data: encode(
+          "xc95fit fit report\nDesign: part.tt2\nDevice: XC9536XL-PC44\n",
+        ),
+      },
+      {
+        path: "nested/part.tt2",
+        data: encode("#$ PROPERTY xilinx Verilog_sim = OFF"),
+      },
+    ];
+    f.workers[0].complete(compiled);
+    await until(() => f.workers.length === 2, "XC9500XL fitter did not start");
+    assert.equal(f.workers[1].request.tool, "xc95fit");
+    assert.deepEqual(f.workers[1].request.args, [
+      "part.tt2",
+      "-p",
+      "XC9536XL-PC44",
+      "-str",
+      "Verilog_sim",
+      "sdf",
+      "-str",
+      "timing_report",
+      "ON",
+    ]);
+    f.workers[1].complete([
+      ...compiled,
+      {
+        path: "nested/part.vo",
+        data: encode("module part(a,q); input a; output q; endmodule"),
+      },
+      { path: "nested/part.sdo", data: encode("SDF") },
+    ]);
+    await until(
+      () => f.workers.length === 3,
+      "XC9500XL simulator did not start",
+    );
+    const cells = f.workers[2].request.files.find((file) =>
+      file.path.endsWith("timing_cells.v"),
+    );
+    assert.equal(
+      new TextDecoder().decode(cells!.data),
+      "// XC9500XL timing cells",
+    );
+    f.workers[2].complete(
+      [{ path: "nested/part.timing.vcd", data: encode("recording") }],
+      0,
+      ["LINCUPL_TIMING_COMPLETE"],
+    );
+    await until(
+      async () => !(await f.backend.tools.status()).running,
+      "Simulation did not finish",
+    );
+    assert.equal(
+      (await f.backend.tools.status()).waveform,
+      "nested/part.timing.vcd",
+    );
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("completed timing violations retain recordings and clickable vector diagnostics", async () => {
+  const f = await fixture();
+  try {
+    await f.backend.tools.run(sourcePath, "timing", { vectorPeriodPs: 1000 });
+    await until(() => f.workers.length === 1, "Compiler did not start");
+    const compiled = [
+      ...f.workers[0].request.files,
+      {
+        path: "nested/part.fit",
+        data: encode("fit1504 -i part.tt2 -CUPL -dev P1504C44\n"),
+      },
+      { path: "nested/part.tt2", data: encode("PLA") },
+    ];
+    f.workers[0].complete(compiled);
+    await until(() => f.workers.length === 2, "Fitter did not start");
+    f.workers[1].complete([
+      ...compiled,
+      {
+        path: "nested/part.vo",
+        data: encode("module part(a,q); input a; output q; endmodule"),
+      },
+      { path: "nested/part.sdo", data: encode("SDF") },
+    ]);
+    await until(() => f.workers.length === 3, "Simulator did not start");
+    f.workers[2].complete(
+      [{ path: "nested/part.timing.vcd", data: encode("recording") }],
+      0,
+      [
+        "LINCUPL_TIMING_VIOLATION\t1250\tlincupl_tb.__lincupl_dut.MC3$ff\tsetup\td\t1000\t500",
+        "LINCUPL_TIMING_COMPLETE",
+      ],
+    );
+    await until(
+      async () => !(await f.backend.tools.status()).running,
+      "Simulation did not finish",
+    );
+    const job = await f.backend.tools.status();
+    assert.equal(job.exitCode, 1);
+    assert.equal(job.waveform, "nested/part.timing.vcd");
+    assert.equal(job.diagnostics[0].file, "nested/part.si");
+    assert.equal(job.diagnostics[0].line, 4);
+    assert.equal(job.diagnostics[0].vector, 2);
+    assert.equal(job.diagnostics[0].code, "timing-setup");
+    assert.equal((await f.project.read(job.waveform)).text, "recording");
+    assert.ok(
+      !(await f.project.snapshot()).files.some((file) =>
+        file.path.endsWith("lincupl_timing_checks.v"),
+      ),
+    );
   } finally {
     await f.cleanup();
   }

@@ -3,6 +3,7 @@ import { parseDesign, parseDiagnostics, parseWaveform, type DeviceCatalog } from
 import type { BrowserToolProject, BrowserFile } from './browser_storage.ts';
 import type { Job, WorkspaceBackend } from './workspace';
 import { makeTimingStimulus, parseTimingNetlist, timingFitterCommand } from './timing_stimulus.ts';
+import { timingDiagnostics } from './timing_diagnostics.ts';
 import {
   compilerArgs,
   compareArgs,
@@ -156,7 +157,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     const report = files.find((file) => file.path.toLowerCase() === (stem + '.fit').toLowerCase());
     if (!report)
       throw new Error(
-        'No fitter timing report was produced. Timing simulation currently requires an ATF150x design.',
+        'No fitter timing report was produced. Timing simulation currently requires an ATF150x or XC9500XL design.',
       );
     const invocation = timingFitterCommand(decode(files, report.path));
     const fitted = await phase(invocation.tool, invocation.args, 'fit timing netlist');
@@ -169,16 +170,23 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     )
       throw new Error('The fitter did not produce a timing netlist and SDF for this device.');
     const recordingPath = stem + '.timing.vcd';
+    const netlist = parseTimingNetlist(decode(files, netlistPath));
     const stimulus = makeTimingStimulus(
       decode(files, stem + '.si'),
       decode(files, active.source),
-      parseTimingNetlist(decode(files, netlistPath)),
+      netlist,
       options.vectorPeriodPs,
       recordingPath.slice(slash + 1),
     );
     active.output += stimulus.notes.join('\n') + '\n';
-    const cellResponse = await fetch(assetUrl('wasm/atf150x_cells.v'));
-    if (!cellResponse.ok) throw new Error('The ATF150x timing cell library could not be loaded');
+    const cellLibrary = invocation.tool === 'xc95fit' ? 'xc95xl_cells.v' : 'atf150x_cells.v';
+    const [cellResponse, checksResponse] = await Promise.all([
+      fetch(assetUrl('wasm/' + cellLibrary)),
+      fetch(assetUrl('wasm/lincupl_timing_checks.v')),
+    ]);
+    if (!checksResponse.ok) throw new Error('The timing-check library could not be loaded');
+    if (!cellResponse.ok)
+      throw new Error('The timing cell library could not be loaded: ' + cellLibrary);
     if (cancelled()) return;
     const unique = (suffix: string) => {
       let name = '__lincupl_' + suffix;
@@ -189,7 +197,13 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
       benchPath = unique('timing_tb.v');
     const artifacts = files;
     files = [
-      ...files.filter((file) => file.path !== recordingPath),
+      ...files.filter(
+        (file) => file.path !== recordingPath && file.path !== prefix + 'lincupl_timing_checks.v',
+      ),
+      {
+        path: prefix + 'lincupl_timing_checks.v',
+        data: new Uint8Array(await checksResponse.arrayBuffer()),
+      },
       { path: cellPath, data: new Uint8Array(await cellResponse.arrayBuffer()) },
       { path: benchPath, data: new TextEncoder().encode(stimulus.verilog) },
     ];
@@ -199,6 +213,15 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     });
     if (!result.stdout.some((line) => line.includes('LINCUPL_TIMING_COMPLETE')))
       throw new Error('Timing simulation stopped before its stimulus completed');
+    const violations = timingDiagnostics(
+      [...result.stdout, ...result.stderr].join('\n'),
+      stem + '.si',
+      decode(artifacts, stem + '.si'),
+      decode(artifacts, active.source),
+      options.vectorPeriodPs,
+      netlist.registers,
+    );
+    active.diagnostics.push(...violations);
     const recording = result.files.find((file) => file.path === recordingPath);
     if (!recording) throw new Error('Timing simulation produced no waveform recording');
     await project.publish(
@@ -209,7 +232,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     if (cancelled()) return;
     compiled.set(active.source, decode(artifacts, active.source));
     active.waveform = recordingPath;
-    active.exitCode = 0;
+    active.exitCode = violations.length ? 1 : 0;
   }
   async function execute(
     active: Job,

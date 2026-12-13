@@ -28,7 +28,7 @@ QByteArray get(const QString &path) {
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 bool run(TimingSimulationRunner &runner, const TimingSimulationOptions &options, const SimDocument &doc,
-         bool cancel, QString *error) {
+         int cancel, QString *error) {
     QEventLoop loop;
     QTimer guard;
     guard.setSingleShot(true);
@@ -36,13 +36,18 @@ bool run(TimingSimulationRunner &runner, const TimingSimulationOptions &options,
     const auto done = QObject::connect(&runner, &TimingSimulationRunner::finished, &loop,
         [&](bool ok, const QString &, const QString &message) { success = ok; *error = message; loop.quit(); });
     QObject::connect(&guard, &QTimer::timeout, &loop, [&] { runner.cancel(); *error = QStringLiteral("Test timed out"); loop.quit(); });
+    const auto phase = QObject::connect(&runner, &TimingSimulationRunner::phaseChanged, &loop, [&](const QString &label) {
+        if (cancel == 2 && label == QStringLiteral("Simulating timing"))
+            QTimer::singleShot(100, &runner, &TimingSimulationRunner::cancel);
+    });
     const bool started = runner.start(options, doc, error);
     if (started && runner.isRunning()) {
-        if (cancel) QTimer::singleShot(0, &runner, &TimingSimulationRunner::cancel);
+        if (cancel == 1) QTimer::singleShot(0, &runner, &TimingSimulationRunner::cancel);
         guard.start(120000);
         loop.exec();
     }
     QObject::disconnect(done);
+    QObject::disconnect(phase);
     return started && success;
 }
 } // namespace
@@ -71,7 +76,7 @@ int main(int argc, char **argv) {
     SimDocument preload = stimulus;
     preload.setPinState(0, QStringLiteral("clk"), QLatin1Char('P'));
     check(!makeTimingStimulus(preload, parsed, {100000, QStringLiteral("test.vcd")}, &generated, &error) &&
-              error.contains(QStringLiteral("preload")), "preload is explicitly unsupported", error);
+              error.contains(QStringLiteral("preload")), "preload without a fitted mapping is rejected", error);
     check(!makeTimingStimulus(stimulus, parsed, {5, QStringLiteral("test.vcd")}, &generated, &error),
           "fractional quarter-cycle periods are rejected");
     TimingNetlist invalid;
@@ -79,6 +84,35 @@ int main(int argc, char **argv) {
           "unsupported vector port interfaces are rejected");
     check(!parseTimingNetlist(QStringLiteral("module bad(a,a); input a; endmodule"), &invalid, &error),
           "duplicate port interfaces are rejected");
+
+    TimingNetlist mapped;
+    check(parseTimingNetlist(QStringLiteral(
+        "// LINCUPL_PRELOAD 19 q\n// LINCUPL_REGISTER FB1_1 q\n"
+        "module mapped(clk,d,q); input clk; input d; inout q;\n"
+        "task lincupl$preload; input integer pin; input value; begin end endtask\nendmodule\n"),
+        &mapped, &error) && mapped.ports.size() == 3 && mapped.preload.size() == 1,
+        "task arguments are not module ports and raw preload metadata is retained", error);
+    TimingNetlist keywordPort;
+    check(parseTimingNetlist(QStringLiteral(
+        "module keyword(clk, \\task , \\function );\ninput clk; inout \\task ; output \\function ;\n"
+        "    task lincupl$preload; input value; begin end endtask\nendmodule\n"), &keywordPort, &error) &&
+          keywordPort.ports.size() == 3, "escaped task and function port names remain valid", error);
+    SimDocument raw;
+    check(raw.loadSiText(QStringLiteral("Name raw;\nORDER: clk,d,!q;\n"
+        "VECTORS:\nP01\n$REPEAT 2\nPNN\n00X\n"), {}, &error), "parse preload and repeat rows", error);
+    check(raw.vectors.size() == 4 && raw.vectors[0].sourceLine == 4 && raw.vectors[1].sourceLine == 6 &&
+          raw.vectors[2].sourceLine == 6 && raw.vectors[3].sourceLine == 7,
+          "diagnostic source lines retain repeated-vector provenance");
+    check(makeTimingStimulus(raw, mapped, {100000, QStringLiteral("raw.vcd")}, &generated, &error) &&
+          generated.verilog.count(QStringLiteral(".lincupl$preload_begin()")) == 1 &&
+          generated.verilog.count(QStringLiteral(".lincupl$preload_end()")) == 1 &&
+          generated.verilog.contains(QStringLiteral(".lincupl$preload(19, 1'b1)")) &&
+          !generated.verilog.contains(QStringLiteral(".lincupl$preload(19, 1'b0)")) &&
+          generated.verilog.contains(QStringLiteral("__lincupl_drive_2 = 1'bz")),
+          "consecutive preload vectors retain raw Q polarity and release the pad", error);
+    raw.setPinState(0, QStringLiteral("q"), QLatin1Char('X'));
+    check(makeTimingStimulus(raw, mapped, {100000, QStringLiteral("raw.vcd")}, &generated, &error) &&
+          generated.verilog.contains(QStringLiteral(".lincupl$preload(19, 1'bx)")), "unknown register preload is retained", error);
 
     QTemporaryDir temp;
     check(temp.isValid(), "temporary timing project");
@@ -209,6 +243,73 @@ int main(int argc, char **argv) {
         check(!run(runner, options, stimulus, false, &error) && get(options.outputPath) == saved,
               "compiler failure preserves the previous recording", error);
     }
+    TimingSimulationOptions xc = options;
+    xc.sourcePath = dir.filePath(QStringLiteral("xctiming.pld"));
+    xc.simulationPath = dir.filePath(QStringLiteral("xctiming.si"));
+    xc.outputPath = dir.filePath(QStringLiteral("xctiming.vcd"));
+    put(xc.sourcePath, QByteArray("Name xctiming; Device xc9536xlpc44;\n"
+        "Pin 5 = clk; Pin 1 = a; Pin 2 = q;\nq.d = a; q.ck = clk;\n"));
+    const QString xcVectors = QStringLiteral("Name xctiming; ORDER: clk,a,q; VECTORS:\n"
+        "00X\n01X\nC1X\n00X\nC0X\n");
+    put(xc.simulationPath, xcVectors.toUtf8());
+    SimDocument xcDoc;
+    check(xcDoc.loadSiText(xcVectors, xc.simulationPath, &error), "load XC9500XL vectors", error);
+    check(run(runner, xc, xcDoc, 0, &error) && runner.violations().isEmpty(),
+          "XC9500XL compilation and fitted SDF simulation", error + runner.log());
+    VcdDocument xcRecording;
+    if (xcRecording.loadFile(xc.outputPath, &error)) {
+        const auto q = xcRecording.matchingSignals({QStringLiteral("q")});
+        check(!q.isEmpty() && xcRecording.valueAt(q[0], 260000) == QStringLiteral("1") &&
+              xcRecording.valueAt(q[0], 460000) == QStringLiteral("0"), "XC9500XL register clock reaches pad");
+    } else check(false, "XC9500XL recording published", error);
+    check(xcDoc.loadSiText(QStringLiteral("Name xctiming; ORDER: clk,a,q; VECTORS:\n00X\nC1X\nC0X\n"),
+                           xc.simulationPath, &error), "load violating vectors", error);
+    xc.vectorPeriodPs = 8000;
+    check(run(runner, xc, xcDoc, 0, &error) && !runner.violations().isEmpty() && QFileInfo::exists(xc.outputPath),
+          "setup violations retain a usable timing recording", error + runner.log());
+    if (!runner.violations().isEmpty()) {
+        const auto &violation = runner.violations().first();
+        check(violation.kind == QStringLiteral("setup") && violation.requiredPs > violation.observedPs &&
+              violation.registerName == QStringLiteral("q") && violation.vector > 0 && violation.line > 0,
+              "violation carries source register, timing intervals and SI location", violation.description());
+    }
+    const QString xcPreload = QStringLiteral("Name xctiming; ORDER: !clk,a,!q; VECTORS:\n"
+        "P01\nPNN\nP00\nPNN\n");
+    SimDocument preloadDoc;
+    check(preloadDoc.loadSiText(xcPreload, xc.simulationPath, &error), "load XC9500XL preload vectors", error);
+    xc.vectorPeriodPs = 100000;
+    check(run(runner, xc, preloadDoc, 0, &error) && runner.violations().isEmpty(),
+          "XC9500XL raw preload bypasses polarity and timing checks", error + runner.log());
+    if (xcRecording.loadFile(xc.outputPath, &error)) {
+        const auto q = xcRecording.matchingSignals({QStringLiteral("q")});
+        check(!q.isEmpty() && xcRecording.valueAt(q[0], 150000) == QStringLiteral("1") &&
+              xcRecording.valueAt(q[0], 350000) == QStringLiteral("0"), "XC9500XL preload values reach registered pad");
+    }
+    // Cell-family selection must inspect primitive instances, not names in
+    // a legal module interface. Stream validation continues beyond log limits.
+    QByteArray noisy = artifact;
+    noisy.replace("module \\module ", "module xc95xl_demo ");
+    noisy.replace("endmodule", "initial begin\n"
+        "repeat (60000) $display(\"Timing log padding abcdefghijklmnopqrstuvwxyz abcdefghijklmnopqrstuvwxyz abcdefghijklmnopqrstuvwxyz\");\n"
+        "repeat (10005) $display(\"LINCUPL_TIMING_VIOLATION\\t5000\\ttb.buffer.checked.timing_checks\\tsetup\\td\\t2000\\t1000\");\n"
+        "end\nendmodule");
+    put(artifactOptions.netlistPath, noisy);
+    put(artifactOptions.sdfPath, delay);
+    check(run(runner, artifactOptions, physicalStimulus, 0, &error) && runner.violations().size() == 10000,
+          "bounded diagnostic display retains completion and recording after a large log", error);
+
+    // Keep vvp busy without generating an unbounded recording, then cancel
+    // after the actual simulator phase has started on each native platform.
+    QByteArray endless = artifact;
+    endless.replace("endmodule", "initial forever #1;\nendmodule");
+    put(artifactOptions.netlistPath, endless);
+    put(artifactOptions.sdfPath, delay);
+    artifactOptions.vectorPeriodPs = 1000000000000ULL;
+    const QByteArray previousRecording = get(artifactOptions.outputPath);
+    check(!run(runner, artifactOptions, physicalStimulus, 2, &error) && error.contains(QStringLiteral("cancelled")) &&
+          runner.log().contains(QStringLiteral("Simulating timing")) && get(artifactOptions.outputPath) == previousRecording,
+          "cancellation stops active vvp and preserves the previous recording", error);
+
     if (failures) return 1;
     std::puts("PASS: timing stimulus, fitted SDF delays, register clocks, output enables and cancellation");
     return 0;

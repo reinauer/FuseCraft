@@ -24,6 +24,8 @@ export interface TimingRegister {
   kind: string;
   setup: TimingValue;
   hold: TimingValue;
+  ceSetup: TimingValue;
+  ceHold: TimingValue;
 }
 export interface TimingClock {
   id: string;
@@ -32,10 +34,12 @@ export interface TimingClock {
   path: TimingValue;
   period: TimingValue;
   frequency: TimingValue;
+  from: string;
+  to: string;
 }
 export interface TimingReport {
   path: string;
-  format: 'atf150x' | 'mach' | 'unknown';
+  format: 'atf150x' | 'xc9500xl' | 'mach' | 'unknown';
   device: string;
   grade: string;
   unit: 'ns' | 'passes' | 'levels';
@@ -94,6 +98,7 @@ export function parseTimingReport(path: string, text: string): TimingReport {
       const model = line.match(/^Timing model\s*:\s*(.+?), speed grade (-\d+)(.*)$/);
       if (model) {
         report.device = model[1];
+        if (/^XC95[0-9]+XL/i.test(model[1])) report.format = 'xc9500xl';
         report.grade = model[2];
         if (model[3].trim()) report.notes.push('Grade selection: ' + model[3].trim());
         continue;
@@ -108,7 +113,7 @@ export function parseTimingReport(path: string, text: string): TimingReport {
         report.conditions.push(line);
         continue;
       }
-      if (/^(Outputs|Registers|Clock frequency)$/.test(line)) {
+      if (/^(Outputs|Registers|Clock frequency|Derived clocks)$/.test(line)) {
         flush();
         section = line;
         continue;
@@ -145,38 +150,42 @@ export function parseTimingReport(path: string, text: string): TimingReport {
       }
       if (section === 'Registers') {
         if (fields[0] === 'MC') continue;
-        if (fields.length !== 8 || !/^\d+$/.test(fields[0])) {
+        if (![8, 10].includes(fields.length) || !/^(?:\d+|FB\d+_\d+)$/.test(fields[0])) {
           report.notes.push('Unrecognized register timing row: ' + line);
           continue;
         }
         report.registers.push({
           id: `register-${report.registers.length}`,
           name: fields[1],
-          location: 'MC' + fields[0],
+          location: /^\d+$/.test(fields[0]) ? 'MC' + fields[0] : fields[0],
           clock: fields[3],
           kind: fields[4],
           data: fields[7],
           setup: timingValue(fields[5]),
           hold: timingValue(fields[6]),
+          ceSetup: timingValue(fields[8] || '-'),
+          ceHold: timingValue(fields[9] || '-'),
         });
         continue;
       }
-      if (section === 'Clock frequency') {
+      if (section === 'Clock frequency' || section === 'Derived clocks') {
         const clock = line.match(
-          /^(\S+) \(([^)]+)\): register to register ([\d.+~]+) ns, minimum clock period ([\d.+~]+) ns, fMAX ([\d.]+) MHz(.*)$/,
+          /^(\S+) \(([^)]+)\): (?:register to register ([\d.+~]+) ns(?: \((\S+) to (\S+)\))?, )?minimum clock period ([\d.+~]+) ns, fMAX ([\d.]+) MHz(.*)$/,
         );
         if (clock)
           report.clocks.push({
             id: `clock-${report.clocks.length}`,
             name: clock[1],
             kind: clock[2],
-            path: timingValue(clock[3]),
-            period: timingValue(clock[4]),
-            frequency: timingValue(clock[5]),
+            path: timingValue(clock[3] || '-'),
+            from: clock[4] || '',
+            to: clock[5] || '',
+            period: timingValue(clock[6]),
+            frequency: timingValue(clock[7]),
           });
         else report.notes.push(line);
-        if (clock?.[6].trim())
-          report.notes.push(`Clock ${clock[1]}: fMAX ${clock[5]} MHz ${clock[6].trim()}.`);
+        if (clock?.[8].trim())
+          report.notes.push(`Clock ${clock[1]}: fMAX ${clock[7]} MHz ${clock[8].trim()}.`);
         continue;
       }
       note += (note ? ' ' : '') + line;
@@ -225,7 +234,7 @@ export function parseTimingReport(path: string, text: string): TimingReport {
     }
   } else {
     report.notes.push(
-      'This file has no supported timing section. For an ATF150x design, enable timing_report in the fitter options and rebuild.',
+      'This file has no supported timing section. For an ATF150x or XC9500XL design, enable timing_report in the fitter options and rebuild.',
     );
   }
   return report;

@@ -82,6 +82,8 @@ struct SimError {
 };
 
 struct VectorRow {
+    int sourceLine = 0;             // original SI line; repeats share their source
+
     QHash<QString, QChar> pinStates; // key = lowercase pin name, value in {0,1,C,K,P,L,H,Z,X,*,N}
     QString comment;                 // preserved inline /* ... */ comment
     QStringList messagesBefore;      // $MSG "..." lines preceding this vector
