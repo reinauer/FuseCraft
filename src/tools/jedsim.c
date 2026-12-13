@@ -61,6 +61,7 @@ static void usage(FILE *out)
                  "Inputs start at 0, output pins as '*'. The first transition settles\n"
                  "power-up without a clock edge. Levels are pin levels.\n"
                  "--devices lists decoder models. --formats FILE checks the selected image.\n"
+                 "--profile=portable enables generic abel, ahdl and virtual cupl.\n"
                  "--package CODE qualifies -d PART. HDL uses --profile=portable.\n"
                  "--format selects text, cupl, json, opal, galette, verilog, vhdl or graph-json.\n"
                  "--pins FILE supplies pin labels for source export. -a selects alternate OPAL operators.\n"
@@ -486,6 +487,9 @@ static int source(FILE *out, const char *path, const char *library, const char *
 {
     if (strcmp(target, "opal") && strcmp(target, "galette") && strcmp(target, "galasm"))
         return sim_export(out, path, library, device, flags, target, pins, message, size);
+    if (custom && !strcmp(target, "opal"))
+        return sim_export(out, path, library, device, flags, alternate ? "opal-alt" : "opal",
+                          pins, message, size);
     if (custom) {
         snprintf(message, size, "%s requires the built-in PAL/GAL models", target);
         return 0;
@@ -497,6 +501,11 @@ static int source(FILE *out, const char *path, const char *library, const char *
     }
     int ok = sim_pld_write(out, diagnostic, path, device, target, pins,
                            !!(flags & SIM_LOAD_STRICT), alternate, !!(flags & SIM_LOAD_PLD_NAMES));
+    if (ok < 0) {
+        if (probe) fclose(diagnostic);
+        return sim_export(out, path, library, device, flags, alternate ? "opal-alt" : "opal",
+                          pins, message, size);
+    }
     snprintf(message, size, "%s conversion failed", target);
     if (probe) {
         rewind(diagnostic);
@@ -511,7 +520,7 @@ static int export_design(const char *path, const char *library, const char *devi
                          int alternate, int custom, int list)
 {
     static const char *const formats[] = {
-        "text", "json", "cupl", "graph-json", "verilog", "vhdl", "opal", "galette"
+        "text", "json", "cupl", "graph-json", "verilog", "vhdl", "opal", "galette", "abel", "ahdl", "virtual"
     };
     int any = 0;
     for (size_t i = 0; i < (list ? sizeof(formats)/sizeof(*formats) : 1); i++) {
@@ -529,7 +538,10 @@ static int export_design(const char *path, const char *library, const char *devi
             ok = 0;
         }
         if (list) {
-            printf("%s\t%s%s\n", target, ok ? "yes" : "no\t", ok ? "" : message);
+            const char *label = !strcmp(target, "virtual") ? "cupl --profile=portable" :
+                                !strcmp(target, "abel") ? "abel --profile=portable" :
+                                !strcmp(target, "ahdl") ? "ahdl --profile=portable" : target;
+            printf("%s\t%s%s\n", label, ok ? "yes" : "no\t", ok ? "" : message);
         } else if (ok) {
             char buf[8192];
             size_t n;
@@ -636,9 +648,16 @@ int main(int argc, char **argv)
         for (size_t i = 0; i <= strlen(package); i++)
             device_name[n+i] = (char)tolower((unsigned char)package[i]);
     }
+    int portable_only = !strcmp(target, "abel") || !strcmp(target, "ahdl");
+    if (portable_only && !profile) {
+        fprintf(stderr, "jedsim: no native %s profile, use --profile=portable\n", target);
+        return EXIT_ERROR;
+    }
+    if (!strcmp(target, "virtual") || !strcmp(target, "opal-alt")) goto bad_usage;
     if (profile) {
         int hdl = !strcmp(target, "verilog") || !strcmp(target, "vhdl");
-        if (!(hdl && !strcmp(profile, "portable")) &&
+        if (!strcmp(target, "cupl") && !strcmp(profile, "portable")) target = "virtual";
+        else if (!((hdl || portable_only) && !strcmp(profile, "portable")) &&
             !( !strcmp(target, "cupl") && !strcmp(profile, "native"))) {
             fprintf(stderr, "jedsim: unsupported %s profile for %s\n", profile, target);
             free(script);

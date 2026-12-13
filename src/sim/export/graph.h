@@ -34,6 +34,7 @@ typedef struct {
 
 void graph_init(graph_t *g, const char *device, unsigned nodes, unsigned pins, unsigned regs);
 sim_seq_model_t *graph_sequence(graph_t *g, char *error, size_t size);
+int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, size_t size);
 void graph_free(graph_t *g);
 void graph_pin(graph_t *g, unsigned pin, const char *label, int input, int output);
 void graph_from_equations(graph_t *g, const sim_equations_t *e);

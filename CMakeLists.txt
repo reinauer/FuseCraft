@@ -118,6 +118,7 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/seq.c
     src/sim/seqlegacy.c
     src/sim/equations.c
+    src/sim/export/boolean.c
     src/sim/export/devices.c
     src/sim/export/graph.c
     src/sim/export/sequence.c

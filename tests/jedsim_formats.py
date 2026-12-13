@@ -3,6 +3,7 @@
 import gzip
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -64,6 +65,47 @@ def layouts():
                 assert f'P{d.output}=H' in actual.splitlines()[-1], (d, actual)
 
 
+def boolean():
+    # Read the emitted equations independently of the graph. Check every
+    # input combination against the expected results from the source RTL.
+    stem = ROOT / 'xc9500/comb-xc9536pc44'
+    f = Path('comb.jed')
+    f.write_bytes(gzip.decompress(stem.with_suffix('.jed.gz').read_bytes()))
+    meta = json.loads(stem.with_suffix('.json').read_text())
+    for fmt, args in [('opal', []), ('opal', ['-a']), ('abel', ['--profile=portable']),
+                      ('ahdl', ['--profile=portable'])]:
+        opts = ['--format=' + fmt, *args]
+        source = run('jedsim', '--equations', *opts, f)
+        assert source == run('jed2pld', '-s', '-o', '-', *opts, f)
+        body = source.split('BEGIN' if fmt == 'ahdl' else 'equations', 1)[1]
+        logic = dict(re.findall(r'^ *([a-zA-Z0-9]+) = ([^;\n]+);?$', body, re.M))
+        for step, expected in zip(meta['steps'], meta['expect']):
+            values = dict(zip(('P%d' % meta['pins'][k] for k in meta['inputs']), map(int, step)))
+            values.update({'0': 0, '1': 1, 'VCC': 1, 'GND': 0, 'vcc': 1, 'gnd': 0})
+
+            def evaluate(key):
+                if key not in values:
+                    parts = logic[key].split()
+                    if len(parts) == 1:
+                        values[key] = (1 - evaluate(parts[0][1:]) if parts[0][0] in '!/'
+                                       else evaluate(parts[0]))
+                    else:
+                        left, op, right = parts
+                        a, b = evaluate(left), evaluate(right)
+                        values[key] = {'*': a & b, '&': a & b, '+': a | b, '#': a | b,
+                                       '$': a ^ b, ':+:': a ^ b}[op]
+                return values[key]
+
+            actual = ''.join('LH'[evaluate('P%d' % meta['pins'][k])] for k in meta['outputs'])
+            assert actual == expected, (opts, step, actual, expected)
+    for fmt in ('ahdl', 'abel'):
+        run('jedsim', '--equations', '--format=' + fmt, f, expected=2)
+    source = run('jedsim', '--equations', '--pld', '--profile=portable', f)
+    assert re.search(r'Device\s+virtual;', source, re.I)
+    Path('portable.pld').write_text(source)
+    run('cupl', '-a', '-u', BIN.parent / 'share/lincupl/lincupl.dl', 'portable.pld')
+
+
 def cli():
     f = Path('bus.jed')
     f.write_bytes(gzip.decompress((ROOT/'xc9500/bus-xc9536pc44.jed.gz').read_bytes()))
@@ -95,6 +137,7 @@ with tempfile.TemporaryDirectory() as tmp:
     try:
         os.chdir(tmp)
         cli()
+        boolean()
         layouts()
     finally:
         os.chdir(cwd)
