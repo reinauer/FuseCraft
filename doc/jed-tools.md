@@ -982,9 +982,15 @@ The placement
 - then moves buried nodes within their block where that shortens the
   export chains and every block still gets its inputs.
 
-When the design does not fit, `xc95fit` tries again with other orders,
-then maps it again with `-optimize density` and fewer product terms per
-function (25, 16, 8).
+When the design does not fit, `xc95fit` tries again with other orders.
+When a node finds no block with room for it although the device has
+terms and macrocells to spare (the free terms are spread over the
+blocks, a few in each), its sum is split: as many of its terms as the
+roomiest block that can read it has free go to a new buried node, whose
+output takes their place in the sum, for one more macrocell and one more
+term; this is repeated up to eight times. Then `xc95fit` maps the design
+again with `-optimize density` and fewer product terms per function (25,
+16, 8).
 
 `-spread` (or `-str spread ON`, or `spread = on` in a PROPERTY of class
 `xilinx`) spreads the logic over the function blocks instead: each node

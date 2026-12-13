@@ -36,10 +36,12 @@ entries are refused, as xc95fit has no device data for that part.
 Then: ten sums of about twenty terms of nine inputs, packed into two
 blocks of the XC95144XL: the blocks exchange sums so that no export chain
 reaches farther than needed (a PLA written here; every input combination
-checked, and the slowest path no slower than 11.4 ns at grade -10);
-xc95fit refuses a pin the package does not have and a pin it leaves
-unconnected, and a design too large for its device does not fit (exit
-1, which cupl reports).
+checked, and the slowest path no slower than 11.4 ns at grade -10); five
+sums of 32 terms on the two blocks of the XC9536XL, two in each block
+and the fifth split over the room both have left (a PLA written here,
+every input combination checked); xc95fit refuses a pin the package does
+not have and a pin it leaves unconnected, and a design too large for its
+device does not fit (exit 1, which cupl reports).
 
 Usage: xc95fit_fit.py <bindir>
 """
@@ -329,6 +331,31 @@ def main():
             sim.check('q', y=1)
             sim.run()
         print('cupl entries of the XC9500: fitted, XC95180 refused')
+
+        # five sums of 32 terms that cannot be merged (minterms at least
+        # two inputs apart): two fill most of a block, the fifth is split
+        work = root / 'split'
+        work.mkdir()
+        rng = random.Random(1)
+        even = [m for m in range(1024) if bin(m).count('1') % 2 == 0]
+        sums = [set(rng.sample(even, 32)) for _ in range(5)]
+        names = ['i%d' % k for k in range(10)] + ['o%d' % k for k in range(5)]
+        lines = ['#$ DEVICE xc9536xlvq44', '#$ PINS %d %s' % (len(names), ' '.join(n + '+:0' for n in names)),
+                 '.i 10', '.o 5', '.type f', '.ilb ' + ' '.join(names[:10]), '.ob ' + ' '.join(names[10:]),
+                 '.phase 11111']
+        lines += ['%s %s' % (format(m, '010b'), ''.join('1' if m in s else '0' for s in sums))
+                  for m in range(1024) if any(m in s for s in sums)]
+        (work / 'split.pla').write_text('\n'.join(lines + ['.e']) + '\n')
+        out = run(['xc95fit', 'split.pla'], work)
+        assert re.search(r': 6 macrocells, \d+ product terms; split.jed written', out), out
+        report = (work / 'split.fit').read_text()
+        assert re.search(r'^\s+FB\d+_\d+\s+comb\s+\d+\s+o\d_PART \(buried\)$', report, re.M), report
+        sim = Sim(bindir, work, 'split.jed', report)
+        for m in range(1024):
+            sim.set(**{'i%d' % k: m >> (9 - k) & 1 for k in range(10)})
+            sim.step()
+            sim.check('inputs %d' % m, **{'o%d' % j: m in sums[j] for j in range(5)})
+        print('split: %d checks' % sim.run(), flush=True)
 
         # a pin the package does not have
         work = root / 'badpin'
