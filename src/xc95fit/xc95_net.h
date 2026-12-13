@@ -15,6 +15,14 @@
  * The mapping (xc95_map.c) collapses, splits and adds nodes and then
  * gives every live node its macrocell form: a sum of product terms with
  * the polarity, the XOR term, D or T, and the control inputs.
+ *
+ * On the XC9500 the interconnect ANDs the outputs of the macrocells a
+ * block input selects. A buried node with an output enable (gated)
+ * drives its value there only while enabled and reads 1 otherwise, so
+ * its value is f | !oe. A wired-AND signal (XS_WAND) is the AND of
+ * macrocell outputs, each true or complemented, built on the
+ * interconnect: the mapping (xc95_uim.c) turns a node that only ANDs
+ * other macrocell outputs into one, and the node is gone.
  */
 #ifndef XC95_NET_H
 #define XC95_NET_H
@@ -23,14 +31,16 @@
 
 #include "xc95_bdd.h"
 
-enum { XS_PAD_IN, XS_PAD_READ, XS_NODE };
+enum { XS_PAD_IN, XS_PAD_READ, XS_NODE, XS_WAND };
 
 typedef struct {
     char *name;
     int kind;
-    int node;               /* XS_NODE: the node; XS_PAD_READ: the node of the pin */
+    int node;               /* XS_NODE: the node; XS_PAD_READ: the node of the pin;
+                             * XS_WAND: the node it replaced */
     int pin;                /* package pin number, 0 for none */
     int fanout;             /* uses as a literal (set by the mapping) */
+    XCover wand;            /* XS_WAND: one cube, the macrocell outputs it ANDs */
 } XSig;
 
 enum { XN_COMB, XN_DFF, XN_TFF, XN_LATCH };
@@ -65,6 +75,8 @@ typedef struct {
     int absorbed;           /* 1 + the node this pad node took over, 0 none */
     int absorbed_inv;       /* holding the complement of that node */
     int absorbed_by;        /* 1 + the pad node that took this one over, 0 none */
+    int gated;              /* buried, its output enable gates its value on the
+                             * interconnect (XC9500): readers see f | !oe */
     /* the function as read, for the check */
     int orig_kind;
     XBdd orig_f, orig_ctl[XC_COUNT];
@@ -112,6 +124,7 @@ typedef struct {
     int check;              /* compare the mapped netlist with the design */
     int xc9500;             /* no clock enable, and clocks and output enables are
                              * inverted on the global nets only, not per macrocell */
+    int interconnect;       /* XC9500: wired ANDs and gated nodes on the interconnect */
 } XMapOptions;
 
 typedef struct {
@@ -124,7 +137,18 @@ typedef struct {
     int gts[4], n_gts;
     int gts_inv[4];
     int checked, unchecked;
+    int wired;              /* wired ANDs that replace a node */
+    int wired_mcs, wired_pts;   /* the macrocells and product terms they save */
+    int gated;              /* nodes whose output enable gates the interconnect */
 } XMapStats;
+
+/* xc95_uim.c: the value of a node as its readers see it (a gated node
+ * reads 1 while its output enable is off); a gated node made an ordinary
+ * one with that value; the wired ANDs made of the mapped netlist (the
+ * number). */
+XBdd xc95_node_value(const XNode *n);
+void xc95_ungate(XNode *n);
+int xc95_wired_and(XNet *net, XMapStats *st);
 
 void xc95_map_defaults(XMapOptions *opt);
 int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *stats);

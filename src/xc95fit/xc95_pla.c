@@ -24,6 +24,11 @@
  * (latch enable). .j/.k, .s/.r, .sp and .sr are turned into the data of
  * a D register.
  *
+ * A buried node with an output enable reads 1 while the enable is off
+ * (the XC9500 interconnect ANDs what its drivers put on it, and a driver
+ * that is off puts 1); a buried register or latch with an output enable
+ * becomes the register (<name>$reg) and the gated node of the name.
+ *
  * An active-low pin: an input reads the complement of the pad; the pad of
  * an output shows the complement of the signal, so the node is made to
  * hold the complement (a register's data, reset and set exchanged, its
@@ -584,10 +589,20 @@ int xc95_read_pla(FILE *fp, const char *file, XNet *net)
                     m->name);
             goto done;
         }
-        int node = xnet_add_node(net, m->sig, kind);
+        /* a buried register or latch with an output enable: the node of
+         * the name gates a register of its own */
+        int is_pin = d && d->is_pin;
+        int gated_reg = !is_pin && kind != XN_COMB && (o[R_OE] >= 0 || o[R_GOE] >= 0);
+        int reg_sig = m->sig;
+        if (gated_reg) {
+            char name[300];
+            snprintf(name, sizeof(name), "%s$reg", m->name);
+            reg_sig = xnet_add_sig(net, name, XS_NODE);
+        }
+        int node = xnet_add_node(net, reg_sig, kind);
         XNode *n = &net->node[node];
         int active_low = d && d->is_pin && d->active_low;
-        XBdd q = xbdd_lit(m->sig, active_low);  /* the design's signal */
+        XBdd q = xbdd_lit(reg_sig, active_low);  /* the design's signal */
 #define F(role) (o[role] >= 0 ? out_f[o[role]] : XBDD_NONE)
         XBdd f = kind == XN_COMB ? F(R_COMB) : kind == XN_TFF ? F(R_T) : kind == XN_LATCH ? F(R_L)
                                                                      : F(R_D);
@@ -616,11 +631,25 @@ int xc95_read_pla(FILE *fp, const char *file, XNet *net)
         n->ctl[XC_LE] = o[R_LE] >= 0 ? F(R_LE) : F(R_GLE);
         n->global_req[XC_LE] = o[R_GLE] >= 0;
 #undef F
-        n->pad = d && d->is_pin;
+        n->pad = is_pin;
         net->sig[m->sig].pin = n->pad ? d->pin : 0;
         if (n->ctl[XC_OE] != XBDD_NONE && !n->pad) {
-            fprintf(stderr, "xc95fit: %s: %s: an output enable on a buried node\n", file, m->name);
-            goto done;
+            /* a buried node with an output enable: while it is off, the
+             * node's value is 1 (the interconnect without it) */
+            XBdd oe = n->ctl[XC_OE];
+            n->ctl[XC_OE] = XBDD_NONE;
+            n->global_req[XC_OE] = 0;
+            if (gated_reg) {
+                int g = xnet_add_node(net, m->sig, XN_COMB);
+                n = &net->node[node];
+                net->node[g].f = xbdd_var(reg_sig);
+                n = &net->node[g];
+            }
+            if (oe != XBDD_TRUE) {
+                n->ctl[XC_OE] = oe;
+                n->gated = 1;
+            }
+            n = &net->node[node];
         }
         if (active_low) {
             /* the node holds the level of the pad */

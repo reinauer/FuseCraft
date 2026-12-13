@@ -11,6 +11,12 @@
  * output pin without an output enable has its enable term unused and
  * inverted, so that it is always on; a buried macrocell has its output
  * off. Output pins have the fast slew rate.
+ *
+ * XC9500: a macrocell drives the interconnect only where a block reads
+ * it there; a gated node through its output enable, a node in a wired
+ * AND that needs its complement inverted (then every block that reads
+ * it alone takes the complement of its input). A block input that
+ * carries a wired AND selects the interconnect with all its macrocells.
  */
 #include "xc95_place.h"
 
@@ -75,7 +81,7 @@ static int global_index(const int *sigs, int n, int s)
     return -1;
 }
 
-static void put_cube(Xc95Term *t, const XCover *c, int cube, const int *im_of, Fill *f)
+static void put_cube(Xc95Term *t, const XCover *c, int cube, const int *im_of, uint64_t flip, Fill *f)
 {
     t->pos = t->neg = 0;
     for (int l = c->start[cube]; l < c->start[cube + 1]; l++) {
@@ -85,7 +91,7 @@ static void put_cube(Xc95Term *t, const XCover *c, int cube, const int *im_of, F
             f->ok = 0;
             return;
         }
-        if (c->lit[l] & 1) t->neg |= 1ull << im;
+        if ((c->lit[l] & 1) ^ (int)(flip >> im & 1)) t->neg |= 1ull << im;
         else t->pos |= 1ull << im;
     }
 }
@@ -100,36 +106,65 @@ int xc95_place_config(const XNet *net, const XPlace *pl, const char *design, Xc9
     int xc9500 = d->family->id == XC95_FAMILY_XC9500;
     int *im_of = malloc((size_t)(net->n_sig + 1) * sizeof(int));
     if (!im_of) exit(2);
-    /* XC9500: the macrocells that drive the interconnect */
-    unsigned char to_uim[XC95_SLOTS] = { 0 };
+    /* XC9500: the macrocells that drive the interconnect, and those
+     * that drive it inverted for a wired AND */
+    unsigned char to_uim[XC95_SLOTS] = { 0 }, uim_inv[XC95_SLOTS] = { 0 };
     for (int fb = 0; fb < d->n_fbs && xc9500; fb++)
         for (int im = 0; im < n_imux; im++) {
             int s = pl->imux_sig[fb][im];
-            if (s < 0 || net->sig[s].kind != XS_NODE) continue;
-            int mc = pl->node_slot[net->sig[s].node];
-            if (mc >= 0 && local_feedback(d, fb, im, mc) < 0) to_uim[mc] = 1;
+            if (s < 0) continue;
+            const XSig *sig = &net->sig[s];
+            if (sig->kind == XS_WAND) {
+                for (int l = 0; l < xcover_lits(&sig->wand); l++) {
+                    int node = net->sig[sig->wand.lit[l] >> 1].node;
+                    int mc = node >= 0 ? pl->node_slot[node] : -1;
+                    if (mc < 0) continue;
+                    to_uim[mc] = 1;
+                    uim_inv[mc] = (unsigned char)(sig->wand.lit[l] & 1);
+                }
+                continue;
+            }
+            if (sig->kind != XS_NODE) continue;
+            int mc = pl->node_slot[sig->node];
+            if (mc >= 0 && (net->node[sig->node].gated || local_feedback(d, fb, im, mc) < 0)) to_uim[mc] = 1;
         }
 
     for (int fb = 0; fb < d->n_fbs && f.ok; fb++) {
         Xc95FbCfg *b = &cfg->fb[fb];
         int used = 0, exports = 0;
+        uint64_t flip = 0;      /* inputs that read a macrocell inverted on the interconnect */
         for (int s = 0; s < net->n_sig; s++) im_of[s] = -1;
         for (int im = 0; im < n_imux; im++) {
             int s = pl->imux_sig[fb][im];
             long bits;
             if (s < 0) {
                 bits = xc95_imux_choice(d, im, XC95_SRC_NONE, 0);
+            } else if (net->sig[s].kind == XS_WAND) {
+                /* the wired AND of its macrocells */
+                const XSig *sig = &net->sig[s];
+                bits = xc9500 ? xc95_imux_choice(d, im, XC95_SRC_UIM, 0) : -1;
+                for (int src = 0; src < d->n_fbs; src++) b->uim[im][src] = 0;
+                for (int l = 0; l < xcover_lits(&sig->wand); l++) {
+                    int node = net->sig[sig->wand.lit[l] >> 1].node;
+                    int mc = node >= 0 ? pl->node_slot[node] : -1;
+                    if (mc < 0) bits = -1;
+                    else b->uim[im][mc / XC95_MCS] |= 1u << (mc % XC95_MCS);
+                }
+                im_of[s] = im;
             } else {
                 const XSig *sig = &net->sig[s];
                 int kind = sig->kind == XS_NODE ? XC95_SRC_MC : XC95_SRC_IOB;
                 int mc = sig->kind == XS_PAD_IN ? pl->sig_slot[s] : pl->node_slot[sig->node];
                 if (xc9500 && kind == XC95_SRC_MC) {
-                    bits = local_feedback(d, fb, im, mc);
+                    /* a gated node only through the interconnect, where
+                     * its output enable acts */
+                    bits = net->node[sig->node].gated ? -1 : local_feedback(d, fb, im, mc);
                     if (bits < 0 && mc >= 0) {
                         /* the wired AND of the interconnect with this macrocell alone */
                         bits = xc95_imux_choice(d, im, XC95_SRC_UIM, 0);
                         for (int src = 0; src < d->n_fbs; src++) b->uim[im][src] = 0;
                         b->uim[im][mc / XC95_MCS] = 1u << (mc % XC95_MCS);
+                        if (uim_inv[mc]) flip |= 1ull << im;
                     }
                 } else {
                     bits = xc95_imux_choice(d, im, kind, mc);
@@ -150,7 +185,9 @@ int xc95_place_config(const XNet *net, const XPlace *pl, const char *design, Xc9
             if (xc9500) {
                 /* the pad and the interconnect off unless used */
                 mc_value(&f, m, XC95_MF_IOB_OE, XC95_V_GND);
-                mc_value(&f, m, XC95_MF_UIM_OE, to_uim[fb * XC95_MCS + j] ? XC95_V_VCC : XC95_V_GND);
+                int k = fb * XC95_MCS + j, gated = s->node >= 0 && net->node[s->node].gated;
+                mc_value(&f, m, XC95_MF_UIM_OE, !to_uim[k] ? XC95_V_GND : gated ? XC95_V_OE_MUX : XC95_V_VCC);
+                mc_flag(&f, m, XC95_MF_UIM_INV, to_uim[k] && uim_inv[k]);
                 mc_value(&f, m, XC95_MF_OUT, XC95_V_COMB);
             }
             int any = s->node >= 0;
@@ -167,9 +204,9 @@ int xc95_place_config(const XNet *net, const XPlace *pl, const char *design, Xc9
                 const XNode *x = &net->node[s->term_node[t]];
                 if (s->use[t] == XT_SPECIAL) {
                     const XCover *c = s->term_cube[t] < 0 ? &x->xor_pt : &x->c[s->term_cube[t]].pt;
-                    put_cube(&m->pt[t], c, 0, im_of, &f);
+                    put_cube(&m->pt[t], c, 0, im_of, flip, &f);
                 } else {
-                    put_cube(&m->pt[t], &x->sum, s->term_cube[t], im_of, &f);
+                    put_cube(&m->pt[t], &x->sum, s->term_cube[t], im_of, flip, &f);
                 }
             }
             mc_value(&f, m, XC95_MF_IMPORT_UP, s->up_sum ? XC95_V_SUM : XC95_V_EXPORT);
@@ -334,6 +371,12 @@ void xc95_place_report(FILE *fp, const XNet *net, const XMapStats *st, const XPl
         fprintf(fp, "Pins split from their logic (too many inputs for their block): %d\n", pl->split);
     if (pl->demoted)
         fprintf(fp, "Global nets given as product terms: %d\n", pl->demoted);
+    if (st->wired)
+        fprintf(fp, "Wired ANDs on the interconnect: %d, in place of %d macrocell%s and %d product term%s\n",
+                st->wired, st->wired_mcs, st->wired_mcs == 1 ? "" : "s", st->wired_pts,
+                st->wired_pts == 1 ? "" : "s");
+    if (st->gated)
+        fprintf(fp, "Nodes whose output enable gates the interconnect: %d\n", st->gated);
     fprintf(fp, "\nGlobal nets\n\n");
     for (int k = 0; k < 3; k++)
         if (pl->gck_sig[k] >= 0)
@@ -353,6 +396,32 @@ void xc95_place_report(FILE *fp, const XNet *net, const XMapStats *st, const XPl
             if (pl->foe_goe[j] >= 0)
                 fprintf(fp, "  FOE%d  %s%s (GTS%d)\n", j, pl->foe_inv[j] ? "!" : "",
                         net->sig[pl->gts_sig[pl->foe_goe[j]]].name, pl->foe_goe[j] + 1);
+    }
+
+    if (st->wired || st->gated) {
+        /* XC9500: what the interconnect carries besides single outputs */
+        fprintf(fp, "\nInterconnect\n\n");
+        for (int fb = 0; fb < d->n_fbs; fb++)
+            for (int im = 0; im < d->family->n_imux; im++) {
+                int s = pl->imux_sig[fb][im];
+                if (s < 0 || net->sig[s].kind != XS_WAND) continue;
+                const XSig *sig = &net->sig[s];
+                fprintf(fp, "  FB%d input %-3d wired AND %s =", fb + 1, im, sig->name);
+                for (int l = 0; l < xcover_lits(&sig->wand); l++) {
+                    int node = net->sig[sig->wand.lit[l] >> 1].node;
+                    int slot = node >= 0 ? pl->node_slot[node] : -1;
+                    fprintf(fp, "%s %s%s", l ? " &" : "", sig->wand.lit[l] & 1 ? "!" : "",
+                            net->sig[sig->wand.lit[l] >> 1].name);
+                    if (slot >= 0) fprintf(fp, " (%s)", slot_name(name, sizeof(name), slot));
+                }
+                fputc('\n', fp);
+            }
+        for (int i = 0; i < net->n_node; i++) {
+            const XNode *n = &net->node[i];
+            if (n->dead || !n->gated || pl->node_slot[i] < 0) continue;
+            fprintf(fp, "  %-10s drives %s while its output enable is on\n",
+                    slot_name(name, sizeof(name), pl->node_slot[i]), net->sig[n->sig].name);
+        }
     }
 
     fprintf(fp, "\nPins\n\n  Pin   Macrocell  Use     Signal\n");

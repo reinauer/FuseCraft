@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026, LinCUPL team
  *
- * xc95_map.c - map a netlist to XC9500XL macrocells.
+ * xc95_map.c - map a netlist to XC9500XL and XC9500 macrocells.
  *
  * 1. Latches become combinational nodes that hold their value through
  *    their own feedback.
@@ -17,7 +17,12 @@
  *    per five product terms, do not grow. A pin that only buffers or
  *    inverts a register or a latch no other node reads takes that node
  *    over.
- * 3. Controls: a clock, reset, set or output enable that is a single pin
+ * 3. A buried node with an output enable (XC9500, gated: it reads 1
+ *    while the enable is off) keeps the enable only where that is one
+ *    product term and its function then takes fewer terms than
+ *    f | !oe; otherwise it becomes that function. Without the XC9500
+ *    interconnect every such node does.
+ *    Controls: a clock, reset, set or output enable that is a single pin
  *    is a candidate for a global net, one that is one product term uses
  *    the macrocell's control term, anything else gets a node of its own.
  *    A clock enable of more than one term, or with both reset and set on
@@ -41,7 +46,10 @@
  *    longest one has (resubstitution).
  * 6. Global nets: per kind the candidates used most (the design's
  *    requests first, then by name); the others use product terms.
- * 7. The check: every function of the mapped netlist, built back from
+ * 7. XC9500: a combinational node whose function is a single product
+ *    term of macrocell outputs becomes a wired AND of the interconnect
+ *    (xc95_uim.c), which needs no macrocell.
+ * 8. The check: every function of the mapped netlist, built back from
  *    its product terms, is compared with the design's, both expanded
  *    through their combinational nodes down to pins and registers.
  *
@@ -405,7 +413,8 @@ static void collapse(Map *m)
         if (n->f >= 2 && xbdd_depends(n->f, n->sig)) continue;
         if (n->pad && m->opt->density) continue;
         IntList *u = &users[n->sig];
-        int ok = u->n > 0, before = 0, after = 0;
+        XBdd value = xc95_node_value(n);
+        int ok = u->n > 0 && value >= 0, before = 0, after = 0;
         if (m->opt->density) before = mc_cost(data_terms(m, n, n->f, 1000));
         XBdd *nf = xmalloc((size_t)(u->n + 1) * (XC_COUNT + 1) * sizeof(XBdd));
         for (int k = 0; k < u->n && ok; k++) {
@@ -415,7 +424,7 @@ static void collapse(Map *m)
                 continue;
             }
             XBdd *r = nf + (size_t)k * (XC_COUNT + 1);
-            r[0] = xbdd_compose(x->f, n->sig, n->f);
+            r[0] = xbdd_compose(x->f, n->sig, value);
             if (r[0] < 0) { ok = 0; break; }
             if (r[0] != x->f) {
                 int t = data_terms(m, x, r[0], m->opt->pterms);
@@ -428,7 +437,7 @@ static void collapse(Map *m)
             for (int c = 0; c < XC_COUNT && ok; c++) {
                 r[c + 1] = x->ctl[c];
                 if (x->ctl[c] < 2) continue;
-                r[c + 1] = xbdd_compose(x->ctl[c], n->sig, n->f);
+                r[c + 1] = xbdd_compose(x->ctl[c], n->sig, value);
                 if (r[c + 1] < 0 || (r[c + 1] != x->ctl[c] && !collapsible_into_control(c, r[c + 1])))
                     ok = 0;
             }
@@ -535,7 +544,7 @@ static void control(Map *m, int i, int k)
     if (f == XBDD_NONE) return;
     if ((k == XC_AR || k == XC_AP) && f == XBDD_FALSE) return;
     if ((k == XC_OE || k == XC_CE) && f == XBDD_TRUE) return;
-    int s = k != XC_CE ? pin_literal(net, f, &neg) : -1;
+    int s = k != XC_CE && !(k == XC_OE && n->gated) ? pin_literal(net, f, &neg) : -1;
     if (s >= 0) {
         c->kind = XCT_GLOBAL;       /* a candidate; decided in globals() */
         c->sig = s;
@@ -918,6 +927,28 @@ static int map_node(Map *m, int i)
     return 0;
 }
 
+/* A gated node keeps its output enable on the interconnect (XC9500) only
+ * where that takes fewer terms, the enable's term included, than its
+ * value as a plain function, f | !oe; it is one otherwise. */
+static void gate_choice(Map *m, int i)
+{
+    XNode *n = &m->net->node[i];
+    if (!n->gated) return;
+    XBdd oe = n->ctl[XC_OE], plain = xc95_node_value(n);
+    XCover c;
+    int inv, keep = 0;
+    xcover_init(&c);
+    int single = oe >= 2 && single_term(oe, 0, &c, &inv);
+    xcover_free(&c);
+    if (single && plain >= 0 && n->f >= 0 && !(n->f >= 2 && xbdd_depends(n->f, n->sig))) {
+        Form a, b;
+        int tg = best_form(m, n->f, -1, m->opt->pterms, &a);
+        int tp = tg >= 0 ? best_form(m, plain, -1, tg + 1, &b) : 0;
+        keep = tg >= 0 && tp < 0;
+    }
+    if (!keep) xc95_ungate(n);
+}
+
 /* ---- 5b. resubstitution ---- */
 
 #define RESUB_INPUTS 64     /* functions of more inputs are left as they are */
@@ -950,7 +981,9 @@ static int comb_node(const XNet *net, int s)
 {
     if (net->sig[s].kind != XS_NODE) return -1;
     int j = net->sig[s].node;
-    if (j < 0 || net->node[j].dead || is_register(&net->node[j]) || net->node[j].kind != XN_COMB) return -1;
+    if (j < 0 || net->node[j].dead || is_register(&net->node[j]) || net->node[j].kind != XN_COMB ||
+        net->node[j].gated)
+        return -1;
     if (net->node[j].f < 2 || xbdd_depends(net->node[j].f, s)) return -1;
     return j;
 }
@@ -1234,6 +1267,8 @@ static XBdd mapped_value(const XNode *n)
     XBdd v = cover_value(&n->sum);
     if (n->inv) v = xbdd_not(v);
     if (n->has_xor) v = xbdd_xor(v, cover_value(&n->xor_pt));
+    if (n->gated && n->c[XC_OE].kind == XCT_PT)
+        v = xbdd_or(v, xbdd_not(cover_value(&n->c[XC_OE].pt)));
     return v;
 }
 
@@ -1251,7 +1286,18 @@ static XBdd expand_sig(Expand *e, int s)
 {
     XNet *net = e->m->net;
     XSig *sig = &net->sig[s];
-    if (sig->kind != XS_NODE || sig->node < 0) return xbdd_var(s);
+    if (sig->kind == XS_WAND && e->mapped) {
+        /* the AND of its macrocell outputs */
+        XBdd r = XBDD_TRUE;
+        for (int l = 0; l < xcover_lits(&sig->wand) && r >= 0; l++) {
+            int m = sig->wand.lit[l] >> 1;
+            XBdd v = expand_sig(e, m);
+            if (v < 0) return XBDD_FAIL;
+            r = xbdd_and(r, sig->wand.lit[l] & 1 ? xbdd_not(v) : v);
+        }
+        return r;
+    }
+    if ((sig->kind != XS_NODE && sig->kind != XS_WAND) || sig->node < 0) return xbdd_var(s);
     const XNode *n = &net->node[sig->node];
     if (!e->mapped && n->dead && n->absorbed_by)
         return xbdd_lit(net->node[n->absorbed_by - 1].sig, net->node[n->absorbed_by - 1].absorbed_inv);
@@ -1378,6 +1424,7 @@ void xc95_map_defaults(XMapOptions *opt)
     opt->n_gck = 3;
     opt->n_gts = 4;
     opt->check = 1;
+    opt->interconnect = 1;
 }
 
 int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)
@@ -1388,8 +1435,10 @@ int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)
     latches(&m);
     for (int i = 0; i < net->n_node; i++) {
         XNode *n = &net->node[i];
+        /* only the XC9500 interconnect gates a node */
+        if (!opt->interconnect || !opt->xc9500) xc95_ungate(n);
         n->orig_kind = n->kind;
-        n->orig_f = n->f;
+        n->orig_f = xc95_node_value(n);
         for (int k = 0; k < XC_COUNT; k++) n->orig_ctl[k] = n->ctl[k];
     }
     /* A fan-in list contains each signal at most once. */
@@ -1403,6 +1452,7 @@ int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)
     int ok = 1;
     for (int i = 0; i < net->n_node && ok; i++) {
         if (net->node[i].dead) continue;
+        gate_choice(&m, i);
         controls(&m, i);
         if (!map_node(&m, i)) {
             fprintf(stderr, "xc95fit: %s: the logic of %s %s\n", net->source,
@@ -1413,10 +1463,12 @@ int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)
     }
     if (ok) resubstitute(&m);
     if (ok) globals(&m);
+    if (ok && opt->interconnect && opt->xc9500) xc95_wired_and(net, st);
     for (int i = 0; i < net->n_node && ok; i++) {
         const XNode *n = &net->node[i];
         if (n->dead) continue;
         st->macrocells++;
+        st->gated += n->gated;
         st->registers += n->reg != 0;
         st->sum_terms += n->sum.n;
         st->xor_terms += n->has_xor;
@@ -1490,6 +1542,10 @@ void xc95_map_write(FILE *fp, const XNet *net, const XMapStats *st)
             fprintf(fp, "%s\n", used ? "" : " unused");
         } else if (sig->kind == XS_PAD_READ) {
             fprintf(fp, "padread %s\n", sig->name);
+        } else if (sig->kind == XS_WAND) {
+            fprintf(fp, "wand %s = ", sig->name);
+            write_cube(fp, net, &sig->wand, 0);
+            fputc('\n', fp);
         }
     }
     for (int j = 0; j < st->n_gck; j++)
@@ -1507,6 +1563,7 @@ void xc95_map_write(FILE *fp, const XNet *net, const XMapStats *st)
             if (sig->pin) fprintf(fp, " pin %d", sig->pin);
         }
         if (n->out_inv) fprintf(fp, " outinv");
+        if (n->gated) fprintf(fp, " gated");
         if (n->reg && n->init) fprintf(fp, " init");
         fprintf(fp, " terms %d\n", n->sum.n + n->has_xor);
         fprintf(fp, "    sum%s", n->inv ? " inv" : "");
@@ -1531,4 +1588,7 @@ void xc95_map_write(FILE *fp, const XNet *net, const XMapStats *st)
             st->control_terms);
     fprintf(fp, "# unused %d, collapsed %d, split nodes %d, control nodes %d, checked %d, unchecked %d\n",
             st->unused, st->collapsed, st->split_nodes, st->control_nodes, st->checked, st->unchecked);
+    if (st->wired || st->gated)
+        fprintf(fp, "# wired ANDs %d (saving %d macrocells, %d product terms), gated nodes %d\n", st->wired,
+                st->wired_mcs, st->wired_pts, st->gated);
 }

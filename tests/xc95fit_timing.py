@@ -39,6 +39,13 @@ term (s) takes the delay of a term into the sum. The configuration
 xc9500.cfg is timed with -timing: a sum of macrocell outputs from the
 wired AND of the interconnect, low-power terms, slow slew.
 
+wand5.pld: the AND of forty registers on the XC9572, five of them in a
+wired AND of the interconnect, which takes the delay of the interconnect
+as one macrocell does: one level of logic, two with -nouim. gated5.pld
+(-optimize density): a node whose macrocell drives the interconnect only
+while its output enable term is on; the enable reaches the reading
+block through the term and the interconnect.
+
 Usage: xc95fit_timing.py <bindir>
 """
 import re
@@ -312,6 +319,40 @@ def main():
                            ('FB2_6', 'tCO'): d['FCLK'] + d['CLK_Q'] + d['SLOW'],
                            ('FB2_5', 'tCO'): d['FCLK'] + d['CLK_Q'] + d['SLOW'],
                            ('P9', 'period'): max(d['CLK_Q'] + d['FBK'] + d['LP'] + d['SU'], 2 * d['W'])})
+
+        # the XC9500 interconnect: a wired AND, an enable on it
+        regs = ['q%d' % i for i in range(40)]
+        (work / 'wand5.pld').write_text(
+            'Name wand5; Device xc9572pc84;\nproperty xilinx { timing_report = on };\n'
+            'pin = clk; pin = ld; pin = [d0..d3]; pin = y;\npinnode = [q0..q39];\n[q0..q39].ck = clk;\n' +
+            ''.join('q%d.d = ld & d%d # !ld & q%d;\n' % (i, i % 4, i) for i in range(40)) +
+            'y = %s;\n' % ' & '.join(regs))
+        out = run(['cupl', '-jx', 'wand5.pld'], work)
+        assert 'wand5.jed written' in out, out[-2000:]
+        (work / 'gated5.pld').write_text(
+            'Name gated5; Device xc9572pc84;\nproperty xilinx { timing_report = on };\n'
+            'pin = [a0..a3]; pin = [e0..e5]; pin = [x0..x3]; pin = [y0..y3];\npinnode = n;\n'
+            'n = a0 $ a1 $ a2 $ a3;\nn.oe = e0 & e1 & e2 & e3 & e4 & e5;\n' +
+            ''.join('y%d = n & x%d;\n' % (i, i) for i in range(4)))
+        out = run(['cupl', '-jx', 'gated5.pld'], work)
+        assert 'gated5.jed written' in out, out[-2000:]
+        for grade in (7, 10, 15):
+            d = SPEED5[grade]
+            level = d['UIM'] + d['HP'] + d['COMB']
+            reg = d['FCLK'] + d['CLK_Q']
+            run(['xc95fit', 'wand5.pla', '-str', 'tPD', str(grade)], work)
+            fit = (work / 'wand5.fit').read_text()
+            assert 'Wired ANDs on the interconnect: 1,' in fit, fit
+            checks += compare('wired AND -%d' % grade, parse(fit), {('y', 'tCO'): reg + level + d['FAST']})
+            run(['xc95fit', 'wand5.pla', '-str', 'tPD', str(grade), '-nouim'], work)
+            checks += compare('two levels -%d' % grade, parse((work / 'wand5.fit').read_text()),
+                              {('y', 'tCO'): reg + 2 * level + d['FAST']})
+            run(['xc95fit', 'gated5.pla', '-str', 'tPD', str(grade), '-optimize', 'density'], work)
+            fit = (work / 'gated5.fit').read_text()
+            assert 'Nodes whose output enable gates the interconnect: 1' in fit, fit
+            enable = d['IMUX'] + d['PT_OE'] + level + d['FAST']
+            checks += compare('enable on the interconnect -%d' % grade, parse(fit),
+                              {('y%d' % i, 'tPD'): enable for i in range(4)})
     print('xc95fit timing: %d delays checked' % checks)
 
 

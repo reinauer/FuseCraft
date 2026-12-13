@@ -1419,6 +1419,7 @@ static int source(P *p, int s, int *kind)
         return p->pl->sig_slot[s];
     }
     *kind = sig->kind == XS_PAD_READ ? 0 : 1;
+    if (sig->kind == XS_WAND) return p->xc9500 ? 0 : -1;    /* any block input */
     return sig->node >= 0 ? p->pl->node_slot[sig->node] : -1;
 }
 
