@@ -5,6 +5,12 @@
 
 enum { SIM_EXPORT_LABELS = 1u << 2 };
 
+/* Only the two standalone converters link the generated dictionary.
+ * An empty library path selects it after normal discovery failed. */
+typedef size_t (*sim_image_reader_t)(const char *, unsigned char *);
+size_t sim_builtin_device(const char *name, unsigned char *image);
+void sim_set_builtin_reader(sim_image_reader_t reader);
+
 void sim_export_devices(FILE *out);
 int sim_cupl_project(const char *dest, const char *path, const char *library,
                      const char *device, unsigned flags, const char *pins,

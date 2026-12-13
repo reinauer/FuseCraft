@@ -17,9 +17,9 @@ from equations import jedec, probe_map, put_term
 BIN = Path(sys.argv[1]).resolve()
 
 
-def run(tool, *args, expected=0):
+def run(tool, *args, expected=0, env=None):
     name = tool + ('.exe' if os.name == 'nt' else '')
-    p = subprocess.run([BIN / name, *args], capture_output=True, text=True, timeout=30)
+    p = subprocess.run([BIN / name, *args], capture_output=True, text=True, timeout=30, env=env)
     assert p.returncode == expected, (args, p.returncode, p.stdout[:100], p.stderr[:500])
     if expected:
         assert p.stderr and not p.stdout, (args, p.stdout[:100])
@@ -40,6 +40,17 @@ def layouts():
         f.write_bytes(jedec(d, bits))
         args = ('--no-names', '--equations', f)
         graph = json.loads(run('jedsim', *args, '--format=graph-json'))
+        assert run('jedsim', *args, '--format=opal').strip(), d
+        # Unresolvable LIBCUPL suppresses system library search. Explicit
+        # -u must still fail even though this model is built into the CLI.
+        isolated = dict(os.environ, LIBCUPL=str(Path('absent.dl').resolve()))
+        assert graph == json.loads(run('jedsim', *args, '--format=graph-json', env=isolated)), d
+        named = run('jedsim', '--equations', '--labels', '--format=graph-json', f)
+        assert named == run('jed2pld', '-s', '-o', '-', '--format=graph-json', f, env=isolated), d
+        if d.name == 'PAL16L8':
+            run('jedsim', *args, '-u', 'absent.dl', env=isolated, expected=2)
+            run('jed2pld', '-s', '-o', '-', '--format=verilog', '-u', 'absent.dl',
+                f, env=isolated, expected=2)
         nodes = {n[0] for n in graph['nodes']}
         assert graph['npins'] == d.pins, d
         for port in graph['ports']:
