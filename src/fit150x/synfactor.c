@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
 
 #include "fit_types.h"
 #include "base.h"
@@ -1026,25 +1027,35 @@ static int factor_cube_gain_speed(FitEntity *e, FitList *funcs, FitList *terms, 
     return pterm_count_literals(cube, nwords) * (nterms - 1) - nterms + 1;
 }
 
-static int factor_count_ptr(void *item, FitList *l)
-{
-    int n = 0;
-    int i;
+/* Number of candidates per term, for the terms of the best cubes only:
+ * an open-addressing table of term pointers and counts. */
+typedef struct FactorTermCount {
+    void **keys;
+    int *counts;
+    size_t mask;
+} FactorTermCount;
 
-    if (l == NULL)
-        return 0;
-    for (i = 0; i < l->count; i++)
-        if (item == l->items[i])
-            n++;
-    return n;
+static size_t factor_tc_slot(const FactorTermCount *tc, void *key)
+{
+    uint64_t h = (uint64_t)(uintptr_t)key * 0x9e3779b97f4a7c15ull;
+    size_t i = (size_t)(h ^ (h >> 32)) & tc->mask;
+
+    while (tc->keys[i] != NULL && tc->keys[i] != key)
+        i = (i + 1) & tc->mask;
+    return i;
 }
 
-/* among the best cubes, the first whose
- * terms are shared with the fewest other candidates */
+/* among the best cubes, the first whose terms are shared with the fewest
+ * other candidates.  The candidates of each term of the best cubes are
+ * counted in one pass over all candidates, not in a pass per term: wide
+ * functions such as a parity have thousands of candidates with the same
+ * gain. */
 static int factor_cube_choose(FitEntity *e, FitList *funcs, FitList *cands, FitList *best,
                               int nwords)
 {
-    FitList *all;
+    FactorTermCount tc;
+    size_t size = 16;
+    int n_best = 0;
     int least = 1000000;
     int choice = 0;    /* stays 0 when nothing is below 1000000 */
     int i, j;
@@ -1054,12 +1065,28 @@ static int factor_cube_choose(FitEntity *e, FitList *funcs, FitList *cands, FitL
     (void)nwords;
     if (best != NULL && best->count == 1)
         return FIT_PTR2INT(best->items[0]);
-    all = list_create();
+    for (i = 0; i < LCOUNT(best); i++)
+        n_best += LCOUNT(((FactorCube *)cands->items[FIT_PTR2INT(best->items[i])])->terms);
+    while (size < 2 * (size_t)n_best)
+        size *= 2;
+    tc.keys = util_calloc(size, sizeof *tc.keys);
+    tc.counts = util_calloc(size, sizeof *tc.counts);
+    tc.mask = size - 1;
+    for (i = 0; i < LCOUNT(best); i++) {
+        FitList *terms = ((FactorCube *)cands->items[FIT_PTR2INT(best->items[i])])->terms;
+
+        for (j = 0; j < LCOUNT(terms); j++)
+            tc.keys[factor_tc_slot(&tc, terms->items[j])] = terms->items[j];
+    }
     for (i = 0; i < LCOUNT(cands); i++) {
         FitList *terms = ((FactorCube *)cands->items[i])->terms;
 
-        for (j = 0; j < LCOUNT(terms); j++)
-            list_add(all, terms->items[j]);
+        for (j = 0; j < LCOUNT(terms); j++) {
+            size_t k = factor_tc_slot(&tc, terms->items[j]);
+
+            if (tc.keys[k] != NULL)
+                tc.counts[k]++;
+        }
     }
     for (i = 0; i < LCOUNT(best); i++) {
         int idx = FIT_PTR2INT(best->items[i]);
@@ -1067,13 +1094,14 @@ static int factor_cube_choose(FitEntity *e, FitList *funcs, FitList *cands, FitL
         int shared = 0;
 
         for (j = 0; j < LCOUNT(terms); j++)
-            shared += factor_count_ptr(terms->items[j], all) - 1;
+            shared += tc.counts[factor_tc_slot(&tc, terms->items[j])] - 1;
         if (shared < least) {
             choice = idx;
             least = shared;
         }
     }
-    list_destroy(&all);
+    free(tc.keys);
+    free(tc.counts);
     return choice;
 }
 

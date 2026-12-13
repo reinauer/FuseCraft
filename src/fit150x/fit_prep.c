@@ -2370,8 +2370,30 @@ static FitEntity *fit_prep_pick_smaller(FitEntity *a, FitEntity *b, FitList *nam
     return b;
 }
 
+/* The minimised design as fit_prep_pick_smaller leaves it when the
+ * factorised version is not the smaller one: the XOR list (names: by name)
+ * and the foldbacks of min, and min's work list. */
+static FitEntity *fit_prep_keep_minimised(FitEntity *min, FitList *xor_start, FitList *names)
+{
+    g_opt.xor_list = list_copy(xor_start);
+    fit_prep_xor_rebind(min, names);
+    fit_prep_filter_xor_list(min);
+    fit_prep_find_foldbacks(min);
+    alloc_build_fct_list(min, place_xor_local_ids(min));
+    return min;
+}
+
 /* minimised copy of ent; when it needs more macrocells than the
- * device has, the factorised version is tried and the smaller one kept */
+ * device has, the factorised version is tried and the smaller one kept.
+ *
+ * A factorisation into more functions than the device has product terms
+ * is not followed further: it cannot be placed as it stands, and putting
+ * it back together substitutes its foldbacks one by one, each followed by
+ * a minimisation of the function that reads it.  For a wide parity
+ * multiplied out (a sum of thousands of products) the factorisation for
+ * speed gives some 1500 functions, and those minimisations of functions of
+ * a thousand product terms took hours, only to give a design larger than
+ * the minimised one. */
 static FitEntity *fit_prep_reduce(FitEntity *ent, int criterion, int target)
 {
     FitList *xor_start = list_copy(g_opt.xor_list);
@@ -2388,6 +2410,12 @@ static FitEntity *fit_prep_reduce(FitEntity *ent, int criterion, int target)
     if (g_dev->n_macrocells < alloc_build_fct_list(min, place_xor_local_ids(min))) {
         fact = factor_entity(min, target, criterion, 1, 1, 0);
         fit_drv_inline_ctrl_products(fact);
+        if (LN(fact->fcts) > FIT_PT_PER_MC * g_dev->n_macrocells) {
+            entity_free(&fact);
+            min = fit_prep_keep_minimised(min, xor_start, names);
+            list_destroy(&names);
+            return min;
+        }
         fmin = domlist_minimise_entity(fact, 1, 1, 0x32);
         entity_free(&fact);
         fit_prep_xor_rebind(fmin, names);
