@@ -40,6 +40,9 @@ void graph_pin(graph_t *g, unsigned pin, const char *label, int input, int outpu
 void graph_from_equations(graph_t *g, const sim_equations_t *e);
 void jed95_graph(graph_t *g);
 void jed150x_graph(graph_t *g);
+enum { SIM_EXPORT_PROJECT = 1u << 3 };
+void jed150x_project_check(void);
+void cupl_device_name(sim_equations_t *e);
 int sim_load_export(graph_t *graph, const char *path, const char *library, const char *device,
                     unsigned flags, sim_equations_t *equations, const char *pins,
                     char *error, size_t size);

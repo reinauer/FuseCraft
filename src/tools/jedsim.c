@@ -61,6 +61,7 @@ static void usage(FILE *out)
                  "Inputs start at 0, output pins as '*'. The first transition settles\n"
                  "power-up without a clock edge. Levels are pin levels.\n"
                  "--devices lists decoder models. --formats FILE checks the selected image.\n"
+                 "--project DIR creates an ATF150x AS project with --equations --pld.\n"
                  "--profile=portable enables generic abel, ahdl and virtual cupl.\n"
                  "--package CODE qualifies -d PART. HDL uses --profile=portable.\n"
                  "--format selects text, cupl, json, opal, galette, verilog, vhdl or graph-json.\n"
@@ -576,7 +577,7 @@ int main(int argc, char **argv)
     size_t script_len = 0;
     const char *target = NULL, *pins = NULL;
     int alternate = 0, list = 0;
-    const char *package = NULL, *profile = NULL;
+    const char *package = NULL, *profile = NULL, *project = NULL;
     if (argc == 2 && !strcmp(argv[1], "--devices")) {
         sim_export_devices(stdout);
         return fflush(stdout) || ferror(stdout) ? EXIT_ERROR : 0;
@@ -606,6 +607,8 @@ int main(int argc, char **argv)
             flags |= SIM_LOAD_STRICT;
         } else if (options && !strcmp(arg, "--formats")) {
             list = 1;
+        } else if (options && !strcmp(arg, "--project") && !project && i+1 < argc) {
+            project = argv[++i];
         } else if (options && !strcmp(arg, "--package") && !package && i+1 < argc) {
             package = argv[++i];
         } else if (options && !strncmp(arg, "--profile=", 10) && !profile) {
@@ -685,6 +688,17 @@ int main(int argc, char **argv)
         }
     } else if (!lincupl_find_default_dl(library, sizeof(library))) {
         snprintf(library, sizeof(library), "lincupl.dl");
+    }
+    if (project) {
+        if (!equations || strcmp(target, "cupl")) {
+            fprintf(stderr, "jedsim: --project requires --equations --format=cupl with the native profile\n");
+            free(script);
+            return EXIT_ERROR;
+        }
+        if (sim_cupl_project(project, path, library, device_name, flags, pins, message, sizeof(message)))
+            return 0;
+        fprintf(stderr, "jedsim: %s: %s\n", path, message);
+        return EXIT_ERROR;
     }
     if (equations || list)
         return export_design(path, library, device_name, flags, target, pins,
