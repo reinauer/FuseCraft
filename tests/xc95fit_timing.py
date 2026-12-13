@@ -46,6 +46,13 @@ as one macrocell does: one level of logic, two with -nouim. gated5.pld
 while its output enable term is on; the enable reaches the reading
 block through the term and the interconnect.
 
+A set or reset term of the XC9500 is a term like those of the sum and
+has their delay, in high performance or low power: the configuration
+written by SR5_CFG resets one register by a high-performance term and
+sets another by a low-power one, on every 5 V part, and -timing must
+give the set/reset path delays of SR5 (input pad, term, register, fast
+output buffer) at every grade.
+
 Usage: xc95fit_timing.py <bindir>
 """
 import re
@@ -79,6 +86,31 @@ SPEED5 = {
     15: dict(CLK_Q=0.5, COMB=3.0, FCLK=3.0, FOE=11.0, FSR=7.5, IMUX=4.5, HP=3.0, LP=11.5, PT_CLK=2.5, PT_OE=9.5,
              PT_SR=3.0, FAST=4.5, SLOW=9.5, SR_Q=8.0, UIM=11.0, FBK=3.5, SU=3.5, H=4.5, W=5.0),
 }
+
+# XC9500 set/reset paths in ns: input pad through a high-performance and
+# a low-power set or reset term to the fast output, by part and grade
+SR5 = {
+    'xc9536-pc44': {5: (10.5, 18.5), 7: (13.5, 21.5), 10: (16.0, 24.5), 15: (20.0, 28.5)},
+    'xc9572-pc84': {7: (13.5, 21.5), 10: (16.0, 24.5), 15: (20.0, 28.5)},
+    'xc95108-pc84': {7: (13.5, 21.5), 10: (16.0, 24.5), 15: (20.0, 28.5), 20: (24.0, 32.5)},
+    'xc95144-pq100': {7: (13.5, 21.5), 10: (16.0, 24.5), 15: (20.0, 28.5)},
+    'xc95216-hq208': {10: (16.0, 24.5), 15: (20.0, 28.5), 20: (24.0, 32.5)},
+    'xc95288-hq208': {10: (16.0, 24.5), 15: (20.0, 28.5), 20: (24.0, 32.5)},
+}
+
+# FB2_2 is reset by a & b (pads of FB1_2 and FB1_5) through a
+# high-performance term, FB2_5 set by a & !b through a low-power one
+SR5_CFG = """\
+device {part}
+global fclk0=gclk0
+fb 2 enable
+mc FB2_2 pt0=sum pt0hp pt2=special pt2hp clk=fclk0 rst=pt out=ff reg=dff ioboe=vcc slew=fast
+pt FB2_2 0 pad:FB1_8
+pt FB2_2 2 pad:FB1_2 pad:FB1_5
+mc FB2_5 pt0=sum pt3=special clk=fclk0 set=pt out=ff reg=dff ioboe=vcc slew=fast
+pt FB2_5 0 pad:FB1_8
+pt FB2_5 3 pad:FB1_2 !pad:FB1_5
+"""
 
 DESIGN5 = """\
 Name paths5; Device xc9572pc84;
@@ -353,6 +385,16 @@ def main():
             enable = d['IMUX'] + d['PT_OE'] + level + d['FAST']
             checks += compare('enable on the interconnect -%d' % grade, parse(fit),
                               {('y%d' % i, 'tPD'): enable for i in range(4)})
+
+        # set/reset terms on every 5 V part and grade
+        for part, grades in SR5.items():
+            (work / 'sr5.cfg').write_text(SR5_CFG.format(part=part))
+            run(['xc95fit', '-config', 'sr5.cfg', '-o', 'sr5.jed'], work)
+            for grade, (hp, lp) in grades.items():
+                out = run(['xc95fit', '-timing', 'sr5.jed', '-str', 'tPD', str(grade)], work)
+                assert '%s, speed grade -%d' % (part.split('-')[0], grade) in out, out
+                checks += compare('set/reset terms %s -%d' % (part, grade), parse(out),
+                                  {('FB2_2', 'tAO'): hp, ('FB2_5', 'tAO'): lp})
     print('xc95fit timing: %d delays checked' % checks)
 
 

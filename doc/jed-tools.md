@@ -1138,10 +1138,10 @@ output enable, and the output buffer by slew rate. On the XC9500 a
 macrocell output reaches a block input by local feedback or through the
 interconnect (the wired AND, which arrives with its latest macrocell),
 each with its own delay, and a set or reset term has the delay of a term
-into the sum. A macrocell that drives the interconnect only while its
-output enable is on also delays the block input by its enable: the
-enable term or global enable as it would reach a pin, then the
-interconnect. It lists
+into the sum, high-performance or low-power as the term is set. A
+macrocell that drives the interconnect only while its output enable is
+on also delays the block input by its enable: the enable term or global
+enable as it would reach a pin, then the interconnect. It lists
 
 - per output pin: `tPD` from an input pin through logic only, `tCO`
   from a clock pin (also through registers whose clock is a product term

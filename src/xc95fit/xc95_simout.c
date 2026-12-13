@@ -436,7 +436,7 @@ static void macrocell(Ctx *c, int m)
             global(c, "GSR", 0, t->fsr, t->fsr_inv, ps[XC95_T_IBUF_FSR], gsr, sizeof(gsr));
             snprintf(dst, 64, "%s", gsr);
         } else if (kind == XTC_PT) {
-            pterm(c, m, which ? 3 : 2, ps[XC95_T_IMUX_PT_SR], dst, 64);
+            pterm(c, m, which ? 3 : 2, xc95_timing_sr_term(t, m, which ? 3 : 2), dst, 64);
         }
     }
     /* the XC9500 has no clock enable: no limits for it */
