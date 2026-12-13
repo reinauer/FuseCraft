@@ -134,7 +134,12 @@ int xc95_cfg_encode(const Xc95Config *cfg, uint8_t *fuses, char *err, size_t err
         for (int im = 0; im < fam->n_imux; im++) {
             const Xc95Imux *m = &d->imux[im];
             unsigned bits = b->imux[im];
-            if (m->n_bits < 16 && bits >> m->n_bits) {
+            if (m->n_bits > sizeof(m->bit) / sizeof(m->bit[0])) {
+                snprintf(err, err_size, "FB%d input %d: invalid selector width %u",
+                         fb + 1, im, (unsigned)m->n_bits);
+                return 0;
+            }
+            if (bits >> m->n_bits) {
                 snprintf(err, err_size, "FB%d input %d: selector %u has too many bits",
                          fb + 1, im, bits);
                 return 0;

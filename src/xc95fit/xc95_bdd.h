@@ -41,7 +41,8 @@ XBdd xbdd_low(XBdd f);
 XBdd xbdd_high(XBdd f);
 int xbdd_depends(XBdd f, int var);
 /* The variables f depends on, ascending, into vars (at most max); the
- * number of them (which may be larger than max). */
+ * number of them (which may be larger than max). Pass NULL and zero
+ * to count the variables without storing them. */
 int xbdd_support(XBdd f, int *vars, int max);
 
 /* A sum of products: cube c has the literals lit[start[c]..start[c+1]),

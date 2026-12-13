@@ -315,16 +315,12 @@ int xbdd_support(XBdd f, int *vars, int max)
     if (f < 2) return 0;
     if (++M.stamp == 0) {
         memset(M.mark, 0, M.cap * sizeof(unsigned));
-        if (g_var_mark) memset(g_var_mark, 0, g_var_mark_size * sizeof(unsigned));
+        if (g_var_mark_size) memset(g_var_mark, 0, g_var_mark_size * sizeof(unsigned));
         M.stamp = 1;
     }
-    if (max <= 0) {
-        int scratch;
-        support_walk(f, &scratch, 0, &n);
-        return n;
-    }
     support_walk(f, vars, max, &n);
-    qsort(vars, (size_t)(n < max ? n : max), sizeof(int), cmp_int);
+    if (max > 1 && n > 1)
+        qsort(vars, (size_t)(n < max ? n : max), sizeof(int), cmp_int);
     return n;
 }
 
