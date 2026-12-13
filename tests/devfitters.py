@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import devcompile
 from devlang import catalog
 from devlang.syntax import Error
-from devxc95_pins import CORRECTED, restore
+from devxc95_pins import CORRECTED, MACROCELLS, RESTORED, restore
 
 
 EXAMPLE = '''format = 1
@@ -119,8 +119,10 @@ EXTENDED = {'xc95108pq160': 108, 'xc95144pq160': 144, 'xc95180pq160': 180,
 # The XC9500XL entries have no archival images; their catalog descriptions
 # are the fitter images, with node lines up to the last macrocell.
 COMPLETE = {'xc95144xltq144': 144, 'xc95288xltq144': 288, 'xc95288xlpq208': 288}
-# Every fitter image that differs from its archival image.
-DIFFERENT = set(DELIBERATE) | set(EXTENDED) | set(CORRECTED)
+# Every fitter image that differs from its archival image. The 5 V XC9500
+# entries of the XC95108 and larger also count their macrocells as internal
+# nodes in the header (devxc95_pins).
+DIFFERENT = set(DELIBERATE) | set(EXTENDED) | RESTORED
 
 
 def last_node(image, macrocells):
@@ -375,16 +377,24 @@ def main():
                 added += check_plcc44(item['image'], archive[name]['image'],
                                       default[sibling]['image'], *facts)
             elif name in EXTENDED:
-                image = restore(name, item['image']) if name in CORRECTED else item['image']
+                image = restore(name, item['image'])
                 extended += check_extended(image, archive[name]['image'], EXTENDED[name])
-            elif name in CORRECTED:
-                # devxc95_pins audits the corrected pin records.
+            elif name in RESTORED:
+                # devxc95_pins audits the corrected pin records and headers.
                 assert item['image'] != archive[name]['image'], name
                 assert restore(name, item['image']) == archive[name]['image'], name
             else:
                 assert item['image'] == archive[name]['image'], name
             if name in COMPLETE:
                 last_node(item['image'], COMPLETE[name])
+            if name in MACROCELLS:
+                # The header counts one internal node per macrocell, so the
+                # node of the last macrocell lies within its count.
+                header = catalog.records(item['image'])[3][0]
+                pins, nodes = header[8], struct.unpack_from('<H', header, 12)[0]
+                assert nodes == MACROCELLS[name], name
+                if name in EXTENDED:
+                    assert last_node(item['image'], EXTENDED[name]) == pins + nodes, name
             entries[name] = item
     assert len(entries) == 239 and added == 100 and extended == 877
     # Both packages have the same pins; the completed pin records of the
@@ -423,6 +433,7 @@ def main():
     print(f'PASS: {len(entries) - len(DIFFERENT)} exact fitter images, {added} audited '
           f'f1502plcc44 and f1504plcc44 pin records, {extended} audited node lines past 255, '
           f'{len(CORRECTED)} entries with corrected XC9500 pins, '
+          f'{len(MACROCELLS)} XC9500 headers counting their macrocells, '
           f'{native} native readers, '
           f'{cases} fitter exchange cases, '
           f'{node_cases} node exchange cases, {rejected_count} malformed models/registrations')

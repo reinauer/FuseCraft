@@ -4,7 +4,7 @@ format = 1
 family FITTER_XC95108 {
     architecture = external_fitter
 
-    package { pins = 160 drawing_style = 1 internal_nodes = 100 }
+    package { pins = 160 drawing_style = 1 internal_nodes = 108 }
     fuses { count = 99999 }
     compiler {
         revision = 2
@@ -199,7 +199,7 @@ device xc95108pq160 : FITTER_XC95108 {
 }
 
 device xc95108pc84 : FITTER_XC95108 {
-    package { pins = 84 drawing_style = 1 internal_nodes = 100 }
+    package { pins = 84 drawing_style = 1 internal_nodes = 108 }
     aliases {
         names = ["a1", "a2", "add", "ap", "ar", "ce", "cemux", "cin", "cout", "ck", "ckmux", "d",
             "d1", "d2", "dq", "dx1", "dx2", "export", "fi", "fbk", "gnd", "io", "iocemux",
@@ -245,7 +245,7 @@ device xc95108pc84 : FITTER_XC95108 {
 }
 
 device xc95108pq100 : FITTER_XC95108 {
-    package { pins = 100 drawing_style = 1 internal_nodes = 100 }
+    package { pins = 100 drawing_style = 1 internal_nodes = 108 }
     aliases {
         names = ["a1", "a2", "add", "ap", "ar", "ce", "cemux", "cin", "cout", "ck", "ckmux", "d",
             "d1", "d2", "dq", "dx1", "dx2", "export", "fi", "fbk", "gnd", "io", "iocemux",

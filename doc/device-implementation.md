@@ -100,8 +100,8 @@ contracts and do not add a native fitter or establish a complete silicon
 fuse map for those devices.
 
 Every emitted image except `f1502plcc44`, `f1504plcc44`, the nine
-entries of "Node numbers past 255" and the eight entries of "XC9500
-package pins" is byte-identical to its selected archival image; "ATF1504 PLCC44 nodes and pin-4 views" and "ATF1502 PLCC44
+entries of "Node numbers past 255", the eight entries of "XC9500
+package pins" and the ten entries of "XC9500 internal nodes" is byte-identical to its selected archival image; "ATF1504 PLCC44 nodes and pin-4 views" and "ATF1502 PLCC44
 nodes and pin-4 views" describe the pin records added to the first two.
 Identity includes inactive address markers,
 spare capacities, sequence descriptors,
@@ -112,11 +112,11 @@ terminal views are explicit exact repeats; conflicting views are rejected.
 These retained mappings are compatibility data, not corrections to package
 pinouts. Archival descriptions remain unchanged.
 
-`devfitters` compares 225 complete images with their archival images,
+`devfitters` compares 222 complete images with their archival images,
 audits the 66 pin records added to `f1504plcc44`, the 34 added to
 `f1502plcc44` and the 877 node lines past 255, requires the archival
-image of each entry with corrected XC9500 pins once the corrections are
-undone, and checks default and selected catalogs,
+image of each entry with corrected XC9500 pins or internal nodes once the
+corrections are undone, and checks default and selected catalogs,
 all native-reader results and fitter exchange output for both data polarities.
 The generic interfaces also exercise caller-assigned terminal numbers. It
 rejects malformed capabilities, selectors, resource references, repetitions,
@@ -260,8 +260,9 @@ packages. The generated images record these pins as follows:
 | `xc95288hq208` | 134 | ground | I/O |
 
 Each corrected pin has the records of another pin of its role in the same
-entry; the header, every other pin record and the node records keep their
-archival bytes. The archival descriptions remain unchanged.
+entry; every other pin record and the node records keep their archival
+bytes, and so does the header apart from the internal nodes ("XC9500
+internal nodes"). The archival descriptions remain unchanged.
 
 `cupl` rejects a signal on a ground or supply pin and accepts it on an I/O
 pin. It now accepts one on pin 134 of `xc95216hq208` and `xc95288hq208`
@@ -309,8 +310,9 @@ the node lines continue past 255:
 
 The archival images of these nine entries end at node 255. The generated
 images repeat the register-feedback record of node 255 on its own line for
-each further node, 877 records in all, after every archival record; the
-header and every other record keep their archival bytes. The XC9500XL
+each further node, 877 records in all, after every archival record; every
+other record keeps its archival bytes, and so does the header apart from
+the internal nodes of the XC9500 entries ("XC9500 internal nodes"). The XC9500XL
 entries `xc95144xltq144`, `xc95288xltq144` and `xc95288xlpq208` have the
 same node lines in their catalog descriptions ("XC9500XL entries").
 
@@ -330,6 +332,41 @@ compiles 120 unnumbered buried nodes on `xc95288xlpq208` and on
 `f1508pqfp160` and the numbered nodes 256, 300 and 496 on `xc95288xlpq208`,
 fits them with `xc95fit` and `fit1508`, and steps the fuse maps with
 `jedsim` against a model of each design.
+
+## XC9500 internal nodes
+
+The header of a device counts its internal nodes. `cupl` takes the pin and
+node numbers of a device to run up to the package pins plus the internal
+nodes: the EDIF netlist (`-t`) lists the pins and buried nodes up to that
+number, and a numbered `PIN` declaration is accepted up to it plus the
+device's extra nodes.
+
+The 5 V XC9500 entries of the XC95108 and larger count their macrocells as
+internal nodes, as the XC9500XL entries do, so that every macrocell node
+lies within that range:
+
+| Entries | Macrocells | Internal nodes |
+|---|---:|---:|
+| `xc95108pc84`, `xc95108pq100`, `xc95108pq160` | 108 | 108 |
+| `xc95144pq100`, `xc95144pq160` | 144 | 144 |
+| `xc95180pq160`, `xc95180hq208` | 180 | 180 |
+| `xc95216pq160`, `xc95216hq208` | 216 | 216 |
+| `xc95288hq208` | 288 | 288 |
+
+Their archival headers count 100 internal nodes. On `xc95288hq208` the
+EDIF netlist therefore ended at node 308 and left out nodes 309–496, those
+of 188 macrocells; on `xc95108pc84` it ended at node 184 of 85–192. The
+`xc9536` and `xc9572` entries keep 100, more than their 36 and 72
+macrocells. Only the 16-bit count at header offset 12 changes; the
+compiled equations, PLA files and fuse maps of a design do not.
+
+`devxc95_pins` checks the count of every 5 V entry with a known pinout and
+`devfitters` that of all ten; both restore the archival count and
+`devdefault` then requires the archival image byte for byte.
+`cupl_node_numbers` compiles 287 unnumbered buried nodes on
+`xc95288hq208` (209–495) and 107 on `xc95108pc84` (85–191) with
+`cupl -jxt`, requires every node in the PLA file and the EDIF netlist,
+fits them with `xc95fit` and steps the fuse maps with `jedsim`.
 
 ## ATF1504 44-pin aliases
 

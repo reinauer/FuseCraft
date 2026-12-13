@@ -14,6 +14,13 @@ starts, and its fuse map is stepped with jedsim against a model:
                node of the last macrocell
   shift_f1508  120 unnumbered buried nodes on f1508pqfp160 (161..280),
                the same shift register, fitted by fit1508
+  shift_xc95288  287 unnumbered buried nodes on xc95288hq208 (209..495),
+               every macrocell but that of pin o, fitted by xc95fit
+  shift_xc95108  107 unnumbered buried nodes on xc95108pc84 (85..191)
+
+The headers of the 5 V entries count their macrocells as internal nodes,
+so the EDIF netlist cupl writes for the two 5 V designs names every node;
+with 100 internal nodes it ended at pin count plus 100.
 
 Usage: cupl_node_numbers.py <bindir>
 """
@@ -105,6 +112,11 @@ def numbered_model(sim):
         sim.check('clock %d' % n, y=m2, z=m0 != m1)
 
 
+def edif_nodes(text):
+    """The buried-node instances of an EDIF netlist"""
+    return set(re.findall(r'\(Instance &PIN_(s\d+)\s', text))
+
+
 def nodes(text, keyword):
     """name -> number of the buried nodes of a PLA or TT2 file"""
     line = next(l for l in text.splitlines() if l.startswith('#$ ' + keyword))
@@ -119,12 +131,18 @@ def main():
                   '.pla', range(209, 329)),
                  ('numbered', NUMBERED, '.pla', (256, 300, 496)),
                  ('shift_f1508', shift_register('shift_f1508', 'f1508pqfp160', (31, 29, 30), 120),
-                  '.tt2', range(161, 281))]
+                  '.tt2', range(161, 281)),
+                 ('shift_xc95288', shift_register('shift_xc95288', 'xc95288hq208', (44, 3, 4), 287),
+                  '.pla', range(209, 496)),
+                 ('shift_xc95108', shift_register('shift_xc95108', 'xc95108pc84', (9, 1, 2), 107),
+                  '.pla', range(85, 192))]
         for name, text, exchange, numbers in cases:
+            edif = name in ('shift_xc95288', 'shift_xc95108')
             work = root / name
             work.mkdir()
             (work / (name + '.pld')).write_text(text)
-            p = subprocess.run([str(bindir / 'cupl'), '-jm1', name + '.pld'], cwd=work,
+            flags = '-jxtm1' if edif else '-jm1'
+            p = subprocess.run([str(bindir / 'cupl'), flags, name + '.pld'], cwd=work,
                                capture_output=True, text=True, timeout=300)
             out = p.stdout + p.stderr
             assert p.returncode == 0, out[-3000:]
@@ -132,11 +150,15 @@ def main():
             # The fitter is handed every node under its own number.
             declared = nodes((work / (name + exchange)).read_text(), 'NODES')
             assert sorted(declared.values()) == list(numbers), sorted(declared.values())
+            if edif:
+                listed = edif_nodes((work / (name + '.edf')).read_text())
+                missing = sorted(set(declared) - listed, key=lambda n: int(n[1:]))
+                assert listed == set(declared), (name, len(missing), missing[:4])
             sim = Sim(bindir, work, name + '.jed')
             if name == 'numbered':
                 numbered_model(sim)
             else:
-                shift_model(sim, 120)
+                shift_model(sim, len(declared))
             print('%s: %d nodes, %d checks' % (name, len(declared), sim.run()), flush=True)
     print('cupl_node_numbers: ok')
 

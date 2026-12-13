@@ -4,7 +4,7 @@ format = 1
 family FITTER_XC95180 {
     architecture = external_fitter
 
-    package { pins = 160 drawing_style = 1 internal_nodes = 100 }
+    package { pins = 160 drawing_style = 1 internal_nodes = 180 }
     fuses { count = 99999 }
     compiler {
         revision = 2
@@ -165,7 +165,7 @@ device xc95180pq160 : FITTER_XC95180 {
 }
 
 device xc95180hq208 : FITTER_XC95180 {
-    package { pins = 208 drawing_style = 1 internal_nodes = 100 }
+    package { pins = 208 drawing_style = 1 internal_nodes = 180 }
     portmap {
         ports group1 : not_connected { pins = [0] }
         ports group2 : supply { pins = [1] }

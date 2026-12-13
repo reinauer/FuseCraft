@@ -4,7 +4,7 @@ format = 1
 family FITTER_XC95288 {
     architecture = external_fitter
 
-    package { pins = 208 drawing_style = 1 internal_nodes = 100 }
+    package { pins = 208 drawing_style = 1 internal_nodes = 288 }
     fuses { count = 99999 }
     compiler {
         revision = 2
