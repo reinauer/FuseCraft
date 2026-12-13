@@ -171,6 +171,18 @@ def rpaths(path):
                           run("otool", "-l", path, capture=True)))
 
 
+def update_framework_rpaths(path, uses_frameworks):
+    wanted = "@executable_path/../Frameworks" if uses_frameworks else None
+    current = rpaths(path)
+    for value in current:
+        if value != wanted:
+            run("install_name_tool", "-delete_rpath", value, path)
+    # System-only helpers need no additional load commands. Some modules
+    # have no header space for an unused framework search path.
+    if wanted and wanted not in current:
+        run("install_name_tool", "-add_rpath", wanted, path)
+
+
 def version_tuple(value):
     return tuple((list(map(int, value.split("."))) + [0, 0])[:3])
 
@@ -189,10 +201,9 @@ def signature_details(path):
 def helper_identifier(contents, path, bundle_id):
     if path.parent == contents / "MacOS":
         return f"{bundle_id}.{path.name}"
-    runtime = contents / "Helpers/iverilog"
-    if path in [runtime / relative for relative in
-                ("bin/iverilog", "bin/vvp", "lib/ivl/ivl", "lib/ivl/ivlpp", "lib/ivl/vhdlpp")]:
-        return f"{bundle_id}.icarus.{path.name}"
+    if path.parent == contents / "Helpers" and path.name in (
+            "icarus-iverilog", "icarus-vvp", "icarus-ivl", "icarus-ivlpp", "icarus-vhdlpp"):
+        return f"{bundle_id}.icarus.{path.name.removeprefix('icarus-')}"
     return None
 
 
@@ -279,7 +290,7 @@ def verify(app):
         if not os.access(contents / "MacOS" / tool, os.X_OK):
             raise RuntimeError(f"Missing executable: {tool}")
     for tool in ("bin/iverilog", "bin/vvp", "lib/ivl/ivl", "lib/ivl/ivlpp"):
-        if not os.access(contents / "Helpers/iverilog" / tool, os.X_OK):
+        if not os.access(contents / "Resources/iverilog" / tool, os.X_OK):
             raise RuntimeError(f"Missing bundled timing simulator: {tool}")
     for resource in ("LinCUPL.icns", "share/lincupl/lincupl.dl", "share/lincupl/help/index.html",
                      "share/lincupl/verilog/atf150x_cells.v", "share/lincupl/verilog/xc95xl_cells.v",
@@ -339,6 +350,26 @@ def qt_licenses(prefix, destination):
     (destination / "SOURCE.md").write_text(text)
 
 
+def copy_icarus_runtime(prefix, destination, helpers):
+    # Keep the compiler-development tools and universal static archives out
+    # of the application. Only the runtime modules need relocation/signing.
+    binaries = destination / "bin"
+    binaries.mkdir(parents=True, exist_ok=True)
+    for name in ("iverilog", "vvp"):
+        shutil.copy2(prefix / "bin" / name, binaries / name)
+    shutil.copytree(prefix / "lib/ivl", destination / "lib/ivl")
+    # Code directories must contain code, not target configuration or data.
+    # Keep a flat set of signed helpers and expose the upstream runtime
+    # layout through relative links in Resources.
+    helpers.mkdir(parents=True, exist_ok=True)
+    for path in macho_files(destination):
+        target = helpers / f"icarus-{path.name}"
+        if target.exists():
+            raise RuntimeError(f"Duplicate bundled timing module: {path.name}")
+        path.rename(target)
+        path.symlink_to(os.path.relpath(target, path.parent))
+
+
 def bundle(args):
     build, prefix, destination = args.build.resolve(), args.qt.resolve(), args.output.resolve()
     args.version = build_version(build, args.version)
@@ -364,9 +395,8 @@ def bundle(args):
             version_tuple(icarus_metadata.get("macos_deployment_target", "99")) >
             version_tuple(CONFIG["deployment_target"])):
         raise RuntimeError("Rebuild the bundled timing simulator for the macOS release baseline")
-    runtime = contents / "Helpers/iverilog"
-    for directory in ("bin", "lib"):
-        shutil.copytree(icarus / directory, runtime / directory)
+    runtime = resources / "iverilog"
+    copy_icarus_runtime(icarus, runtime, contents / "Helpers")
     shutil.copytree(icarus / "share/lincupl/icarus-sources", resources / "licenses/Icarus")
     shutil.copy2(icarus / "lincupl-icarus.json", runtime)
     shutil.copy2(ROOT / "packaging/macos/LinCUPL.icns", resources)
@@ -409,9 +439,11 @@ def bundle(args):
         if path in visited:
             continue
         visited.add(path)
+        uses_frameworks = False
         for dependency in dependencies(path):
             if dependency.startswith(("/usr/lib/", "/System/Library/")):
                 continue
+            uses_frameworks = True
             if dependency.startswith("@rpath/"):
                 relative = Path(dependency[len("@rpath/"):])
             elif dependency.startswith(str(prefix / "lib") + "/"):
@@ -433,11 +465,7 @@ def bundle(args):
                 run("install_name_tool", "-change", dependency, replacement, path)
         if path.is_relative_to(frameworks):
             run("install_name_tool", "-id", "@rpath/" + path.relative_to(frameworks).as_posix(), path)
-        for value in rpaths(path):
-            if value != "@executable_path/../Frameworks":
-                run("install_name_tool", "-delete_rpath", value, path)
-        if "@executable_path/../Frameworks" not in rpaths(path):
-            run("install_name_tool", "-add_rpath", "@executable_path/../Frameworks", path)
+        update_framework_rpaths(path, uses_frameworks)
     info = {
         "CFBundleName": "LinCUPL", "CFBundleDisplayName": "LinCUPL",
         "CFBundleIdentifier": args.bundle_id, "CFBundleExecutable": "lincupl",

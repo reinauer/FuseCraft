@@ -32,7 +32,8 @@ No Unix compatibility environment is required on the destination machine.
 Pass the resulting installation prefix to CMake with
 `-DLINCUPL_ICARUS_PREFIX=/absolute/path/to/install`. Its `bin` and `lib/ivl`
 directories must remain together. Native macOS packages store these beneath
-`LinCUPL.app/Contents/Helpers/iverilog`; other packages use
+`LinCUPL.app/Contents/Resources/iverilog`, with relative links to signed
+executables and modules in `Contents/Helpers`; other packages use
 `share/lincupl/iverilog`. The application supplies the relocated module
 directory explicitly when invoking the simulator.
 
