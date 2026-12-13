@@ -192,6 +192,31 @@ jobs:
       - name: Run full regressions
         run: ctest --test-dir build --parallel 4 --output-on-failure --no-tests=error
 
+  jedsim-sanitizers:
+    name: JEDEC and POF input checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      UBSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Configure instrumented tools
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DLINCUPL_BUILD_GUI=OFF -DLINCUPL_BUILD_MACHFITR=OFF
+
+      - name: Build decoders
+        run: cmake --build build --parallel 3 --target cupl jedsim jed2pld seq_counts_test
+
+      - name: Check models and input handling
+        run: |
+          ctest --test-dir build --output-on-failure --no-tests=error \
+            -R '^(jedsim_(packages|classic|pga|strict|formats)|seq_counts|jed2pld_test_behavior)$'
+          python3 -B tests/jedsim_mutate.py build/bin
+
   icarus-windows:
     name: Bundled Windows timing simulator
     runs-on: ubuntu-24.04
