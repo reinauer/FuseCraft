@@ -8,6 +8,7 @@
  */
 #include "sim.h"
 #include "equations.h"
+#include "export/graph.h"
 
 #include <ctype.h>
 
@@ -553,7 +554,7 @@ static void json_sum(FILE *out, const sim_equations_t *e, const sim_eq_sum_t *s)
     fputc(']', out);
 }
 
-static void print_json(FILE *out, const sim_equations_t *e)
+static void print_json(FILE *out, const sim_equations_t *e, eq_label_t *labels)
 {
     fputs("{\n  \"device\": ", out);
     json_string(out, e->device);
@@ -564,6 +565,10 @@ static void print_json(FILE *out, const sim_equations_t *e)
         const sim_eq_signal_t *s = &e->signals[i];
         fprintf(out, "%s\n    {\"name\": ", i ? "," : "");
         json_string(out, s->name);
+        if (labels && labels[i][0]) {
+            fputs(", \"label\": ", out);
+            json_string(out, labels[i]);
+        }
         fputs(", \"ext\": ", out);
         json_string(out, s->ext);
         fprintf(out, ", \"pin\": %u, \"role\": \"%s\", \"low\": %s, \"named\": %s, "
@@ -606,9 +611,25 @@ static void print_json(FILE *out, const sim_equations_t *e)
 
 int sim_equations_print(FILE *out, const sim_equations_t *e, int format)
 {
+    return print_labeled_equations(out, e, format, NULL);
+}
+
+int print_labeled_equations(FILE *out, const sim_equations_t *e, int format,
+                            eq_label_t *labels)
+{
     if (format == SIM_EQ_JSON) {
-        print_json(out, e);
+        print_json(out, e, labels);
         return !ferror(out);
+    }
+    for (unsigned i = 0; labels && i < e->nsignals; i++) {
+        const sim_eq_signal_t *s = &e->signals[i];
+        if (!labels[i][0] || s->ext[0]) continue;
+        fprintf(out, "/* Pin %u %s label ", s->pin, s->name);
+        for (const unsigned char *c = (unsigned char *)labels[i]; *c; c++) {
+            if (*c < 33 || *c > 126 || *c == '*' || *c == '%') fprintf(out, "%%%02X", *c);
+            else fputc(*c, out);
+        }
+        fputs(" */\n", out);
     }
     if (format == SIM_EQ_PLD) {
         fprintf(out, "Name     %s;\nPartNo   00;\nDate     00/00/00;\nRevision 01;\n"

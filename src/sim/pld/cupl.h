@@ -7,6 +7,8 @@
 
 #include "design.h"
 
+int pld_cupl_identifier(const char *name);
+
 /* Write design D as a CUPL source file. INPUT is the JEDEC file name. Returns
  * 0 after a message on ERR when the device has no CUPL equivalent. */
 int cupl_write(FILE *out, FILE *err, const struct design *d, const char *input);

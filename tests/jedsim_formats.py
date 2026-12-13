@@ -151,7 +151,17 @@ def names():
     run('jedsim', *flags, '--no-names', '--pins', pins, expected=2)
     pins.write_text('a'*79 + ':9\n')
     assert ports('--pins', pins)[9]['name'] == 'P9_' + 'a'*79
-    for invalid in (b'a:18 a:9', b'a:9 b:9', b'a:45', b'a:0', b'a:4z', b'a'*80 + b':9'):
+    pins.write_text('a'*79 + ':9 /pin:34 JPin9_0:4 bad*/%:12\n')
+    args = ('--equations', f, '--pins', pins)
+    labeled = run('jedsim', *args, '--pld', '--profile=portable')
+    assert 'JPin9_1 label ' + 'a'*79 in labeled
+    assert 'JPin34_0 label pin' in labeled and 'bad%2A/%25' in labeled
+    Path('aliased.pld').write_text(labeled)
+    run('cupl', '-a', '-u', BIN.parent / 'share/lincupl/lincupl.dl', 'aliased.pld')
+    signals = json.loads(run('jedsim', *args, '--json'))['signals']
+    labels = {s['pin']: s['label'] for s in signals if 'label' in s}
+    assert labels == {9: 'a'*79, 34: 'pin', 12: 'bad*/%'}, labels
+    for invalid in (b'a:18 a:9', b'Gnd:1 gnd:2', b'a:9 b:9', b'a:45', b'a:0', b'a:4z', b'a'*80 + b':9'):
         notes(invalid)
         run('jedsim', *flags, '--labels', expected=2)
         run('jedsim', *flags, '--no-names')

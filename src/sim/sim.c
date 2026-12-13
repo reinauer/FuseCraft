@@ -1208,7 +1208,7 @@ static void design_name(const char *path, char *name, size_t size)
 }
 
 int sim_load_export(graph_t *graph, const char *path, const char *library, const char *device,
-                    unsigned flags, sim_equations_t *equations, const char *pins,
+                    unsigned flags, sim_equations_t *equations, const char *pins, eq_label_t **aliases,
                     char *error, size_t size)
 {
     volatile int result = 0;
@@ -1258,7 +1258,7 @@ int sim_load_export(graph_t *graph, const char *path, const char *library, const
             if (graph) graph_from_equations(graph, equations);
         }
         result = (!pins && !notes) ||
-                 export_labels(graph, equations, notes, pins, error, size);
+                 export_labels(graph, equations, notes, pins, aliases, error, size);
     }
     if (graph || !result) sim_equations_free(equations);
     if (graph && !result) graph_free(graph);
@@ -1273,7 +1273,7 @@ int sim_load_export(graph_t *graph, const char *path, const char *library, const
 int sim_jed_equations(const char *path, const char *library, const char *device,
                       unsigned flags, sim_equations_t *equations, char *error, size_t size)
 {
-    return sim_load_export(NULL, path, library, device, flags, equations, NULL, error, size);
+    return sim_load_export(NULL, path, library, device, flags, equations, NULL, NULL, error, size);
 }
 
 /* Transfer decoded model ownership before phase_end releases scratch. */
