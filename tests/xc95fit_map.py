@@ -436,6 +436,14 @@ def expect(results):
         assert 'xor' in xo and len(xo['sum'][0]) == 1, text
 
 
+    if 'xc95fit_resub' in results:
+        net, text = results['xc95fit_resub']
+        # the parity of seven reads the node of the parity of eight
+        sel = net.mcs['sel']
+        nodes = {n for c in sel['sum'][0] for n, _ in c} & set(net.mcs)
+        assert nodes and len(sel['sum'][0]) + ('xor' in sel) <= 12, text
+
+
 def edif(root, tool, run, results):
     yosys = shutil.which('yosys')
     designs = sorted(DESIGNS.glob('*.v'))

@@ -903,6 +903,12 @@ The mapping
   prime implicants for a cover with fewer terms; both steps stop after a
   fixed amount of work (counted, not timed), so the result depends only
   on the design;
+- lets a function read another combinational node instead of that
+  node's inputs, where it reads those inputs only through the node's
+  value, then takes fewer terms, and no path through it gets more
+  combinational levels than the longest path of the design has: a
+  parity of seven inputs reads the parity of four that another output
+  already has;
 - puts a clock enable on its product term or folds it into the data,
   whichever takes fewer terms;
 - gives latches and other logic that holds its own value a cover that

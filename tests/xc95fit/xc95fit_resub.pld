@@ -1,0 +1,19 @@
+Name     xc95fit_resub;
+PartNo   00;
+Date     2026-12-12;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   xc95144xltq100;
+
+/* A parity of eight inputs takes a node for a parity of four of them;
+   the parity of seven in the other output reads that node instead of
+   its four inputs: a few terms instead of dozens. */
+
+Pin = [a0..9];
+Pin = [par8, sel];
+
+par8 = a0 $ a1 $ a2 $ a3 $ a4 $ a5 $ a6 $ a7;
+sel = !(a0 $ a1 $ a2 $ a3 $ a4 $ a5 $ a6) & a8 # a9;
