@@ -43,7 +43,7 @@ and [static hosting setup](doc/webcupl-hosting.md).
 | `jededit` | Sets, clears or toggles fuses and rewrites JEDEC files in canonical form with fresh checksums |
 | `jedcompare` | Checks combinational or sequential JEDEC pin equivalence and reports counterexamples |
 | `jedsim` | Steps the fuse map of a JEDEC file interactively or from a script, or prints its logic as CUPL equations |
-| `jed2svf` | Writes SVF or XSVF files that JTAG players use to program ATF150x CPLDs from a fuse map, and plays such files back into a fuse map |
+| `jed2svf` | Writes SVF or XSVF files that JTAG players use to program ATF150x, XC9500XL and XC9500 CPLDs from a fuse map, and plays such files back into a fuse map |
 | `fit1502`, `fit1504`, `fit1508` | Fitters for ATF150x CPLDs, accepting truth tables, EDIF and Boolean equations |
 | `xc95fit` | Fitter for XC9500XL CPLDs: fits designs (cupl PLA or Yosys EDIF) and writes their fuse maps and a fit report with path delays, and a Verilog netlist with SDF delays for timing simulation; also writes fuse maps from device configurations |
 | `machfitr` | Fitter for MACH 1, 2, 3 and 4 CPLDs, from [OpenMACHXL](https://github.com/reinauer/OpenMachXL) |
@@ -256,7 +256,8 @@ BSD 2-Clause; see [LICENSE](LICENSE). Berkeley Espresso in
 is under its own BSD 2-Clause license (`third_party/openmachxl/LICENSE`).
 The XC9500XL and XC9500 device tables in `src/xc95fit/xc95_tables.c` are generated from
 the Project Combine databases in `third_party/prjcombine`, which is under the
-0BSD license (`third_party/prjcombine/LICENSE-0BSD.txt`).
+0BSD license (`third_party/prjcombine/LICENSE-0BSD.txt`); the XC9500XL and
+XC9500 programming of `jed2svf` follows its documentation.
 The ATF150x programming of `jed2svf` follows the documentation of Project
 Bureau, which is under the 0BSD license
 (`third_party/prjbureau/LICENSE-0BSD.txt`).

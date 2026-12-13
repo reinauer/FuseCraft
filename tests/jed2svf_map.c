@@ -11,6 +11,11 @@
  * mapping must lead back to it, no two fuses may share a flash bit, and
  * every flash bit without a fuse must be one the documentation calls
  * "always 1".
+ *
+ * XC9500XL and XC9500: samples of (word address, block, bit) with the
+ * fuse that the row, column and bit coordinates of the fuse map give;
+ * then every fuse must be reached from exactly one address, block and
+ * bit.
  */
 #include "target.h"
 
@@ -122,6 +127,61 @@ static void check_atf(const char *device, const sample *s, size_t n)
     free(seen);
 }
 
+typedef struct { unsigned address, fb; int bit; long fuse; } xsample;
+
+static const xsample x9536xl[] = {
+    {0x0000, 0, 0, 0}, {0x0d74, 1, 5, 23327}, {0x0160, 1, 6, 2390}, {0x0163, 1, 6, 2438},
+    {0x0522, 1, 0, 8896}, {0x0133, 0, 2, 2138}, {0x0940, 0, 0, 15984}, {0x0169, 1, 1, 2481},
+    {0x03c1, 1, 0, 6504}, {0x0d2c, 0, 1, 22825}, {0x0a10, 0, 4, 17440}, {0x0949, 0, 3, 16083},
+    {0x0d74, 1, 6, -1}, {0x0005, 0, 0, -1}, {0x0d80, 0, 0, -1},
+};
+static const xsample x95288xl[] = {
+    {0x0000, 0, 0, 0}, {0x0d74, 15, 5, 186623}, {0x0160, 1, 6, 19022}, {0x0163, 15, 6, 19518},
+    {0x00ab, 4, 4, 9700}, {0x06a2, 3, 4, 91868}, {0x08f3, 5, 0, 124254}, {0x094c, 6, 2, 129062},
+    {0x018b, 2, 0, 21776}, {0x09e3, 15, 6, 137022}, {0x0c68, 14, 7, 171831}, {0x05c4, 7, 2, 80058},
+};
+static const xsample x9536[] = {
+    {0x00000, 0, 0, 0}, {0x028f4, 0, 5, 16847}, {0x02880, 0, 6, 16422}, {0x02163, 0, 6, 10290},
+    {0x0014c, 0, 2, 1154}, {0x02571, 0, 3, 13803}, {0x02121, 0, 6, 10058}, {0x00562, 0, 7, 4667},
+    {0x020b0, 0, 0, 9690}, {0x01000, 0, 0, 7776}, {0x0318c, 0, 6, 18143}, {0x03028, 0, 7, 17035},
+    {0x0315c, 0, 3, 17924}, {0x03012, 0, 3, 16938}, {0x0104c, 0, 5, 8134}, {0x03162, 0, 0, 17943},
+    {0x0318c, 0, 7, -1}, {0x04000, 0, 0, -1}, {0x01200, 0, 0, -1}, {0x00900, 0, 0, -1},
+};
+static const xsample x95288[] = {
+    {0x00000, 0, 0, 0}, {0x1e8f4, 0, 5, 279935}, {0x02880, 0, 6, 25494}, {0x1e163, 0, 6, 273378},
+    {0x1c5a2, 0, 1, 258893}, {0x1e0e3, 0, 4, 272944}, {0x083e9, 0, 6, 75978}, {0x1e142, 0, 7, 273263},
+    {0x188c4, 0, 2, 225322}, {0x01000, 0, 0, 7776}, {0x1ff8c, 0, 6, 290303}, {0x03028, 0, 7, 26107},
+    {0x1b86a, 0, 5, 249320}, {0x19720, 0, 2, 230186}, {0x09738, 0, 7, 85147}, {0x0b848, 0, 2, 104006},
+};
+
+static void check_xc95(const char *device, const xsample *s, size_t n)
+{
+    j2s_target t;
+    unsigned char *seen;
+    unsigned long reached = 0;
+    if (!j2s_by_name(device, &t)) {
+        CHECK(0, "%s: unknown", device);
+        return;
+    }
+    for (size_t i = 0; i < n; i++)
+        CHECK(xc95_address_fuse(&t, s[i].address, s[i].fb, s[i].bit) == s[i].fuse,
+              "%s: address %05x block %u bit %d: fuse %ld, not %ld", device, s[i].address, s[i].fb,
+              s[i].bit, xc95_address_fuse(&t, s[i].address, s[i].fb, s[i].bit), s[i].fuse);
+    seen = calloc(t.nfuses, 1);
+    for (uint32_t a = 0; a < 0x20000; a++)
+        for (unsigned fb = 0; fb < 16; fb++)
+            for (int b = 0; b < 8; b++) {
+                long f = xc95_address_fuse(&t, a, fb, b);
+                if (f < 0) continue;
+                CHECK((unsigned long)f < t.nfuses && !seen[f], "%s: fuse %ld reached twice", device, f);
+                if ((unsigned long)f < t.nfuses) seen[f] = 1;
+                reached++;
+            }
+    CHECK(reached == t.nfuses, "%s: %lu of %lu fuses reached", device, reached, t.nfuses);
+    printf("%s: %lu fuses, %zu samples\n", device, reached, n);
+    free(seen);
+}
+
 int main(void)
 {
     j2s_target t;
@@ -129,12 +189,28 @@ int main(void)
     check_atf("ATF1504AS", s1504, sizeof(s1504) / sizeof(s1504[0]));
     check_atf("ATF1508AS", s1508, sizeof(s1508) / sizeof(s1508[0]));
 
+    check_xc95("XC9536XL", x9536xl, sizeof(x9536xl) / sizeof(x9536xl[0]));
+    check_xc95("XC95288XL", x95288xl, sizeof(x95288xl) / sizeof(x95288xl[0]));
+    check_xc95("XC9536", x9536, sizeof(x9536) / sizeof(x9536[0]));
+    check_xc95("XC95288", x95288, sizeof(x95288) / sizeof(x95288[0]));
+    for (int i = 0; i < 6; i++) {
+        static const char *const more[] = {"XC9572XL", "XC95144XL", "XC9572", "XC95108", "XC95144", "XC95216"};
+        check_xc95(more[i], NULL, 0);
+    }
+
     /* names */
     CHECK(atf150x_by_name("f1504plcc84", &t) == 1 && t.nfuses == 34192, "f1504plcc84");
     CHECK(atf150x_by_name("ATF1508ASV-15JU84", &t) == 1 && t.idcode == 0x0151803f, "ATF1508ASV");
     CHECK(atf150x_by_name("f1502isptqfp44", &t) == 1 && (t.idmask >> 16 & 1) == 0, "f1502isptqfp44");
     CHECK(atf150x_by_name("ATF1502BE", &t) < 0, "ATF1502BE must be refused");
     CHECK(atf150x_by_name("g22v10", &t) == 0, "g22v10 is no ATF150x");
+    CHECK(j2s_by_name("XC95144XL-10-TQ100", &t) && t.nfuses == 93312 && t.pins == 100 &&
+          t.ir_len == 8 && t.idcode == 0x09608093 && t.idmask == 0x0fffffff, "XC95144XL-10-TQ100");
+    CHECK(j2s_by_name("xc9536-15-pc44", &t) && t.idcode == 0x29502093 && t.idmask == 0xffffffff,
+          "xc9536-15-pc44");
+    CHECK(j2s_by_fuses(186624, &t) == 0, "186624 fuses: XC95216 or XC95288XL");
+    CHECK(j2s_by_idcode(8, 0xfe, 0x59616093, 0x0fffffff, &t) && !strcmp(t.name, "XC95288XL"),
+          "IDCODE of the XC95288XL");
     if (failures) {
         fprintf(stderr, "%d failures\n", failures);
         return 1;

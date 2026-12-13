@@ -225,6 +225,7 @@ add_library(jed2svf_core STATIC
     src/jed2svf/jtag.c
     src/jed2svf/play.c
     src/jed2svf/svf.c
+    src/jed2svf/xc95.c
     src/jed2svf/xsvf.c
 )
 target_include_directories(jed2svf_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/jed2svf")
