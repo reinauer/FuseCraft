@@ -22,14 +22,67 @@ SPEC.loader.exec_module(package)
 
 
 class SigningTests(unittest.TestCase):
+    def test_system_only_modules_need_no_framework_load_commands(self):
+        path = Path("LinCUPL.app/Contents/Helpers/icarus-vvp.tgt")
+        with patch.object(package, "rpaths", return_value=set()), patch.object(package, "run") as run:
+            package.update_framework_rpaths(path, uses_frameworks=False)
+            run.assert_not_called()
+
+    def test_framework_search_paths_replace_the_build_prefix(self):
+        path = Path("LinCUPL.app/Contents/MacOS/lincupl")
+        with patch.object(package, "rpaths", return_value={"/build/qt/lib"}), patch.object(package, "run") as run:
+            package.update_framework_rpaths(path, uses_frameworks=True)
+            self.assertEqual(run.call_args_list, [
+                unittest.mock.call("install_name_tool", "-delete_rpath", "/build/qt/lib", path),
+                unittest.mock.call("install_name_tool", "-add_rpath", "@executable_path/../Frameworks", path)])
+
+    def test_icarus_bundle_excludes_compiler_development_archives(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            prefix, runtime = root / "prefix", root / "Contents/Resources/iverilog"
+            helpers = root / "Contents/Helpers"
+            expected = ("bin/iverilog", "bin/vvp", "lib/ivl/ivl",
+                        "lib/ivl/ivlpp", "lib/ivl/system.vpi", "lib/ivl/vvp.tgt")
+            for relative in (*expected, "bin/iverilog-vpi", "lib/libvpi.a"):
+                path = prefix / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(bytes.fromhex("cafebabe") + relative.encode())
+            package.copy_icarus_runtime(prefix, runtime, helpers)
+            self.assertEqual({path.relative_to(runtime).as_posix()
+                              for path in runtime.rglob("*") if path.is_file()}, set(expected))
+            for relative in expected:
+                self.assertEqual((runtime / relative).read_bytes(), (prefix / relative).read_bytes())
+                self.assertTrue((runtime / relative).is_symlink())
+                self.assertFalse(Path((runtime / relative).readlink()).is_absolute())
+                self.assertEqual((runtime / relative).resolve().parent, helpers.resolve())
+            self.assertFalse(list(package.macho_files(runtime)))
+            self.assertEqual(len(list(package.macho_files(helpers))), len(expected))
+
+    def test_runtime_data_stays_outside_code_directories(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            prefix, runtime = root / "prefix", root / "Contents/Resources/iverilog"
+            helpers = root / "Contents/Helpers"
+            for relative in ("bin/iverilog", "bin/vvp", "lib/ivl/ivl"):
+                path = prefix / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(bytes.fromhex("cafebabe") + b"code")
+            (prefix / "lib/ivl/vvp.conf").write_text("functor:cprop\n")
+            package.copy_icarus_runtime(prefix, runtime, helpers)
+            config = runtime / "lib/ivl/vvp.conf"
+            self.assertFalse(config.is_symlink())
+            self.assertEqual(config.read_text(), "functor:cprop\n")
+            self.assertEqual({path.name for path in helpers.iterdir()},
+                             {"icarus-iverilog", "icarus-vvp", "icarus-ivl"})
+
     def test_nested_simulator_executables_inherit_the_sandbox(self):
         contents = Path("LinCUPL.app/Contents")
         for relative in ("bin/iverilog", "bin/vvp", "lib/ivl/ivl", "lib/ivl/ivlpp", "lib/ivl/vhdlpp"):
-            path = contents / "Helpers/iverilog" / relative
+            path = contents / "Helpers" / f"icarus-{Path(relative).name}"
             self.assertEqual(package.helper_identifier(contents, path, "org.lincupl.LinCUPL"),
-                             f"org.lincupl.LinCUPL.icarus.{path.name}")
+                             f"org.lincupl.LinCUPL.icarus.{Path(relative).name}")
         for relative in ("lib/ivl/system.vpi", "lib/ivl/vvp.tgt"):
-            self.assertIsNone(package.helper_identifier(contents, contents / "Helpers/iverilog" / relative,
+            self.assertIsNone(package.helper_identifier(contents, contents / "Helpers" / f"icarus-{Path(relative).name}",
                                                         "org.lincupl.LinCUPL"))
 
     def test_package_version_follows_the_configured_build(self):

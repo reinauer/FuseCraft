@@ -426,7 +426,7 @@ jobs:
         run: |
           python3 tools/macos-package.py
           python3 tests/macos_package.py build/package/LinCUPL.app
-          python3 tools/build_icarus_native.py --test-prefix build/package/LinCUPL.app/Contents/Helpers/iverilog
+          python3 tools/build_icarus_native.py --test-prefix build/package/LinCUPL.app/Contents/Resources/iverilog
 
       - name: Create disk image
         run: |
