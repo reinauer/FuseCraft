@@ -136,7 +136,11 @@ test("synthesis hands its EDIF to the existing compiler without publishing priva
         );
         assert.ok(args.includes("Exporting x-bit"));
         options.stdout(encode("synthesis complete\n"));
-        return { "folder with spaces": { "counter.edf": "(edif counter)" } };
+        assert.match(
+          args.at(-1),
+          /write_edif -attrprop -pvector bra "__lincupl_rtl.edf"/,
+        );
+        return { "__lincupl_rtl.edf": "(edif counter)" };
       },
       runTool: async (job) => {
         assert.equal(job.tool, "cupl");
@@ -151,6 +155,7 @@ test("synthesis hands its EDIF to the existing compiler without publishing priva
         ]);
         assert.equal(job.files.length, files.length + 1);
         assert.ok(!job.files.some((file) => file.path === "__lincupl_rtl.v"));
+        assert.ok(!job.files.some((file) => file.path === "__lincupl_rtl.edf"));
         return {
           status: 0,
           stdout: ["compiled"],
@@ -161,6 +166,85 @@ test("synthesis hands its EDIF to the existing compiler without publishing priva
     },
   );
   assert.deepEqual(compiled.stdout, ["synthesis complete", "compiled"]);
+});
+
+test("temporary synthesis paths avoid files and directories and preserve quoted artifact names", async () => {
+  const source = 'folder with "quotes"/logic "part".v';
+  const edif = source.replace(/\.v$/, ".edf");
+  const projectFiles = [
+    ...defaultVerilogFiles(source).map(({ path, text }) => ({
+      path,
+      data: encode(text),
+    })),
+    { path: "__lincupl_rtl.v", data: encode("keep input file") },
+    { path: "___lincupl_rtl.v/leaf.v", data: encode("keep input directory") },
+    {
+      path: "__lincupl_rtl.edf/keep.txt",
+      data: encode("keep output directory"),
+    },
+    { path: "___lincupl_rtl.edf", data: encode("keep output file") },
+    { path: edif, data: encode("old netlist") },
+  ];
+  const compiled = await runVerilog(
+    { source, cwd: 'folder with "quotes"', files: projectFiles, args: ["-ja"] },
+    {
+      preprocessVerilog: async () => ({
+        status: 0,
+        stdout: [],
+        stderr: [],
+        data: encode("expanded"),
+      }),
+      runYosys: async (args, input) => {
+        const script = args.at(-1);
+        assert.match(script, /read_verilog "____lincupl_rtl.v"/);
+        assert.match(
+          script,
+          /write_edif -attrprop -pvector bra "____lincupl_rtl.edf"/,
+        );
+        assert.doesNotMatch(script, /folder|quotes/);
+        assert.equal(
+          new TextDecoder().decode(input["____lincupl_rtl.v"]),
+          "expanded",
+        );
+        assert.equal(
+          input["__lincupl_rtl.v"],
+          projectFiles.find((file) => file.path === "__lincupl_rtl.v").data,
+        );
+        assert.equal(
+          input["___lincupl_rtl.v"]["leaf.v"],
+          projectFiles.find((file) => file.path === "___lincupl_rtl.v/leaf.v").data,
+        );
+        return { "____lincupl_rtl.edf": encode("new netlist") };
+      },
+      runTool: async (job) => {
+        assert.deepEqual(job.args, [
+          "-ja",
+          "--edif",
+          'logic "part".edf',
+          "--pins",
+          'logic "part".pins',
+          "g22v10",
+          './logic "part".v',
+        ]);
+        assert.equal(job.files.length, projectFiles.length);
+        assert.deepEqual(
+          job.files.filter((file) => file.path !== edif),
+          projectFiles.filter((file) => file.path !== edif),
+        );
+        assert.equal(
+          new TextDecoder().decode(
+            job.files.find((file) => file.path === edif).data,
+          ),
+          "new netlist",
+        );
+        assert.ok(
+          !job.files.some((file) => /^____lincupl_rtl\./.test(file.path)),
+        );
+        return { status: 0, stdout: [], stderr: [], files: job.files };
+      },
+    },
+  );
+  assert.equal(compiled.status, 0);
 });
 
 test("preprocessing or synthesis failures never invoke the compiler", async () => {
