@@ -14,20 +14,58 @@ struct sim_seq_model {
     const sim_seq_ops_t *ops;
     int combinational;
     char reason[160];
-    char *names[SIM_TRUTH_PINS];
-    unsigned char low[SIM_TRUTH_PINS];
-    unsigned char clock[SIM_TRUTH_PINS];
+    unsigned capacity;
+    sim_seq_view_t layout;
+    unsigned char *scratch;
+    struct {
+        char *name;
+        const char *ball;
+        unsigned char low, clock;
+    } pin[];
 };
 
-sim_seq_model_t *sim_seq_create(void *context, const sim_seq_ops_t *ops)
+sim_seq_model_t *sim_seq_create_n(void *context, const sim_seq_ops_t *ops,
+                                   const sim_seq_view_t *view)
 {
-    sim_seq_model_t *model = calloc(1, sizeof(*model));
+    sim_seq_model_t *model;
+    if (view && view->npins > UINT16_MAX) return NULL;
+    unsigned n = view ? view->npins + 1 : SIM_TRUTH_PINS;
+    model = calloc(1, sizeof(*model) + n * (sizeof(model->pin[0]) + 1));
     if (model) {
         model->context = context;
         model->ops = ops;
+        model->capacity = n;
+        model->scratch = (unsigned char *)(model->pin + n);
+        if (view) model->layout = *view;
         snprintf(model->reason, sizeof(model->reason), "combinational admission was not checked");
     }
     return model;
+}
+
+sim_seq_model_t *sim_seq_create(void *context, const sim_seq_ops_t *ops)
+{
+    return sim_seq_create_n(context, ops, NULL);
+}
+
+void sim_seq_view(const sim_seq_model_t *m, sim_seq_view_t *v)
+{
+    if (m->layout.npins) {
+        *v = m->layout;
+        return;
+    }
+    const sim_truth_t *t = sim_seq_pins(m);
+    *v = (sim_seq_view_t){t->device, t->npins, t->ninputs, t->noutputs, t->role,
+                          t->inputs, t->outputs};
+}
+
+void sim_seq_set_ball(sim_seq_model_t *m, unsigned p, const char *ball)
+{
+    if (p && p < m->capacity) m->pin[p].ball = ball;
+}
+
+const char *sim_seq_ball(const sim_seq_model_t *m, unsigned p)
+{
+    return p && p < m->capacity ? m->pin[p].ball : NULL;
 }
 
 void sim_seq_set_combinational(sim_seq_model_t *m, int combinational, const char *reason)
@@ -38,31 +76,31 @@ void sim_seq_set_combinational(sim_seq_model_t *m, int combinational, const char
 
 int sim_seq_set_pin_name(sim_seq_model_t *m, unsigned pin, const char *name, int active_low)
 {
-    if (!pin || pin >= SIM_TRUTH_PINS) return 0;
+    if (!pin || pin >= m->capacity) return 0;
     size_t len = strlen(name);
     char *copy = malloc(len + 1);
     if (!copy) return 0;
     memcpy(copy, name, len + 1);
-    free(m->names[pin]);
-    m->names[pin] = copy;
-    m->low[pin] = active_low != 0;
+    free(m->pin[pin].name);
+    m->pin[pin].name = copy;
+    m->pin[pin].low = active_low != 0;
     return 1;
 }
 
 void sim_seq_set_clock(sim_seq_model_t *m, unsigned pin)
 {
-    if (pin && pin < SIM_TRUTH_PINS) m->clock[pin] = 1;
+    if (pin && pin < m->capacity) m->pin[pin].clock = 1;
 }
 
 int sim_seq_is_clock(const sim_seq_model_t *m, unsigned pin)
 {
-    return pin < SIM_TRUTH_PINS && m->clock[pin];
+    return pin < m->capacity && m->pin[pin].clock;
 }
 
 const char *sim_seq_pin_name(const sim_seq_model_t *m, unsigned pin, int *active_low)
 {
-    const char *name = pin < SIM_TRUTH_PINS ? m->names[pin] : NULL;
-    if (active_low) *active_low = name ? m->low[pin] : 0;
+    const char *name = pin < m->capacity ? m->pin[pin].name : NULL;
+    if (active_low) *active_low = name ? m->pin[pin].low : 0;
     return name;
 }
 
@@ -73,7 +111,7 @@ int sim_seq_combinational(const sim_seq_model_t *m, char *reason, size_t size)
 }
 
 const sim_truth_t *sim_seq_pins(const sim_seq_model_t *m)
-{ return m->ops->pins(m->context); }
+{ return m->layout.npins >= SIM_TRUTH_PINS ? NULL : m->ops->pins(m->context); }
 size_t sim_seq_state_size(const sim_seq_model_t *m)
 { return m->ops->size(m->context); }
 void sim_seq_initial(sim_seq_model_t *m, unsigned char *s)
@@ -84,6 +122,10 @@ int sim_seq_step(sim_seq_model_t *m, const unsigned char *s,
                  unsigned char *out, char *error, size_t size)
 {
     const sim_truth_t *pins = sim_seq_pins(m);
+    if (!pins) {
+        snprintf(error, size, "package requires the counted step API");
+        return 0;
+    }
     for (unsigned i = 0; i < pins->ninputs; i++) {
         if (in[pins->inputs[i]] > 1) {
             snprintf(error, size, "P%u requires a binary input", pins->inputs[i]);
@@ -98,9 +140,15 @@ int sim_seq_step_ex(sim_seq_model_t *m, const unsigned char *state,
                     unsigned flags, unsigned char *outputs,
                     unsigned char *status, char *error, size_t size)
 {
-    const sim_truth_t *pins = sim_seq_pins(m);
-    unsigned char local[SIM_TRUTH_PINS];
-    if (!status) status = local;
+    return sim_seq_step_n(m, state, next, drive, flags, outputs, status,
+                          SIM_TRUTH_PINS, error, size);
+}
+
+static int checked_step(sim_seq_model_t *m, const sim_seq_view_t *pins,
+                        const unsigned char *state, unsigned char *next,
+                        const unsigned char *drive, unsigned flags, unsigned char *outputs,
+                        unsigned char *status, char *error, size_t size)
+{
     if (flags & ~(unsigned)(SIM_SEQ_ALLOW_UNKNOWN | SIM_SEQ_DRIVE_OUTPUTS)) {
         snprintf(error, size, "invalid step flags");
         return 0;
@@ -121,7 +169,7 @@ int sim_seq_step_ex(sim_seq_model_t *m, const unsigned char *state,
             }
         }
     }
-    memset(status, 0, SIM_TRUTH_PINS);
+    memset(status, 0, m->capacity);
     if (!m->ops->step(m->context, state, next, drive, flags, outputs, status, error, size))
         return 0;
     if (flags & SIM_SEQ_DRIVE_OUTPUTS) {
@@ -148,11 +196,37 @@ int sim_seq_step_ex(sim_seq_model_t *m, const unsigned char *state,
     return 1;
 }
 
+int sim_seq_step_n(sim_seq_model_t *m, const unsigned char *state,
+                   unsigned char *next, const unsigned char *drive, unsigned flags,
+                   unsigned char *outputs, unsigned char *status, size_t count,
+                   char *error, size_t size)
+{
+    sim_seq_view_t pins;
+    sim_seq_view(m, &pins);
+    if (count <= pins.npins || !state || !next || !drive || !outputs) {
+        snprintf(error, size, "step requires state and vectors of %u positions", pins.npins + 1);
+        return 0;
+    }
+    if (count >= m->capacity)
+        return checked_step(m, &pins, state, next, drive, flags, outputs,
+                            status ? status : m->scratch, error, size);
+
+    /* Legacy backends can clear a full SIM_TRUTH_PINS array. */
+    unsigned char in[SIM_TRUTH_PINS] = {0}, out[SIM_TRUTH_PINS] = {0};
+    memcpy(in, drive, count);
+    int ok = checked_step(m, &pins, state, next, in, flags, out, m->scratch, error, size);
+    if (ok) {
+        memcpy(outputs, out, count);
+        if (status) memcpy(status, m->scratch, count);
+    }
+    return ok;
+}
+
 void sim_seq_free(sim_seq_model_t *m)
 {
     if (!m) return;
     m->ops->free(m->context);
-    for (unsigned p = 0; p < SIM_TRUTH_PINS; p++) free(m->names[p]);
+    for (unsigned p = 0; p < m->capacity; p++) free(m->pin[p].name);
     free(m);
 }
 unsigned sim_seq_storage_count(const sim_seq_model_t *m)

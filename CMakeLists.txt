@@ -681,6 +681,8 @@ target_compile_options(pls_model_seq_test PRIVATE ${_cli_warn_flags})
 add_executable(v5000_model_seq_test tests/v5000_model_seq.c)
 target_link_libraries(v5000_model_seq_test PRIVATE cupl_phases)
 target_compile_options(v5000_model_seq_test PRIVATE ${_cli_warn_flags})
+add_executable(seq_counts_test tests/seq_counts.c)
+target_link_libraries(seq_counts_test PRIVATE cupl_phases)
 add_executable(seq_api_test tests/seq_api.c)
 target_link_libraries(seq_api_test PRIVATE cupl_phases)
 target_compile_options(seq_api_test PRIVATE ${_cli_warn_flags})
@@ -1665,6 +1667,8 @@ if(Python3_EXECUTABLE)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_hdl.py" "$<TARGET_FILE:jedsim>" vhdl)
         set_tests_properties(jedsim_vhdl PROPERTIES TIMEOUT 900)
     endif()
+    add_test(NAME jedsim_packages COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_packages.py" "$<TARGET_FILE_DIR:jedsim>")
     add_test(NAME jedsim_classic COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_classic.py" "$<TARGET_FILE_DIR:jedsim>")
     add_test(NAME jedsim_formats COMMAND "${Python3_EXECUTABLE}" -B
@@ -1709,6 +1713,7 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/xor_form.py"
             "$<TARGET_FILE_DIR:cupl>" --seed 1 --count 12)
     set_tests_properties(cupl_xor_form PROPERTIES TIMEOUT 300)
+    add_test(NAME seq_counts COMMAND seq_counts_test)
     add_test(NAME seq_api
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/seq_api.py" "$<TARGET_FILE_DIR:jedcompare>")
     set_tests_properties(seq_api PROPERTIES TIMEOUT 120)

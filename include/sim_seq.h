@@ -26,6 +26,28 @@ int sim_jed_seq_load(const char *path, const char *library, const char *device,
 int sim_jed_seq_load_ex(const char *path, const char *library, const char *device,
                         unsigned flags, sim_seq_model_t **model,
                         char *error, size_t size);
+/* Counted API. The view borrows arrays owned by the model. Positions
+ * start at 1. Reserve npins + 1 bytes per drive/output/status vector.
+ * A position is a JEDEC vector index, including unbonded positions. */
+typedef struct {
+    const char *device;
+    unsigned npins, ninputs, noutputs;
+    const unsigned char *role;
+    const unsigned *inputs, *outputs;
+} sim_seq_view_t;
+
+int sim_jed_seq_load_n(const char *path, const char *library, const char *device,
+                       unsigned flags, sim_seq_model_t **model, char *error, size_t size);
+void sim_seq_view(const sim_seq_model_t *model, sim_seq_view_t *view);
+const char *sim_seq_ball(const sim_seq_model_t *model, unsigned position);
+int sim_seq_step_n(sim_seq_model_t *model, const unsigned char *state,
+                   unsigned char *next, const unsigned char *drive, unsigned flags,
+                   unsigned char *outputs, unsigned char *status, size_t count,
+                   char *error, size_t size);
+
+/* The original loaders reject oversized packages. On a large model
+ * returned by sim_jed_seq_load_n, this accessor returns NULL and both
+ * fixed-width step functions return an error. */
 const sim_truth_t *sim_seq_pins(const sim_seq_model_t *model);
 /* The .pld name of a physical pin, or NULL without one (no
  * SIM_LOAD_PLD_NAMES, no file, or no declaration for the pin).

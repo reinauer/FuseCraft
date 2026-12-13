@@ -362,7 +362,8 @@ void jed150x_clock_pins(uint8_t *pins);
 /* The same for XC9500XL maps (jed95.c). */
 sim_seq_model_t *jed95_seq_copy(char *error, size_t size);
 int jed95_load(const uint8_t *fuses, unsigned nfuses, unsigned pins,
-               const char *name, const char *note);
+               const char *name, const char *note, int counted);
+int jed95_wide(void);
 int jed95_name_matches(const char *name, unsigned nfuses, unsigned pins);
 int jed95_same_package(const char *name);
 int jed95_ball_pin(const char *name);
@@ -656,7 +657,7 @@ void load_design_jedec(void);
 /* JLOAD_NAMES reads pin names from the adjacent .pld; JLOAD_INTERACTIVE
  * is csim: the .pld may choose the device, mode differences are warnings,
  * and a summary is printed. */
-enum { JLOAD_NAMES = 1, JLOAD_INTERACTIVE = 2, JLOAD_STRICT = 4, JLOAD_PART = 8 };
+enum { JLOAD_NAMES = 1, JLOAD_INTERACTIVE = 2, JLOAD_STRICT = 4, JLOAD_PART = 8, JLOAD_COUNTED = 16 };
 void load_jedec_file(const char *path, int flags);
 /* The .pld name of a pin of the loaded map, NULL if it has none. */
 const char *jedec_pin_name(unsigned pin, int *active_low);

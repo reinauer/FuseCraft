@@ -1053,6 +1053,29 @@ int sim_jed_truth_ex(const char *path, const char *library, const char *device,
 /* Record what does not depend on the backend while the map is loaded. */
 static int describe_model(sim_seq_model_t *model, unsigned flags, char *error, size_t size)
 {
+    if (jed95_wide()) {
+        sim_seq_view_t view;
+        sim_seq_view(model, &view);
+        sim_seq_set_combinational(model, !jed95_sequential(), "XC9500 storage or feedback");
+        uint8_t *clocks = calloc(view.npins + 1, 1);
+        if (!clocks) {
+            snprintf(error, size, "out of memory for package clocks");
+            return 0;
+        }
+        jed95_clock_pins(clocks);
+        for (unsigned p = 1; p <= view.npins; p++) {
+            if (clocks[p]) sim_seq_set_clock(model, p);
+            int low;
+            const char *name = jedec_pin_name(p, &low);
+            if (name && !sim_seq_set_pin_name(model, p, name, low)) {
+                free(clocks);
+                snprintf(error, size, "out of memory for pin names");
+                return 0;
+            }
+        }
+        free(clocks);
+        return 1;
+    }
     sim_truth_t table;
     char reason[160];
     memset(&table, 0, sizeof(table));
@@ -1090,7 +1113,7 @@ int sim_jed_seq_load(const char *path, const char *library, const char *device,
     return sim_jed_seq_load_ex(path, library, device, 0, model, error, size);
 }
 
-static int load_sequence(sim_equations_t *extra, graph_t *graph,
+static int load_sequence(sim_equations_t *extra, graph_t *graph, int counted,
                          const char *path, const char *library, const char *device,
                         unsigned flags, sim_seq_model_t **model, char *error, size_t size)
 {
@@ -1118,7 +1141,7 @@ static int load_sequence(sim_equations_t *extra, graph_t *graph,
         } else {
             g_dir_prefix = dup_string("", "initialization");
         }
-        load_jed_logic(path, JLOAD_PART | ((flags & SIM_LOAD_PLD_NAMES) ? JLOAD_NAMES : 0) |
+        load_jed_logic(path, JLOAD_PART | (counted ? JLOAD_COUNTED : 0) | ((flags & SIM_LOAD_PLD_NAMES) ? JLOAD_NAMES : 0) |
                               ((flags & SIM_LOAD_STRICT) ? JLOAD_STRICT : 0), extra, NULL);
         sim_seq_model_t *result;
         if (extra->device[0]) {
@@ -1145,15 +1168,27 @@ static int load_sequence(sim_equations_t *extra, graph_t *graph,
     return *model != NULL;
 }
 
-int sim_jed_seq_load_ex(const char *path, const char *library, const char *device,
+static int load_model(int counted, const char *path, const char *library, const char *device,
                         unsigned flags, sim_seq_model_t **model, char *error, size_t size)
 {
     sim_equations_t extra = {0};
     graph_t graph = {0};
-    int ok = load_sequence(&extra, &graph, path, library, device, flags, model, error, size);
+    int ok = load_sequence(&extra, &graph, counted, path, library, device, flags, model, error, size);
     sim_equations_free(&extra);
     graph_free(&graph);
     return ok;
+}
+
+int sim_jed_seq_load_ex(const char *path, const char *library, const char *device,
+                        unsigned flags, sim_seq_model_t **model, char *error, size_t size)
+{
+    return load_model(0, path, library, device, flags, model, error, size);
+}
+
+int sim_jed_seq_load_n(const char *path, const char *library, const char *device,
+                       unsigned flags, sim_seq_model_t **model, char *error, size_t size)
+{
+    return load_model(1, path, library, device, flags, model, error, size);
 }
 
 /* A design name cupl accepts, from the base name of the map. */
@@ -1201,7 +1236,7 @@ int sim_load_export(graph_t *graph, const char *path, const char *library, const
             g_dir_prefix = dup_string("", "initialization");
         }
         char **notes = NULL;
-        load_jed_logic(path, JLOAD_PART | ((flags & SIM_LOAD_PLD_NAMES) ? JLOAD_NAMES : 0) |
+        load_jed_logic(path, JLOAD_PART | JLOAD_COUNTED | ((flags & SIM_LOAD_PLD_NAMES) ? JLOAD_NAMES : 0) |
                               ((flags & SIM_LOAD_STRICT) ? JLOAD_STRICT : 0), equations,
                        (flags & SIM_EXPORT_LABELS) ? &notes : NULL);
         design_name(path, equations->name, sizeof(equations->name));

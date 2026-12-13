@@ -205,12 +205,43 @@ static void combinational(const char *library, const char *path)
     CHECK(sim_seq_combinational(model, NULL, 0), "without reason");
 }
 
+static void counted(const char *library, const char *path, unsigned count)
+{
+    CHECK(!sim_jed_seq_load(path, library, "", &model, error, sizeof(error)),
+          "legacy load accepted %u positions", count);
+    if (model || !sim_jed_seq_load_n(path, library, "", 0, &model, error, sizeof(error))) {
+        CHECK(0, "counted load: %s", error);
+        return;
+    }
+    sim_seq_view_t view;
+    sim_seq_view(model, &view);
+    CHECK(!sim_seq_pins(model) && view.npins == count, "package size");
+    size = sim_seq_state_size(model);
+    state = malloc(2 * size);
+    unsigned char *v = calloc(count + 2, 3);
+    if (!state || !v) exit(1);
+    next = state + size;
+    sim_seq_initial(model, state);
+    CHECK(!sim_seq_step_ex(model, state, next, drive, 0, out, status, error, sizeof(error)),
+          "fixed-width step should fail");
+    unsigned char *levels = v + count + 2, *bits = levels + count + 2;
+    levels[count+1] = bits[count+1] = 0x55;
+    CHECK(!sim_seq_step_n(model, state, next, v, SIM_SEQ_ALLOW_UNKNOWN, levels, bits,
+                          count, error, sizeof(error)), "missing last slot");
+    CHECK(sim_seq_step_n(model, state, next, v, SIM_SEQ_ALLOW_UNKNOWN, levels, bits,
+                         count + 1, error, sizeof(error)), "%s", error);
+    CHECK(levels[count+1] == 0x55 && bits[count+1] == 0x55, "vector overrun");
+    CHECK(sim_seq_ball(model, count) && !sim_seq_ball(model, count + 1), "ball lookup");
+    free(v);
+}
+
 int main(int argc, char **argv)
 {
     lincupl_init_file_mode();
     if (argc < 4) return 2;
     const char *library = argv[1], *mode = argv[2], *path = argv[3];
     if (!strcmp(mode, "bidirectional") && argc == 4) bidirectional(library, path);
+    else if (!strcmp(mode, "counted") && argc == 5) counted(library, path, (unsigned)atoi(argv[4]));
     else if (!strcmp(mode, "registered") && argc == 9)
         registered(library, path, (unsigned)atoi(argv[4]), (unsigned)atoi(argv[5]),
                    (unsigned)atoi(argv[6]), (unsigned)atoi(argv[7]), argv[8]);
