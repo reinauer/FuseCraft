@@ -47,6 +47,10 @@ int lincupl_resolve_ci_path(const char *raw_path, char *resolved, size_t resolve
  */
 FILE *lincupl_fopen_ci(const char *raw_path, const char *raw_mode);
 
+/* Move the file `from` to `to`, replacing a file `to` that exists.
+ * Returns 0 on success, -1 with errno set otherwise. */
+int lincupl_replace_file(const char *from, const char *to);
+
 /* Path of the running executable (symbolic links resolved where the system
  * allows); 0 if it cannot be determined. */
 int lincupl_get_exe_path(char *path_out, size_t path_sz);

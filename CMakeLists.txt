@@ -1443,6 +1443,11 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}"
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_version.py"
                 "$<TARGET_FILE_DIR:cupl>")
+    add_test(NAME jed_kept_on_failure
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/jed_kept_on_failure.py"
+                "$<TARGET_FILE_DIR:cupl>")
+    set_tests_properties(jed_kept_on_failure PROPERTIES TIMEOUT 300)
     add_test(NAME csim_random
         COMMAND "${Python3_EXECUTABLE}"
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_random.py"

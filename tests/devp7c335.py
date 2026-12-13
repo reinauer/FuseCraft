@@ -98,24 +98,24 @@ MAPS = {
                               '798e24737028f9fd9a2d048728c859757d86b5a239eefe664ecbac8b519433bc', False),
 }
 
-# name: (source, diagnostics, whether a fuse file is still written)
+# name: (source, diagnostics); a refused design leaves no fuse file
 REFUSED = {
     'enable_terms': (PINS + 'pin 6 = c; pin 15 = q11; q0.d = a; q0.oe = b & c; q1.d = a # b; '
                      'q1.oe = !c; q11.d = a & !b; q11.oe = a # c;',
-                     ['[0006cc] excessive number of product terms:  q11.oe'], False),
+                     ['[0006cc] excessive number of product terms:  q11.oe']),
     'buried_input': (PINS + 'pin 26 = q2; pinnode 33 = s0; pinnode 34 = s1; pinnode 45 = m0; '
                      's0.d = a & b; s1.d = s0 $ a; q2.d = s0 & s1 & m0; m0.imux = q0;',
-                     ['[0008cc] pin can not be used as input:  q0'], True),
+                     ['[0008cc] pin can not be used as input:  q0']),
     'combinational': (PINS + 'q0 = a & b; q1 = a # b;',
                       ['[0013cb] pin/node 28 invalid output extension or usage:  q0',
-                       '[0010cb] pin/node 27 invalid output:  q1'], False),
+                       '[0010cb] pin/node 27 invalid output:  q1']),
     'iock_pin16': (PINS + 'pin 2 = clk2; pin 16 = q10; q0.d = a & b; q0.iock = clk2; '
                    'q10.d = a # b; q10.iock = clk2; q1.d = q0.iod & q10.iod;',
                    ['[0011cb] unknown extension:  q0.iock',
-                    '[0012cb] pin/node 28 invalid usage:  q0.iock'], False),
+                    '[0012cb] pin/node 28 invalid usage:  q0.iock']),
     'iock': (PINS + 'pin 2 = clk2; q0.d = a & b; q0.iock = clk2; q1.d = q0.iod & a;',
              ['[0011cb] unknown extension:  q0.iock',
-              '[0012cb] pin/node 28 invalid usage:  q0.iock'], False),
+              '[0012cb] pin/node 28 invalid usage:  q0.iock']),
 }
 
 # name: (signal order, number of inputs, vectors with the simulated outputs)
@@ -281,10 +281,10 @@ def main():
             assert code == 0 and not diagnostics, (name, output)
             assert fuses(work / 'test.jed') == selected[name, 'p7c335'], name
             maps += 1
-        for name, (source, expected, written) in REFUSED.items():
+        for name, (source, expected) in REFUSED.items():
             work, code, diagnostics, output = compile_source(name, 'p7c335', source, '-jam1')
             assert code == 1 and diagnostics == expected, (name, output)
-            assert (work / 'test.jed').exists() == written and not (work / 'test.abs').exists(), name
+            assert not (work / 'test.jed').exists() and not (work / 'test.abs').exists(), name
             refusals += 1
         for name, vectors in SIMULATIONS.items():
             source, _, both = MAPS[name]

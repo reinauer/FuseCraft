@@ -48,6 +48,7 @@
 #define dup_string          cuplc_dup_string
 #define open_file           cuplc_open_file
 #define close_file          cuplc_close_file
+#define open_output         cuplc_open_output
 #define read_char           cuplc_read_char
 #define remove_file         cuplc_remove_file
 #define file_exists         cuplc_file_exists
@@ -481,6 +482,10 @@ char *dup_string(const char *s, const char *context);
 
 FILE *open_file(const char *path, const char *mode);
 void close_file(FILE *fp);
+/* Create an output file under a temporary name.  It replaces `path` once
+ * the phase ends without an error; when the phase fails it is removed and
+ * a file `path` that already exists stays as it was. */
+FILE *open_output(const char *path, const char *mode);
 int read_char(FILE *fp);
 void remove_file(const char *path);
 int file_exists(const char *path);

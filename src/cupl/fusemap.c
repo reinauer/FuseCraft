@@ -147,6 +147,53 @@ FILE *open_file(const char *path, const char *mode)
     return phase_open(&g_rt, path, mode);
 }
 
+/* Outputs written under a temporary name until the phase has succeeded */
+typedef struct pending_output {
+    char *temp;
+    char *path;
+    struct pending_output *next;
+} pending_output_t;
+static pending_output_t *s_pending;
+
+FILE *open_output(const char *path, const char *mode)
+{
+    pending_output_t *p = alloc_tracked(sizeof(*p), "open_output");
+    size_t len = strlen(path);
+    p->path = dup_string(path, "open_output");
+    p->temp = alloc_tracked(len + sizeof(".new"), "open_output");
+    memcpy(p->temp, path, len);
+    memcpy(p->temp + len, ".new", sizeof(".new"));
+    /* line ends follow the name of the file it becomes */
+    FILE *fp = phase_track(&g_rt, lincupl_fopen_ci(p->temp, mode), path, mode);
+    if (fp != NULL) {
+        p->next = s_pending;
+        s_pending = p;
+    }
+    return fp;
+}
+
+/* Remove the outputs of a phase that failed */
+static void discard_outputs(void)
+{
+    for (pending_output_t *p = s_pending; p != NULL; p = p->next) {
+        remove(p->temp);
+    }
+    s_pending = NULL;
+}
+
+/* Put the outputs of a phase that succeeded in place */
+static void commit_outputs(void)
+{
+    while (s_pending != NULL) {
+        pending_output_t *p = s_pending;
+        s_pending = p->next;
+        if (lincupl_replace_file(p->temp, p->path) != 0) {
+            remove(p->temp);
+            fatal_error(ERR_DISK_WRITE, p->path);
+        }
+    }
+}
+
 void close_file(FILE *fp)
 {
     phase_close(&g_rt, fp);
@@ -367,6 +414,7 @@ void abort_phase(void)
     g.abs_fp = g.temp_fp = g.lst_fp = g.doc_fp = NULL;
     remove_temp_files();
     remove_abs_file();
+    discard_outputs();
     longjmp(g.abort_jmp, 1);
 }
 
@@ -1758,6 +1806,7 @@ static int run_phase(char **argv)
     if (g.error_count != 0) {
         fatal_error(-1, "");
     }
+    commit_outputs();
     remove_temp_files();
     return 0;
 }
@@ -1784,6 +1833,7 @@ int fusemap_run(int argc, char **argv, int retry_minimize)
     memset(&g, 0, sizeof(g));
     g_retry_minimize = retry_minimize;
     g_capacity_errors = 0;
+    s_pending = NULL;
     phase_begin(&g_rt);
     strcpy(g.temp_name, "CCXXXXXX");
     for (int i = 0; i < 10; i++) {

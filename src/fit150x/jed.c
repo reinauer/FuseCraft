@@ -33,6 +33,7 @@
 #include "dev_priv.h"
 #include "fit.h"
 #include "jedsum.h"
+#include "locate.h"
 #include "lib.h"
 #include "place.h"
 #include "syn.h"
@@ -2193,14 +2194,23 @@ static void jed_append_vectors(const char *out_base, const char *package, FILE *
 int jed_write_file(const char *out_base)
 {
     char *name = util_strdup(out_base);
+    char *temp;
+    int ok;
 
     util_str_append(&name, ".jed");
+    /* written under a temporary name, so that a file that cannot be
+     * written completely does not replace the one that is there */
+    temp = util_strdup(name);
+    util_str_append(&temp, ".new");
     jedsum_fuses_init(&g_jed_sum);
     g_jed_sum_on = 1;
-    g_jed_file = file_open_write(name);
-    free(name);
-    if (g_jed_file == NULL)
-        return 0;                       /* the file cannot be created */
+    g_jed_file = file_open_write(temp);
+    if (g_jed_file == NULL) {
+        fprintf(g_msg, " cannot write %s\n", name);
+        free(temp);
+        free(name);
+        return 0;
+    }
     jed_write_header();
     jed_write_pt_rows();
     g_jed_sum_on = 0;
@@ -2218,6 +2228,16 @@ int jed_write_file(const char *out_base)
     jed_append_vectors(out_base, g_dev_package, g_jed_file);
     jed_printf("%c", 3);
     jed_printf("0000\n");
-    fflush(g_jed_file);
-    return 1;
+    ok = !ferror(g_jed_file);
+    ok = fclose(g_jed_file) == 0 && ok;
+    g_jed_file = NULL;
+    if (ok)
+        ok = lincupl_replace_file(temp, name) == 0;
+    if (!ok) {
+        remove(temp);
+        fprintf(g_msg, " cannot write %s\n", name);
+    }
+    free(temp);
+    free(name);
+    return ok;
 }
