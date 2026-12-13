@@ -757,7 +757,10 @@ static void fit_prep_inline_operands(FitEntity *ent, FitFctTree *tree)
 }
 
 /* the functions flatten split up (g_fit_hoisted_ids) are
- * implemented complemented */
+ * implemented complemented: each takes the complement of its sum and the
+ * other polarity.  A function may already have polarity -1, as the data
+ * function of a register that holds the complement of its state
+ * (fit_drv_complement_storage); it then goes back to 1. */
 static void fit_prep_complement_hoisted(FitEntity *ent)
 {
     int i;
@@ -767,12 +770,13 @@ static void fit_prep_complement_hoisted(FitEntity *ent)
 
         if (fct != NULL) {
             FitFctTree **ref = &fct->tree[0];
+            FitVariable *v = entity_var_by_id(ent, fct->var_id);
 
             fit_prep_inline_operands(ent, fct->tree[0]);
             *ref = fcttree_new_not(*ref);
             *ref = fcttree_propagate_inv(*ref, 0);
             fit_prep_tree_to_sop(ref, ent);
-            entity_var_by_id(ent, fct->var_id)->polarity = -1;
+            v->polarity = -v->polarity;
         }
     }
 }
