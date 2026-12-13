@@ -65,6 +65,8 @@ def generate(models):
                 tables[rows] = index
                 out.append(f'static const rtl_pin_t rtl_pins_{index}[] = {{')
                 out.extend('    ' + initializer(row) + ',' for row in rows)
+                if not rows:
+                    out.append('    {0},')
                 out.append('};\n')
             nodes = int.from_bytes(sections[3][0][12:14], 'little')
             signature = fitter_binding(sections)
@@ -129,6 +131,8 @@ def generate(models):
             tables[rows] = index
             out.append(f'static const rtl_pin_t rtl_pins_{index}[] = {{')
             out.extend('    ' + initializer(row) + ',' for row in rows)
+            if not rows:
+                out.append('    {0},')
             out.append('};\n')
         for name, options in model['variants'].items():
             signature = binding(binary.sections(model, options), profile='common')
