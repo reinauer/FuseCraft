@@ -58,16 +58,22 @@ typedef struct {
     int split;                  /* pin nodes split from their logic */
     int spread;                 /* the logic is spread over the blocks; -1 packed
                                  * because spreading did not fit */
+    int widened;                /* balancing gave blocks new inputs */
 } XPlace;
 
 /* Place the netlist on the device named by net->device. Global nets the
  * package cannot give (a pin that is not bonded, a lock on another pin)
  * become product terms; the controls of the nodes change accordingly.
- * seed varies the order of the attempts. With spread the nodes go to the
- * least used blocks instead of those that already read their inputs.
+ * seed varies the order of the attempts. With XC95_PLACE_SPREAD the nodes
+ * go to the least used blocks instead of those that already read their
+ * inputs; with XC95_PLACE_BALANCE blocks whose chains reach farther than
+ * their functions need then exchange nodes with other blocks in use where
+ * no block gains an input, with XC95_PLACE_WIDEN also where blocks gain
+ * some (pl->widened tells whether such a move was kept).
  * Returns 1 when everything fits, 0 when it does not, -1 for a design the
  * device cannot take at all (pin locks); err says why. */
-int xc95_place(XNet *net, const XMapStats *st, int seed, int spread, XPlace *pl, char *err,
+enum { XC95_PLACE_SPREAD = 1, XC95_PLACE_BALANCE = 2, XC95_PLACE_WIDEN = 4 };
+int xc95_place(XNet *net, const XMapStats *st, int seed, int flags, XPlace *pl, char *err,
                size_t err_size);
 void xc95_place_free(XPlace *pl);
 

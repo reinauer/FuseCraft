@@ -17,6 +17,12 @@
  *    inputs, then the least crowded. Spread, they go to the block that is
  *    least used afterwards (the largest share of its macrocells, product
  *    terms or inputs), then the one that gains the fewest new inputs.
+ *    Then blocks whose export chains reach farther than their functions
+ *    need give a node to another block in use, or swap two, where the
+ *    chains get shorter: first where no block gains an input, then where
+ *    each keeps some inputs free, if that brings the farthest lender of
+ *    the device nearer (balance; main.c keeps the latter only if the
+ *    slowest path gets faster).
  * 3. Macrocells. In each block the pins are placed first, the functions
  *    that borrow terms where a run of free macrocells lies next to them,
  *    the rest where they fit. A macrocell's terms serve its control
@@ -74,7 +80,10 @@ typedef struct {
     unsigned rng;
     int deficit;            /* terms the last allocation could not give */
     int hops;               /* the hops of its chains (see chain_hops) */
+    int max_hop;            /* the farthest lender of any of its functions */
     int spread;             /* nodes to the least used blocks */
+    int balance;            /* move nodes between blocks for shorter chains */
+    int widen;              /* ... also where blocks gain inputs */
     char *err;
     size_t err_size;
 } P;
@@ -878,6 +887,18 @@ static int chain_hops(const Chains *c)
     return total;
 }
 
+/* the farthest lender of any consumer */
+static int chain_max(const Chains *c)
+{
+    int far = 0;
+    for (int m = 0; m < XC95_MCS; m++) {
+        if (c->to[m] < 0 || !c->give[m]) continue;
+        int h = c->down[m] ? (m - c->to[m] + XC95_MCS) % XC95_MCS : (c->to[m] - m + XC95_MCS) % XC95_MCS;
+        if (h > far) far = h;
+    }
+    return far;
+}
+
 /* the best one-way flow, as chains; the fewest terms missing */
 static int flow_chains(Flow *w, int n_cons, Chains *c)
 {
@@ -960,6 +981,7 @@ static int alloc_block(P *p, int fb)
         if (p->deficit) return 0;
         p->hops = chain_hops(&c);
     }
+    p->max_hop = chain_max(&c);
     for (int j = 0; j < XC95_MCS; j++) {
         XSlot *s = &pl->slot[base + j];
         own_use[j] = s->node >= 0 ? w.k[j] - c.f_up[j] - c.f_down[j] : 0;
@@ -1152,6 +1174,219 @@ static int arrange_block(P *p, int fb)
     free(ord);
     if (alloc_block(p, fb)) return 1;
     return improve_block(p, fb, ARRANGE_STEPS);
+}
+
+/* ---- balance ---- */
+
+#define BALANCE_TRIALS 2000
+#define BALANCE_ROOM 20     /* block inputs left free when a move adds some */
+
+/* The chains of a block as one number: its farthest lender first, then
+ * the hops of all its chains. */
+static int block_chains(P *p, int fb, int *max_hop)
+{
+    *max_hop = 0;
+    if (!p->fb_nodes[fb]) return 0;
+    if (!alloc_block(p, fb)) {
+        *max_hop = XC95_MCS;
+        return XC95_MCS * XC95_MCS;
+    }
+    *max_hop = p->max_hop;
+    return p->hops;
+}
+
+/* the farthest lender the functions of a block need at least: each takes
+ * whole macrocells from both sides */
+static int block_least_hop(P *p, int fb)
+{
+    int least = 0;
+    for (int i = 0; i < p->net->n_node; i++) {
+        const NInfo *ni = &p->ni[i];
+        if (p->net->node[i].dead || ni->fb != fb) continue;
+        int need = ni->k - own_capacity(ni);
+        if (need <= 0) continue;
+        int lenders = (need + XC95_PTS - 1) / XC95_PTS, h = (lenders + 1) / 2;
+        if (h > least) least = h;
+    }
+    return least;
+}
+
+/* may node i (-1: none) go to block fb? room < 0: if the block reads its
+ * inputs already; else if the block then reads at most room inputs
+ * less than it can */
+static int inputs_room(P *p, int fb, int i, int room)
+{
+    if (i < 0) return 1;
+    int add = fb_new_inputs(p, fb, &p->ni[i]);
+    return room < 0 ? add == 0 : p->fb_nin[fb] + add <= p->n_imux - room;
+}
+
+static void save_block(P *p, int fb, XSlot *saved)
+{
+    memcpy(saved, &p->pl->slot[fb * XC95_MCS], XC95_MCS * sizeof(XSlot));
+}
+
+/* after clear_block of every block that changed */
+static void restore_block(P *p, int fb, const XSlot *saved)
+{
+    memcpy(&p->pl->slot[fb * XC95_MCS], saved, XC95_MCS * sizeof(XSlot));
+    for (int j = 0; j < XC95_MCS; j++)
+        if (saved[j].node >= 0) p->pl->node_slot[saved[j].node] = fb * XC95_MCS + j;
+}
+
+/* Move node i of block a to block b, and node j of b (-1: none) to a,
+ * if both blocks then take their functions with chains that are shorter
+ * together: a lower farthest lender of the two, or the same and fewer
+ * hops. 1 if it did. */
+static int balance_try(P *p, int a, int b, int i, int j, int before, int room)
+{
+    XSlot sa[XC95_MCS], sb[XC95_MCS];
+    const NInfo *ni = &p->ni[i], *nj = j >= 0 ? &p->ni[j] : NULL;
+    if (p->fb_nodes[b] + (j < 0) > XC95_MCS) return 0;
+    if (p->fb_pts[b] + ni->pts - (nj ? nj->pts : 0) > PT_CAP) return 0;
+    if (nj && p->fb_pts[a] - ni->pts + nj->pts > PT_CAP) return 0;
+    if (!inputs_room(p, b, i, room) || !inputs_room(p, a, j, room)) return 0;
+    save_block(p, a, sa);
+    save_block(p, b, sb);
+    fb_remove(p, a, i);
+    if (j >= 0) fb_remove(p, b, j);
+    fb_add(p, b, i);
+    if (j >= 0) fb_add(p, a, j);
+    clear_block(p, a);
+    clear_block(p, b);
+    int ok = 0;
+    if (arrange_block(p, a) && arrange_block(p, b)) {
+        int ma, mb, ha = block_chains(p, a, &ma), hb = block_chains(p, b, &mb);
+        int after = (ma > mb ? ma : mb) * 4096 + ha + hb;
+        ok = after < before;
+    }
+    if (ok) return 1;
+    fb_remove(p, b, i);
+    if (j >= 0) fb_remove(p, a, j);
+    fb_add(p, a, i);
+    if (j >= 0) fb_add(p, b, j);
+    clear_block(p, a);
+    clear_block(p, b);
+    restore_block(p, a, sa);
+    restore_block(p, b, sb);
+    alloc_block(p, a);
+    alloc_block(p, b);
+    return 0;
+}
+
+/* Blocks whose chains reach farther than their functions need give
+ * nodes to other blocks in use, or swap them: no new block. A function
+ * whose terms come over long chains is slower by a hop for every
+ * macrocell they pass; a block filled to its last terms leaves its large
+ * sums no lenders nearby. First where every block keeps the inputs it
+ * reads (room -1), then where a block may read new inputs as long as
+ * room of its inputs stay free. */
+static void balance(P *p, int room)
+{
+    XNet *net = p->net;
+    int trials = 0;
+    char done[XC95_MAX_FBS] = { 0 };
+    int *list = xalloc((size_t)net->n_node * sizeof(int));
+    while (trials < BALANCE_TRIALS) {
+        /* the block whose chains reach farthest beyond their need */
+        int a = -1, a_max = 0;
+        for (int fb = 0; fb < p->n_fbs; fb++) {
+            int m;
+            if (done[fb] || !p->fb_nodes[fb]) continue;
+            block_chains(p, fb, &m);
+            if (m > block_least_hop(p, fb) && (a < 0 || m > a_max)) {
+                a = fb;
+                a_max = m;
+            }
+        }
+        if (a < 0) break;
+        int n = 0;
+        for (int i = 0; i < net->n_node; i++)
+            if (!net->node[i].dead && p->ni[i].fb == a && p->ni[i].lock < 0) list[n++] = i;
+        /* the larger functions first */
+        for (int x = 1; x < n; x++)
+            for (int y = x; y > 0 && p->ni[list[y]].pts > p->ni[list[y - 1]].pts; y--) {
+                int t = list[y];
+                list[y] = list[y - 1];
+                list[y - 1] = t;
+            }
+        int moved = 0;
+        for (int x = 0; x < n && !moved && trials < BALANCE_TRIALS; x++) {
+            int i = list[x];
+            for (int b = 0; b < p->n_fbs && !moved && trials < BALANCE_TRIALS; b++) {
+                if (b == a || !p->fb_nodes[b]) continue;
+                int ma, mb, ha = block_chains(p, a, &ma), hb = block_chains(p, b, &mb);
+                int before = (ma > mb ? ma : mb) * 4096 + ha + hb;
+                trials++;
+                if (balance_try(p, a, b, i, -1, before, room)) {
+                    moved = 1;
+                    break;
+                }
+                for (int j = 0; j < net->n_node && !moved && trials < BALANCE_TRIALS; j++) {
+                    if (net->node[j].dead || p->ni[j].fb != b || p->ni[j].lock >= 0) continue;
+                    if (p->ni[j].pts >= p->ni[i].pts) continue;
+                    trials++;
+                    if (balance_try(p, a, b, i, j, before, room)) moved = 1;
+                }
+            }
+        }
+        if (!moved) done[a] = 1;
+    }
+    free(list);
+}
+
+/* the farthest lender of any block */
+static int farthest(P *p)
+{
+    int far = 0;
+    for (int fb = 0; fb < p->n_fbs; fb++) {
+        int m;
+        block_chains(p, fb, &m);
+        if (m > far) far = m;
+    }
+    return far;
+}
+
+/* Balance without new inputs; then, if widen, with new inputs, kept only
+ * if that brings the farthest lender of the whole device nearer. */
+static void balance_all(P *p)
+{
+    XNet *net = p->net;
+    balance(p, -1);
+    if (!p->widen) return;
+    int far = farthest(p);
+    size_t n_in = (size_t)p->n_fbs * (size_t)net->n_sig;
+    XSlot *slot = xalloc(sizeof(p->pl->slot));
+    int *node_slot = xalloc((size_t)(net->n_node + 1) * sizeof(int));
+    int *fb_of = xalloc((size_t)(net->n_node + 1) * sizeof(int));
+    char *fb_in = xalloc(n_in);
+    int fb_nodes[XC95_MAX_FBS], fb_width[XC95_MAX_FBS], fb_pts[XC95_MAX_FBS], fb_nin[XC95_MAX_FBS];
+    memcpy(slot, p->pl->slot, sizeof(p->pl->slot));
+    memcpy(node_slot, p->pl->node_slot, (size_t)net->n_node * sizeof(int));
+    for (int i = 0; i < net->n_node; i++) fb_of[i] = p->ni[i].fb;
+    memcpy(fb_in, p->fb_in, n_in);
+    memcpy(fb_nodes, p->fb_nodes, sizeof(fb_nodes));
+    memcpy(fb_width, p->fb_width, sizeof(fb_width));
+    memcpy(fb_pts, p->fb_pts, sizeof(fb_pts));
+    memcpy(fb_nin, p->fb_nin, sizeof(fb_nin));
+    balance(p, BALANCE_ROOM);
+    if (farthest(p) >= far) {
+        memcpy(p->pl->slot, slot, sizeof(p->pl->slot));
+        memcpy(p->pl->node_slot, node_slot, (size_t)net->n_node * sizeof(int));
+        for (int i = 0; i < net->n_node; i++) p->ni[i].fb = fb_of[i];
+        memcpy(p->fb_in, fb_in, n_in);
+        memcpy(p->fb_nodes, fb_nodes, sizeof(fb_nodes));
+        memcpy(p->fb_width, fb_width, sizeof(fb_width));
+        memcpy(p->fb_pts, fb_pts, sizeof(fb_pts));
+        memcpy(p->fb_nin, fb_nin, sizeof(fb_nin));
+        for (int fb = 0; fb < p->n_fbs; fb++) alloc_block(p, fb);
+    } else {
+        p->pl->widened = 1;
+    }
+    free(slot);
+    free(node_slot);
+    free(fb_of);
+    free(fb_in);
 }
 
 /* ---- routing ---- */
@@ -1445,7 +1680,7 @@ static void name_part(XPlace *pl)
              pl->package ? pl->package->name : "");
 }
 
-int xc95_place(XNet *net, const XMapStats *st, int seed, int spread, XPlace *pl, char *err,
+int xc95_place(XNet *net, const XMapStats *st, int seed, int flags, XPlace *pl, char *err,
                size_t err_size)
 {
     P p;
@@ -1457,7 +1692,9 @@ int xc95_place(XNet *net, const XMapStats *st, int seed, int spread, XPlace *pl,
     p.err = err;
     p.err_size = err_size;
     p.rng = 0x9e3779b9u * (unsigned)(seed + 1);
-    p.spread = spread;
+    p.spread = (flags & XC95_PLACE_SPREAD) != 0;
+    p.balance = (flags & XC95_PLACE_BALANCE) != 0;
+    p.widen = (flags & XC95_PLACE_WIDEN) != 0;
     const Xc95Package *pkg = NULL;
     p.d = xc95_device_by_name(net->device, &pkg);
     if (!p.d || !pkg)
@@ -1467,7 +1704,7 @@ int xc95_place(XNet *net, const XMapStats *st, int seed, int spread, XPlace *pl,
     pl->device = p.d;
     pl->package = pkg;
     name_part(pl);
-    pl->spread = spread;
+    pl->spread = p.spread;
     p.n_fbs = p.d->n_fbs;
     p.n_slots = pl->n_slots = p.d->n_fbs * XC95_MCS;
     p.n_imux = p.d->family->n_imux;
@@ -1557,6 +1794,7 @@ int xc95_place(XNet *net, const XMapStats *st, int seed, int spread, XPlace *pl,
     }
     /* 2. blocks, 3. macrocells */
     if (status > 0) status = partition(&p, seed);
+    if (status > 0 && p.balance) balance_all(&p);
     /* 4. routing */
     if (status > 0) {
         for (int fb = 0; fb < p.n_fbs; fb++) p.unmatched[fb] = match_block(&p, fb, 0);
