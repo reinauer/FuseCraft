@@ -35,6 +35,7 @@
 #define PHASE_MAX_OPEN_FILES 32
 #define PHASE_PROGRESS_INTERVAL 5   /* seconds between progress marks */
 #define PHASE_PROGRESS_COLUMNS 70   /* progress marks per line */
+#define PHASE_PROGRESS_CALLS 1024   /* progress calls per look at the clock */
 
 /* A list of tracked memory blocks; each block starts with this link. */
 typedef struct phase_block {
@@ -59,6 +60,7 @@ struct phase_rt {
     char status_line[1024];             /* unterminated status text */
     int progress_column;                /* progress marks on the current line */
     time_t last_tick;                   /* time of the last progress mark */
+    unsigned tick_calls;                /* progress calls until the next look at the clock */
     phase_pool_t allocs;                /* released by phase_end() */
     struct {
         FILE *fp;
@@ -91,7 +93,8 @@ void phase_trace(struct phase_rt *rt, const char *text);
 /* Called from long loops: every PHASE_PROGRESS_INTERVAL seconds a mark
  * ('.' and '_' alternating) is added to the status output, and a newline
  * after PHASE_PROGRESS_COLUMNS of them.  progress_column counts the marks
- * on the current line. */
+ * on the current line.  The clock is read only on every
+ * PHASE_PROGRESS_CALLS-th call, since the loops that call this are tight. */
 void phase_progress_tick(struct phase_rt *rt);
 
 /* Message text of a message number; numbers from 1000 on (internal errors)
