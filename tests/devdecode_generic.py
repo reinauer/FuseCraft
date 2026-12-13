@@ -37,7 +37,8 @@ def main():
     assert generated == library.read_bytes()
     entries = {e['name']: e for e in catalog.entries(generated)}
     tables = descriptors(decoder.generate(models).decode())
-    assert len(tables) == 150 and tables['p16n8'][3] == 0
+    assert len(tables) == 158 and tables['p16n8'][3] == 0
+    assert {'p12h10', 'p14h8', 'p16h6', 'p18h4', 'p20h10', 'p20h2', 'p20h8', 'p20p10'} <= tables.keys()
     for name, fields in tables.items():
         header = catalog.records(entries[name]['image'])[3][0]
         assert fields[0] == struct.unpack_from('<I', header, 21)[0]

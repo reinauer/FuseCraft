@@ -449,7 +449,7 @@ static int print_declarations(FILE *out, const sim_equations_t *e, int format)
         const sim_eq_signal_t *s = &e->signals[order[k]];
         if (format == SIM_EQ_PLD) {
             int node = s->role == SIM_EQ_NODE;
-            if (node && !s->pin) fprintf(out, "Pinnode = %s%s;", s->low ? "!" : "", s->name);
+            if (node && (!s->pin || !strcmp(e->device, "virtual"))) fprintf(out, "Pinnode = %s%s;", s->low ? "!" : "", s->name);
             else fprintf(out, "%s %u = %s%s;", node ? "Pinnode" : "Pin", s->pin,
                          s->low ? "!" : "", s->name);
             fprintf(out, "  /* %s */\n", role_name(s->role));
@@ -491,6 +491,14 @@ static void print_equation(FILE *out, const sim_equations_t *e, const sim_eq_equ
             print_sum(out, e, &eq->group[0], format, "", indent);
         }
         fputs(";\n", out);
+        /* A virtual device has no hardwired package clock. Materialize
+         * the edge even when the physical writer can leave it implicit. */
+        if (clock && !strcmp(e->device, "virtual")) {
+            const sim_eq_signal_t *pin = &e->signals[eq->clock];
+            fprintf(out, "%s.%s = %s%s;\n", e->signals[eq->signal].name,
+                    !strcmp(eq->ext, "l") ? "le" : "ck",
+                    eq->clock_falling ? "!" : "", pin->name);
+        }
         if (eq->truncated) fputs("/* more products were dropped */\n", out);
         return;
     }
