@@ -1,20 +1,28 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026, LinCUPL team
  *
- * Decode XC9500XL fuse maps. The device tables (src/xc95fit) give the
+ * Decode XC9500XL and XC9500 fuse maps. The device tables (src/xc95fit) give the
  * position of every fuse, the sources of the block input multiplexers and
  * the pins of each package; the logic of every macrocell is rebuilt from
  * the fuses into a graph of gates and registers that is simulated like
  * the ATF150x maps (jed150x.c), read back as equations and compared.
  *
- * A macrocell: five product terms over the 54 inputs of its function
- * block; each term goes to the sum, to the export chain towards the
+ * A macrocell: five product terms over the 54 (XC9500: 36) inputs of its
+ * function block; each term goes to the sum, to the export chain towards the
  * neighbouring macrocells, or to its special function (term 0 clock,
  * 1 output enable, 2 reset or clock enable, 3 set or clock enable, 4 the
  * second XOR input). The sum, XORed with term 4 and an optional
  * inversion, is the D or T input of the flip-flop or the combinational
  * output. Clock, set/reset and output enable come from product terms or
  * from the global pins.
+ *
+ * XC9500: a block input reads a pad, the local feedback of a macrocell of
+ * its block or the wired AND of the interconnect outputs of the
+ * macrocells its fuses select; an interconnect output is the macrocell
+ * output gated by its own output enable (high when off) and optionally
+ * inverted. The global clocks and output enables select a pin each and
+ * may invert it; the pad's output enable is off, on or that of the
+ * macrocell. An unused block input reads 0.
  */
 #include "sim.h"
 #include "seq.h"
@@ -26,7 +34,7 @@ enum { X_MAX_NODES = 200000, X_MAX_DEPTH = 4096, X_MAX_EVENTS = 256, X_PINS = 25
        X_MAX_MCS = XC95_MAX_FBS * XC95_MCS };
 enum { X_CONST, X_WIRE, X_NOT, X_AND, X_OR, X_XOR, X_PAD, X_STATE, X_INVALID };
 /* What an invalid node stands for (b of the node), for the message. */
-enum { BAD_SOURCE = 1, BAD_PAD, BAD_SETTING };
+enum { BAD_SOURCE = 1, BAD_PAD, BAD_SETTING, BAD_IBUF };
 
 typedef struct {
     int op, a, b;
@@ -38,6 +46,7 @@ typedef struct {
     int fb, mc, pin;
     int pt[XC95_PTS], special[XC95_PTS], alloc[XC95_PTS];
     int sum, xor_out, state, out, data, clock, enable, clear, preset, oe;
+    int uim_out;                /* XC9500: the output into the wired AND */
 } xmc_t;
 
 typedef struct {
@@ -56,6 +65,21 @@ typedef struct {
 
 static xdevice_t *chip;
 
+static void bad(const char *detail);
+
+static int xc9500(void) { return chip->device->family->id == XC95_FAMILY_XC9500; }
+
+/* "XC9500XL", "XC9500" for the messages */
+static const char *family_label(void) { return xc9500() ? "XC9500" : "XC9500XL"; }
+
+/* a message with the family's name */
+static void bad_family(const char *detail)
+{
+    char text[200];
+    snprintf(text, sizeof(text), "%s %s", family_label(), detail);
+    bad(text);
+}
+
 int jed95_active(void) { return chip != NULL; }
 void jed95_reset(void) { chip = NULL; }
 
@@ -66,7 +90,7 @@ static void bad(const char *detail)
 
 static int node(int op, int a, int b)
 {
-    if (chip->nnodes == X_MAX_NODES) bad("XC9500XL logic graph is too large");
+    if (chip->nnodes == X_MAX_NODES) bad_family("logic graph is too large");
     int n = chip->nnodes++;
     chip->nodes[n].op = op;
     chip->nodes[n].a = a;
@@ -143,6 +167,45 @@ static int global_pad(int pin)
     return pin ? chip->pad[pin] : invalid(BAD_PAD, -1);
 }
 
+/* XC9500: the pad of macrocell mc as the interconnect reads it; on the
+ * XC95288 only through its input buffer fuses. */
+static int uim_pad(int mc)
+{
+    const Xc95Device *d = chip->device;
+    if (d->n_ibuf) {
+        for (int copy = 0; copy < 2; copy++) {
+            long f = xc95_ibuf_fuse(d, mc, copy);
+            if (f < 0 || chip->fuses[f]) return invalid(BAD_IBUF, mc);
+        }
+    }
+    return iob_pad(mc);
+}
+
+/* XC9500: the wired AND of block input im of block fb */
+static int wired_and(int fb, int im)
+{
+    const Xc95Device *d = chip->device;
+    int result = 1;
+    for (int src = 0; src < d->n_fbs; src++)
+        for (int mc = 0; mc < XC95_MCS; mc++)
+            if (chip->fuses[xc95_uim_fuse(d, fb, im, src, mc)])
+                result = gate(X_AND, result, chip->mc[src * XC95_MCS + mc].uim_out);
+    return result;
+}
+
+/* XC9500: a global clock or output enable: the pin its multiplexer
+ * selects, perhaps inverted */
+static int global_mux(const Xc95Field *mux, const Xc95Field *inv)
+{
+    int v = xc95_field_value(chip->fuses, chip->device, mux, 0, -1), pin;
+    if (v == XC95_V_NONE) return 0;
+    if (v >= XC95_V_GCLK0 && v <= XC95_V_GCLK2) pin = chip->package->gclk[v - XC95_V_GCLK0];
+    else if (v >= XC95_V_GOE0 && v <= XC95_V_GOE3) pin = chip->package->goe[v - XC95_V_GOE0];
+    else return invalid(BAD_SETTING, -1);
+    int n = global_pad(pin);
+    return block_flag(inv, 0) ? invert(n) : n;
+}
+
 static void routing(void)
 {
     const Xc95Device *d = chip->device;
@@ -150,17 +213,21 @@ static void routing(void)
     for (int fb = 0; fb < d->n_fbs; fb++) {
         for (int im = 0; im < family()->n_imux; im++) {
             int mc, kind = xc95_imux_source(chip->fuses, d, fb, im, &mc);
-            chip->imux[fb][im] = kind == XC95_SRC_IOB ? iob_pad(mc) :
+            chip->imux[fb][im] = kind == XC95_SRC_IOB ? (xc9500() ? uim_pad(mc) : iob_pad(mc)) :
                                  kind == XC95_SRC_MC ? chip->mc[mc].out :
+                                 kind == XC95_SRC_FBK ? chip->mc[mc].out :
+                                 kind == XC95_SRC_UIM ? wired_and(fb, im) :
+                                 kind == XC95_SRC_NONE && xc9500() ? 0 :
                                  invalid(BAD_SOURCE, fb * 64 + im);
         }
     }
     for (int i = 0; i < 3; i++)
-        chip->fclk[i] = block_flag(&g->fclk_enable[i], 0) ?
-                        global_pad(chip->package->gclk[i]) : 0;
+        chip->fclk[i] = xc9500() ? global_mux(&g->fclk_mux[i], &g->fclk_inv[i]) :
+                        block_flag(&g->fclk_enable[i], 0) ? global_pad(chip->package->gclk[i]) : 0;
     for (int i = 0; i < 4; i++)
-        chip->foe[i] = i < d->n_goe && block_flag(&g->foe_enable[i], 0) ?
-                       global_pad(chip->package->goe[i]) : 0;
+        chip->foe[i] = i >= d->n_goe ? 0 :
+                       xc9500() ? global_mux(&g->foe_mux[i], &g->foe_inv[i]) :
+                       block_flag(&g->foe_enable[i], 0) ? global_pad(chip->package->goe[i]) : 0;
     chip->fsr = global_pad(chip->package->gsr);
     if (block_flag(&g->fsr_inv, 0)) chip->fsr = invert(chip->fsr);
 }
@@ -285,6 +352,21 @@ static void macrocells(int fb)
         }
         if (mc_flag(&l->oe_inv, m)) oe = invert(oe);
         m->oe = oe;
+        if (xc9500()) {
+            /* the output enables of the pad and of the interconnect
+             * output: off, on or that of the macrocell */
+            int sel[2], *target[2] = { &m->oe, &sel[1] };
+            const Xc95Field *mux[2] = { &l->iob_oe_mux, &l->uim_oe_mux };
+            for (int k = 0; k < 2; k++) {
+                int v = mc_value(mux[k], m);
+                *target[k] = v == XC95_V_GND ? 0 : v == XC95_V_VCC ? 1 : v == XC95_V_OE_MUX ? oe :
+                             invalid(BAD_SETTING, m->fb * XC95_MCS + m->mc);
+            }
+            /* off: high, which leaves the wired AND to the others */
+            int u = gate(X_OR, gate(X_AND, sel[1], m->out), invert(sel[1]));
+            if (mc_flag(&l->uim_out_inv, m)) u = invert(u);
+            wire(m->uim_out, u);
+        }
         m->iob_gnd = (uint8_t)mc_flag(&l->iob_gnd, m);
     }
 }
@@ -293,21 +375,27 @@ static void reachable(int n, int depth)
 {
     xnode_t *v = &chip->nodes[n];
     if (v->used) return;
-    if (depth > X_MAX_DEPTH) bad("XC9500XL combinational routing is too deep");
+    if (depth > X_MAX_DEPTH) bad_family("combinational routing is too deep");
     v->used = 1;
     switch (v->op) {
     case X_INVALID: {
         char text[200];
+        const char *f = family_label();
         if (v->b == BAD_SOURCE)
-            snprintf(text, sizeof(text), "XC9500XL block FB%d input %d is used but selects no source",
+            snprintf(text, sizeof(text), "%s block FB%d input %d is used but selects no source", f,
                      v->a / 64 + 1, v->a % 64);
         else if (v->b == BAD_PAD && v->a >= 0)
-            snprintf(text, sizeof(text), "XC9500XL macrocell FB%d_%d is read through a pad "
-                     "that this package does not bond", v->a / XC95_MCS + 1, v->a % XC95_MCS + 1);
+            snprintf(text, sizeof(text), "%s macrocell FB%d_%d is read through a pad "
+                     "that this package does not bond", f, v->a / XC95_MCS + 1, v->a % XC95_MCS + 1);
         else if (v->b == BAD_PAD)
-            snprintf(text, sizeof(text), "XC9500XL global pin is used but not bonded in this package");
+            snprintf(text, sizeof(text), "%s global pin is used but not bonded in this package", f);
+        else if (v->b == BAD_IBUF)
+            snprintf(text, sizeof(text), "%s pad of macrocell FB%d_%d is read but its input buffer "
+                     "is not connected", f, v->a / XC95_MCS + 1, v->a % XC95_MCS + 1);
+        else if (v->a < 0)
+            snprintf(text, sizeof(text), "%s global net has an undefined setting", f);
         else
-            snprintf(text, sizeof(text), "XC9500XL macrocell FB%d_%d has an undefined setting",
+            snprintf(text, sizeof(text), "%s macrocell FB%d_%d has an undefined setting", f,
                      v->a / XC95_MCS + 1, v->a % XC95_MCS + 1);
         bad(text);
         break;
@@ -338,7 +426,7 @@ static void device_view(void)
     int count = chip->package->n_pins;
     size_t header = DL_SECTIONS * DL_SECTION_HEADER_SIZE;
     size_t pins = header + 152, size = pins + count * DEV_PIN_REC_SIZE;
-    uint8_t *record = alloc_tracked(size, "XC9500XL device");
+    uint8_t *record = alloc_tracked(size, "XC9500 device");
     wr32(record + DEV_SEC_HEADER * DL_SECTION_HEADER_SIZE + 8, (uint32_t)header);
     wr16(record + DEV_SEC_HEADER * DL_SECTION_HEADER_SIZE + 4, 1);
     wr32(record + DEV_SEC_PINS * DL_SECTION_HEADER_SIZE + 8, (uint32_t)pins);
@@ -365,8 +453,9 @@ static const Xc95Package *package_for(const Xc95Device *d, const char *name)
 
 int jed95_name_matches(const char *name, unsigned nfuses, unsigned pins)
 {
-    const Xc95Package *p = package_for(xc95_device_by_fuses(nfuses), name);
-    return p && (!pins || pins == (unsigned)p->n_pins);
+    const Xc95Package *p = NULL;
+    const Xc95Device *d = name && *name ? xc95_device_by_name(name, &p) : NULL;
+    return d && p && (unsigned)d->n_fuses == nfuses && (!pins || pins == (unsigned)p->n_pins);
 }
 
 int jed95_same_package(const char *name)
@@ -388,26 +477,58 @@ int jed95_ball_pin(const char *name)
 int jed95_load(const uint8_t *fuses, unsigned nfuses, unsigned pins,
                const char *name, const char *note)
 {
-    const Xc95Device *d = xc95_device_by_fuses(nfuses);
+    /* the devices of this fuse count: the XC95216 and the XC95288XL share
+     * one, the name or the pin count tells them apart */
+    const Xc95Device *ds[4], *d = NULL, *named;
     const Xc95Package *p = NULL;
-    if (!d) return 0;
+    int n = xc95_devices_by_fuses(nfuses, ds, 4);
+    if (!n) return 0;
+    const char *label = ds[0]->family->id == XC95_FAMILY_XC9500 ? "XC9500" : "XC9500XL";
+    char text[200];
     if (name && *name) {
-        if (xc95_device_by_name(name, &p) != d)
-            bad("XC9500XL device name disagrees with QF fuse count");
-        if (!p) bad("unknown XC9500XL package; give the device with its package, as xc95144xltq100");
-    } else if (note && *note && xc95_device_by_name(note, &p) == d && p) {
+        named = xc95_device_by_name(name, &p);
+        for (int i = 0; i < n && named; i++)
+            if (ds[i] == named) d = named;
+        if (!d) {
+            snprintf(text, sizeof(text), "%s device name disagrees with QF fuse count", label);
+            bad(text);
+        }
+        if (!p) {
+            snprintf(text, sizeof(text), "unknown %s package; give the device with its package, "
+                     "as xc95144xltq100", label);
+            bad(text);
+        }
+    } else if (note && *note && (named = xc95_device_by_name(note, &p)) != NULL && p &&
+               (unsigned)named->n_fuses == nfuses) {
         /* the part the fuse map names */
+        d = named;
     } else {
         int candidates = 0;
-        for (int i = 0; i < d->n_packages; i++)
-            if ((unsigned)d->packages[i].n_pins == pins) { p = &d->packages[i]; candidates++; }
-        if (candidates != 1) bad("XC9500XL package is ambiguous; specify the device explicitly");
+        for (int k = 0; k < n; k++)
+            for (int i = 0; i < ds[k]->n_packages; i++)
+                if ((unsigned)ds[k]->packages[i].n_pins == pins) {
+                    d = ds[k];
+                    p = &ds[k]->packages[i];
+                    candidates++;
+                }
+        if (candidates != 1) {
+            snprintf(text, sizeof(text), "%s package is ambiguous; specify the device explicitly",
+                     n > 1 ? "XC9500 or XC9500XL" : label);
+            bad(text);
+        }
     }
-    if (pins && pins != (unsigned)p->n_pins) bad("XC9500XL package disagrees with QP pin count");
-    if (p->n_pins > X_PINS - 1) bad("XC9500XL package has more pins than the simulator supports");
-    chip = alloc_tracked(sizeof(*chip), "XC9500XL decoder");
+    label = d->family->id == XC95_FAMILY_XC9500 ? "XC9500" : "XC9500XL";
+    if (pins && pins != (unsigned)p->n_pins) {
+        snprintf(text, sizeof(text), "%s package disagrees with QP pin count", label);
+        bad(text);
+    }
+    if (p->n_pins > X_PINS - 1) {
+        snprintf(text, sizeof(text), "%s package has more pins than the simulator supports", label);
+        bad(text);
+    }
+    chip = alloc_tracked(sizeof(*chip), "XC9500 decoder");
     memset(chip, 0, sizeof(*chip));
-    chip->nodes = alloc_tracked(X_MAX_NODES * sizeof(*chip->nodes), "XC9500XL logic");
+    chip->nodes = alloc_tracked(X_MAX_NODES * sizeof(*chip->nodes), "XC9500 logic");
     memset(chip->nodes, 0, X_MAX_NODES * sizeof(*chip->nodes));
     chip->device = d;
     chip->package = p;
@@ -429,6 +550,7 @@ int jed95_load(const uint8_t *fuses, unsigned nfuses, unsigned pins,
         m->sum = node(X_WIRE, 0, 0);
         m->xor_out = node(X_WIRE, 0, 0);
         m->out = node(X_WIRE, 0, 0);
+        m->uim_out = node(X_WIRE, 0, 0);
         m->state = node(X_STATE, i, 0);
     }
     for (int pin = 1; pin <= p->n_pins; pin++)
@@ -651,7 +773,7 @@ void jed95_step(int pass)
         }
         if (pass == 0 && chip->output_used[p] &&
             (o->value == T_VAL_0 || o->value == T_VAL_1))
-            bad("XC9500XL preload value targets a macrocell without active storage");
+            bad_family("preload value targets a macrocell without active storage");
         if (o->value == T_VAL_C || o->value == T_VAL_K)
             drive[p] = g_sig_value[o->sym_index];
         else if (o->value == T_VAL_0 || o->value == T_VAL_1 || o->value == T_VAL_R)
@@ -668,9 +790,9 @@ void jed95_step(int pass)
                 chip->mc[i].previous_clock = (uint8_t)value(chip->mc[i].clock, 0);
         observe(pins, nodes);
     } else if (!transition(drive, pass, pins, nodes)) {
-        bad("XC9500XL register/control feedback did not settle");
+        bad_family("register/control feedback did not settle");
     }
-    if (chip->evaluation_failed) bad("XC9500XL combinational routing is too deep");
+    if (chip->evaluation_failed) bad_family("combinational routing is too deep");
     for (int p = 1; p <= chip->package->n_pins; p++) {
         int sym = chip->pin_sym[p];
         if (sym < 0) continue;
@@ -1091,7 +1213,7 @@ static xsop_t expand(xwalk_t *w, int id, int negated, int depth)
 {
     const xnode_t *n = &chip->nodes[id];
     xsop_t none = {NULL, 0};
-    if (depth > X_MAX_DEPTH) bad("XC9500XL combinational routing is too deep");
+    if (depth > X_MAX_DEPTH) bad_family("combinational routing is too deep");
     if (w->overflow) return none;
     int mc = w->leaf_mc[id];
     switch (w->leaf[id]) {
@@ -1130,7 +1252,7 @@ static xsop_t expand(xwalk_t *w, int id, int negated, int depth)
         return sop_or(x, y, w);
     }
     default:
-        bad("XC9500XL logic graph has an invalid node");
+        bad_family("logic graph has an invalid node");
         return none;
     }
 }

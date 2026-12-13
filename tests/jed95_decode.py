@@ -7,6 +7,8 @@ the fuse map the Xilinx ISE 14.7 fitter (cpldfit) made of it (*.jed.gz,
 the unchanged .jed compressed) and a description (*.json): the part, the
 pin constraints and fitter options used, the pin of every port, and a
 vector sequence with the outputs Icarus Verilog computed for the design.
+tests/xc9500 holds the same for the 5 V XC9500, which is decoded and
+checked the same way.
 Each step of the sequence changes a single input, so that no step
 depends on the order of simultaneous changes; a bidirectional port is
 driven ('0', '1') or left to the device ('-').
@@ -19,7 +21,13 @@ csim -f on vectors with an expected level that is wrong and requires
 the mismatch, and compares maps with jedcompare, including one with a
 product term fuse changed. Finally cupl compiles a design for every
 XC9500XL catalog entry and writes the PLA file for the fitter, and the
-device tables are generated again from their database and compared.
+device tables are generated again from their databases and compared.
+
+The XC9500 maps cover the wired AND of the interconnect (an internal
+three-state bus), local feedback, the global clocks and output enables
+with their inversions, the output enables of the pads, the input buffer
+fuses of the XC95288 and the fuse count the XC95216 shares with the
+XC95288XL.
 """
 import gzip
 import itertools
@@ -33,6 +41,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'xc95xl'
+DATA5 = ROOT / 'xc9500'
 
 
 def main():
@@ -53,6 +62,9 @@ def main():
 
     fixtures = sorted(DATA.glob('*.json'))
     assert len(fixtures) >= 25, fixtures
+    fixtures5 = sorted(DATA5.glob('*.json'))
+    assert len(fixtures5) >= 30, fixtures5
+    fixtures += fixtures5
     with tempfile.TemporaryDirectory(prefix='xc95xl ') as temp:
         root = Path(temp)
         maps = {}
@@ -60,7 +72,7 @@ def main():
             meta = json.loads(path.read_text())
             name = path.stem
             jed = root / f'{name}.jed'
-            jed.write_bytes(gzip.decompress((DATA / f'{name}.jed.gz').read_bytes()))
+            jed.write_bytes(gzip.decompress((path.parent / f'{name}.jed.gz').read_bytes()))
             maps[name] = (jed, meta)
             ports = meta['inputs'] + meta['bidir']
             script = []
@@ -83,19 +95,23 @@ def main():
             print(f'{name}: {len(meta["steps"])} steps match the Verilog design', flush=True)
 
         check_equations(run, root, *maps['comb-xc95144xltq100'])
+        check_equations(run, root, *maps['comb-xc9572pc84'])
         check_package_choice(run, root, *maps['setreset-xc95144xltq144'])
+        check_shared_fuse_count(run, root, *maps['oe-xc95216hq208'])
         check_csim(run, root, *maps['oe-xc95144xltq100'])
         check_compare(run, root, maps)
+        check_compare5(run, root, maps)
         check_cupl(run, root, env)
         tables = root / 'xc95_tables.c'
         subprocess.run([sys.executable, str(ROOT.parent / 'tools/xc95_tables.py'),
                         str(ROOT.parent / 'third_party/prjcombine/xc9500xl.txt'),
+                        str(ROOT.parent / 'third_party/prjcombine/xc9500.txt'),
                         '-o', str(tables)], check=True, timeout=120)
         reference = ROOT.parent / 'src/xc95fit/xc95_tables.c'
         # Git may check out CRLF on Windows; the generator always writes LF.
         assert tables.read_text(encoding='utf-8') == reference.read_text(encoding='utf-8'), \
-            'generated XC9500XL tables differ from checked-in source'
-    print(f'PASS: {len(fixtures)} XC9500XL fuse maps, {checks} runs')
+            'generated XC9500XL/XC9500 tables differ from checked-in source'
+    print(f'PASS: {len(fixtures)} XC9500XL and XC9500 fuse maps, {checks} runs')
 
 
 def comb_model(a, b, c, d, e):
@@ -143,6 +159,22 @@ def check_package_choice(run, root, jed, meta):
     original = run('jedsim', ['--no-names', '-e', 'step', jed.name], root)
     assert named.splitlines()[-1] == original.splitlines()[-1], (named, original)
     out = run('jedsim', ['--no-names', '-d', 'xc9536xlvq44', '-e', 'step', bare.name], root,
+              expected=2)
+    assert 'disagrees' in out, out
+
+
+def check_shared_fuse_count(run, root, jed, meta):
+    """The XC95216 has the fuse count of the XC95288XL: without its part
+    note a 208-pin map is ambiguous (XC95216 HQ208 or XC95288XL PQ208)."""
+    text = jed.read_text()
+    bare = root / 'bare186624.jed'
+    bare.write_text(re.sub(r'N DEVICE [^*]*\*\s*', '', text))
+    out = run('jedsim', ['--no-names', '-e', 'step', bare.name], root, expected=2)
+    assert 'ambiguous' in out, out
+    named = run('jedsim', ['--no-names', '-d', 'xc95216hq208', '-e', 'step', bare.name], root)
+    original = run('jedsim', ['--no-names', '-e', 'step', jed.name], root)
+    assert named.splitlines()[-1] == original.splitlines()[-1], (named, original)
+    out = run('jedsim', ['--no-names', '-d', 'xc95288hq208', '-e', 'step', bare.name], root,
               expected=2)
     assert 'disagrees' in out, out
 
@@ -211,6 +243,55 @@ def check_compare(run, root, maps):
         if 'Not equivalent' in out:
             return
     raise AssertionError('no product term change was detected')
+
+
+def check_compare5(run, root, maps):
+    """jedcompare on XC9500 maps: maps equal themselves; a changed product
+    term input or wired-AND fuse differs."""
+    for name in ('comb-xc9572pc84', 'regs-xc95108pc84', 'clocks-xc9572pq100', 'setreset-xc9572pc84',
+                 'ce-xc9572pc84', 'buried-xc9572pq100', 'fbk-xc95108pc84-localfbk', 'bus-xc9536pc44',
+                 'fbk-xc95288hq208'):
+        jed, meta = maps[name]
+        design = name.split('-')[0]
+        options = [] if design in ('comb', 'bus') else ['--sequential']
+        if len(meta['inputs']) > 16:
+            options += ['--max-inputs', str(len(meta['inputs']))]
+        out = run('jedcompare', [*options, jed.name, jed.name], root)
+        assert 'Equivalent' in out, (name, out)
+    for name, rows in (('comb-xc9572pc84', 72), ('bus-xc9536pc44', 72)):
+        jed, meta = maps[name]
+        fuses = parse_fuses(jed.read_text())
+        # per block 72 rows of 108 fuses and 18 rows of 36 per block
+        blocks = next(n for n in range(1, 17) if n * (rows * 108 + n * 18 * 36) == len(fuses))
+        block = len(fuses) // blocks
+        # a product term input fuse that is set (bits 0-5 of a column)
+        # leaves its term; a set wired-AND fuse of an input that selects
+        # the interconnect drops a macrocell from the AND
+        def kind(i):
+            k = i % block
+            if k >= rows * 108:
+                # block input 0 (column 0, bit 0 of a row of the area),
+                # the bus of bus-xc9536pc44
+                return 'uim' if (k - rows * 108) % 36 == 0 else None
+            k %= 108
+            return 'pt' if (k < 72 and k % 8 < 6) or k >= 72 else None
+        wanted = 'uim' if name.startswith('bus') else 'pt'
+        candidates = [i for i, v in enumerate(fuses) if v and kind(i) == wanted and
+                      fuses[i - i % block + 67 * 108 + 6] == 0]   # the block is enabled
+        assert candidates, name
+        changed = root / 'changed5.jed'
+        part = re.search(r'N DEVICE ([^*]*)\*', jed.read_text()).group(1).lower()
+        for target in candidates[:200]:
+            mutated = list(fuses)
+            mutated[target] = 0
+            changed.write_text('\x02*QF%d*QP%d*F0*L0 %s*\x030000' %
+                               (len(mutated), int(part.split('-')[-1][2:]), ''.join(map(str, mutated))))
+            out = run('jedcompare', ['-d', part.split('-')[0] + part.split('-')[-1], jed.name,
+                                     changed.name], root, expected=None)
+            if 'Not equivalent' in out:
+                break
+        else:
+            raise AssertionError(f'{name}: no {wanted} fuse change was detected')
 
 
 # Catalog entry: package pin count, two input pins, an output pin and a

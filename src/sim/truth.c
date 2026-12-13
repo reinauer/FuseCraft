@@ -41,7 +41,7 @@ static int order_pin(unsigned pin, int token)
 }
 
 /* Outputs that are functions of the current inputs alone. ATF150x and
- * XC9500XL maps have no csim cells; their storage is reported by
+ * XC9500XL/XC9500 maps have no csim cells; their storage is reported by
  * jed150x_sequential() and jed95_sequential(). */
 int sim_combinational_reason(const sim_truth_t *table, char *error, size_t size)
 {
