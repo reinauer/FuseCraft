@@ -173,3 +173,23 @@
     }
   }
 }
+.verilog-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+.verilog-dialog input,
+.verilog-dialog textarea,
+.project-dialog select {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  padding: 10px;
+  color: var(--text);
+  background: var(--editor);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font: inherit;
+}
+.verilog-dialog textarea {
+  resize: vertical;
+  font-family: monospace;
+}

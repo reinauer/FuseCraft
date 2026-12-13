@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: BSD-2-Clause
+import { isVerilog, designStem, readVerilogProject } from '../../wasm/verilog_project.mjs';
 import { parseDesign, parseDiagnostics, parseWaveform, type DeviceCatalog } from './artifacts.ts';
 import type { BrowserToolProject, BrowserFile } from './browser_storage.ts';
-import type { Job, WorkspaceBackend } from './workspace';
+import type { Diagnostic, Job, WorkspaceBackend } from './workspace';
 import { makeTimingStimulus, parseTimingNetlist, timingFitterCommand } from './timing_stimulus.ts';
 import { timingDiagnostics } from './timing_diagnostics.ts';
 import {
@@ -34,13 +35,60 @@ const emptyJob = (): Job => ({
   diagnostics: [],
   waveform: '',
 });
-const generated = /\.(abs|doc|jed|lst|sim|so|wo|fit|tal|tt2|tt3|io|pin|pla|edf|vo|sdo|vcd)$/i;
+const generated =
+  /\.(abs|doc|jed|lst|sim|so|wo|fit|tal|tt2|tt3|io|pin|pla|edf|vo|sdo|vcd|synth|rtlmap)$/i;
 const simulationOutputs = /\.(sim|so|wo)$/i;
+
+function rtlLabels(files: BrowserFile[], stem: string): Map<string, string> {
+  const result = new Map<string, string>();
+  try {
+    for (const signal of JSON.parse(decode(files, stem + '.rtlmap')).signals) {
+      if (typeof signal.name !== 'string' || typeof signal.symbol !== 'string') continue;
+      result.set(signal.symbol.toLowerCase(), signal.name);
+      if (Number.isInteger(signal.pin) && signal.pin > 0) result.set('p' + signal.pin, signal.name);
+    }
+  } catch {
+    /* A design without a completed synthesis has no aliases yet. */
+  }
+  return result;
+}
+function inputSignature(files: BrowserFile[]): string {
+  return files
+    .filter((file) => /\.(v|sv|vh|svh|pins|json)$/i.test(file.path))
+    .sort((a, b) => a.path.localeCompare(b.path))
+    .map((file) => file.path + '\0' + new TextDecoder().decode(file.data))
+    .join('\0');
+}
+export function verilogDiagnostics(output: string): Diagnostic[] {
+  return output.split(/\r?\n/).flatMap((line) => {
+    const match = /^(.*\.(?:v|sv|vh|svh)):(\d+)(?:[.:](\d+)(?:[-.]\d+)?)?:\s*(.*)$/i.exec(line);
+    if (!match) return [];
+    let file = match[1];
+    try {
+      file = decodeURIComponent(file);
+    } catch {
+      /* Keep literal filenames. */
+    }
+    file = file.replace(/^\/project\//, '');
+    return [
+      {
+        file,
+        line: Number(match[2]),
+        column: Number(match[3]) || 1,
+        severity: /^warning\b/i.test(match[4]) ? 'Warning' : 'Error',
+        code: 'verilog',
+        message: match[4],
+        vector: 0,
+      },
+    ];
+  });
+}
 
 export function createBrowserBackend(project: BrowserToolProject): WorkspaceBackend {
   let job = emptyJob();
   let stopWorker: (() => void) | undefined;
   const compiled = new Map<string, string>();
+  const compiledRtl = new Map<string, string>();
   let assets: Promise<{ library: Uint8Array; catalog: DeviceCatalog }> | undefined;
   const assetUrl = (path: string) => new URL(path, document.baseURI);
   async function loadAssets() {
@@ -69,7 +117,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     library: Uint8Array,
     cwd: string,
     active: Job,
-    extra: { sources?: string[]; top?: string } = {},
+    extra: { sources?: string[]; top?: string; source?: string } = {},
   ): Promise<Result> {
     return new Promise((resolve, reject) => {
       const worker = new Worker(assetUrl('wasm/worker.js'), { type: 'module' });
@@ -115,7 +163,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     options: ToolOptions,
     library: Uint8Array,
   ) {
-    const stem = active.source.replace(/\.pld$/i, '');
+    const stem = designStem(active.source);
     const slash = active.source.lastIndexOf('/');
     const cwd = slash < 0 ? '' : active.source.slice(0, slash);
     const prefix = cwd ? cwd + '/' : '';
@@ -130,14 +178,14 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
       tool: string,
       args: string[],
       label: string,
-      extra?: { sources: string[]; top: string },
+      extra?: { sources?: string[]; top?: string; source?: string },
     ) {
       active.phase = label;
       active.output += `\n› ${tool} ${args.join(' ')}\n\n`;
       const result = await invoke(tool, args, files, library, cwd, active, extra);
       if (cancelled()) throw new Error('Stopped');
       active.exitCode = result.status;
-      if (tool === 'cupl')
+      if (tool === 'cupl' || tool === 'verilog')
         active.diagnostics.push(
           ...parseDiagnostics(
             [...result.stdout, ...result.stderr].join('\n'),
@@ -149,9 +197,10 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
       return result;
     }
     const compiledResult = await phase(
-      'cupl',
-      [...compilerArgs(options.compiler), name],
+      isVerilog(active.source) ? 'verilog' : 'cupl',
+      [...compilerArgs(options.compiler), ...(isVerilog(active.source) ? [] : [name])],
       'compile',
+      { source: active.source },
     );
     files = compiledResult.files;
     const report = files.find((file) => file.path.toLowerCase() === (stem + '.fit').toLowerCase());
@@ -173,7 +222,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     const netlist = parseTimingNetlist(decode(files, netlistPath));
     const stimulus = makeTimingStimulus(
       decode(files, stem + '.si'),
-      decode(files, active.source),
+      decode(files, isVerilog(active.source) ? stem + '.synth' : active.source),
       netlist,
       options.vectorPeriodPs,
       recordingPath.slice(slash + 1),
@@ -217,7 +266,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
       [...result.stdout, ...result.stderr].join('\n'),
       stem + '.si',
       decode(artifacts, stem + '.si'),
-      decode(artifacts, active.source),
+      decode(artifacts, isVerilog(active.source) ? stem + '.synth' : active.source),
       options.vectorPeriodPs,
       netlist.registers,
     );
@@ -231,6 +280,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     );
     if (cancelled()) return;
     compiled.set(active.source, decode(artifacts, active.source));
+    if (isVerilog(active.source)) compiledRtl.set(active.source, inputSignature(artifacts));
     active.waveform = recordingPath;
     active.exitCode = violations.length ? 1 : 0;
   }
@@ -259,7 +309,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
       const cwd = active.action === 'compare' || slash < 0 ? '' : active.source.slice(0, slash);
       const basename = active.source.slice(slash + 1);
       const name = basename.startsWith('-') ? `./${basename}` : basename;
-      const stem = active.source.replace(/\.(pld|jed)$/i, '');
+      const stem = designStem(active.source);
       const sameStem = (path: string) => path.replace(/\.[^.]+$/, '') === stem;
       const stale = active.action === 'jedec' ? simulationOutputs : generated;
       let files =
@@ -270,7 +320,10 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
         .filter((file) => !files.includes(file))
         .map((file) => file.path);
       let generation = snapshot.generation;
-      if (active.action === 'build' || active.action === 'simulate') compiled.delete(active.source);
+      if (active.action === 'build' || active.action === 'simulate') {
+        compiled.delete(active.source);
+        compiledRtl.delete(active.source);
+      }
       const phases =
         active.action === 'compare'
           ? ['compare']
@@ -282,15 +335,27 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
       for (const phase of phases) {
         if (job !== active || active.cancelled) return;
         active.phase = phase;
-        const tool = phase === 'compile' ? 'cupl' : phase === 'compare' ? 'jedcompare' : 'csim';
+        const tool =
+          phase === 'compile'
+            ? isVerilog(active.source)
+              ? 'verilog'
+              : 'cupl'
+            : phase === 'compare'
+              ? 'jedcompare'
+              : 'csim';
         const args =
           phase === 'compile'
-            ? [...compilerArgs(options.compiler), name]
+            ? [...compilerArgs(options.compiler), ...(isVerilog(active.source) ? [] : [name])]
             : phase === 'compare'
               ? [...compareArgs(options), '--', active.source, options.reference!]
-              : [active.action === 'jedec' ? '-flnw' : '-lnw', name];
+              : [
+                  active.action === 'jedec' ? '-flnw' : '-lnw',
+                  isVerilog(active.source) ? designStem(name) : name,
+                ];
         active.output += `\n› ${tool} ${args.join(' ')}\n\n`;
-        const result = await invoke(tool, args, files, library, cwd, active);
+        const result = await invoke(tool, args, files, library, cwd, active, {
+          source: active.source,
+        });
         if (job !== active || active.cancelled) return;
         active.exitCode = result.status;
         if (phase === 'compare') {
@@ -301,6 +366,10 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
           // Equivalence is read-only, including when a limit stops the proof.
           break;
         }
+        if (phase === 'compile' && isVerilog(active.source))
+          active.diagnostics.push(
+            ...verilogDiagnostics([...result.stdout, ...result.stderr].join('\n')),
+          );
         const primary = phase === 'compile' ? active.source : `${stem}.si`;
         active.diagnostics.push(
           ...parseDiagnostics(
@@ -327,8 +396,10 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
         );
         if (job !== active || active.cancelled) return;
         files = published;
-        if (phase === 'compile' && !result.status)
+        if (phase === 'compile' && !result.status) {
           compiled.set(active.source, decode(files, active.source));
+          if (isVerilog(active.source)) compiledRtl.set(active.source, inputSignature(files));
+        }
         if (phase === 'simulate' && published.some((file) => file.path === `${stem}.wo`))
           active.waveform = `${stem}.wo`;
         if (result.status) break;
@@ -374,10 +445,12 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
         if (job.running) throw new Error('A job is already running');
         const fuseInput = action === 'jedec' || action === 'compare';
         if (
-          !(fuseInput ? /\.jed$/i : /\.pld$/i).test(source) ||
+          !(fuseInput ? /\.jed$/i : /\.(pld|v|sv)$/i).test(source) ||
           !snapshot.files.some((file) => file.path === source)
         )
-          throw new Error(fuseInput ? 'Select a JEDEC file' : 'Select a CUPL source file to build');
+          throw new Error(
+            fuseInput ? 'Select a JEDEC file' : 'Select a CUPL or Verilog source file to build',
+          );
         if (
           action === 'compare' &&
           (!checked.reference ||
@@ -387,7 +460,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
           throw new Error('Select an existing reference JEDEC file');
         if (
           (action === 'simulate' || action === 'jedec' || action === 'timing') &&
-          !snapshot.files.some((file) => file.path === source.replace(/\.(pld|jed)$/i, '.si'))
+          !snapshot.files.some((file) => file.path === designStem(source) + '.si')
         )
           throw new Error('Add a companion .si file with simulation vectors');
         const active = {
@@ -414,19 +487,52 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
       async design(path) {
         const [{ files }, { catalog }] = await Promise.all([project.snapshot(), loadAssets()]);
         const source = decode(files, path);
+        const stem = designStem(path);
+        if (isVerilog(path)) {
+          const config = readVerilogProject(files, path);
+          if (compiledRtl.get(path) !== inputSignature(files))
+            return parseDesign(`Device ${config.device};`, '', catalog);
+          const design = parseDesign(
+            decode(files, stem + '.synth') || `Device ${config.device};`,
+            decode(files, stem + '.sim'),
+            catalog,
+          );
+          try {
+            const map = JSON.parse(decode(files, stem + '.rtlmap'));
+            design.assignments = map.signals
+              .filter((signal: { pin: number }) => signal.pin > 0)
+              .map((signal: { pin: number; name: string; direction: string }) => ({
+                number: signal.pin,
+                name: signal.name,
+                output: signal.direction !== 'input',
+                activeLow: false,
+              }));
+          } catch {
+            /* Pin labels become available after synthesis. */
+          }
+          return design;
+        }
         return parseDesign(
           source,
-          compiled.get(path) === source ? decode(files, path.replace(/\.pld$/i, '.sim')) : '',
+          compiled.get(path) === source ? decode(files, stem + '.sim') : '',
           catalog,
         );
       },
       async waveform(path) {
         const { files } = await project.snapshot();
         const stem = path.replace(/\.wo$/i, '');
-        return parseWaveform(path, decode(files, path), {
-          source: decode(files, `${stem}.pld`),
+        const wave = parseWaveform(path, decode(files, path), {
+          source: decode(files, `${stem}.pld`) || decode(files, `${stem}.synth`),
           sim: decode(files, `${stem}.sim`),
         });
+        const labels = rtlLabels(files, stem);
+        wave.signals.forEach((signal) => {
+          signal.name = labels.get(signal.name.toLowerCase()) || signal.name;
+        });
+        wave.errors.forEach((error) => {
+          error.pin = labels.get(error.pin.toLowerCase()) || error.pin;
+        });
+        return wave;
       },
     },
   };

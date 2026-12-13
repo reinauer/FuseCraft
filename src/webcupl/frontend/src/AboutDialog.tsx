@@ -57,7 +57,8 @@ export default function AboutDialog({
           Design, compile and simulate programmable logic.
         </p>
         <p className="about-features">
-          Write CUPL equations, assign device pins and generate JEDEC files for SPLDs and CPLDs.
+          Write CUPL equations or Verilog, assign device pins and generate JEDEC files for SPLDs and
+          CPLDs.
         </p>
         {library && (
           <details className="about-library">
@@ -84,6 +85,14 @@ export default function AboutDialog({
                   ·{' '}
                   <a href="./wasm/iverilog-v13_0-sources.tar.gz" download>
                     Icarus source materials
+                  </a>
+                  {' · '}
+                  <a href="./wasm/yosys/LICENSES.txt" target="_blank" rel="noreferrer">
+                    Yosys notices
+                  </a>
+                  {' · '}
+                  <a href="./wasm/yosys/sources/yosys-0.71.tar.gz" download>
+                    Yosys source materials
                   </a>
                 </>
               )}

@@ -35,6 +35,14 @@ endforeach()
 
 set(_wasm_runtime "${CMAKE_CURRENT_SOURCE_DIR}/src/webcupl/wasm")
 include("${CMAKE_SOURCE_DIR}/cmake/icarus_wasm.cmake")
+add_custom_command(OUTPUT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/yosys/manifest.json"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/build_yosys_wasm.py"
+        --output "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/yosys"
+    DEPENDS "${CMAKE_SOURCE_DIR}/tools/build_yosys_wasm.py"
+    COMMENT "Staging the browser Verilog synthesis engine"
+    VERBATIM)
+add_custom_target(yosys_wasm_stage
+    DEPENDS "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/yosys/manifest.json")
 configure_file("${_wasm_runtime}/fitters.mjs.in"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/fitters.mjs" @ONLY)
 configure_file("${EMSCRIPTEN_ROOT_PATH}/LICENSE"
@@ -62,8 +70,9 @@ add_custom_target(webcupl_wasm ALL
         "${LINCUPL_MERGED_DL}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/lincupl.dl"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         "${_wasm_runtime}/run.mjs" "${_wasm_runtime}/worker.mjs" "${_wasm_runtime}/timing.mjs"
+        "${_wasm_runtime}/verilog.mjs" "${_wasm_runtime}/verilog_project.mjs"
         "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-    DEPENDS ${_wasm_tools} lincupl_dl icarus_wasm_stage
+    DEPENDS ${_wasm_tools} lincupl_dl icarus_wasm_stage yosys_wasm_stage
     COMMENT "Staging the WebAssembly tools and device library"
     VERBATIM
 )
@@ -107,8 +116,11 @@ install(FILES
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/fitters.mjs"
     ${_wasm_fitter_files}
     "${_wasm_runtime}/run.mjs" "${_wasm_runtime}/worker.mjs"
+    "${_wasm_runtime}/verilog.mjs" "${_wasm_runtime}/verilog_project.mjs"
     "${LINCUPL_MERGED_DL}"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/wasm")
+install(DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/yosys/"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/wasm/yosys")
 
 option(LINCUPL_BUILD_WEB_STATIC "Build the static WebCUPL application" OFF)
 if(LINCUPL_BUILD_WEB_STATIC)

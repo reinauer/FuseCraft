@@ -42,6 +42,13 @@ import {
 } from 'lucide-react';
 import type { editor as MonacoEditor } from 'monaco-editor';
 import Editor from './Editor';
+import VerilogDialog from './VerilogDialog';
+import {
+  isVerilog,
+  designStem,
+  defaultVerilogFiles,
+  projectConfigPath,
+} from '../../wasm/verilog_project.mjs';
 import Waveform from './Waveform';
 import TimedWaveform from './TimedWaveform';
 import { maxVcdBytes, parseVcd, type VcdDocument } from './vcd';
@@ -99,7 +106,7 @@ const useSaved = <T,>(key: string, initial: T) => {
 };
 function FileGlyph({ path }: { path: string }) {
   const ext = extension(path);
-  return ext === 'pld' ? (
+  return ['pld', 'v', 'sv'].includes(ext) ? (
     <FileCode2 size={15} className="source-icon" />
   ) : ext === 'si' ? (
     <Activity size={15} className="vector-icon" />
@@ -126,7 +133,11 @@ function resize(e: PointerEvent<HTMLElement>, update: (dx: number, dy: number) =
   };
 }
 export interface ProjectActions {
-  createProject?(name: string, save: () => Promise<void>): Promise<void>;
+  createProject?(
+    name: string,
+    save: () => Promise<void>,
+    language?: 'cupl' | 'verilog',
+  ): Promise<void>;
   openFiles(save: () => Promise<void>): Promise<void>;
   openFolder(save: () => Promise<void>): Promise<void>;
   download(): Promise<void>;
@@ -182,12 +193,16 @@ export default function App({
   const [fileError, setFileError] = useState('');
   const [managing, setManaging] = useState(false);
   const [showTools, setShowTools] = useState(false);
+  const [showVerilog, setShowVerilog] = useState(false);
   const [toolTab, setToolTab] = useState<'compiler' | 'timing'>('compiler');
   const [showAbout, setShowAbout] = useState(false);
   const [compiler, setCompiler] = useSaved<CompilerOptions>('webcupl-compiler', defaultCompiler);
   const [vectorView, setVectorView] = useSaved('webcupl-vector-view', false);
   const [vectorSource, setVectorSource] = useState('');
-  const vectorCompanion = active.replace(/\.si$/i, '.pld');
+  const vectorCompanion = active.replace(
+    /\.si$/i,
+    isVerilog(target) && designStem(target) === active.replace(/\.si$/i, '') ? '.synth' : '.pld',
+  );
   const vectorSourceBuffer = buffers[vectorCompanion]?.text;
   const editorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
   const state = useRef({ active, target, buffers, tabs, workspace });
@@ -269,7 +284,7 @@ export default function App({
       }
       setTabs((t) => (t.includes(path) ? t : [...t, path]));
       setActive(path);
-      if (extension(path) === 'pld') setTarget(path);
+      if (['pld', 'v', 'sv'].includes(extension(path))) setTarget(path);
       if (['fit', 'tal'].includes(extension(path))) {
         setTimingPath(path);
         setPane('timing');
@@ -318,13 +333,13 @@ export default function App({
         const initial = available.has(stored.active)
           ? stored.active
           : restored[0] ||
-            w.files.find((f) => extension(f.path) === 'pld')?.path ||
+            w.files.find((f) => ['pld', 'v', 'sv'].includes(extension(f.path)))?.path ||
             w.files[0]?.path;
         setTabs(restored);
         setTarget(
           available.has(stored.target)
             ? stored.target
-            : w.files.find((f) => extension(f.path) === 'pld')?.path || '',
+            : w.files.find((f) => ['pld', 'v', 'sv'].includes(extension(f.path)))?.path || '',
         );
         draftsLoaded.current = true;
         if (initial) await openFile(initial);
@@ -545,20 +560,28 @@ export default function App({
       setLaunching(false);
     }
   }
-  async function manageFile(name: string) {
+  async function manageFile(name: string, language: 'cupl' | 'verilog' = 'cupl') {
     setManaging(true);
     setFileError('');
     try {
       await saveAll();
       if (fileDialog === 'project') {
-        await projectActions?.createProject?.(name, saveAll);
+        await projectActions?.createProject?.(name, saveAll, language);
       } else if (fileDialog === 'file') {
         const text = /\.pld$/i.test(name)
           ? 'Name Design;\nDevice g22v10;\n\nPin 2 = a;\nPin 23 = q;\n\nq = a;\n'
           : /\.si$/i.test(name)
             ? 'ORDER: a,q;\nVECTORS:\n0L\n1H\n'
             : '';
-        await backend.files.create(name, text);
+        if (isVerilog(name)) {
+          const additions = defaultVerilogFiles(name);
+          const existing = await backend.files.describe();
+          const conflict = additions.find((file) =>
+            existing.files.some((old) => old.path === file.path),
+          );
+          if (conflict) throw new Error(`File already exists: ${conflict.path}`);
+          for (const file of additions) await backend.files.create(file.path, file.text);
+        } else await backend.files.create(name, text);
         await refresh();
         await openFile(name);
       } else if (fileDialog === 'rename') {
@@ -572,7 +595,11 @@ export default function App({
         setBuffers(next);
         const nextTabs = state.current.tabs.map((tab) => (tab === path ? name : tab));
         const nextTarget =
-          state.current.target === path ? (/\.pld$/i.test(name) ? name : '') : state.current.target;
+          state.current.target === path
+            ? /\.(pld|v|sv)$/i.test(name)
+              ? name
+              : ''
+            : state.current.target;
         setTabs(nextTabs);
         setActive(name);
         setTarget(nextTarget);
@@ -624,7 +651,7 @@ export default function App({
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (projectActions?.locked) return;
-      if (fileDialog || showTools || showAbout) return;
+      if (fileDialog || showTools || showVerilog || showAbout) return;
       if (e.key === 'Escape') {
         setModal(null);
         return;
@@ -648,7 +675,7 @@ export default function App({
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [busy, fileDialog, showTools, showAbout, compiler]);
+  }, [busy, fileDialog, showTools, showVerilog, showAbout, compiler]);
   async function download() {
     if (!active) return;
     const file = buffers[active];
@@ -956,7 +983,7 @@ export default function App({
                 </div>
                 <div>
                   <strong>{workspace?.name || 'Local project'}</strong>
-                  <span>CUPL logic project</span>
+                  <span>{isVerilog(target) ? 'Verilog logic project' : 'CUPL logic project'}</span>
                 </div>
               </div>
               <label className="file-filter">
@@ -1038,9 +1065,7 @@ export default function App({
           <div className="design-toolbar">
             <div className="design-title">
               <span className="eyebrow">DESIGN</span>
-              <strong>
-                {target ? basename(target).replace(/\.pld$/i, '') : 'Select a design'}
-              </strong>
+              <strong>{target ? designStem(basename(target)) : 'Select a design'}</strong>
               <ChevronRight size={13} />
               <span className="device-chip">
                 <Cpu size={12} />
@@ -1048,6 +1073,19 @@ export default function App({
               </span>
             </div>
             <div className="spacer" />
+            {isVerilog(target) && (
+              <button
+                className="button subtle"
+                disabled={busy}
+                onClick={() =>
+                  void saveAll()
+                    .then(() => setShowVerilog(true))
+                    .catch(showError)
+                }
+              >
+                <Braces size={14} /> Verilog settings
+              </button>
+            )}
             <button
               className="icon-button"
               aria-label="Compiler and JEDEC tools"
@@ -1172,11 +1210,13 @@ export default function App({
                     <span>{active}</span>
                     <ChevronRight size={11} />
                     <span className="muted">
-                      {extension(active) === 'pld'
-                        ? 'Source'
-                        : extension(active) === 'si'
-                          ? 'Test vectors'
-                          : 'Generated output'}
+                      {isVerilog(active)
+                        ? 'VERILOG'
+                        : extension(active) === 'pld'
+                          ? 'Source'
+                          : extension(active) === 'si'
+                            ? 'Test vectors'
+                            : 'Generated output'}
                     </span>
                     <div className="spacer" />
                     {extension(active) === 'si' && (
@@ -1648,7 +1688,26 @@ export default function App({
           onClose={() => {
             if (!managing) setFileDialog(null);
           }}
-          onSubmit={(name) => void manageFile(name)}
+          onSubmit={(name, language) => void manageFile(name, language)}
+        />
+      )}
+      {showVerilog && (
+        <VerilogDialog
+          source={target}
+          files={backend.files}
+          onClose={() => setShowVerilog(false)}
+          onSaved={async () => {
+            const path = projectConfigPath(target);
+            const document = await backend.files.read(path);
+            const next = {
+              ...buffersRef.current,
+              [path]: { ...document, saved: document.text, loadVersion: Date.now() },
+            };
+            buffersRef.current = next;
+            setBuffers(next);
+            setDesign(await backend.tools.design(target));
+            await refresh();
+          }}
         />
       )}
       {showTools && (

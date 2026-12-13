@@ -782,3 +782,74 @@ test("completed timing violations retain recordings and clickable vector diagnos
     await f.cleanup();
   }
 });
+
+test("Verilog builds route through synthesis and invalidate pin labels after settings change", async () => {
+  const { defaultVerilogFiles } =
+    await import("../src/webcupl/wasm/verilog_project.mjs");
+  const { verilogDiagnostics } =
+    await import("../src/webcupl/frontend/src/browser_backend.ts");
+  const rtlFiles = defaultVerilogFiles("nested/rtl.v").map(
+    ({ path, text }) => ({ path, data: encode(text) }),
+  );
+  const f = await fixture(rtlFiles);
+  try {
+    await f.backend.tools.run("nested/rtl.v", "build");
+    await until(() => f.workers.length === 1, "RTL synthesis did not start");
+    assert.equal(f.workers[0].request.tool, "verilog");
+    assert.equal(
+      (f.workers[0].request as WorkerRequest & { source: string }).source,
+      "nested/rtl.v",
+    );
+    assert.ok(!f.workers[0].request.args.includes("rtl.v"));
+    f.workers[0].complete([
+      ...f.workers[0].request.files,
+      {
+        path: "nested/rtl.synth",
+        data: encode("Device g22v10; Pin 1=v0; Pin 23=v2; v2.d=v0;"),
+      },
+      {
+        path: "nested/rtl.rtlmap",
+        data: encode(
+          JSON.stringify({
+            device: "g22v10",
+            signals: [
+              { name: "clk", symbol: "v0", pin: 1, direction: "input" },
+              { name: "count[0]", symbol: "v2", pin: 23, direction: "output" },
+            ],
+          }),
+        ),
+      },
+      { path: "nested/rtl.jed", data: encode("fuses") },
+    ]);
+    await until(
+      async () => !(await f.backend.tools.status()).running,
+      "RTL compilation did not complete",
+    );
+    assert.equal((await f.backend.tools.status()).exitCode, 0);
+    assert.deepEqual(
+      (await f.backend.tools.design("nested/rtl.v")).assignments.map(
+        (pin) => pin.name,
+      ),
+      ["clk", "count[0]"],
+    );
+    const pins = await f.project.read("nested/rtl.pins");
+    await f.project.write(
+      "nested/rtl.pins",
+      pins.text.replace("23", "22"),
+      pins.revision,
+    );
+    assert.deepEqual(
+      (await f.backend.tools.design("nested/rtl.v")).assignments,
+      [],
+    );
+    const diagnostics = verilogDiagnostics(
+      "/project/folder%20with%20spaces/rtl.sv:7.3-6: ERROR: unexpected token\n/project/leaf.vh:2: Include file missing\n",
+    );
+    assert.equal(diagnostics[0].file, "folder with spaces/rtl.sv");
+    assert.equal(diagnostics[0].line, 7);
+    assert.equal(diagnostics[0].column, 3);
+    assert.equal(diagnostics[1].file, "leaf.vh");
+  } finally {
+    await f.cleanup();
+  }
+});

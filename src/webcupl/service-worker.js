@@ -16,7 +16,7 @@ async function complete() {
   const cache = await caches.open(cacheName);
   const keys = new Set((await cache.keys()).map((request) => request.url));
   return (
-    keys.has(completeUrl) && [...assets.keys()].every((url) => keys.has(url))
+    keys.has(completeUrl) && [...assets.entries()].every(([url, asset]) => asset.optional || keys.has(url))
   );
 }
 
@@ -45,7 +45,7 @@ async function cacheRelease(cleanupOnFailure) {
     if (await complete()) return;
     const controller = new AbortController();
     const cache = await caches.open(cacheName);
-    const pending = [...assets.entries()];
+    const pending = [...assets.entries()].filter(([, asset]) => !asset.optional);
     const results = await Promise.allSettled(
       Array.from({ length: Math.min(4, pending.length) }, async () => {
         try {

@@ -28,7 +28,7 @@ export interface BrowserPersistence {
   save(project: StoredBrowserProject, expectedGeneration: string | null): Promise<void>;
 }
 
-const sourceTypes = new Set(['pld', 'si', 'inc', 'dev']);
+const sourceTypes = new Set(['pld', 'si', 'inc', 'dev', 'v', 'sv', 'vh', 'svh', 'pins', 'json']);
 const textTypes = new Set([
   ...sourceTypes,
   'jed',
@@ -44,6 +44,8 @@ const textTypes = new Set([
   'sdo',
   'txt',
   'edf',
+  'synth',
+  'rtlmap',
   'pla',
 ]);
 const generatedTypes = new Set([
@@ -65,6 +67,8 @@ const generatedTypes = new Set([
   'pin',
   'pla',
   'edf',
+  'synth',
+  'rtlmap',
   'pdf',
 ]);
 const maxFile = 4 * 1024 * 1024;
@@ -88,7 +92,7 @@ function checkedPath(path: string): string {
 function checkedSourcePath(path: string): string {
   checkedPath(path);
   if (!sourceTypes.has(suffix(path)))
-    throw new Error('Choose a source file ending in .pld, .si, .inc or .dev');
+    throw new Error('Choose a CUPL, Verilog, vector, include, device, pins or JSON source file');
   const directories = path.split('/').slice(0, -1);
   if (
     directories.length > 8 ||

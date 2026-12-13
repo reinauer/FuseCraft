@@ -32,7 +32,7 @@ export default function ToolDialog({
 }) {
   const jedFiles = files.filter((file) => /\.jed$/i.test(file.path));
   const [tab, setTab] = useState<'compiler' | 'jedec' | 'compare' | 'timing'>(initialTab);
-  const pldFiles = files.filter((file) => /\.pld$/i.test(file.path));
+  const pldFiles = files.filter((file) => /\.(pld|v|sv)$/i.test(file.path));
   const [timingSource, setTimingSource] = useState(
     pldFiles.find((file) => file.path === target)?.path || pldFiles[0]?.path || '',
   );
@@ -224,7 +224,9 @@ export default function ToolDialog({
                     onChange={(event) => setTimingSource(event.target.value)}
                     required
                   >
-                    {!pldFiles.length && <option value="">Open a CUPL source first</option>}
+                    {!pldFiles.length && (
+                      <option value="">Open a CUPL or Verilog source first</option>
+                    )}
                     {pldFiles.map((file) => (
                       <option key={file.path}>{file.path}</option>
                     ))}
