@@ -150,6 +150,19 @@ def macos_parser_options(prefixes=(Path('/opt/homebrew'), Path('/usr/local'))):
     return options
 
 
+def windows_parser_options():
+    options = []
+    for name in ('bison', 'flex'):
+        tool = shutil.which('win_' + name) or shutil.which(name)
+        if tool:
+            # PATHEXT commonly makes shutil.which return .EXE. FindFLEX
+            # matches that suffix against win_flex.exe's version output
+            # case-sensitively, although Windows paths ignore this casing.
+            tool = re.sub(r'\.exe$', '.exe', tool, flags=re.IGNORECASE)
+            options.append(f'-D{name.upper()}_EXECUTABLE={tool}')
+    return options
+
+
 def build_runtime(args, work, stage, runtime):
     source, archive = fetch_source(work / 'download')
     build = work / 'build'
@@ -172,10 +185,7 @@ def build_runtime(args, work, stage, runtime):
     if os.name == 'nt':
         options += ['-G', 'Visual Studio 17 2022', '-A', 'x64',
                     '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded']
-        for name in ('bison', 'flex'):
-            tool = shutil.which('win_' + name) or shutil.which(name)
-            if tool:
-                options.append(f'-D{name.upper()}_EXECUTABLE={tool}')
+        options += windows_parser_options()
     else:
         options += ['-G', 'Ninja']
     run('cmake', '-S', source, '-B', build, *options, env=env)
