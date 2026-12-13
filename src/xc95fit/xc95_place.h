@@ -50,15 +50,19 @@ typedef struct {
     int gsr_sig, gsr_inv;
     int demoted;                /* global nets turned into product terms */
     int split;                  /* pin nodes split from their logic */
+    int spread;                 /* the logic is spread over the blocks; -1 packed
+                                 * because spreading did not fit */
 } XPlace;
 
 /* Place the netlist on the device named by net->device. Global nets the
  * package cannot give (a pin that is not bonded, a lock on another pin)
  * become product terms; the controls of the nodes change accordingly.
- * seed varies the order of the attempts. Returns 1 when everything fits,
- * 0 when it does not, -1 for a design the device cannot take at all
- * (pin locks); err says why. */
-int xc95_place(XNet *net, const XMapStats *st, int seed, XPlace *pl, char *err, size_t err_size);
+ * seed varies the order of the attempts. With spread the nodes go to the
+ * least used blocks instead of those that already read their inputs.
+ * Returns 1 when everything fits, 0 when it does not, -1 for a design the
+ * device cannot take at all (pin locks); err says why. */
+int xc95_place(XNet *net, const XMapStats *st, int seed, int spread, XPlace *pl, char *err,
+               size_t err_size);
 void xc95_place_free(XPlace *pl);
 
 /* The configuration of a placed design. */

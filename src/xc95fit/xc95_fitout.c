@@ -219,7 +219,10 @@ void xc95_place_report(FILE *fp, const XNet *net, const XMapStats *st, const XPl
     int part_len = (int)strlen(pl->part);
     fprintf(fp, "xc95fit fit report\n\n");
     fprintf(fp, "Design:  %s\n", design);
-    fprintf(fp, "Device:  %.*s\n\n", part_len, pl->part);
+    fprintf(fp, "Device:  %.*s\n", part_len, pl->part);
+    if (pl->spread > 0) fprintf(fp, "Placement: spread over the function blocks\n");
+    else if (pl->spread < 0) fprintf(fp, "Placement: packed; the design does not fit spread\n");
+    fprintf(fp, "\n");
 
     int total_mc = 0, total_pt = 0, total_in = 0, total_pins = 0;
     int pins_in = 0, pins_out = 0;

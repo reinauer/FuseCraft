@@ -14,7 +14,9 @@
  *    first: to the block that has room (18 macrocells, 90 product terms,
  *    54 inputs, a free pad for an output pin, and an arrangement of its
  *    macrocells that gives every sum its terms) and gains the fewest new
- *    inputs, then the least crowded.
+ *    inputs, then the least crowded. Spread, they go to the block that is
+ *    least used afterwards (the largest share of its macrocells, product
+ *    terms or inputs), then the one that gains the fewest new inputs.
  * 3. Macrocells. In each block the pins are placed first, the functions
  *    that borrow terms where a run of free macrocells lies next to them,
  *    the rest where they fit. A macrocell's terms serve its control
@@ -71,6 +73,7 @@ typedef struct {
     unsigned rng;
     int deficit;            /* terms the last allocation could not give */
     int hops;               /* the hops of its chains (see chain_hops) */
+    int spread;             /* nodes to the least used blocks */
     char *err;
     size_t err_size;
 } P;
@@ -483,6 +486,15 @@ static int partition(P *p, int seed)
             if (pad && fb_free_pads(p, fb) <= 0) continue;
             int add = fb_new_inputs(p, fb, ni), total = p->fb_nin[fb] + add;
             if (total > p->n_imux) continue;
+            if (p->spread) {
+                /* the largest share of the block in use afterwards, per mille */
+                int mcs = (p->fb_width[fb] + ni->width) * 1000 / XC95_MCS;
+                int pts = (p->fb_pts[fb] + ni->pts) * 1000 / PT_CAP;
+                int ins = total * 1000 / p->n_imux;
+                int load = mcs > pts ? mcs : pts;
+                cost_of[fb] = (load > ins ? load : ins) * 64 + add;
+                continue;
+            }
             int crowd = total > 30 ? (total - 30) * 8 : 0;
             cost_of[fb] = add * 16 + crowd + p->fb_width[fb];
         }
@@ -1294,7 +1306,8 @@ static void name_part(XPlace *pl)
              pl->package ? pl->package->name : "");
 }
 
-int xc95_place(XNet *net, const XMapStats *st, int seed, XPlace *pl, char *err, size_t err_size)
+int xc95_place(XNet *net, const XMapStats *st, int seed, int spread, XPlace *pl, char *err,
+               size_t err_size)
 {
     P p;
     memset(&p, 0, sizeof(p));
@@ -1305,6 +1318,7 @@ int xc95_place(XNet *net, const XMapStats *st, int seed, XPlace *pl, char *err, 
     p.err = err;
     p.err_size = err_size;
     p.rng = 0x9e3779b9u * (unsigned)(seed + 1);
+    p.spread = spread;
     const Xc95Package *pkg = NULL;
     p.d = xc95_device_by_name(net->device, &pkg);
     if (!p.d || p.d->family->id != XC95_FAMILY_XC9500XL || !pkg)
@@ -1313,6 +1327,7 @@ int xc95_place(XNet *net, const XMapStats *st, int seed, XPlace *pl, char *err, 
     pl->device = p.d;
     pl->package = pkg;
     name_part(pl);
+    pl->spread = spread;
     p.n_fbs = p.d->n_fbs;
     p.n_slots = pl->n_slots = p.d->n_fbs * XC95_MCS;
     p.n_imux = p.d->family->n_imux;
