@@ -102,7 +102,8 @@ class Sim:
         self.expect.append((self.lines - 1, what, levels))
 
     def run(self):
-        p = subprocess.run([str(self.bindir / 'jedsim'), '-e', ';'.join(self.commands), self.jed],
+        p = subprocess.run([str(self.bindir / 'jedsim'), self.jed],
+                           input='\n'.join(self.commands) + '\n',
                            cwd=self.work, capture_output=True, text=True)
         assert p.returncode == 0, p.stdout + p.stderr
         shows = [line for line in p.stdout.splitlines() if '| out:' in line]
