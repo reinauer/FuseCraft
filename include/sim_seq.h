@@ -17,7 +17,8 @@ enum {
      * base name). Names never select the device, polarity or wiring: the
      * device choice is the same as without this flag, and the names of
      * a .pld for a device with another pin count are not used. */
-    SIM_LOAD_PLD_NAMES = 1u << 0
+    SIM_LOAD_PLD_NAMES = 1u << 0,
+    SIM_LOAD_STRICT = 1u << 1
 };
 
 int sim_jed_seq_load(const char *path, const char *library, const char *device,

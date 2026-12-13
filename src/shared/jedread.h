@@ -86,6 +86,10 @@ typedef struct {
 
 /* Read a JEDEC file from its current position.  Returns 1 and the map in
  * *map (to be released with jed_free), or 0 and the reason as text in err. */
+/* Strict callers require one framed payload, valid numeric fields and
+ * matching checksums. Other users keep the original reader policy. */
+typedef enum { JED_READ_DEFAULT, JED_READ_STRICT } jed_read_policy_t;
+int jed_read_ex(FILE *fp, jed_map_t *map, jed_read_policy_t policy, char *err, size_t err_size);
 int jed_read(FILE *fp, jed_map_t *map, char *err, size_t err_size);
 /* Accept absent or disabled transmission checksums. Otherwise require a
  * four-hex-digit trailer and complete framing, and verify the raw sum.

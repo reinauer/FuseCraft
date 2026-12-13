@@ -1612,6 +1612,8 @@ if(Python3_EXECUTABLE)
     add_test(NAME jedsim
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim.py" "$<TARGET_FILE_DIR:jedsim>")
     set_tests_properties(jedsim PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+    add_test(NAME jedsim_strict
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_strict.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_equations
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_equations.py" "$<TARGET_FILE_DIR:jedsim>")
     set_tests_properties(jedsim_equations PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)

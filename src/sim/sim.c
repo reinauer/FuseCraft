@@ -382,7 +382,7 @@ void fatal_error(int code, const char *detail)
         g_line_pending = 0;     /* a failure inside the flush must not recurse */
         flush_source_line(g_line_text);
     }
-    if (code >= 0) {
+    if (code >= 0 && !g_truth_error) {
         print_error(0, stdout, code, 0, detail, NULL);
         fflush(stdout);
         if ((g_options & OPT_LISTING) && g_list_file != NULL) {
@@ -1091,7 +1091,7 @@ int sim_jed_seq_load_ex(const char *path, const char *library, const char *devic
                         unsigned flags, sim_seq_model_t **model, char *error, size_t size)
 {
     *model = NULL;
-    if (flags & ~(unsigned)SIM_LOAD_PLD_NAMES) {
+    if (flags & ~(unsigned)(SIM_LOAD_PLD_NAMES | SIM_LOAD_STRICT)) {
         snprintf(error, size, "invalid load flags");
         return 0;
     }
@@ -1114,7 +1114,8 @@ int sim_jed_seq_load_ex(const char *path, const char *library, const char *devic
         } else {
             g_dir_prefix = dup_string("", "initialization");
         }
-        load_jedec_file(path, (flags & SIM_LOAD_PLD_NAMES) ? JLOAD_NAMES : 0);
+        load_jedec_file(path, ((flags & SIM_LOAD_PLD_NAMES) ? JLOAD_NAMES : 0) |
+                              ((flags & SIM_LOAD_STRICT) ? JLOAD_STRICT : 0));
         sim_seq_model_t *result;
         if (jed150x_active()) result = jed150x_seq_copy(error, size);
         else if (jed95_active()) result = jed95_seq_copy(error, size);
@@ -1157,7 +1158,7 @@ int sim_jed_equations(const char *path, const char *library, const char *device,
 {
     volatile int result = 0;
     memset(equations, 0, sizeof(*equations));
-    if (flags & ~(unsigned)SIM_LOAD_PLD_NAMES) {
+    if (flags & ~(unsigned)(SIM_LOAD_PLD_NAMES | SIM_LOAD_STRICT)) {
         snprintf(error, size, "invalid load flags");
         return 0;
     }
@@ -1179,7 +1180,8 @@ int sim_jed_equations(const char *path, const char *library, const char *device,
         } else {
             g_dir_prefix = dup_string("", "initialization");
         }
-        load_jedec_file(path, (flags & SIM_LOAD_PLD_NAMES) ? JLOAD_NAMES : 0);
+        load_jedec_file(path, ((flags & SIM_LOAD_PLD_NAMES) ? JLOAD_NAMES : 0) |
+                              ((flags & SIM_LOAD_STRICT) ? JLOAD_STRICT : 0));
         design_name(path, equations->name, sizeof(equations->name));
         if (jed150x_active()) {
             jed150x_equations(equations);

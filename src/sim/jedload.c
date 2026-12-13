@@ -5454,7 +5454,8 @@ void load_jedec_file(const char *jed_name, int flags)
     if (fp == NULL) {
         fatal_error(ERR_OPEN, jed_name);
     }
-    if (!jed_read(fp, &map, reason, sizeof(reason))) {
+    if (!jed_read_ex(fp, &map, (flags & JLOAD_STRICT) ? JED_READ_STRICT : JED_READ_DEFAULT,
+                     reason, sizeof(reason))) {
         close_file(fp);
         snprintf(text, sizeof(text), "%s: %s", jed_name, reason);
         fatal_error(ERR_JEDEC_FILE, text);
