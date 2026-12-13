@@ -29,6 +29,7 @@
 #include "jedread.h"
 
 #include <ctype.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -468,6 +469,21 @@ static int write_fit(const char *design, const char *output, XNet *net, const XM
     return ok ? 0 : 2;
 }
 
+/* the worst path delay of a placement, INT_MAX if it has none */
+static int placed_worst(XNet *net, const XPlace *pl, const char *design)
+{
+    Xc95Config cfg;
+    char err[300];
+    if (!xc95_place_config(net, pl, design, &cfg, err, sizeof(err))) return INT_MAX;
+    int grade = speed_grade(net, cfg.device, err, sizeof(err));
+    XTiming *t = grade < 0 ? NULL : timing_model(net, pl, &cfg, grade);
+    if (!t) return INT_MAX;
+    int worst = xc95_timing_worst(t);
+    xc95_timing_free(t);
+    free(t);
+    return worst < 0 ? INT_MAX : worst;
+}
+
 /* Map and place; when the design does not fit, again with fewer terms
  * per function and collapsing only where it saves macrocells. */
 static int fit_design(const char *design, const char *part, const XMapOptions *opt,
@@ -497,13 +513,30 @@ static int fit_design(const char *design, const char *part, const XMapOptions *o
         if (mapped) {
             status = mapped;
         } else {
-            /* spread, then packed if spreading does not fit */
+            /* spread, then packed if spreading does not fit; every order
+             * balanced first, then as partitioned if the balanced
+             * placement cannot be routed. Balancing that gave blocks new
+             * inputs is kept only if the worst path gets faster. */
             const char *v = option(&net, "spread");
             int spread = v && !same_name(v, "OFF");
             for (int pass = spread ? 0 : 1; pass < 2 && status == 1 && !refused; pass++) {
-                for (int seed = 0; seed < 4 && status == 1; seed++) {
+                for (int attempt = 0; attempt < 8 && status == 1 && !refused; attempt++) {
                     XPlace pl;
-                    int r = xc95_place(&net, &st, seed, pass == 0, &pl, err, sizeof(err));
+                    int flags = (pass == 0 ? XC95_PLACE_SPREAD : 0) |
+                                (attempt % 2 ? 0 : XC95_PLACE_BALANCE | XC95_PLACE_WIDEN);
+                    int r = xc95_place(&net, &st, attempt / 2, flags, &pl, err, sizeof(err));
+                    if (r > 0 && pl.widened) {
+                        XPlace narrow;
+                        char err2[300];
+                        int r2 = xc95_place(&net, &st, attempt / 2, flags & ~XC95_PLACE_WIDEN, &narrow, err2,
+                                            sizeof(err2));
+                        if (r2 > 0 && placed_worst(&net, &narrow, design) <= placed_worst(&net, &pl, design)) {
+                            xc95_place_free(&pl);
+                            pl = narrow;
+                        } else {
+                            xc95_place_free(&narrow);
+                        }
+                    }
                     if (r > 0 && spread && pass == 1) {
                         fprintf(stderr, "xc95fit: %s: warning: the design does not fit spread over the "
                                         "function blocks; it is packed\n", design);

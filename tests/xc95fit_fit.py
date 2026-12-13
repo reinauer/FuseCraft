@@ -29,9 +29,13 @@ through the interconnect:
 
 and every fit must again behave as designed.
 
-Then: xc95fit refuses a pin the package does not have and a pin it
-leaves unconnected, and a design too large for its device does not fit
-(exit 1, which cupl reports).
+Then: ten sums of about twenty terms of nine inputs, packed into two
+blocks of the XC95144XL: the blocks exchange sums so that no export chain
+reaches farther than needed (a PLA written here; every input combination
+checked, and the slowest path no slower than 11.4 ns at grade -10);
+xc95fit refuses a pin the package does not have and a pin it leaves
+unconnected, and a design too large for its device does not fit (exit
+1, which cupl reports).
 
 Usage: xc95fit_fit.py <bindir>
 """
@@ -254,6 +258,39 @@ def main():
                 used = re.search(r'Total\s+(\d+)/\d+\s+(\d+)/\d+', report)
                 print('%s on %s: %s macrocells, %s product terms; %d checks' % (
                     name, part, used.group(1), used.group(2), steps), flush=True)
+
+        # ten sums of about twenty terms: packed into two blocks, one of
+        # them full to its last terms, the chains of its sums reach far
+        work = root / 'chains'
+        work.mkdir()
+        rng = random.Random(4)
+        names = ['i%d' % k for k in range(9)] + ['o%d' % k for k in range(10)]
+        lines = ['#$ DEVICE xc95144xltq100', '#$ PINS %d %s' % (len(names), ' '.join(n + '+:0' for n in names)),
+                 '.i 9', '.o 10', '.type f', '.ilb ' + ' '.join(names[:9]), '.ob ' + ' '.join(names[9:]),
+                 '.phase ' + '1' * 10]
+        sums = []
+        for o in range(10):
+            cubes = []
+            for _ in range(22):
+                cube = ['-'] * 9
+                for v in rng.sample(range(9), rng.choice([3, 4, 5])):
+                    cube[v] = rng.choice('01')
+                cubes.append(''.join(cube))
+                lines.append('%s %s' % (cubes[-1], ''.join('1' if j == o else '0' for j in range(10))))
+            sums.append(cubes)
+        (work / 'chains.pla').write_text('\n'.join(lines + ['.e']) + '\n')
+        run(['xc95fit', 'chains.pla', '-str', 'timing_report', 'ON', '-str', 'tPD', '10'], work)
+        report = (work / 'chains.fit').read_text()
+        tpd = [float(m.group(1)) for m in re.finditer(r'^P\d+\s+o\d+\s+C\s+\w+\s+([\d.]+)', report, re.M)]
+        assert len(tpd) == 10 and max(tpd) <= 11.4, (tpd, report)
+        sim = Sim(bindir, work, 'chains.jed', report)
+        for m in range(512):
+            bits = [m >> (8 - k) & 1 for k in range(9)]
+            sim.set(**{'i%d' % k: bits[k] for k in range(9)})
+            sim.step()
+            sim.check('inputs %d' % m, **{'o%d' % o: any(all(c == '-' or int(c) == bits[k] for k, c in enumerate(cube))
+                                                         for cube in sums[o]) for o in range(10)})
+        print('chains: %d checks, slowest %.1f ns' % (sim.run(), max(tpd)), flush=True)
 
         # a pin the package does not have
         work = root / 'badpin'

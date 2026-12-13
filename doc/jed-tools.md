@@ -959,6 +959,16 @@ The placement
   block (a macrocell that takes terms from the chain sends its own spare
   terms on). Macrocells move within the block until every sum has its
   terms;
+- then exchanges nodes between the blocks in use where a block's export
+  chains reach farther than its sums need (a block filled to its last
+  terms leaves its large sums no lenders nearby, and every macrocell a
+  term passes adds to the delay): a node moves to another block, or two
+  swap, when the farthest lender of the two blocks comes nearer, first
+  where neither block gains an input, then where each keeps 20 of its 54
+  inputs free (those moves are kept only if the farthest lender of the
+  whole device comes nearer and the slowest path gets faster); no block
+  is taken into use for it. If the result cannot be routed, the placement
+  is used as partitioned;
 - matches the signals each block reads to its 54 inputs, each of which
   can select only a few pins and macrocell outputs; input pins without a
   number go where the matching works, and buried nodes move between the
