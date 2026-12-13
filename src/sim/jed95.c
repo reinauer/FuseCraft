@@ -23,6 +23,15 @@
  * inverted. The global clocks and output enables select a pin each and
  * may invert it; the pad's output enable is off, on or that of the
  * macrocell. An unused block input reads 0.
+ *
+ * Combinational feedback: a loop of logic (a latch built from gates)
+ * runs through a block input or a global output enable. Every such
+ * source reads its value through a hold node; in a design with a loop a
+ * hold gives the value of the previous evaluation, and the logic is
+ * evaluated again until no hold changes, starting from the values of the
+ * previous step. A latch keeps its level that way; a loop that finds no
+ * stable value (a ring oscillator) reads X, as does one whose start is
+ * unknown (an unwritten latch after power-up).
  */
 #include "sim.h"
 #include "seq.h"
@@ -31,14 +40,18 @@
 #include "../xc95fit/xc95_dev.h"
 
 enum { X_MAX_NODES = 200000, X_MAX_DEPTH = 4096, X_MAX_EVENTS = 256, X_PINS = 256,
-       X_MAX_MCS = XC95_MAX_FBS * XC95_MCS };
-enum { X_CONST, X_WIRE, X_NOT, X_AND, X_OR, X_XOR, X_PAD, X_STATE, X_INVALID };
+       X_MAX_MCS = XC95_MAX_FBS * XC95_MCS, X_MAX_HOLDS = XC95_MAX_FBS * XC95_MAX_IMUX + 4 };
+/* X_HOLD: a source of the logic read through a hold (see above) */
+enum { X_CONST, X_WIRE, X_NOT, X_AND, X_OR, X_XOR, X_PAD, X_STATE, X_INVALID, X_HOLD };
 /* What an invalid node stands for (b of the node), for the message. */
 enum { BAD_SOURCE = 1, BAD_PAD, BAD_SETTING, BAD_IBUF };
 
 typedef struct {
     int op, a, b;
     uint8_t value, color, used;
+    /* a hold: its level, and whether it found no stable value; any
+     * node: whether its value depends on such a hold */
+    uint8_t held, oscillating, unstable;
 } xnode_t;
 
 typedef struct {
@@ -59,6 +72,8 @@ typedef struct {
     int pin_sym[X_PINS + 1], pin_mc[X_PINS + 1], pad[X_PINS + 1];
     int imux[XC95_MAX_FBS][XC95_MAX_IMUX];
     int fclk[3], foe[4], fsr;
+    int loops, nholds, holds[X_MAX_HOLDS];  /* combinational feedback */
+    uint8_t unstable[X_PINS + 1];           /* an X output from a loop without a stable value */
     xmc_t mc[X_MAX_MCS];
     xnode_t *nodes;
 } xdevice_t;
@@ -138,6 +153,19 @@ static void wire(int n, int target)
 
 static const Xc95FamilyDesc *family(void) { return chip->device->family; }
 
+/* The hold node of a source; one per source. */
+static int hold(int source)
+{
+    if (source < 2) return source;
+    for (int i = 0; i < chip->nholds; i++)
+        if (chip->nodes[chip->holds[i]].a == source) return chip->holds[i];
+    if (chip->nholds == X_MAX_HOLDS) bad_family("logic graph is too large");
+    int n = node(X_HOLD, source, 0);
+    chip->nodes[n].held = LV_UNKNOWN;
+    chip->holds[chip->nholds++] = n;
+    return n;
+}
+
 static int mc_value(const Xc95Field *field, const xmc_t *m)
 {
     return xc95_field_value(chip->fuses, chip->device, field, m->fb, m->mc);
@@ -213,10 +241,10 @@ static void routing(void)
     for (int fb = 0; fb < d->n_fbs; fb++) {
         for (int im = 0; im < family()->n_imux; im++) {
             int mc, kind = xc95_imux_source(chip->fuses, d, fb, im, &mc);
-            chip->imux[fb][im] = kind == XC95_SRC_IOB ? (xc9500() ? uim_pad(mc) : iob_pad(mc)) :
-                                 kind == XC95_SRC_MC ? chip->mc[mc].out :
-                                 kind == XC95_SRC_FBK ? chip->mc[mc].out :
-                                 kind == XC95_SRC_UIM ? wired_and(fb, im) :
+            chip->imux[fb][im] = kind == XC95_SRC_IOB ? hold(xc9500() ? uim_pad(mc) : iob_pad(mc)) :
+                                 kind == XC95_SRC_MC ? hold(chip->mc[mc].out) :
+                                 kind == XC95_SRC_FBK ? hold(chip->mc[mc].out) :
+                                 kind == XC95_SRC_UIM ? hold(wired_and(fb, im)) :
                                  kind == XC95_SRC_NONE && xc9500() ? 0 :
                                  invalid(BAD_SOURCE, fb * 64 + im);
         }
@@ -224,10 +252,11 @@ static void routing(void)
     for (int i = 0; i < 3; i++)
         chip->fclk[i] = xc9500() ? global_mux(&g->fclk_mux[i], &g->fclk_inv[i]) :
                         block_flag(&g->fclk_enable[i], 0) ? global_pad(chip->package->gclk[i]) : 0;
+    /* An output enable pin may read a pad that this enable drives. */
     for (int i = 0; i < 4; i++)
         chip->foe[i] = i >= d->n_goe ? 0 :
-                       xc9500() ? global_mux(&g->foe_mux[i], &g->foe_inv[i]) :
-                       block_flag(&g->foe_enable[i], 0) ? global_pad(chip->package->goe[i]) : 0;
+                       hold(xc9500() ? global_mux(&g->foe_mux[i], &g->foe_inv[i]) :
+                            block_flag(&g->foe_enable[i], 0) ? global_pad(chip->package->goe[i]) : 0);
     chip->fsr = global_pad(chip->package->gsr);
     if (block_flag(&g->fsr_inv, 0)) chip->fsr = invert(chip->fsr);
 }
@@ -417,8 +446,49 @@ static void reachable(int n, int depth)
     case X_CONST: break;
     default:
         reachable(v->a, depth + 1);
-        if (v->op != X_WIRE && v->op != X_NOT) reachable(v->b, depth + 1);
+        if (v->op != X_WIRE && v->op != X_NOT && v->op != X_HOLD) reachable(v->b, depth + 1);
     }
+}
+
+/* Whether the logic that the outputs and registers read has a loop:
+ * a depth-first search along the edges that value() follows, through
+ * the holds, that meets a node on its own path. */
+static int find_loop(int n, int depth)
+{
+    xnode_t *v = &chip->nodes[n];
+    if (v->color == 2 || depth > X_MAX_DEPTH) return 0;
+    if (v->color == 1) return 1;
+    v->color = 1;
+    int loop = 0;
+    switch (v->op) {
+    case X_PAD: {
+        int p = v->a, mc = chip->pin_mc[p];
+        if (mc >= 0 && chip->output_used[p] && !chip->mc[mc].iob_gnd)
+            loop = find_loop(chip->mc[mc].oe, depth + 1) || find_loop(chip->mc[mc].out, depth + 1);
+        break;
+    }
+    case X_WIRE: case X_NOT: case X_HOLD:
+        loop = find_loop(v->a, depth + 1);
+        break;
+    case X_AND: case X_OR: case X_XOR:
+        loop = find_loop(v->a, depth + 1) || find_loop(v->b, depth + 1);
+        break;
+    default: break;
+    }
+    v->color = 2;
+    return loop;
+}
+
+/* Keep the holds that the logic reads; find out whether it has a loop. */
+static void find_loops(void)
+{
+    int n = 0;
+    for (int i = 0; i < chip->nholds; i++)
+        if (chip->nodes[chip->holds[i]].used) chip->holds[n++] = chip->holds[i];
+    chip->nholds = n;
+    for (int i = 0; i < chip->nnodes && !chip->loops; i++)
+        if (chip->nodes[i].used) chip->loops = find_loop(i, 0);
+    for (int i = 0; i < chip->nnodes; i++) chip->nodes[i].color = 0;
 }
 
 static void device_view(void)
@@ -569,6 +639,7 @@ int jed95_load(const uint8_t *fuses, unsigned nfuses, unsigned pins,
             reachable(m->oe, 0);
         }
     }
+    find_loops();
     snprintf(g_device_name, sizeof(g_device_name), "%s%s", d->name, p->name);
     device_view();
     return 1;
@@ -603,6 +674,7 @@ void jed95_bind(void)
 
 static void clear_cache(void);
 static void observe(uint8_t *pins, uint8_t *nodes);
+static void settle_loops(void);
 
 void jed95_powerup(void)
 {
@@ -613,7 +685,12 @@ void jed95_powerup(void)
         chip->mc[i].q = chip->mc[i].init ? LV_HIGH : LV_LOW;
         chip->mc[i].previous_clock = LV_UNKNOWN;
     }
-    clear_cache();
+    /* A loop starts unknown. */
+    for (int i = 0; i < chip->nholds; i++) {
+        chip->nodes[chip->holds[i]].held = LV_UNKNOWN;
+        chip->nodes[chip->holds[i]].oscillating = 0;
+    }
+    settle_loops();
     uint8_t pins[X_PINS + 1], nodes[X_PINS + 1];
     observe(pins, nodes);
 }
@@ -645,14 +722,27 @@ static int value(int id, int depth)
         return LV_UNKNOWN;
     }
     n->color = 1;
+    n->unstable = 0;
     switch (n->op) {
     case X_CONST: result = n->a; break;
     case X_STATE: result = chip->mc[n->a].q; break;
+    case X_HOLD:
+        if (chip->loops) {
+            result = n->held;
+            n->unstable = n->oscillating;
+        } else {
+            result = value(n->a, depth + 1);
+            n->unstable = chip->nodes[n->a].unstable;
+        }
+        break;
     case X_PAD: {
         int p = n->a, external = chip->drive[p];
         int mc = chip->pin_mc[p];
         result = mc >= 0 && chip->output_used[p] ?
                  output_value(&chip->mc[mc], depth + 1) : LV_HIGHZ;
+        if (mc >= 0 && chip->output_used[p])
+            n->unstable = chip->nodes[chip->mc[mc].oe].unstable |
+                          chip->nodes[chip->mc[mc].out].unstable;
         if (result == LV_HIGHZ) {
             result = external;
             if (result == LV_HIGHZ) result = chip->keeper ? chip->keep[p] : LV_UNKNOWN;
@@ -661,13 +751,17 @@ static int value(int id, int depth)
         }
         break;
     }
-    case X_WIRE: result = value(n->a, depth + 1); break;
-    case X_NOT: result = not_level(value(n->a, depth + 1)); break;
+    case X_WIRE: result = value(n->a, depth + 1); n->unstable = chip->nodes[n->a].unstable; break;
+    case X_NOT:
+        result = not_level(value(n->a, depth + 1));
+        n->unstable = chip->nodes[n->a].unstable;
+        break;
     case X_AND:
     case X_OR:
     case X_XOR:
         a = value(n->a, depth + 1);
         b = value(n->b, depth + 1);
+        n->unstable = chip->nodes[n->a].unstable | chip->nodes[n->b].unstable;
         if (n->op == X_AND) {
             if (a == LV_LOW || b == LV_LOW) result = LV_LOW;
             else if (a == LV_HIGH && b == LV_HIGH) result = LV_HIGH;
@@ -690,6 +784,43 @@ static void clear_cache(void)
     for (int i = 0; i < chip->nnodes; i++) chip->nodes[i].color = 0;
 }
 
+/* Evaluate the logic again until no hold changes; all holds take their
+ * new values together, as if every block input had the same delay. A
+ * path without a loop passes at most every hold once, so a design that
+ * has not settled after that many rounds oscillates: from then on a hold
+ * that changes again reads X and stays X, which ends within as many
+ * rounds more. */
+static void settle_loops(void)
+{
+    uint8_t next[X_MAX_HOLDS];
+    if (!chip->loops) {
+        clear_cache();
+        return;
+    }
+    int bound = chip->nholds + 2;
+    for (int round = 0; round <= 2 * bound; round++) {
+        int changed = 0, oscillating = round >= bound;
+        clear_cache();
+        for (int i = 0; i < chip->nholds; i++)
+            next[i] = (uint8_t)value(chip->nodes[chip->holds[i]].a, 0);
+        for (int i = 0; i < chip->nholds; i++) {
+            xnode_t *h = &chip->nodes[chip->holds[i]];
+            if (next[i] == h->held) continue;
+            if (oscillating) {
+                changed |= h->held != LV_UNKNOWN;
+                h->held = LV_UNKNOWN;
+                h->oscillating = 1;
+            } else {
+                changed = 1;
+                h->held = next[i];
+                h->oscillating = 0;
+            }
+        }
+        if (!changed) break;
+    }
+    clear_cache();
+}
+
 /* Snapshot all inputs of the flip-flops before changing any of them;
  * derived clocks are evaluated again until no event is pending. Reset
  * has priority over set. */
@@ -699,7 +830,7 @@ static int advance(int pass)
     chip->evaluation_failed = 0;
     for (int event = 0; event < X_MAX_EVENTS; event++) {
         int changed = 0;
-        clear_cache();
+        settle_loops();
         for (int i = 0; i < chip->n_mcs; i++) {
             xmc_t *m = &chip->mc[i];
             int result = m->q;
@@ -738,10 +869,13 @@ static void observe(uint8_t *pins, uint8_t *nodes)
         int result = chip->pad[p] ? value(chip->pad[p], 0) : LV_UNKNOWN;
         if (result == LV_LOW || result == LV_HIGH) chip->keep[p] = (uint8_t)result;
         nodes[p] = (uint8_t)result;
+        chip->unstable[p] = 0;
         if (chip->output_used[p]) {
             const xmc_t *m = &chip->mc[mc];
             nodes[p] = (uint8_t)(m->iob_gnd ? LV_LOW : value(m->out, 0));
             result = output_value(m, 0);
+            chip->unstable[p] = result == LV_UNKNOWN && !m->iob_gnd &&
+                                (chip->nodes[m->oe].unstable || chip->nodes[m->out].unstable);
         }
         pins[p] = (uint8_t)result;
     }
@@ -784,7 +918,7 @@ void jed95_step(int pass)
     if (pass == 0) {
         /* A preload loads storage without clocking it. */
         memcpy(chip->drive, drive, sizeof(chip->drive));
-        clear_cache();
+        settle_loops();
         for (int i = 0; i < chip->n_mcs; i++)
             if (chip->mc[i].used)
                 chip->mc[i].previous_clock = (uint8_t)value(chip->mc[i].clock, 0);
@@ -802,7 +936,8 @@ void jed95_step(int pass)
     }
 }
 
-int jed95_sequential(void) { return chip && chip->sequential; }
+/* Registers or a loop of logic: the outputs need not follow the inputs. */
+int jed95_sequential(void) { return chip && (chip->sequential || chip->loops); }
 
 void jed95_truth_pins(sim_truth_t *table)
 {
@@ -825,7 +960,8 @@ void jed95_clock_pins(uint8_t *pins)
         const xmc_t *m = &chip->mc[i];
         if (!m->used) continue;
         int n = m->clock;
-        while (n >= 2 && (chip->nodes[n].op == X_WIRE || chip->nodes[n].op == X_NOT))
+        while (n >= 2 && (chip->nodes[n].op == X_WIRE || chip->nodes[n].op == X_NOT ||
+                          chip->nodes[n].op == X_HOLD))
             n = chip->nodes[n].a;
         if (n >= 2 && chip->nodes[n].op == X_PAD) pins[chip->nodes[n].a] = 1;
     }
@@ -890,6 +1026,7 @@ static size_t xseq_size(const void *context)
     if (model->device.keeper)
         for (int p = 1; p <= model->device.package->n_pins; p++)
             if (model->device.pad[p]) size++;
+    if (model->device.loops) size += (size_t)model->device.nholds;
     return size;
 }
 
@@ -904,6 +1041,11 @@ static void save_state(unsigned char *state, int initialized)
     if (chip->keeper)
         for (int p = 1; p <= chip->package->n_pins; p++)
             if (chip->pad[p]) *state++ = chip->keep[p];
+    if (chip->loops)
+        for (int i = 0; i < chip->nholds; i++) {
+            const xnode_t *h = &chip->nodes[chip->holds[i]];
+            *state++ = (unsigned char)(h->held | (h->oscillating ? 0x80 : 0));
+        }
 }
 
 static void xseq_initial(void *context, unsigned char *state)
@@ -944,7 +1086,12 @@ static int xseq_step(void *context, const unsigned char *state,
     if (chip->keeper)
         for (int p = 1; p <= chip->package->n_pins; p++)
             if (chip->pad[p]) chip->keep[p] = *state++;
-    (void)status;
+    if (chip->loops)
+        for (int i = 0; i < chip->nholds; i++, state++) {
+            xnode_t *h = &chip->nodes[chip->holds[i]];
+            h->held = *state & 0x7f;
+            h->oscillating = (*state & 0x80) != 0;
+        }
     for (unsigned i = 0; i < model->pins.ninputs; i++) {
         unsigned p = model->pins.inputs[i];
         drive[p] = (uint8_t)drive_level(inputs[p]);
@@ -971,6 +1118,7 @@ static int xseq_step(void *context, const unsigned char *state,
         case LV_HIGHZ: outputs[p] = 'Z'; break;
         default: outputs[p] = 'X'; break;
         }
+        if (chip->unstable[p]) status[p] |= SIM_SEQ_UNSTABLE;
     }
     save_state(next, 1);
     success = 1;
@@ -1231,7 +1379,8 @@ static xsop_t expand(xwalk_t *w, int id, int negated, int depth)
     }
     switch (n->op) {
     case X_CONST: return sop_constant(w, (n->a == LV_HIGH) ^ (negated != 0));
-    case X_WIRE: return expand(w, n->a, negated, depth + 1);
+    case X_WIRE:
+    case X_HOLD: return expand(w, n->a, negated, depth + 1);
     case X_NOT: return expand(w, n->a, !negated, depth + 1);
     case X_PAD: return sop_literal(w, pad_signal(w, n->a), negated);
     case X_STATE:
@@ -1274,7 +1423,8 @@ static void equation(xwalk_t *w, unsigned signal, const char *ext, int id, int m
     eq_equation(w->e, signal, ext);
     w->overflow = 0;
     while (w->leaf[id] == LEAF_NONE &&
-           (chip->nodes[id].op == X_WIRE || (main && chip->nodes[id].op == X_NOT))) {
+           (chip->nodes[id].op == X_WIRE || chip->nodes[id].op == X_HOLD ||
+            (main && chip->nodes[id].op == X_NOT))) {
         negated ^= chip->nodes[id].op == X_NOT;
         id = chip->nodes[id].a;
     }
@@ -1293,7 +1443,7 @@ static void equation(xwalk_t *w, unsigned signal, const char *ext, int id, int m
 
 static int constant_node(int id, int value)
 {
-    while (chip->nodes[id].op == X_WIRE) id = chip->nodes[id].a;
+    while (chip->nodes[id].op == X_WIRE || chip->nodes[id].op == X_HOLD) id = chip->nodes[id].a;
     return id == value;
 }
 

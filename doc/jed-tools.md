@@ -360,7 +360,7 @@ Current proof scope:
 - XC9500XL maps (XC9536XL, XC9572XL, XC95144XL, XC95288XL) and XC9500
   maps (XC9536 to XC95288), described in
   [XC9500XL fuse maps](#xc9500xl-fuse-maps). Use `--sequential` for
-  registers.
+  registers and for latches built from logic.
 - GAL24V10 maps in simple, complex or registered mode, including maps
   without signature fuses. Use `--sequential` for registers or feedback.
 - Matching physical pin interfaces. A different pin count or input/output
@@ -751,6 +751,16 @@ pin or product term, either polarity), clock enable, reset and preset
 output enable (global enable pin or product term) and the pins the map
 ties to ground. Unused inputs keep their last level when the map selects
 the keeper, and float when it does not.
+
+Logic that feeds back on itself without a register (a latch built from
+gates, such as `q = d & en # q & !en`, or two cross-coupled gates) holds
+its level: each transition evaluates the logic again, starting from the
+levels of the previous one, until no function block input changes, and
+every block input takes its new level in the same round. A loop starts
+unknown at power-up and stays `X` until its inputs set it. A loop that
+finds no stable level, such as a ring of inverters or a set/reset latch
+whose set and reset are released together, reads `X`, which `jedsim`
+shows as `~X`. A design with such a loop is stateful for `jedcompare`.
 
 The package is taken from `-d`, from the part name the fitter writes in
 the JEDEC heading (such as `XC95144XL-10-TQ100`), or from the pin count

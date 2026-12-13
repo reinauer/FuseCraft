@@ -1585,6 +1585,9 @@ if(Python3_EXECUTABLE)
     add_test(NAME jed95_decode
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jed95_decode.py" "$<TARGET_FILE_DIR:jedsim>")
     set_tests_properties(jed95_decode PROPERTIES TIMEOUT 600)
+    add_test(NAME jed95_loops
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jed95_loops.py" "$<TARGET_FILE_DIR:jedsim>")
+    set_tests_properties(jed95_loops PROPERTIES TIMEOUT 300)
     add_test(NAME xc95fit_jedec
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/xc95fit_jedec.py" "$<TARGET_FILE_DIR:xc95fit>")
     set_tests_properties(xc95fit_jedec PROPERTIES TIMEOUT 300)
