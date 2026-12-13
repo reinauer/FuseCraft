@@ -1484,6 +1484,21 @@ static int format_supported(unsigned format)
     return 0;
 }
 
+/* A filename is one argument even when its directory or basename contains
+ * spaces. Only double quotes and backslashes are escaped; no shell runs it. */
+static void write_fitter_path(FILE *fp, const char *base, const char *suffix)
+{
+    out_printf(fp, " \"");
+    const char *parts[] = {base, suffix};
+    for (unsigned i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
+        for (const char *p = parts[i]; *p; p++) {
+            if (*p == '"' || *p == '\\') out_printf(fp, "\\");
+            out_printf(fp, "%c", *p);
+        }
+    }
+    out_printf(fp, "\"");
+}
+
 /* File arguments of the fitter command line */
 static void write_fitter_files(FILE *fp)
 {
@@ -1494,13 +1509,13 @@ static void write_fitter_files(FILE *fp)
     for (unsigned i = 0; i < count; i++, rec += 0x18) {
         switch (rec[0]) {
         case 1:
-            out_printf(fp, " %s%s", base, ".pla");
+            write_fitter_path(fp, base, ".pla");
             break;
         case 2:
-            out_printf(fp, " %s%s", base, (const char *)rec + 1);
+            write_fitter_path(fp, base, (const char *)rec + 1);
             break;
         case 3:
-            out_printf(fp, " %s%s", base, ".jed");
+            write_fitter_path(fp, base, ".jed");
             break;
         case 4:
             out_printf(fp, " %s", part[0] != '\0' ? part : g.device_name);
@@ -1509,7 +1524,7 @@ static void write_fitter_files(FILE *fp)
             out_printf(fp, " %s", (const char *)rec + 1);
             break;
         case 6:
-            out_printf(fp, " %s", g.args[1]);
+            write_fitter_path(fp, g.args[1], "");
             break;
         default:
             return;
