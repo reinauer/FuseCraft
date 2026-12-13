@@ -16,16 +16,26 @@
 // is 1 ns, the unit of the SDF file.
 //
 // The registers carry $setuphold timing checks for the SETUP and HOLD
-// entries of the SDF file; simulators without timing checks ignore them.
+// entries of the SDF file. LINCUPL_TIMING_CHECKS enables matching
+// procedural checks for simulators without built-in timing checks.
 
 `timescale 1ns/1ps
+`ifdef LINCUPL_TIMING_CHECKS
+`include "lincupl_timing_checks.v"
+`endif
+
 `celldefine
 
 // Input buffer of a pin.
 module xc95xl_ibuf (pad, o);
+    parameter KEEPER = 0;
     input pad;
     output o;
-    buf (o, pad);
+    reg held = 1'bx;
+    always @(pad)
+        if (pad === 1'b0 || pad === 1'b1) held = pad;
+    wire level = pad === 1'bz ? (KEEPER ? held : 1'bx) : pad;
+    buf (o, level);
     specify
         (pad => o) = (0, 0);
     endspecify
@@ -136,12 +146,24 @@ endmodule
 // high level; an unknown level in between (a glitch of the simulation) is
 // skipped, and the first known level after power-up does not clock.
 
+// Preload bypasses clocks and asynchronous controls while it is active.
+// Releasing it restores the ordinary cell behavior immediately. With
+// SDF, an asserted control remains active until its deassertion reaches
+// the register through the fitted input path.
+
 // D register: rising clock edge while ce is high.
 module xc95xl_dff (d, clk, ce, ar, ap, q);
     parameter INIT = 1'b0;
+    parameter TIMING_CHECKS = 0;
+    parameter SETUP_PS = 0, HOLD_PS = 0;
+    parameter CE_SETUP_PS = 0, CE_HOLD_PS = 0;
+    reg s, c0;
+    reg preloading = 1'b0;
     input d, clk, ce, ar, ap;
     output q;
-    reg s, c0;
+    task preload_begin; begin preloading = 1'b1; end endtask
+    task preload; input value; begin s <= value; end endtask
+    task preload_end; begin c0 = clk; preloading = 1'b0; end endtask
     initial begin
         s = INIT;
         c0 = 1'bx;
@@ -150,18 +172,29 @@ module xc95xl_dff (d, clk, ce, ar, ap, q);
     assign q = qv;
     // one process computes the output, so that it never passes through an
     // intermediate value while the inputs change
-    always @(s or ar or ap)
-        qv = ar === 1'b1 ? 1'b0 : ar === 1'b0 && ap === 1'b1 ? 1'b1
+    always @(s or ar or ap or preloading)
+        qv = preloading ? s : ar === 1'b1 ? 1'b0 : ar === 1'b0 && ap === 1'b1 ? 1'b1
            : ar === 1'b0 && ap === 1'b0 ? s : 1'bx;
-    always @(ar or ap)
-        if (ar === 1'b1) s = 1'b0;
-        else if (ap === 1'b1 && ar === 1'b0) s = 1'b1;
+    always @(ar or ap or preloading)
+        if (!preloading) begin
+            if (ar === 1'b1) s = 1'b0;
+            else if (ap === 1'b1 && ar === 1'b0) s = 1'b1;
+        end
     always @(clk)
         if (clk === 1'b0 || clk === 1'b1) begin
-            if (c0 === 1'b0 && clk === 1'b1 && ar === 1'b0 && ap === 1'b0 && ce === 1'b1)
+            if (!preloading && c0 === 1'b0 && clk === 1'b1 && ar === 1'b0 && ap === 1'b0 && ce === 1'b1)
                 s <= d;
             c0 = clk;
         end
+`ifdef LINCUPL_TIMING_CHECKS
+    generate if (TIMING_CHECKS) begin : checked
+        lincupl_timing_checks #(.SETUP_PS(SETUP_PS), .HOLD_PS(HOLD_PS),
+            .CE_SETUP_PS(CE_SETUP_PS), .CE_HOLD_PS(CE_HOLD_PS),
+            .CLOSING_LEVEL(1'b1), .DATA_PORT("d")) timing_checks
+            (.data(d), .clk(clk), .ce(ce), .ar(ar), .ap(ap),
+             .inhibit(preloading));
+    end endgenerate
+`endif
     specify
         (posedge clk => (q +: d)) = (0, 0);
         (ar => q) = (0, 0);
@@ -174,27 +207,45 @@ endmodule
 // T register: toggles on the rising clock edge while t and ce are high.
 module xc95xl_tff (t, clk, ce, ar, ap, q);
     parameter INIT = 1'b0;
+    parameter TIMING_CHECKS = 0;
+    parameter SETUP_PS = 0, HOLD_PS = 0;
+    parameter CE_SETUP_PS = 0, CE_HOLD_PS = 0;
+    reg s, c0;
+    reg preloading = 1'b0;
     input t, clk, ce, ar, ap;
     output q;
-    reg s, c0;
+    task preload_begin; begin preloading = 1'b1; end endtask
+    task preload; input value; begin s <= value; end endtask
+    task preload_end; begin c0 = clk; preloading = 1'b0; end endtask
     initial begin
         s = INIT;
         c0 = 1'bx;
     end
     reg qv;
     assign q = qv;
-    always @(s or ar or ap)
-        qv = ar === 1'b1 ? 1'b0 : ar === 1'b0 && ap === 1'b1 ? 1'b1
+    always @(s or ar or ap or preloading)
+        qv = preloading ? s : ar === 1'b1 ? 1'b0 : ar === 1'b0 && ap === 1'b1 ? 1'b1
            : ar === 1'b0 && ap === 1'b0 ? s : 1'bx;
-    always @(ar or ap)
-        if (ar === 1'b1) s = 1'b0;
-        else if (ap === 1'b1 && ar === 1'b0) s = 1'b1;
+    always @(ar or ap or preloading)
+        if (!preloading) begin
+            if (ar === 1'b1) s = 1'b0;
+            else if (ap === 1'b1 && ar === 1'b0) s = 1'b1;
+        end
     always @(clk)
         if (clk === 1'b0 || clk === 1'b1) begin
-            if (c0 === 1'b0 && clk === 1'b1 && ar === 1'b0 && ap === 1'b0 && ce === 1'b1)
+            if (!preloading && c0 === 1'b0 && clk === 1'b1 && ar === 1'b0 && ap === 1'b0 && ce === 1'b1)
                 s <= t === 1'b0 ? s : t === 1'b1 ? ~s : 1'bx;
             c0 = clk;
         end
+`ifdef LINCUPL_TIMING_CHECKS
+    generate if (TIMING_CHECKS) begin : checked
+        lincupl_timing_checks #(.SETUP_PS(SETUP_PS), .HOLD_PS(HOLD_PS),
+            .CE_SETUP_PS(CE_SETUP_PS), .CE_HOLD_PS(CE_HOLD_PS),
+            .CLOSING_LEVEL(1'b1), .DATA_PORT("t")) timing_checks
+            (.data(t), .clk(clk), .ce(ce), .ar(ar), .ap(ap),
+             .inhibit(preloading));
+    end endgenerate
+`endif
     specify
         (posedge clk => (q +: t)) = (0, 0);
         (ar => q) = (0, 0);

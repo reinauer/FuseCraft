@@ -1300,6 +1300,15 @@ static int jed_be_termination(int pin)
     return 0;
 }
 
+int jed_pin_termination(int pin)
+{
+    if (g_opt.be) return jed_be_termination(pin);
+    if (g_opt.pin_keep)
+        for (int mc = 0; mc < g_dev->n_macrocells; mc++)
+            if (dev_pin_of_macrocell(g_dev_package, mc) == pin) return 3;
+    return 0;
+}
+
 int jed_be_schmitt_pin(int pin)
 {
     const FitSlot *slot = jed_pin_slot(pin);

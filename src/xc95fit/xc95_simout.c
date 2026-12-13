@@ -50,6 +50,7 @@ static void add(Buf *b, const char *fmt, ...)
 
 typedef struct {
     XTiming *t;
+    int with_sdf;
     Buf decl, body, timing;
     unsigned char pin_in[XT_MAX_SLOTS + 1], pin_out[XT_MAX_SLOTS + 1];
     char *port[XT_MAX_SLOTS + 1];   /* per pin */
@@ -187,7 +188,7 @@ static const char *pin_in(Ctx *c, int pin, char *buf, size_t size)
     if (!c->pin_in[pin]) {
         c->pin_in[pin] = 1;
         add(&c->decl, "    wire %s_o;\n", buf);
-        add(&c->body, "    xc95xl_ibuf %s (.pad(%s), .o(%s_o));\n", buf, port(c, pin), buf);
+        add(&c->body, "    xc95xl_ibuf #(.KEEPER(%d)) %s (.pad(%s), .o(%s_o));\n", c->t->keeper, buf, port(c, pin), buf);
         sdf_cell(c, "xc95xl_ibuf", buf);
         add(&c->timing, "    (DELAY (ABSOLUTE\n");
         iopath(c, "pad", "o", 0);
@@ -300,7 +301,7 @@ static void macrocell(Ctx *c, int m)
     XTiming *t = c->t;
     const XTMc *x = &t->mc[m];
     const int *ps = t->sp->ps;
-    char mc[16], name[48], net[64], params[64];
+    char mc[16], name[48], net[64], params[256];
     xc95_mc_name(mc, sizeof(mc), m);
     Buf sum = { 0 };
     int n = 0;
@@ -377,7 +378,9 @@ static void macrocell(Ctx *c, int m)
         }
     }
     snprintf(name, sizeof(name), "%s$reg", mc);
-    snprintf(params, sizeof(params), "#(.INIT(1'b%d)) ", x->init);
+    snprintf(params, sizeof(params), "#(.INIT(1'b%d), .TIMING_CHECKS(%d), .SETUP_PS(%d), .HOLD_PS(%d), "
+             ".CE_SETUP_PS(%d), .CE_HOLD_PS(%d)) ", x->init, c->with_sdf,
+             ps[XC95_T_SETUP_D_CLK], ps[XC95_T_HOLD_D_CLK], ps[XC95_T_SETUP_CE_CLK], ps[XC95_T_HOLD_CE_CLK]);
     const char *cell = x->tff ? "xc95xl_tff" : "xc95xl_dff";
     add(&c->decl, "    wire %s_o;\n", name);
     add(&c->body, "    %s %s%s (.%s(%s), .clk(%s), .ce(%s), .ar(%s), .ap(%s), .q(%s_o));\n", cell, params, name,
@@ -452,11 +455,54 @@ static FILE *open_write(const char *path)
     return f;
 }
 
+/* A buried register is preloaded through its bonded pad as well. */
+static void write_preload(FILE *f, const XTiming *t)
+{
+    fprintf(f, "\n    // P vectors load raw register state through its bonded pad.\n");
+    for (int m = 0; m < t->n_slots; m++) {
+        if (!t->mc[m].used || t->mc[m].comb || !t->pin_of_mc[m]) continue;
+        if (t->pad_name[m])
+            fprintf(f, "    // LINCUPL_PRELOAD %d %s\n", t->pin_of_mc[m], t->pad_name[m]);
+        else
+            fprintf(f, "    // LINCUPL_PRELOAD %d pin$%s\n", t->pin_of_mc[m], pin_label(t, t->pin_of_mc[m]));
+    }
+    for (int m = 0; m < t->n_slots; m++) {
+        if (!t->mc[m].used || t->mc[m].comb) continue;
+        const char *name = t->mc_name[m] ? t->mc_name[m] : t->pad_name[m];
+        char mc[16]; xc95_mc_name(mc, sizeof(mc), m);
+        if (name) fprintf(f, "    // LINCUPL_REGISTER %s$reg %s\n", mc, name);
+    }
+    fprintf(f, "    task lincupl$preload_begin; begin\n");
+    for (int m = 0; m < t->n_slots; m++) {
+        if (!t->mc[m].used || t->mc[m].comb) continue;
+        char mc[16]; xc95_mc_name(mc, sizeof(mc), m);
+        fprintf(f, "        %s$reg.preload_begin;\n", mc);
+    }
+    fprintf(f, "    end endtask\n"
+               "    task lincupl$preload; input integer pin; input value; begin\n"
+               "        case (pin)\n");
+    for (int m = 0; m < t->n_slots; m++) {
+        if (!t->mc[m].used || t->mc[m].comb || !t->pin_of_mc[m]) continue;
+        char mc[16]; xc95_mc_name(mc, sizeof(mc), m);
+        fprintf(f, "        %d: %s$reg.preload(value);\n", t->pin_of_mc[m], mc);
+    }
+    fprintf(f, "        default: $display(\"LINCUPL_PRELOAD_ERROR invalid pin %%0d\", pin);\n"
+               "        endcase\n    end endtask\n"
+               "    task lincupl$preload_end; begin\n");
+    for (int m = 0; m < t->n_slots; m++) {
+        if (!t->mc[m].used || t->mc[m].comb) continue;
+        char mc[16]; xc95_mc_name(mc, sizeof(mc), m);
+        fprintf(f, "        %s$reg.preload_end;\n", mc);
+    }
+    fprintf(f, "    end endtask\n");
+}
+
 int xc95_simout_write(XTiming *t, const char *base, const char *module, int with_sdf, const char *version)
 {
     Ctx *c = calloc(1, sizeof(*c));
     if (!c) exit(2);
     c->t = t;
+    c->with_sdf = with_sdf;
     for (int m = 0; m < t->n_slots; m++)
         if (t->mc[m].used) macrocell(c, m);
     for (int m = 0; m < t->n_slots; m++)
@@ -511,6 +557,7 @@ int xc95_simout_write(XTiming *t, const char *base, const char *module, int with
             free(name);
         }
         fprintf(f, "\n%s", c->body.s ? c->body.s : "");
+        write_preload(f, t);
         if (with_sdf)
             fprintf(f, "\n`ifdef LINCUPL_SDF_ANNOTATE\n    initial $sdf_annotate(\"%s.sdo\");\n`endif\n", module);
         fprintf(f, "endmodule\n");
