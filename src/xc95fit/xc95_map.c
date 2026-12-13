@@ -54,6 +54,8 @@
 #define MAX_SUPPORT 4096
 #define XOR_GROUP 4
 #define MAX_XOR_CUBES 8
+#define XOR_PAIR_INPUTS 32   /* functions whose XOR term may be a common part */
+#define XOR_CANDIDATES (2 * MAX_XOR_CUBES * (MAX_XOR_CUBES + 1))
 
 typedef struct {
     int *v;
@@ -133,6 +135,31 @@ static int cube_of(const XCover *c, int i, XBdd *out)
     return b >= 0;
 }
 
+/* Candidates for the XOR term from a cover: its terms of two literals or
+ * more, and with pairs the literals that two of them have in common (two
+ * or more), each once; the first `fixed` candidates are the single
+ * inputs. */
+static void xor_candidates(const XCover *c, XBdd *cand, int *ncand, int fixed, int pairs)
+{
+    int n = c->n < MAX_XOR_CUBES ? c->n : MAX_XOR_CUBES;
+    for (int i = 0; i < n; i++)
+        for (int j = i; j < (pairs ? n : i + 1); j++) {
+            int lits[64], nl = 0;
+            for (int a = c->start[i]; a < c->start[i + 1]; a++) {
+                int in_j = i == j;
+                for (int b = c->start[j]; b < c->start[j + 1] && !in_j; b++) in_j = c->lit[b] == c->lit[a];
+                if (in_j && nl < 64) lits[nl++] = c->lit[a];
+            }
+            if (nl < 2) continue;
+            XBdd cube = XBDD_TRUE;
+            for (int k = 0; k < nl; k++) cube = xbdd_and(cube, xbdd_lit(lits[k] >> 1, lits[k] & 1));
+            if (cube < 0) continue;
+            int seen = 0;
+            for (int k = fixed; k < *ncand && !seen; k++) seen = cand[k] == cube;
+            if (!seen && *ncand - fixed < XOR_CANDIDATES) cand[(*ncand)++] = cube;
+        }
+}
+
 /* The best form of target (the next value, or the comb value) within max
  * terms; own is the node's variable for a register, -1 otherwise.
  * Returns the terms, or -1 if no form fits. */
@@ -154,29 +181,32 @@ static int best_form(Map *m, XBdd target, int own, int max, Form *best)
             *best = (Form){ n, reg, inv, inv ? xbdd_not(g) : g, XBDD_FALSE };
             xcover_copy(&plain, &tmp);
         }
-        /* the XOR term: a single input, or a term of the plain sum */
+        /* the XOR term: a single input, a term of the sum of either
+         * polarity, or the literals two such terms have in common */
         int nsup = support_size(m, g);
         int *sup = xmalloc((size_t)(nsup < MAX_SUPPORT ? nsup : MAX_SUPPORT) * sizeof(int) + 1);
         memcpy(sup, m->support, (size_t)(nsup < MAX_SUPPORT ? nsup : MAX_SUPPORT) * sizeof(int));
-        int ncand = (nsup < MAX_SUPPORT ? nsup : 0) + (n >= 0 ? (plain.n < MAX_XOR_CUBES ? plain.n : MAX_XOR_CUBES) : 0);
+        XBdd *cand = xmalloc(((size_t)(nsup < MAX_SUPPORT ? nsup : 0) + XOR_CANDIDATES) * sizeof(XBdd));
+        int ncand = 0;
+        for (int c = 0; c < nsup && nsup < MAX_SUPPORT; c++) cand[ncand++] = xbdd_var(sup[c]);
+        int fixed = nsup < MAX_SUPPORT ? nsup : 0;
+        if (n >= 0) xor_candidates(&plain, cand, &ncand, fixed, nsup <= XOR_PAIR_INPUTS);
+        if (n >= 0 && nsup <= XOR_PAIR_INPUTS && xc95_min_cover(inv ? g : xbdd_not(g), 4 * n + 4, &tmp) > 0)
+            xor_candidates(&tmp, cand, &ncand, fixed, 1);
         for (int c = 0; c < ncand; c++) {
             limit = (best->terms >= 0 ? best->terms - 1 : max) - 1;
             if (limit < 0) break;
-            XBdd cube;
-            if (c < nsup) {
-                cube = xbdd_var(sup[c]);
-            } else if (!cube_of(&plain, c - nsup, &cube) || plain.start[c - nsup + 1] -
-                       plain.start[c - nsup] < 2) {
-                continue;       /* single literals were tried above */
-            }
+            XBdd cube = cand[c];
             XBdd h = xbdd_xor(g, cube);
             /* a quick look first: the irredundant covers of both polarities */
-            int qa = xbdd_isop(h, 4 * limit + 4, &tmp), qb = xbdd_isop(xbdd_not(h), 4 * limit + 4, &tmp);
+            int quick = limit + 2 + limit / 4;
+            int qa = xbdd_isop(h, quick, &tmp), qb = xbdd_isop(xbdd_not(h), quick, &tmp);
             if (qa < 0 && qb < 0) continue;
             int k = plain_terms(h, limit, &inv, &tmp);
             if (k >= 0)
                 *best = (Form){ k + 1, reg, inv, inv ? xbdd_not(h) : h, cube };
         }
+        free(cand);
         free(sup);
     }
     xcover_free(&tmp);

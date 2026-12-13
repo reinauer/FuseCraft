@@ -1,0 +1,42 @@
+Name     xc95fit_cover;
+PartNo   00;
+Date     2026-12-12;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   xc95144xltq100;
+
+/* Covers with few product terms: a sum of 21 terms over nine inputs whose
+   smallest cover has 20, and an XOR of two terms that is one term XORed
+   with another (two terms instead of six). The compiler does not minimize
+   either. */
+
+Pin = [i0..8];
+Pin = [rnd, xo];
+min [rnd, xo] = 0;
+
+rnd = !i0 & !i1 & i2 & i6 & i7
+    # !i0 & !i1 & !i2 & !i4
+    # i0 & !i2 & i3 & !i7
+    # i0 & !i3 & i4 & i5 & i8
+    # i2 & !i4 & i5 & i7 & i8
+    # i0 & i5 & i6 & i8
+    # i0 & i1 & !i7 & !i8
+    # !i0 & !i3 & !i7
+    # i1 & !i5 & !i8
+    # !i1 & !i3 & !i5 & i7 & i8
+    # i1 & i2 & i6 & !i7
+    # i0 & !i1 & i2 & !i5 & !i7 & !i8
+    # !i0 & !i1 & i3 & i4
+    # !i0 & i1 & !i3 & !i4 & i6
+    # !i1 & !i3 & i5 & i7 & !i8
+    # !i2 & !i3 & !i5 & !i6
+    # !i0 & !i1 & i2 & i3 & !i4 & !i5
+    # i0 & !i2 & i4 & !i6 & !i8
+    # i0 & i3 & i5 & i6 & !i8
+    # i0 & i2 & !i3 & !i5 & !i7 & !i8
+    # i2 & !i3 & i4 & !i6 & i7;
+
+xo = (i0 # i1 # i2) $ (i3 & i4 & i5);

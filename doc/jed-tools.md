@@ -858,7 +858,13 @@ The mapping
   inverts it;
 - chooses per function the form with the fewest product terms: the sum
   or its complement through the macrocell's inverter, either XORed with
-  one product term, and for a register D or T;
+  one product term (an input, a term of either sum, or the literals two
+  such terms share), and for a register D or T;
+- minimises each sum: the smaller of two irredundant covers, improved by
+  Espresso, and for a function of up to ten inputs a search over its
+  prime implicants for a cover with fewer terms; both steps stop after a
+  fixed amount of work (counted, not timed), so the result depends only
+  on the design;
 - puts a clock enable on its product term or folds it into the data,
   whichever takes fewer terms;
 - gives latches and other logic that holds its own value a cover that
