@@ -888,8 +888,11 @@ sym_t *abs_pin_symbol(const char *name, int *inverted)
     for (int i = 0; i < g_nsyms; ++i) {
         sym_t *symbol = &g_syms[i];
         /* A base PIN owns the physical pad. Register/control extensions and
-         * numbered NODE/PINNODE entries must not substitute for that pad. */
-        if (symbol->kind == 2 && symbol->pin == pin && symbol->pin_rec >= 0) {
+         * numbered NODE/PINNODE entries must not substitute for that pad.
+         * A fixed PAL output without feedback has only a node record. */
+        if (symbol->kind == 2 && symbol->pin == pin &&
+            pin <= rd16(dev_header() + 8) &&
+            (symbol->pin_rec >= 0 || symbol->node_rec >= 0)) {
             *inverted = symbol->declared_inverted;
             return symbol;
         }
