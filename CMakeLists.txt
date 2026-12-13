@@ -32,6 +32,7 @@ if(EMSCRIPTEN AND (LINCUPL_BUILD_GUI OR LINCUPL_BUILD_WEB))
     message(FATAL_ERROR "The WebAssembly tools do not use the native Qt applications or service")
 endif()
 option(LINCUPL_USE_QTHELP "Show the GUI help with Qt Help (QtHelp module and qhelpgenerator) when both are found; otherwise a plain page viewer is used" ON)
+option(LINCUPL_REQUIRE_EXPORT_TOOLS "Require HDL and galette acceptance tests" OFF)
 option(LINCUPL_REQUIRE_TEST_DATA "Require reference device data for comparison tests" OFF)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
@@ -1671,6 +1672,10 @@ if(Python3_EXECUTABLE)
     find_program(IVERILOG_EXECUTABLE iverilog)
     find_program(VVP_EXECUTABLE vvp)
     find_program(GHDL_EXECUTABLE ghdl)
+    if(LINCUPL_REQUIRE_EXPORT_TOOLS AND NOT
+       (IVERILOG_EXECUTABLE AND VVP_EXECUTABLE AND GHDL_EXECUTABLE AND GALETTE_EXECUTABLE))
+        message(FATAL_ERROR "Export tests need iverilog, vvp, ghdl and galette")
+    endif()
     if(IVERILOG_EXECUTABLE AND VVP_EXECUTABLE)
         add_test(NAME jedsim_verilog COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_hdl.py" "$<TARGET_FILE:jedsim>" verilog)

@@ -170,11 +170,13 @@ jobs:
       - name: Download and verify device data
         run: ./wincupl-extract-data
 
-      - name: Install EDIF integration test tools
+      - name: Install EDIF and source export test tools
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends yosys iverilog
+          sudo apt-get install -y --no-install-recommends yosys iverilog ghdl
+          cargo install --locked --version 0.3.0 galette
+          echo "LINCUPL_REQUIRE_EXPORT_TOOLS=ON" >> "$GITHUB_ENV"
 
       - name: Configure full regression build
         run: >-
@@ -182,6 +184,7 @@ jobs:
           -DCMAKE_C_COMPILER=${{ matrix.cc }}
           -DLINCUPL_BUILD_GUI=OFF
           -DLINCUPL_REQUIRE_TEST_DATA=ON
+          -DLINCUPL_REQUIRE_EXPORT_TOOLS="${LINCUPL_REQUIRE_EXPORT_TOOLS:-OFF}"
 
       - name: Build
         run: cmake --build build --parallel 3
