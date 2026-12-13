@@ -4,6 +4,8 @@
 import importlib.util
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -85,6 +87,35 @@ class RuntimeInstallation(unittest.TestCase):
             (prefix / 'opt/flex/include/FlexLexer.h').unlink()
             with self.assertRaisesRegex(RuntimeError, 'Missing FlexLexer.h'):
                 builder.macos_parser_options((prefix,))
+
+    @unittest.skipUnless(shutil.which('cmake'), 'CMake is required')
+    def test_windows_flex_version_matches_executable_suffix(self):
+        tools = {name: f'C:/ProgramData/Chocolatey/bin/{name}.EXE'
+                 for name in ('win_bison', 'win_flex')}
+        with patch.object(builder.shutil, 'which', side_effect=tools.get):
+            options = builder.windows_parser_options()
+        self.assertEqual(options, [
+            '-DBISON_EXECUTABLE=C:/ProgramData/Chocolatey/bin/win_bison.exe',
+            '-DFLEX_EXECUTABLE=C:/ProgramData/Chocolatey/bin/win_flex.exe'])
+        # Exercise the real FindFLEX module with the Windows binary's output.
+        # Uppercase .EXE previously left FLEX_VERSION as the entire line.
+        with tempfile.TemporaryDirectory() as directory:
+            probe = Path(directory) / 'find-flex.cmake'
+            probe.write_text('''cmake_minimum_required(VERSION 3.28)
+function(execute_process)
+  cmake_parse_arguments(PROCESS "" "OUTPUT_VARIABLE;ERROR_VARIABLE;RESULT_VARIABLE" "" ${ARGN})
+  set(${PROCESS_OUTPUT_VARIABLE} "win_flex.exe 2.6.4" PARENT_SCOPE)
+  set(${PROCESS_ERROR_VARIABLE} "" PARENT_SCOPE)
+  set(${PROCESS_RESULT_VARIABLE} 0 PARENT_SCOPE)
+endfunction()
+find_package(FLEX 2.6 REQUIRED)
+if(NOT FLEX_VERSION STREQUAL "2.6.4")
+  message(FATAL_ERROR "Unexpected Flex version: ${FLEX_VERSION}")
+endif()
+''')
+            result = subprocess.run(['cmake', *options, '-P', str(probe)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == '__main__':
