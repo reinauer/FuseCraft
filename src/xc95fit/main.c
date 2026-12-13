@@ -17,6 +17,7 @@
  *
  * The part of -dump and -timing comes from -p, else from the "N DEVICE"
  * note of the map, else from the fuse count (then the package is unknown).
+ * -config and -dump also take the 5 V XC9500 devices.
  */
 #include "xc95_cfg.h"
 #include "xc95_net.h"
@@ -51,7 +52,8 @@ static void usage(FILE *fp)
             "and writes its JEDEC fuse map and a fit report (.fit) next to it; the\n"
             "part comes from the design or -p (xc95144xltq100). -config writes the\n"
             "fuse map of a device configuration, -dump the configuration of a fuse\n"
-            "map, -timing its path delays, -map the design mapped to macrocells.\n"
+            "map (both also for the XC9500: XC9536 to XC95288), -timing its path\n"
+            "delays, -map the design mapped to macrocells.\n"
             "\n"
             "Mapping options:\n"
             "  -optimize speed|density  collapse logic whenever it fits a macrocell\n"
@@ -169,11 +171,19 @@ static int dump_jed(const char *input, const char *part, const char *output, int
             part = named;
         }
     if (!part) {
-        const Xc95Device *d = xc95_device_by_fuses(map.nfuses);
-        if (d) part = d->name;
+        const Xc95Device *ds[2];
+        int n = xc95_devices_by_fuses(map.nfuses, ds, 2);
+        if (n == 1) part = ds[0]->name;
+        if (n > 1) {
+            fprintf(stderr, "xc95fit: %s: %lu fuses: %s or %s; name the part with -p\n", input,
+                    map.nfuses, ds[0]->name, ds[1]->name);
+            jed_free(&map);
+            return 2;
+        }
     }
     if (!part) {
-        fprintf(stderr, "xc95fit: %s: %lu fuses: not an XC9500XL fuse map\n", input, map.nfuses);
+        fprintf(stderr, "xc95fit: %s: %lu fuses: not an XC9500XL or XC9500 fuse map\n", input,
+                map.nfuses);
         jed_free(&map);
         return 2;
     }
@@ -190,6 +200,10 @@ static int dump_jed(const char *input, const char *part, const char *output, int
     }
     xc95_cfg_decode(&cfg, map.fuses);
     jed_free(&map);
+    if (timing && cfg.device->family->id != XC95_FAMILY_XC9500XL) {
+        fprintf(stderr, "xc95fit: %s: -timing reads XC9500XL fuse maps only\n", input);
+        return 2;
+    }
     if (timing && !cfg.package) {
         fprintf(stderr, "xc95fit: %s: the package is not known; name the part with -p\n", input);
         return 2;
@@ -248,6 +262,7 @@ static int map_design(const char *design, const char *part, const XMapOptions *b
     if (net->device[0]) {
         const Xc95Package *package;
         const Xc95Device *d = xc95_device_by_name(net->device, &package);
+        if (d && d->family->id != XC95_FAMILY_XC9500XL) d = NULL;
         if (d) opt.n_gts = d->n_goe;
         else if (!for_map) {
             fprintf(stderr, "xc95fit: %s: '%s' is not an XC9500XL device\n", design, net->device);

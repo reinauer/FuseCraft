@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026, LinCUPL team
  *
- * xc95_cfg.h - the configuration of an XC9500XL device, between the
- * placement and the fuse map.
+ * xc95_cfg.h - the configuration of an XC9500XL or XC9500 device, between
+ * the placement and the fuse map.
  *
  * A configuration holds every setting of the device by meaning: per
  * function block the source of each of its inputs and per macrocell the
@@ -10,7 +10,12 @@
  * block and global fields. Fields are kept as the raw value of their fuses
  * (xc95_dev.h, the first fuse as the most significant bit, inversion
  * applied), so that every fuse map the tables describe has exactly one
- * configuration and the conversion both ways is lossless.
+ * configuration and the conversion both ways is lossless. The value 0 of
+ * a field or block input selector is its erased fuses.
+ *
+ * The XC9500 adds per block input the macrocells of its wired AND (the
+ * fuse values: a set bit puts the macrocell in, which is the erased
+ * state) and, on the XC95288, the input buffer fuses of the pads.
  *
  * xc95_cfg_encode writes the fuse image of a configuration,
  * xc95_cfg_decode reads it back from one. xc95_cfgtext.c reads and writes
@@ -39,13 +44,13 @@ enum Xc95McFieldId {
     XC95_MF_SUM_HP, XC95_MF_INV, XC95_MF_IMPORT_UP, XC95_MF_IMPORT_DOWN,
     XC95_MF_EXPORT_DIR, XC95_MF_CLK, XC95_MF_CLK_INV, XC95_MF_CE, XC95_MF_RST,
     XC95_MF_SET, XC95_MF_REG, XC95_MF_INIT, XC95_MF_OUT, XC95_MF_OE, XC95_MF_OE_INV,
-    XC95_MF_GND, XC95_MF_SLEW,
+    XC95_MF_GND, XC95_MF_SLEW, XC95_MF_IOB_OE, XC95_MF_UIM_OE, XC95_MF_UIM_INV,
     XC95_MF_COUNT
 };
 
 enum Xc95BlockFieldId {
     XC95_BF_ENABLE, XC95_BF_EXPORT_ENABLE, XC95_BF_PULLUP_DISABLE, XC95_BF_READ_PROT,
-    XC95_BF_WRITE_PROT,
+    XC95_BF_WRITE_PROT, XC95_BF_READ_PROT_B,
     XC95_BF_COUNT
 };
 
@@ -53,10 +58,17 @@ enum Xc95GlobalFieldId {
     XC95_GF_FCLK0, XC95_GF_FCLK1, XC95_GF_FCLK2,
     XC95_GF_FOE0, XC95_GF_FOE1, XC95_GF_FOE2, XC95_GF_FOE3,
     XC95_GF_FSR_INV, XC95_GF_TERM, XC95_GF_USERCODE,
+    /* XC9500 */
+    XC95_GF_FCLK0_MUX, XC95_GF_FCLK1_MUX, XC95_GF_FCLK2_MUX,
+    XC95_GF_FCLK0_INV, XC95_GF_FCLK1_INV, XC95_GF_FCLK2_INV,
+    XC95_GF_FOE0_MUX, XC95_GF_FOE1_MUX, XC95_GF_FOE2_MUX, XC95_GF_FOE3_MUX,
+    XC95_GF_FOE0_INV, XC95_GF_FOE1_INV, XC95_GF_FOE2_INV, XC95_GF_FOE3_INV,
     XC95_GF_COUNT
 };
 
-/* Name of a field in the text form and where the tables keep it. */
+/* Name of a field in the text form and where the tables keep it. Two
+ * fields of different families may share a name (the XL's clock enable
+ * "fclk0" and the XC9500's clock multiplexer "fclk0"). */
 typedef struct Xc95FieldDesc {
     const char *name;           /* "clk", "ce", "pt0" ... */
     size_t offset;              /* of the Xc95Field in its layout struct */
@@ -75,6 +87,9 @@ typedef struct Xc95FbCfg {
     uint16_t imux[XC95_MAX_IMUX];   /* raw selector bits of each block input */
     uint32_t field[XC95_BF_COUNT];
     Xc95McCfg mc[XC95_MCS];
+    /* XC9500: per block input and source block the macrocells (bit mc)
+     * in the wired AND */
+    uint32_t uim[XC95_UIM_INPUTS][XC95_MAX_FBS];
 } Xc95FbCfg;
 
 typedef struct Xc95Config {
@@ -83,6 +98,8 @@ typedef struct Xc95Config {
     char part[48];                  /* as named: "xc95144xl-10-tq100" */
     uint32_t global[XC95_GF_COUNT];
     Xc95FbCfg fb[XC95_MAX_FBS];
+    uint8_t ibuf[XC95_MAX_FBS * XC95_MCS]; /* XC95288: input buffer fuses programmed,
+                                            * bit 0 copy 0, bit 1 copy 1 */
 } Xc95Config;
 
 /* The Xc95Field of a macrocell, block or global field of the device. */
@@ -90,8 +107,8 @@ const Xc95Field *xc95_mc_field(const Xc95Device *device, int id);
 const Xc95Field *xc95_block_field(const Xc95Device *device, int id);
 const Xc95Field *xc95_global_field(const Xc95Device *device, int id);
 
-/* An erased configuration of the part ("xc95144xl-10-tq100"). Returns 0
- * and a message in err for an unknown or unsupported part. */
+/* An erased configuration of the part ("xc95144xl-10-tq100",
+ * "xc9572-15-pc84"). Returns 0 and a message in err for an unknown part. */
 int xc95_cfg_init(Xc95Config *cfg, const char *part, char *err, size_t err_size);
 
 /* Raw bits of a field for one of its values (enum Xc95Value), -1 if the
@@ -99,8 +116,14 @@ int xc95_cfg_init(Xc95Config *cfg, const char *part, char *err, size_t err_size)
 long xc95_field_choice(const Xc95Field *field, int value);
 
 /* The selector bits of block input im for a source, -1 if it cannot
- * select it. kind XC95_SRC_NONE selects nothing. */
+ * select it. kind XC95_SRC_NONE selects nothing, XC95_SRC_UIM the wired
+ * AND (mc does not matter); for XC95_SRC_FBK mc is the macrocell number
+ * in the device or its number in the block. */
 long xc95_imux_choice(const Xc95Device *device, int im, int kind, int mc);
+
+/* The wired-AND mask of an erased block input: every macrocell of the
+ * source block in. */
+#define XC95_UIM_ALL ((1u << XC95_MCS) - 1)
 
 /* Fuse image (device->n_fuses states 0/1) of a configuration. Returns 0
  * and a message in err if a field holds bits the device has no fuse for

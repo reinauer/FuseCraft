@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""The XC9500XL fuse maps xc95fit writes.
+"""The XC9500XL and XC9500 fuse maps xc95fit writes.
 
 1. Hand-made configurations (tests/xc95fit/*.cfg: combinational logic and
    the XOR term, D and T registers, global and product term clocks, clock
@@ -11,7 +11,7 @@
    write the same fuses again.
 2. The fuse maps of tests/xc95xl, made by the Xilinx fitter, are read into
    configurations and written again; the result must have the same fuses
-   and decode to the same equations.
+   and decode to the same equations. The same for tests/xc9500.
 3. cupl starts xc95fit for an XC9500XL device, which writes the fuse map
    of the design; jedsim steps it as the design says.
 4. Configuration errors are reported with file and line.
@@ -29,6 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 CONFIGS = ROOT / 'xc95fit'
 FIXTURES = ROOT / 'xc95xl'
+FIXTURES5 = ROOT / 'xc9500'
 
 
 def parse_fuses(text):
@@ -82,8 +83,10 @@ def main():
             jed = root / f'{name}.jed'
             run('xc95fit', ['-config', str(config), '-o', jed.name], root)
             text = jed.read_bytes().decode('latin-1')
-            assert text.startswith('xc95fit ') and '\x02QF93312*' in text, text[:200]
-            assert 'N DEVICE XC95144XL-10-TQ100*' in text, text[:300]
+            part = re.search(r'^device (\S+)', config.read_text(), re.M).group(1)
+            count = {'xc95144xl-10-tq100': 93312, 'xc9572-15-pc84': 41472}[part]
+            assert text.startswith('xc95fit ') and f'\x02QF{count}*' in text, text[:200]
+            assert f'N DEVICE {part.upper()}*' in text, text[:300]
             info = run('jedinspect', [jed.name], root)
             assert 'Fuse checksum' in info and info.count('(verified)') == 2, info
             script, expect = [], []
@@ -108,6 +111,9 @@ def main():
 
         fixtures = sorted(FIXTURES.glob('*.jed.gz'))
         assert len(fixtures) >= 25, fixtures
+        fixtures5 = sorted(FIXTURES5.glob('*.jed.gz'))
+        assert len(fixtures5) >= 30, fixtures5
+        fixtures += fixtures5
         for path in fixtures:
             name = path.name[:-len('.jed.gz')]
             original = root / f'{name}.jed'
@@ -146,7 +152,10 @@ def main():
                 ('device xc95144xl-10-tq100\npt FB1_1 0 pad:FB9_1\n', 'bad.cfg:2: bad literal'),
                 ('device xc95144xl-10-tq100\nmc FB1_1 clk=foe0\n', "bad.cfg:2: 'clk' cannot be 'foe0'"),
                 ('device xc95144xl-10-tq100\ninput 1 0 pad FB1_1\n', 'bad.cfg:2: block input 0 cannot select'),
-                ('device xc9500\n', "unknown device 'xc9500'")]:
+                ('device xc9500\n', "unknown device 'xc9500'"),
+                ('device xc9572-15-pc84\nglobal fclk1=gclk0\n', "bad.cfg:2: 'fclk1' cannot be 'gclk0'"),
+                ('device xc9536-5-pc44\npt FB1_1 0 fbk:FB1_2\n', 'no free input that can select fbk FB1_2'),
+                ('device xc9572-15-pc84\nuim 2 0 FB9_1\n', 'bad.cfg:2:')]:
             bad.write_text(text)
             out = run('xc95fit', ['-config', bad.name, '-o', 'bad.jed'], root, expected=2)
             assert message in out, (text, out)

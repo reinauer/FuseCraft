@@ -1,18 +1,30 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026, LinCUPL team
  *
- * xc95_cfgtext.c - the text form of an XC9500XL configuration.
+ * xc95_cfgtext.c - the text form of an XC9500XL or XC9500 configuration.
  *
  * One statement per line, '#' starts a comment:
  *
- *   device <part>                      xc95144xl-10-tq100
- *   global <setting>...                fclk0..fclk2, foe0..foe3, fsrinv,
- *                                      term=keeper|float, usercode=0x...
+ *   device <part>                      xc95144xl-10-tq100, xc9572-15-pc84
+ *   global <setting>...                XL: fclk0..fclk2, foe0..foe3,
+ *                                      term=keeper|float; XC9500:
+ *                                      fclk0..fclk2=none|gclk0..gclk2,
+ *                                      foe0..foe3=none|goe0..goe3,
+ *                                      fclk0inv.., foe0inv..; both: fsrinv,
+ *                                      usercode=0x...
  *   fb <n> <setting>...                enable, export_enable,
- *                                      pullup_disable, read_prot, write_prot
+ *                                      pullup_disable, read_prot, write_prot,
+ *                                      read_prot_b (XC9500)
  *   input <fb> <im> <source>           block input im selects
- *                                      none, pad FB3_5 or mc FB3_5
+ *                                      none, pad FB3_5, mc FB3_5 (XL),
+ *                                      uim or fbk FB3_5 (XC9500)
  *                                      (raw <n>: selector fuses as a number)
+ *   uim <fb> <im> <FBb_m>...|none      XC9500: the macrocells in the wired
+ *                                      AND of block input im (all of them
+ *                                      when not given)
+ *   ibuf <FBb_m> [#<n>]                XC95288: the input buffer fuses of
+ *                                      the pad programmed (#1, #2: only
+ *                                      copy 0 or 1)
  *   mc <FBb_m> <setting>...            macrocell fields (below)
  *   pt <FBb_m> <n> <literal>...        inputs of product term n
  *
@@ -24,13 +36,18 @@
  * macrocell below and above go to), dir=up|down (where this macrocell's
  * export chain goes), clk=fclk0|fclk1|fclk2|pt, clkinv, ce=none|pt2|pt3,
  * rst=pt|fsr, set=pt|fsr, reg=dff|tff, init, out=comb|ff,
- * oe=pt|foe0..foe3, oeinv, gnd, slew=fast|slow.
+ * oe=pt|foe0..foe3, oeinv, gnd, slew=fast|slow; on the XC9500 without
+ * clkinv, ce and oeinv, and with ioboe=gnd|vcc|oe and uimoe=gnd|vcc|oe
+ * (the output enable of the pad and of the interconnect output: off, on
+ * or that of oe) and uiminv.
  *
  * A literal of a product term is "i<im>" or "!i<im>" for block input im,
- * or a source "pad:FB3_5", "mc:FB3_5" (complemented "!pad:FB3_5"); a
- * source takes the block input that already selects it, else the first
- * free block input that can. "1" stands for a term without inputs.
- * Every field not named is 0: the fuses are erased.
+ * or a source "pad:FB3_5", "mc:FB3_5", "fbk:FB3_5" (complemented
+ * "!pad:FB3_5"); a source takes the block input that already selects it,
+ * else the first free block input that can. On the XC9500 "mc:" is a
+ * block input that reads the wired AND of that macrocell alone. "1"
+ * stands for a term without inputs. Every field not named is 0: the fuses
+ * are erased.
  *
  * The writer emits the explicit form: inputs as "input" lines and
  * literals as block inputs, multiplexer fields by name and raw values
@@ -52,7 +69,10 @@ static const char *const value_names[XC95_V_COUNT] = {
     [XC95_V_EXPORT] = "export", [XC95_V_SPECIAL] = "special", [XC95_V_UP] = "up",
     [XC95_V_DOWN] = "down", [XC95_V_COMB] = "comb", [XC95_V_FF] = "ff", [XC95_V_DFF] = "dff",
     [XC95_V_TFF] = "tff", [XC95_V_FAST] = "fast", [XC95_V_SLOW] = "slow",
-    [XC95_V_FLOAT] = "float", [XC95_V_KEEPER] = "keeper",
+    [XC95_V_FLOAT] = "float", [XC95_V_KEEPER] = "keeper", [XC95_V_GND] = "gnd",
+    [XC95_V_VCC] = "vcc", [XC95_V_OE_MUX] = "oe", [XC95_V_GCLK0] = "gclk0",
+    [XC95_V_GCLK1] = "gclk1", [XC95_V_GCLK2] = "gclk2", [XC95_V_GOE0] = "goe0",
+    [XC95_V_GOE1] = "goe1", [XC95_V_GOE2] = "goe2", [XC95_V_GOE3] = "goe3",
 };
 
 typedef struct {
@@ -122,28 +142,39 @@ static int settings(Reader *r, char **tokens, int n, const Xc95FieldDesc *desc, 
     for (int i = 0; i < n; i++) {
         char *value = strchr(tokens[i], '=');
         if (value) *value++ = '\0';
-        int id = 0;
-        while (id < count && strcmp(desc[id].name, tokens[i])) id++;
+        /* the field of that name the device has, else the first */
+        int id = count;
+        for (int k = count - 1; k >= 0; k--)
+            if (!strcmp(desc[k].name, tokens[i]) && (id == count || lookup(device, k)->n_bits)) id = k;
         if (id == count) return fail(r, "unknown setting '%s'", tokens[i]);
         if (!parse_setting(r, lookup(device, id), tokens[i], value, &fields[id])) return 0;
     }
     return 1;
 }
 
-/* "pad FB3_5", "mc FB3_5", "none" */
+/* "pad FB3_5", "mc FB3_5", "fbk FB3_5", "uim", "none" */
 static int parse_source(Reader *r, const Xc95Device *d, const char *kind, const char *name,
                         int *src_kind, int *src_mc)
 {
     *src_mc = 0;
-    if (!strcmp(kind, "none")) {
-        *src_kind = XC95_SRC_NONE;
+    if (!strcmp(kind, "none") || !strcmp(kind, "uim")) {
+        *src_kind = kind[0] == 'n' ? XC95_SRC_NONE : XC95_SRC_UIM;
         return 1;
     }
     if (!strcmp(kind, "pad")) *src_kind = XC95_SRC_IOB;
     else if (!strcmp(kind, "mc")) *src_kind = XC95_SRC_MC;
+    else if (!strcmp(kind, "fbk")) *src_kind = XC95_SRC_FBK;
     else return fail(r, "unknown source '%s'", kind);
     if (!name || (*src_mc = xc95_parse_mc_name(d, name)) < 0)
         return fail(r, "bad macrocell '%s'", name ? name : "");
+    return 1;
+}
+
+/* XC9500: the wired AND of block input im is macrocell mc alone */
+static int uim_alone(const Xc95Config *cfg, int fb, int im, int mc)
+{
+    for (int src = 0; src < cfg->device->n_fbs; src++)
+        if (cfg->fb[fb].uim[im][src] != (src == mc / XC95_MCS ? 1u << mc % XC95_MCS : 0)) return 0;
     return 1;
 }
 
@@ -152,6 +183,28 @@ static int source_input(Reader *r, Xc95Config *cfg, int fb, int kind, int mc)
 {
     const Xc95Device *d = cfg->device;
     int n = d->family->n_imux;
+    if (kind == XC95_SRC_FBK && mc / XC95_MCS != fb)
+        return fail(r, "local feedback from another block"), -1;
+    if (kind == XC95_SRC_MC && d->family->id == XC95_FAMILY_XC9500) {
+        /* the wired AND of the macrocell alone */
+        long none = xc95_imux_choice(d, 0, XC95_SRC_NONE, 0);
+        for (int pass = 0; pass < 2; pass++)
+            for (int im = 0; im < n; im++) {
+                long uim = xc95_imux_choice(d, im, XC95_SRC_UIM, 0);
+                none = xc95_imux_choice(d, im, XC95_SRC_NONE, 0);
+                if (pass == 0 && cfg->fb[fb].imux[im] == uim && uim_alone(cfg, fb, im, mc)) return im;
+                if (pass == 1 && uim >= 0 && cfg->fb[fb].imux[im] == none) {
+                    cfg->fb[fb].imux[im] = (uint16_t)uim;
+                    for (int src = 0; src < d->n_fbs; src++)
+                        cfg->fb[fb].uim[im][src] = src == mc / XC95_MCS ? 1u << mc % XC95_MCS : 0;
+                    return im;
+                }
+            }
+        char name[16];
+        xc95_mc_name(name, sizeof(name), mc);
+        fail(r, "FB%d has no free input for mc %s", fb + 1, name);
+        return -1;
+    }
     for (int im = 0; im < n; im++) {
         long bits = xc95_imux_choice(d, im, kind, mc);
         if (bits >= 0 && cfg->fb[fb].imux[im] == bits) return im;
@@ -166,7 +219,7 @@ static int source_input(Reader *r, Xc95Config *cfg, int fb, int kind, int mc)
     char name[16];
     xc95_mc_name(name, sizeof(name), mc);
     fail(r, "FB%d has no free input that can select %s %s", fb + 1,
-         kind == XC95_SRC_IOB ? "pad" : "mc", name);
+         kind == XC95_SRC_IOB ? "pad" : kind == XC95_SRC_FBK ? "fbk" : "mc", name);
     return -1;
 }
 
@@ -183,7 +236,8 @@ static int literal(Reader *r, Xc95Config *cfg, int fb, const char *text, Xc95Ter
         memcpy(kind, text, len);
         kind[len] = '\0';
         int src_kind, src_mc;
-        if (!strcmp(kind, "none") || !parse_source(r, cfg->device, kind, colon + 1, &src_kind, &src_mc))
+        if (!strcmp(kind, "none") || !strcmp(kind, "uim") ||
+            !parse_source(r, cfg->device, kind, colon + 1, &src_kind, &src_mc))
             return fail(r, "bad literal '%s'", text);
         if ((im = source_input(r, cfg, fb, src_kind, src_mc)) < 0) return 0;
     } else {
@@ -238,10 +292,39 @@ static int statement(Reader *r, Xc95Config *cfg, char **tok, int n)
             return 1;
         }
         if (!parse_source(r, d, tok[3], n == 5 ? tok[4] : NULL, &kind, &mc)) return 0;
+        if (kind == XC95_SRC_FBK && mc / XC95_MCS != (int)fb_number - 1)
+            return fail(r, "local feedback from another block");
         long bits = xc95_imux_choice(d, (int)im, kind, mc);
         if (bits < 0)
             return fail(r, "block input %lu cannot select %s %s", im, tok[3], n == 5 ? tok[4] : "");
         cfg->fb[fb_number - 1].imux[im] = (uint16_t)bits;
+        return 1;
+    }
+    if (!strcmp(tok[0], "uim")) {
+        if (d->family->id != XC95_FAMILY_XC9500) return fail(r, "the device has no wired AND");
+        if (n < 4 || !parse_number(tok[1], &fb_number) || fb_number < 1 ||
+            fb_number > (unsigned long)d->n_fbs || !parse_number(tok[2], &im) ||
+            im >= (unsigned long)d->family->n_imux)
+            return fail(r, "'uim' takes a block, a block input and macrocells");
+        uint32_t *mask = cfg->fb[fb_number - 1].uim[im];
+        memset(mask, 0, sizeof(cfg->fb[0].uim[0]));
+        if (n == 4 && !strcmp(tok[3], "none")) return 1;
+        for (int i = 3; i < n; i++) {
+            int mc = xc95_parse_mc_name(d, tok[i]);
+            if (mc < 0) return fail(r, "bad macrocell '%s'", tok[i]);
+            mask[mc / XC95_MCS] |= 1u << mc % XC95_MCS;
+        }
+        return 1;
+    }
+    if (!strcmp(tok[0], "ibuf")) {
+        int mc = n >= 2 && n <= 3 ? xc95_parse_mc_name(d, tok[1]) : -1;
+        unsigned long raw = 3;
+        if (mc < 0) return fail(r, "'ibuf' takes a macrocell");
+        if (n == 3 && (tok[2][0] != '#' || !parse_number(tok[2] + 1, &raw) || raw > 3))
+            return fail(r, "bad input buffer value '%s'", tok[2]);
+        if (raw && (xc95_ibuf_fuse(d, mc, 0) < 0 || xc95_ibuf_fuse(d, mc, 1) < 0))
+            return fail(r, "%s has no input buffer fuses", tok[1]);
+        cfg->ibuf[mc] = (uint8_t)raw;
         return 1;
     }
     if (!strcmp(tok[0], "mc") || !strcmp(tok[0], "pt")) {
@@ -267,7 +350,7 @@ static int statement(Reader *r, Xc95Config *cfg, char **tok, int n)
 int xc95_cfg_read(FILE *fp, const char *file_name, Xc95Config *cfg, char *err, size_t err_size)
 {
     Reader r = { file_name, 0, err, err_size };
-    char line[4096];
+    char line[8192];
     memset(cfg, 0, sizeof(*cfg));
     while (fgets(line, sizeof(line), fp)) {
         r.line++;
@@ -346,9 +429,31 @@ void xc95_cfg_write(FILE *fp, const Xc95Config *cfg)
                 continue;
             }
             char name[16];
-            xc95_mc_name(name, sizeof(name), m->choices[i].mc);
+            int kind = m->choices[i].kind;
+            if (kind == XC95_SRC_UIM) {
+                fprintf(fp, "input %d %d uim\n", fb + 1, im);
+                continue;
+            }
+            xc95_mc_name(name, sizeof(name), m->choices[i].mc + (kind == XC95_SRC_FBK ? fb * XC95_MCS : 0));
             fprintf(fp, "input %d %d %s %s\n", fb + 1, im,
-                    m->choices[i].kind == XC95_SRC_IOB ? "pad" : "mc", name);
+                    kind == XC95_SRC_IOB ? "pad" : kind == XC95_SRC_FBK ? "fbk" : "mc", name);
+        }
+        for (int im = 0; d->family->id == XC95_FAMILY_XC9500 && im < d->family->n_imux; im++) {
+            int all = 1, any = 0;
+            for (int src = 0; src < d->n_fbs; src++) {
+                all &= b->uim[im][src] == XC95_UIM_ALL;
+                any |= b->uim[im][src] != 0;
+            }
+            if (all) continue;
+            fprintf(fp, "uim %d %d", fb + 1, im);
+            if (!any) fprintf(fp, " none");
+            for (int mc = 0; mc < d->n_fbs * XC95_MCS; mc++) {
+                if (!(b->uim[im][mc / XC95_MCS] >> mc % XC95_MCS & 1)) continue;
+                char name[16];
+                xc95_mc_name(name, sizeof(name), mc);
+                fprintf(fp, " %s", name);
+            }
+            fprintf(fp, "\n");
         }
         for (int mc = 0; mc < XC95_MCS; mc++) {
             const Xc95McCfg *m = &b->mc[mc];
@@ -371,5 +476,15 @@ void xc95_cfg_write(FILE *fp, const Xc95Config *cfg)
                 fprintf(fp, "\n");
             }
         }
+    }
+    int first = 1;
+    for (int mc = 0; mc < d->n_fbs * XC95_MCS; mc++) {
+        if (!cfg->ibuf[mc]) continue;
+        char name[16];
+        xc95_mc_name(name, sizeof(name), mc);
+        fprintf(fp, "%sibuf %s", first ? "\n" : "", name);
+        if (cfg->ibuf[mc] != 3) fprintf(fp, " #%u", cfg->ibuf[mc]);
+        fprintf(fp, "\n");
+        first = 0;
     }
 }

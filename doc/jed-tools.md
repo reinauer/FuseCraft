@@ -357,7 +357,8 @@ Current proof scope:
   and pin: the device does not define that enable. Some fitters write it
   for macrocells that hold buried logic behind an unused pin; clearing
   those three select bits with `jededit` disables that pin's output.
-- XC9500XL maps (XC9536XL, XC9572XL, XC95144XL, XC95288XL), described in
+- XC9500XL maps (XC9536XL, XC9572XL, XC95144XL, XC95288XL) and XC9500
+  maps (XC9536 to XC95288), described in
   [XC9500XL fuse maps](#xc9500xl-fuse-maps). Use `--sequential` for
   registers.
 - GAL24V10 maps in simple, complex or registered mode, including maps
@@ -609,7 +610,7 @@ jedcompare --sequential --preload-left MC1=s,MC2=1 --preload-right MC5=s left.je
 ```
 
 `MC<n>` identifies ATF150x registers, `FB<b>_<m>` the register of
-macrocell `m` in function block `b` of an XC9500XL; `R<n>` identifies
+macrocell `m` in function block `b` of an XC9500XL or XC9500; `R<n>` identifies
 registers in the other architectures. These names refer to raw register Q, before output polarity
 and output enable, including buried registers. The listing gives the
 configured power-up value of each storage element. Names are local to
@@ -821,6 +822,43 @@ Every setting not named stays erased. `name=#<n>` gives the raw fuses of
 any field, and `input <fb> <im> raw <n>` those of a block input; the dump
 uses them for combinations that have no name, so that a dumped fuse map
 is written again fuse by fuse.
+
+### XC9500 maps
+
+The decoder and `xc95fit -config`/`-dump` also handle the 5 V XC9500:
+XC9536, XC9572, XC95108, XC95144, XC95216 and XC95288 in all their
+packages. Their macrocells are those of the XC9500XL with these
+differences:
+
+- A function block has 36 inputs. Each selects a pin, the local
+  feedback of a macrocell of the same block (`fbk FBb_m`; not on the
+  XC9536), or `uim`: the wired AND of the macrocell outputs that the
+  block input connects. `uim <fb> <im> FBb_m ...` lists those macrocells
+  (`none` for none). A block input that selects nothing reads 0.
+- Every macrocell drives the interconnect through its own output enable,
+  `uimoe=gnd|vcc|oe`: a macrocell that is off leaves the wired AND to the
+  others, so several macrocells form an internal three-state bus.
+  `uiminv` inverts the macrocell's contribution.
+- The pad has its own output enable, `ioboe=gnd|vcc|oe`, where `oe` is
+  the enable that `oe=pt|foe0..foe3` selects. There is no clock enable,
+  no `clkinv` and no `oeinv`.
+- The global clocks are selected and inverted per function block clock:
+  `fclk0=gclk0|gclk1`, `fclk1=gclk1|gclk2`, `fclk2=gclk2|gclk0`, each
+  with `fclk<n>inv`; likewise `foe0` to `foe3` select a global enable pin
+  (`goe0` to `goe3`; two on the XC9536, XC9572 and XC95108) with
+  `foe<n>inv`.
+- In a configuration, `pad:FBb_m` takes a block input that selects the
+  pin, `fbk:FBb_m` one that selects the local feedback, and `mc:FBb_m`
+  one whose wired AND holds that macrocell alone.
+- The XC95288 connects each pin to the interconnect only where its input
+  buffer fuses (`ibuf FBb_m`) are set; the decoder rejects a map whose
+  block input selects a pin without them.
+
+An erased XC9500 fuse reads 1, and the JEDEC file lists the function
+blocks one after the other, each with its product term rows and then its
+wired AND rows. The XC95216 has as many fuses as the XC95288XL; a map
+that names neither in its heading nor with `-d` is refused as
+ambiguous.
 
 ### Mapping XC9500XL designs
 

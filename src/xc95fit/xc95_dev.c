@@ -7,6 +7,13 @@
  * JEDEC order (XC9500XL/XV): the rows one after the other; within a row
  * the columns; within a column the blocks; within a block's column its
  * 8 or 6 bits. The JTAG word of (row, column) holds 8 bits of each block.
+ *
+ * JEDEC order (XC9500): the blocks one after the other. A block has its
+ * 72 rows of 108 fuses (the columns in order, 8 or 6 bits each), then its
+ * wired-AND area: per source block 18 rows, one per macrocell, of 36
+ * fuses, one per block input im, in 5 columns (column im % 5, bit im / 5)
+ * of 8 (column 0) or 7 bits. The JTAG address of a column is
+ * fb << 13 | row << 5 | (column / 5) << 3 | column % 5.
  */
 #include "xc95_dev.h"
 
@@ -106,31 +113,73 @@ const char *const xc95_delay_names[XC95_T_COUNT] = {
     "SETUPHOLD_D_CLK hold", "WIDTH_CLK", "WIDTH_CLK_PT", "WIDTH_SR",
 };
 
+int xc95_devices_by_fuses(unsigned long n_fuses, const Xc95Device **out, int max)
+{
+    int n = 0;
+    for (int i = 0; i < xc95_n_devices; i++) {
+        if ((unsigned long)xc95_devices[i].n_fuses != n_fuses) continue;
+        if (n < max) out[n] = &xc95_devices[i];
+        n++;
+    }
+    return n;
+}
+
 const Xc95Device *xc95_device_by_fuses(unsigned long n_fuses)
 {
-    for (int i = 0; i < xc95_n_devices; i++)
-        if ((unsigned long)xc95_devices[i].n_fuses == n_fuses) return &xc95_devices[i];
-    return NULL;
+    const Xc95Device *d;
+    return xc95_devices_by_fuses(n_fuses, &d, 1) == 1 ? d : NULL;
+}
+
+enum { ROW_BITS = 8 * 9 + 6 * 6, UIM_ROW_BITS = 36 };
+
+/* fuses of one XC9500 block: its rows and its wired-AND area */
+static long block_bits(const Xc95Device *device)
+{
+    return (long)device->family->n_rows * ROW_BITS + (long)device->n_fbs * XC95_MCS * UIM_ROW_BITS;
 }
 
 long xc95_fuse(const Xc95Device *device, int fb, int row, int column, int bit)
 {
     int blocks = device->n_fbs;
-    if (device->family->id == XC95_FAMILY_XC9500) return -1;
     if (fb < 0 || fb >= blocks || row < 0 || row >= device->family->n_rows ||
         column < 0 || column >= 15 || bit < 0 || bit >= (column < 9 ? 8 : 6))
         return -1;
-    long row_bits = (long)(8 * 9 + 6 * 6) * blocks;
+    if (device->family->id == XC95_FAMILY_XC9500)
+        return fb * block_bits(device) + (long)row * ROW_BITS +
+               (column < 9 ? column * 8 + bit : 72 + (column - 9) * 6 + bit);
+    long row_bits = (long)ROW_BITS * blocks;
     long offset = column < 9 ? (long)column * 8 * blocks + fb * 8 + bit :
                   (long)72 * blocks + (long)(column - 9) * 6 * blocks + fb * 6 + bit;
     return row * row_bits + offset;
 }
 
-long xc95_jtag_address(const Xc95Device *device, int row, int column)
+long xc95_jtag_address(const Xc95Device *device, int fb, int row, int column)
 {
-    if (device->family->id == XC95_FAMILY_XC9500) return -1;
-    if (row < 0 || row >= device->family->n_rows || column < 0 || column >= 15) return -1;
-    return (long)row << 5 | (long)(column / 5) << 3 | column % 5;
+    if (fb < 0 || fb >= device->n_fbs || row < 0 || row >= device->family->n_rows ||
+        column < 0 || column >= 15)
+        return -1;
+    long address = (long)row << 5 | (long)(column / 5) << 3 | column % 5;
+    return device->family->id == XC95_FAMILY_XC9500 ? (long)fb << 13 | address : address;
+}
+
+long xc95_uim_fuse(const Xc95Device *device, int fb, int im, int src_fb, int mc)
+{
+    if (device->family->id != XC95_FAMILY_XC9500 || fb < 0 || fb >= device->n_fbs ||
+        src_fb < 0 || src_fb >= device->n_fbs || mc < 0 || mc >= XC95_MCS || im < 0 ||
+        im >= device->family->n_imux)
+        return -1;
+    int column = im % 5, bit = im / 5;
+    return fb * block_bits(device) + (long)device->family->n_rows * ROW_BITS +
+           ((long)src_fb * XC95_MCS + mc) * UIM_ROW_BITS + (column ? 8 + (column - 1) * 7 + bit : bit);
+}
+
+long xc95_ibuf_fuse(const Xc95Device *device, int mc, int copy)
+{
+    for (int i = 0; i < device->n_ibuf; i++) {
+        const Xc95IbufFuse *f = &device->ibuf[i];
+        if (f->mc == mc && f->copy == copy) return xc95_tile_fuse(device, f->fb, f->row, f->bit);
+    }
+    return -1;
 }
 
 long xc95_pt_fuse(const Xc95Device *device, int fb, int mc, int pt, int im, int positive)
@@ -177,9 +226,11 @@ int xc95_imux_source(const uint8_t *fuses, const Xc95Device *device, int fb, int
         long f = xc95_tile_fuse(device, fb, m->row, m->bit[i]);
         bits = bits << 1 | (f >= 0 && fuses[f] ? 1u : 0u);
     }
+    bits ^= m->invert;
     for (int i = 0; i < m->n_choices; i++) {
         if (m->choices[i].bits != bits) continue;
         *mc = m->choices[i].mc;
+        if (m->choices[i].kind == XC95_SRC_FBK) *mc += fb * XC95_MCS;
         return m->choices[i].kind;
     }
     *mc = -1;
