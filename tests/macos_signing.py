@@ -22,6 +22,32 @@ SPEC.loader.exec_module(package)
 
 
 class SigningTests(unittest.TestCase):
+    def test_macho_iterator_closes_files_before_yielding(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            binary = root / "iverilog"
+            binary.write_bytes(bytes.fromhex("cafebabe") + b"code")
+            opened = []
+            original_open = Path.open
+
+            def track_open(path, *args, **kwargs):
+                stream = original_open(path, *args, **kwargs)
+                opened.append(stream)
+                return stream
+
+            with patch.object(Path, "open", track_open):
+                iterator = package.macho_files(root)
+                try:
+                    yielded = next(iterator)
+                    self.assertEqual(yielded, binary)
+                    self.assertEqual(len(opened), 1)
+                    self.assertTrue(opened[0].closed)
+                    target = root / "relocated"
+                    yielded.rename(target)
+                    self.assertTrue(target.is_file())
+                finally:
+                    iterator.close()
+
     def test_system_only_modules_need_no_framework_load_commands(self):
         path = Path("LinCUPL.app/Contents/Helpers/icarus-vvp.tgt")
         with patch.object(package, "rpaths", return_value=set()), patch.object(package, "run") as run:

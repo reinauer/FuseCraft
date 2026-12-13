@@ -156,8 +156,9 @@ def macho_files(root):
     for path in sorted(root.rglob("*")):
         if path.is_file() and not path.is_symlink():
             with path.open("rb") as stream:
-                if stream.read(4) in MAGIC:
-                    yield path
+                is_macho = stream.read(4) in MAGIC
+            if is_macho:
+                yield path
 
 
 def dependencies(path):
