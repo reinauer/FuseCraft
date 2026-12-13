@@ -7,7 +7,10 @@
  *    I/O pin of the package is an error. The global clock, set/reset and
  *    output enable signals take the pads of their global nets; one locked
  *    on another pin, or whose global pin the package does not bond,
- *    becomes a product term of every macrocell that uses it. A pin whose
+ *    becomes a product term of every macrocell that uses it. A signal
+ *    takes one pin: used as several global nets that come from different
+ *    pins, it keeps the pin it gets first and its other nets become
+ *    product terms. A pin whose
  *    block cannot read the inputs of all pins locked there is split: its
  *    logic goes to a new buried node, the pin only buffers it.
  * 2. Function blocks. The nodes go to the blocks one by one, the largest
@@ -237,6 +240,9 @@ static int global_ok(P *p, int sig, int pin, int slot)
 {
     if (!pin) return 0;
     if (p->net->sig[sig].pin && p->net->sig[sig].pin != pin) return 0;
+    /* a signal that already has its pin (another global net, a lock)
+     * keeps it */
+    if (p->pl->sig_slot[sig] >= 0 && p->pl->sig_slot[sig] != slot) return 0;
     const XSlot *s = &p->pl->slot[slot];
     return s->pad_sig < 0 || s->pad_sig == sig;
 }
@@ -306,10 +312,7 @@ static int gnets_try(GNets *g, int i)
         if (!same) {
             int earlier = 0;
             for (int x = 0; x < i; x++) earlier |= g->sig[x] == s;
-            /* a signal that already has its pin (the global set/reset) keeps it */
-            int slot = g->p->pl->sig_slot[s];
-            if (earlier || g->pin_sig[k] >= 0 || (slot >= 0 && slot != g->pin_mc[k]) ||
-                !global_ok(g->p, s, g->pin[k], g->pin_mc[k]))
+            if (earlier || g->pin_sig[k] >= 0 || !global_ok(g->p, s, g->pin[k], g->pin_mc[k]))
                 continue;
         }
         for (int j = 0; j < g->n_mux; j++) {
