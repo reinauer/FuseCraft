@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: BSD-2-Clause
+ * Copyright (c) 2026, LinCUPL team
+ *
+ * device.c - finding the device of a fuse map or a programming file.
+ */
+#include "target.h"
+
+int j2s_by_name(const char *name, j2s_target *t)
+{
+    return atf150x_by_name(name, t);
+}
+
+int j2s_by_fuses(unsigned long nfuses, j2s_target *t)
+{
+    return atf150x_by_fuses(nfuses, t);
+}
+
+int j2s_by_idcode(unsigned ir_len, uint32_t ir_idcode, uint32_t idcode, uint32_t mask, j2s_target *t)
+{
+    if (ir_len == 10 && ir_idcode == 0x059) return atf150x_by_idcode(idcode, mask, t);
+    return 0;
+}
+
+void j2s_list_devices(FILE *fp)
+{
+    fputs("ATF150x:", fp);
+    atf150x_list(fp);
+    fputc('\n', fp);
+}
