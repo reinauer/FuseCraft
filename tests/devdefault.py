@@ -110,6 +110,7 @@ FAMILIES = {
     "pal20xrp": PAL20XRP,
     "pal16rp": PAL16RP,
     "pal20p8": PAL20P8,
+    "pal20p10": {"p20p10"},
     'pal_g': {'p18g8', 'p20g10', 'p20g10lcc', 'p20g10slcc', 'p20g10mlcc'},
     'pal_simple': {'p10l8', 'p10h8', 'p12l6', 'p12h6', 'p14l4', 'p14h4', 'p16l2', 'p16h2'},
     'palce16v8hd': {n + s for n in ('g16v8h', 'g16v8hms', 'g16v8hma', 'g16v8hs')
@@ -250,13 +251,13 @@ def main():
     data = devcompile.compile_directory(ROOT / 'devices')
     old, actual = catalog.entries(old_data), catalog.entries(data)
     expected = {entry['name']: entry for entry in old}
-    assert len(actual) == len(old) == 684
+    assert len(actual) == len(old) == 692
     assert [(e['name'], e['flags']) for e in actual] == [(e['name'], e['flags']) for e in old]
     manifest = json.loads((ROOT / 'devices/manifest.json').read_text())
     generated = {}
     graph_names, fitter_names = set(), set()
     registered = {}
-    for category, count in (('hardware', 445), ('fitters', 239)):
+    for category, count in (('hardware', 453), ('fitters', 239)):
         names = set()
         for definition in manifest[category]:
             path = ROOT / 'devices' / definition['file']
@@ -316,8 +317,9 @@ def main():
         (ROOT / 'devices/families/pal20xrp.dev').read_text()))})
     fixed_models.update({h['mnemonic']: h for h in model.models(syntax.parse(
         (ROOT / 'devices/families/pal16rp.dev').read_text()))})
-    fixed_models.update({h['mnemonic']: h for h in model.models(syntax.parse(
-        (ROOT / 'devices/families/pal20p8.dev').read_text()))})
+    for family in ('pal20p8', 'pal20p10'):
+        fixed_models.update({h['mnemonic']: h for h in model.models(syntax.parse(
+            (ROOT / f'devices/families/{family}.dev').read_text()))})
     fixed_models.update({h['mnemonic']: h for h in model.models(syntax.parse(
         (ROOT / 'devices/families/pal22xp10.dev').read_text()))})
     g_models = {h['mnemonic']: h for h in model.models(syntax.parse(
@@ -330,7 +332,7 @@ def main():
         emitted = catalog.entries(devcompile.compile_text(path.read_text(), str(path)))
         assert {e['name'] for e in emitted} == names
         models.update({e['name']: e['image'] for e in emitted})
-    assert len(models) == 349
+    assert len(models) == 357
     assert set(models) == registered['hardware'] - graph_names
     assert all(image == generated[name] for name, image in models.items())
     for entry in actual:
@@ -662,7 +664,7 @@ def main():
                     lcc = device.endswith('lcc')
                     body = f'Name test; Device {device}; pin {2 if lcc else 1}=a; pin {24 if lcc else 20}=q; q=a;'
                     vectors = 'ORDER:a,q;\nVECTORS:\n0L\n1H\n0L\n'
-                if device in FIXED_PAL | PAL19 | PAL20RP | PAL20X | PAL20XRP | PAL16RP | PAL20P8 | FAMILIES['pal22xp10']:
+                if device in FIXED_PAL | PAL19 | PAL20RP | PAL20X | PAL20XRP | PAL16RP | PAL20P8 | {'p20p10'} | FAMILIES['pal22xp10']:
                     h = fixed_models[device]
                     physical = h['package'].number
                     registered = [c for c in h['cells'] if c['registered']]
@@ -762,7 +764,7 @@ def main():
                         (work / 'test.si').write_text('ORDER:clk,a,b,!r,y,q;\nVECTORS:\n' +
                                                       '\n'.join(lines) + '\n')
                         run('csim', ['-fl', 'test'], work)
-    print(f'PASS: 445 hardware and 239 fitter entries cover the complete catalog; '
+    print(f'PASS: 453 hardware and 239 fitter entries cover the complete catalog; '
           f'{len(graph_names)} graph and {len(fitter_names)} fitter images preserve every byte '
           'apart from reviewed corrections; '
           f'{len(models)} geometry/behavior fixtures, metadata and selection checks')
