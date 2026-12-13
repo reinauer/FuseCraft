@@ -54,6 +54,20 @@ bool run(TimingSimulationRunner &runner, const TimingSimulationOptions &options,
 
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
+    const QStringList arguments = app.arguments();
+    if (arguments.size() >= 3 && arguments[1] == QStringLiteral("--crlf-compiler")) {
+        QProcess compiler;
+        compiler.setProcessChannelMode(QProcess::ForwardedChannels);
+        compiler.start(arguments[2], arguments.mid(3));
+        if (!compiler.waitForFinished(120000) || compiler.exitStatus() != QProcess::NormalExit) return 1;
+        if (compiler.exitCode()) return compiler.exitCode();
+        const QStringList reports = QDir::current().entryList({QStringLiteral("*.fit")}, QDir::Files);
+        if (reports.size() != 1) return 1;
+        QByteArray report = get(reports.first());
+        report.replace("\r\n", "\n");
+        report.replace("\n", "\r\n");
+        return put(reports.first(), report) ? 0 : 1;
+    }
     if (argc < 3) { std::fprintf(stderr, "usage: timing_simulation_test source-root tool-directory [icarus-prefix]\n"); return 2; }
     QString error;
     TimingNetlist parsed;
@@ -236,7 +250,8 @@ int main(int argc, char **argv) {
         nested.outputPath = QDir(nestedDir).filePath(QStringLiteral("timed.timing.vcd"));
         put(nested.sourcePath, QByteArray("Name timed; Device f1502plcc44;\n$include ../logic.inc\n"));
         put(nested.simulationPath, si.toUtf8());
-        check(run(runner, nested, stimulus, false, &error) && QFileInfo::exists(nested.outputPath) &&
+        const bool nestedRun = run(runner, nested, stimulus, false, &error);
+        check(nestedRun && QFileInfo::exists(nested.outputPath) &&
                   get(dir.filePath(QStringLiteral("timed.fit"))) == previous,
               "nested project compilation retains source-relative include resolution", error + runner.log());
         check(!run(runner, options, stimulus, true, &error) && error.contains(QStringLiteral("cancelled")) &&
@@ -256,7 +271,8 @@ int main(int argc, char **argv) {
     put(xc.simulationPath, xcVectors.toUtf8());
     SimDocument xcDoc;
     check(xcDoc.loadSiText(xcVectors, xc.simulationPath, &error), "load XC9500XL vectors", error);
-    check(run(runner, xc, xcDoc, 0, &error) && runner.violations().isEmpty(),
+    const bool xcRun = run(runner, xc, xcDoc, 0, &error);
+    check(xcRun && runner.violations().isEmpty(),
           "XC9500XL compilation and fitted SDF simulation", error + runner.log());
     VcdDocument xcRecording;
     if (xcRecording.loadFile(xc.outputPath, &error)) {
@@ -264,10 +280,18 @@ int main(int argc, char **argv) {
         check(!q.isEmpty() && xcRecording.valueAt(q[0], 260000) == QStringLiteral("1") &&
               xcRecording.valueAt(q[0], 460000) == QStringLiteral("0"), "XC9500XL register clock reaches pad");
     } else check(false, "XC9500XL recording published", error);
+    // Exercise Windows report bytes on every host using the real compiler.
+    TimingSimulationOptions crlf = xc;
+    crlf.compilerProgram = app.applicationFilePath();
+    crlf.compilerArguments = QStringList{QStringLiteral("--crlf-compiler"), xc.compilerProgram} + xc.compilerArguments;
+    crlf.outputPath = dir.filePath(QStringLiteral("xctiming-crlf.vcd"));
+    const bool crlfRun = run(runner, crlf, xcDoc, 0, &error);
+    check(crlfRun && runner.violations().isEmpty(), "XC9500XL CRLF fitter report simulation", error + runner.log());
     check(xcDoc.loadSiText(QStringLiteral("Name xctiming; ORDER: clk,a,q; VECTORS:\n00X\nC1X\nC0X\n"),
                            xc.simulationPath, &error), "load violating vectors", error);
     xc.vectorPeriodPs = 8000;
-    check(run(runner, xc, xcDoc, 0, &error) && !runner.violations().isEmpty() && QFileInfo::exists(xc.outputPath),
+    const bool violationRun = run(runner, xc, xcDoc, 0, &error);
+    check(violationRun && !runner.violations().isEmpty() && QFileInfo::exists(xc.outputPath),
           "setup violations retain a usable timing recording", error + runner.log());
     if (!runner.violations().isEmpty()) {
         const auto &violation = runner.violations().first();
@@ -280,7 +304,8 @@ int main(int argc, char **argv) {
     SimDocument preloadDoc;
     check(preloadDoc.loadSiText(xcPreload, xc.simulationPath, &error), "load XC9500XL preload vectors", error);
     xc.vectorPeriodPs = 100000;
-    check(run(runner, xc, preloadDoc, 0, &error) && runner.violations().isEmpty(),
+    const bool preloadRun = run(runner, xc, preloadDoc, 0, &error);
+    check(preloadRun && runner.violations().isEmpty(),
           "XC9500XL raw preload bypasses polarity and timing checks", error + runner.log());
     if (xcRecording.loadFile(xc.outputPath, &error)) {
         const auto q = xcRecording.matchingSignals({QStringLiteral("q")});
