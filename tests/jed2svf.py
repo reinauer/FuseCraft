@@ -15,7 +15,8 @@ fault with.
 
 XC9500XL and XC9500: the maps of tests/xc95xl and tests/xc9500, and those
 xc95fit writes for the designs of tests/xc95fit on every device; then the
-other modes, the read protection, a failed verify and a short wait.
+other modes, the read protection, a failed verify, a short wait and the
+revision the IDCODE check accepts (--any-revision).
 """
 import gzip
 import json
@@ -266,6 +267,20 @@ def xc95(root):
         bad.write_text(text.replace(wait, 'RUNTEST 100 TCK;', 1))
         run('jed2svf', '--to-jed', '-o', work / 'bad.jed', bad, code=1,
             error='it needs %s ms' % ('20' if xl else '0.64'))
+
+    # the IDCODE check: the XC9500 requires revision 2 unless --any-revision
+    # is given; the XC9500XL accepts every revision
+    for name, mask in (('oe-xc9536pc44', 'ffffffff'), ('oe-xc9536xlpc44', '0fffffff')):
+        jed = work / (name + '.jed')
+        for options, want in (([], mask), (['--any-revision'], '0fffffff')):
+            out = work / 'idcode.svf'
+            run('jed2svf', *options, '-o', out, jed)
+            m = re.search(r'SIR 8 TDI \(fe\);\nSDR 32 TDI \(00000000\) TDO \(([0-9a-f]{8})\) MASK \(([0-9a-f]{8})\);',
+                          out.read_text())
+            assert m and m.group(2) == want, (name, options, m and m.groups())
+            assert name.endswith('xlpc44') or m.group(1)[0] == '2', m.group(1)
+            run('jed2svf', '--to-jed', '-o', work / 'back.jed', out)
+            same_fuses(jed, work / 'back.jed')
 
     # 186624 fuses: an XC95216 or an XC95288XL; the map must name it
     jed = work / 'oe-xc95216hq208.jed'

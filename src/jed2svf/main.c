@@ -34,7 +34,7 @@ static void usage(FILE *out)
 {
     fprintf(out,
             "Usage: jed2svf [-d DEVICE] [-o OUT] [--format svf|xsvf] [--mode MODE]\n"
-            "               [--no-erase] [--no-verify] [--protect] FILE.jed\n"
+            "               [--no-erase] [--no-verify] [--protect] [--any-revision] FILE.jed\n"
             "       jed2svf --to-jed [-d DEVICE] -o OUT.jed FILE.svf|FILE.xsvf\n"
             "       jed2svf --trace [--comments] FILE.svf|FILE.xsvf\n"
             "       jed2svf --list-devices\n"
@@ -48,6 +48,8 @@ static void usage(FILE *out)
             "--no-erase and --no-verify leave out those steps of program;\n"
             "--protect sets the read protection after the verify (as does a G1\n"
             "field in the fuse map).\n"
+            "--any-revision: the IDCODE check accepts every revision of the device\n"
+            "(on the XC9500 only revision 2 by default).\n"
             "--trace prints the commands one per line, values resolved (--comments\n"
             "keeps comments).\n"
             "Exit status: 0 success, 1 the playback found differences or fuses it\n"
@@ -199,7 +201,7 @@ static int detect_put(jtag_sink *sink, const jtag_cmd *c)
 typedef struct {
     const char *in, *out, *device, *format;
     enum j2s_mode mode;
-    int erase, verify, protect;
+    int erase, verify, protect, any_revision;
     int to_jed, trace, comments, list;
 } options;
 
@@ -346,6 +348,7 @@ static int to_svf(const options *o)
         j2s_error("%s: %lu fuses; the %s has %lu", o->in, map.nfuses, t.name, t.nfuses);
         goto done;
     }
+    if (o->any_revision) t.idmask &= 0x0fffffff;  /* the revision is the top 4 bits */
 
     memset(&jo, 0, sizeof(jo));
     jo.mode = o->mode;
@@ -479,6 +482,8 @@ int main(int argc, char **argv)
             o.verify = 0;
         } else if (!strcmp(a, "--protect")) {
             o.protect = 1;
+        } else if (!strcmp(a, "--any-revision")) {
+            o.any_revision = 1;
         } else if (!strcmp(a, "--to-jed")) {
             o.to_jed = 1;
         } else if (!strcmp(a, "--trace")) {

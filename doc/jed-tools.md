@@ -1365,6 +1365,7 @@ or the fuse count. Devices (`--list-devices`):
 | `--mode erase` | erase the device |
 | `--mode blank` | check that every word of the device is erased |
 | `--protect` | set the read protection after the verify; a `G1` field in the fuse map does the same |
+| `--any-revision` | the IDCODE check accepts every revision of the device |
 | `-d DEVICE` | `ATF1504AS`, `ATF1508ASV`, `XC95144XL`, or a device name such as `f1504plcc84` or `xc95144xl-10-tq100` |
 
 Each file first checks the IDCODE of the device. Without a named
@@ -1400,8 +1401,8 @@ Project Bureau (`third_party/prjbureau/README.lincupl.md`).
 ### XC9500XL and XC9500 files
 
 These devices have an 8-bit instruction register. The file checks the
-IDCODE (on the XC9500 also the die revision, 2) and the instruction
-register, enters in-system programming mode, erases the device (200 ms
+IDCODE (on the XC9500 also the die revision, 2; `--any-revision`
+accepts the others too) and the instruction register, enters in-system programming mode, erases the device (200 ms
 on the XC9500XL; the rows and the interconnect array, 1.3 s each, on the
 XC9500), programs it, leaves and enters programming mode again and
 verifies every word.
