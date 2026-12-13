@@ -76,9 +76,9 @@ enum output_format
 static int alternate, silent, announced, strict, to_stdout, ignore_labels;
 static unsigned warnings;
 static enum output_format output_format;
-static const char *source_format, *library_arg;
+static const char *source_format, *library_arg, *profile;
 static const struct { const char *name, *extension; } source_types[] = {
-    {"verilog", ".v"}, {"vhdl", ".vhd"}, {"graph-json", ".json"},
+    {"abel", ".abl"}, {"ahdl", ".tdf"}, {"verilog", ".v"}, {"vhdl", ".vhd"}, {"graph-json", ".json"},
     {"json", ".json"}, {"text", ".txt"}, {NULL, NULL}
 };
 static const char *pin_file; /* --pins: names that replace the file's labels */
@@ -974,6 +974,7 @@ enum
     OPT_HELP,
     OPT_VERSION,
     OPT_STRICT,
+    OPT_PROFILE,
 };
 
 /* Long options. The DOS tool knew none, so they are only recognised as "--"
@@ -986,13 +987,16 @@ static const struct long_option
 } long_options[] = {
     {"alternate", 'a', 0}, {"silent", 's', 0},     {"device", 'd', 1},
     {"output", 'o', 1},    {"error-file", 'e', 1}, {"format", OPT_FORMAT, 1},
-    {"strict", OPT_STRICT, 0}, {"library", 'u', 1},
+    {"profile", OPT_PROFILE, 1}, {"strict", OPT_STRICT, 0}, {"library", 'u', 1},
     {"pins", OPT_PINS, 1}, {"help", OPT_HELP, 0},  {"version", OPT_VERSION, 0},
 };
 
 static void set_option(struct options *opt, int code, const char *value)
 {
     switch (code) {
+    case OPT_PROFILE:
+        profile = value;
+        break;
     case OPT_STRICT:
         strict = 1;
         break;
@@ -1341,6 +1345,20 @@ static int write_equation_file(const struct jedec *j, const char *device, const 
     return ok;
 }
 
+static int classic_or_large(const char *buf, size_t length)
+{
+    /* The largest legacy layout is MAPL128. Larger maps are decoded
+     * by LinCUPL, without imposing the compatibility buffer limit. */
+    unsigned nfuses = 0;
+    const char *start = memchr(buf, 2, length);
+    if (start && !strncasecmp(start + 1, "QF", 2))
+        parse_unsigned(start + 3, NULL, &nfuses);
+    else if (metadata_number(buf, length, "QF", &nfuses) != 1)
+        nfuses = 0;
+    int classic = !strncmp(buf, "POF", 3) || nfuses == 6482 || nfuses == 17402 || nfuses == 42490;
+    return classic || nfuses > 14833;
+}
+
 static int convert(const char *input_path, const char *output_path, const char *device_arg)
 {
     const struct decoder *decoder = NULL;
@@ -1351,17 +1369,11 @@ static int convert(const char *input_path, const char *output_path, const char *
         fprintf(errors, "E0001: Could not open file '%s'.\n", input_path);
         return 0;
     }
-    /* The largest legacy layout is MAPL128. Larger maps are decoded
-     * by LinCUPL, without imposing the compatibility buffer limit. */
-    unsigned nfuses = 0;
-    const char *start = memchr(buf, 2, length);
-    if (start && !strncasecmp(start + 1, "QF", 2))
-        parse_unsigned(start + 3, NULL, &nfuses);
-    else if (metadata_number(buf, length, "QF", &nfuses) != 1)
-        nfuses = 0;
-    int classic = !strncmp(buf, "POF", 3) || nfuses == 6482 || nfuses == 17402 || nfuses == 42490;
+    int large = classic_or_large(buf, length);
+    if (!source_format && output_format == FORMAT_OPAL && large)
+        source_format = alternate ? "opal-alt" : "opal";
     int native = source_format || (output_format == FORMAT_CUPL &&
-                                   (library_arg || classic || nfuses > 14833));
+                                   (library_arg || large));
     struct jedec *j = calloc(1, sizeof(*j));
     if (native)
         snprintf(device, sizeof(device), "%s", device_arg ? device_arg : "");
@@ -1386,6 +1398,7 @@ static void usage(void)
                              "    --strict     Reject warnings and malformed JEDEC fields.\n"
                              "    --pins file  Name pins from file, as name:pin entries.\n"
                              "    -u library   Use an explicit LinCUPL library.\n"
+                             "    --profile=portable enables abel, ahdl and virtual CUPL.\n"
                              "    --format=cupl|opal|galette|text|json|graph-json|verilog|vhdl\n"
                              "                 Write a WinCUPL source file (default) OPAL equations, or galette source.\n"
                              "    --help, --version\n"
@@ -1399,7 +1412,7 @@ static void usage(void)
 
 int jed2pld_cli(int argc, char **argv)
 {
-    source_format = library_arg = NULL;
+    source_format = library_arg = profile = NULL;
     silent = strict = announced = alternate = ignore_labels = 0;
     warnings = 0;
     struct options opt    = {.format = FORMAT_CUPL};
@@ -1444,6 +1457,20 @@ int jed2pld_cli(int argc, char **argv)
         fprintf(errors, "E0013: Expect an argument after %s option on command line.\n", opt.missing);
         return finish(2);
     }
+    if (source_format && (!strcmp(source_format, "abel") || !strcmp(source_format, "ahdl")) &&
+        (!profile || strcmp(profile, "portable"))) {
+        fprintf(errors, "No native %s profile. Use --profile=portable for Boolean source.\n", source_format);
+        return finish(2);
+    }
+    if (profile && !source_format && output_format == FORMAT_CUPL && !strcmp(profile, "portable"))
+        source_format = "virtual";
+    else if (profile && !(source_format && !strcmp(profile, "portable") &&
+                          (!strcmp(source_format, "verilog") || !strcmp(source_format, "vhdl") ||
+                           !strcmp(source_format, "abel") || !strcmp(source_format, "ahdl"))) &&
+             !(!source_format && output_format == FORMAT_CUPL && !strcmp(profile, "native"))) {
+        fputs("Unsupported source profile.\n", errors);
+        return finish(2);
+    }
     if (library_arg && !source_format && output_format != FORMAT_CUPL) {
         fprintf(errors, "-u requires a LinCUPL source format.\n");
         return finish(2);
@@ -1466,7 +1493,7 @@ int jed2pld_cli(int argc, char **argv)
 int sim_pld_write(FILE *out, FILE *err, const char *path, const char *device,
                   const char *format, const char *pins, int check, int alt, int labels)
 {
-    source_format = library_arg = NULL;
+    source_format = library_arg = profile = NULL;
     errors = err;
     silent = to_stdout = 1;
     strict = check;
@@ -1481,6 +1508,12 @@ int sim_pld_write(FILE *out, FILE *err, const char *path, const char *device,
     char name[80];
     int ok = 0;
     if (buf && j) {
+        if (output_format == FORMAT_OPAL && (classic_or_large(buf, length))) {
+            free(j);
+            free(buf);
+            errors = stderr;
+            return -1;
+        }
         const struct decoder *d = load_fuse_map(j, name, buf, length, *device ? device : NULL, path);
         struct conversion c = {err, name, j->fuse, j->count, (const label_t *)j->label};
         if (d) ok = write_design(out, &c, d, path);

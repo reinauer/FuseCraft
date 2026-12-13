@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: BSD-2-Clause
-"""Simulate exported models against the independent XC95 design vectors."""
+"""Simulate exported models against the independent design vectors."""
+from jedsim_equations import Runner
 import gzip
 import json
 import os
@@ -113,6 +114,34 @@ end;
     return len(steps)
 
 
+def atf(tool, language):
+    runner = Runner(tool.parent, tool.parent.parent / 'share/lincupl/lincupl.dl', Path.cwd())
+    for part in ('f1502plcc44', 'f1504plcc44', 'f1508plcc84'):
+        jed = runner.compile(part, """
+pin 4=a; pin 5=b; pin 6=c; pin 8=y; pin 9=z;
+y = a $ b $ c;
+z = (a # b) & (b # c) & (a # c);
+""", part)
+        assert jed, part
+        steps = [f'{i:03b}' for i in range(8)]
+        expected = ['LH'[v.count('1') % 2] + 'LH'[v.count('1') >= 2] for v in steps]
+        replay(tool, jed, dict(pins=dict(zip('abcyz', (4, 5, 6, 8, 9))),
+               inputs=list('abc'), outputs=list('yz'), bidir=[], steps=steps,
+               expect=expected), language)
+    jed = runner.compile('f1504plcc44', """
+pin 43=clk; pin 4=a; pin 8=q0; pin 9=q1; pin 11=q2;
+q0.d = !q0; q1.d = q1 $ q0; q2.d = q2 $ (q1 & q0);
+[q0..q2].ck = clk; [q0..q2].ar = a;
+""", 'counter')
+    assert jed
+    steps = ['01'] + ['00', '10'] * 10 + ['11']
+    expected = ['LLL'] + [f'{((i+1)//2)%8:03b}'.translate(str.maketrans('01', 'LH'))
+                           for i in range(20)] + ['LLL']
+    replay(tool, jed, dict(pins=dict(zip('ca012', (43, 4, 8, 9, 11))),
+           inputs=list('ca'), outputs=list('210'), bidir=[], steps=steps,
+           expect=expected), language)
+
+
 def main():
     tool = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory() as tmp:
@@ -129,6 +158,7 @@ def main():
                                '01111', '11111', '11110'],
                         expect=['LZHL', 'LHHL', 'LHHH', 'LHHH', 'LHLL',
                                 'HHLL', 'HHLH', 'HZHL'])
+            atf(tool, sys.argv[2])
             replay(tool, 'eq22.jed', data, sys.argv[2])
         finally:
             os.chdir(prev)

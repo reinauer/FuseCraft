@@ -324,11 +324,20 @@ static int write_equations(FILE *out, const char *path, const char *library, con
     if (!sim_jed_equations(path, library, device, flags, &e, error, size)) return 0;
     int ok = !pins || rename_signals(&e, pins, error, size);
     for (unsigned i = 0; ok && i < e.nequations; i++) {
-        if (e.equations[i].truncated && (format == SIM_EQ_PLD || (flags & SIM_LOAD_STRICT))) {
+        if (e.equations[i].truncated && (format == -2 || format == SIM_EQ_PLD || (flags & SIM_LOAD_STRICT))) {
             snprintf(error, size, "cannot export truncated equation for %s",
                      e.signals[e.equations[i].signal].name);
             ok = 0;
         }
+    }
+    if (format == -2) {
+        if (e.npins > 200) {
+            snprintf(error, size, "virtual CUPL supports at most 200 package positions");
+            ok = 0;
+        }
+        format = SIM_EQ_PLD;
+        snprintf(e.note, sizeof(e.note), "Portable virtual CUPL model of %s.", e.device);
+        strcpy(e.device, "virtual");
     }
     if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "mapl", 4)) {
         snprintf(error, size, "%s requires an external MAPL fitter", e.device);
@@ -347,18 +356,22 @@ int sim_export(FILE *out, const char *path, const char *library, const char *dev
 {
     int view = !strcmp(format, "text") ? SIM_EQ_TEXT : !strcmp(format, "json") ? SIM_EQ_JSON :
                !strcmp(format, "cupl") ? SIM_EQ_PLD : -1;
-    if (view >= 0) return write_equations(out, path, library, device, flags, view, pins, error, size);
+    if (!strcmp(format, "virtual")) view = -2;
+    if (view != -1) return write_equations(out, path, library, device, flags, view, pins, error, size);
     graph_t g;
     int vhdl = !strcmp(format, "vhdl");
     int json = !strcmp(format, "graph-json");
-    if (!(vhdl || json || !strcmp(format, "verilog"))) {
+    int boolean = !strcmp(format, "abel") || !strcmp(format, "ahdl") ||
+                  !strcmp(format, "opal") || !strcmp(format, "opal-alt");
+    if (!(vhdl || json || boolean || !strcmp(format, "verilog"))) {
         snprintf(error, size, "unknown source format %s", format);
         return 0;
     }
     if (!sim_load_graph(path, library, device, flags, &g, error, size)) return 0;
     int ok = (!pins || pin_names(&g, pins, error, size)) && prepare_names(&g, error, size);
     if (ok) {
-        if (json) write_json(out, &g);
+        if (boolean) ok = graph_boolean(out, &g, format, error, size);
+        else if (json) write_json(out, &g);
         else write_hdl(out, &g, vhdl);
         if (ferror(out)) {
             snprintf(error, size, "error writing source");
