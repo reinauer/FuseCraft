@@ -33,6 +33,11 @@ function readTree(files, path) {
   for (const part of path.split("/")) node = node?.[part];
   return typeof node === "string" ? new TextEncoder().encode(node) : node;
 }
+function temporaryPath(files, name) {
+  while (files.some(({ path }) => path === name || path.startsWith(name + "/")))
+    name = "_" + name;
+  return name;
+}
 
 // Preprocess with Icarus using its argument files, so directory names and
 // macro values never have to pass through Yosys's command-script tokenizer.
@@ -125,9 +130,11 @@ export async function runVerilog(job, dependencies = {}) {
     dependencies.preprocessVerilog ?? preprocessVerilog
   )(files, source, project, onOutput);
   if (preprocessed.status) return { ...preprocessed, files };
-  let input = "__lincupl_rtl.v";
-  while (files.some((file) => file.path === input)) input = "_" + input;
-  const script = synthesisScript(project, input, edif);
+  // Keep project filenames out of Yosys's command tokenizer. The EDIF is
+  // published under the original design name only after synthesis returns.
+  const input = temporaryPath(files, "__lincupl_rtl.v");
+  const output = temporaryPath(files, "__lincupl_rtl.edf");
+  const script = synthesisScript(project, input, output);
   const stdout = [...preprocessed.stdout],
     stderr = [...preprocessed.stderr];
   const decoders = {};
@@ -185,7 +192,7 @@ export async function runVerilog(job, dependencies = {}) {
   } finally {
     Object.values(decoders).forEach((flush) => flush());
   }
-  const data = readTree(result, edif);
+  const data = readTree(result, output);
   if (!(data instanceof Uint8Array))
     throw new Error("Verilog synthesis produced no EDIF netlist");
   const compiled = await (
