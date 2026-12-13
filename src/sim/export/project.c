@@ -60,9 +60,9 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
         return 0;
     }
     sim_equations_t e;
-    eq_label_t *aliases = NULL;
+    eq_metadata_t meta = {0};
     if (!sim_load_export(NULL, path, library, device, flags | SIM_EXPORT_PROJECT,
-                         &e, pins, &aliases, error, size)) return 0;
+                         &e, pins, &meta, error, size)) return 0;
     int ok = 0;
     for (unsigned i = 0; i < e.nequations; i++) {
         if (e.equations[i].truncated) {
@@ -80,7 +80,7 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
     snprintf(source, sizeof(source), "%s/recovered.pld", stage);
     snprintf(report, sizeof(report), "%s/project.json", stage);
     FILE *file = fopen(source, "wb");
-    ok = file && print_labeled_equations(file, &e, SIM_EQ_PLD, aliases);
+    ok = file && print_labeled_equations(file, &e, SIM_EQ_PLD, &meta);
     if (file && fclose(file)) ok = 0;
     if (ok) {
         file = fopen(report, "wb");
@@ -102,7 +102,7 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
         rmdir(stage);
     }
 done:
-    free(aliases);
+    free(meta.labels);
     sim_equations_free(&e);
     return ok;
 }

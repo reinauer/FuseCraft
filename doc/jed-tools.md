@@ -1412,6 +1412,12 @@ note conventions. Use `--no-names` alone to ignore external names.
 verifies supplied checksums. A zero transmission trailer disables that
 check. A zero fuse checksum is checked.
 
+For GAL16V8, GAL20V8, GAL22V10 and GAL6001 maps with the signature
+present, both JSON views include it in hexadecimal. CUPL output
+stores a text signature in `PartNo`. A binary signature appears as
+an `@ues` comment and requires separate programming. Strict CUPL
+export rejects a signature that cannot be encoded in `PartNo`.
+
 ### Selecting parts and reading Classic POF files
 
 ```sh

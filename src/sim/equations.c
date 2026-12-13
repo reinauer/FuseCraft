@@ -554,10 +554,12 @@ static void json_sum(FILE *out, const sim_equations_t *e, const sim_eq_sum_t *s)
     fputc(']', out);
 }
 
-static void print_json(FILE *out, const sim_equations_t *e, eq_label_t *labels)
+static void print_json(FILE *out, const sim_equations_t *e, const eq_metadata_t *meta)
 {
+    eq_label_t *labels = meta ? meta->labels : NULL;
     fputs("{\n  \"device\": ", out);
     json_string(out, e->device);
+    if (meta && meta->signature[0]) fprintf(out, ",\n  \"signature\": \"%s\"", meta->signature);
     fputs(",\n  \"name\": ", out);
     json_string(out, e->name);
     fputs(",\n  \"signals\": [", out);
@@ -615,11 +617,20 @@ int sim_equations_print(FILE *out, const sim_equations_t *e, int format)
 }
 
 int print_labeled_equations(FILE *out, const sim_equations_t *e, int format,
-                            eq_label_t *labels)
+                            const eq_metadata_t *meta)
 {
+    eq_label_t *labels = meta ? meta->labels : NULL;
     if (format == SIM_EQ_JSON) {
-        print_json(out, e, labels);
+        print_json(out, e, meta);
         return !ferror(out);
+    }
+    const char *partno = "00";
+    if (format == SIM_EQ_PLD && meta && meta->signature[0]) {
+        if (meta->printable) partno = meta->partno;
+        else {
+            partno = "";
+            fprintf(out, "/* Binary signature @ues %s cannot be encoded by PartNo. */\n", meta->signature);
+        }
     }
     for (unsigned i = 0; labels && i < e->nsignals; i++) {
         const sim_eq_signal_t *s = &e->signals[i];
@@ -632,10 +643,10 @@ int print_labeled_equations(FILE *out, const sim_equations_t *e, int format,
         fputs(" */\n", out);
     }
     if (format == SIM_EQ_PLD) {
-        fprintf(out, "Name     %s;\nPartNo   00;\nDate     00/00/00;\nRevision 01;\n"
+        fprintf(out, "Name     %s;\nPartNo   %s;\nDate     00/00/00;\nRevision 01;\n"
                      "Designer jedsim;\nCompany  LinCUPL;\nAssembly None;\nLocation None;\n"
                      "Device   %s;\n\n/* The logic of the fuse map, read back by jedsim --equations",
-                e->name, e->device);
+                e->name, partno, e->device);
         if (e->note[0]) {
             fputs(".\n   ", out);
             print_comment_text(out, e->note);

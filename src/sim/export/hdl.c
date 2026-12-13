@@ -150,7 +150,9 @@ static void write_json(FILE *f, const graph_t *g)
     static const char *const kinds[] = {
         "unused", "constant", "wire", "not", "and", "or", "xor", "pad", "state"
     };
-    fprintf(f, "{\"schema\":1,\"device\":\"%s\",\"npins\":%u,\"ports\":[", g->device, g->npins);
+    fprintf(f, "{\"schema\":1,\"device\":\"%s\",\"npins\":%u,", g->device, g->npins);
+    if (g->signature[0]) fprintf(f, "\"signature\":\"%s\",", g->signature);
+    fputs("\"ports\":[", f);
     int first = 1;
     for (unsigned i = 1; i <= g->npins; i++) {
         const pad_t *p = &g->pins[i];
@@ -381,8 +383,8 @@ static int write_equations(FILE *out, const char *path, const char *library, con
                            unsigned flags, int format, const char *pins, char *error, size_t size)
 {
     sim_equations_t e;
-    eq_label_t *aliases = NULL;
-    if (!sim_load_export(NULL, path, library, device, flags, &e, pins, &aliases, error, size)) return 0;
+    eq_metadata_t meta = {0};
+    if (!sim_load_export(NULL, path, library, device, flags, &e, pins, &meta, error, size)) return 0;
     int ok = 1;
     for (unsigned i = 0; ok && i < e.nequations; i++) {
         if (e.equations[i].truncated && (format == -2 || format == SIM_EQ_PLD || (flags & SIM_LOAD_STRICT))) {
@@ -401,6 +403,11 @@ static int write_equations(FILE *out, const char *path, const char *library, con
         strcpy(e.device, "virtual");
     }
     if (format == SIM_EQ_PLD) cupl_device_name(&e);
+    if (ok && format == SIM_EQ_PLD && (flags & SIM_LOAD_STRICT) &&
+        meta.signature[0] && !meta.printable) {
+        snprintf(error, size, "%s: binary signature cannot be encoded by PartNo", e.device);
+        ok = 0;
+    }
     if (ok && format == SIM_EQ_PLD && e.npins >= SIM_TRUTH_PINS) {
         snprintf(error, size, "%s: native CUPL catalog cannot encode %u positions", e.device, e.npins);
         ok = 0;
@@ -413,11 +420,11 @@ static int write_equations(FILE *out, const char *path, const char *library, con
         snprintf(error, size, "%s requires an external MAPL fitter", e.device);
         ok = 0;
     }
-    if (ok && !print_labeled_equations(out, &e, format, aliases)) {
+    if (ok && !print_labeled_equations(out, &e, format, &meta)) {
         snprintf(error, size, "error writing equations");
         ok = 0;
     }
-    free(aliases);
+    free(meta.labels);
     sim_equations_free(&e);
     return ok;
 }
