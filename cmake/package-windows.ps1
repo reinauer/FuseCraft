@@ -41,6 +41,11 @@ foreach ($tool in 'bin/iverilog.exe', 'bin/vvp.exe', 'lib/ivl/ivl.exe', 'lib/ivl
 if (!(Test-Path "$icarus/share/lincupl/icarus-sources/iverilog-v13_0-sources.tar.gz")) {
     throw 'Missing Icarus source archive'
 }
+foreach ($library in 'atf150x_cells.v', 'xc95xl_cells.v', 'lincupl_timing_checks.v') {
+    if (!(Test-Path "$package/share/lincupl/verilog/$library")) {
+        throw "Missing timing cell library: $library"
+    }
+}
 Copy-Item README.md, LICENSE, wincupl-extract-data $package
 Copy-Item doc/windows.md "$package/WINDOWS.md"
 New-Item -ItemType Directory -Force "$package/licenses", dist | Out-Null

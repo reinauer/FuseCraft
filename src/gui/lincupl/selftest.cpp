@@ -1045,6 +1045,22 @@ int run() {
                 allOk &= check(cancelling && timingWindow.waitForActiveProcess(5000) &&
                                    !timingWindow.lastRunSucceeded() && !QFileInfo::exists(cancelled),
                                "Cancelling timing simulation leaves no partial recording");
+                pld.close(); si.close();
+                const bool xcPrepared = pld.open(QIODevice::WriteOnly | QIODevice::Truncate) && pld.write(
+                    "Name timing_test; Device xc9536xlpc44;\nPin 5=clk; Pin 1=a; Pin 2=q; q.d=a; q.ck=clk;\n") > 0 &&
+                    si.open(QIODevice::WriteOnly | QIODevice::Truncate) && si.write(
+                    "ORDER: clk,a,q; VECTORS:\n00X\nC1X\nC0X\n") > 0;
+                pld.close(); si.close();
+                MainWindow violating;
+                violating.deviceLibrary().loadLibrary(win.deviceLibrary().libraryPath());
+                const QString violationPath = directory.filePath(QStringLiteral("violations.vcd"));
+                const bool violationStarted = xcPrepared && violating.openFile(source) &&
+                    violating.startTimingSimulation(8000, &error, violationPath);
+                allOk &= check(violationStarted && violating.waitForActiveProcess(60000) &&
+                    !violating.lastRunSucceeded() && violating.lastProcessExitCode() == 1 &&
+                    !violating.currentDiagnostics().isEmpty() &&
+                    violating.findChild<TimedWaveformView *>()->document()->filePath == violationPath,
+                    "Timing violations populate Diagnostics and still open the recording", violating.buildLogText());
             }
         }
     }
@@ -1809,13 +1825,53 @@ int runSandboxWorkflow(const QString &folder, bool restoreOnly) {
                "JEDEC and waveform artifacts are readable")) return 1;
 
     if (!check(create(QStringLiteral("nested.pld"),
-        "Name nested;\nDevice f1502plcc44;\nPin 4 = a;\nPin 5 = b;\nPin 8 = y;\ny = a & b;\n"),
+        "Name nested;\nDevice f1502plcc44;\nPin 4 = a;\nPin 5 = b;\nPin 8 = y;\ny = a & b;\n") &&
+        create(QStringLiteral("nested.si"), "ORDER: a, b, y;\nVECTORS:\n00 L\n01 L\n10 L\n11 H\n"),
         "Nested fitter project is preserved")) return 1;
     if (!window.openProject(directory.filePath(QStringLiteral("nested.pld")))) return 1;
     window.startCompile();
     if (!check(window.waitForActiveProcess(60000) && window.lastRunSucceeded() &&
                QFileInfo(directory.filePath(QStringLiteral("nested.jed"))).size() > 0,
                "Compiler launches the ATF1502 fitter with folder access", window.buildLogText())) return 1;
+
+    TimingSimulationOptions bundled;
+    TimingSimulationRunner::discoverIcarus(&bundled);
+    const QDir helpers(QDir(QCoreApplication::applicationDirPath())
+        .absoluteFilePath(QStringLiteral("../Helpers")));
+    const QString bundledCompiler = QFileInfo(helpers.filePath(QStringLiteral("icarus-iverilog"))).canonicalFilePath();
+    const QString bundledSimulator = QFileInfo(helpers.filePath(QStringLiteral("icarus-vvp"))).canonicalFilePath();
+    if (!check(!bundledCompiler.isEmpty() && !bundledSimulator.isEmpty() &&
+               QFileInfo(bundled.iverilogProgram).canonicalFilePath() == bundledCompiler &&
+               QFileInfo(bundled.vvpProgram).canonicalFilePath() == bundledSimulator,
+               "Sandbox timing uses the bundled compiler and simulator")) return 1;
+    const QString recording = directory.filePath(restoreOnly
+        ? QStringLiteral("nested-restored-timing.vcd") : QStringLiteral("nested-timing.vcd"));
+    if (!check(window.startTimingSimulation(100000, &error, recording),
+               "Start timing simulation with the authorized project folder", error)) return 1;
+    if (!check(window.waitForActiveProcess(60000) && window.lastRunSucceeded(),
+               "Bundled timing helpers fit and simulate with inherited folder access",
+               window.buildLogText())) return 1;
+    const auto *timed = window.findChild<TimedWaveformView *>();
+    if (!check(timed && timed->document() && timed->document()->filePath == recording &&
+               timed->document()->endTime > 0,
+               "Sandbox timing automatically opens the generated VCD")) return 1;
+
+    if (!check(create(QStringLiteral("xctiming.pld"),
+        "Name xctiming;\nDevice xc9536xlpc44;\nPin 1 = clk;\nPin 2 = a;\nPin 19 = q;\nq.d = a;\nq.ck = clk;\n") &&
+        create(QStringLiteral("xctiming.si"), "ORDER: clk, a, q;\nVECTORS:\n00X\n01X\nC1X\n00X\nC0X\n"),
+        "XC9500XL timing project is preserved")) return 1;
+    if (!window.openProject(directory.filePath(QStringLiteral("xctiming.pld")))) return 1;
+    const QString xcRecording = directory.filePath(restoreOnly
+        ? QStringLiteral("xc-restored-timing.vcd") : QStringLiteral("xc-timing.vcd"));
+    if (!check(window.startTimingSimulation(100000, &error, xcRecording) &&
+               window.waitForActiveProcess(60000) && window.lastRunSucceeded(),
+               "Sandbox XC9500XL timing uses the packaged fitter and cell library",
+               error + window.buildLogText())) return 1;
+    if (!check(timed && timed->document() && timed->document()->filePath == xcRecording &&
+               timed->document()->endTime > 0,
+               "Sandbox XC9500XL timing opens its recording")) return 1;
+    if (!check(!outside.open(QIODevice::ReadOnly),
+               "Timing helpers do not broaden the application's folder access")) return 1;
 
     QProcess simulator;
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();

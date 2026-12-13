@@ -166,6 +166,8 @@ int main(int argc, char **argv) {
     const QByteArray artifact = "`timescale 1ns/1ps\nmodule \\module (clk, \\input , d0, d1, io, y);\n"
         "input clk; input \\input ; input d0; input d1; inout io; output y;\n"
         "atf150x_ibuf buffer (.pad(clk), .o(y));\n"
+        // Windows simulator output uses CRLF, including accepted SDF notices.
+        "initial $write(\"SDF WARNING: artifact.sdo:1: TIMINGCHECK not supported.\\r\\n\");\n"
         "`ifdef LINCUPL_SDF_ANNOTATE\ninitial $sdf_annotate(\"artifact.sdo\");\n`endif\nendmodule\n";
     const QByteArray delay = "(DELAYFILE (SDFVERSION \"3.0\") (DESIGN \"module\") (TIMESCALE 1ns)\n"
         "(CELL (CELLTYPE \"atf150x_ibuf\") (INSTANCE buffer)\n"
