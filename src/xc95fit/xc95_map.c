@@ -35,6 +35,10 @@
  *    function of too many inputs by moving the less used inputs into
  *    nodes, anything else by expansion around the input that best
  *    divides its terms. The parts are mapped like the other nodes.
+ *    Then a function that reads all the inputs of a combinational node,
+ *    and those only through the node's value, reads the node instead,
+ *    where that takes fewer terms and no path gets more levels than the
+ *    longest one has (resubstitution).
  * 6. Global nets: per kind the candidates used most (the design's
  *    requests first, then by name); the others use product terms.
  * 7. The check: every function of the mapped netlist, built back from
@@ -914,6 +918,206 @@ static int map_node(Map *m, int i)
     return 0;
 }
 
+/* ---- 5b. resubstitution ---- */
+
+#define RESUB_INPUTS 64     /* functions of more inputs are left as they are */
+
+/* f with the variables vars taken out: their OR (all: AND) over both values */
+static XBdd quantify(XBdd f, const int *vars, int n, int all)
+{
+    for (int k = 0; k < n && f >= 0; k++) {
+        XBdd a = xbdd_cofactor(f, vars[k], 0), b = xbdd_cofactor(f, vars[k], 1);
+        if (a < 0 || b < 0) return -1;
+        f = all ? xbdd_and(a, b) : xbdd_or(a, b);
+    }
+    return f;
+}
+
+/* f as a function of g (the variable gv) and the variables outside xs,
+ * the support of g, or -1 if f reads xs other than through g */
+static XBdd through(XBdd f, XBdd g, int gv, const int *xs, int nx)
+{
+    XBdd ng = xbdd_not(g);
+    XBdd on = quantify(xbdd_and(g, f), xs, nx, 0), on_all = quantify(xbdd_or(ng, f), xs, nx, 1);
+    if (on < 0 || on != on_all) return -1;
+    XBdd off = quantify(xbdd_and(ng, f), xs, nx, 0), off_all = quantify(xbdd_or(g, f), xs, nx, 1);
+    if (off < 0 || off != off_all) return -1;
+    return xbdd_ite(xbdd_var(gv), on, off);
+}
+
+/* the combinational node whose value signal s is, -1 */
+static int comb_node(const XNet *net, int s)
+{
+    if (net->sig[s].kind != XS_NODE) return -1;
+    int j = net->sig[s].node;
+    if (j < 0 || net->node[j].dead || is_register(&net->node[j]) || net->node[j].kind != XN_COMB) return -1;
+    if (net->node[j].f < 2 || xbdd_depends(net->node[j].f, s)) return -1;
+    return j;
+}
+
+typedef struct {
+    int **sup, *n_sup;      /* per node: the signals its function reads */
+    int *level;             /* combinational nodes from a pin or register */
+    int *height;            /* combinational nodes after it to a pin or register */
+    int depth;              /* the most levels of any path */
+} Levels;
+
+static int level_of(const XNet *net, Levels *v, int i)
+{
+    if (v->level[i] >= 0) return v->level[i];
+    v->level[i] = 1;        /* against loops */
+    int l = 0;
+    for (int k = 0; k < v->n_sup[i]; k++) {
+        int j = comb_node(net, v->sup[i][k]);
+        if (j >= 0 && j != i) {
+            int x = level_of(net, v, j);
+            if (x > l) l = x;
+        }
+    }
+    return v->level[i] = l + 1;
+}
+
+static int height_of(const XNet *net, Levels *v, int i, int **readers, int *n_readers)
+{
+    if (v->height[i] >= 0) return v->height[i];
+    v->height[i] = 0;
+    int h = 0;
+    if (comb_node(net, net->node[i].sig) == i)
+        for (int k = 0; k < n_readers[i]; k++) {
+            int r = readers[i][k];
+            if (comb_node(net, net->node[r].sig) != r) continue;
+            int x = 1 + height_of(net, v, r, readers, n_readers);
+            if (x > h) h = x;
+        }
+    return v->height[i] = h;
+}
+
+static void levels(Map *m, Levels *v)
+{
+    XNet *net = m->net;
+    int n = net->n_node;
+    int **readers = xmalloc((size_t)n * sizeof(int *)), *n_readers = xmalloc((size_t)n * sizeof(int));
+    for (int i = 0; i < n; i++) {
+        v->level[i] = v->height[i] = -1;
+        free(v->sup[i]);
+        v->sup[i] = NULL;
+        v->n_sup[i] = 0;
+        const XNode *x = &net->node[i];
+        if (x->dead) continue;
+        XBdd f = is_register(x) ? next_value(x) : x->f;
+        int ns = support_size(m, f);
+        if (ns > MAX_SUPPORT) ns = 0;
+        v->sup[i] = xmalloc((size_t)(ns + 1) * sizeof(int));
+        memcpy(v->sup[i], m->support, (size_t)ns * sizeof(int));
+        v->n_sup[i] = ns;
+    }
+    for (int i = 0; i < n; i++)
+        for (int k = 0; k < v->n_sup[i]; k++) {
+            int s = v->sup[i][k], j = net->sig[s].kind == XS_NODE ? net->sig[s].node : -1;
+            if (j < 0 || j == i) continue;
+            readers[j] = realloc(readers[j], (size_t)(n_readers[j] + 1) * sizeof(int));
+            if (!readers[j]) exit(2);
+            readers[j][n_readers[j]++] = i;
+        }
+    v->depth = 0;
+    for (int i = 0; i < n; i++) {
+        if (net->node[i].dead || comb_node(net, net->node[i].sig) != i) continue;
+        int d = level_of(net, v, i) + height_of(net, v, i, readers, n_readers);
+        if (d > v->depth) v->depth = d;
+    }
+    for (int i = 0; i < n; i++) free(readers[i]);
+    free(readers);
+    free(n_readers);
+}
+
+/* does node j read signal s, through combinational nodes? */
+static int reads(const XNet *net, const Levels *v, int j, int s, char *seen)
+{
+    if (seen[j]) return 0;
+    seen[j] = 1;
+    for (int k = 0; k < v->n_sup[j]; k++) {
+        int t = v->sup[j][k];
+        if (t == s) return 1;
+        int c = comb_node(net, t);
+        if (c >= 0 && reads(net, v, c, s, seen)) return 1;
+    }
+    return 0;
+}
+
+/* the terms of node i as mapped: its sum and XOR term */
+static int node_terms(const XNode *n)
+{
+    return n->sum.n + n->has_xor;
+}
+
+/* Every function that reads all the inputs of another combinational
+ * node, and those only through that node's value, may read the node
+ * instead: f(x, y) = h(g(x), y). It does where h takes fewer terms and
+ * no path gets more combinational nodes than the longest one has. */
+static void resubstitute(Map *m)
+{
+    XNet *net = m->net;
+    int n = net->n_node;
+    Levels v;
+    v.sup = xmalloc((size_t)n * sizeof(int *));
+    v.n_sup = xmalloc((size_t)n * sizeof(int));
+    v.level = xmalloc((size_t)n * sizeof(int));
+    v.height = xmalloc((size_t)n * sizeof(int));
+    char *seen = xmalloc((size_t)n), *in = xmalloc((size_t)net->n_sig);
+    levels(m, &v);
+    for (int i = 0; i < n; i++) {
+        XNode *x = &net->node[i];
+        if (x->dead || x->kind == XN_LATCH || node_terms(x) < 3) continue;
+        if (!is_register(x) && comb_node(net, x->sig) != i) continue;
+        if (v.n_sup[i] > RESUB_INPUTS) continue;
+        for (;;) {
+            x = &net->node[i];
+            int reg = is_register(x), cur = node_terms(x), best_g = -1;
+            Form best;
+            XBdd best_f = -1;
+            for (int k = 0; k < v.n_sup[i]; k++) in[v.sup[i][k]] = 1;
+            for (int g = 0; g < n; g++) {
+                if (g == i || comb_node(net, net->node[g].sig) != g || v.n_sup[g] < 2) continue;
+                if (in[net->node[g].sig]) continue;
+                int all = 1;
+                for (int k = 0; k < v.n_sup[g] && all; k++) all = in[v.sup[g][k]];
+                if (!all) continue;
+                /* no longer paths, no loop */
+                int h = reg ? 0 : v.height[i] < 0 ? 0 : v.height[i];
+                if (v.level[g] + 1 + h > v.depth) continue;
+                memset(seen, 0, (size_t)n);
+                if (reads(net, &v, g, x->sig, seen)) continue;
+                XBdd f = through(x->f, net->node[g].f, net->node[g].sig, v.sup[g], v.n_sup[g]);
+                if (f < 0) continue;
+                XBdd old = x->f;
+                x->f = f;
+                XBdd target = reg ? next_value(x) : f;
+                Form form;
+                int limit = (best_g >= 0 ? best.terms : cur) - 1;
+                int t = limit >= 0 && target >= 0 ? best_form(m, target, reg ? x->sig : -1, limit, &form) : -1;
+                x->f = old;
+                if (t >= 0 && t < cur && (best_g < 0 || t < best.terms)) {
+                    best = form;
+                    best_g = g;
+                    best_f = f;
+                }
+            }
+            for (int k = 0; k < v.n_sup[i]; k++) in[v.sup[i][k]] = 0;
+            if (best_g < 0) break;
+            x->f = best_f;
+            store_form(m, i, &best);
+            levels(m, &v);
+        }
+    }
+    for (int i = 0; i < n; i++) free(v.sup[i]);
+    free(v.sup);
+    free(v.n_sup);
+    free(v.level);
+    free(v.height);
+    free(seen);
+    free(in);
+}
+
 /* ---- 6. global nets ---- */
 
 typedef struct {
@@ -1207,6 +1411,7 @@ int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)
             ok = 0;
         }
     }
+    if (ok) resubstitute(&m);
     if (ok) globals(&m);
     for (int i = 0; i < net->n_node && ok; i++) {
         const XNode *n = &net->node[i];
