@@ -220,3 +220,15 @@ test("escaped keyword ports remain declarations before preload tasks", () => {
   ]);
   assert.deepEqual(fitted.registers, [{ instance: "MC2$reg", name: "task" }]);
 });
+
+test("physical ORDER names resolve to generated netlist symbols without editing vectors", () => {
+  const vectors = "ORDER: P1,P2,P23;\nVECTORS:\nC1*\nC0*\n";
+  const source = "Device g22v10; Pin 1 = vclk; Pin 2 = va; Pin 23 = vq;";
+  const netlist = parseTimingNetlist(
+    "module part(vclk,va,vq); input vclk; input va; output vq; endmodule",
+  );
+  const result = makeTimingStimulus(vectors, source, netlist);
+  assert.match(result.verilog, /vclk/);
+  assert.doesNotMatch(result.verilog, /\\P1/);
+  assert.equal(vectors, "ORDER: P1,P2,P23;\nVECTORS:\nC1*\nC0*\n");
+});

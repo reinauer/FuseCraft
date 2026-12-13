@@ -6,7 +6,7 @@ import './project-dialogs.css';
 export interface ProjectDialogProps {
   kind: 'project' | 'file' | 'rename';
   name?: string;
-  onSubmit(name: string): void | Promise<void>;
+  onSubmit(name: string, language?: 'cupl' | 'verilog'): void | Promise<void>;
   onClose(): void;
   error?: string;
   busy?: boolean;
@@ -29,7 +29,7 @@ const labels = {
     label: 'File name',
     placeholder: 'logic.pld',
     description: 'Add a design, simulation vectors, or a shared include.',
-    hint: '.pld · .si · .inc · .dev — folders such as logic/counter.pld work too.',
+    hint: '.pld · .v · .sv · .si · .pins · .json — folders such as logic/counter.pld work too.',
     submit: 'Create file',
     icon: FilePlus2,
   },
@@ -56,6 +56,7 @@ export default function ProjectDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(name);
+  const [language, setLanguage] = useState<'cupl' | 'verilog'>('cupl');
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState('');
   const id = useId();
@@ -79,7 +80,7 @@ export default function ProjectDialog({
     setLocalError('');
     setSubmitting(true);
     try {
-      await onSubmit(value.trim());
+      await onSubmit(value.trim(), language);
     } catch (error) {
       setLocalError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -122,6 +123,19 @@ export default function ProjectDialog({
         <p className="project-dialog-description" id={`${id}-description`}>
           {copy.description}
         </p>
+        {kind === 'project' && (
+          <label>
+            Design language
+            <select
+              value={language}
+              onChange={(event) => setLanguage(event.target.value as 'cupl' | 'verilog')}
+              disabled={pending}
+            >
+              <option value="cupl">CUPL equations</option>
+              <option value="verilog">Verilog RTL</option>
+            </select>
+          </label>
+        )}
         <label htmlFor={`${id}-input`}>{copy.label}</label>
         <div className={`project-dialog-field${message ? ' has-error' : ''}`}>
           {kind !== 'project' && <span aria-hidden="true">/</span>}

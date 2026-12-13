@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "../gui/lincupl/device_library.h"
 #include "../gui/lincupl/error_catalog.h"
+#include "../gui/lincupl/verilog_project.h"
 #include "../gui/linsim/SimDocument.h"
 #include "../gui/common/timing_runner.h"
 
@@ -45,8 +46,8 @@ void requestQuit(int) {
 
 constexpr qint64 maxFile = 4 * 1024 * 1024;
 constexpr qint64 maxBody = 8 * maxFile;
-const QStringList sourceTypes{"pld", "si", "inc", "dev"};
-const QStringList textTypes{"pld", "si", "inc", "dev", "jed", "doc",
+const QStringList sourceTypes{"pld", "si", "inc", "dev", "v", "sv", "vh", "svh", "pins", "json"};
+const QStringList textTypes{"pld", "si", "inc", "dev", "v", "sv", "vh", "svh", "pins", "json", "synth", "rtlmap", "jed", "doc",
                             "lst", "so", "wo", "vcd", "vo", "sdo", "sim", "fit", "tal", "txt", "edf", "pla"};
 
 qint64 fileReadLimit(const QString &path) {
@@ -295,9 +296,12 @@ class Workspace : public QObject {
     }
     void collectDiagnostics() {
         const QFileInfo info(path(source));
-        const QString primary = phase == "simulate" || phase == "jedec"
-                                    ? info.path() + '/' + info.completeBaseName() + ".si"
-                                    : info.filePath();
+        QString primary = phase == "simulate" || phase == "jedec"
+                              ? info.path() + '/' + info.completeBaseName() + ".si"
+                              : info.filePath();
+        const QString generated = VerilogProject::companion(info.filePath(), "synth");
+        if (phase == "compile" && VerilogProject::isSource(info.filePath()) && QFileInfo::exists(generated))
+            primary = generated;
         const auto list =
             catalog.parseToolOutput(output.mid(phaseOffset), primary, readText(readFile(primary)));
         for (const auto &d : list)
@@ -325,7 +329,8 @@ class Workspace : public QObject {
         if (phase == "compile") args = compilerArguments;
         else if (phase == "compare") args = comparisonArguments;
         else args = {phase == "jedec" ? "-flnw" : "-lnw"};
-        args << "-u" << library;
+        args.prepend(library);
+        args.prepend("-u");
         if (phase == "compare") args << "--" << source << reference;
         else args << "./" + info.fileName();
         phaseOffset = output.size();
@@ -543,8 +548,8 @@ class Workspace : public QObject {
             if (next != "build" && next != "simulate" && next != "jedec" && next != "compare" && next != "timing")
                 return error(socket, 400, "Unknown job action");
             const bool jed = next == "jedec" || next == "compare";
-            if (selected.isEmpty() || QFileInfo(selected).suffix().toLower() != (jed ? "jed" : "pld"))
-                return error(socket, 400, jed ? "Select a JEDEC file" : "Select a CUPL source file to build");
+            if (selected.isEmpty() || (jed ? QFileInfo(selected).suffix().toLower() != "jed" : !VerilogProject::isDesign(selected)))
+                return error(socket, 400, jed ? "Select a JEDEC file" : "Select a CUPL or Verilog source file to build");
             if ((next == "simulate" || next == "jedec") &&
                 !QFileInfo::exists(QFileInfo(selected).path() + '/' +
                                    QFileInfo(selected).completeBaseName() + ".si"))
@@ -612,6 +617,26 @@ class Workspace : public QObject {
                         compareArgs << limit.flag << QString::number(qint64(number));
                 }
             }
+            if (!jed && VerilogProject::isSource(selected)) {
+                VerilogProject rtl;
+                QString failure;
+                if (!VerilogProject::load(selected, &rtl, &failure) ||
+                    !rtl.validate(selected, &failure))
+                    return error(socket, 400, failure);
+                for (const auto &input : rtl.inputFiles(selected)) {
+                    const QString relative = QDir(root).relativeFilePath(input);
+                    if (path(relative).isEmpty())
+                        return error(socket, 400, "Verilog project file is unavailable: " + relative);
+                }
+                for (const auto &include : rtl.includeDirectories) {
+                    const QString directory = QFileInfo(selected).dir().filePath(include);
+                    const QString canonical = QFileInfo(directory).canonicalFilePath();
+                    if (canonical.isEmpty() || (canonical != root && !canonical.startsWith(root + '/')))
+                        return error(socket, 400, "Include directory is outside this project: " + include);
+                }
+                compileArgs += rtl.arguments(selected);
+                compileArgs << rtl.device;
+            }
             compilerArguments = compileArgs;
             comparisonArguments = compareArgs;
             reference = nextReference;
@@ -674,9 +699,21 @@ class Workspace : public QObject {
                                     ".sim");
             const bool compiled =
                 simInfo.exists() && simInfo.lastModified() >= sourceInfo.lastModified();
+            const QString metadata = VerilogProject::isSource(file)
+                ? VerilogProject::companion(file, "synth") : file;
             if (compiled)
-                document.loadCompanionMetadata(file);
-            QString sourceText = readText(readFile(file));
+                document.loadCompanionMetadata(metadata);
+            QString sourceText = readText(readFile(metadata));
+            if (sourceText.isEmpty() && VerilogProject::isSource(file)) {
+                VerilogProject rtl;
+                if (VerilogProject::load(file, &rtl)) sourceText = "Device " + rtl.device + ';';
+            }
+            const auto map = QJsonDocument::fromJson(readFile(VerilogProject::companion(file, "rtlmap"))).object();
+            QMap<QString, QString> labels;
+            for (const auto &signal : map["signals"].toArray()) {
+                const auto entry = signal.toObject();
+                labels.insert(QString::number(entry["pin"].toInt()), entry["name"].toString());
+            }
             sourceText.remove(
                 QRegularExpression("/\\*.*?\\*/", QRegularExpression::DotMatchesEverythingOption));
             const auto match = QRegularExpression("\\bDevice\\s+(\\w+)\\s*;",
@@ -687,7 +724,7 @@ class Workspace : public QObject {
             for (const auto &p : document.pinMeta)
                 if (!p.pinNumber.isEmpty())
                     pins.append(QJsonObject{{"number", p.pinNumber.toInt()},
-                                            {"name", p.name},
+                                            {"name", labels.value(p.pinNumber, p.name)},
                                             {"output", p.isOutput},
                                             {"activeLow", p.activeLowInDesign}});
             return json(socket, {{"device", match.captured(1)},

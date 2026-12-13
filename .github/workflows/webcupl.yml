@@ -65,11 +65,25 @@ jobs:
           ctest --test-dir build/wasm --output-on-failure
           node --experimental-strip-types tests/webcupl_browser_storage.ts
           node --experimental-strip-types tests/webcupl_browser_backend.ts
+          node --test tests/webcupl_verilog.mjs tests/webcupl_offline.mjs
+          node tests/webcupl_verilog_wasm.mjs build/wasm/bin
           node --experimental-strip-types tests/webcupl_timing.ts
           node --experimental-strip-types tests/webcupl_vcd.ts
           node --experimental-strip-types tests/webcupl_timing_stimulus.ts
           node --experimental-strip-types tests/webcupl_timing_diagnostics.ts
           node --experimental-strip-types tests/webcupl_vectors.ts build/native/bin
+      - name: Test browser Verilog workflow
+        run: |
+          npm install --prefix build/browser-tests --no-save --ignore-scripts playwright@1.66.0
+          node build/browser-tests/node_modules/playwright/cli.js install --with-deps chromium firefox
+          node tests/webcupl_verilog_browser.cjs build/wasm/site
+      - name: Save browser validation screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: webcupl-verilog-screenshots
+          path: build/browser-tests/screenshots/
+          if-no-files-found: ignore
       - name: Assemble website
         env:
           MAC_APP_STORE_URL: ${{ vars.MAC_APP_STORE_URL }}

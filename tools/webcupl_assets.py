@@ -18,6 +18,11 @@ def stage_tools(source, destination):
     modules = sorted(source.glob('*.mjs'))
     replacements = {f'./{path.name}': f'./{path.stem}.js' for path in modules}
     for path in sorted(source.iterdir()):
+        if path.is_dir():
+            # Preserve the synthesis runtime's relative assets, never caches.
+            if path.name == 'yosys':
+                shutil.copytree(path, destination / path.name, dirs_exist_ok=True)
+            continue
         if not path.is_file():
             continue
         if path.suffix != '.mjs':
@@ -69,8 +74,14 @@ def offline_manifest(destination):
                    if path.is_file() and path.name not in excluded and not path.name.startswith('.'))
 
     def describe(path, content=None):
-        return dict(path=path.relative_to(destination).as_posix(),
-                    sha256=hashlib.sha256(path.read_bytes() if content is None else content).hexdigest())
+        relative = path.relative_to(destination).as_posix()
+        asset = dict(path=relative,
+                     sha256=hashlib.sha256(path.read_bytes() if content is None else content).hexdigest())
+        # Synthesis is a large optional toolchain, cached after first use.
+        # Its source archives need not be fetched merely to open a project.
+        if relative.startswith('wasm/yosys/'):
+            asset['optional'] = True
+        return asset
 
     normalized = [describe(path, html.encode() if path == index else None) for path in files]
     identity = json.dumps(dict(version=version, assets=normalized, worker=template), sort_keys=True)

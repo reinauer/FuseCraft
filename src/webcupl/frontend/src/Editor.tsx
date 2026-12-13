@@ -51,7 +51,11 @@ export default function Editor(props: Props) {
       if (!model) {
         model = m.editor.createModel(
           buffer.text,
-          ['pld', 'si', 'inc', 'dev'].includes(extension(path)) ? 'cupl' : 'plaintext',
+          ['pld', 'si', 'inc', 'dev', 'synth'].includes(extension(path))
+            ? 'cupl'
+            : ['v', 'sv', 'vh', 'svh', 'vo'].includes(extension(path))
+              ? 'verilog'
+              : 'plaintext',
         );
         models.current.set(path, model);
       }
@@ -95,6 +99,78 @@ export default function Editor(props: Props) {
     void import('monaco-editor/editor/editor.api.js').then((m) => {
       if (disposed || !host.current) return;
       library.current = m;
+      m.languages.register({ id: 'verilog' });
+      m.languages.setMonarchTokensProvider('verilog', {
+        keywords: [
+          'module',
+          'endmodule',
+          'input',
+          'output',
+          'inout',
+          'wire',
+          'reg',
+          'logic',
+          'assign',
+          'always',
+          'always_ff',
+          'always_comb',
+          'always_latch',
+          'begin',
+          'end',
+          'if',
+          'else',
+          'case',
+          'casex',
+          'casez',
+          'endcase',
+          'default',
+          'posedge',
+          'negedge',
+          'parameter',
+          'localparam',
+          'generate',
+          'endgenerate',
+          'genvar',
+          'for',
+          'integer',
+          'signed',
+          'unsigned',
+          'function',
+          'endfunction',
+          'task',
+          'endtask',
+          'initial',
+        ],
+        tokenizer: {
+          root: [
+            [/\/\*/, 'comment', '@comment'],
+            [/\/\/.*/, 'comment'],
+            [/`[a-zA-Z_]\w*/, 'keyword'],
+            [/[a-zA-Z_$][\w$]*/, { cases: { '@keywords': 'keyword', '@default': 'identifier' } }],
+            [/\d*'[sS]?[bBoOdDhH][a-fA-F0-9xXzZ?_]+|\b\d+\b/, 'number'],
+            [/"([^"\\]|\\.)*"/, 'string'],
+            [/[~!%^&*+=|?:<>\/-]+/, 'operator'],
+          ],
+          comment: [
+            [/[^/*]+/, 'comment'],
+            [/\*\//, 'comment', '@pop'],
+            [/[/*]/, 'comment'],
+          ],
+        },
+      });
+      m.languages.setLanguageConfiguration('verilog', {
+        comments: { lineComment: '//', blockComment: ['/*', '*/'] },
+        brackets: [
+          ['(', ')'],
+          ['[', ']'],
+          ['{', '}'],
+        ],
+        autoClosingPairs: [
+          { open: '(', close: ')' },
+          { open: '[', close: ']' },
+          { open: '{', close: '}' },
+        ],
+      });
       m.languages.register({ id: 'cupl' });
       m.languages.setMonarchTokensProvider('cupl', {
         ignoreCase: true,

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
+import { defaultVerilogFiles } from '../../wasm/verilog_project.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { zipSync, unzipSync } from 'fflate';
 import App from './App';
@@ -220,7 +221,11 @@ export default function BrowserApp() {
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  async function createProject(name: string, save: () => Promise<void>) {
+  async function createProject(
+    name: string,
+    save: () => Promise<void>,
+    language: 'cupl' | 'verilog' = 'cupl',
+  ) {
     if (
       !confirm(
         'Create a new project? This replaces the saved browser copy. Download the current project first if you want to keep it.',
@@ -232,15 +237,23 @@ export default function BrowserApp() {
       await save();
       const encoder = new TextEncoder();
       const copy = browserProject.current!;
-      await copy.createProject(name, [
-        {
-          path: 'design.pld',
-          data: encoder.encode(
-            'Name Design;\nDevice g22v10;\n\nPin 2 = a;\nPin 23 = q;\n\nq = a;\n',
-          ),
-        },
-        { path: 'design.si', data: encoder.encode('ORDER: a,q;\nVECTORS:\n0L\n1H\n') },
-      ]);
+      await copy.createProject(
+        name,
+        language === 'verilog'
+          ? defaultVerilogFiles('counter.v').map(({ path, text }) => ({
+              path,
+              data: encoder.encode(text),
+            }))
+          : [
+              {
+                path: 'design.pld',
+                data: encoder.encode(
+                  'Name Design;\nDevice g22v10;\n\nPin 2 = a;\nPin 23 = q;\n\nq = a;\n',
+                ),
+              },
+              { path: 'design.si', data: encoder.encode('ORDER: a,q;\nVECTORS:\n0L\n1H\n') },
+            ],
+      );
       try {
         await forgetDirectory();
       } catch {

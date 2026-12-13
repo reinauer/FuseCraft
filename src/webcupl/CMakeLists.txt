@@ -27,12 +27,18 @@ add_custom_command(
     WORKING_DIRECTORY "${_frontend}"
     DEPENDS ${_web_sources} "${_frontend}/index.html"
         "${_frontend}/tsconfig.json" "${_frontend}/vite.config.ts"
+        "${CMAKE_CURRENT_SOURCE_DIR}/wasm/verilog_project.mjs"
+        "${CMAKE_CURRENT_SOURCE_DIR}/wasm/verilog_project.d.mts"
         "${CMAKE_SOURCE_DIR}/CMakeLists.txt"
         "${CMAKE_SOURCE_DIR}/src/gui/common/about/background@2x.png"
         "${CMAKE_SOURCE_DIR}/src/gui/common/icons/png/lincupl-256.png"
         "${_frontend}/node_modules/.webcupl-installed" resources.py
         "${CMAKE_SOURCE_DIR}/doc/help/examples/counter.pld"
         "${CMAKE_SOURCE_DIR}/doc/help/examples/counter.si"
+        "${CMAKE_SOURCE_DIR}/doc/help/examples/verilog_counter.v"
+        "${CMAKE_SOURCE_DIR}/doc/help/examples/verilog_counter.pins"
+        "${CMAKE_SOURCE_DIR}/doc/help/examples/verilog_counter.rtl.json"
+        "${CMAKE_SOURCE_DIR}/doc/help/examples/verilog_counter.si"
     COMMENT "Building and embedding the WebCUPL interface"
     VERBATIM)
 add_executable(webcupl server.cpp "${CMAKE_CURRENT_BINARY_DIR}/web_assets.cpp"
@@ -40,7 +46,8 @@ add_executable(webcupl server.cpp "${CMAKE_CURRENT_BINARY_DIR}/web_assets.cpp"
     ../gui/common/timing_stimulus.cpp ../gui/common/timing_runner.cpp
     ../gui/common/vcd_document.cpp
     ../gui/common/project_write.cpp
-    ../gui/lincupl/error_catalog.cpp ../gui/lincupl/device_library.cpp)
+    ../gui/lincupl/error_catalog.cpp ../gui/lincupl/device_library.cpp
+    ../gui/lincupl/verilog_project.cpp)
 target_compile_features(webcupl PRIVATE cxx_std_17)
 set_target_properties(webcupl PROPERTIES AUTOMOC ON)
 target_compile_definitions(webcupl PRIVATE QT_NO_KEYWORDS)
@@ -59,6 +66,11 @@ if(LINCUPL_ICARUS_PREFIX)
     add_test(NAME webcupl_timing_api COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_SOURCE_DIR}/tests/webcupl_timing_api.py" "$<TARGET_FILE:webcupl>")
     set_tests_properties(webcupl_timing_api PROPERTIES TIMEOUT 180)
+endif()
+if(LINCUPL_ICARUS_PREFIX AND LINCUPL_YOSYS_PREFIX)
+    add_test(NAME webcupl_verilog_api COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_SOURCE_DIR}/tests/webcupl_verilog_api.py" "$<TARGET_FILE:webcupl>")
+    set_tests_properties(webcupl_verilog_api PROPERTIES TIMEOUT 180)
 endif()
 add_test(NAME webcupl_process_tree COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_SOURCE_DIR}/tests/webcupl_process_tree.py" "$<TARGET_FILE:webcupl>"
@@ -92,7 +104,10 @@ add_test(NAME webcupl_directory_storage COMMAND "${WEB_CUPL_NODE}" --experimenta
 set_tests_properties(webcupl_directory_storage PROPERTIES TIMEOUT 60)
 add_test(NAME webcupl_offline COMMAND "${WEB_CUPL_NODE}"
     "${CMAKE_SOURCE_DIR}/tests/webcupl_offline.mjs")
+add_test(NAME webcupl_verilog COMMAND "${WEB_CUPL_NODE}"
+    "${CMAKE_SOURCE_DIR}/tests/webcupl_verilog.mjs")
 set_tests_properties(webcupl_offline PROPERTIES TIMEOUT 60)
+set_tests_properties(webcupl_verilog PROPERTIES TIMEOUT 60)
 add_test(NAME webcupl_site COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_SOURCE_DIR}/tests/webcupl_site.py")
 add_test(NAME webcupl_vectors COMMAND "${WEB_CUPL_NODE}" --experimental-strip-types

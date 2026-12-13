@@ -434,3 +434,38 @@ test("manifest generation is reproducible and includes every shipped asset", asy
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test("large synthesis tools are verified and cached on first use", async () => {
+  const asset = {
+    path: "wasm/yosys/yosys.core.wasm",
+    sha256: digest("optional wasm"),
+    optional: true,
+  };
+  const instance = worker({
+    release: { ...release, assets: [...release.assets, asset] },
+    fetch: async (url) => {
+      const path = new URL(url).pathname.slice("/playground/".length);
+      return new Response(
+        path === asset.path ? "optional wasm" : files.get(path),
+      );
+    },
+  });
+  await instance.event("install");
+  assert.equal(instance.requests.length, files.size);
+  assert.equal((await instance.message("LINCUPL_STATUS")).ready, true);
+  const request = { method: "GET", mode: "cors", url: scope + asset.path };
+  assert.equal(
+    await (await instance.event("fetch", { request })).text(),
+    "optional wasm",
+  );
+  assert.equal(instance.requests.length, files.size + 1);
+  assert.equal(
+    await (await instance.event("fetch", { request })).text(),
+    "optional wasm",
+  );
+  assert.equal(
+    instance.requests.length,
+    files.size + 1,
+    "second synthesis can load the cached tool offline",
+  );
+});

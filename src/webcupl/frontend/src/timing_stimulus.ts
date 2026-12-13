@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
+import { parseDesign } from './artifacts.ts';
 import { parseVectorDocument } from './vector_document.ts';
 export interface TimingPort {
   name: string;
@@ -92,6 +93,16 @@ export function makeTimingStimulus(
     throw new Error('Timing simulation requires between 1 and 100000 test vectors');
   if (document.steps * document.columns.length > 4000000)
     throw new Error('Timing stimulus exceeds four million pin states');
+  // Physical ORDER names remain stable across synthesis and must resolve to
+  // the emitted netlist's port symbols only inside this private stimulus.
+  const physical = new Map(
+    parseDesign(source, '', {}).assignments.map((pin) => ['p' + pin.number, pin.name]),
+  );
+  document.columns.forEach((column) => {
+    const negative = column.name.startsWith('!');
+    const alias = physical.get(column.name.replace(/^!/, '').toLowerCase());
+    if (alias) column.name = (negative ? '!' : '') + alias;
+  });
   const columns = new Map<string, { index: number; inverted: boolean }>();
   document.columns.forEach((column, index) => {
     const key = column.name.replace(/^!/, '').toLowerCase();
