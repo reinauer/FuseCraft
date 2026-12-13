@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
 #include "../sim.h"
+#include "../classic.h"
 #include "graph.h"
 #include <ctype.h>
 #include <stdlib.h>
@@ -95,6 +96,8 @@ void graph_from_equations(graph_t *g, const sim_equations_t *e)
         if (pad) {
             int input = s->role == SIM_EQ_INPUT || s->ext[0];
             graph_pin(g, s->pin, s->name, input, !input);
+            if (!strcmp(e->device, "ep1810pga"))
+                classic_ball(s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
             g->pins[s->pin].named = s->named;
             g->pins[s->pin].label_low = s->low;
             if (input) g->nets[i+2] = (net_t){G_PAD, s->pin, 0};

@@ -12,21 +12,23 @@
 typedef struct {
     const char *name, *alternative, *entry;
     unsigned cells, width, pins, bits;
+    int pga;
 } layout_t;
 
 static const layout_t parts[] = {
-    {"ep610",  "ep600i",  "ep600",    16, 40, 24, 6482},
-    {"ep610",  "ep600i",  "ep600lcc", 16, 40, 28, 6482},
-    {"ep910",  "ep900i",  "ep900",    24, 72, 40, 17402},
-    {"ep910",  "ep900i",  "ep900lcc", 24, 72, 44, 17402},
-    {"ep1810", "ep1800i", "ep1800",   48, 88, 68, 42490}
+    {"ep610",  "ep600i",  "ep600",    16, 40, 24, 6482, 0},
+    {"ep610",  "ep600i",  "ep600lcc", 16, 40, 28, 6482, 0},
+    {"ep910",  "ep900i",  "ep900",    24, 72, 40, 17402, 0},
+    {"ep910",  "ep900i",  "ep900lcc", 24, 72, 44, 17402, 0},
+    {"ep1810", "ep1800i", "ep1800",   48, 88, 68, 42490, 0},
+    {"ep1810", "ep1800i", "ep1800",   48, 88, 68, 42490, 1}
 };
 
 void classic_devices(FILE *out)
 {
     for (unsigned i = 0; i < sizeof(parts)/sizeof(*parts); i++) {
         const layout_t *d = &parts[i];
-        const char *package = d->pins == 68 ? "j" : d->pins % 8 ? "lcc" : "dip";
+        const char *package = d->pga ? "pga" : d->pins == 68 ? "j" : d->pins % 8 ? "lcc" : "dip";
         fprintf(out, "%s%s\t%u\t%u\tdecode,step,export\n", d->name, package, d->pins, d->bits);
         fprintf(out, "%s%s\t%u\t%u\tdecode,step,export\n", d->alternative, package, d->pins, d->bits);
     }
@@ -43,8 +45,10 @@ static const layout_t *lookup(const char *part)
             p = part + strlen(d->alternative);
         if (!p) continue;
         if (toupper((unsigned char)*p) == 'I' && d->cells != 48) p++;
-        int leaded = d->cells == 48;
-        if (!strcasecmp(p, "dip") || !strcasecmp(p, "dip24") || !strcasecmp(p, "dip40")) {
+        int leaded = d->cells == 48, pga = 0;
+        if (!strcasecmp(p, "pga") || !strcasecmp(p, "pga68")) {
+            pga = 1;
+        } else if (!strcasecmp(p, "dip") || !strcasecmp(p, "dip24") || !strcasecmp(p, "dip40")) {
             if (p[3] && atoi(p + 3) != (int)d->pins) continue;
             leaded = 0;
         } else if (!strcasecmp(p, "lcc") || !strcasecmp(p, "plcc") ||
@@ -53,10 +57,10 @@ static const layout_t *lookup(const char *part)
             leaded = 1;
         } else {
             int package = toupper((unsigned char)*p);
-            if (package == 'G') fatal_error(ERR_JEDEC_DEVICE, "Classic PGA pin routing is not available");
             if (package && package != '-') {
-                if (!strchr("JLPSD", package)) return NULL;
-                leaded = package == 'L' || package == 'J';
+                if (!strchr("JLPSDG", package)) return NULL;
+                pga = package == 'G';
+                leaded = pga || package == 'L' || package == 'J';
                 p++;
                 if (*p && strchr("CIM", toupper((unsigned char)*p))) p++;
                 if (!strncasecmp(p, "883B", 4)) {
@@ -72,7 +76,7 @@ static const layout_t *lookup(const char *part)
             }
             if (*p) return NULL;
         }
-        if (leaded != (d->pins % 8 != 0)) continue;
+        if (pga != d->pga || leaded != (d->pins % 8 != 0)) continue;
         return d;
     }
     return NULL;
@@ -188,7 +192,7 @@ int classic_decode(sim_equations_t *e, const char *part, const char *hint,
     array_t a = {0};
     a.arch = fuses + d->cells*10*d->width;
     bind_array(d, &a);
-    snprintf(e->device, sizeof(e->device), "%s", d->entry);
+    snprintf(e->device, sizeof(e->device), "%s", d->pga ? "ep1810pga" : d->entry);
     e->npins = d->pins;
     for (unsigned i = 0; i < d->cells; i++) {
         char name[20];
@@ -224,7 +228,44 @@ int classic_decode(sim_equations_t *e, const char *part, const char *hint,
         if (!local || reg)
             product(e, d, &a, i, eq_equation(e, out, local ? "ck" : "oe"), row + 9*d->width);
     }
+    if (d->pga) {
+        for (unsigned i = 0; i < e->nsignals; i++) {
+            sim_eq_signal_t *s = &e->signals[i];
+            if (s->pin) classic_ball(s->pin, s->name, sizeof(s->name));
+        }
+    }
     return 1;
+}
+
+/* The PGA bonds alternate between the two outer rings on an 11x11
+ * grid with missing corners. Start at F2 in bottom view, tracing the
+ * left side upwards. A half turn gives positions 35 through 68.
+ * Keep library pin numbers as stable indices for each array column. */
+void classic_ball(unsigned pin, char *name, size_t size)
+{
+    unsigned n = (pin - 1) % 34;
+    unsigned row, col;
+    if (n < 8) {
+        row = 5 + n/2;
+        col = 2 - n%2;
+    } else if (n < 11) {
+        row = 9 + (n == 10);
+        col = 1 + (n != 8);
+    } else if (n < 25) {
+        row = 9 + (n-11)%2;
+        col = 3 + (n-11)/2;
+    } else if (n < 28) {
+        row = 9 + (n == 25);
+        col = 10 + (n == 27);
+    } else {
+        row = 8 - (n-28)/2;
+        col = 10 + n%2;
+    }
+    if (pin > 34) {
+        row = 10 - row;
+        col = 12 - col;
+    }
+    snprintf(name, size, "%c%u", "ABCDEFGHJKL"[row], col);
 }
 
 /* Classic programming files store eight cells in parallel. Each byte
