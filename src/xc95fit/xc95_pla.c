@@ -95,8 +95,9 @@ static int fail(Reader *r, const char *format, const char *arg)
 static char *read_line(Reader *r)
 {
     size_t n = 0;
-    int c;
-    while ((c = fgetc(r->fp)) != EOF) {
+    for (;;) {
+        int c = fgetc(r->fp);
+        if (c == EOF && n == 0) return NULL;
         if (n + 2 > r->size) {
             r->size = r->size ? r->size * 2 : 256;
             r->buf = realloc(r->buf, r->size);
@@ -105,10 +106,9 @@ static char *read_line(Reader *r)
                 exit(2);
             }
         }
-        if (c == '\n') break;
+        if (c == '\n' || c == EOF) break;
         if (c != '\r') r->buf[n++] = (char)c;
     }
-    if (c == EOF && n == 0) return NULL;
     r->buf[n] = '\0';
     r->line++;
     return r->buf;
@@ -247,7 +247,7 @@ int xc95_read_pla(FILE *fp, const char *file, XNet *net)
     while ((line = read_line(&r)) != NULL) {
         char *s = line;
         while (isspace((unsigned char)*s)) s++;
-        if (!strncmp(s, "#$", 2)) {
+        if (s[0] == '#' && s[1] == '$') {
             Words w = { 0 };
             current = NULL;
             split(&w, s + 2);
@@ -263,8 +263,8 @@ int xc95_read_pla(FILE *fp, const char *file, XNet *net)
                         if (!decl) exit(2);
                     }
                     if (!parse_decl(w.v[i], &decl[n_decl])) {
-                        free_words(&w);
                         fail(&r, "bad declaration '%s'", w.v[i]);
+                        free_words(&w);
                         goto done;
                     }
                     decl[n_decl].is_pin = !strcmp(w.v[0], "PINS");

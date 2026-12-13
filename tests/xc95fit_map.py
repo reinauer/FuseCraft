@@ -357,6 +357,16 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix='xc95fit-map ') as temp:
         root = Path(temp)
+        bad = root / 'bad.pla'
+        for data, message in [
+            (b'', 'the .i, .o, .ilb and .ob lines do not agree'),
+            (b'\r\n#$ PINS 1 :12\r\n', "bad declaration ':12'"),
+            (b'#' + b' ' * 512 + b'\n#$ NODES 1 -', "bad declaration '-'"),
+        ]:
+            bad.write_bytes(data)
+            out = run([tool('xc95fit'), '-map', bad.name], root, expected=2)
+            assert message in out, out
+
         sources = [(p, retarget(p.read_text(encoding='latin-1')))
                    for p in sorted((SOURCE / 'doc/help/examples').glob('*.pld'))]
         sources += [(p, p.read_text(encoding='latin-1')) for p in sorted(DESIGNS.glob('*.pld'))]
