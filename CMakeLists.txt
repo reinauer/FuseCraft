@@ -111,6 +111,7 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/sim.c
     src/sim/load.c
     src/sim/jedload.c
+    src/sim/classic.c
     src/sim/jed150x.c
     src/sim/jed95.c
     src/sim/truth.c
@@ -1663,6 +1664,8 @@ if(Python3_EXECUTABLE)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_hdl.py" "$<TARGET_FILE:jedsim>" vhdl)
         set_tests_properties(jedsim_vhdl PROPERTIES TIMEOUT 900)
     endif()
+    add_test(NAME jedsim_classic COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_classic.py" "$<TARGET_FILE_DIR:jedsim>")
     add_test(NAME jedsim_formats COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_formats.py" "$<TARGET_FILE_DIR:jedsim>")
     add_test(NAME jedsim_strict

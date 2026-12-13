@@ -93,7 +93,9 @@ static int step(void *ctx, const level_t *state, level_t *next, const level_t *d
             const storage_t *r = &g->regs[m->index[i]];
             level_t clk = v[r->clock];
             level_t edge = r->latch ? clk : next[0] ? resolve(previous[i], 0, clk) : 0;
-            level_t data = resolve(v[r->enable], v[r->data], q[i]);
+            level_t data = v[r->data];
+            if (r->toggle) data = resolve(data, invert(q[i]), q[i]);
+            data = resolve(v[r->enable], data, q[i]);
             level_t x = resolve(edge, resolve(v[r->sync_set], 1, data), q[i]);
             x = resolve(v[r->preset], 1, x);
             x = resolve(v[r->clear], 0, x);
