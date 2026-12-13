@@ -1373,7 +1373,7 @@ static int convert(const char *input_path, const char *output_path, const char *
     if (!source_format && output_format == FORMAT_OPAL && large)
         source_format = alternate ? "opal-alt" : "opal";
     int native = source_format || (output_format == FORMAT_CUPL &&
-                                   (library_arg || large));
+                                   (library_arg || large || profile));
     struct jedec *j = calloc(1, sizeof(*j));
     if (native)
         snprintf(device, sizeof(device), "%s", device_arg ? device_arg : "");
@@ -1508,11 +1508,13 @@ int sim_pld_write(FILE *out, FILE *err, const char *path, const char *device,
     char name[80];
     int ok = 0;
     if (buf && j) {
-        if (output_format == FORMAT_OPAL && (classic_or_large(buf, length))) {
+        if (classic_or_large(buf, length)) {
             free(j);
             free(buf);
             errors = stderr;
-            return -1;
+            if (output_format == FORMAT_OPAL) return -1;
+            fputs("galette requires a DIP GAL16V8, GAL20V8, GAL22V10 or GAL20RA10\n", err);
+            return 0;
         }
         const struct decoder *d = load_fuse_map(j, name, buf, length, *device ? device : NULL, path);
         struct conversion c = {err, name, j->fuse, j->count, (const label_t *)j->label};

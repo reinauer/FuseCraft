@@ -57,8 +57,15 @@ void sim_export_devices(FILE *out)
     }
     for (int i = 0; i < 3; i++) {
         const FitDeviceDesc *d = &g_dev_descs[i];
-        for (int k = 0; k < d->n_packages; k++)
-            fprintf(out, "f%.4s%s\t%d\t%d\tdecode,step,export\n", d->jedec->part + 3,
-                    d->packages[k].name, d->packages[k].n_pins, d->jedec->n_fuses);
+        const FitJedecLayout *be = fit_be_jedec_layout(d->id);
+        for (int k = 0; k < d->n_packages; k++) {
+            const FitPackageDesc *p = &d->packages[k];
+            if (p->id != FIT_PKG_CBGA132)
+                fprintf(out, "f%.4s%s\t%d\t%d\tdecode,step,export\n", d->jedec->part + 3,
+                        p->name, p->n_pins, d->jedec->n_fuses);
+            if (be)
+                fprintf(out, "atf%.4sbe%s\t%d\t%d\tdecode,step,export\n", d->jedec->part + 3,
+                        p->name, p->n_pins, be->n_fuses);
+        }
     }
 }
