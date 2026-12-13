@@ -274,6 +274,7 @@ static void merge(int *mx, int *mn, int s, int v)
 
 static void evaluate(XTiming *t, int m);
 static void mc_into(XTiming *t, int src, int add, int *mx, int *mn);
+static void term_into(XTiming *t, int m, int k, int add, int *mx, int *mn);
 
 /* Arrivals at block input im of block fb, plus add, merged into mx/mn
  * (per source). */
@@ -282,13 +283,21 @@ static void imux_into(XTiming *t, int fb, int im, int add, int *mx, int *mn)
     const int *ps = t->sp->ps;
     int src = t->src_mc[fb][im], kind = t->src_kind[fb][im];
     if (kind == XC95_SRC_UIM) {
-        /* the wired AND: every macrocell that drives it (the data path; a
-         * macrocell that drives it only while its output is enabled is
-         * timed as one that always does) */
+        /* the wired AND: every macrocell that drives it, the data and,
+         * for one that drives it only while its output is enabled, the
+         * enable, which reaches the interconnect as it reaches a pin */
         for (int b = 0; b < t->d->n_fbs; b++)
-            for (int j = 0; j < XC95_MCS; j++)
-                if (t->uim[fb][im][b] >> j & 1 && t->mc[b * XC95_MCS + j].uim_oe != XTC_NONE)
-                    mc_into(t, b * XC95_MCS + j, ps[XC95_T_UIM_IMUX] + add, mx, mn);
+            for (int j = 0; j < XC95_MCS; j++) {
+                int m = b * XC95_MCS + j;
+                const XTMc *c = &t->mc[m];
+                if (!(t->uim[fb][im][b] >> j & 1) || c->uim_oe == XTC_NONE) continue;
+                mc_into(t, m, ps[XC95_T_UIM_IMUX] + add, mx, mn);
+                if (c->uim_oe != XTC_PT || !c->used) continue;
+                if (c->oe_mux == XTC_PT)
+                    term_into(t, m, 1, ps[XC95_T_IMUX_PT_OE] + ps[XC95_T_UIM_IMUX] + add, mx, mn);
+                else if (c->oe_mux == XTC_GLOBAL && t->foe[c->oe_mux_k] >= 0)
+                    merge(mx, mn, t->foe[c->oe_mux_k], ps[XC95_T_IBUF_FOE] + ps[XC95_T_UIM_IMUX] + add);
+            }
         return;
     }
     if (src < 0) return;

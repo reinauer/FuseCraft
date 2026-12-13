@@ -61,6 +61,9 @@ static void usage(FILE *fp)
             "  -pterms <n>              most product terms of one function (36)\n"
             "  -inputs <n>              most inputs of one function (54; XC9500: 36)\n"
             "  -nocheck                 do not compare the result with the design\n"
+            "  -nouim                   XC9500: no wired ANDs of macrocell outputs and no\n"
+            "                           output enables on the interconnect (gated buried\n"
+            "                           nodes become logic)\n"
             "\n"
             "Placement options (also PROPERTY xilinx { name = value } in the design):\n"
             "  -spread, -str spread ON  spread the logic over the function blocks, leaving\n"
@@ -286,6 +289,14 @@ static int map_design(const char *design, const char *part, const XMapOptions *b
             return 2;
         }
     }
+    /* an output enable on a buried node acts on the XC9500 interconnect
+     * alone */
+    for (int i = 0; i < net->n_node && !opt.xc9500; i++)
+        if (net->node[i].gated) {
+            fprintf(stderr, "xc95fit: %s: %s: an output enable on a buried node\n", design,
+                    net->sig[net->node[i].sig].name);
+            return 2;
+        }
     return xc95_map(net, &opt, st) ? 0 : 2;
 }
 
@@ -381,6 +392,27 @@ static XTiming *timing_model(const XNet *net, const XPlace *pl, const Xc95Config
     return t;
 }
 
+/* the fit without the interconnect, for the report: macrocells, product
+ * terms, worst delay (ps, INT_MAX none) */
+static int saved_valid, saved_mcs, saved_pts, saved_delay;
+
+static void write_saving(FILE *fp, const XPlace *pl, int delay)
+{
+    int mcs = 0, pts = 0;
+    for (int j = 0; j < pl->n_slots; j++) {
+        mcs += pl->slot[j].node >= 0;
+        for (int t = 0; t < XC95_PTS; t++) pts += pl->slot[j].use[t] != XT_NONE;
+    }
+    fprintf(fp, "\nThe interconnect saves %d macrocell%s and %d product term%s against the fit without "
+            "it (%d, %d)", saved_mcs - mcs, saved_mcs - mcs == 1 ? "" : "s", saved_pts - pts,
+            saved_pts - pts == 1 ? "" : "s", saved_mcs, saved_pts);
+    if (delay != INT_MAX && saved_delay != INT_MAX)
+        fprintf(fp, "; the worst path takes %.1f ns instead of %.1f ns", delay / 1000.0, saved_delay / 1000.0);
+    fprintf(fp, ".\n");
+}
+
+static int placed_worst(XNet *net, const XPlace *pl, const char *design);
+
 static int write_fit(const char *design, const char *output, XNet *net, const XMapStats *st,
                      const XPlace *pl)
 {
@@ -417,6 +449,7 @@ static int write_fit(const char *design, const char *output, XNet *net, const XM
     }
     if (out) {
         xc95_place_report(out, net, st, pl, design);
+        if (saved_valid && (st->wired || st->gated)) write_saving(out, pl, placed_worst(net, pl, design));
         if (timing && report) xc95_timing_report(out, timing);
         ok = close_output(out, fit) && ok;
     } else {
@@ -480,10 +513,22 @@ static int placed_worst(XNet *net, const XPlace *pl, const char *design)
 
 #define MAX_SPLITS 8
 
+/* What a fit gave: macrocells, product terms, the worst path delay, and
+ * whether it uses the XC9500 interconnect for wired ANDs or gated nodes. */
+typedef struct {
+    int mcs, pts, delay, interconnect;
+} FitResult;
+
+/* A run writes its fit always, never, or only if it does not use the
+ * interconnect; quiet leaves out the warnings (Q_WARN) or the reason a
+ * design does not fit (Q_FAIL). */
+enum { W_NEVER, W_ALWAYS, W_PLAIN };
+enum { Q_WARN = 1, Q_FAIL = 2 };
+
 /* Map and place; when the design does not fit, again with fewer terms
  * per function and collapsing only where it saves macrocells. */
-static int fit_design(const char *design, const char *part, const XMapOptions *opt,
-                      const char *output)
+static int fit_run(const char *design, const char *part, const XMapOptions *opt, const char *output,
+                   int write, int quiet, FitResult *res)
 {
     struct { int density, pterms; } tries[] = {
         { opt->density, opt->pterms }, { 1, opt->pterms }, { 1, 25 }, { 1, 16 }, { 1, 8 },
@@ -501,7 +546,7 @@ static int fit_design(const char *design, const char *part, const XMapOptions *o
         XMapStats st;
         xnet_init(&net);
         int mapped = map_design(design, part, &o, 0, &net, &st);
-        for (int i = 0; !mapped && !warned && i < net.n_prop; i++)
+        for (int i = 0; !mapped && !warned && !(quiet & Q_WARN) && i < net.n_prop; i++)
             if (!known_option(net.prop[2 * i]))
                 fprintf(stderr, "xc95fit: %s: warning: PROPERTY xilinx %s is not known and ignored\n", design,
                         net.prop[2 * i]);
@@ -545,12 +590,26 @@ static int fit_design(const char *design, const char *part, const XMapOptions *o
                             fail_room = pl.fail_room;
                         }
                         if (r > 0 && spread && pass == 1) {
-                            fprintf(stderr, "xc95fit: %s: warning: the design does not fit spread over the "
-                                            "function blocks; it is packed\n", design);
+                            if (!(quiet & Q_WARN))
+                                fprintf(stderr, "xc95fit: %s: warning: the design does not fit spread over "
+                                                "the function blocks; it is packed\n", design);
                             pl.spread = -1;
                         }
-                        if (r > 0) status = write_fit(design, output, &net, &st, &pl);
-                        else if (r < 0) status = 2, refused = 1;
+                        if (r > 0) {
+                            res->interconnect = st.wired + st.gated;
+                            res->mcs = res->pts = 0;
+                            for (int j = 0; j < pl.n_slots; j++) {
+                                res->mcs += pl.slot[j].node >= 0;
+                                for (int k = 0; k < XC95_PTS; k++) res->pts += pl.slot[j].use[k] != XT_NONE;
+                            }
+                            /* the delay only where fits are compared */
+                            res->delay = write == W_NEVER || (write == W_PLAIN && res->interconnect)
+                                         ? placed_worst(&net, &pl, design) : 0;
+                            status = write == W_ALWAYS || (write == W_PLAIN && !res->interconnect)
+                                     ? write_fit(design, output, &net, &st, &pl) : 0;
+                        } else if (r < 0) {
+                            status = 2, refused = 1;
+                        }
                         xc95_place_free(&pl);
                     }
                 }
@@ -560,11 +619,39 @@ static int fit_design(const char *design, const char *part, const XMapOptions *o
         xc95_min_reset();
         xbdd_done();
     }
-    if (status == 1 || refused) {
+    if ((status == 1 && !(quiet & Q_FAIL)) || refused) {
         if (err[0]) fprintf(stderr, "xc95fit: %s: %s\n", design, err);
         if (status == 1) fprintf(stderr, "xc95fit: %s: the design does not fit\n", design);
     }
     return status;
+}
+
+/* Fit with the XC9500 interconnect (wired ANDs, gated nodes) and, where
+ * the fit uses it, without: the interconnect is kept only if it does not
+ * take more macrocells or product terms, nor (but with -optimize
+ * density) make the worst path slower, and saves something. */
+static int fit_design(const char *design, const char *part, const XMapOptions *opt,
+                      const char *output)
+{
+    FitResult with = { 0, 0, 0, 0 }, without = { 0, 0, 0, 0 };
+    XMapOptions plain = *opt;
+    plain.interconnect = 0;
+    if (!opt->interconnect) return fit_run(design, part, opt, output, W_ALWAYS, 0, &with);
+    int status = fit_run(design, part, opt, output, W_PLAIN, Q_FAIL, &with);
+    if (status == 1) return fit_run(design, part, &plain, output, W_ALWAYS, Q_WARN, &without);
+    if (status != 0 || !with.interconnect) return status;
+    int alone = fit_run(design, part, &plain, output, W_NEVER, Q_WARN | Q_FAIL, &without);
+    int keep = alone != 0 ||
+               (with.mcs <= without.mcs && with.pts <= without.pts &&
+                (opt->density || with.delay <= without.delay) &&
+                (with.mcs < without.mcs || with.pts < without.pts || with.delay < without.delay));
+    if (keep && alone == 0) {
+        saved_valid = 1;
+        saved_mcs = without.mcs;
+        saved_pts = without.pts;
+        saved_delay = without.delay;
+    }
+    return fit_run(design, part, keep ? opt : &plain, output, W_ALWAYS, Q_WARN, keep ? &with : &without);
 }
 
 int main(int argc, char **argv)
@@ -587,6 +674,8 @@ int main(int argc, char **argv)
                              !strcmp(a, "-pterms") ? &pterms : !strcmp(a, "-inputs") ? &inputs : NULL;
         if (!strcmp(a, "-nocheck")) {
             opt.check = 0;
+        } else if (!strcmp(a, "-nouim")) {
+            opt.interconnect = 0;
         } else if (!strcmp(a, "-spread")) {
             if (n_str_opt == 32) {
                 fprintf(stderr, "xc95fit: too many %s options\n", a);

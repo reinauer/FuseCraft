@@ -1,0 +1,34 @@
+Name     fit_wand;
+PartNo   00;
+Date     12/13/26;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   xc95144pq100;
+
+/* The AND of forty registers, two of every three complemented: more
+   inputs than a function block of the XC9500 has (36), so one function
+   cannot read them all. xc95fit builds the AND of some of them on the
+   interconnect (a wired AND) instead of a macrocell of its own; the
+   complemented ones drive it inverted. z and w read registers of the
+   wired AND alone. */
+
+pin = clk;
+pin = ld;
+pin = [y, z, w];
+pin = [d0..d39];
+pinnode = [q0..q39];
+
+[q0..q39].d = ld & [d0..d39] # !ld & [q0..q39];
+[q0..q39].ck = clk;
+
+y = q0
+  & !q1 & !q2 & q3 & !q4 & !q5 & q6 & !q7 & !q8
+  & q9 & !q10 & !q11 & q12 & !q13 & !q14 & q15 & !q16
+  & !q17 & q18 & !q19 & !q20 & q21 & !q22 & !q23 & q24
+  & !q25 & !q26 & q27 & !q28 & !q29 & q30 & !q31 & !q32
+  & q33 & !q34 & !q35 & q36 & !q37 & !q38 & q39;
+z = q38 & q1 # q39 & q0;
+w = !q37 & d0 # q36 & !d1;

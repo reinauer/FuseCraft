@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""The mapping of xc95fit: designs mapped to XC9500XL macrocells.
+"""The mapping of xc95fit: designs mapped to XC9500XL and XC9500 macrocells.
 
 Every design is compiled by cupl for an XC9500XL device (the help examples
 retargeted, with their pins left to the fitter, and the designs of
@@ -9,8 +9,10 @@ without yosys). xc95fit -map writes the mapped netlist; xc95fit compares
 it with the design itself, and this test compares it once more with its
 own reading of cupl's PLA: random levels at the pins and random register
 states, the same values at every pin, the same next register states and
-controls. Some designs also check the form the mapping chose: product
-term counts, the XOR term, T flip-flops, the clock enable, global nets.
+controls (a wired AND of the XC9500 as the AND of its macrocells, a
+node with an output enable reading 1 while it is off). Some designs also
+check the form the mapping chose: product term counts, the XOR term, T
+flip-flops, the clock enable, global nets.
 
 Usage: xc95fit_map.py <bindir>
 """
@@ -94,12 +96,24 @@ def pla_model(pla, pads, state):
     physical register states and the controls"""
     cache = {}
 
+    def gated(base):
+        """a buried node with an output enable (XC9500): it reads 1 while
+        the enable is off"""
+        f = pla.funcs[base]
+        return not pla.is_pin(base) and ('oe' in f or 'coe' in f)
+
+    def seen(base):
+        v = phys(base)
+        if gated(base):
+            v = v or not func(base, 'oe' if 'oe' in pla.funcs[base] else 'coe')
+        return v
+
     def signal(name):
         """the design's value of an input of the rows"""
         if name.endswith('.pin'):
             return pads[name]
         if name in pla.funcs:
-            return phys(name) ^ (pla.is_pin(name) and pla.low(name))
+            return seen(name) ^ (pla.is_pin(name) and pla.low(name))
         return pads[name] ^ pla.low(name)
 
     def func(base, ext):
@@ -135,7 +149,7 @@ def pla_model(pla, pads, state):
         low = pla.is_pin(base) and pla.low(base)
         k = kind(base)
         if k == '':
-            out[base + '.value'] = phys(base)
+            out[base + '.value'] = seen(base)
         else:
             q = state[base] ^ low
             if k == 'd':
@@ -173,7 +187,7 @@ def pla_model(pla, pads, state):
                 out[base + '.ar'], out[base + '.ap'] = (ap, ar) if low else (ar, ap)
                 out[base + '.clk'] = func(base, 'c' if 'c' in f else 'cc')
         for ext in ('oe', 'coe'):
-            if ext in f:
+            if ext in f and not gated(base):
                 out[base + '.oe'] = func(base, ext)
     return out
 
@@ -182,7 +196,7 @@ def pla_model(pla, pads, state):
 
 class Mapped:
     def __init__(self, text):
-        self.mcs, self.globals, self.inputs = {}, {}, []
+        self.mcs, self.globals, self.inputs, self.wands = {}, {}, [], {}
         mc = None
         for line in text.splitlines():
             if line.startswith('#') or not line.strip():
@@ -193,6 +207,9 @@ class Mapped:
                 self.mcs[words[1]] = mc
             elif words[0] in ('input', 'padread'):
                 self.inputs.append(words[1])
+            elif words[0] == 'wand':
+                # a wired AND of macrocell outputs (XC9500 interconnect)
+                self.wands[words[1]] = cube(line.split('=', 1)[1])
             elif words[0] == 'global':
                 self.globals.setdefault(words[1], []).append((words[2], 'inv' in words[3:]))
             elif words[0] == 'sum':
@@ -233,6 +250,8 @@ def mapped_model(net, pads, design_state):
     def lit_value(name):
         if name in net.mcs:
             return value(name)
+        if name in net.wands:
+            return cube_value(net.wands[name])
         return pads[name]
 
     def cube_value(c):
@@ -255,6 +274,8 @@ def mapped_model(net, pads, design_state):
             return cache[name]
         cache[name] = None
         v = sum_value(mc)
+        if 'gated' in mc['flags']:
+            v = v or not ctl(mc, 'oe')
         cache[name] = v
         return v
 
@@ -271,12 +292,25 @@ def mapped_model(net, pads, design_state):
 
     out = {}
     for name, mc in net.mcs.items():
+        if name.endswith('$reg'):
+            # the register of a buried node with an output enable
+            v = sum_value(mc)
+            if mc['reg'] == 't':
+                v ^= state[name]
+            base = name[:-4]
+            out[base + '.next'] = v
+            out[base + '.ar'], out[base + '.ap'] = ctl(mc, 'ar'), ctl(mc, 'ap')
+            out[base + '.clk'] = ctl(mc, 'clk')
+            continue
         if '$' in name:
             continue
         other, inv = mc.get('takes', (None, False))
         if mc['reg'] == 'comb':
             # a latch gives its next value, other logic its value
             out[name + '.value'] = sum_value(mc)
+            if 'gated' in mc['flags']:
+                out[name + '.value'] = value(name)
+                continue
             if other:
                 out[other + '.value'] = out[name + '.value'] ^ inv
                 out[name + '.value'] = state[name]
@@ -310,8 +344,20 @@ def compare(pla, net, name, steps=300):
     for step in range(steps):
         p = {n: rng.random() < 0.5 for n in pads}
         s = {n: rng.random() < 0.5 for n in regs}
+        if net.wands and step % 2:
+            # the terms that read a wired AND, and the wired AND, mostly
+            # true: each register as they want it
+            terms = [c for mc in net.mcs.values() for c in mc['sum'][0]
+                     if any(n in net.wands for n, _ in c)]
+            for c in terms + list(net.wands.values()):
+                for n, want in c:
+                    if n in s and rng.random() < 0.97:
+                        s[n] = want
         for n, f in pla.funcs.items():
             s.setdefault(n, rng.random() < 0.5)
+        for n in regs:
+            if n.endswith('$reg'):
+                s[n] = s[n[:-4]]
         a = pla_model(pla, p, s)
         b = mapped_model(net, p, s)
         for key, want in a.items():

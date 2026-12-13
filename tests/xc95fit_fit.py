@@ -33,6 +33,21 @@ cupl fits a small design for each of its 5 V XC9500 entries (on the
 XC9536 it names the PLA file without its extension); the two XC95180
 entries are refused, as xc95fit has no device data for that part.
 
+The interconnect of the 5 V XC9500 (designs of tests/xc95fit for the
+XC95144, fitted by cupl):
+
+  fit_wand    the AND of forty registers, most of them complemented, more
+              than the 36 inputs of a block: a wired AND of the
+              interconnect builds the AND of some of them, in place of a
+              macrocell (43 macrocells, 44 with -nouim); the -dump of the
+              fuse map has the interconnect line with several macrocells,
+              and complemented ones drive it inverted (uiminv), also where
+              another block reads them alone
+  fit_gated   buried nodes with an output enable, which read 1 while it
+              is off; with -optimize density the macrocell of the parity
+              n drives the interconnect only while its enable is on
+              (uimoe=oe), the register r becomes logic
+
 Then: ten sums of about twenty terms of nine inputs, packed into two
 blocks of the XC95144XL: the blocks exchange sums so that no export chain
 reaches farther than needed (a PLA written here; every input combination
@@ -191,6 +206,60 @@ def xc95(sim):
         sim.check('fall %d' % n, q1=q1, q2=q2, q3=q3)
 
 
+def wand(sim):
+    rng = random.Random(5)
+    want = [i % 3 == 0 for i in range(40)]
+
+    def check(what, q, d):
+        sim.check(what, y=q == want, z=(q[38] and q[1]) or (q[39] and q[0]),
+                  w=(not q[37] and d[0]) or (q[36] and not d[1]))
+
+    sim.set(clk=0, ld=1, **{'d%d' % i: int(want[i]) for i in range(40)})
+    sim.clock()
+    q = list(want)
+    check('all set', q, want)
+    for n in range(40):
+        # one register the other way, then back
+        d = list(want)
+        d[n] = not d[n]
+        sim.set(**{'d%d' % n: int(d[n])})
+        sim.clock()
+        check('q%d the other way' % n, d, d)
+        sim.set(**{'d%d' % n: int(want[n])})
+        sim.clock()
+        check('q%d back' % n, want, want)
+    q = list(want)
+    for n in range(100):
+        ld = rng.random() < 0.7
+        d = [w if rng.random() < 0.97 else not w for w in want]
+        sim.set(ld=int(ld), **{'d%d' % i: int(d[i]) for i in range(40)})
+        sim.clock()
+        if ld:
+            q = d
+        check('step %d' % n, q, d)
+
+
+def gated(sim):
+    rng = random.Random(6)
+    sim.set(clk=0, d=0, re=0, **{'a%d' % i: 0 for i in range(4)}, **{'e%d' % i: 0 for i in range(6)},
+            **{'x%d' % i: 0 for i in range(4)})
+    sim.step()
+    r = False
+    for n in range(300):
+        a = [rng.random() < 0.5 for _ in range(4)]
+        e = [rng.random() < 0.8 for _ in range(6)]
+        x = [rng.random() < 0.5 for _ in range(4)]
+        dd, re_ = rng.random() < 0.5, rng.random() < 0.5
+        sim.set(d=int(dd), re=int(re_), **{'a%d' % i: int(a[i]) for i in range(4)},
+                **{'e%d' % i: int(e[i]) for i in range(6)}, **{'x%d' % i: int(x[i]) for i in range(4)})
+        sim.clock()
+        r = dd
+        # off, a node reads 1
+        n_ = (sum(a) % 2 == 1) or not all(e)
+        r_ = r or not re_
+        sim.check('step %d' % n, z=(x[0] if r_ else x[1]), **{'y%d' % i: n_ and x[i] for i in range(4)})
+
+
 # PLA, model and the XC9500 parts it is fitted to
 XC9500_FITS = [('fit_count', count, ['xc9572-pc84', 'xc95108-pc84']),
                ('fit_wide', wide, ['xc95144-tq100', 'xc95288-hq208']),
@@ -331,6 +400,47 @@ def main():
             sim.check('q', y=1)
             sim.run()
         print('cupl entries of the XC9500: fitted, XC95180 refused')
+
+        # the interconnect of the XC9500: a wired AND of several
+        # macrocells, a macrocell that drives it while its output enable
+        # is on
+        for name, model, opts, line, mcs, plain in (
+                ('fit_wand', wand, [], 'Wired ANDs on the interconnect: 1, in place of 1 macrocell', 43, 44),
+                ('fit_gated', gated, ['-optimize', 'density'],
+                 'Nodes whose output enable gates the interconnect: 1', 7, 7)):
+            work = root / name
+            work.mkdir()
+            shutil.copy(DESIGNS / (name + '.pld'), work)
+            out = run(['cupl', '-jx', name + '.pld'], work)
+            assert '%s.jed written' % name in out, out[-2000:]
+            out = run(['xc95fit', name + '.pla'] + opts, work)
+            assert ': %d macrocells' % mcs in out, out
+            report = (work / (name + '.fit')).read_text()
+            assert line in report, report
+            assert 'The interconnect saves ' in report, report
+            dump = run(['xc95fit', '-dump', name + '.jed'], work)
+            if name == 'fit_wand':
+                assert re.search(r'^uim \d+ \d+( FB\d+_\d+){2,}$', dump, re.M), dump
+                assert re.search(r'^mc FB\d+_\d+ .*uimoe=vcc uiminv', dump, re.M), dump
+                assert re.search(r'^\s+FB\d+ input \d+\s+wired AND \S+ = !?q\d+ \(FB', report, re.M), report
+            else:
+                assert re.search(r'^mc FB\d+_\d+ .*uimoe=oe', dump, re.M), dump
+                assert re.search(r'^\s+FB\d+_\d+\s+drives n while its output enable is on$', report, re.M), report
+            sim = Sim(bindir, work, name + '.jed', report)
+            model(sim)
+            steps = sim.run()
+            # without the interconnect: no less, and the same behaviour
+            out = run(['xc95fit', name + '.pla', '-nouim', '-o', 'plain.jed'] + opts, work)
+            assert ': %d macrocells' % plain in out, out
+            report = (work / 'plain.fit').read_text()
+            assert 'interconnect' not in report.split('\nPins\n')[0], report
+            dump = run(['xc95fit', '-dump', 'plain.jed'], work)
+            assert 'uimoe=oe' not in dump and 'uiminv' not in dump and not re.search(r'^uim \d+ \d+( FB\d+_\d+){2,}$', dump, re.M), dump
+            sim = Sim(bindir, work, 'plain.jed', report)
+            model(sim)
+            steps += sim.run()
+            print('%s: %d macrocells (%d without the interconnect); %d checks' % (name, mcs, plain, steps),
+                  flush=True)
 
         # five sums of 32 terms that cannot be merged (minterms at least
         # two inputs apart): two fill most of a block, the fifth is split

@@ -1056,6 +1056,40 @@ fit follows what the [XC9500 maps](#xc9500-maps) can do:
 - The XC95288 connects a pin to the interconnect where it is read; its
   input buffer fuses are set for each pin used as an input.
 
+The interconnect does more than carry single macrocell outputs; `-nouim`
+turns both of these off:
+
+- **Wired AND.** A buried combinational node that is the AND of
+  macrocell outputs (true or complemented) needs no macrocell of its
+  own: one block input connects all those macrocells, and a macrocell
+  whose complement the AND takes drives the interconnect inverted
+  (`uiminv`; a block that reads it alone takes the complement back in its
+  terms). The mapping finds such nodes after collapsing, most often the
+  part of a wide AND that does not fit the 36 inputs of a block (`y$1`
+  of `y = q0 & ... & q39`). The wired AND takes the delay of the
+  interconnect, as one macrocell does, so the AND of forty registers is
+  one level of logic instead of two. `-map` lists it as
+  `wand <name> = <cube>`, the report under *Interconnect* with the
+  macrocells it connects.
+- **Output enables on the interconnect.** cupl accepts an output enable
+  on a buried node (`n.oe`). While the enable is off the node reads 1 in
+  every block, as an interconnect line that nothing drives. The fitter
+  either keeps the enable: the macrocell drives the interconnect only
+  while its enable term is on (`uimoe=oe`, a *gated* node, read by every
+  block through the interconnect and never by local feedback); or turns
+  it into logic, `n # !n.oe`, which every reader takes in. It keeps the
+  enable only where that takes fewer product terms (a single enable
+  term, the sum with the complement of the enable larger). Several gated
+  nodes ANDed into one block input form an internal three-state bus. A
+  registered or latched node with an enable keeps its storage in a
+  macrocell of its own (`<name>$reg`) and the enable on the node.
+
+Each design is fitted with these and, where it uses one of them, again
+without them; the fit keeps them only where they take no more
+macrocells and product terms, save at least one of them or some delay,
+and, unless `-optimize density`, leave the slowest path no slower. The
+report then says what they save against the fit without them.
+
 The `xc95180pq160` and `xc95180hq208` entries are refused: *the XC95180
 cannot be fitted; there is no device data for it*.
 
@@ -1104,7 +1138,10 @@ output enable, and the output buffer by slew rate. On the XC9500 a
 macrocell output reaches a block input by local feedback or through the
 interconnect (the wired AND, which arrives with its latest macrocell),
 each with its own delay, and a set or reset term has the delay of a term
-into the sum. It lists
+into the sum. A macrocell that drives the interconnect only while its
+output enable is on also delays the block input by its enable: the
+enable term or global enable as it would reach a pin, then the
+interconnect. It lists
 
 - per output pin: `tPD` from an input pin through logic only, `tCO`
   from a clock pin (also through registers whose clock is a product term

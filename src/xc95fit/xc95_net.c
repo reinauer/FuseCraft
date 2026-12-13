@@ -52,7 +52,10 @@ const char *xnet_prop(const XNet *net, const char *name)
 
 void xnet_free(XNet *net)
 {
-    for (int i = 0; i < net->n_sig; i++) free(net->sig[i].name);
+    for (int i = 0; i < net->n_sig; i++) {
+        free(net->sig[i].name);
+        xcover_free(&net->sig[i].wand);
+    }
     for (int i = 0; i < net->n_node; i++) {
         XNode *n = &net->node[i];
         xcover_free(&n->sum);

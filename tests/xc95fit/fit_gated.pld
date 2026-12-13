@@ -1,0 +1,36 @@
+Name     fit_gated;
+PartNo   00;
+Date     12/13/26;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   xc95144pq100;
+
+/* Buried nodes with an output enable. While the enable is off, a node
+   reads 1, as an interconnect line of the XC9500 that nothing drives.
+   n is a parity with a wide enable: as a plain function, n # !n.oe, it
+   takes more product terms than the parity and its enable term, so
+   with -optimize density the macrocell of n drives the interconnect
+   only while its enable is on. r is a register with an enable. */
+
+pin = clk;
+pin = [a0..a3];
+pin = [e0..e5];
+pin = [x0..x3];
+pin = [y0..y3];
+pin = [d, re, z];
+pinnode = [n, r];
+
+n = a0 $ a1 $ a2 $ a3;
+n.oe = e0 & e1 & e2 & e3 & e4 & e5;
+y0 = n & x0;
+y1 = n & x1;
+y2 = n & x2;
+y3 = n & x3;
+
+r.d = d;
+r.ck = clk;
+r.oe = re;
+z = r & x0 # !r & x1;

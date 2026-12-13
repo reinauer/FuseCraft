@@ -104,6 +104,30 @@ y = a & b # !c & d;
 w = a $ d;
 v = b # c; v.oe = a;
 """),
+    # XC9500: the AND of forty registers, more than a block has inputs,
+    # two of every three complemented: some of them in a wired AND of the
+    # interconnect, complemented ones driving it inverted; z reads two of
+    # them alone
+    ('wand5', 'xc9572pc84', ['d0', 'd1', 'd2', 'd3', 'ld'], ['clk'], """\
+pin = clk; pin = ld; pin = [d0..d3]; pin = y; pin = z;
+pinnode = [q0..q39];
+[q0..q39].ck = clk;
+z = q38 & q1 # !q37 & q0;
+""" + ''.join('q%d.d = ld & %sd%d # !ld & q%d;\n' % (i, '' if i % 3 == 0 else '!', i % 4, i)
+             for i in range(40)) +
+     'y = ' + '\n  & '.join(('q%d' if i % 3 == 0 else '!q%d') % i for i in range(40)) + ';\n'),
+    # XC9500: a buried node with an output enable, kept as such with
+    # -optimize density: its macrocell drives the interconnect only while
+    # the enable is on
+    ('gated5', 'xc9572pc84', ['a0', 'a1', 'a2', 'a3', 'e0', 'e1', 'x0', 'x1'], [], """\
+pin = [a0..a3]; pin = [e0, e1]; pin = [x0, x1]; pin = [y0, y1, y2];
+pinnode = n;
+n = a0 $ a1 $ a2 $ a3;
+n.oe = e0 & e1;
+y0 = n & x0;
+y1 = n & x1;
+y2 = n & !x0;
+""", '-optimize', 'density'),
 ]
 
 
@@ -403,15 +427,15 @@ def main():
     checks = 0
     with tempfile.TemporaryDirectory(prefix='xc95fit-verilog-') as tmp:
         run = Run(bindir, Path(tmp))
-        for name, device, data, clocks, body in DESIGNS:
+        for name, device, data, clocks, body, *opts in DESIGNS:
             src = run.cupl(name, device, body)
 
             # the option changes nothing else; the alias is the same option
-            plain, rc, out = run.fitter(src, name)
+            plain, rc, out = run.fitter(src, name, *opts)
             check(rc == 0, out)
-            timed, rc, out = run.fitter(src, name, '-str', 'Verilog_sim', 'sdf')
+            timed, rc, out = run.fitter(src, name, *opts, '-str', 'Verilog_sim', 'sdf')
             check(rc == 0, (name, out))
-            alias, rc, out = run.fitter(src, name, '-str', 'timing_netlist', 'ON')
+            alias, rc, out = run.fitter(src, name, *opts, '-str', 'timing_netlist', 'ON')
             check(rc == 0, (name, out))
             for ext in ('.jed', '.fit'):
                 check((plain / (name + ext)).read_bytes() == (timed / (name + ext)).read_bytes(), (name, ext))
@@ -419,6 +443,11 @@ def main():
                 check((timed / (name + ext)).read_bytes() == (alias / (name + ext)).read_bytes(), (name, ext))
             check(not (plain / (name + '.vo')).exists(), name)
             checks += 1
+            fit = (timed / f'{name}.fit').read_text()
+            if name == 'wand5':
+                check('Wired ANDs on the interconnect: 1,' in fit, fit)
+            if name == 'gated5':
+                check('Nodes whose output enable gates the interconnect: 1' in fit, fit)
 
             # the SDF delays add up to the report
             vo = (timed / f'{name}.vo').read_text()
