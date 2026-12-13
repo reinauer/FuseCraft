@@ -372,7 +372,8 @@ bool TimingSimulationRunner::prepareFitter(QString *errorOut) {
     QByteArray report;
     if (reportPath.isEmpty() || !readFile(reportPath, &report, errorOut))
         return fail(errorOut, QStringLiteral("No single fitter report was produced. Timing simulation requires an ATF150x or XC9500XL design."));
-    const QString reportText = QString::fromLocal8Bit(report);
+    QString reportText = QString::fromLocal8Bit(report);
+    reportText.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
     QString input, fitterName;
     QStringList arguments;
     if (reportText.startsWith(QStringLiteral("xc95fit fit report"))) {
