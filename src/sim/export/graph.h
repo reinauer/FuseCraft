@@ -1,0 +1,42 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+#ifndef LINCUPL_GRAPH_H
+#define LINCUPL_GRAPH_H
+#include <stdint.h>
+#include "sim_equations.h"
+
+/* Node IDs 0 and 1 are constants. The graph owns all storage, including
+ * pin names. IDs stay stable when the decoder's scratch pool goes away. */
+enum gate { G_UNUSED, G_CONST, G_WIRE, G_NOT, G_AND, G_OR, G_XOR, G_PAD, G_STATE };
+typedef struct {
+    enum gate op;
+    unsigned a, b;
+} net_t;
+
+typedef struct {
+    unsigned q, data, clock, enable, clear, preset, sync_set;
+    int toggle, latch, init, reset_first;
+} storage_t;
+
+typedef struct {
+    char name[128];
+    unsigned drive, enable;
+    int input, output, drain, termination;
+} pad_t;
+
+typedef struct {
+    char device[48];
+    unsigned count, capacity, npins, nregs;
+    net_t *nets;
+    pad_t *pins;
+    storage_t *regs;
+} graph_t;
+
+void graph_init(graph_t *g, const char *device, unsigned nodes, unsigned pins, unsigned regs);
+void graph_free(graph_t *g);
+void graph_pin(graph_t *g, unsigned pin, const char *label, int input, int output);
+void graph_from_equations(graph_t *g, const sim_equations_t *e);
+void jed95_graph(graph_t *g);
+void jed150x_graph(graph_t *g);
+int sim_load_graph(const char *path, const char *library, const char *device,
+                   unsigned flags, graph_t *g, char *error, size_t size);
+#endif

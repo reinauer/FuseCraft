@@ -18,6 +18,7 @@
 #include "sim.h"
 #include "seq.h"
 #include "equations.h"
+#include "export/graph.h"
 #include <ctype.h>
 #include "../fit150x/dev.h"
 
@@ -1572,4 +1573,47 @@ void jed150x_equations(sim_equations_t *e)
         }
     }
     if (chip->power_down) eq_note(e, "Power-down pins are not described.");
+}
+
+/* Export the live gates before the diagnostic equation walker expands
+ * them into products. Unused configuration bits do not create logic. */
+void jed150x_graph(graph_t *g)
+{
+    static const enum gate kind[] = {
+        [J_CONST] = G_CONST, [J_WIRE] = G_WIRE, [J_NOT] = G_NOT,
+        [J_AND] = G_AND, [J_OR] = G_OR, [J_XOR] = G_XOR,
+        [J_PAD] = G_PAD, [J_STATE] = G_STATE, [J_HOLD] = G_WIRE
+    };
+    if (chip->loops) bad("portable export cannot represent a combinational hold loop");
+    if (chip->power_down) bad("portable export cannot represent ATF150x power-down inputs");
+
+    int count = chip->device->params.n_macrocells;
+    graph_init(g, g_device_name, chip->nnodes, chip->package->n_pins, count);
+    for (int i = 2; i < chip->nnodes; i++) {
+        const jnode_t *n = &chip->nodes[i];
+        if (!n->used) continue;
+        if (n->op == J_INVALID) bad("invalid live logic source");
+        g->nets[i] = (net_t){kind[n->op], (unsigned)n->a, (unsigned)n->b};
+    }
+    for (unsigned pin = 1; pin <= g->npins; pin++) {
+        if (!chip->input_used[pin] && !chip->output_used[pin]) continue;
+        int low;
+        graph_pin(g, pin, jedec_pin_name(pin, &low), chip->input_used[pin], chip->output_used[pin]);
+        pad_t *p = &g->pins[pin];
+        p->termination = chip->termination[pin];
+        if (!p->output) continue;
+        const jmacro_t *m = &chip->mc[chip->pin_mc[pin]];
+        p->drive = m->output;
+        p->enable = m->oe;
+        p->drain = m->cfg[C_OPEN_DRAIN];
+    }
+    for (int i = 0; i < count; i++) {
+        const jmacro_t *m = &chip->mc[i];
+        if (!m->used) continue;
+        g->regs[i] = (storage_t){
+            .q = m->state, .data = m->data, .clock = m->clock, .enable = m->enable,
+            .clear = m->clear, .preset = m->preset, .toggle = m->toggle,
+            .init = m->cfg[C_INVERT], .latch = !m->cfg[C_STORAGE]
+        };
+    }
 }

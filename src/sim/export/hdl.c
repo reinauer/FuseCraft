@@ -1,0 +1,288 @@
+/* SPDX-License-Identifier: BSD-2-Clause
+ * Portable functional models. Pin directions refer to the pad. Output
+ * data and register feedback stay separate even on a bidirectional pad.
+ */
+#include "graph.h"
+#include "sim_export.h"
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void verilog_reg(FILE *f, const storage_t *r)
+{
+    unsigned q = r->q;
+    if (r->latch) fputs("  always @* begin\n", f);
+    else {
+        /* Verilog posedge includes X -> 1, including initial settling
+         * of an inverted clock. Require an observed low level first. */
+        fprintf(f, "  reg prev%u;\n  always @(n%u", q, r->clock);
+        if (r->clear) fprintf(f, " or n%u", r->clear);
+        if (r->preset) fprintf(f, " or n%u", r->preset);
+        fputs(") begin\n", f);
+    }
+    fputs("    ", f);
+    if (!r->reset_first && r->clear && r->preset)
+        fprintf(f, "if (n%u && n%u) n%u <= 1'bx;\n    else ", r->clear, r->preset, q);
+    if (r->clear) fprintf(f, "if (n%u) n%u <= 1'b0;\n    else ", r->clear, q);
+    if (r->preset) fprintf(f, "if (n%u) n%u <= 1'b1;\n    else ", r->preset, q);
+    if (r->latch) fprintf(f, "if (n%u) ", r->clock);
+    else fprintf(f, "if (prev%u === 1'b0 && n%u === 1'b1) ", q, r->clock);
+    if (r->sync_set) fprintf(f, "if (n%u) n%u <= 1'b1;\n    else ", r->sync_set, q);
+    if (r->enable != 1) fprintf(f, "if (n%u) ", r->enable);
+    fprintf(f, "n%u <= ", q);
+    if (r->toggle) fprintf(f, "n%u ^ ", q);
+    fprintf(f, "n%u;\n", r->data);
+    if (!r->latch) fprintf(f, "    prev%u = n%u;\n", q, r->clock);
+    fputs("  end\n", f);
+}
+
+static void vhdl_reg(FILE *f, const storage_t *r)
+{
+    unsigned q = r->q;
+    unsigned sense[] = {r->clock, r->clear, r->preset, r->data, r->enable, r->sync_set};
+    fputs("  process(", f);
+    for (int i = 0; i < (r->latch ? 6 : 3); i++) {
+        if (i && !sense[i]) continue;
+        int duplicate = 0;
+        for (int j = 0; j < i; j++) if (sense[j] == sense[i]) duplicate = 1;
+        if (!duplicate) fprintf(f, "%sn%u", i ? ", " : "", sense[i]);
+    }
+    fputs(")\n  begin\n    if ", f);
+    if (!r->reset_first && r->clear && r->preset)
+        fprintf(f, "n%u = '1' and n%u = '1' then n%u <= 'X';\n    elsif ", r->clear, r->preset, q);
+    if (r->clear) fprintf(f, "n%u = '1' then n%u <= '0';\n    elsif ", r->clear, q);
+    if (r->preset) fprintf(f, "n%u = '1' then n%u <= '1';\n    elsif ", r->preset, q);
+    fprintf(f, r->latch ? "n%u = '1' then\n" : "rising_edge(n%u) then\n", r->clock);
+    if (r->sync_set) fprintf(f, "      if n%u = '1' then n%u <= '1';\n      else\n", r->sync_set, q);
+    if (r->enable != 1) fprintf(f, "      if n%u = '1' then\n", r->enable);
+    fprintf(f, "      n%u <= ", q);
+    if (r->toggle) fprintf(f, "n%u xor ", q);
+    fprintf(f, "n%u;\n", r->data);
+    if (r->enable != 1) fputs("      end if;\n", f);
+    if (r->sync_set) fputs("      end if;\n", f);
+    fputs("    end if;\n  end process;\n", f);
+}
+
+static void write_hdl(FILE *f, const graph_t *g, int vhdl)
+{
+    fprintf(f, "%s %s functional model, package pin levels\n", vhdl ? "--" : "//", g->device);
+    if (vhdl)
+        fputs("library ieee;\nuse ieee.std_logic_1164.all;\n\nentity recovered is\n  port (\n", f);
+    else
+        fputs("module recovered (\n", f);
+    int first = 1;
+    for (unsigned i = 1; i <= g->npins; i++) {
+        const pad_t *p = &g->pins[i];
+        if (!p->input && !p->output) continue;
+        if (!first) fputs(vhdl ? ";\n" : ",\n", f);
+        first = 0;
+        if (vhdl) fprintf(f, "    %s : %s std_logic", p->name, p->input ?
+                          (p->output ? "inout" : "in") : "out");
+        else fprintf(f, "    %s wire %s", p->input ?
+                     (p->output ? "inout" : "input") : "output", p->name);
+    }
+    fputs(vhdl ? "\n  );\nend recovered;\n\narchitecture rtl of recovered is\n" : "\n);\n", f);
+    for (unsigned i = 0; i < g->count; i++) {
+        net_t n = g->nets[i];
+        if (!n.op) continue;
+        if (vhdl) fprintf(f, "  signal n%u : std_logic", i);
+        else fprintf(f, "  %s n%u", n.op == G_STATE ? "reg" : "wire", i);
+        if (n.op == G_STATE)
+            fprintf(f, vhdl ? " := '%d'" : " = 1'b%d", g->regs[n.a].init);
+        fputs(";\n", f);
+    }
+    if (vhdl) fputs("begin\n", f);
+    for (unsigned i = 0; i < g->count; i++) {
+        net_t n = g->nets[i];
+        if (!n.op || n.op == G_STATE) continue;
+        fprintf(f, vhdl ? "  n%u <= " : "  assign n%u = ", i);
+        switch (n.op) {
+        case G_CONST: fprintf(f, vhdl ? "'%u'" : "1'b%u", n.a); break;
+        case G_PAD: {
+            const pad_t *p = &g->pins[n.a];
+            const char *s = p->name;
+            if (p->termination == 1) {
+                if (vhdl) fprintf(f, "n%u when %s = 'Z' else %s", i, s, s);
+                else fprintf(f, "(%s === 1'bz) ? n%u : %s", s, i, s);
+            } else {
+                char off = p->termination == 2 ? '1' : p->termination == 3 ? '0' : 'X';
+                if (vhdl) fprintf(f, "'%c' when %s = 'Z' else %s", off, s, s);
+                else fprintf(f, "(%s === 1'bz) ? 1'b%c : %s", s, off, s);
+            }
+            break;
+        }
+        case G_NOT: fprintf(f, vhdl ? "not n%u" : "~n%u", n.a); break;
+        case G_WIRE: fprintf(f, "n%u", n.a); break;
+        case G_AND: fprintf(f, vhdl ? "n%u and n%u" : "n%u & n%u", n.a, n.b); break;
+        case G_OR: fprintf(f, vhdl ? "n%u or n%u" : "n%u | n%u", n.a, n.b); break;
+        case G_XOR: fprintf(f, vhdl ? "n%u xor n%u" : "n%u ^ n%u", n.a, n.b); break;
+        default: break;
+        }
+        fputs(";\n", f);
+    }
+    for (unsigned i = 0; i < g->nregs; i++) {
+        const storage_t *r = &g->regs[i];
+        if (!r->q) continue;
+        if (vhdl) vhdl_reg(f, r);
+        else verilog_reg(f, r);
+    }
+    for (unsigned i = 1; i <= g->npins; i++) {
+        const pad_t *p = &g->pins[i];
+        if (!p->output) continue;
+        if (vhdl) {
+            fprintf(f, "  %s <= 'Z' when n%u = '0' ", p->name, p->enable);
+            if (p->drain) fprintf(f, "or n%u = '1' ", p->drive);
+            fprintf(f, "else n%u when n%u = '1' else 'X';\n", p->drive, p->enable);
+        } else {
+            fprintf(f, "  assign %s = n%u ", p->name, p->enable);
+            if (p->drain) fprintf(f, "& ~n%u ", p->drive);
+            fprintf(f, "? n%u : 1'bz;\n", p->drive);
+        }
+    }
+    fputs(vhdl ? "end rtl;\n" : "endmodule\n", f);
+}
+
+static void write_json(FILE *f, const graph_t *g)
+{
+    static const char *const kinds[] = {
+        "unused", "constant", "wire", "not", "and", "or", "xor", "pad", "state"
+    };
+    fprintf(f, "{\"schema\":1,\"device\":\"%s\",\"npins\":%u,\"ports\":[", g->device, g->npins);
+    int first = 1;
+    for (unsigned i = 1; i <= g->npins; i++) {
+        const pad_t *p = &g->pins[i];
+        if (!p->input && !p->output) continue;
+        fprintf(f, "%s\n{\"pin\":%u,\"name\":\"%s\",\"read\":%d,\"output\":%d,"
+                "\"data\":%u,\"enable\":%u,\"open_drain\":%d,\"termination\":%d}",
+                first ? "" : ",", i, p->name, p->input, p->output, p->drive, p->enable,
+                p->drain, p->termination);
+        first = 0;
+    }
+    fputs("],\"nodes\":[", f);
+    for (unsigned i = 0; i < g->count; i++) {
+        net_t n = g->nets[i];
+        if (n.op) fprintf(f, "%s\n[%u,\"%s\",%u,%u]", i ? "," : "", i, kinds[n.op], n.a, n.b);
+    }
+    fputs("],\"storage\":[", f);
+    first = 1;
+    for (unsigned i = 0; i < g->nregs; i++) {
+        const storage_t *r = &g->regs[i];
+        if (!r->q) continue;
+        fprintf(f, "%s\n{\"id\":%u,\"q\":%u,\"data\":%u,\"clock\":%u,\"enable\":%u,"
+                "\"clear\":%u,\"preset\":%u,\"sync_set\":%u,\"initial\":%d,"
+                "\"toggle\":%d,\"latch\":%d,\"reset_first\":%d}", first ? "" : ",",
+                i, r->q, r->data, r->clock, r->enable, r->clear, r->preset, r->sync_set,
+                r->init, r->toggle, r->latch, r->reset_first);
+        first = 0;
+    }
+    fputs("]}\n", f);
+}
+
+static int pin_names(graph_t *g, const char *path, char *error, size_t size)
+{
+    FILE *f = fopen(path, "r");
+    if (!f) {
+        snprintf(error, size, "cannot open %s", path);
+        return 0;
+    }
+    unsigned char *seen = calloc(g->npins + 1, 1);
+    char line[4096];
+    unsigned lineno = 0;
+    int ok = seen != NULL;
+    while (ok && fgets(line, sizeof(line), f)) {
+        lineno++;
+        if (!strchr(line, '\n') && !feof(f)) { ok = 0; break; }
+        for (char *w = strtok(line, " \r\n\t"); w; w = strtok(NULL, " \r\n\t")) {
+            if (*w == '#') break;
+            char *colon = strrchr(w, ':');
+            if (!colon || colon == w || colon - w > 79 || !isdigit((unsigned char)colon[1])) {
+                ok = 0;
+                break;
+            }
+            *colon++ = 0;
+            char *end;
+            unsigned long p = strtoul(colon, &end, 10);
+            if (*end || !p || p > g->npins || seen[p] || !strcmp(w, "/")) {
+                ok = 0;
+                break;
+            }
+            seen[p] = 1;
+            /* Port values are physical. A label never inserts an inverter. */
+            graph_pin(g, (unsigned)p, w + (*w == '/'), 0, 0);
+        }
+    }
+    free(seen);
+    if (ferror(f)) ok = 0;
+    fclose(f);
+    if (!ok) snprintf(error, size, "%s line %u: invalid or duplicate pin assignment", path, lineno);
+    return ok;
+}
+
+/* A stable prefix keeps HDL keywords and internal net names out of the
+ * port namespace. Numeric package names remain P1, P2, ... */
+static int prepare_names(graph_t *g, char *error, size_t size)
+{
+    int ports = 0;
+    for (unsigned i = 1; i <= g->npins; i++) {
+        pad_t *p = &g->pins[i];
+        if (!p->output && !p->input) continue;
+        ports++;
+        char id[128];
+        snprintf(id, sizeof(id), "P%u", i);
+        if (!strcmp(id, p->name)) continue;
+        for (unsigned j = 1; j < i; j++) {
+            if (!g->pins[j].input && !g->pins[j].output) continue;
+            if (!strcmp(g->pins[j].name, p->name)) {
+                snprintf(error, size, "duplicate name on pins %u and %u", j, i);
+                return 0;
+            }
+        }
+    }
+    if (!ports) {
+        snprintf(error, size, "no active pins");
+        return 0;
+    }
+    for (unsigned i = 1; i <= g->npins; i++) {
+        pad_t *p = &g->pins[i];
+        if (!p->output && !p->input) continue;
+        char id[128];
+        size_t k = (size_t)snprintf(id, sizeof(id), "P%u", i);
+        if (!strcmp(id, p->name)) continue;
+        id[k++] = '_';
+        for (const unsigned char *s = (unsigned char *)p->name; *s; s++) {
+            if (k + 4 >= sizeof(id)) {
+                snprintf(error, size, "encoded name too long for pin %u", i);
+                return 0;
+            }
+            if (*s < 128 && isalnum(*s)) id[k++] = (char)*s;
+            else k += (size_t)snprintf(id + k, sizeof(id) - k, "x%02X", *s);
+        }
+        id[k] = 0;
+        strcpy(p->name, id);
+    }
+    return 1;
+}
+
+int sim_export(FILE *out, const char *path, const char *library, const char *device,
+               unsigned flags, const char *format, const char *pins, char *error, size_t size)
+{
+    graph_t g;
+    int vhdl = !strcmp(format, "vhdl");
+    int json = !strcmp(format, "graph-json");
+    if (!(vhdl || json || !strcmp(format, "verilog"))) {
+        snprintf(error, size, "unknown source format %s", format);
+        return 0;
+    }
+    if (!sim_load_graph(path, library, device, flags, &g, error, size)) return 0;
+    int ok = (!pins || pin_names(&g, pins, error, size)) && prepare_names(&g, error, size);
+    if (ok) {
+        if (json) write_json(out, &g);
+        else write_hdl(out, &g, vhdl);
+        if (ferror(out)) {
+            snprintf(error, size, "error writing source");
+            ok = 0;
+        }
+    }
+    graph_free(&g);
+    return ok;
+}

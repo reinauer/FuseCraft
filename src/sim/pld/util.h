@@ -21,7 +21,7 @@
 void announce_output(void);
 
 /* Emit a recoverable diagnostic and count it for --strict. */
-void report_warning(FILE *err, const char *format, ...);
+void pld_report_warning(FILE *err, const char *format, ...);
 
 /* Pin and label arrays are sized for the largest supported package. A label
  * holds a pin name of up to 79 characters, with a leading '/' if active low. */

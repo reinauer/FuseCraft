@@ -27,6 +27,7 @@
 #include "sim.h"
 #include "seq.h"
 #include "equations.h"
+#include "export/graph.h"
 #include <ctype.h>
 #include <time.h>
 #include "locate.h"
@@ -1153,7 +1154,7 @@ static void design_name(const char *path, char *name, size_t size)
     }
 }
 
-int sim_jed_equations(const char *path, const char *library, const char *device,
+static int read_logic(graph_t *graph, const char *path, const char *library, const char *device,
                       unsigned flags, sim_equations_t *equations, char *error, size_t size)
 {
     volatile int result = 0;
@@ -1183,7 +1184,11 @@ int sim_jed_equations(const char *path, const char *library, const char *device,
         load_jedec_file(path, ((flags & SIM_LOAD_PLD_NAMES) ? JLOAD_NAMES : 0) |
                               ((flags & SIM_LOAD_STRICT) ? JLOAD_STRICT : 0));
         design_name(path, equations->name, sizeof(equations->name));
-        if (jed150x_active()) {
+        if (graph && jed150x_active()) {
+            jed150x_graph(graph);
+        } else if (graph && jed95_active()) {
+            jed95_graph(graph);
+        } else if (jed150x_active()) {
             jed150x_equations(equations);
         } else if (jed95_active()) {
             jed95_equations(equations);
@@ -1191,7 +1196,10 @@ int sim_jed_equations(const char *path, const char *library, const char *device,
             sim_allocate();
             equations_legacy(equations);
         }
-        eq_finish(equations);
+        if (!graph || !graph->nets) {
+            eq_finish(equations);
+            if (graph) graph_from_equations(graph, equations);
+        }
         result = 1;
     }
     if (!result) sim_equations_free(equations);
@@ -1201,6 +1209,23 @@ int sim_jed_equations(const char *path, const char *library, const char *device,
     jed150x_reset();
     jed95_reset();
     return result;
+}
+
+int sim_jed_equations(const char *path, const char *library, const char *device,
+                      unsigned flags, sim_equations_t *equations, char *error, size_t size)
+{
+    return read_logic(NULL, path, library, device, flags, equations, error, size);
+}
+
+int sim_load_graph(const char *path, const char *library, const char *device,
+                   unsigned flags, graph_t *graph, char *error, size_t size)
+{
+    sim_equations_t equations;
+    memset(graph, 0, sizeof(*graph));
+    int ok = read_logic(graph, path, library, device, flags, &equations, error, size);
+    if (ok) sim_equations_free(&equations);
+    else graph_free(graph);
+    return ok;
 }
 
 /* Transfer decoded model ownership before phase_end releases scratch. */

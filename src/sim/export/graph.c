@@ -1,0 +1,146 @@
+/* SPDX-License-Identifier: BSD-2-Clause */
+#include "../sim.h"
+#include "graph.h"
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+void graph_free(graph_t *g)
+{
+    free(g->nets);
+    free(g->pins);
+    free(g->regs);
+    memset(g, 0, sizeof(*g));
+}
+
+void graph_init(graph_t *g, const char *device, unsigned nodes, unsigned pins, unsigned regs)
+{
+    snprintf(g->device, sizeof(g->device), "%s", device);
+    g->capacity = g->count = nodes;
+    g->npins = pins;
+    g->nregs = regs;
+    g->nets = calloc(nodes, sizeof(*g->nets));
+    g->pins = calloc(pins + 1, sizeof(*g->pins));
+    g->regs = calloc(regs + 1, sizeof(*g->regs));
+    if (!g->nets || !g->pins || !g->regs)
+        fatal_error(ERR_OUT_OF_MEMORY, "decoded logic");
+    g->nets[0].op = g->nets[1].op = G_CONST;
+    g->nets[1].a = 1;
+}
+
+void graph_pin(graph_t *g, unsigned pin, const char *label, int input, int output)
+{
+    pad_t *p = &g->pins[pin];
+    p->input |= input;
+    p->output |= output;
+    if (!label || !*label) snprintf(p->name, sizeof(p->name), "P%u", pin);
+    else snprintf(p->name, sizeof(p->name), "%s", label);
+}
+
+static unsigned gate(graph_t *g, enum gate op, unsigned a, unsigned b)
+{
+    if (op == G_NOT && a < 2) return !a;
+    if (op == G_OR && !a) return b;
+    if (op == G_AND && a == 1) return b;
+    if (g->count == g->capacity) {
+        if (g->capacity >= 4000000) fatal_error(ERR_JEDEC_DEVICE, "export graph too large");
+        unsigned n = g->capacity * 2;
+        net_t *p = realloc(g->nets, (size_t)n * sizeof(*p));
+        if (!p) fatal_error(ERR_OUT_OF_MEMORY, "logic gates");
+        g->nets = p;
+        g->capacity = n;
+    }
+    g->nets[g->count] = (net_t){op, a, b};
+    return g->count++;
+}
+
+/* Literals in the CUPL view use declared polarity. Nets in the graph
+ * always refer to physical levels, even for active-low names. */
+static unsigned expression(graph_t *g, const sim_equations_t *e, const sim_eq_equation_t *q)
+{
+    unsigned result = 0;
+    for (unsigned k = 0; k < q->ngroups; k++) {
+        const sim_eq_sum_t *s = &q->group[k];
+        unsigned sum = 0;
+        for (unsigned i = 0; i < s->nterms; i++) {
+            const sim_eq_term_t *t = &s->terms[i];
+            unsigned product = 1;
+            for (unsigned j = 0; j < t->nliterals; j++) {
+                sim_eq_literal_t l = t->literals[j];
+                unsigned v = l.signal + 2;
+                if (l.negated ^ e->signals[l.signal].low) v = gate(g, G_NOT, v, 0);
+                product = gate(g, G_AND, product, v);
+            }
+            sum = gate(g, G_OR, sum, product);
+        }
+        result = k ? gate(g, G_XOR, result, sum) : sum;
+    }
+    return result;
+}
+
+static int is_data(const char *x)
+{
+    return !*x || !strcmp(x,"d") || !strcmp(x,"t") || !strcmp(x,"l");
+}
+
+void graph_from_equations(graph_t *g, const sim_equations_t *e)
+{
+    graph_init(g, e->device, 2 + e->nsignals, e->npins, e->nsignals);
+    for (unsigned i = 0; i < e->nsignals; i++) {
+        const sim_eq_signal_t *s = &e->signals[i];
+        if (s->unused) continue;
+        int pad = s->pin && s->pin <= e->npins;
+        if (s->ext[0] && strcmp(s->ext, "io"))
+            fatal_error(ERR_JEDEC_DEVICE, "unsupported feedback selector in HDL export");
+        if (pad) {
+            int input = s->role == SIM_EQ_INPUT || s->ext[0];
+            graph_pin(g, s->pin, s->name, input, !input);
+            if (input) g->nets[i+2] = (net_t){G_PAD, s->pin, 0};
+            else {
+                g->pins[s->pin].drive = i + 2;
+                g->pins[s->pin].enable = 1;
+            }
+        }
+        g->regs[i].enable = 1;
+        g->regs[i].reset_first = 1;
+    }
+    for (unsigned i = 0; i < e->nequations; i++) {
+        const sim_eq_equation_t *q = &e->equations[i];
+        const sim_eq_signal_t *s = &e->signals[q->signal];
+        if (s->unused) continue;
+        if (q->truncated) fatal_error(ERR_JEDEC_DEVICE, "truncated product list");
+        unsigned id = q->signal + 2;
+        const char *x = q->ext;
+        unsigned v = expression(g, e, q);
+        int negative = q->negated ^ (is_data(x) && s->low);
+        storage_t *r = &g->regs[q->signal];
+        if (!*x) {
+            g->nets[id] = (net_t){negative ? G_NOT : G_WIRE, v, 0};
+        } else if (is_data(x)) {
+            unsigned state = gate(g, G_STATE, q->signal, 0);
+            g->nets[id] = (net_t){negative ? G_NOT : G_WIRE, state, 0};
+            r->q = state;
+            r->data = v;
+            r->toggle = !strcmp(x,"t");
+            r->latch = !strcmp(x,"l");
+            if (q->clock >= 0 && !r->clock)
+                r->clock = q->clock_falling ? gate(g, G_NOT, q->clock + 2, 0) : (unsigned)q->clock + 2;
+        } else {
+            if (negative) v = gate(g, G_NOT, v, 0);
+            if (!strcmp(x,"ck") || !strcmp(x,"le")) r->clock = v;
+            else if (!strcmp(x,"ce")) r->enable = v;
+            else if (!strcmp(x,"ar")) r->clear = v;
+            else if (!strcmp(x,"ap")) r->preset = v;
+            else if (!strcmp(x,"sp")) r->sync_set = v;
+            else if (!strcmp(x,"oe") && s->pin && s->pin <= e->npins)
+                g->pins[s->pin].enable = v;
+            else fatal_error(ERR_JEDEC_DEVICE, "unsupported control in HDL export");
+        }
+    }
+    for (unsigned i = 0; i < e->nsignals; i++) {
+        if (e->signals[i].unused) continue;
+        if (!g->nets[i+2].op) fatal_error(ERR_JEDEC_DEVICE, "unresolved logic in HDL export");
+        if (g->regs[i].q && !g->regs[i].clock)
+            fatal_error(ERR_JEDEC_DEVICE, "unresolved storage clock in HDL export");
+    }
+}

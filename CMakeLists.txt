@@ -117,6 +117,8 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/seq.c
     src/sim/seqlegacy.c
     src/sim/equations.c
+    src/sim/export/graph.c
+    src/sim/export/hdl.c
     src/sim/pld/convert.c
     src/sim/pld/cupl.c
     src/sim/pld/design.c
@@ -1645,6 +1647,19 @@ if(Python3_EXECUTABLE)
                 "${CMAKE_CURRENT_SOURCE_DIR}/src/sim/pld/tests/${_case}.py")
         set_tests_properties(jed2pld_${_case} PROPERTIES TIMEOUT 600)
     endforeach()
+    find_program(IVERILOG_EXECUTABLE iverilog)
+    find_program(VVP_EXECUTABLE vvp)
+    find_program(GHDL_EXECUTABLE ghdl)
+    if(IVERILOG_EXECUTABLE AND VVP_EXECUTABLE)
+        add_test(NAME jedsim_verilog COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_hdl.py" "$<TARGET_FILE:jedsim>" verilog)
+        set_tests_properties(jedsim_verilog PROPERTIES TIMEOUT 900)
+    endif()
+    if(GHDL_EXECUTABLE)
+        add_test(NAME jedsim_vhdl COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_hdl.py" "$<TARGET_FILE:jedsim>" vhdl)
+        set_tests_properties(jedsim_vhdl PROPERTIES TIMEOUT 900)
+    endif()
     add_test(NAME jedsim_strict
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_strict.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_equations
