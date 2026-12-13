@@ -149,6 +149,7 @@ CuplHighlighter::Language CuplHighlighter::languageForFile(const QString &filePa
         return Language::Pld;
     }
     const QString ext = QFileInfo(filePath).suffix().toLower();
+    if (ext == "v" || ext == "sv" || ext == "vh" || ext == "svh") return Language::Verilog;
     if (ext == QLatin1String("si")) {
         return Language::Si;
     }
@@ -160,7 +161,7 @@ CuplHighlighter::Language CuplHighlighter::languageForFile(const QString &filePa
     }
     static const QStringList pld = {
         QStringLiteral("pld"), QStringLiteral("m"), QStringLiteral("mac"),
-        QStringLiteral("doc"), QStringLiteral("sim"), QStringLiteral("def")
+        QStringLiteral("doc"), QStringLiteral("sim"), QStringLiteral("def"), QStringLiteral("synth")
     };
     return pld.contains(ext) ? Language::Pld : Language::None;
 }
@@ -439,6 +440,9 @@ void CuplHighlighter::highlightBlock(const QString &text) {
     case Language::None:
         setCurrentBlockState(0);
         break;
+    case Language::Verilog:
+        setCurrentBlockState(scanVerilog(text, state));
+        break;
     case Language::Pld:
         setCurrentBlockState(scanSource(text, 0, state, false));
         break;
@@ -452,4 +456,65 @@ void CuplHighlighter::highlightBlock(const QString &text) {
         highlightListing(text, state, true);
         break;
     }
+}
+
+int CuplHighlighter::scanVerilog(const QString &text, int state) {
+    static const WordSet keywords = {
+        "always", "always_comb", "always_ff", "always_latch", "and", "assign",
+        "automatic", "begin", "bit", "buf", "case", "casex", "casez", "default",
+        "else", "end", "endcase", "endfunction", "endgenerate", "endmodule",
+        "endtask", "enum", "for", "function", "generate", "genvar", "if",
+        "initial", "inout", "input", "integer", "localparam", "logic", "module",
+        "nand", "negedge", "nor", "not", "or", "output", "parameter", "posedge",
+        "reg", "repeat", "signed", "supply0", "supply1", "task", "time", "tri",
+        "typedef", "unsigned", "wait", "while", "wire", "xnor", "xor"
+    };
+    int position = 0;
+    if (state & kInComment) {
+        const int end = text.indexOf(QStringLiteral("*/"));
+        setFormat(0, end < 0 ? text.size() : end + 2, m_comment);
+        if (end < 0) return kInComment;
+        position = end + 2;
+    }
+    while (position < text.size()) {
+        const int start = position;
+        const QChar c = text[position];
+        if (text.mid(position, 2) == QStringLiteral("//")) {
+            setFormat(position, text.size() - position, m_comment);
+            return 0;
+        }
+        if (text.mid(position, 2) == QStringLiteral("/*")) {
+            const int end = text.indexOf(QStringLiteral("*/"), position + 2);
+            setFormat(position, end < 0 ? text.size() - position : end + 2 - position, m_comment);
+            if (end < 0) return kInComment;
+            position = end + 2;
+        } else if (c == QLatin1Char('"')) {
+            ++position;
+            while (position < text.size()) {
+                if (text[position] == QLatin1Char('\\')) position = qMin(position + 2, int(text.size()));
+                else if (text[position++] == QLatin1Char('"')) break;
+            }
+            setFormat(start, position - start, m_string);
+        } else if (c == QLatin1Char('\\')) {
+            while (position < text.size() && !text[position].isSpace()) ++position;
+        } else if (c == QLatin1Char('`') || c == QLatin1Char('$')) {
+            ++position;
+            while (position < text.size() && (isWordChar(text[position]) || text[position] == QLatin1Char('$'))) ++position;
+            setFormat(start, position - start, m_directive);
+        } else if (isWordStart(c)) {
+            ++position;
+            while (position < text.size() && (isWordChar(text[position]) || text[position] == QLatin1Char('$'))) ++position;
+            if (keywords.contains(text.mid(start, position - start))) setFormat(start, position - start, m_keyword);
+        } else if (c.isDigit() || c == QLatin1Char('\'')) {
+            ++position;
+            while (position < text.size() && (text[position].isLetterOrNumber() ||
+                   QStringLiteral("_'?.").contains(text[position]))) ++position;
+            setFormat(start, position - start, m_number);
+        } else {
+            if (QStringLiteral("~!&|^+-*/%<>?:").contains(c)) setFormat(position, 1, m_logic);
+            else if (c == QLatin1Char('=')) setFormat(position, 1, m_assign);
+            ++position;
+        }
+    }
+    return 0;
 }

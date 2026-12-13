@@ -28,6 +28,9 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -76,6 +79,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     m_process = new QProcess(this);
     m_process->setProcessChannelMode(QProcess::MergedChannels);
+    configureToolProcess();
     connect(m_process, &QProcess::readyReadStandardOutput, this, &MainWindow::onProcessReadyRead);
     connect(m_process, &QProcess::finished, this, &MainWindow::onProcessFinished);
     connect(m_process, &QProcess::errorOccurred, this, &MainWindow::onProcessError);
@@ -100,7 +104,7 @@ MainWindow::~MainWindow() {
         m_timingRunner->cancel();
     }
     if (m_process && m_process->state() != QProcess::NotRunning) {
-        m_process->kill();
+        killToolProcess();
         m_process->waitForFinished(1000);
     }
 }
@@ -396,6 +400,7 @@ void MainWindow::buildMenusAndToolbars() {
         lincuplIcon(QStringLiteral("new")),
         QStringLiteral("&New Project..."), QKeySequence::New,
         this, &MainWindow::actionNewProject);
+    fileMenu->addAction(QStringLiteral("New Verilog Project..."), this, &MainWindow::actionNewVerilogProject);
     fileMenu->addAction(QStringLiteral("New &Empty PLD"), this, &MainWindow::actionNewEmptyPld);
     QAction *actNewSi = fileMenu->addAction(
         lincuplIcon(QStringLiteral("new-si")),
@@ -416,7 +421,7 @@ void MainWindow::buildMenusAndToolbars() {
             m_projectPld.isEmpty() ? QString() : QFileInfo(m_projectPld).absolutePath());
         if (folder.isEmpty()) return;
         const QString design = QFileDialog::getOpenFileName(this, QStringLiteral("Open Project"),
-            folder, QStringLiteral("CUPL Designs (*.pld *.PLD);;All Files (*)"));
+            folder, QStringLiteral("Logic Designs (*.pld *.PLD *.v *.sv);;All Files (*)"));
         if (!design.isEmpty()) openProject(design);
     });
     fileMenu->addAction(QStringLiteral("Allow Include Folder..."), this, [this] {
@@ -526,6 +531,7 @@ void MainWindow::buildMenusAndToolbars() {
     QAction *actCompOpts = optionsMenu->addAction(
         lincuplIcon(QStringLiteral("options")),
         QStringLiteral("&Compiler Options..."), this, &MainWindow::actionCompilerOptions);
+    optionsMenu->addAction(QStringLiteral("Verilog Project..."), this, &MainWindow::actionVerilogSettings);
     optionsMenu->addAction(QStringLiteral("&Simulator Options..."),
                            this, &MainWindow::actionSimulatorOptions);
     optionsMenu->addSeparator();
@@ -683,7 +689,8 @@ bool MainWindow::isCompanionOutputExtension(const QString &filePath) {
         QStringLiteral("doc"), QStringLiteral("jed"), QStringLiteral("lst"),
         QStringLiteral("abs"), QStringLiteral("pla"), QStringLiteral("so"),
         QStringLiteral("wo"),  QStringLiteral("mx"),  QStringLiteral("pds"),
-        QStringLiteral("edf"), QStringLiteral("pdf"), QStringLiteral("sim")
+        QStringLiteral("edf"), QStringLiteral("pdf"), QStringLiteral("sim"),
+        QStringLiteral("synth"), QStringLiteral("rtlmap")
     };
     return kReadOnlyExts.contains(ext);
 }
@@ -974,7 +981,7 @@ bool MainWindow::saveTab(int tabIndex, bool saveAs) {
                                         : targetPath;
         targetPath = QFileDialog::getSaveFileName(
             this, QStringLiteral("Save CUPL File"), defaultName,
-            QStringLiteral("CUPL Files (*.pld *.PLD *.si *.SI *.m *.mac);;All Files (*)"));
+            QStringLiteral("Logic Sources (*.pld *.PLD *.v *.sv *.vh *.svh *.pins *.json *.si *.SI *.m *.mac);;All Files (*)"));
         if (targetPath.isEmpty()) {
             return false;
         }
@@ -1104,7 +1111,29 @@ void MainWindow::actionNewSimulationWizard() {
         pldText = cur->toPlainText();
     }
 
-    NewSimDialog dlg(pldText, suggestedSi, this);
+    QHash<QString, QString> signalLabels;
+    if (VerilogProject::isSource(pldPath)) {
+        QFile generated(VerilogProject::companion(pldPath, QStringLiteral("synth")));
+        if (!generated.open(QIODevice::ReadOnly)) {
+            QMessageBox::information(this, QStringLiteral("New Simulation"),
+                QStringLiteral("Compile the Verilog design first to create its simulation signal names."));
+            return;
+        }
+        pldText = QString::fromUtf8(generated.readAll());
+        QFile mapFile(VerilogProject::companion(pldPath, QStringLiteral("rtlmap")));
+        if (mapFile.open(QIODevice::ReadOnly) && mapFile.size() <= 4 * 1024 * 1024) {
+            const auto mapping = QJsonDocument::fromJson(mapFile.readAll()).object();
+            if (mapping.value(QStringLiteral("device")).toString().compare(designDevice(pldPath), Qt::CaseInsensitive) == 0) {
+                for (const auto &entry : mapping.value(QStringLiteral("signals")).toArray()) {
+                    const auto mapped = entry.toObject();
+                    const QString symbol = mapped.value(QStringLiteral("symbol")).toString();
+                    const QString name = mapped.value(QStringLiteral("name")).toString();
+                    if (!symbol.isEmpty() && !name.isEmpty()) signalLabels.insert(symbol.toLower(), name);
+                }
+            }
+        }
+    }
+    NewSimDialog dlg(pldText, suggestedSi, this, signalLabels);
     if (dlg.exec() != QDialog::Accepted) {
         return;
     }
@@ -1125,7 +1154,7 @@ void MainWindow::actionOpenFile() {
 
     const QStringList files = QFileDialog::getOpenFileNames(
         this, QStringLiteral("Open CUPL / Simulation File"), startDir,
-        QStringLiteral("CUPL & Simulation Files (*.pld *.PLD *.si *.SI *.vcd *.VCD *.m *.mac *.doc *.jed *.lst *.so *.pla *.abs *.sim);;All Files (*)"));
+        QStringLiteral("Logic & Simulation Files (*.v *.sv *.vh *.svh *.pins *.json *.pld *.PLD *.si *.SI *.vcd *.VCD *.m *.mac *.doc *.jed *.lst *.so *.pla *.abs *.sim);;All Files (*)"));
     for (const QString &f : files) {
         openFile(f, true);
     }
@@ -1317,6 +1346,21 @@ bool MainWindow::updateActivePldDevice(const QString &mnemonic) {
     if (mnemonic.isEmpty()) {
         return false;
     }
+    const QString design = activeDesignPldPath();
+    if (VerilogProject::isSource(design)) {
+        VerilogProject project;
+        QString error;
+        if (!VerilogProject::load(design, &project, &error)) return false;
+        project.device = mnemonic;
+        if (!project.save(design, &error)) {
+            QMessageBox::warning(this, QStringLiteral("Verilog Project"), error);
+            return false;
+        }
+        m_sourceDeviceMnemonic = mnemonic;
+        m_inspectorRevision = -1;
+        updateWindowTitleAndStatus();
+        return true;
+    }
     CodeEditor *targetEd = nullptr;
     if (CodeEditor *cur = currentEditor()) {
         if (!cur->isReadOnly() &&
@@ -1354,10 +1398,11 @@ bool MainWindow::updateActivePldDevice(const QString &mnemonic) {
 }
 
 void MainWindow::actionSelectDevice() {
-    QString initialDev = m_deviceOverride;
+    const bool verilog = VerilogProject::isSource(activeDesignPldPath());
+    QString initialDev = verilog ? designDevice(activeDesignPldPath()) : m_deviceOverride;
     bool hasEditablePld = false;
     if (CodeEditor *ed = currentEditor()) {
-        if (!ed->isReadOnly()) {
+        if (!ed->isReadOnly() && !verilog) {
             hasEditablePld = true;
             const QString inFile = extractPldDeviceMnemonic(ed->toPlainText());
             if (!inFile.isEmpty()) {
@@ -1376,6 +1421,12 @@ void MainWindow::actionSelectDevice() {
 
     if (!dlg.selectedLibraryPath().isEmpty()) {
         ToolPaths::setActiveDeviceLibrary(dlg.selectedLibraryPath());
+    }
+    if (verilog) {
+        updateActivePldDevice(dlg.selectedMnemonic());
+        m_deviceOverride.clear();
+        updateWindowTitleAndStatus();
+        return;
     }
     if (dlg.shouldUpdatePldHeader()) {
         updateActivePldDevice(dlg.selectedMnemonic());
@@ -1426,18 +1477,18 @@ QString MainWindow::activeDesignPldPath() const {
     }
     if (CodeEditor *cur = currentEditor()) {
         if (!cur->filePath().isEmpty()) {
-            if (cur->filePath().endsWith(QStringLiteral(".pld"), Qt::CaseInsensitive)) {
+            if (VerilogProject::isDesign(cur->filePath())) {
                 return cur->filePath();
             }
-            const QString siblingPld = findCompanionFile(cur->filePath(), QStringLiteral("pld"));
-            if (!siblingPld.isEmpty()) {
-                return siblingPld;
+            for (const QString &ext : {QStringLiteral("pld"), QStringLiteral("v"), QStringLiteral("sv")}) {
+                const QString sibling = findCompanionFile(cur->filePath(), ext);
+                if (!sibling.isEmpty()) return sibling;
             }
         }
     }
     for (int i = 0; i < m_tabWidget->count(); ++i) {
         CodeEditor *ed = editorAt(i);
-        if (ed && ed->filePath().endsWith(QStringLiteral(".pld"), Qt::CaseInsensitive)) {
+        if (ed && VerilogProject::isDesign(ed->filePath())) {
             return ed->filePath();
         }
     }
@@ -1470,6 +1521,10 @@ QString MainWindow::findCompanionFile(const QString &baseSourcePath, const QStri
     if (baseSourcePath.isEmpty()) {
         return QString();
     }
+    if (extWithoutDot == QStringLiteral("rtl.json")) {
+        const QString path = VerilogProject::companion(baseSourcePath, extWithoutDot);
+        return QFileInfo(path).isFile() ? path : QString();
+    }
     const QFileInfo fi(baseSourcePath);
     const QDir dir = fi.dir();
     if (!dir.exists()) {
@@ -1480,7 +1535,7 @@ QString MainWindow::findCompanionFile(const QString &baseSourcePath, const QStri
     candidateStems.append(fi.completeBaseName());
 
     // Also check Header "Name <design>;" because CUPL names .jed after Header Name unless -n is passed
-    if (CodeEditor *ed = editorForPath(baseSourcePath)) {
+    if (CodeEditor *ed = editorForPath(baseSourcePath); ed && !VerilogProject::isSource(baseSourcePath)) {
         const QString hdrName = extractPldHeaderName(ed->toPlainText());
         if (!hdrName.isEmpty() && !candidateStems.contains(hdrName, Qt::CaseInsensitive)) {
             candidateStems.append(hdrName);
@@ -1532,7 +1587,7 @@ bool MainWindow::ensureActiveSourceSaved(const QStringList &allowedExts, QString
             if (!pld.isEmpty()) {
                 if (CodeEditor *pldEd = editorForPath(pld)) {
                     if (pldEd->document()->isModified()) {
-                        saveTab(m_tabWidget->indexOf(pldEd), false);
+                        if (!saveTab(m_tabWidget->indexOf(pldEd), false)) return false;
                     }
                 }
                 *resolvedPathOut = pld;
@@ -1569,8 +1624,8 @@ void MainWindow::startCompile(bool deviceIndependent) {
     }
     QString pldPath;
     if (!ensureActiveSourceSaved({QStringLiteral("pld")}, &pldPath)) {
-        QMessageBox::information(this, QStringLiteral("No .PLD File Open"),
-                                 QStringLiteral("Please open or save a .PLD design file before compiling."));
+        QMessageBox::information(this, QStringLiteral("No Design Open"),
+                                 QStringLiteral("Open or save a CUPL or Verilog design before compiling."));
         return;
     }
 
@@ -1592,8 +1647,19 @@ void MainWindow::startCompile(bool deviceIndependent) {
     if (!libPath.isEmpty()) {
         args << QStringLiteral("-u") << libPath;
     }
+    VerilogProject project;
+    const bool verilog = VerilogProject::isSource(pldPath);
+    if (verilog) {
+        if (!prepareVerilogProject(pldPath, &project)) {
+            m_activeJob = JobKind::None;
+            return;
+        }
+        args << project.arguments(pldPath);
+    }
     if (deviceIndependent) {
         args << QStringLiteral("virtual");
+    } else if (verilog) {
+        args << project.device;
     } else if (!m_deviceOverride.isEmpty()) {
         args << m_deviceOverride;
     }
@@ -1767,8 +1833,15 @@ void MainWindow::onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus
         lstOrSo = findCompanionFile(m_activeJobSourcePath, QStringLiteral("so"));
     }
 
+    QString diagnosticSource = m_activeJobSourcePath;
+    if (VerilogProject::isSource(diagnosticSource)) {
+        diagnosticSource = VerilogProject::companion(diagnosticSource, QStringLiteral("synth"));
+        QFile synthesized(diagnosticSource);
+        sourceText = synthesized.open(QIODevice::ReadOnly)
+            ? QString::fromUtf8(synthesized.readAll()) : QString();
+    }
     m_diagnostics = m_errorCatalog.parseToolOutput(
-        m_accumulatedOutput, m_activeJobSourcePath, sourceText, lstOrSo);
+        m_accumulatedOutput, diagnosticSource, sourceText, lstOrSo);
 
     int errOrFatalCount = 0;
     for (const DiagnosticItem &d : m_diagnostics) {
@@ -1879,7 +1952,9 @@ void MainWindow::refreshCompanionTabs(const QString &designSourcePath, bool auto
         QStringLiteral("abs"),
         QStringLiteral("sim"),
         QStringLiteral("pla"),
-        QStringLiteral("so")
+        QStringLiteral("so"),
+        QStringLiteral("synth"),
+        QStringLiteral("rtlmap")
     };
 
     for (const QString &ext : companionExts) {
@@ -1900,6 +1975,10 @@ void MainWindow::refreshCompanionTabs(const QString &designSourcePath, bool auto
         }
     }
     updateCompanionSidebar();
+    if (VerilogProject::isSource(designSourcePath)) {
+        m_inspectorRevision = -1;
+        updateWindowTitleAndStatus();
+    }
     refreshTimingWorkbench();
 }
 
@@ -1924,6 +2003,10 @@ void MainWindow::updateCompanionSidebar() {
     struct CompanionRole { QString ext; QString role; };
     const QList<CompanionRole> specs = {
         {QStringLiteral("pld"), QStringLiteral("CUPL source")},
+        {QStringLiteral("v"), QStringLiteral("Verilog source")},
+        {QStringLiteral("sv"), QStringLiteral("SystemVerilog source")},
+        {QStringLiteral("synth"), QStringLiteral("Synthesized equations")},
+        {QStringLiteral("rtlmap"), QStringLiteral("Verilog signal map")},
         {QStringLiteral("si"),  QStringLiteral("Simulation vectors")},
         {QStringLiteral("doc"), QStringLiteral("Equations and documentation")},
         {QStringLiteral("jed"), QStringLiteral("JEDEC fuse map")},
@@ -1939,7 +2022,8 @@ void MainWindow::updateCompanionSidebar() {
     for (const CompanionRole &spec : specs) {
         const QString found = findCompanionFile(base, spec.ext);
         if (found.isEmpty()) continue;
-        const bool source = spec.ext == QStringLiteral("pld") || spec.ext == QStringLiteral("si");
+        const bool source = spec.ext == QStringLiteral("pld") || spec.ext == QStringLiteral("si") ||
+                            spec.ext == QStringLiteral("v") || spec.ext == QStringLiteral("sv");
         auto *item = new QTreeWidgetItem(source ? sources : generated);
         const QFileInfo info(found);
         item->setText(0, info.fileName());
@@ -1953,6 +2037,18 @@ void MainWindow::updateCompanionSidebar() {
                                                ? QStringLiteral("app-linsim") : QStringLiteral("document"))));
         if (CodeEditor *editor = currentEditor()) {
             if (editor->filePath() == found) m_companionTree->setCurrentItem(item);
+        }
+    }
+    if (VerilogProject::isSource(base)) {
+        VerilogProject project;
+        if (VerilogProject::load(base, &project)) {
+            for (const QString &file : project.inputFiles(base)) {
+                if (file == QFileInfo(base).absoluteFilePath() || !QFileInfo(file).isFile()) continue;
+                auto *item = new QTreeWidgetItem(sources, {QFileInfo(file).fileName(),
+                    VerilogProject::isSource(file) ? QStringLiteral("Verilog source") : QStringLiteral("Project settings / constraints")});
+                item->setData(0, Qt::UserRole, file);
+                item->setToolTip(0, file);
+            }
         }
     }
     sources->setExpanded(true);
@@ -2261,8 +2357,10 @@ void MainWindow::updateWindowTitleAndStatus() {
     CodeEditor *source = editorForPath(activeDesignPldPath());
     if (!source && ed && !ed->isCompanionOutput()) source = ed;
     if (!source) m_sourceDeviceMnemonic.clear();
-    else if (source != m_inspectorEditor || source->document()->revision() != m_inspectorRevision)
-        m_sourceDeviceMnemonic = extractPldDeviceMnemonic(source->toPlainText());
+    else if (VerilogProject::isSource(source->filePath()) || source != m_inspectorEditor ||
+             source->document()->revision() != m_inspectorRevision)
+        m_sourceDeviceMnemonic = VerilogProject::isSource(source->filePath())
+            ? designDevice(source->filePath()) : extractPldDeviceMnemonic(source->toPlainText());
     if (activeDev.isEmpty()) activeDev = m_sourceDeviceMnemonic;
 
     if (ed) {
@@ -2356,7 +2454,8 @@ void MainWindow::sourceEdited(CodeEditor *editor) {
     if (editor->isCompanionOutput()) return;
     const QString path = editor->filePath();
     if ((path.isEmpty() && editor == currentEditor()) ||
-        path == activeDesignPldPath() || path == activeDesignSiPath())
+        path == activeDesignPldPath() || path == activeDesignSiPath() ||
+        (VerilogProject::isSource(activeDesignPldPath()) && !editor->isReadOnly()))
         invalidateWorkspaceResult(true);
 }
 
@@ -2403,7 +2502,8 @@ void MainWindow::updateDeviceInspector(const QString &mnemonic, CodeEditor *sour
     const QString sourcePath = source ? source->filePath() : QString();
     const int revision = source ? source->document()->revision() : -1;
     const QString library = m_deviceLib.libraryPath();
-    if (m_inspectorEditor == source && m_inspectorRevision == revision &&
+    if (!VerilogProject::isSource(sourcePath) &&
+        m_inspectorEditor == source && m_inspectorRevision == revision &&
         m_inspectorPath == sourcePath && m_inspectorMnemonic == mnemonic &&
         m_inspectorLibrary == library && !m_deviceSummary->text().isEmpty()) return;
     const QString sourceText = source ? source->toPlainText() : QString();
@@ -2413,7 +2513,8 @@ void MainWindow::updateDeviceInspector(const QString &mnemonic, CodeEditor *sour
     m_inspectorMnemonic = mnemonic;
     m_inspectorLibrary = library;
     const DeviceInfo info = m_deviceLib.findDevice(mnemonic);
-    m_pinDiagram->setDesign(mnemonic, info.pins, info.packageGroup, sourceText);
+    if (!VerilogProject::isSource(sourcePath))
+        m_pinDiagram->setDesign(mnemonic, info.pins, info.packageGroup, sourceText);
     if (info.isValid()) {
         m_deviceSummary->setText(QStringLiteral(
             "<h2>%1</h2><p>%2 pins · %3 product terms<br>%4 fuses</p><p>%5</p>%6")
@@ -2424,6 +2525,7 @@ void MainWindow::updateDeviceInspector(const QString &mnemonic, CodeEditor *sour
         m_deviceSummary->setText(mnemonic.isEmpty() ? QStringLiteral("<h2>Target device</h2><p>Choose a device or open a CUPL design.</p>")
             : QStringLiteral("<h2>%1</h2><p>Device details are unavailable in the active library.</p>").arg(mnemonic.toHtmlEscaped()));
     }
+    if (updateVerilogInspector(sourcePath, mnemonic)) return;
     // Show declarations as written, including ranges and preprocessor branches.
     // This inspector does not attempt to evaluate or replace the CUPL compiler.
     QString clean = sourceText;

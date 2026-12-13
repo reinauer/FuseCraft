@@ -6,6 +6,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSet>
 #include <QTextStream>
 
@@ -511,6 +514,8 @@ void SimDocument::clear() {
     trailingMessages.clear();
     fields.clear();
     pinMeta.clear();
+    signalLabels.clear();
+    physicalPinSymbols.clear();
     filePath.clear();
     loadedFromWo = false;
     modified = false;
@@ -730,7 +735,8 @@ void SimDocument::loadCompanionMetadata(const QString &contextFilePath) {
     }
 
     for (const QString &cand : candidateBases) {
-        const QString pldPath = findCompanionFile(cand, QStringLiteral(".pld"));
+        QString pldPath = findCompanionFile(cand, QStringLiteral(".synth"));
+        if (pldPath.isEmpty()) pldPath = findCompanionFile(cand, QStringLiteral(".pld"));
         if (!pldPath.isEmpty()) {
             parsePldMetadataFile(pldPath, fields, pinMeta);
         }
@@ -738,11 +744,77 @@ void SimDocument::loadCompanionMetadata(const QString &contextFilePath) {
         if (!simPath.isEmpty()) {
             parseSimMetadataFile(simPath, fields, pinMeta);
         }
+        QFile mapFile(findCompanionFile(cand, QStringLiteral(".rtlmap")));
+        if (!mapFile.fileName().isEmpty() && mapFile.open(QIODevice::ReadOnly) && mapFile.size() <= 4 * 1024 * 1024) {
+            const auto map = QJsonDocument::fromJson(mapFile.readAll()).object();
+            const QString device = map.value(QStringLiteral("device")).toString();
+            if (header.device.isEmpty() || device.compare(header.device, Qt::CaseInsensitive) == 0) {
+                for (const auto &value : map.value(QStringLiteral("signals")).toArray()) {
+                    const auto signal = value.toObject();
+                    const QString symbol = signal.value(QStringLiteral("symbol")).toString();
+                    const QString name = signal.value(QStringLiteral("name")).toString();
+                    if (symbol.isEmpty() || name.isEmpty()) continue;
+                    signalLabels.insert(symbol.toLower(), name);
+                    const int pin = signal.value(QStringLiteral("pin")).toVariant().toInt();
+                    if (pin > 0 && !signal.value(QStringLiteral("internal")).toBool()) {
+                        const QString physical = QStringLiteral("p%1").arg(pin);
+                        signalLabels.insert(physical, name);
+                        physicalPinSymbols.insert(physical, symbol);
+                        if (!pinMeta.contains(physical) && pinMeta.contains(symbol.toLower()))
+                            pinMeta.insert(physical, pinMeta.value(symbol.toLower()));
+                    }
+                }
+            }
+        }
         const QString woPath = findCompanionFile(cand, QStringLiteral(".wo"));
         if (!woPath.isEmpty() && woPath.compare(contextFilePath, Qt::CaseInsensitive) != 0) {
             parseWoFieldLines(woPath, fields);
         }
     }
+}
+
+QString SimDocument::displayPinName(const QString &name) const {
+    return signalLabels.value(name.toLower(), name);
+}
+
+void SimDocument::refreshSignalLabels() {
+    for (auto &signal : signalsList)
+        signal.displayName = signal.isBus() ? QString() : signalLabels.value(signal.name.toLower());
+}
+
+bool SimDocument::resolvePhysicalPinNames(QString *errorOut) {
+    // Timing netlists name ports by their synthesized symbols. Apply this only
+    // to a simulation copy; the editable document keeps its original ORDER.
+    const auto resolved = [this](const QString &name) {
+        const bool inverse = name.startsWith(QLatin1Char('!'));
+        const QString bare = inverse ? name.mid(1) : name;
+        const QString mapped = physicalPinSymbols.value(bare.toLower(), bare);
+        return inverse ? QStringLiteral("!") + mapped : mapped;
+    };
+    QSet<QString> seen;
+    for (const auto &pin : allOrderedPins()) {
+        const QString name = resolved(pin).toLower();
+        if (seen.contains(name)) {
+            if (errorOut) *errorOut = QStringLiteral("Signal %1 occurs more than once through physical pin aliases.").arg(name);
+            return false;
+        }
+        seen.insert(name);
+    }
+    for (auto &signal : signalsList) {
+        if (!signal.isBus()) signal.name = resolved(signal.name);
+        for (QString &member : signal.members) member = resolved(member);
+    }
+    for (auto &field : fields)
+        for (QString &member : field.members) member = resolved(member);
+    for (auto &row : vectors) {
+        QHash<QString, QChar> states;
+        for (auto it = row.pinStates.cbegin(); it != row.pinStates.cend(); ++it)
+            states.insert(resolved(it.key()).toLower(), it.value());
+        row.pinStates = std::move(states);
+        for (auto &error : row.errors) error.pinName = resolved(error.pinName);
+    }
+    refreshSignalLabels();
+    return true;
 }
 
 bool SimDocument::loadFile(const QString &path, QString *errorOut) {
@@ -1222,6 +1294,7 @@ bool SimDocument::loadSiText(const QString &rawText, const QString &contextFileP
         }
     }
 
+    refreshSignalLabels();
     return true;
 }
 
@@ -1377,6 +1450,7 @@ bool SimDocument::loadWoText(const QString &rawText, const QString &contextFileP
         }
     }
 
+    refreshSignalLabels();
     return true;
 }
 
@@ -1581,7 +1655,8 @@ QString SimDocument::serializeSi(const QString &targetSiPath) const {
             candBases.append(QFileInfo(lookupBase).dir().filePath(header.name.trimmed() + QStringLiteral(".si")));
         }
         for (const QString &cb : candBases) {
-            const QString pld = findCompanionFile(cb, QStringLiteral(".pld"));
+            QString pld = findCompanionFile(cb, QStringLiteral(".synth"));
+            if (pld.isEmpty()) pld = findCompanionFile(cb, QStringLiteral(".pld"));
             if (!pld.isEmpty()) parsePldMetadataFile(pld, externalFields, dummyPins);
             const QString sim = findCompanionFile(cb, QStringLiteral(".sim"));
             if (!sim.isEmpty()) parseSimMetadataFile(sim, externalFields, dummyPins);
@@ -1741,6 +1816,12 @@ bool SimDocument::mergeSimulatedWo(const QString &woPath, QString *errorOut) {
         if (dst.equation.isEmpty()) dst.equation = it->equation;
     }
 
+    for (auto it = woDoc.signalLabels.cbegin(); it != woDoc.signalLabels.cend(); ++it)
+        signalLabels.insert(it.key(), it.value());
+    for (auto it = woDoc.physicalPinSymbols.cbegin(); it != woDoc.physicalPinSymbols.cend(); ++it)
+        physicalPinSymbols.insert(it.key(), it.value());
+    refreshSignalLabels();
+
     // Preserve existing signalsList (including expanded state, custom colors, radix, bus groupings),
     // while updating vector pin states & #E mismatch records from woDoc!
     if (vectors.size() == woDoc.vectors.size()) {
@@ -1842,6 +1923,7 @@ bool SimDocument::addSignal(const SignalItem &item, int insertIndex, QChar initi
 
     int pos = (insertIndex < 0 || insertIndex > signalsList.size()) ? signalsList.size() : insertIndex;
     signalsList.insert(pos, item);
+    refreshSignalLabels();
 
     for (VectorRow &vr : vectors) {
         for (const QString &m : item.members) {
@@ -1930,6 +2012,7 @@ bool SimDocument::renameSignal(int sigIdx, const QString &newName, bool newActiv
         fields.insert(trimmed.toLower(), fd);
     }
 
+    refreshSignalLabels();
     modified = true;
     return true;
 }

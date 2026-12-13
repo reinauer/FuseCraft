@@ -1,7 +1,7 @@
 // Projects: File > New Project..., Open Project..., Close Project.
 //
-// A project is a .PLD design, as in the original IDE; there is no separate
-// project file.  While a project is open, activeDesignPldPath() and
+// A project is a CUPL or Verilog primary source. Verilog synthesis settings
+// travel with the source in a .rtl.json companion.  While a project is open, activeDesignPldPath() and
 // activeDesignSiPath() return the project's design and its simulation
 // input, so Compile, Simulate, the sidebar and the output tabs follow the
 // project whichever tab is active.  The last project (project/last), the
@@ -77,7 +77,8 @@ bool MainWindow::openProject(const QString &pldPath) {
     m_projectPld = canonicalOrAbsolute(pldPath);
 
     const QVariantMap overrides = QSettings().value(QStringLiteral("project/deviceOverrides")).toMap();
-    m_deviceOverride = overrides.value(m_projectPld).toString();
+    m_deviceOverride = VerilogProject::isSource(m_projectPld) ? QString()
+        : overrides.value(m_projectPld).toString();
 
     QSettings().setValue(QStringLiteral("project/last"), m_projectPld);
     addRecentProject(m_projectPld);
@@ -95,6 +96,12 @@ bool MainWindow::closeProject() {
         return true;
     }
     QStringList projectFiles = {m_projectPld};
+    if (VerilogProject::isSource(m_projectPld)) {
+        VerilogProject project;
+        if (VerilogProject::load(m_projectPld, &project)) projectFiles << project.inputFiles(m_projectPld);
+        projectFiles << VerilogProject::companion(m_projectPld, QStringLiteral("synth"))
+                     << VerilogProject::companion(m_projectPld, QStringLiteral("rtlmap"));
+    }
     for (const QString &ext : {QStringLiteral("si"), QStringLiteral("doc"), QStringLiteral("jed"),
                                QStringLiteral("lst"), QStringLiteral("abs"), QStringLiteral("sim"),
                                QStringLiteral("pla"), QStringLiteral("so"), QStringLiteral("fit"),
@@ -173,7 +180,12 @@ bool MainWindow::confirmCompileTarget() {
     }
     const QString name = cur->filePath().isEmpty() ? cur->property("untitledName").toString()
                                                    : QFileInfo(cur->filePath()).fileName();
-    if (!name.endsWith(QStringLiteral(".pld"), Qt::CaseInsensitive) ||
+    if (VerilogProject::isSource(m_projectPld)) {
+        VerilogProject project;
+        if (VerilogProject::load(m_projectPld, &project) &&
+            project.inputFiles(m_projectPld).contains(cur->filePath())) return true;
+    }
+    if (!VerilogProject::isDesign(name) ||
         samePath(cur->filePath(), m_projectPld)) {
         return true;
     }
@@ -237,7 +249,7 @@ void MainWindow::actionNewProject() {
         path = QFileDialog::getSaveFileName(
             this, QStringLiteral("Save New Project Design"),
             QDir(defDir).filePath(s.name + QStringLiteral(".pld")),
-            QStringLiteral("CUPL Designs (*.pld *.PLD);;All Files (*)"));
+            QStringLiteral("Logic Designs (*.pld *.PLD *.v *.sv);;All Files (*)"));
         if (path.isEmpty()) {
             return;
         }
@@ -260,7 +272,7 @@ void MainWindow::actionOpenProject() {
     }
     const QString path = QFileDialog::getOpenFileName(
         this, QStringLiteral("Open Project"), startDir,
-        QStringLiteral("CUPL Designs (*.pld *.PLD);;All Files (*)"));
+        QStringLiteral("Logic Designs (*.pld *.PLD *.v *.sv);;All Files (*)"));
     if (!path.isEmpty()) {
         openProject(path);
     }

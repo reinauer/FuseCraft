@@ -57,6 +57,7 @@ struct SignalItem {
     bool expanded = false;  // UI expand/collapse state for buses
     BusRadix displayRadix = BusRadix::Hex;
     QColor customColor;     // invalid QColor => use theme default
+    QString displayName;    // optional source-level name; never serialized in ORDER
 
     bool isBus() const {
         return kind != Kind::Scalar || members.size() > 1;
@@ -67,7 +68,8 @@ struct SignalItem {
     }
 
     QString displayLabel() const {
-        return activeLow ? (QStringLiteral("!") + name) : name;
+        const QString label = displayName.isEmpty() ? name : displayName;
+        return activeLow ? (QStringLiteral("!") + label) : label;
     }
 
     QString orderToken() const {
@@ -104,6 +106,8 @@ public:
     // Metadata discovered from .si, .wo, companion .sim, or companion .pld
     QMap<QString, FieldDef> fields;   // key = lowercase field name
     QMap<QString, PinMeta> pinMeta;   // key = lowercase pin name
+    QHash<QString, QString> signalLabels; // simulation identifier -> original source name
+    QHash<QString, QString> physicalPinSymbols; // P<n> -> synthesized simulation identifier
 
     QString filePath; // current .si or .wo path
     bool loadedFromWo = false;
@@ -118,6 +122,9 @@ public:
     bool loadWoText(const QString &text, const QString &contextFilePath, QString *errorOut = nullptr);
 
     void loadCompanionMetadata(const QString &contextFilePath);
+    QString displayPinName(const QString &name) const;
+    void refreshSignalLabels();
+    bool resolvePhysicalPinNames(QString *errorOut = nullptr);
 
     QString serializeSi(const QString &targetSiPath = QString()) const;
     bool saveSiFile(const QString &path, QString *errorOut = nullptr);

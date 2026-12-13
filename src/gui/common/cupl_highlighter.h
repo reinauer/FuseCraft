@@ -20,7 +20,8 @@
 class CuplHighlighter : public QSyntaxHighlighter {
 public:
     enum class Language {
-        None,       // not a CUPL file
+        None,       // unformatted text
+        Verilog,    // Verilog and SystemVerilog sources
         Pld,        // design and macro files, .doc and .sim files
         Si,         // simulator input
         PldListing, // compiler listing (.lst)
@@ -52,6 +53,7 @@ protected:
 
 private:
     void buildFormats();
+    int scanVerilog(const QString &text, int state);
     int scanSource(const QString &text, int pos, int state, bool si);
     int scanVectors(const QString &text, int pos, int state);
     int scanComment(const QString &text, int pos, int state);

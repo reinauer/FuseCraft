@@ -5,6 +5,8 @@
 #include "TimedWaveformView.h"
 #include "../common/timing_widget.h"
 #include "../common/timing_runner.h"
+#include "../common/project_access.h"
+#include "../lincupl/verilog_project.h"
 
 #include <QAction>
 #include <QApplication>
@@ -1265,6 +1267,44 @@ int runLinSimSelfTest() {
                      timedWin.timedWaveformsActive() && status && status->text().contains(QStringLiteral("Timing violations")),
                      QStringLiteral("Timing violations retain the VCD and show an error status"), err + runner->log());
         } else std::fprintf(stdout, "  [SKIP] Icarus Verilog is unavailable for the timing action test\n");
+    }
+
+    if (qEnvironmentVariable("LINCUPL_SELFTEST_VERILOG") == QStringLiteral("1")) {
+        const QString directory = QDir(tempDir.path()).filePath(QStringLiteral("verilog_ui"));
+        QDir().mkpath(directory);
+        const QString source = QDir(directory).filePath(QStringLiteral("rtlui.v"));
+        const QString vectors = QDir(directory).filePath(QStringLiteral("rtlui.si"));
+        VerilogProject project = VerilogProject::defaults(source);
+        project.device = QStringLiteral("f1502plcc44");
+        const bool written = project.save(source, &err) && ProjectAccess::writeFile(source,
+            "module rtlui(input a, input b, output y); assign y = a & b; endmodule\n", &err) &&
+            ProjectAccess::writeFile(QDir(directory).filePath(QStringLiteral("rtlui.pins")),
+                "a : 4\nb : 5\ny : 16\n", &err) &&
+            ProjectAccess::writeFile(vectors,
+                "Name rtlui; Device f1502plcc44; ORDER: P4,P5,P16; VECTORS:\n0 0 L\n0 1 L\n1 0 L\n1 1 H\n", &err);
+        MainWindow rtlWindow;
+        rtlWindow.setCustomLibraryPath(libs.first());
+        QString log;
+        const bool simulated = written && rtlWindow.openDocument(vectors, &err) &&
+            rtlWindow.runSimulation(true, false, &log);
+        st.check(simulated && rtlWindow.document().signalsList.size() == 3 &&
+                 rtlWindow.document().signalsList[2].displayLabel() == QStringLiteral("y"),
+                 QStringLiteral("LinSIM compiles Verilog and displays original port names"), err + log);
+        if (simulated) {
+            auto *runner = rtlWindow.findChild<TimingSimulationRunner *>();
+            QEventLoop loop;
+            QTimer deadline;
+            deadline.setSingleShot(true);
+            bool succeeded = false;
+            QObject::connect(&deadline, &QTimer::timeout, &loop, &QEventLoop::quit);
+            QObject::connect(runner, &TimingSimulationRunner::finished, &loop,
+                [&](bool ok, const QString &, const QString &message) { succeeded = ok; err = message; loop.quit(); });
+            const bool started = rtlWindow.runTimingSimulation(100000, false, &err);
+            if (started && runner->isRunning()) { deadline.start(90000); loop.exec(); }
+            st.check(started && succeeded && rtlWindow.timedWaveformsActive(),
+                QStringLiteral("LinSIM timing simulation resolves Verilog physical-pin vectors"), err + runner->log());
+            if (runner->isRunning()) runner->cancel();
+        }
     }
 
     std::fprintf(stdout, "=== Summary: %d passed, %d failed ===\n", st.passed, st.failed);

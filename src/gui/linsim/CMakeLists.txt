@@ -63,6 +63,7 @@ set(LINSIM_SOURCES
     ../common/timing_widget.cpp
     ../lincupl/device_library.h
     ../lincupl/device_library.cpp
+    ../lincupl/verilog_project.cpp
     ../lincupl/pin_diagram.h
     ../lincupl/pin_diagram.cpp
     SelfTest.h

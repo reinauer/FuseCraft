@@ -10,6 +10,7 @@
 #include "../common/timing_widget.h"
 #include "../common/timing_runner.h"
 #include "../lincupl/pin_diagram.h"
+#include "../lincupl/verilog_project.h"
 
 #include <QApplication>
 #include <QClipboard>
@@ -60,6 +61,14 @@
 #endif
 
 namespace {
+QString companionDesign(const QString &base) {
+    for (const auto &extension : {QStringLiteral(".pld"), QStringLiteral(".v"), QStringLiteral(".sv")}) {
+        const QString source = SimDocument::findCompanionFile(base, extension);
+        if (!source.isEmpty()) return source;
+    }
+    return {};
+}
+
 
 // All LinSim windows of the process, in the order they were created.
 QList<MainWindow *> &windowRegistry() {
@@ -1510,7 +1519,7 @@ void MainWindow::refreshTimingReport() {
     TimingReport report;
     QString error, pldPath;
     for (const auto &base : bases) {
-        if (pldPath.isEmpty()) pldPath = SimDocument::findCompanionFile(base, QStringLiteral(".pld"));
+        if (pldPath.isEmpty()) pldPath = companionDesign(base);
         for (const auto &suffix : {QStringLiteral(".fit"), QStringLiteral(".tal")}) {
             const QString path = SimDocument::findCompanionFile(base, suffix);
             if (path.isEmpty() || !ProjectAccess::ensureFile(path, this, nullptr, false)) continue;
@@ -1538,7 +1547,22 @@ void MainWindow::refreshTimingReport() {
         QFile file(pldPath);
         if (file.open(QIODevice::ReadOnly)) source = QString::fromLatin1(file.readAll());
     }
-    timingPinDiagram_->setDesign(doc_.header.device, device.pins, device.packageGroup, source);
+    if (VerilogProject::isSource(pldPath)) {
+        QMap<int, SourcePin> pins;
+        for (auto it = doc_.pinMeta.cbegin(); it != doc_.pinMeta.cend(); ++it) {
+            bool valid = false;
+            const int pin = it->pinNumber.toInt(&valid);
+            if (!valid || pin < 1 || pin > device.pins) continue;
+            SourcePin mapped;
+            mapped.name = doc_.displayPinName(it.key());
+            mapped.symbol = it->name;
+            mapped.output = it->isOutput;
+            pins.insert(pin, mapped);
+        }
+        timingPinDiagram_->setMappedDesign(doc_.header.device, device.pins, device.packageGroup, pins);
+    } else {
+        timingPinDiagram_->setDesign(doc_.header.device, device.pins, device.packageGroup, source);
+    }
 }
 
 void MainWindow::refreshSignalDefinitionPane(int sigIndex) {
@@ -1745,7 +1769,7 @@ bool MainWindow::runSimulation(bool compileFirst, bool interactive, QString *log
     // Equation simulation can build its missing ABS. Fuse-map simulation
     // uses the existing JEDEC unless Compile & Simulate was requested.
     const QString existingAbs = SimDocument::findCompanionFile(doc_.filePath, QStringLiteral(".abs"));
-    const QString companionPld = SimDocument::findCompanionFile(doc_.filePath, QStringLiteral(".pld"));
+    const QString companionPld = companionDesign(doc_.filePath);
     if ((compileFirst || (!simulateJedec_ && existingAbs.isEmpty())) && !companionPld.isEmpty()) {
         const QString cuplBin = findCliBinary(QStringLiteral("cupl"));
         if (cuplBin.isEmpty()) {
@@ -1760,6 +1784,16 @@ bool MainWindow::runSimulation(bool compileFirst, bool interactive, QString *log
         }
         if (!libPath.isEmpty()) {
             cuplArgs << QStringLiteral("-u") << libPath;
+        }
+        if (VerilogProject::isSource(companionPld)) {
+            VerilogProject project;
+            QString error;
+            if (!VerilogProject::load(companionPld, &project, &error) || !project.validate(companionPld, &error)) {
+                if (logOut) *logOut = error;
+                if (interactive) QMessageBox::warning(this, QStringLiteral("Verilog Project"), error);
+                return false;
+            }
+            cuplArgs << project.arguments(companionPld) << project.device;
         }
         cuplArgs.append(QFileInfo(companionPld).fileName());
 
@@ -1860,11 +1894,11 @@ bool MainWindow::runTimingSimulation(quint64 vectorPeriodPs, bool interactive, Q
         if (errorOut) *errorOut = QStringLiteral("Save the simulation input next to its CUPL design first.");
         return false;
     }
-    QString source = SimDocument::findCompanionFile(doc_.filePath, QStringLiteral(".pld"));
+    QString source = companionDesign(doc_.filePath);
     if (source.isEmpty() && !doc_.header.name.isEmpty())
-        source = SimDocument::findCompanionFile(QFileInfo(doc_.filePath).dir().filePath(doc_.header.name), QStringLiteral(".pld"));
+        source = companionDesign(QFileInfo(doc_.filePath).dir().filePath(doc_.header.name));
     if (source.isEmpty()) {
-        if (errorOut) *errorOut = QStringLiteral("No companion CUPL .pld source was found for these vectors.");
+        if (errorOut) *errorOut = QStringLiteral("No companion CUPL or Verilog source was found for these vectors.");
         return false;
     }
     if (!ProjectAccess::ensureDirectory(QFileInfo(source).absolutePath(), this, errorOut, interactive)) return false;
@@ -1873,6 +1907,14 @@ bool MainWindow::runTimingSimulation(quint64 vectorPeriodPs, bool interactive, Q
     options.simulationPath = doc_.filePath;
     options.compilerProgram = findCliBinary(QStringLiteral("cupl"));
     options.libraryPath = resolveActiveLibrary();
+    if (VerilogProject::isSource(source)) {
+        VerilogProject project;
+        if (!VerilogProject::load(source, &project, errorOut) || !project.validate(source, errorOut)) return false;
+        options.compilerArguments << QStringLiteral("-j");
+        if (!options.libraryPath.isEmpty()) options.compilerArguments << QStringLiteral("-u") << options.libraryPath;
+        options.compilerArguments << project.arguments(source) << project.device;
+        options.projectDirectory = QFileInfo(source).absolutePath();
+    }
     options.vectorPeriodPs = vectorPeriodPs;
     options.outputPath = QFileInfo(source).dir().filePath(QFileInfo(source).completeBaseName() + QStringLiteral(".timing.vcd"));
     const QDir app(QCoreApplication::applicationDirPath());

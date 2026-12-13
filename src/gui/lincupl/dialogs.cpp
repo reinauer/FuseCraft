@@ -61,6 +61,12 @@ QString stripCuplComments(const QString &src) {
     return out;
 }
 
+bool looksLikeClock(const QString &name, const QString &pin) {
+    const QString lower = name.toLower();
+    return lower == QStringLiteral("clk") || lower == QStringLiteral("clock") ||
+           (pin == QStringLiteral("1") && lower.contains(QStringLiteral("ck")));
+}
+
 } // namespace
 
 // ===========================================================================
@@ -964,10 +970,7 @@ PldDesignSummary NewSimDialog::parsePldForSimulation(const QString &pldText) {
             si.activeLow = activeLow;
             si.pinNumber = (i < pinsExpanded.size()) ? pinsExpanded.at(i) : pinExpr;
             si.isOutput = outputNamesLower.contains(rawSig.toLower());
-            const QString low = rawSig.toLower();
-            si.isClock = (!si.isOutput) &&
-                         (low == QStringLiteral("clk") || low == QStringLiteral("clock") ||
-                          (si.pinNumber == QStringLiteral("1") && low.contains(QStringLiteral("ck"))));
+            si.isClock = !si.isOutput && looksLikeClock(rawSig, si.pinNumber);
             si.include = true;
             sum.signalsList.append(si);
         }
@@ -1057,7 +1060,8 @@ QString NewSimDialog::generateSiTemplate(const PldDesignSummary &summary, int ve
 
 NewSimDialog::NewSimDialog(const QString &pldText,
                            const QString &defaultSiPath,
-                           QWidget *parent)
+                           QWidget *parent,
+                           const QHash<QString, QString> &signalLabels)
     : QDialog(parent), m_parsed(parsePldForSimulation(pldText)) {
     setWindowTitle(QStringLiteral("New Simulation File (.SI) Wizard"));
     resize(840, 560);
@@ -1093,13 +1097,19 @@ NewSimDialog::NewSimDialog(const QString &pldText,
 
     for (int r = 0; r < m_parsed.signalsList.size(); ++r) {
         const PldSignalInfo &s = m_parsed.signalsList.at(r);
+        const QString label = signalLabels.value(s.name.toLower(), s.name);
 
         auto *incItem = new QTableWidgetItem();
         incItem->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled);
         incItem->setCheckState(s.include ? Qt::Checked : Qt::Unchecked);
         m_sigTable->setItem(r, 0, incItem);
 
-        m_sigTable->setItem(r, 1, new QTableWidgetItem(s.name));
+        auto *signalItem = new QTableWidgetItem(label);
+        signalItem->setData(Qt::UserRole, s.name);
+        signalItem->setData(Qt::UserRole + 1, label);
+        if (label != s.name)
+            signalItem->setToolTip(QStringLiteral("Simulation identifier: %1").arg(s.name));
+        m_sigTable->setItem(r, 1, signalItem);
         auto *pinItem = new QTableWidgetItem(s.pinNumber);
         pinItem->setFlags(pinItem->flags() & ~Qt::ItemIsEditable);
         m_sigTable->setItem(r, 2, pinItem);
@@ -1116,7 +1126,7 @@ NewSimDialog::NewSimDialog(const QString &pldText,
             QStringLiteral("Output (* / L / H)")
         });
         if (s.isOutput) roleCombo->setCurrentIndex(2);
-        else if (s.isClock) roleCombo->setCurrentIndex(1);
+        else if (looksLikeClock(label, s.pinNumber)) roleCombo->setCurrentIndex(1);
         else roleCombo->setCurrentIndex(0);
         connect(roleCombo, &QComboBox::currentIndexChanged, this, [this](int) { rebuildPreview(); });
         m_sigTable->setCellWidget(r, 4, roleCombo);
@@ -1147,7 +1157,12 @@ PldDesignSummary NewSimDialog::currentSummaryFromUi() const {
     for (int r = 0; r < m_sigTable->rowCount(); ++r) {
         PldSignalInfo info;
         info.include = m_sigTable->item(r, 0) && m_sigTable->item(r, 0)->checkState() == Qt::Checked;
-        info.name = m_sigTable->item(r, 1) ? m_sigTable->item(r, 1)->text().trimmed() : QString();
+        const auto *signal = m_sigTable->item(r, 1);
+        info.name = signal ? signal->text().trimmed() : QString();
+        // Labels leave the saved identifier unchanged. Editing a name still
+        // replaces the ORDER identifier, as it does for ordinary CUPL inputs.
+        if (signal && info.name == signal->data(Qt::UserRole + 1).toString())
+            info.name = signal->data(Qt::UserRole).toString();
         info.pinNumber = m_sigTable->item(r, 2) ? m_sigTable->item(r, 2)->text() : QString();
         info.activeLow = m_sigTable->item(r, 3) && m_sigTable->item(r, 3)->checkState() == Qt::Checked;
         auto *combo = qobject_cast<QComboBox *>(m_sigTable->cellWidget(r, 4));

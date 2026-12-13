@@ -1,6 +1,7 @@
 #pragma once
 
 #include "compiler_options.h"
+#include "verilog_project.h"
 #include "device_library.h"
 #include "dialogs.h"
 #include "error_catalog.h"
@@ -91,7 +92,7 @@ public:
     void applyFontSettings(const FontSettings &fonts);
 
     // Projects (File > New/Open/Close Project, mainwindow_project.cpp).  A
-    // project is a .PLD design: while one is open, Compile and Simulate
+    // project is a primary design source: Compile and Simulate
     // work on it whichever tab is active, and the sidebar lists its files.
     bool openProject(const QString &pldPath);
     bool closeProject();
@@ -138,6 +139,8 @@ protected:
 private slots:
     // File menu
     void actionNewProject();
+    void actionNewVerilogProject();
+    void actionVerilogSettings();
     void actionOpenProject();
     void actionCloseProject();
     void actionNewEmptyPld();
@@ -221,6 +224,12 @@ private:
     QString findCompanionFile(const QString &baseSourcePath, const QString &extWithoutDot) const;
     void updateCompanionSidebar();
     void updateDeviceInspector(const QString &mnemonic, CodeEditor *source);
+    bool configureVerilogProject(const QString &source);
+    bool prepareVerilogProject(const QString &source, VerilogProject *project);
+    bool updateVerilogInspector(const QString &source, const QString &mnemonic);
+    QString designDevice(const QString &source) const;
+    void configureToolProcess();
+    void killToolProcess();
     void setWorkspaceState(const QString &text, const QString &state);
     void finishWorkspaceState(const QString &text, const QString &state);
     void invalidateWorkspaceResult(bool edited);

@@ -108,16 +108,7 @@ ToolContext MainWindow::userToolContext() const {
         ctx.si = findCompanionFile(ctx.design, QStringLiteral("si"));
     }
     ctx.device = m_deviceOverride;
-    if (ctx.device.isEmpty() && !ctx.design.isEmpty()) {
-        if (CodeEditor *ed = editorForPath(ctx.design)) {
-            ctx.device = extractPldDeviceMnemonic(ed->toPlainText());
-        } else {
-            QFile f(ctx.design);
-            if (f.open(QIODevice::ReadOnly)) {
-                ctx.device = extractPldDeviceMnemonic(QString::fromLatin1(f.readAll()));
-            }
-        }
-    }
+    if (ctx.device.isEmpty() && !ctx.design.isEmpty()) ctx.device = designDevice(ctx.design);
     ctx.library = m_deviceLib.libraryPath().isEmpty() ? ToolPaths::activeDeviceLibrary()
                                                       : m_deviceLib.libraryPath();
     return ctx;
@@ -181,7 +172,7 @@ void MainWindow::stopRunningTool() {
     }
     m_stopRequested = true;
     m_buildLogEdit->appendPlainText(QStringLiteral("\n=== Stopped by the user ==="));
-    m_process->kill();
+    killToolProcess();
 }
 
 void MainWindow::finishUserTool(int exitCode, QProcess::ExitStatus exitStatus) {

@@ -1,5 +1,6 @@
 #include "error_catalog.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -390,6 +391,9 @@ QList<DiagnosticItem> ErrorCatalog::parseToolOutput(const QString &toolOutput,
     static const QRegularExpression inlineLineRe(
         QStringLiteral("\\bline\\s*\\(\\s*(\\d+)\\s*\\),?\\s*"),
         QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression verilogLocation(
+        QStringLiteral(R"(^(.+?)\.(v|sv|vh|svh):(\d+)(?:\.(\d+)(?:-\d+\.\d+)?)?:\s*(ERROR|Warning):\s*(.*)$)"),
+        QRegularExpression::CaseInsensitiveOption);
 
     int lastSrcLine = 0;
     int lastCaretCol = 0;
@@ -397,6 +401,22 @@ QList<DiagnosticItem> ErrorCatalog::parseToolOutput(const QString &toolOutput,
     int lastVectorNum = 0;
 
     for (const QString &line : lines) {
+        const auto rtl = verilogLocation.match(line);
+        if (rtl.hasMatch()) {
+            DiagnosticItem item;
+            item.code = QStringLiteral("rtl");
+            item.severity = rtl.captured(5).compare(QStringLiteral("Warning"), Qt::CaseInsensitive) == 0
+                ? QStringLiteral("Warning") : QStringLiteral("Error");
+            const QString path = QString::fromUtf8(QByteArray::fromPercentEncoding(
+                (rtl.captured(1) + QLatin1Char('.') + rtl.captured(2)).toUtf8()));
+            item.filePath = QFileInfo(QDir::isAbsolutePath(path) ? path
+                : QFileInfo(primarySourcePath).dir().filePath(path)).absoluteFilePath();
+            item.line = rtl.captured(3).toInt();
+            item.column = rtl.captured(4).toInt();
+            item.message = rtl.captured(6);
+            items.append(item);
+            continue;
+        }
         const QRegularExpressionMatch vm = simVecRe.match(line);
         if (vm.hasMatch()) {
             lastVectorNum = vm.captured(1).toInt();
