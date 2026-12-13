@@ -53,9 +53,10 @@ static int parse_pins(const char *text, jed_ignore_t *ignore)
         if (*text < '0' || *text > '9') return 0;
         errno = 0;
         unsigned long pin = strtoul(text, &end, 10);
-        if (errno == ERANGE || !pin || pin >= SIM_TRUTH_PINS || (*end && *end != ',')) return 0;
-        if (!ignore->pin[pin]) ignore->count++;
-        ignore->pin[pin] = 1;
+        if (errno == ERANGE || !pin || pin > UINT16_MAX || (*end && *end != ',')) return 0;
+        if (!jed_ignored(ignore, (unsigned)pin)) ignore->count++;
+        if (pin > ignore->highest) ignore->highest = (unsigned)pin;
+        ignore->bitmap[pin / 8] |= (unsigned char)(1u << (pin % 8));
         text = end;
         if (*text == ',' && !*++text) return 0;
     }
@@ -97,7 +98,7 @@ static int compare(const sim_truth_t *a, const sim_truth_t *b, unsigned max_inpu
     if (result) return result;
     /* Matching roles give both tables the remaining outputs. */
     for (unsigned o = 0; o < a->noutputs; o++) {
-        if (ignore->pin[a->outputs[o]]) continue;
+        if (jed_ignored(ignore, a->outputs[o])) continue;
         for (unsigned j = 0; j < b->noutputs; j++) {
             if (b->outputs[j] != a->outputs[o]) continue;
             outputs[noutputs][0] = o;
@@ -141,7 +142,7 @@ static int unknown_output(const char *path, const sim_truth_t *table, const jed_
     for (uint32_t row = 0; row < table->nrows; row++) {
         for (unsigned o = 0; o < table->noutputs; o++) {
             if (table->values[(size_t)row * table->noutputs + o] != 'X' ||
-                ignore->pin[table->outputs[o]]) continue;
+                jed_ignored(ignore, table->outputs[o])) continue;
             fprintf(stderr, "jedcompare: inconclusive: %s: P%u is indeterminate at input assignment %u\n",
                     path, table->outputs[o], row);
             return 1;
@@ -225,6 +226,7 @@ int main(int argc, char **argv)
     }
     if (npaths != (list_state ? 1 : 2) || (list_state && sequential_limits) ||
         strlen(device) >= sizeof(device_name) || (sequential_limits && !sequential) ||
+        (!sequential && ignore.highest >= SIM_TRUTH_PINS) ||
         (sample_options && !sample.count) || (list_state && (sample.count || ignore.count)) ||
         sample.start > UINT64_MAX - sample.count)
         goto bad_usage;
