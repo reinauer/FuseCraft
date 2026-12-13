@@ -422,6 +422,11 @@ add_custom_command(
 )
 add_custom_target(lincupl_dl ALL DEPENDS "${LINCUPL_MERGED_DL}" "${LINCUPL_DECODERS}")
 target_sources(lincupl_shared PRIVATE "${LINCUPL_DECODERS}")
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
+    # Generated tables must also compile without zero-length array extensions.
+    set_source_files_properties("${LINCUPL_DECODERS}" PROPERTIES
+        COMPILE_OPTIONS "-pedantic-errors")
+endif()
 add_dependencies(lincupl_shared lincupl_dl)
 add_dependencies(lincupl_data lincupl_dl)
 foreach(_tgt IN ITEMS cupl csim cbld backpin cfitr jedcompare jedsim ${LINCUPL_FIT150X_PROGRAMS} xc95fit lincupl linsim)
