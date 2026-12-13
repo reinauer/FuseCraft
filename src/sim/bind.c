@@ -875,6 +875,28 @@ static sym_t *find_symbol_vsima(const char *name)
     return NULL;
 }
 
+sym_t *abs_pin_symbol(const char *name, int *inverted)
+{
+    unsigned pin = 0;
+    if ((name[0] != 'P' && name[0] != 'p') || name[1] < '1' || name[1] > '9')
+        return NULL;
+    for (const char *digit = name + 1; *digit; ++digit) {
+        if (*digit < '0' || *digit > '9' || pin > (UINT16_MAX - (*digit - '0')) / 10u)
+            return NULL;
+        pin = pin * 10 + (unsigned)(*digit - '0');
+    }
+    for (int i = 0; i < g_nsyms; ++i) {
+        sym_t *symbol = &g_syms[i];
+        /* A base PIN owns the physical pad. Register/control extensions and
+         * numbered NODE/PINNODE entries must not substitute for that pad. */
+        if (symbol->kind == 2 && symbol->pin == pin && symbol->pin_rec >= 0) {
+            *inverted = symbol->declared_inverted;
+            return symbol;
+        }
+    }
+    return NULL;
+}
+
 sym_t *find_symbol(const char *name)
 {
     return g_vsima ? find_symbol_vsima(name) : find_symbol_csima(name);

@@ -962,11 +962,19 @@ static int scan_unsigned(const char *text, unsigned long *value)
 static int find_order(const char *name)
 {
     for (int i = 0; i < g_order_count; i++) {
-        if (strcmp(g_order[i].sym->name, name) == 0) {
+        if (strcmp(order_symbol_name(&g_order[i]), name) == 0) {
             return i;
         }
     }
     return -1;
+}
+
+static int order_base_polarity(const order_t *order)
+{
+    int inverted = (order->sym->flags & 0x10) != 0;
+    /* Virtual input models can normalize the symbol's polarity. Physical
+     * aliases retain the original pad level while names keep model rules. */
+    return order->pin_alias ? order->sym->declared_inverted == inverted : !inverted;
 }
 
 /* Does a list entry with these flags mean the positive level of
@@ -974,7 +982,7 @@ static int find_order(const char *name)
 static int order_polarity(int idx, int flags)
 {
     const order_t *o = &g_order[idx];
-    int b = (g_syms[o->sym_index].flags & 0x10) == 0;
+    int b = order_base_polarity(o);
     if (!o->positive) {
         b = !b;
     }
@@ -1220,6 +1228,7 @@ static void reset_order_state(void)
         o->positive = 0;
         o->pin = 0;
         o->sym = NULL;
+        o->pin_alias = NULL;
         o->column = 0;
         o->text_col = 0;
         o->sym_index = 0;
@@ -1276,6 +1285,7 @@ static void act_order_name(list_node_t *tok)
         order_t *o;
         int i;
         int node_level = 0;
+        const char *pin_alias = NULL;
         if ((int)g_nsyms < g_order_count) {
             fatal_error(ERR_TOO_MANY_SYMBOLS, "");
         }
@@ -1289,6 +1299,14 @@ static void act_order_name(list_node_t *tok)
                 tok->flags ^= 1;
             }
         }
+        if (sym == NULL && !(g_options & OPT_FUSEMAP)) {
+            int inverted = 0;
+            sym = abs_pin_symbol(tok_text(tok), &inverted);
+            if (sym != NULL) {
+                pin_alias = intern_string(tok_text(tok));
+                if (inverted) tok->flags ^= 1;
+            }
+        }
         if (sym == NULL) {
             fatal_error(ERR_UNKNOWN_SYMBOL, tok_text(tok));
         }
@@ -1298,6 +1316,7 @@ static void act_order_name(list_node_t *tok)
         o->node_level = (uint8_t)node_level;
         o->pin = sym->pin;
         o->sym = sym;
+        o->pin_alias = pin_alias;
         o->column = (uint16_t)i;
         o->text_col = 0;
         o->sym_index = (int16_t)(sym - g_syms);
@@ -1355,7 +1374,7 @@ static void build_vector_header(void)
     for (;;) {
         int row = 1;
         int index = (int)(o - g_order);
-        int positive = (g_syms[o->sym_index].flags & 0x10) == 0;
+        int positive = order_base_polarity(o);
         const char *name;
         int len;
         if (!o->positive) {
@@ -1365,7 +1384,7 @@ static void build_vector_header(void)
             g_header_lines[1][o->text_col + o->width / 2 + 6] = '!';
             row = 2;
         }
-        name = (o->width < 2) ? o->sym->name : o->field->name;
+        name = (o->width < 2) ? order_symbol_name(o) : o->field->name;
         len = o->width;
         if (len > 1 && strlen(name) > (size_t)len) {
             int room;
@@ -1464,7 +1483,7 @@ static void order_to_vars(void)
     for (int i = 0; i < g_order_count; i++) {
         var_t *v = new_var();
         list_node_t *node;
-        v->name = intern_string(g_order[i].sym->name);
+        v->name = intern_string(order_symbol_name(&g_order[i]));
         v->state = 0;
         node = alloc_tracked(sizeof(*node), "allocating variable list");
         node->u.text = (char *)v->name;
