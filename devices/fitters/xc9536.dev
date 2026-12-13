@@ -96,10 +96,12 @@ family FITTER_XC9536 {
         ports group12 : io2 { pins = [24..29] }
         ports group13 : ground { pins = [30, 31] }
         ports group14 : supply { pins = [32] }
-        ports group15 : io2 { pins = [33..40] }
-        ports group16 : supply { pins = [41] }
-        ports group17 : io2 { pins = [42..44] }
-        ports group18 : register_feedback { pins = [45..120] }
+        ports group15 : io2 { pins = [33..38] }
+        ports group16 : io { pins = [39, 40] }
+        ports group17 : supply { pins = [41] }
+        ports group18 : io { pins = [42] }
+        ports group19 : io2 { pins = [43, 44] }
+        ports group20 : register_feedback { pins = [45..120] }
     }
     logic {
         reserved { selector = unused17 }
@@ -122,11 +124,14 @@ device xc9536vq44 : FITTER_XC9536 {
         ports group9 : io2 { pins = [16] }
         ports group10 : ground { pins = [17] }
         ports group11 : io2 { pins = [18..23] }
-        ports group12 : ground { pins = [24..26] }
-        ports group13 : io2 { pins = [27..34] }
-        ports group14 : supply { pins = [35] }
-        ports group15 : io2 { pins = [36..42] }
-        ports group16 : io { pins = [43, 44] }
-        ports group17 : register_feedback { pins = [45..120] }
+        ports group12 : ground { pins = [24, 25] }
+        ports group13 : supply { pins = [26] }
+        ports group14 : io2 { pins = [27..32] }
+        ports group15 : io { pins = [33, 34] }
+        ports group16 : supply { pins = [35] }
+        ports group17 : io { pins = [36] }
+        ports group18 : io2 { pins = [37..42] }
+        ports group19 : io { pins = [43, 44] }
+        ports group20 : register_feedback { pins = [45..120] }
     }
 }

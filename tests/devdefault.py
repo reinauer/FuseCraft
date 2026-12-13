@@ -20,6 +20,7 @@ from devlang import model, syntax
 from devlang.syntax import Error
 from defects import fuses
 from devatv5000 import check_atv5000_records, complete_atv5000_records
+from devxc95_pins import CORRECTED as XC95_CORRECTED, restore as restore_xc95
 from devpal20l10_ground import check_pal20l10_ground_records
 from csim_rsp8_connections import check_rsp8_records
 from devpal20xrp4_connections import check_xrp4_connections, PAL20XRP4
@@ -134,6 +135,11 @@ EXTENDED_FITTERS = {'xc95108pq160', 'xc95144pq160', 'xc95180pq160', 'xc95180hq20
 
 def archival_graph(name, image):
     """Undo the reviewed corrections of a native graph or fitter image."""
+    if name in XC95_CORRECTED:
+        # Package pin roles (devxc95_pins audits them).
+        image = restore_xc95(name, image)
+        if name not in EXTENDED_FITTERS:
+            return image
     if name in EXTENDED_FITTERS:
         records = catalog.records(image)
         pins = [struct.unpack_from('<H', row, 2)[0] for row in records[6]]
@@ -373,7 +379,7 @@ def main():
             check_gal16z8_feedback(entry['image'], expected[name]['image'], name)
         elif name in PLC_REPAIRED:
             check_plc_records(entry['image'], expected[name]['image'], name)
-        elif name in REVIEWED_GRAPHS | REVIEWED_FITTERS | EXTENDED_FITTERS:
+        elif name in REVIEWED_GRAPHS | REVIEWED_FITTERS | EXTENDED_FITTERS | set(XC95_CORRECTED):
             assert entry['image'] != expected[name]['image'], name
             assert archival_graph(name, entry['image']) == expected[name]['image'], name
         else:
