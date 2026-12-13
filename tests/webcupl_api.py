@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.parse import urlsplit, parse_qs, urlencode
+from urllib.parse import urlsplit, parse_qs, quote, urlencode
 
 binary = Path(sys.argv[1]).resolve()
 source = Path(__file__).resolve().parent.parent / 'doc/help/examples'
@@ -73,6 +73,16 @@ with tempfile.TemporaryDirectory(prefix='webcupl-api-') as temporary:
         assert status == 200 and created['editable'], created
         assert request('/api/file', 'POST', {'path': 'nested/new.inc', 'text': 'overwrite'})[0] == 409
         assert (root / 'nested/new.inc').read_text() == '/* new */\n'
+        # Decode URI path values once, including slashes and literal escapes.
+        encoded_name = 'nested files/source+%2F.inc'
+        assert request('/api/file', 'POST', {'path': encoded_name, 'text': 'before\n'})[0] == 200
+        encoded_query = '/api/file?' + urlencode({'path': encoded_name}, quote_via=quote)
+        status, encoded_file = request(encoded_query)
+        assert status == 200 and encoded_file['text'] == 'before\n', encoded_file
+        assert request(encoded_query, 'PUT',
+                       {'text': 'after\n', 'revision': encoded_file['revision']})[0] == 200
+        assert (root / encoded_name).read_text() == 'after\n'
+        assert request('/api/file?path=%2E%2E%2Foutside.pld')[0] == 404
         for path in ('../escape.pld', '.hidden/file.pld', 'nested/../escape.pld', 'new.jed',
                      'build/new.pld', 'nested/node_modules/new.pld'):
             assert request('/api/file', 'POST', {'path': path, 'text': ''})[0] == 400

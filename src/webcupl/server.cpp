@@ -435,6 +435,7 @@ class Workspace : public QObject {
                const QByteArray &body) {
         const QString endpoint = url.path();
         const QUrlQuery query(url);
+        const QString queryPath = query.queryItemValue("path", QUrl::FullyDecoded);
         QJsonParseError parseError;
         QJsonObject data;
         if (method != "GET") {
@@ -492,7 +493,7 @@ class Workspace : public QObject {
             return json(socket, {{"revision", QString::fromLatin1(digest(bytes))}});
         }
         if (endpoint == "/api/file" && (method == "GET" || method == "PUT")) {
-            const QString file = path(query.queryItemValue("path"));
+            const QString file = path(queryPath);
             if (file.isEmpty())
                 return error(socket, 404, "File is unavailable or outside this workspace");
             QFile input(file);
@@ -690,7 +691,7 @@ class Workspace : public QObject {
             return json(socket, job());
         }
         if (endpoint == "/api/design" && method == "GET") {
-            const QString file = path(query.queryItemValue("path"));
+            const QString file = path(queryPath);
             if (file.isEmpty())
                 return error(socket, 404, "Design not found");
             SimDocument document;
@@ -737,7 +738,7 @@ class Workspace : public QObject {
                                  {"compiled", compiled}});
         }
         if (endpoint == "/api/waveform" && method == "GET") {
-            const QString file = path(query.queryItemValue("path"));
+            const QString file = path(queryPath);
             if (file.isEmpty() || QFileInfo(file).suffix().toLower() != "wo")
                 return error(socket, 404, "Waveform not found");
             SimDocument document;
@@ -763,7 +764,7 @@ class Workspace : public QObject {
             return json(socket, {{"signals", signals},
                                  {"errors", errors},
                                  {"count", document.vectors.size()},
-                                 {"path", query.queryItemValue("path")}});
+                                 {"path", queryPath}});
         }
         error(socket, 404, "Unknown endpoint or method");
     }
