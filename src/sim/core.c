@@ -533,7 +533,7 @@ static int report_unstable(void)
         if (g_sig_unstable[g_order[i].sym_index] != 0) {
             count++;
             if (g_seq_unstable) g_seq_unstable[i] = 1;
-            else report_error_at(ERR_UNSTABLE, g_order[i].text_col, g_order[i].sym->name);
+            else report_error_at(ERR_UNSTABLE, g_order[i].text_col, order_symbol_name(&g_order[i]));
         }
     }
     return count;
@@ -665,7 +665,7 @@ void compare_results(int check)
         if (check && o->value != token && o->value != T_VAL_STAR && o->value != T_VAL_N &&
             !g_seq_external_drive) {
             char expected[2] = { (char)value_token_char((int8_t)o->value), '\0' };
-            report_expected(o->text_col, expected[0] != '\0' ? expected : NULL, o->sym->name);
+            report_expected(o->text_col, expected[0] != '\0' ? expected : NULL, order_symbol_name(o));
         }
         o->result = (int16_t)((o->value == T_VAL_N) ? T_VAL_N : token);
     }
@@ -690,7 +690,7 @@ static void bad_test_value(const order_t *o, int index)
 {
     char text[2] = { (char)value_token_char((int8_t)o->value), '\0' };
     if (g_vsima) {
-        report_bad_value(o->text_col, text[0] != '\0' ? text : NULL, o->sym->name);
+        report_bad_value(o->text_col, text[0] != '\0' ? text : NULL, order_symbol_name(o));
     } else {
         report_error_at(ERR_BAD_TEST_VALUE, o->text_col, text[0] != '\0' ? text : NULL);
     }

@@ -268,6 +268,7 @@ typedef struct sym {
     uint16_t pin;           /* +0x2a: pin number, 0 = none */
     uint8_t kind;           /* +0x2c */
     uint8_t flags;          /* +0x2d: 0x80, 0x40, 0x20, 0x10 ... */
+    uint8_t declared_inverted; /* physical pin polarity before model adaptation */
     int16_t pin_rec;        /* +0x34: index of the device's pin record, < 0 none */
     int16_t node_rec;       /* +0x36: index of the device's node record, < 0 none */
     uint32_t file_3c;       /* +0x3c as stored in the file (vsima: non-zero = has terms) */
@@ -311,6 +312,8 @@ field_t *find_field(const char *name);
 field_t *define_field(const char *name);
 /* The symbol an ORDER name refers to. */
 sym_t *find_symbol(const char *name);
+/* Physical P<n> fallback for ABS input; never resolves a buried node. */
+sym_t *abs_pin_symbol(const char *name, int *inverted);
 
 /* -------------------------------------------------------------------------
  * Device library record (loaded by load_design)
@@ -541,6 +544,7 @@ typedef struct order {
     uint16_t column;        /* own index */
     int16_t sym_index;
     sym_t *sym;
+    const char *pin_alias;  /* explicit physical name, or NULL for a source name */
     uint8_t positive;       /* listed with the polarity it was declared with */
     uint8_t node_level;     /* observe a register alias before the pin buffer */
     int16_t result;         /* value token computed by the simulation */
@@ -549,6 +553,11 @@ typedef struct order {
     int16_t text_col;       /* position of the column in the printed vector */
     list_t before;          /* texts / spacings printed in front of the column */
 } order_t;
+
+static inline const char *order_symbol_name(const order_t *order)
+{
+    return order->pin_alias ? order->pin_alias : order->sym->name;
+}
 
 SIM_EXTERN order_t *g_order;        /* g_nsyms + 2 entries */
 SIM_EXTERN int g_order_count;

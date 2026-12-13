@@ -314,6 +314,7 @@ static void read_symbols(void)
         s->pin = rec.pin;
         s->kind = rec.type;
         s->flags = rec.flags;
+        s->declared_inverted = (rec.flags & 0x10) != 0;
         s->pin_rec = rec.pin_index;
         s->node_rec = rec.node_index;
         s->file_3c = rec.terms;
