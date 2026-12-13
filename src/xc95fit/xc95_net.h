@@ -122,6 +122,10 @@ typedef struct {
     int density;            /* collapse only when it saves macrocells */
     int n_gck, n_gts;       /* global nets of the device */
     int check;              /* compare the mapped netlist with the design */
+    int extract;            /* shared logic becomes nodes of its own: 1 where
+                             * paths get at most one level longer, 2 anywhere */
+    int quiet;              /* logic too large to work with: the message goes
+                             * to XMapStats.message, not to stderr */
     int xc9500;             /* no clock enable, and clocks and output enables are
                              * inverted on the global nets only, not per macrocell */
     int interconnect;       /* XC9500: wired ANDs and gated nodes on the interconnect */
@@ -130,6 +134,7 @@ typedef struct {
 typedef struct {
     int macrocells, registers, pterms, sum_terms, xor_terms, control_terms;
     int collapsed, split_nodes, control_nodes;
+    int extracted;          /* nodes made for shared logic */
     int unused;             /* buried nodes nothing reads, removed */
     int gck[3], n_gck;      /* signals on the global nets */
     int gck_inv[3];         /* XC9500: the net carries the complement */
@@ -140,6 +145,7 @@ typedef struct {
     int wired;              /* wired ANDs that replace a node */
     int wired_mcs, wired_pts;   /* the macrocells and product terms they save */
     int gated;              /* nodes whose output enable gates the interconnect */
+    char message[300];      /* see XMapOptions.quiet */
 } XMapStats;
 
 /* xc95_uim.c: the value of a node as its readers see it (a gated node

@@ -60,6 +60,7 @@
 #include "xc95_min.h"
 
 #include <limits.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -392,7 +393,8 @@ static int data_terms(Map *m, const XNode *n, XBdd f, int max)
     return best_form(m, target, is_register(n) ? n->sig : -1, max, &form);
 }
 
-static void collapse(Map *m)
+/* collapse with at most pterms terms per function, or for density */
+static void collapse(Map *m, int pterms, int density)
 {
     XNet *net = m->net;
     int nn = net->n_node;
@@ -411,11 +413,11 @@ static void collapse(Map *m)
         XNode *n = &net->node[i];
         if (n->kind != XN_COMB || n->keep || n->dead) continue;
         if (n->f >= 2 && xbdd_depends(n->f, n->sig)) continue;
-        if (n->pad && m->opt->density) continue;
+        if (n->pad && density) continue;
         IntList *u = &users[n->sig];
         XBdd value = xc95_node_value(n);
         int ok = u->n > 0 && value >= 0, before = 0, after = 0;
-        if (m->opt->density) before = mc_cost(data_terms(m, n, n->f, 1000));
+        if (density) before = mc_cost(data_terms(m, n, n->f, 1000));
         XBdd *nf = xmalloc((size_t)(u->n + 1) * (XC_COUNT + 1) * sizeof(XBdd));
         for (int k = 0; k < u->n && ok; k++) {
             XNode *x = &net->node[u->v[k]];
@@ -427,9 +429,9 @@ static void collapse(Map *m)
             r[0] = xbdd_compose(x->f, n->sig, value);
             if (r[0] < 0) { ok = 0; break; }
             if (r[0] != x->f) {
-                int t = data_terms(m, x, r[0], m->opt->pterms);
+                int t = data_terms(m, x, r[0], pterms);
                 if (t < 0 || support_size(m, r[0]) > m->opt->inputs) ok = 0;
-                else if (m->opt->density) {
+                else if (density) {
                     before += mc_cost(data_terms(m, x, x->f, 1000));
                     after += mc_cost(t);
                 }
@@ -442,7 +444,7 @@ static void collapse(Map *m)
                     ok = 0;
             }
         }
-        if (ok && m->opt->density && after > before) ok = 0;
+        if (ok && density && after > before) ok = 0;
         if (ok) {
             for (int k = 0; k < u->n; k++) {
                 int j = u->v[k];
@@ -1151,6 +1153,556 @@ static void resubstitute(Map *m)
     free(in);
 }
 
+/* ---- 5c. extraction ---- */
+
+static void levels_init(Levels *v, int n)
+{
+    v->sup = xmalloc((size_t)n * sizeof(int *) + 1);
+    v->n_sup = xmalloc((size_t)n * sizeof(int) + 1);
+    v->level = xmalloc((size_t)n * sizeof(int) + 1);
+    v->height = xmalloc((size_t)n * sizeof(int) + 1);
+}
+
+static void levels_free(Levels *v, int n)
+{
+    for (int i = 0; i < n; i++) free(v->sup[i]);
+    free(v->sup);
+    free(v->n_sup);
+    free(v->level);
+    free(v->height);
+}
+
+/* the most combinational nodes on any path */
+static int comb_depth(Map *m)
+{
+    Levels v;
+    int n = m->net->n_node;
+    levels_init(&v, n);
+    levels(m, &v);
+    int d = v.depth;
+    levels_free(&v, n);
+    return d;
+}
+
+#define EXTRACT_COVER 128   /* covers of more terms are not divided */
+#define EXTRACT_KERNELS 400 /* kernels taken from one cover */
+#define EXTRACT_ROUNDS 256
+#define EXTRACT_MIN_GAIN 2  /* terms a new node must save */
+#define LIT_WORDS 2         /* literal sets: up to 128 literals of a cover */
+
+typedef struct {
+    uint64_t w[LIT_WORDS];
+} LitSet;
+
+static int lset_has(const LitSet *s, int i)
+{
+    return (int)((s->w[i >> 6] >> (i & 63)) & 1);
+}
+
+static int lset_lowest(const LitSet *s)
+{
+    for (int k = 0; k < LIT_WORDS; k++)
+        if (s->w[k])
+            for (int b = 0; b < 64; b++)
+                if ((s->w[k] >> b) & 1) return 64 * k + b;
+    return -1;
+}
+
+/* a divisor: a sum of terms (literals in ascending order) and its function */
+typedef struct {
+    XBdd g;
+    XCover k;
+    int first;              /* order found, for ties */
+    int reuse;              /* a live node with this function, -1 */
+    int reuse_neg;          /* ... that has its complement */
+} Divisor;
+
+typedef struct {
+    Divisor *d;
+    int n, cap;
+    int *hash;              /* index + 1, open addressing */
+    int hash_size;
+} Divisors;
+
+/* the divisor of function g, added with cover k if it is new */
+static Divisor *divisor_add(Divisors *t, XBdd g, const XCover *k)
+{
+    if (2 * (t->n + 1) > t->hash_size) {
+        int size = t->hash_size ? 2 * t->hash_size : 1024;
+        int *h = xmalloc((size_t)size * sizeof(int));
+        for (int i = 0; i < t->n; i++) {
+            unsigned x = ((unsigned)t->d[i].g * 2654435761u) & (unsigned)(size - 1);
+            while (h[x]) x = (x + 1) & (unsigned)(size - 1);
+            h[x] = i + 1;
+        }
+        free(t->hash);
+        t->hash = h;
+        t->hash_size = size;
+    }
+    unsigned x = ((unsigned)g * 2654435761u) & (unsigned)(t->hash_size - 1);
+    while (t->hash[x] && t->d[t->hash[x] - 1].g != g) x = (x + 1) & (unsigned)(t->hash_size - 1);
+    if (t->hash[x]) return &t->d[t->hash[x] - 1];
+    if (t->n == t->cap) {
+        t->cap = t->cap ? 2 * t->cap : 256;
+        Divisor *p = realloc(t->d, (size_t)t->cap * sizeof(Divisor));
+        if (!p) {
+            fprintf(stderr, "xc95fit: out of memory\n");
+            exit(2);
+        }
+        t->d = p;
+    }
+    t->hash[x] = t->n + 1;
+    Divisor *d = &t->d[t->n];
+    d->g = g;
+    d->first = t->n++;
+    d->reuse = -1;
+    d->reuse_neg = 0;
+    xcover_init(&d->k);
+    xcover_copy(&d->k, k);
+    return d;
+}
+
+static void divisors_free(Divisors *t)
+{
+    for (int i = 0; i < t->n; i++) xcover_free(&t->d[i].k);
+    free(t->d);
+    free(t->hash);
+    memset(t, 0, sizeof(*t));
+}
+
+typedef struct {
+    const int *lit;         /* local literal -> literal (2 * signal + negative) */
+    int n_lit;
+    Divisors *table;
+    int found;
+    XCover tmp;
+} KernelWalk;
+
+/* The kernels of the cube-free sum f (n cubes over local literals) with
+ * literals from j on: the quotients by the largest cubes common to two or
+ * more of its cubes, recursively, and f itself. */
+static void kernel_walk(KernelWalk *w, const LitSet *f, int n, int j)
+{
+    if (w->found >= EXTRACT_KERNELS) return;
+    LitSet *q = xmalloc((size_t)n * sizeof(LitSet));
+    for (int i = j; i < w->n_lit && w->found < EXTRACT_KERNELS; i++) {
+        int cnt = 0;
+        LitSet c;
+        for (int a = 0; a < n; a++) {
+            if (!lset_has(&f[a], i)) continue;
+            if (!cnt++) c = f[a];
+            else
+                for (int k = 0; k < LIT_WORDS; k++) c.w[k] &= f[a].w[k];
+        }
+        if (cnt < 2 || lset_lowest(&c) < i) continue;
+        int nq = 0;
+        for (int a = 0; a < n; a++) {
+            if (!lset_has(&f[a], i)) continue;
+            for (int k = 0; k < LIT_WORDS; k++) q[nq].w[k] = f[a].w[k] & ~c.w[k];
+            nq++;
+        }
+        kernel_walk(w, q, nq, i + 1);
+    }
+    free(q);
+    if (n < 2 || w->found >= EXTRACT_KERNELS) return;
+    xcover_clear(&w->tmp);
+    XBdd g = XBDD_FALSE;
+    for (int a = 0; a < n && g >= 0; a++) {
+        int lits[128], nl = 0;
+        XBdd cube = XBDD_TRUE;
+        for (int i = 0; i < w->n_lit && cube >= 0; i++)
+            if (lset_has(&f[a], i)) {
+                lits[nl++] = w->lit[i];
+                cube = xbdd_and(cube, xbdd_lit(w->lit[i] >> 1, w->lit[i] & 1));
+            }
+        xcover_add(&w->tmp, lits, nl);
+        g = cube < 0 ? -1 : xbdd_or(g, cube);
+    }
+    if (g < 2) return;
+    divisor_add(w->table, g, &w->tmp);
+    w->found++;
+}
+
+static int by_lit(const void *a, const void *b)
+{
+    return *(const int *)a - *(const int *)b;
+}
+
+/* the cover with the literals of every term in ascending order */
+static void sort_cover(XCover *c)
+{
+    for (int i = 0; i < c->n; i++)
+        qsort(c->lit + c->start[i], (size_t)(c->start[i + 1] - c->start[i]), sizeof(int), by_lit);
+}
+
+/* the kernels of a sorted cover into the table */
+static void cover_kernels(const XCover *c, Divisors *table)
+{
+    int lit[64 * LIT_WORDS], n_lit = 0;
+    if (c->n < 2 || c->n > EXTRACT_COVER) return;
+    for (int l = 0; l < xcover_lits(c); l++) {
+        int k = 0;
+        while (k < n_lit && lit[k] != c->lit[l]) k++;
+        if (k == n_lit) {
+            if (n_lit == 64 * LIT_WORDS) return;
+            lit[n_lit++] = c->lit[l];
+        }
+    }
+    qsort(lit, (size_t)n_lit, sizeof(int), by_lit);
+    LitSet *f = xmalloc((size_t)c->n * sizeof(LitSet));
+    for (int i = 0; i < c->n; i++)
+        for (int l = c->start[i]; l < c->start[i + 1]; l++) {
+            int k = 0;
+            while (lit[k] != c->lit[l]) k++;
+            f[i].w[k >> 6] |= 1ull << (k & 63);
+        }
+    /* cube-free: without the cube all terms have in common */
+    LitSet common = f[0];
+    for (int i = 1; i < c->n; i++)
+        for (int k = 0; k < LIT_WORDS; k++) common.w[k] &= f[i].w[k];
+    for (int i = 0; i < c->n; i++)
+        for (int k = 0; k < LIT_WORDS; k++) f[i].w[k] &= ~common.w[k];
+    KernelWalk w = { lit, n_lit, table, 0, { 0, NULL, NULL, 0, 0 } };
+    xcover_init(&w.tmp);
+    kernel_walk(&w, f, c->n, 0);
+    xcover_free(&w.tmp);
+    free(f);
+}
+
+/* is the sorted term b of y within the sorted term a of x */
+static int term_within(const XCover *x, int a, const XCover *y, int b)
+{
+    int i = x->start[a], j = y->start[b];
+    while (j < y->start[b + 1]) {
+        while (i < x->start[a + 1] && x->lit[i] < y->lit[j]) i++;
+        if (i == x->start[a + 1] || x->lit[i] != y->lit[j]) return 0;
+        i++, j++;
+    }
+    return 1;
+}
+
+/* Algebraic division of the sorted cover f by the divisor k: the quotient
+ * terms (f's terms with k's first term taken out, where every term of k
+ * times it is a term of f and it shares no input with k) and which of
+ * f's terms they cover. Returns the number of quotient terms. */
+static int divide(const XCover *f, const XCover *k, char *covered, int *quot)
+{
+    int nq = 0;
+    memset(covered, 0, (size_t)f->n);
+    for (int a = 0; a < f->n; a++) {
+        if (covered[a] || !term_within(f, a, k, 0)) continue;
+        /* q = term a without k's first term; it must not read k's inputs */
+        int q[128], n = 0, ok = 1;
+        for (int i = f->start[a]; i < f->start[a + 1] && ok; i++) {
+            int in_k0 = 0, var_k = 0;
+            for (int j = k->start[0]; j < k->start[1]; j++) in_k0 |= k->lit[j] == f->lit[i];
+            if (in_k0) continue;
+            for (int j = 0; j < xcover_lits(k) && !var_k; j++) var_k = k->lit[j] >> 1 == f->lit[i] >> 1;
+            if (var_k || n == 128) ok = 0;
+            else q[n++] = f->lit[i];
+        }
+        if (!ok) continue;
+        /* every q & k_j, j > 0, is a term of f */
+        int match[128];
+        match[0] = a;
+        for (int j = 1; j < k->n && ok; j++) {
+            int len = n + k->start[j + 1] - k->start[j], found = -1;
+            for (int b = 0; b < f->n && found < 0; b++) {
+                if (covered[b] || f->start[b + 1] - f->start[b] != len || !term_within(f, b, k, j)) continue;
+                int all = 1;
+                for (int x = 0; x < n && all; x++) {
+                    all = 0;
+                    for (int i = f->start[b]; i < f->start[b + 1] && !all; i++) all = f->lit[i] == q[x];
+                }
+                if (all) found = b;
+            }
+            if (found < 0 || j >= 128) ok = 0;
+            else match[j] = found;
+        }
+        if (!ok) continue;
+        for (int j = 0; j < k->n; j++) covered[match[j]] = 1;
+        quot[nq++] = a;
+    }
+    return nq;
+}
+
+/* f divided by k with the quotient read through variable v (its
+ * complement for neg): the terms of the quotient with v, and the
+ * remainder */
+static XBdd divided(const XCover *f, const XCover *k, const char *covered, const int *quot, int nq, int v, int neg)
+{
+    XBdd r = XBDD_FALSE;
+    for (int a = 0; a < f->n && r >= 0; a++) {
+        if (covered[a]) continue;
+        XBdd t;
+        if (!cube_of(f, a, &t)) return -1;
+        r = xbdd_or(r, t);
+    }
+    for (int x = 0; x < nq && r >= 0; x++) {
+        XBdd t = xbdd_lit(v, neg);
+        int a = quot[x];
+        for (int i = f->start[a]; i < f->start[a + 1] && t >= 0; i++) {
+            int in_k0 = 0;
+            for (int j = k->start[0]; j < k->start[1]; j++) in_k0 |= k->lit[j] == f->lit[i];
+            if (!in_k0) t = xbdd_and(t, xbdd_lit(f->lit[i] >> 1, f->lit[i] & 1));
+        }
+        r = t < 0 ? -1 : xbdd_or(r, t);
+    }
+    return r;
+}
+
+typedef struct {
+    int node;
+    XBdd f;
+    int terms;
+} Use;
+
+/* the terms of node i's function f in its best form, -1 above max */
+static int function_terms(Map *m, int i, XBdd f, int max)
+{
+    return data_terms(m, &m->net->node[i], f, max);
+}
+
+/* Logic that several functions share becomes a node of its own. The
+ * candidates are the kernels of the sums (what remains of a sum after
+ * dividing it by a term common to two or more of its terms) and the
+ * functions of the nodes collapsed into their readers. Each is weighed by
+ * the terms its readers save, less its own: a reader whose sum divides
+ * by the candidate reads the candidate's node instead of the terms it
+ * covers. The best candidate is taken while it saves EXTRACT_MIN_GAIN
+ * terms, or any term where a live node has that function already. New
+ * nodes take part in the next rounds, so logic is extracted over several
+ * levels. No path gets more combinational nodes than depth. Returns the
+ * number of nodes made or reused. */
+static int extract(Map *m, int depth)
+{
+    XNet *net = m->net;
+    int made = 0, cap = net->n_node + EXTRACT_ROUNDS + 1;
+    int *cost = xmalloc((size_t)cap * sizeof(int));
+    int *plain_inv = xmalloc((size_t)cap * sizeof(int));
+    char *dirty = xmalloc((size_t)cap);
+    XCover *cov = xmalloc((size_t)cap * sizeof(XCover));
+    Divisors *kern = xmalloc((size_t)cap * sizeof(Divisors));    /* per node, kept while it does not change */
+    for (int i = 0; i < cap; i++) xcover_init(&cov[i]);
+    memset(dirty, 1, (size_t)cap);
+    IntList rejected = { NULL, 0, 0 };
+    size_t budget = xbdd_node_limit() / 4 * 3;
+    for (int round = 0; round < EXTRACT_ROUNDS && xbdd_nodes() < budget; round++) {
+        int nn = net->n_node;
+        Divisors table = { NULL, 0, 0, NULL, 0 };
+        /* the functions that take part: those whose best form is their
+         * plain sum or its complement */
+        for (int i = 0; i < nn; i++) {
+            XNode *n = &net->node[i];
+            if (dirty[i]) {
+                dirty[i] = 0;
+                cost[i] = -1;
+                xcover_clear(&cov[i]);
+                divisors_free(&kern[i]);
+                if (n->dead || n->f < 2 || (n->kind != XN_COMB && !is_register(n))) continue;
+                if (n->kind == XN_COMB && xbdd_depends(n->f, n->sig)) continue;
+                int t = function_terms(m, i, n->f, EXTRACT_COVER);
+                if (t < 2 || plain_terms(n->f, t, &plain_inv[i], &cov[i]) != t ||
+                    xc95_min_cover(plain_inv[i] ? xbdd_not(n->f) : n->f, t, &cov[i]) != t) {
+                    xcover_clear(&cov[i]);
+                    continue;
+                }
+                sort_cover(&cov[i]);
+                cost[i] = t;
+                cover_kernels(&cov[i], &kern[i]);
+            }
+            for (int k = 0; k < kern[i].n; k++) divisor_add(&table, kern[i].d[k].g, &kern[i].d[k].k);
+        }
+        /* the functions of collapsed nodes */
+        XCover tmp;
+        xcover_init(&tmp);
+        for (int i = 0; i < nn; i++) {
+            XNode *n = &net->node[i];
+            if (!n->dead || n->pad || n->absorbed_by || n->kind != XN_COMB || n->f < 2) continue;
+            XBdd value = xc95_node_value(n);
+            if (value < 2 || xbdd_depends(value, n->sig) || xc95_min_cover(value, m->opt->pterms, &tmp) < 2)
+                continue;
+            sort_cover(&tmp);
+            divisor_add(&table, value, &tmp);
+        }
+        xcover_free(&tmp);
+        /* live nodes with a candidate's function serve as its node */
+        for (int i = 0; i < nn; i++) {
+            XNode *n = &net->node[i];
+            if (cost[i] < 0 || n->kind != XN_COMB) continue;
+            XBdd value = xc95_node_value(n);       /* what its readers get */
+            for (int neg = 0; neg < 2 && value >= 0; neg++) {
+                XBdd g = neg ? xbdd_not(value) : value;
+                for (int d = 0; d < table.n; d++)
+                    if (table.d[d].g == g && table.d[d].reuse < 0) {
+                        table.d[d].reuse = i;
+                        table.d[d].reuse_neg = neg;
+                    }
+            }
+        }
+        Levels lv;
+        if (depth < INT_MAX) {
+            levels_init(&lv, nn);
+            levels(m, &lv);
+        }
+        /* each candidate by the terms its readers save */
+        int v = net->n_sig;     /* the signal of a new node */
+        int best_value = 0, best_d = -1, n_best = 0, best_own = 0;
+        char *covered = xmalloc(EXTRACT_COVER + 1);
+        int *quot = xmalloc((EXTRACT_COVER + 1) * sizeof(int));
+        Use *uses = xmalloc((size_t)nn * sizeof(Use) + 1), *best = xmalloc((size_t)nn * sizeof(Use) + 1);
+        char *lits = xmalloc((size_t)2 * net->n_sig + 2);
+        for (int d = 0; d < table.n; d++) {
+            Divisor *dv = &table.d[d];
+            int seen = 0;
+            for (int r = 0; r < rejected.n && !seen; r++) seen = rejected.v[r] == dv->g;
+            if (seen) continue;
+            int own = 0, inv;
+            if (dv->reuse < 0) {
+                own = plain_terms(dv->g, m->opt->pterms, &inv, NULL);
+                if (own < 0 || support_size(m, dv->g) > m->opt->inputs) continue;
+            }
+            int save = 0, n_use = 0, glevel = 0;
+            if (depth < INT_MAX && dv->reuse >= 0) glevel = lv.level[dv->reuse];
+            for (int l = 0; depth < INT_MAX && dv->reuse < 0 && l < xcover_lits(&dv->k); l++) {
+                int c = comb_node(net, dv->k.lit[l] >> 1);
+                if (c >= 0 && lv.level[c] > glevel) glevel = lv.level[c];
+            }
+            if (dv->reuse < 0) glevel++;
+            if (glevel > depth) continue;
+            for (int l = 0; l < xcover_lits(&dv->k); l++) lits[dv->k.lit[l]] = 1;
+            for (int i = 0; i < nn; i++) {
+                if (cost[i] < dv->k.n || i == dv->reuse) continue;
+                if (depth < INT_MAX && comb_node(net, net->node[i].sig) == i &&
+                    glevel + 1 + (lv.height[i] > 0 ? lv.height[i] : 0) > depth)
+                    continue;
+                /* every literal of the divisor in the cover */
+                int found = 0;
+                for (int l = 0; l < xcover_lits(&cov[i]); l++)
+                    if (lits[cov[i].lit[l]]) {
+                        found++;
+                        lits[cov[i].lit[l]] = 2;
+                    }
+                int all = 1;
+                for (int l = 0; l < xcover_lits(&dv->k); l++) {
+                    all &= lits[dv->k.lit[l]] == 2;
+                }
+                for (int l = 0; l < xcover_lits(&dv->k); l++) lits[dv->k.lit[l]] = 1;
+                if (!all || !found) continue;
+                int nq = divide(&cov[i], &dv->k, covered, quot);
+                if (!nq) continue;
+                int t = cost[i] - nq * (dv->k.n - 1);
+                save += cost[i] - t;
+                uses[n_use++] = (Use){ i, XBDD_FALSE, t };
+            }
+            for (int l = 0; l < xcover_lits(&dv->k); l++) lits[dv->k.lit[l]] = 0;
+            int value = save - own - (dv->reuse < 0 ? EXTRACT_MIN_GAIN - 1 : 0);
+            if (n_use && value > best_value) {
+                best_value = value;
+                best_d = d;
+                best_own = own;
+                n_best = n_use;
+                memcpy(best, uses, (size_t)n_use * sizeof(Use));
+            }
+        }
+        free(uses);
+        free(lits);
+        if (depth < INT_MAX) levels_free(&lv, nn);
+        if (best_d < 0) {
+            free(covered);
+            free(quot);
+            free(best);
+            divisors_free(&table);
+            break;
+        }
+        /* the readers in their best forms */
+        Divisor *dv = &table.d[best_d];
+        int var = dv->reuse >= 0 ? net->node[dv->reuse].sig : v;
+        int save = 0, n_keep = 0;
+        for (int u = 0; u < n_best; u++) {
+            int i = best[u].node;
+            int nq = divide(&cov[i], &dv->k, covered, quot);
+            XBdd h = divided(&cov[i], &dv->k, covered, quot, nq, var, dv->reuse_neg);
+            if (plain_inv[i]) h = xbdd_not(h);
+            if (h < 0 || support_size(m, h) > m->opt->inputs) continue;
+            int t = function_terms(m, i, h, cost[i] - 1);
+            if (t < 0) continue;
+            save += cost[i] - t;
+            best[n_keep++] = (Use){ i, h, t };
+        }
+        n_best = n_keep;
+        free(covered);
+        free(quot);
+        if (!n_best || save - best_own < (dv->reuse >= 0 ? 1 : EXTRACT_MIN_GAIN)) {
+            list_add(&rejected, dv->g);
+            free(best);
+            divisors_free(&table);
+            continue;
+        }
+        if (dv->reuse < 0) {
+            /* the node, named after the reader that saves most */
+            int first = 0;
+            for (int u = 1; u < n_best; u++)
+                if (cost[best[u].node] - best[u].terms > cost[best[first].node] - best[first].terms) first = u;
+            char base[300];
+            snprintf(base, sizeof(base), "%s", net->sig[net->node[best[first].node].sig].name);
+            int node = new_node(m, base, dv->g);
+            if (net->node[node].sig != v || node >= cap) {      /* cannot happen */
+                free(best);
+                divisors_free(&table);
+                break;
+            }
+            net->node[node].keep = 2;       /* see shallow() */
+            dirty[node] = 1;
+            m->st->extracted++;
+        }
+        for (int u = 0; u < n_best; u++) {
+            net->node[best[u].node].f = best[u].f;
+            dirty[best[u].node] = 1;
+        }
+        made++;
+        free(best);
+        divisors_free(&table);
+    }
+    for (int i = 0; i < cap; i++) {
+        xcover_free(&cov[i]);
+        divisors_free(&kern[i]);
+    }
+    free(cov);
+    free(kern);
+    free(cost);
+    free(plain_inv);
+    free(dirty);
+    free(rejected.v);
+    return made;
+}
+
+/* Extracted nodes on paths longer than depth are collapsed again where
+ * their readers take them, the deepest first. */
+static void shallow(Map *m, int depth)
+{
+    XNet *net = m->net;
+    for (int changed = 1; changed;) {
+        changed = 0;
+        Levels v;
+        int n = net->n_node, pick = -1;
+        levels_init(&v, n);
+        levels(m, &v);
+        for (int i = 0; i < n; i++) {
+            XNode *x = &net->node[i];
+            if (x->dead || x->keep != 2 || comb_node(net, x->sig) != i) continue;
+            if (v.level[i] + v.height[i] <= depth) continue;
+            if (pick < 0 || v.level[i] > v.level[pick]) pick = i;
+        }
+        levels_free(&v, n);
+        if (pick < 0) break;
+        net->node[pick].keep = 0;
+        collapse(m, m->opt->pterms, m->opt->density);
+        if (!net->node[pick].dead) net->node[pick].keep = 3;
+        changed = 1;
+    }
+}
+
 /* ---- 6. global nets ---- */
 
 typedef struct {
@@ -1425,6 +1977,8 @@ void xc95_map_defaults(XMapOptions *opt)
     opt->n_gts = 4;
     opt->check = 1;
     opt->interconnect = 1;
+    opt->extract = 0;
+    opt->quiet = 0;
 }
 
 int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)
@@ -1445,8 +1999,18 @@ int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)
     IntList fanin = { xmalloc((size_t)net->n_sig * sizeof(int)), 0, net->n_sig };
     int *readers = xmalloc((size_t)net->n_sig * sizeof(int));
     unused(&m, &fanin, readers);
-    collapse(&m);
+    collapse(&m, opt->pterms, opt->density);
     absorb(&m, &fanin, readers);
+    if (opt->extract) {
+        /* take shared logic out and collapse what got small; no path may
+         * get more than one node more than the longest one has, and for
+         * speed extracted nodes on longer paths are collapsed again */
+        int depth = opt->extract > 1 ? INT_MAX : comb_depth(&m);
+        if (extract(&m, depth < INT_MAX ? depth + 1 : depth)) {
+            collapse(&m, opt->pterms, opt->density);
+            if (depth < INT_MAX && !opt->density) shallow(&m, depth);
+        }
+    }
     free(readers);
     free(fanin.v);
     int ok = 1;
@@ -1455,9 +2019,13 @@ int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)
         gate_choice(&m, i);
         controls(&m, i);
         if (!map_node(&m, i)) {
-            fprintf(stderr, "xc95fit: %s: the logic of %s %s\n", net->source,
-                    net->sig[net->node[i].sig].name,
-                    xbdd_full() ? "is too large to work with" : "cannot be mapped");
+            if (opt->quiet && xbdd_full())
+                snprintf(st->message, sizeof(st->message), "the logic of %s is too large to work with",
+                         net->sig[net->node[i].sig].name);
+            else
+                fprintf(stderr, "xc95fit: %s: the logic of %s %s\n", net->source,
+                        net->sig[net->node[i].sig].name,
+                        xbdd_full() ? "is too large to work with" : "cannot be mapped");
             ok = 0;
         }
     }
@@ -1586,8 +2154,9 @@ void xc95_map_write(FILE *fp, const XNet *net, const XMapStats *st)
     fprintf(fp, "# macrocells %d, registers %d, product terms %d (sum %d, xor %d, control %d)\n",
             st->macrocells, st->registers, st->pterms, st->sum_terms, st->xor_terms,
             st->control_terms);
-    fprintf(fp, "# unused %d, collapsed %d, split nodes %d, control nodes %d, checked %d, unchecked %d\n",
-            st->unused, st->collapsed, st->split_nodes, st->control_nodes, st->checked, st->unchecked);
+    fprintf(fp, "# unused %d, collapsed %d, split nodes %d, control nodes %d, extracted %d, checked %d, "
+            "unchecked %d\n", st->unused, st->collapsed, st->split_nodes, st->control_nodes, st->extracted,
+            st->checked, st->unchecked);
     if (st->wired || st->gated)
         fprintf(fp, "# wired ANDs %d (saving %d macrocells, %d product terms), gated nodes %d\n", st->wired,
                 st->wired_mcs, st->wired_pts, st->gated);

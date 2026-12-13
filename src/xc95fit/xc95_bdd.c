@@ -94,6 +94,11 @@ int xbdd_full(void)
     return M.n >= M.limit;
 }
 
+size_t xbdd_node_limit(void)
+{
+    return M.limit;
+}
+
 size_t xbdd_nodes(void)
 {
     return M.n;

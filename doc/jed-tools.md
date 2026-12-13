@@ -934,6 +934,19 @@ The mapping
   combinational levels than the longest path of the design has: a
   parity of seven inputs reads the parity of four that another output
   already has;
+- with `-extract` takes logic that several functions share out into
+  nodes of its own: the candidates are the kernels of the sums (what
+  remains of a sum after dividing it by a term common to two or more of
+  its terms) and the functions of the nodes collapsed into their
+  readers; a function whose sum divides by a candidate reads the
+  candidate's node instead of the terms it covers. The candidate whose
+  readers save the most terms, less its own, is taken while that is at
+  least two terms (one where a node with that function exists already);
+  new nodes take part in the next rounds, so shared logic comes out over
+  several levels. No path gets more than one combinational level more
+  than the longest path had; the nodes that got small are then collapsed
+  as usual, and with `-optimize speed` extracted nodes on paths longer
+  than before are collapsed again;
 - puts a clock enable on its product term or folds it into the data,
   whichever takes fewer terms;
 - gives latches and other logic that holds its own value a cover that
@@ -1017,8 +1030,21 @@ blocks, a few in each), its sum is split: as many of its terms as the
 roomiest block that can read it has free go to a new buried node, whose
 output takes their place in the sum, for one more macrocell and one more
 term; this is repeated up to eight times. Then `xc95fit` maps the design
-again with `-optimize density` and fewer product terms per function (25,
-16, 8).
+again with `-optimize density`, and with fewer product terms per
+function (25, 16, 8).
+
+When a mapping fits, the design is mapped again with shared logic
+extracted (`-extract`), with the options asked for and, when the fit
+came from a retry, with those of the retry; such a fit replaces the
+first where it is better for the optimization asked for: for speed where it takes no more
+macrocells, no path is slower, and it takes fewer macrocells or product
+terms; for density where it takes fewer macrocells, or fewer product
+terms, at least five (what a macrocell brings) for every macrocell it
+adds. Only when none of these mappings fits, `xc95fit` tries with shared
+logic extracted, and last with `-optimize density` and extracted without
+a limit on the length of the paths (`-pterms` terms per function, then
+16); a mapping with nothing to extract is not placed again. Logic that
+grows too large to work with ends only the try it comes up in.
 
 `-spread` (or `-str spread ON`, or `spread = on` in a PROPERTY of class
 `xilinx`) spreads the logic over the function blocks instead: each node
