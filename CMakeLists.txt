@@ -1691,6 +1691,8 @@ if(Python3_EXECUTABLE)
     endif()
     add_test(NAME jedsim_project COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project.py" "$<TARGET_FILE_DIR:jedsim>")
+    add_test(NAME jedcompare_counted COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_counted.py" "$<TARGET_FILE:jedcompare>")
     add_test(NAME jedsim_packages COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_packages.py" "$<TARGET_FILE_DIR:jedsim>")
     add_test(NAME jedsim_pga COMMAND "${Python3_EXECUTABLE}" -B

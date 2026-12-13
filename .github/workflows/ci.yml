@@ -209,12 +209,12 @@ jobs:
           -DLINCUPL_BUILD_GUI=OFF -DLINCUPL_BUILD_MACHFITR=OFF
 
       - name: Build decoders
-        run: cmake --build build --parallel 3 --target cupl jedsim jed2pld seq_counts_test
+        run: cmake --build build --parallel 3 --target cupl jedsim jed2pld jedcompare seq_counts_test seq_api_test
 
       - name: Check models and input handling
         run: |
           ctest --test-dir build --output-on-failure --no-tests=error \
-            -R '^(jedsim_(packages|classic|pga|strict|formats)|seq_counts|jed2pld_test_behavior)$'
+            -R '^(jedsim_(packages|classic|pga|strict|formats)|jedcompare_counted|seq_counts|jed2pld_test_behavior)$'
           python3 -B tests/jedsim_mutate.py build/bin
 
   icarus-windows:

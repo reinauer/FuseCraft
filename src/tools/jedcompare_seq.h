@@ -20,9 +20,14 @@
 #define JED_SAMPLED 3
 
 typedef struct {
-    unsigned char pin[SIM_TRUTH_PINS];  /* nonzero: not compared */
-    unsigned count;
+    unsigned char bitmap[UINT16_MAX / 8 + 1];
+    unsigned count, highest;
 } jed_ignore_t;
+
+static inline int jed_ignored(const jed_ignore_t *ignore, unsigned p)
+{
+    return ignore && p <= ignore->highest && (ignore->bitmap[p / 8] & (1u << (p % 8)));
+}
 
 typedef struct {
     uint64_t count;            /* sequences; 0 disables sampling */

@@ -787,8 +787,11 @@ ball-grid package the pins are numbered in ball order, A1 first, then A2
 and so on row by row. Use `BALL_AC18` in jedsim commands to distinguish
 a ball from a numeric position. `jedsim` also accepts XC95216 and XC95288
 BG352 and XC95288XL BG256, FG256 and CS280 maps. BG256 uses 272 vector
-positions in the package model. The fixed-size interfaces used by
-`csim -f` and `jedcompare` remain limited to 255 positions.
+positions in the package model. Use `jedcompare --sequential` or
+`jedcompare --list-state` for these larger maps. The ignore list takes
+numeric positions in the same order as the simulator. The fixed-size
+interfaces for `csim -f` and exhaustive combinational truth tables
+remain limited to 255 positions.
 
 Timing, slew rate, power mode, the user code and the protection bits are
 not simulated. The device catalog has entries for the packages with
