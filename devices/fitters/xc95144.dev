@@ -4,7 +4,7 @@ format = 1
 family FITTER_XC95144 {
     architecture = external_fitter
 
-    package { pins = 100 drawing_style = 1 internal_nodes = 100 }
+    package { pins = 100 drawing_style = 1 internal_nodes = 144 }
     fuses { count = 99999 }
     compiler {
         revision = 2
@@ -131,7 +131,7 @@ device xc95144pq100 : FITTER_XC95144 {
 }
 
 device xc95144pq160 : FITTER_XC95144 {
-    package { pins = 160 drawing_style = 1 internal_nodes = 100 }
+    package { pins = 160 drawing_style = 1 internal_nodes = 144 }
     aliases {
         names = ["lemux", "a1", "a2", "add", "ap", "ar", "ce", "cemux", "cin", "cout", "ck",
             "ckmux", "d", "d1", "d2", "dq", "dx1", "dx2", "export", "fi", "fbk", "gnd", "io",

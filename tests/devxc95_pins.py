@@ -12,6 +12,10 @@ pins are recorded as ground. xc95180pq160 and xc95180hq208 are not checked.
 The archival records of 33 pins disagree with their packages; the generated
 images correct them. Each corrected pin takes the records of a pin of its
 role in the same entry, and restore() gives the archival image back.
+The headers of the ten entries of the XC95108 and larger count the
+device's macrocells as internal nodes, where the archival headers count
+100; restore() gives those back too. The XC9536 and XC9572 entries keep
+100, more than their macrocells.
 With the compiler directory as argument, the test also compiles designs
 on every corrected pin through the generated and the archival records: cupl
 rejects a signal on ground or supply and accepts it on an I/O pin. On an
@@ -86,6 +90,17 @@ CORRECTED = {
 
 FAMILIES = ['xc9536', 'xc9572', 'xc95108', 'xc95144', 'xc95216', 'xc95288']
 
+# Internal nodes in the header: the device's macrocells in these entries,
+# 100 in the archival images and in the other 5 V entries.
+MACROCELLS = {'xc95108pc84': 108, 'xc95108pq100': 108, 'xc95108pq160': 108,
+              'xc95144pq100': 144, 'xc95144pq160': 144,
+              'xc95180pq160': 180, 'xc95180hq208': 180,
+              'xc95216pq160': 216, 'xc95216hq208': 216, 'xc95288hq208': 288}
+ARCHIVAL_NODES = 100
+NODES = 12          # header offset of the 16-bit internal-node count
+# Entries whose generated image differs from the archival one.
+RESTORED = set(CORRECTED) | set(MACROCELLS)
+
 
 def pin_rows(rows, pin):
     """The positions of the records of a pin; they follow each other."""
@@ -116,9 +131,20 @@ def replace_pins(image, pins):
     return binary.image(records)
 
 
+def internal_nodes(image):
+    return struct.unpack_from('<H', catalog.records(image)[3][0], NODES)[0]
+
+
 def restore(name, image):
-    """The archival pin records of a corrected entry."""
-    return replace_pins(image, {pin: was for pin, (_, was) in CORRECTED[name].items()})
+    """The archival pin records and header of an entry."""
+    if name in CORRECTED:
+        image = replace_pins(image, {pin: was for pin, (_, was) in CORRECTED[name].items()})
+    if name in MACROCELLS:
+        records = catalog.records(image)
+        assert struct.unpack_from('<H', records[3][0], NODES)[0] == MACROCELLS[name], name
+        struct.pack_into('<H', records[3][0], NODES, ARCHIVAL_NODES)
+        image = binary.image(records)
+    return image
 
 
 def roles(image):
@@ -182,16 +208,20 @@ def check_records(generated, archival):
         # corrected pins.
         before = roles(old)
         assert {p for p in want if before[p] != want[p]} == set(CORRECTED.get(name, {})), name
-        if name not in CORRECTED:
-            continue
+        # The header counts the macrocells as internal nodes, at least 100.
+        assert internal_nodes(new) == MACROCELLS.get(name, ARCHIVAL_NODES), name
+        assert internal_nodes(old) == ARCHIVAL_NODES, name
         rows = catalog.records(new)[6]
-        for pin, (now, was) in CORRECTED[name].items():
+        for pin, (now, was) in CORRECTED.get(name, {}).items():
             assert want[pin] == (want[now] if now else 'nc'), (name, pin)
             assert before[pin] == (want[was] if was else 'nc'), (name, pin)
             assert [rows[n] for n in pin_rows(rows, pin)] == renumbered(rows, now, pin), (name, pin)
             corrected += 1
-        # Apart from the corrected pins, and the node lines past 255 that
-        # devfitters audits, the generated image is the archival image.
+        if name not in RESTORED:
+            assert new == old, name
+            continue
+        # Apart from the corrected pins and header, and the node lines past
+        # 255 that devfitters audits, the generated image is the archival image.
         a, b = catalog.records(restore(name, new)), catalog.records(old)
         assert [n for n, (x, y) in enumerate(zip(a, b)) if x != y] in ([], [6]), name
         tail = [row for row in a[6] if struct.unpack_from('<H', row, 2)[0] > 255]
