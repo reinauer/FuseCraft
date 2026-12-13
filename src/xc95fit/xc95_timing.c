@@ -408,6 +408,48 @@ static void ns(char *buf, size_t size, int ps)
     else snprintf(buf, size, "%d.%d", ps / 1000, ps % 1000 / 100);
 }
 
+int xc95_timing_worst(XTiming *t)
+{
+    const int *ps = t->sp->ps;
+    int n = t->n_slots, ns_ = t->n_src, worst = -1;
+    for (int m = 0; m < n; m++) evaluate(t, m);
+    int *v = xalloc((size_t)n * 7 * sizeof(int));
+    Clocks k = { v, v + n, v + 2 * n, v + 3 * n, v + 4 * n, v + 5 * n, v + 6 * n, xalloc((size_t)n),
+                 xalloc((size_t)n * n) };
+    for (int m = 0; m < n; m++) reg_clock(t, &k, m);
+    for (int m = 0; m < n; m++) {
+        const XTMc *c = &t->mc[m];
+        if (!c->used) continue;
+        /* the arrival at the output of a source: a pad at once, a
+         * register its clock to output delay after its clock */
+        if (c->pin && !c->gnd) {
+            int obuf = ps[c->slow ? XC95_T_OBUF_SLOW : XC95_T_OBUF_FAST];
+            if (c->comb) {
+                const int *x = t->c_max + (size_t)m * ns_;
+                for (int s = 0; s < ns_; s++) {
+                    if (x[s] < 0) continue;
+                    if (s < n) worst = x[s] + obuf > worst ? x[s] + obuf : worst;
+                    else if (k.max[s - n] >= 0 && k.max[s - n] + ps[XC95_T_CLK_Q] + x[s] + obuf > worst)
+                        worst = k.max[s - n] + ps[XC95_T_CLK_Q] + x[s] + obuf;
+                }
+            } else if (k.max[m] >= 0 && k.max[m] + ps[XC95_T_CLK_Q] + obuf > worst) {
+                worst = k.max[m] + ps[XC95_T_CLK_Q] + obuf;
+            }
+        }
+        if (c->comb) continue;
+        const int *x = t->d_max + (size_t)m * ns_;
+        for (int s = 0; s < ns_; s++) {
+            if (x[s] < 0) continue;
+            int at = s < n ? x[s] : k.max[s - n] >= 0 ? k.max[s - n] + ps[XC95_T_CLK_Q] + x[s] : -1;
+            if (at >= 0 && at + ps[XC95_T_SETUP_D_CLK] > worst) worst = at + ps[XC95_T_SETUP_D_CLK];
+        }
+    }
+    free(v);
+    free(k.state);
+    free(k.pads);
+    return worst;
+}
+
 void xc95_timing_report(FILE *fp, XTiming *t)
 {
     const int *ps = t->sp->ps;

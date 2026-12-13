@@ -172,6 +172,28 @@ the fitter in the <tt>.tt2</tt> file:</p>
 name the fitter does not know is reported there (<i>PROPERTY ... is
 invalid and ignored</i>) and has no effect.</p>
 
+<h3 id="xorform">XOR in the fitter input</h3>
+<p>An equation with XOR whose sum of products would be large (the parity
+of many inputs, a comparator, an adder) reaches LinCUPL's own fitters as
+its XOR operands instead of the multiplied-out sum.  Where cupl does so,
+it fits the design both ways and keeps the result with fewer macrocells,
+then fewer product terms, then the shorter worst-case delay; the screen
+and the end of the <tt>.fit</tt> report say which form was kept:</p>
+<pre class="syntax">XOR form: 13 macrocells / 78 terms; multiplied out: 24 macrocells / 56 terms; keeping the XOR form (fewer macrocells).</pre>
+<p>A property that cupl reads itself sets the choice:</p>
+<pre class="syntax">property lincupl { xor_form = off };</pre>
+<table>
+<tr><th>Value</th><th>Effect</th></tr>
+<tr><td><tt>auto</tt></td><td>The default: the XOR form where it is smaller, and the better of the two fits.</td></tr>
+<tr><td><tt>on</tt></td><td>The XOR form for every equation that has one; one fit, multiplied out only if that one does not fit.</td></tr>
+<tr><td><tt>off</tt></td><td>Every XOR multiplied out, as for any fitter.</td></tr>
+</table>
+<p>The environment variable <tt>LINCUPL_PLA_XOR</tt> takes the same
+values and overrides the property.  A design without such an equation is
+fitted once, as before.  Where multiplying out would take too long, as
+for the parity of 12 or more inputs, the XOR form is kept without the
+second fit (<i>multiplied out: too large, not fitted</i>).</p>
+
 <h3 id="foldback">Foldback terms</h3>
 <p>Each macrocell has one product term that can be fed back into its
 logic block as a shared expander, the foldback term.  By default the

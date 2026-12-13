@@ -24,6 +24,8 @@
 #include <string.h>
 #include "parse_int.h"
 #include "strutil.h"
+#include "cupl_phases.h"
+#include "phase.h"
 
 static char g_message[64];             /* scratch text for message details */
 char g_parse_name_buf[NAME_BUF_SIZE];  /* scratch for generated names */
@@ -98,6 +100,9 @@ static struct {
 static int g_declare_count;
 static char g_declare_name[24];
 static int g_property_start;
+/* the words of the current line of a PROPERTY LINCUPL body */
+static char g_lincupl_words[3][32];
+static int g_lincupl_count;
 FILE *g_parse_oed_fp;
 
 void parse_actions_reset(void)
@@ -132,6 +137,8 @@ void parse_actions_reset(void)
     g_declare_name[0] = '\0';
     g_property_start = 1;
     g_parse_oed_fp = NULL;
+    g_lincupl_count = 0;
+    cupl_xor_form_property = CUPL_XOR_FORM_UNSET;
 }
 
 /* statement state at the start of the input */
@@ -1378,6 +1385,31 @@ int act_property_name(token_t *tok)
     return 0;
 }
 
+/* the end of a line of a PROPERTY LINCUPL body: xor_form = auto | on |
+ * off sets cupl_xor_form_property; LinCUPL itself has no other item */
+static void lincupl_property_line(void)
+{
+    int n = g_lincupl_count;
+    g_lincupl_count = 0;
+    if (n == 0) {
+        return;
+    }
+    if (n == 3 && strcasecmp(g_lincupl_words[0], "xor_form") == 0 && strcmp(g_lincupl_words[1], "=") == 0) {
+        int value = cupl_xor_form_value(g_lincupl_words[2]);
+        if (value != CUPL_XOR_FORM_UNSET) {
+            cupl_xor_form_property = value;
+            return;
+        }
+    }
+    /* once: not again when the design is compiled a second time */
+    if (!phase_stdout_muted) {
+        printf("Warning: PROPERTY LINCUPL %s%s%s%s%s is not known and ignored (xor_form = auto, on or off)\n",
+               g_lincupl_words[0], n > 1 ? " " : "", n > 1 ? g_lincupl_words[1] : "", n > 2 ? " " : "",
+               n > 2 ? g_lincupl_words[2] : "");
+        fflush(stdout);
+    }
+}
+
 /* a word of the PROPERTY body; ';' ends a line */
 int act_property_word(token_t *tok)
 {
@@ -1387,6 +1419,16 @@ int act_property_word(token_t *tok)
         g_property_start = 0;
     }
     oed_printf("%s ", or_null(text));
+    if (strcasecmp(g_declare_name, "LINCUPL") == 0 && text != NULL) {
+        if (strcmp(text, ";") == 0) {
+            lincupl_property_line();
+        } else if (g_lincupl_count < 3) {
+            snprintf(g_lincupl_words[g_lincupl_count], sizeof(g_lincupl_words[0]), "%s", text);
+            g_lincupl_count++;
+        } else {
+            g_lincupl_count = 4;     /* too many words */
+        }
+    }
     if (text != NULL && strcmp(text, ";") == 0) {
         oed_printf("\n");
         g_property_start = 1;
@@ -1398,6 +1440,9 @@ int act_property_word(token_t *tok)
 int act_property_end(token_t *tok)
 {
     (void)tok;
+    if (strcasecmp(g_declare_name, "LINCUPL") == 0) {
+        lincupl_property_line();
+    }
     oed_printf("\n");
     return 0;
 }

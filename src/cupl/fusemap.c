@@ -36,6 +36,7 @@
 #include "cupl_phases.h"
 
 struct cuplc_state g;
+char cupl_design_name[64];
 static int g_retry_minimize;
 static int g_capacity_errors;
 
@@ -438,6 +439,7 @@ static void load_design(void)
             break;
         }
     }
+    snprintf(cupl_design_name, sizeof(cupl_design_name), "%s", g.design_name);
     g.format_text = (char *)g.hdr + CF_HDR_FORMAT;
     g.hdr[CF_HDR_DESIGN - 1] = '\0';
     g.syms = alloc_zeroed((size_t)g.nsyms + 1, sizeof(symbol_t), "symbol table");

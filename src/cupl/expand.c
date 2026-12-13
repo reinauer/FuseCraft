@@ -116,6 +116,11 @@ int expand_keep_xor;
 int expand_xor_form;
 int cupl_xor_form_written;
 int cupl_xor_form_off;
+int cupl_xor_form_property = CUPL_XOR_FORM_UNSET;
+int cupl_xor_form_auto;
+long cupl_xor_form_budget;
+int cupl_xor_form_over_budget;
+static long g_work;                     /* expand_progress_tick calls */
 static FILE *g_list_file;
 static char *g_list_name;
 static int g_line_known;               /* equations are being read; messages show expand_line */
@@ -155,6 +160,13 @@ int expand_min_level;
 void expand_progress_tick(void)
 {
     phase_progress_tick(&g_rt);
+    /* auto: the second compile, multiplied out, is given up when it takes
+     * this much work (doc/pla-xor.md) */
+    g_work++;
+    if (cupl_xor_form_budget > 0 && g_work > cupl_xor_form_budget) {
+        cupl_xor_form_over_budget = 1;
+        expand_fatal_error(-1, "");
+    }
 }
 
 FILE *expand_open_file(const char *path, const char *mode)
@@ -363,22 +375,44 @@ static int fitter_reads_xor_form(void)
     return 0;
 }
 
-/* How the equations of the current device treat XOR: $LINCUPL_PLA_XOR
- * "flat" multiplies every XOR out as for any fitter, "always" keeps every
- * XOR the fitter can take (a test aid); otherwise an XOR is kept where its
- * sum of products would be large. */
+int cupl_xor_form_value(const char *text)
+{
+    if (strcasecmp(text, "auto") == 0) {
+        return CUPL_XOR_FORM_AUTO;
+    }
+    if (strcasecmp(text, "on") == 0 || strcasecmp(text, "always") == 0) {
+        return CUPL_XOR_FORM_ON;
+    }
+    if (strcasecmp(text, "off") == 0 || strcasecmp(text, "flat") == 0) {
+        return CUPL_XOR_FORM_OFF;
+    }
+    return CUPL_XOR_FORM_UNSET;
+}
+
+/* How the equations of the current device treat XOR (doc/pla-xor.md):
+ * $LINCUPL_PLA_XOR, else PROPERTY LINCUPL { xor_form = ...; }, else auto.
+ * off multiplies every XOR out as for any fitter; on keeps every XOR the
+ * fitter can take; auto keeps an XOR where its sum of products would be
+ * large, and the driver also fits the design multiplied out and keeps the
+ * better result (cupl_xor_form_auto). */
 static int xor_form_mode(void)
 {
     const char *env = getenv("LINCUPL_PLA_XOR");
-    if (cupl_xor_form_off || (env != NULL && strcmp(env, "flat") == 0)) {
+    int setting = env != NULL ? cupl_xor_form_value(env) : CUPL_XOR_FORM_UNSET;
+    if (setting == CUPL_XOR_FORM_UNSET) {
+        setting = cupl_xor_form_property;
+    }
+    if (setting == CUPL_XOR_FORM_UNSET) {
+        setting = CUPL_XOR_FORM_AUTO;
+    }
+    cupl_xor_form_auto = 0;
+    if (cupl_xor_form_off || setting == CUPL_XOR_FORM_OFF || !fitter_reads_xor_form()) {
         return XOR_FORM_NEVER;
     }
-    if (!fitter_reads_xor_form()) {
-        return XOR_FORM_NEVER;
-    }
-    if (env != NULL && strcmp(env, "always") == 0) {
+    if (setting == CUPL_XOR_FORM_ON) {
         return XOR_FORM_ALWAYS;
     }
+    cupl_xor_form_auto = 1;
     return XOR_FORM_LARGE;
 }
 
@@ -533,6 +567,8 @@ static void reset_state(void)
     expand_keep_xor = 0;
     expand_xor_form = XOR_FORM_NEVER;
     cupl_xor_form_written = 0;
+    cupl_xor_form_over_budget = 0;
+    g_work = 0;
     g_list_file = NULL;
     g_list_name = NULL;
     g_line_known = 0;

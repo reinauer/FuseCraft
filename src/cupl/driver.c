@@ -17,6 +17,11 @@
 #include "devlib.h"
 #include "phase.h"
 
+#ifndef _WIN32
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 #include <ctype.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -368,8 +373,10 @@ static int cuplk_read_line(FILE *fp, char *buf, int size)
 #define CUPLK_FITTER_MAX_ARGS 64
 
 /* run the fitter named in runfit.$$$ (see above) and wait for it; sets
- * *phase_ret to 1 if the program cannot be found or started */
-static int cuplk_run_fitter(int *phase_ret, int *no_fit)
+ * *phase_ret to 1 if the program cannot be found or started.  *no_fit is
+ * set instead of an error when the design does not fit with the XOR form,
+ * and with quiet when the fitter fails in any way. */
+static int cuplk_run_fitter(int *phase_ret, int *no_fit, int quiet)
 {
     char head[256];
     char args[512];
@@ -460,7 +467,9 @@ static int cuplk_run_fitter(int *phase_ret, int *no_fit)
     print_flushed("time: %ld secs\n", (long)(time(NULL) - start));
     /* a fitter ends with a non-zero status when the design does not fit or
      * it could not read its input; the reason is in its own messages */
-    if (rc == RUNFIT_ABNORMAL) {
+    if (quiet && rc != 0) {
+        *no_fit = 1;
+    } else if (rc == RUNFIT_ABNORMAL) {
         cuplk_fitter_error(11, "Fatal fitter error during processing", "");
         *phase_ret = 1;
     } else if (rc != 0) {
@@ -473,6 +482,384 @@ static int cuplk_run_fitter(int *phase_ret, int *no_fit)
         *phase_ret = 1;
     }
     return 0;
+}
+
+/* -------------------------------------------------------------------------
+ * XOR form, auto (doc/pla-xor.md)
+ *
+ * When expand_run writes the XOR form in auto mode, the design is fitted a
+ * second time with every XOR multiplied out, and the better result is kept:
+ * the one with fewer macrocells, then fewer product terms, then the shorter
+ * worst-case delay.  The files of the first result are kept in memory while
+ * the second one is made: those of the design in the source directory (its
+ * base name or the Name field, then one extension) and the temporary files
+ * of the phases.  The macrocells and terms come from the fit report, the
+ * delay from the summary file the native fitters write when
+ * $LINCUPL_FIT_SUMMARY names one.
+ * ------------------------------------------------------------------------- */
+
+/* the work (expand_progress_tick calls) the second compile may take to
+ * multiply every XOR out: the wide parity functions, whose sums of products
+ * grow exponentially, would otherwise take minutes or more there and in the
+ * fitter */
+#define XF_EXPAND_BUDGET 8000000L
+#define XF_SUMMARY_LETTER 'S'
+
+typedef struct {
+    char *name;
+    unsigned char *data;
+    size_t size;
+} xf_file_t;
+
+typedef struct {
+    int fits;
+    long cells, terms;          /* -1 not known */
+    double delay;               /* ns, < 0 not known */
+    xf_file_t *files;
+    int n_files;
+    int failed;                 /* a file could not be read */
+    int too_large;              /* multiplied out: over XF_EXPAND_BUDGET */
+    int no_compile;             /* multiplied out: a phase failed */
+} xf_result_t;
+
+static char g_xf_dir[PATH_MAX];         /* the source directory, "" the current one */
+static char g_xf_base[PATH_MAX];        /* base name of the design's files */
+static char g_xf_name[PATH_MAX];        /* the base name of the .jed file (Name field) */
+
+/* the summary file of the fitter, a temporary file of the kernel */
+static void xf_summary_name(char *buf, size_t size)
+{
+    snprintf(buf, size, "C%c%s", XF_SUMMARY_LETTER, g_pid_buf + 1);
+}
+
+static void xf_setenv(const char *value)
+{
+#ifdef _WIN32
+    _putenv_s("LINCUPL_FIT_SUMMARY", value != NULL ? value : "");
+#else
+    if (value != NULL) {
+        setenv("LINCUPL_FIT_SUMMARY", value, 1);
+    } else {
+        unsetenv("LINCUPL_FIT_SUMMARY");
+    }
+#endif
+}
+
+/* the source directory and the base names of the design's files */
+static void xf_names(void)
+{
+    const char *src = lincupl_skip_dot_dir(g_na[5]);
+    size_t n = strlen(src);
+    while (n > 0 && src[n - 1] != '/' && src[n - 1] != '\\' && src[n - 1] != ':') {
+        n--;
+    }
+    snprintf(g_xf_dir, sizeof(g_xf_dir), "%.*s", (int)n, src);
+    lincupl_design_file_name(g_xf_base, sizeof(g_xf_base), "", src, "");
+    lincupl_design_file_name(g_xf_name, sizeof(g_xf_name), "", cupl_design_name, "");
+}
+
+/* name is base "." extension, the extension without a dot */
+static int xf_base_file(const char *name, const char *base)
+{
+    size_t n = strlen(base);
+    return n > 0 && strncasecmp(name, base, n) == 0 && name[n] == '.' && name[n + 1] != '\0' &&
+           strchr(name + n + 1, '.') == NULL;
+}
+
+/* a temporary file of the phases: C, a letter and the six digits of the id */
+static int xf_temp_file(const char *name)
+{
+    return name[0] == 'C' && name[1] >= 'A' && name[1] <= 'Z' && strcmp(name + 2, g_pid_buf + 1) == 0;
+}
+
+/* the files of the design: path, call fn(path, arg) */
+typedef void (*xf_fn)(const char *path, void *arg);
+
+static void xf_each_in(const char *dir, int design, int temp, xf_fn fn, void *arg)
+{
+    char path[PATH_MAX * 2];
+#ifdef _WIN32
+    struct _finddata_t fd;
+    snprintf(path, sizeof(path), "%s*", dir[0] != '\0' ? dir : "");
+    intptr_t h = _findfirst(path, &fd);
+    if (h == -1) {
+        return;
+    }
+    do {
+        const char *name = fd.name;
+        if ((fd.attrib & _A_SUBDIR) == 0 &&
+            ((design && (xf_base_file(name, g_xf_base) || xf_base_file(name, g_xf_name))) ||
+             (temp && xf_temp_file(name)))) {
+            snprintf(path, sizeof(path), "%s%s", dir, name);
+            fn(path, arg);
+        }
+    } while (_findnext(h, &fd) == 0);
+    _findclose(h);
+#else
+    DIR *d = opendir(dir[0] != '\0' ? dir : ".");
+    if (d == NULL) {
+        return;
+    }
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        const char *name = de->d_name;
+        struct stat st;
+        if ((design && (xf_base_file(name, g_xf_base) || xf_base_file(name, g_xf_name))) ||
+            (temp && xf_temp_file(name))) {
+            snprintf(path, sizeof(path), "%s%s", dir, name);
+            if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) {
+                fn(path, arg);
+            }
+        }
+    }
+    closedir(d);
+#endif
+}
+
+static void xf_each(xf_fn fn, void *arg)
+{
+    xf_each_in(g_xf_dir, 1, g_xf_dir[0] == '\0', fn, arg);
+    if (g_xf_dir[0] != '\0') {
+        xf_each_in("", 0, 1, fn, arg);
+    }
+}
+
+/* the contents of a file; NULL if it cannot be read */
+static unsigned char *xf_read(const char *path, size_t *size)
+{
+    FILE *fp = fopen(path, "rb");
+    if (fp == NULL) {
+        return NULL;
+    }
+    size_t cap = 4096, n = 0;
+    unsigned char *data = malloc(cap);
+    while (data != NULL) {
+        n += fread(data + n, 1, cap - n, fp);
+        if (n < cap) {
+            break;
+        }
+        unsigned char *more = realloc(data, cap * 2);
+        if (more == NULL) {
+            free(data);
+            data = NULL;
+            break;
+        }
+        data = more;
+        cap *= 2;
+    }
+    if (data != NULL && ferror(fp)) {
+        free(data);
+        data = NULL;
+    }
+    fclose(fp);
+    *size = n;
+    return data;
+}
+
+static void xf_save_one(const char *path, void *arg)
+{
+    xf_result_t *r = arg;
+    if (r->failed) {
+        return;
+    }
+    size_t size = 0;
+    unsigned char *data = xf_read(path, &size);
+    char *name = malloc(strlen(path) + 1);
+    xf_file_t *files = data != NULL && name != NULL
+                           ? realloc(r->files, (size_t)(r->n_files + 1) * sizeof(*files))
+                           : NULL;
+    if (files == NULL) {
+        free(data);
+        free(name);
+        r->failed = 1;
+        return;
+    }
+    strcpy(name, path);
+    r->files = files;
+    r->files[r->n_files].name = name;
+    r->files[r->n_files].data = data;
+    r->files[r->n_files].size = size;
+    r->n_files++;
+}
+
+static void xf_free(xf_result_t *r)
+{
+    for (int i = 0; i < r->n_files; i++) {
+        free(r->files[i].name);
+        free(r->files[i].data);
+    }
+    free(r->files);
+    r->files = NULL;
+    r->n_files = 0;
+}
+
+/* keep the files of the design in memory; 0 if one cannot be read */
+static int xf_save(xf_result_t *r)
+{
+    r->failed = 0;
+    xf_each(xf_save_one, r);
+    if (r->failed) {
+        xf_free(r);
+        return 0;
+    }
+    return 1;
+}
+
+/* a file the saved result does not have is removed */
+static void xf_remove_new(const char *path, void *arg)
+{
+    const xf_result_t *r = arg;
+    for (int i = 0; i < r->n_files; i++) {
+        if (strcmp(r->files[i].name, path) == 0) {
+            return;
+        }
+    }
+    unlink(path);
+}
+
+/* bring the files of the design back to a saved result; files that are the
+ * same are not written */
+static int xf_restore(xf_result_t *r)
+{
+    int ok = 1;
+    xf_each(xf_remove_new, r);
+    for (int i = 0; i < r->n_files; i++) {
+        const xf_file_t *f = &r->files[i];
+        size_t size = 0;
+        unsigned char *now = xf_read(f->name, &size);
+        int same = now != NULL && size == f->size && memcmp(now, f->data, size) == 0;
+        free(now);
+        if (same) {
+            continue;
+        }
+        FILE *fp = fopen(f->name, "wb");
+        if (fp == NULL || fwrite(f->data, 1, f->size, fp) != f->size) {
+            ok = 0;
+        }
+        if (fp != NULL && fclose(fp) != 0) {
+            ok = 0;
+        }
+    }
+    return ok;
+}
+
+/* the macrocells and product terms of the fit report, the delay of the
+ * fitter's summary */
+static void xf_measure(xf_result_t *r)
+{
+    char path[PATH_MAX * 2];
+    char line[512];
+    r->cells = r->terms = -1;
+    r->delay = -1;
+    snprintf(path, sizeof(path), "%s%s.fit", g_xf_dir, g_xf_base);
+    FILE *fp = lincupl_fopen_ci(path, "rt");
+    if (fp != NULL) {
+        while (fgets(line, sizeof(line), fp) != NULL) {
+            long a, b, c;
+            /* ATF150x: "Total Nodes+FB/MCells  13/64  (20%)", "Total Pts  78";
+             * XC9500XL: "Logic: 3 macrocells, 0 registers, 23 product terms" */
+            if (sscanf(line, "Total Nodes+FB/MCells %ld", &a) == 1) {
+                r->cells = a;
+            } else if (sscanf(line, "Total Pts %ld", &a) == 1) {
+                r->terms = a;
+            } else if (sscanf(line, "Logic: %ld macrocells, %ld registers, %ld product terms", &a, &b, &c) == 3) {
+                r->cells = a;
+                r->terms = c;
+            }
+        }
+        fclose(fp);
+    }
+    xf_summary_name(path, sizeof(path));
+    fp = fopen(path, "rt");
+    if (fp != NULL) {
+        while (fgets(line, sizeof(line), fp) != NULL) {
+            double d;
+            if (sscanf(line, "delay %lf", &d) == 1) {
+                r->delay = d;
+            }
+        }
+        fclose(fp);
+        unlink(path);
+    }
+}
+
+/* > 0 when the XOR form is the better result, < 0 when the multiplied-out
+ * one is, 0 when neither is; *why says by what */
+static int xf_compare(const xf_result_t *x, const xf_result_t *f, const char **why)
+{
+    *why = "";
+    if (f->too_large) {
+        *why = "the sum of products is too large";
+        return 1;
+    }
+    if (f->no_compile) {
+        *why = "the design does not compile multiplied out";
+        return 1;
+    }
+    if (!f->fits) {
+        *why = "the design does not fit multiplied out";
+        return 1;
+    }
+    if (x->cells < 0 || x->terms < 0 || f->cells < 0 || f->terms < 0) {
+        *why = "the fit reports give no sizes";
+        return 1;
+    }
+    if (x->cells != f->cells) {
+        *why = "fewer macrocells";
+        return x->cells < f->cells ? 1 : -1;
+    }
+    if (x->terms != f->terms) {
+        *why = "fewer product terms";
+        return x->terms < f->terms ? 1 : -1;
+    }
+    /* the delays as the reports give them, in tenths of a ns */
+    long xd = x->delay >= 0 ? (long)(x->delay * 10 + 0.5) : -1;
+    long fd = f->delay >= 0 ? (long)(f->delay * 10 + 0.5) : -1;
+    if (xd >= 0 && fd >= 0 && xd != fd) {
+        *why = "shorter delay";
+        return xd < fd ? 1 : -1;
+    }
+    *why = "the same size and delay";
+    return 0;
+}
+
+static void xf_size_text(char *buf, size_t size, const xf_result_t *r, int delay)
+{
+    if (r->too_large) {
+        snprintf(buf, size, "too large, not fitted");
+    } else if (r->no_compile) {
+        snprintf(buf, size, "does not compile");
+    } else if (!r->fits) {
+        snprintf(buf, size, "does not fit");
+    } else if (r->cells < 0 || r->terms < 0) {
+        snprintf(buf, size, "fits");
+    } else if (delay && r->delay >= 0) {
+        snprintf(buf, size, "%ld macrocells / %ld terms / %.1f ns", r->cells, r->terms, r->delay);
+    } else {
+        snprintf(buf, size, "%ld macrocells / %ld terms", r->cells, r->terms);
+    }
+}
+
+/* the line that says which form was kept: on the screen and at the end of
+ * the kept fit report */
+static void xf_report(const xf_result_t *x, const xf_result_t *f, int keep_xor, const char *why)
+{
+    char a[96], b[96], path[PATH_MAX * 2];
+    int delay = x->fits && f->fits && x->cells == f->cells && x->terms == f->terms;
+    xf_size_text(a, sizeof(a), x, delay);
+    xf_size_text(b, sizeof(b), f, delay);
+    char text[400];
+    snprintf(text, sizeof(text), "XOR form: %s; multiplied out: %s; keeping the %s (%s).", a, b,
+             keep_xor ? "XOR form" : "multiplied-out form", why);
+    print_flushed("%s\n", text);
+    snprintf(path, sizeof(path), "%s%s.fit", g_xf_dir, g_xf_base);
+    if (access(path, F_OK) == 0) {
+        FILE *fp = fopen(path, "a");
+        if (fp != NULL) {
+            fprintf(fp, "\n%s\n", text);
+            fclose(fp);
+        }
+    }
 }
 
 /* run one compiler/simulator phase; returns 1 for an unknown phase id */
@@ -536,6 +923,9 @@ int cupl_driver_run(const struct cupl_options *opt)
     int total_status = 0;
     int failed_phase = 0;
     int rerun = 0;                      /* phases run again after a retry */
+    int xf_stage = 0;                   /* auto: 1 while the design is fitted multiplied out */
+    xf_result_t xf_xor;                 /* auto: the result of the XOR form */
+    memset(&xf_xor, 0, sizeof(xf_xor));
     int retry_minimize = strlen(opt->flags) + 2 < sizeof(g_flags_buf);
     for (char level = '0'; level <= '4'; level++)
         if (has_flag_pair(opt->flags, 'm', level)) retry_minimize = 0;
@@ -554,6 +944,7 @@ int cupl_driver_run(const struct cupl_options *opt)
     g_sim_virtual = 0;
     g_err_prefix_printed = 0;
     cupl_xor_form_off = 0;
+    cupl_xor_form_budget = 0;
     cupl_xor_form_written = 0;
 
     memset(g_flags_buf, 0, sizeof(g_flags_buf));
@@ -619,7 +1010,55 @@ int cupl_driver_run(const struct cupl_options *opt)
             time_t phase_start = time(NULL);
             if (phase->id == 9) {
                 int no_fit = 0;
-                dispatch_err = cuplk_run_fitter(&phase_ret, &no_fit);
+                char summary[32];
+                /* auto: fitted with the XOR form, then multiplied out */
+                int first = xf_stage == 0 && cupl_xor_form_auto && cupl_xor_form_written && !cupl_xor_form_off;
+                int second = xf_stage == 1;
+                if (first || second) {
+                    xf_summary_name(summary, sizeof(summary));
+                    unlink(summary);
+                    xf_setenv(summary);
+                }
+                dispatch_err = cuplk_run_fitter(&phase_ret, &no_fit, second);
+                if (first || second) {
+                    xf_setenv(NULL);
+                }
+                if (first && !no_fit && !dispatch_err && phase_ret == 0) {
+                    /* a fitter whose report gives no sizes cannot be
+                     * compared: the XOR form stays */
+                    xf_names();
+                    xf_measure(&xf_xor);
+                    if (xf_xor.cells >= 0 && xf_xor.terms >= 0 && xf_save(&xf_xor)) {
+                        xf_xor.fits = 1;
+                        print_flushed("Fitting the design again with every XOR multiplied out, to compare.\n");
+                        xf_stage = 1;
+                        cupl_xor_form_off = 1;
+                        cupl_xor_form_budget = XF_EXPAND_BUDGET;
+                        rerun = 1;
+                        phase = &g_phases[1];
+                        continue;
+                    }
+                } else if (second) {
+                    xf_result_t flat;
+                    memset(&flat, 0, sizeof(flat));
+                    flat.fits = !no_fit && !dispatch_err && phase_ret == 0;
+                    if (flat.fits) {
+                        xf_measure(&flat);
+                    }
+                    const char *why;
+                    int keep_xor = xf_compare(&xf_xor, &flat, &why) > 0;
+                    if (keep_xor && !xf_restore(&xf_xor)) {
+                        cuplk_fitter_error(13, "could not restore the files of the XOR form", "");
+                        phase_ret = 1;
+                    } else if (keep_xor) {
+                        dispatch_err = 0;
+                        phase_ret = 0;
+                    }
+                    xf_report(&xf_xor, &flat, keep_xor, why);
+                    xf_free(&xf_xor);
+                    xf_stage = 2;
+                    no_fit = 0;
+                }
                 if (no_fit) {
                     /* The fitter's input kept some XORs (doc/pla-xor.md).
                      * The design is compiled again with every XOR
@@ -640,6 +1079,30 @@ int cupl_driver_run(const struct cupl_options *opt)
                 print_flushed("time: %ld secs\n", (long)(phase_end - phase_start));
             }
             phase_stdout_muted = 0;
+            if (phase->id == 4) {
+                cupl_xor_form_budget = 0;
+            }
+            if (xf_stage == 1 && phase->id != 9 && (phase_ret != 0 || dispatch_err != 0) &&
+                !(phase->id == 5 && phase_ret == CUPL_RETRY_MINIMIZATION && !dispatch_err)) {
+                /* auto: the design cannot be compiled multiplied out, or
+                 * not within XF_EXPAND_BUDGET */
+                xf_result_t flat;
+                const char *why;
+                memset(&flat, 0, sizeof(flat));
+                flat.too_large = cupl_xor_form_over_budget;
+                flat.no_compile = !flat.too_large;
+                xf_stage = 2;
+                if (xf_restore(&xf_xor)) {
+                    xf_compare(&xf_xor, &flat, &why);
+                    xf_report(&xf_xor, &flat, 1, why);
+                    xf_free(&xf_xor);
+                    phase_ret = 0;
+                    dispatch_err = 0;
+                    phase = &g_phases[7];
+                    continue;
+                }
+                xf_free(&xf_xor);
+            }
             if (phase->id == 5 && phase_ret == CUPL_RETRY_MINIMIZATION && !dispatch_err) {
                 print_flushed("Product terms exceed device capacity; retrying with Espresso (-m4).\n");
                 strcat(g_flags_buf, "m4");
@@ -671,6 +1134,7 @@ int cupl_driver_run(const struct cupl_options *opt)
         phase++;
     }
 
+    xf_free(&xf_xor);
     /* Clean up temporary intermediate files CA..CZ<pid> (incl. CM<pid>) and runfit.$$$ */
     unlink("runfit.$$$");
     for (int i = 0; i < 26; i++) {
