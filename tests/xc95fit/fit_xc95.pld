@@ -1,0 +1,19 @@
+Name fit_xc95; Partno none; Date 12/12/26; Revision 01; Designer LinCUPL; Company LinCUPL; Assembly none; Location none;
+Device xc95144xltq100;
+/* Both edges of one clock, a clock enable, an output enable from a pin in
+   both polarities, a register read back by the logic. */
+pin = clk;
+pin = [a, b, c, en, oe];
+pin = [q1, q2, q3, y1, y2, r];
+q1.d = a;
+q1.ck = clk;
+q2.d = a;
+q2.ck = !clk;
+q3.d = a $ q1;
+q3.ck = clk;
+q3.ce = en;
+y1 = b;
+y1.oe = oe;
+y2 = c;
+y2.oe = !oe;
+r = q3 & b;

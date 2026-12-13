@@ -46,6 +46,28 @@ static void mc_flag(Fill *f, Xc95McCfg *m, int id, int on)
     if (xc95_mc_field(f->d, id)->n_bits) m->field[id] = on ? 1 : 0;
 }
 
+/* a setting only some families have */
+static void mc_value_if(Fill *f, Xc95McCfg *m, int id, int value)
+{
+    if (xc95_mc_field(f->d, id)->n_bits) mc_value(f, m, id, value);
+}
+
+/* XC9500: the block clock or output enable that carries the signal with
+ * this polarity, -1 none */
+static int global_mux(const int *pin_of, const int *inv_of, int n, const int *pin_sig, int s, int inv)
+{
+    for (int j = 0; j < n; j++)
+        if (pin_of[j] >= 0 && pin_sig[pin_of[j]] == s && inv_of[j] == inv) return j;
+    return -1;
+}
+
+/* XC9500: block input im of block fb reads macrocell mc through its
+ * local feedback, which is faster than the interconnect */
+static long local_feedback(const Xc95Device *d, int fb, int im, int mc)
+{
+    return mc / XC95_MCS == fb ? xc95_imux_choice(d, im, XC95_SRC_FBK, mc) : -1;
+}
+
 static int global_index(const int *sigs, int n, int s)
 {
     for (int k = 0; k < n; k++)
@@ -75,8 +97,18 @@ int xc95_place_config(const XNet *net, const XPlace *pl, const char *design, Xc9
     const Xc95Device *d = cfg->device;
     Fill f = { d, err, err_size, 1 };
     int n_imux = d->family->n_imux;
+    int xc9500 = d->family->id == XC95_FAMILY_XC9500;
     int *im_of = malloc((size_t)(net->n_sig + 1) * sizeof(int));
     if (!im_of) exit(2);
+    /* XC9500: the macrocells that drive the interconnect */
+    unsigned char to_uim[XC95_SLOTS] = { 0 };
+    for (int fb = 0; fb < d->n_fbs && xc9500; fb++)
+        for (int im = 0; im < n_imux; im++) {
+            int s = pl->imux_sig[fb][im];
+            if (s < 0 || net->sig[s].kind != XS_NODE) continue;
+            int mc = pl->node_slot[net->sig[s].node];
+            if (mc >= 0 && local_feedback(d, fb, im, mc) < 0) to_uim[mc] = 1;
+        }
 
     for (int fb = 0; fb < d->n_fbs && f.ok; fb++) {
         Xc95FbCfg *b = &cfg->fb[fb];
@@ -91,7 +123,18 @@ int xc95_place_config(const XNet *net, const XPlace *pl, const char *design, Xc9
                 const XSig *sig = &net->sig[s];
                 int kind = sig->kind == XS_NODE ? XC95_SRC_MC : XC95_SRC_IOB;
                 int mc = sig->kind == XS_PAD_IN ? pl->sig_slot[s] : pl->node_slot[sig->node];
-                bits = xc95_imux_choice(d, im, kind, mc);
+                if (xc9500 && kind == XC95_SRC_MC) {
+                    bits = local_feedback(d, fb, im, mc);
+                    if (bits < 0 && mc >= 0) {
+                        /* the wired AND of the interconnect with this macrocell alone */
+                        bits = xc95_imux_choice(d, im, XC95_SRC_UIM, 0);
+                        for (int src = 0; src < d->n_fbs; src++) b->uim[im][src] = 0;
+                        b->uim[im][mc / XC95_MCS] = 1u << (mc % XC95_MCS);
+                    }
+                } else {
+                    bits = xc95_imux_choice(d, im, kind, mc);
+                    if (kind == XC95_SRC_IOB && d->n_ibuf && mc >= 0) cfg->ibuf[mc] = 3;
+                }
                 im_of[s] = im;
             }
             if (bits < 0) {
@@ -104,6 +147,12 @@ int xc95_place_config(const XNet *net, const XPlace *pl, const char *design, Xc9
         for (int j = 0; j < XC95_MCS && f.ok; j++) {
             const XSlot *s = &pl->slot[fb * XC95_MCS + j];
             Xc95McCfg *m = &b->mc[j];
+            if (xc9500) {
+                /* the pad and the interconnect off unless used */
+                mc_value(&f, m, XC95_MF_IOB_OE, XC95_V_GND);
+                mc_value(&f, m, XC95_MF_UIM_OE, to_uim[fb * XC95_MCS + j] ? XC95_V_VCC : XC95_V_GND);
+                mc_value(&f, m, XC95_MF_OUT, XC95_V_COMB);
+            }
             int any = s->node >= 0;
             for (int t = 0; t < XC95_PTS; t++) any |= s->use[t] != XT_NONE;
             any |= s->chained;
@@ -142,7 +191,11 @@ int xc95_place_config(const XNet *net, const XPlace *pl, const char *design, Xc9
                 mc_value(&f, m, XC95_MF_OUT, XC95_V_FF);
                 mc_flag(&f, m, XC95_MF_INIT, n->init);
                 const XCtl *c = &n->c[XC_CLK];
-                if (c->kind == XCT_GLOBAL) {
+                if (c->kind == XCT_GLOBAL && xc9500) {
+                    int k = global_mux(pl->fclk_gck, pl->fclk_inv, 3, pl->gck_sig, c->sig, c->inv);
+                    mc_value(&f, m, XC95_MF_CLK, k == 0 ? XC95_V_FCLK0 : k == 1 ? XC95_V_FCLK1 :
+                             k == 2 ? XC95_V_FCLK2 : -1);
+                } else if (c->kind == XCT_GLOBAL) {
                     int k = global_index(pl->gck_sig, 3, c->sig);
                     mc_value(&f, m, XC95_MF_CLK, k == 0 ? XC95_V_FCLK0 : k == 1 ? XC95_V_FCLK1 :
                              k == 2 ? XC95_V_FCLK2 : -1);
@@ -150,15 +203,24 @@ int xc95_place_config(const XNet *net, const XPlace *pl, const char *design, Xc9
                     mc_value(&f, m, XC95_MF_CLK, XC95_V_PT);
                 }
                 mc_flag(&f, m, XC95_MF_CLK_INV, c->inv);
-                mc_value(&f, m, XC95_MF_CE, n->c[XC_CE].kind != XCT_PT ? XC95_V_NONE :
-                         s->ce_pt3 ? XC95_V_PT3 : XC95_V_PT2);
+                mc_value_if(&f, m, XC95_MF_CE, n->c[XC_CE].kind != XCT_PT ? XC95_V_NONE :
+                            s->ce_pt3 ? XC95_V_PT3 : XC95_V_PT2);
                 mc_value(&f, m, XC95_MF_RST, n->c[XC_AR].kind == XCT_GLOBAL ? XC95_V_FSR : XC95_V_PT);
                 mc_value(&f, m, XC95_MF_SET, n->c[XC_AP].kind == XCT_GLOBAL ? XC95_V_FSR : XC95_V_PT);
             } else {
                 mc_value(&f, m, XC95_MF_OUT, XC95_V_COMB);
             }
             const XCtl *oe = &n->c[XC_OE];
-            if (!n->pad) {
+            if (xc9500 && n->pad) {
+                /* the enable of the pad: on, or the one the macrocell selects */
+                int k = oe->kind != XCT_GLOBAL ? -1 :
+                        global_mux(pl->foe_goe, pl->foe_inv, 4, pl->gts_sig, oe->sig, oe->inv);
+                mc_value(&f, m, XC95_MF_OE, oe->kind != XCT_GLOBAL ? XC95_V_PT : k == 0 ? XC95_V_FOE0 :
+                         k == 1 ? XC95_V_FOE1 : k == 2 ? XC95_V_FOE2 : k == 3 ? XC95_V_FOE3 : -1);
+                mc_value(&f, m, XC95_MF_IOB_OE, oe->kind == XCT_NONE ? XC95_V_VCC : XC95_V_OE_MUX);
+            } else if (xc9500) {
+                mc_value(&f, m, XC95_MF_OE, XC95_V_PT);
+            } else if (!n->pad) {
                 mc_value(&f, m, XC95_MF_OE, XC95_V_PT);
             } else if (oe->kind == XCT_GLOBAL) {
                 int k = global_index(pl->gts_sig, 4, oe->sig);
@@ -182,12 +244,28 @@ int xc95_place_config(const XNet *net, const XPlace *pl, const char *design, Xc9
     free(im_of);
     if (!f.ok) return 0;
 
-    for (int k = 0; k < 3; k++) cfg->global[XC95_GF_FCLK0 + k] = pl->gck_sig[k] >= 0;
-    for (int k = 0; k < 4 && k < d->n_goe; k++) cfg->global[XC95_GF_FOE0 + k] = pl->gts_sig[k] >= 0;
+    if (xc9500) {
+        for (int j = 0; j < 3; j++) {
+            if (pl->fclk_gck[j] < 0) continue;
+            set_value(&f, &cfg->global[XC95_GF_FCLK0_MUX + j], xc95_global_field(d, XC95_GF_FCLK0_MUX + j),
+                      XC95_V_GCLK0 + pl->fclk_gck[j], "fclk");
+            cfg->global[XC95_GF_FCLK0_INV + j] = (uint32_t)pl->fclk_inv[j];
+        }
+        for (int j = 0; j < d->n_goe; j++) {
+            if (pl->foe_goe[j] < 0) continue;
+            set_value(&f, &cfg->global[XC95_GF_FOE0_MUX + j], xc95_global_field(d, XC95_GF_FOE0_MUX + j),
+                      XC95_V_GOE0 + pl->foe_goe[j], "foe");
+            cfg->global[XC95_GF_FOE0_INV + j] = (uint32_t)pl->foe_inv[j];
+        }
+    } else {
+        for (int k = 0; k < 3; k++) cfg->global[XC95_GF_FCLK0 + k] = pl->gck_sig[k] >= 0;
+        for (int k = 0; k < 4 && k < d->n_goe; k++) cfg->global[XC95_GF_FOE0 + k] = pl->gts_sig[k] >= 0;
+    }
     if (pl->gsr_sig >= 0 && xc95_global_field(d, XC95_GF_FSR_INV)->n_bits)
         cfg->global[XC95_GF_FSR_INV] = (uint32_t)pl->gsr_inv;
-    set_value(&f, &cfg->global[XC95_GF_TERM], xc95_global_field(d, XC95_GF_TERM), XC95_V_KEEPER,
-              "term");
+    if (xc95_global_field(d, XC95_GF_TERM)->n_bits)
+        set_value(&f, &cfg->global[XC95_GF_TERM], xc95_global_field(d, XC95_GF_TERM), XC95_V_KEEPER,
+                  "term");
     /* the user code: the first four characters of the design's name */
     const char *base = strrchr(design, '/');
     base = base ? base + 1 : design;
@@ -265,6 +343,17 @@ void xc95_place_report(FILE *fp, const XNet *net, const XMapStats *st, const XPl
     for (int k = 0; k < 4; k++)
         if (pl->gts_sig[k] >= 0)
             fprintf(fp, "  GTS%d  %s\n", k + 1, net->sig[pl->gts_sig[k]].name);
+    if (d->family->id == XC95_FAMILY_XC9500) {
+        /* the block clocks and output enables, with their polarity */
+        for (int j = 0; j < 3; j++)
+            if (pl->fclk_gck[j] >= 0)
+                fprintf(fp, "  FCLK%d %s%s (GCK%d)\n", j, pl->fclk_inv[j] ? "!" : "",
+                        net->sig[pl->gck_sig[pl->fclk_gck[j]]].name, pl->fclk_gck[j] + 1);
+        for (int j = 0; j < 4; j++)
+            if (pl->foe_goe[j] >= 0)
+                fprintf(fp, "  FOE%d  %s%s (GTS%d)\n", j, pl->foe_inv[j] ? "!" : "",
+                        net->sig[pl->gts_sig[pl->foe_goe[j]]].name, pl->foe_goe[j] + 1);
+    }
 
     fprintf(fp, "\nPins\n\n  Pin   Macrocell  Use     Signal\n");
     for (int pin = 1; pin <= pl->package->n_pins; pin++) {

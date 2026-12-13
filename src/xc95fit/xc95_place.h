@@ -1,14 +1,16 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026, LinCUPL team
  *
- * xc95_place.h - placing a mapped netlist on an XC9500XL device.
+ * xc95_place.h - placing a mapped netlist on an XC9500XL or XC9500 device.
  *
  * Every live node of the mapped netlist (xc95_map.c) gets a macrocell,
  * every input pin and every output pin a pad; the product terms of each
  * macrocell are spread over its own five terms and, through the export
  * chains, the terms of its neighbours; the signals a function block reads
- * are routed into its 54 inputs. xc95_place_config turns the result into
- * a device configuration (xc95_cfg.h).
+ * are routed into its 54 inputs (36 on the XC9500, where a macrocell
+ * output reaches every input through the interconnect and a pin only
+ * some). xc95_place_config turns the result into a device configuration
+ * (xc95_cfg.h).
  */
 #ifndef XC95_PLACE_H
 #define XC95_PLACE_H
@@ -47,6 +49,10 @@ typedef struct {
     int imux_sig[XC95_MAX_FBS][XC95_MAX_IMUX]; /* signal routed into a block input, -1 */
     int gck_sig[3];             /* signal on the global clock k, -1 */
     int gts_sig[4];
+    /* XC9500: the global clock pin and polarity of each block clock
+     * (FCLK) and output enable (FOE), -1 none */
+    int fclk_gck[3], fclk_inv[3];
+    int foe_goe[4], foe_inv[4];
     int gsr_sig, gsr_inv;
     int demoted;                /* global nets turned into product terms */
     int split;                  /* pin nodes split from their logic */

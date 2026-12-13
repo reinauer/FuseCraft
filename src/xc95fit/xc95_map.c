@@ -538,7 +538,7 @@ static void control(Map *m, int i, int k)
         c->inv = neg;
         return;
     }
-    if (single_term(f, k == XC_CLK || k == XC_OE, &c->pt, &inv)) {
+    if (single_term(f, (k == XC_CLK || k == XC_OE) && !m->opt->xc9500, &c->pt, &inv)) {
         c->kind = XCT_PT;
         c->inv = inv;
         return;
@@ -584,7 +584,7 @@ static void controls(Map *m, int i)
     n = &m->net->node[i];
     if (n->ctl[XC_CE] != XBDD_NONE && n->ctl[XC_CE] != XBDD_TRUE) {
         int both = n->c[XC_AR].kind == XCT_PT && n->c[XC_AP].kind == XCT_PT;
-        if (n->c[XC_CE].kind != XCT_PT || n->c[XC_CE].inv || both) {
+        if (n->c[XC_CE].kind != XCT_PT || n->c[XC_CE].inv || both || m->opt->xc9500) {
             /* fold the clock enable into the data */
             XBdd q = xbdd_var(n->sig), ce = n->ctl[XC_CE];
             if (n->kind == XN_TFF) n->f = xbdd_and(ce, n->f);
@@ -954,8 +954,9 @@ static void globals(Map *m)
                 int k = kinds[g][q];
                 if (k < 0 || n->c[k].kind != XCT_GLOBAL) continue;
                 /* a reset and a set share the global net with one polarity;
-                 * clocks and output enables are inverted per macrocell */
-                int inv = g == 1 ? n->c[k].inv : 0, j;
+                 * clocks and output enables are inverted per macrocell, on
+                 * the XC9500 per global net */
+                int inv = g == 1 || m->opt->xc9500 ? n->c[k].inv : 0, j;
                 for (j = 0; j < nc && !(cand[j].sig == n->c[k].sig && cand[j].inv == inv); j++) {}
                 if (j == nc) cand[nc++] = (Cand){ n->c[k].sig, inv, 0, 0 };
                 cand[j].users++;
@@ -966,13 +967,19 @@ static void globals(Map *m)
         int limit = g == 0 ? m->opt->n_gck : g == 1 ? 1 : m->opt->n_gts;
         if (g == 0) {
             st->n_gck = nc < limit ? nc : limit;
-            for (int j = 0; j < st->n_gck; j++) st->gck[j] = cand[j].sig;
+            for (int j = 0; j < st->n_gck; j++) {
+                st->gck[j] = cand[j].sig;
+                st->gck_inv[j] = cand[j].inv;
+            }
         } else if (g == 1) {
             st->gsr = nc ? cand[0].sig : -1;
             st->gsr_inv = nc ? cand[0].inv : 0;
         } else {
             st->n_gts = nc < limit ? nc : limit;
-            for (int j = 0; j < st->n_gts; j++) st->gts[j] = cand[j].sig;
+            for (int j = 0; j < st->n_gts; j++) {
+                st->gts[j] = cand[j].sig;
+                st->gts_inv[j] = cand[j].inv;
+            }
         }
         /* the users of the others get a product term */
         for (int i = 0; i < net->n_node; i++) {
@@ -982,9 +989,14 @@ static void globals(Map *m)
                 int k = kinds[g][q];
                 if (k < 0 || n->c[k].kind != XCT_GLOBAL) continue;
                 int on = 0;
-                if (g == 0) for (int j = 0; j < st->n_gck; j++) on |= st->gck[j] == n->c[k].sig;
+                int x = m->opt->xc9500;
+                if (g == 0)
+                    for (int j = 0; j < st->n_gck; j++)
+                        on |= st->gck[j] == n->c[k].sig && (!x || st->gck_inv[j] == n->c[k].inv);
                 if (g == 1) on = st->gsr == n->c[k].sig && st->gsr_inv == n->c[k].inv;
-                if (g == 2) for (int j = 0; j < st->n_gts; j++) on |= st->gts[j] == n->c[k].sig;
+                if (g == 2)
+                    for (int j = 0; j < st->n_gts; j++)
+                        on |= st->gts[j] == n->c[k].sig && (!x || st->gts_inv[j] == n->c[k].inv);
                 if (on) continue;
                 int lit = 2 * n->c[k].sig + n->c[k].inv;
                 n->c[k].kind = XCT_PT;
@@ -1275,9 +1287,11 @@ void xc95_map_write(FILE *fp, const XNet *net, const XMapStats *st)
             fprintf(fp, "padread %s\n", sig->name);
         }
     }
-    for (int j = 0; j < st->n_gck; j++) fprintf(fp, "global gck %s\n", net->sig[st->gck[j]].name);
+    for (int j = 0; j < st->n_gck; j++)
+        fprintf(fp, "global gck %s%s\n", net->sig[st->gck[j]].name, st->gck_inv[j] ? " inv" : "");
     if (st->gsr >= 0) fprintf(fp, "global gsr %s%s\n", net->sig[st->gsr].name, st->gsr_inv ? " inv" : "");
-    for (int j = 0; j < st->n_gts; j++) fprintf(fp, "global gts %s\n", net->sig[st->gts[j]].name);
+    for (int j = 0; j < st->n_gts; j++)
+        fprintf(fp, "global gts %s%s\n", net->sig[st->gts[j]].name, st->gts_inv[j] ? " inv" : "");
     for (int i = 0; i < net->n_node; i++) {
         const XNode *n = &net->node[i];
         if (n->dead) continue;

@@ -19,8 +19,19 @@ fit_wide also runs spread over the function blocks (PROPERTY xilinx
 spread = on, and xc95fit -spread), which must use more blocks with fewer
 macrocells in each than the packed fit and still behave as designed.
 
-Then: xc95fit refuses a pin the package does not have, and a design too
-large for its device does not fit (exit 1, which cupl reports).
+The same PLA files are fitted again for parts of the 5 V XC9500 (xc95fit
+-p), where a clock enable becomes logic, clocks and output enables are
+inverted on the global nets only and macrocells reach the function blocks
+through the interconnect:
+
+  fit_xc95    both edges of one clock, a clock enable, an output enable
+              in both polarities, a register read back
+
+and every fit must again behave as designed.
+
+Then: xc95fit refuses a pin the package does not have and a pin it
+leaves unconnected, and a design too large for its device does not fit
+(exit 1, which cupl reports).
 
 Usage: xc95fit_fit.py <bindir>
 """
@@ -148,6 +159,35 @@ def locks(sim):
         sim.check('v = %d' % v, x=a and b, y=c or d, z=a != d)
 
 
+def xc95(sim):
+    rng = random.Random(3)
+    sim.set(clk=0, a=0, b=0, c=0, en=0, oe=0)
+    sim.step()
+    q1 = q2 = q3 = False
+    for n in range(200):
+        a, b, c, en, oe = (rng.random() < 0.5 for _ in range(5))
+        sim.set(a=a, b=b, c=c, en=en, oe=oe)
+        sim.step()
+        sim.set(clk=1)                  # rising edge: q1, q3
+        sim.step()
+        if en:
+            q3 = a != q1
+        q1 = a
+        sim.check('rise %d' % n, q1=q1, q3=q3, r=q3 and b, y1=b if oe else 'Z', y2='Z' if oe else c)
+        a = rng.random() < 0.5
+        sim.set(a=a, clk=0)             # falling edge: q2
+        sim.step()
+        q2 = a
+        sim.check('fall %d' % n, q1=q1, q2=q2, q3=q3)
+
+
+# PLA, model and the XC9500 parts it is fitted to
+XC9500_FITS = [('fit_count', count, ['xc9572-pc84', 'xc95108-pc84']),
+               ('fit_wide', wide, ['xc95144-tq100', 'xc95288-hq208']),
+               ('fit_bidir', bidir, ['xc9536-pc44', 'xc95216-hq208']),
+               ('fit_xc95', xc95, ['xc9536-vq44', 'xc9572-pc84', 'xc95144-tq100', 'xc95288-hq208'])]
+
+
 def main():
     bindir = Path(sys.argv[1]).resolve()
 
@@ -163,7 +203,7 @@ def main():
         root = Path(tmp)
         blocks = {}
         for name, model in [('fit_count', count), ('fit_wide', wide), ('fit_bidir', bidir),
-                            ('fit_locks', locks), ('fit_wide_spread', wide)]:
+                            ('fit_locks', locks), ('fit_wide_spread', wide), ('fit_xc95', xc95)]:
             work = root / name
             work.mkdir()
             if name == 'fit_wide_spread':
@@ -200,6 +240,21 @@ def main():
                     assert re.search(r'^\s+%s\s+\S+\s+\S+\s+%s$' % (pin, sig), report, re.M), (pin, report)
                 assert re.search(r'GCK\d\s+clk', report), report
 
+        # the XC9500
+        for name, model, parts in XC9500_FITS:
+            work = root / name
+            for part in parts:
+                out = run(['xc95fit', name + '.pla', '-p', part, '-o', part + '.jed'], work)
+                assert part + '.jed written' in out, out
+                report = (work / (part + '.fit')).read_text()
+                assert 'Device:  ' + part.replace('-', '') in report or part in report, report[:300]
+                sim = Sim(bindir, work, part + '.jed', report)
+                model(sim)
+                steps = sim.run()
+                used = re.search(r'Total\s+(\d+)/\d+\s+(\d+)/\d+', report)
+                print('%s on %s: %s macrocells, %s product terms; %d checks' % (
+                    name, part, used.group(1), used.group(2), steps), flush=True)
+
         # a pin the package does not have
         work = root / 'badpin'
         work.mkdir()
@@ -211,6 +266,19 @@ def main():
         out = run(['xc95fit', 'badpin.pla'], work, expected=2)
         assert 'pin 45 is not a pin of the package' in out, out
         print('badpin: refused')
+
+        # a signal on a pin the package leaves unconnected (XC9572 PQ100
+        # pin 4, XC95108 PQ160 pin 3): cupl accepts it, xc95fit does not
+        for device, pin in [('xc9572pq100', 4), ('xc95108pq160', 3)]:
+            work = root / ('nc_' + device)
+            work.mkdir()
+            (work / 'nc.pld').write_text('Name nc; Device %s;\npin %d = a; pin 5 = b; pin 6 = y;\ny = a & b;\n'
+                                         % (device, pin))
+            out = run(['cupl', '-jx', 'nc.pld'], work, expected=None)
+            assert 'a: pin %d is not connected in the package' % pin in out, out[-2000:]
+            assert 'Fitter could not fit design' in out, out[-2000:]
+            assert not (work / 'nc.jed').exists()
+            print('%s pin %d: refused' % (device, pin))
 
         # too large: a shift register of 41 stages on the 36 macrocells of
         # the XC9536XL
