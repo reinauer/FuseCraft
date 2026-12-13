@@ -4,6 +4,7 @@ from jedsim_equations import Runner
 from jedsim_packages import images
 import gzip
 import json
+import re
 import os
 import shutil
 from pathlib import Path
@@ -117,18 +118,28 @@ end;
 
 def atf(tool, language):
     runner = Runner(tool.parent, tool.parent.parent / 'share/lincupl/lincupl.dl', Path.cwd())
-    for part in ('f1502plcc44', 'f1504plcc44', 'f1508plcc84'):
-        jed = runner.compile(part, """
-pin 4=a; pin 5=b; pin 6=c; pin 8=y; pin 9=z;
+    packages = {'1502': ['plcc44', 'tqfp44'],
+                '1504': ['plcc44', 'plcc68', 'plcc84', 'qfp100', 'tqfp100', 'tqfp44'],
+                '1508': ['plcc84', 'qfp100', 'pqfp160', 'tqfp100']}
+    for family, variants in packages.items():
+        for package in variants:
+            part = 'f' + family + package
+            jed = runner.compile(part, """
+pin = a; pin = b; pin = c; pin = y; pin = z;
 y = a $ b $ c;
 z = (a # b) & (b # c) & (a # c);
 """, part)
-        assert jed, part
-        steps = [f'{i:03b}' for i in range(8)]
-        expected = ['LH'[v.count('1') % 2] + 'LH'[v.count('1') >= 2] for v in steps]
-        replay(tool, jed, dict(pins=dict(zip('abcyz', (4, 5, 6, 8, 9))),
-               inputs=list('abc'), outputs=list('yz'), bidir=[], steps=steps,
-               expect=expected), language)
+            assert jed, part
+            # Use the fitter report as the pin oracle for unplaced inputs.
+            report = jed.with_suffix('.fit').read_text()
+            pins = {k: int(v) for k, v in re.findall(r'^(\w+) is placed at pin (\d+)', report, re.M)}
+            steps = [f'{i:03b}' for i in range(8)]
+            expected = ['LH'[v.count('1') % 2] + 'LH'[v.count('1') >= 2] for v in steps]
+            replay(tool, jed, dict(pins=pins, inputs=list('abc'), outputs=list('yz'),
+                                   bidir=[], steps=steps, expect=expected), language)
+            flags = [tool, '--equations', '--no-names', '--format=graph-json', jed]
+            suffix = 'pqfp100' if package == 'qfp100' else package
+            assert run(flags) == run([*flags, '-d', 'ATF' + family + 'AS', '--package', suffix])
     jed = runner.compile('f1504plcc44', """
 pin 43=clk; pin 4=a; pin 8=q0; pin 9=q1; pin 11=q2;
 q0.d = !q0; q1.d = q1 $ q0; q2.d = q2 $ (q1 & q0);

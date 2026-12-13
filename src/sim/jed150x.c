@@ -485,6 +485,11 @@ static const FitPackageDesc *package_for_name(const FitDeviceDesc *d, const char
     for (int i = 0; i < d->n_packages; i++) {
         char canonical[80];
         const FitPackageDesc *p = &d->packages[i];
+        const char *grades[] = {"AS", "ASV", "BE"};
+        for (unsigned k = 0; k < sizeof(grades)/sizeof(*grades); k++) {
+            snprintf(canonical, sizeof(canonical), "ATF%.4s%s%s", d->jedec->part + 3, grades[k], p->name);
+            if (!strcasecmp(name, canonical)) return p;
+        }
         snprintf(canonical, sizeof(canonical), "f%.4s%s", d->jedec->part + 3, p->name);
         if (!strcasecmp(name, canonical) || !strcasecmp(name, p->dev_name)) return p;
         snprintf(canonical, sizeof(canonical), "f%.4sisp%s", d->jedec->part + 3, p->name);
@@ -539,6 +544,8 @@ int jed150x_load(const uint8_t *fuses, unsigned nfuses, unsigned pins,
     snprintf(family, sizeof(family), "%.4s", d->jedec->part + 3);
     if (name && *name) {
         if (!strstr(name, family)) bad("ATF150x device name disagrees with QF fuse count");
+        if (!strncasecmp(name, "ATF", 3) && be != !strncasecmp(name+7, "BE", 2))
+            bad("ATF150x series disagrees with QF fuse count");
         p = package_for_name(d, name);
         if (!p) bad("unknown ATF150x package; select an f1502/f1504/f1508 package mnemonic");
     } else {
@@ -1014,6 +1021,9 @@ sim_seq_model_t *jed150x_seq_copy(char *error, size_t size)
         model->powerup[i] = chip->mc[i].q;
     chip = saved;
     sim_seq_model_t *result = sim_seq_create(model, &jseq_ops);
+    if (result && chip->package->balls)
+        for (int p = 1; p <= chip->package->n_pins; p++)
+            sim_seq_set_ball(result, (unsigned)p, chip->package->balls[p-1].name);
     if (!result) {
         free(model->device.nodes);
         free(model);
@@ -1599,6 +1609,8 @@ void jed150x_graph(graph_t *g)
         if (!chip->input_used[pin] && !chip->output_used[pin]) continue;
         int low = 0;
         const char *label = jedec_pin_name(pin, &low);
+        if (chip->package->balls)
+            snprintf(g->pins[pin].ball, sizeof(g->pins[pin].ball), "%s", chip->package->balls[pin-1].name);
         g->pins[pin].named = label != NULL;
         g->pins[pin].label_low = low;
         graph_pin(g, pin, label, chip->input_used[pin], chip->output_used[pin]);

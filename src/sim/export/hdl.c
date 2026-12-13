@@ -354,6 +354,10 @@ static int write_equations(FILE *out, const char *path, const char *library, con
         snprintf(e.note, sizeof(e.note), "Portable virtual CUPL model of %s.", e.device);
         strcpy(e.device, "virtual");
     }
+    /* In the CUPL catalog the 100-lead PQFP is called qfp100. */
+    if (format == SIM_EQ_PLD && !strncmp(e.device, "f150", 4) &&
+        !strcmp(e.device+5, "pqfp100"))
+        strcpy(e.device+5, "qfp100");
     if (ok && format == SIM_EQ_PLD && e.npins >= SIM_TRUTH_PINS) {
         snprintf(error, size, "%s: native CUPL catalog cannot encode %u positions", e.device, e.npins);
         ok = 0;
