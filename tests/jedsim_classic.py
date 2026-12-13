@@ -65,6 +65,10 @@ def test():
     cmd = 'set P2=1;step;set P13=1;step;set P13=0;step;set P13=1;step'
     out = run('jedsim', '-e', cmd, 'toggle.jed')
     assert ''.join(line.split('P22=')[1][0] for line in out.splitlines()) == 'LHHL', out
+    for name in ('ep610dump', 'ep610dip40', 'ep610j28', 'ep610pc-', 'ep610iXYZ'):
+        run(*args, '-d', name, 'test.pof', expected=2)
+    for name in ('EP610DC-25', 'EP610IPC-30', 'EP600IDM883B-70', 'ep610dip24'):
+        assert run(*args, '-d', name, 'test.pof') == run(*args, 'test.pof')
     run(*args, '-d', 'ep910', 'test.pof', expected=2)
     run(*args, '-d', 'ep1810gc-35', 'test.jed', expected=2)
     bad = data.replace(struct.pack('<6H', 0, 64, 10, 40, 255, 0),

@@ -7,6 +7,7 @@
 #include "classic.h"
 #include "equations.h"
 #include <ctype.h>
+#include <stdlib.h>
 
 typedef struct {
     const char *name, *alternative, *entry;
@@ -41,11 +42,37 @@ static const layout_t *lookup(const char *part)
         else if (!strncasecmp(part, d->alternative, strlen(d->alternative)))
             p = part + strlen(d->alternative);
         if (!p) continue;
-        if (toupper((unsigned char)*p) == 'I') p++;
-        int package = toupper((unsigned char)*p);
-        if (package == 'G') fatal_error(ERR_JEDEC_DEVICE, "EP1810 PGA pin routing is not available");
-        if (package && !strchr("JLPSD-", package)) return NULL;
-        if (d->pins != 68 && (package == 'L' || package == 'J') != (d->pins % 8 != 0)) continue;
+        if (toupper((unsigned char)*p) == 'I' && d->cells != 48) p++;
+        int leaded = d->cells == 48;
+        if (!strcasecmp(p, "dip") || !strcasecmp(p, "dip24") || !strcasecmp(p, "dip40")) {
+            if (p[3] && atoi(p + 3) != (int)d->pins) continue;
+            leaded = 0;
+        } else if (!strcasecmp(p, "lcc") || !strcasecmp(p, "plcc") ||
+                   !strcasecmp(p, "j28") || !strcasecmp(p, "j44") || !strcasecmp(p, "j68")) {
+            if (toupper((unsigned char)*p) == 'J' && atoi(p+1) != (int)d->pins) continue;
+            leaded = 1;
+        } else {
+            int package = toupper((unsigned char)*p);
+            if (package == 'G') fatal_error(ERR_JEDEC_DEVICE, "Classic PGA pin routing is not available");
+            if (package && package != '-') {
+                if (!strchr("JLPSD", package)) return NULL;
+                leaded = package == 'L' || package == 'J';
+                p++;
+                if (*p && strchr("CIM", toupper((unsigned char)*p))) p++;
+                if (!strncasecmp(p, "883B", 4)) {
+                    p += 4;
+                    if (toupper((unsigned char)*p) == 'X') p++;
+                }
+            }
+            if (*p == '-') {
+                p++;
+                if (!isdigit((unsigned char)*p)) return NULL;
+                while (isdigit((unsigned char)*p)) p++;
+                if (toupper((unsigned char)*p) == 'T') p++;
+            }
+            if (*p) return NULL;
+        }
+        if (leaded != (d->pins % 8 != 0)) continue;
         return d;
     }
     return NULL;
