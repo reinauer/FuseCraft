@@ -217,6 +217,26 @@ add_executable(jedsim src/tools/jedsim.c)
 target_link_libraries(jedsim PRIVATE cupl_phases)
 target_compile_options(jedsim PRIVATE ${_cli_warn_flags})
 
+# jed2svf: SVF and XSVF programming files from fuse maps, and back.  The
+# library part is shared with the unit test of the fuse mapping.
+add_library(jed2svf_core STATIC
+    src/jed2svf/atf150x.c
+    src/jed2svf/device.c
+    src/jed2svf/jtag.c
+    src/jed2svf/play.c
+    src/jed2svf/svf.c
+    src/jed2svf/xsvf.c
+)
+target_include_directories(jed2svf_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/jed2svf")
+target_link_libraries(jed2svf_core PUBLIC lincupl_shared)
+target_compile_options(jed2svf_core PRIVATE ${_cli_warn_flags})
+if(NOT WIN32)
+    target_link_libraries(jed2svf_core PUBLIC m)
+endif()
+add_executable(jed2svf src/jed2svf/main.c)
+target_link_libraries(jed2svf PRIVATE jed2svf_core)
+target_compile_options(jed2svf PRIVATE ${_cli_warn_flags})
+
 add_executable(backpin src/tools/backpin.c)
 target_link_libraries(backpin PRIVATE lincupl_shared)
 target_compile_options(backpin PRIVATE ${_cli_warn_flags})
@@ -377,7 +397,7 @@ if(LINCUPL_APP_STORE)
         message(FATAL_ERROR "LINCUPL_APP_STORE requires both Qt GUI applications")
     endif()
     foreach(_sandbox_tool IN ITEMS cupl csim cbld backpin cfitr jedinspect jededit
-            jedcompare jedsim ${LINCUPL_FIT150X_PROGRAMS} xc95fit ${LINCUPL_MACHFITR_PROGRAMS})
+            jedcompare jedsim jed2svf ${LINCUPL_FIT150X_PROGRAMS} xc95fit ${LINCUPL_MACHFITR_PROGRAMS})
         lincupl_sandbox_helper(${_sandbox_tool})
     endforeach()
 endif()
@@ -613,6 +633,10 @@ target_include_directories(xc95fit_bounds_test PRIVATE src/xc95fit)
 target_link_libraries(xc95fit_bounds_test PRIVATE lincupl_shared)
 target_compile_options(xc95fit_bounds_test PRIVATE ${_cli_warn_flags})
 add_test(NAME xc95fit_bounds COMMAND xc95fit_bounds_test)
+add_executable(jed2svf_map_test tests/jed2svf_map.c)
+target_link_libraries(jed2svf_map_test PRIVATE jed2svf_core)
+target_compile_options(jed2svf_map_test PRIVATE ${_cli_warn_flags})
+add_test(NAME jed2svf_map COMMAND jed2svf_map_test)
 add_executable(devlib_read_test tests/devlib_read.c)
 target_link_libraries(devlib_read_test PRIVATE lincupl_shared)
 target_compile_options(devlib_read_test PRIVATE ${_cli_warn_flags})
@@ -1570,6 +1594,9 @@ if(Python3_EXECUTABLE)
     add_test(NAME jedcompare
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare.py" "$<TARGET_FILE_DIR:jedcompare>")
     set_tests_properties(jedinspect jedcompare PROPERTIES TIMEOUT 120)
+    add_test(NAME jed2svf
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jed2svf.py" "$<TARGET_FILE_DIR:jed2svf>")
+    set_tests_properties(jed2svf PROPERTIES TIMEOUT 300)
     add_test(NAME jedcompare_seq
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_seq.py" "$<TARGET_FILE_DIR:jedcompare>")
     set_tests_properties(jedcompare_seq PROPERTIES TIMEOUT 180)
@@ -1943,7 +1970,8 @@ if(MSVC)
     set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION "${CMAKE_INSTALL_BINDIR}")
     include(InstallRequiredSystemLibraries)
 endif()
-set(_install_targets cupl csim cbld backpin cfitr jedinspect jededit jedcompare jedsim ${LINCUPL_FIT150X_PROGRAMS}
+set(_install_targets cupl csim cbld backpin cfitr jedinspect jededit jedcompare jedsim jed2svf
+    ${LINCUPL_FIT150X_PROGRAMS}
     xc95fit ${LINCUPL_MACHFITR_PROGRAMS})
 if(TARGET lincupl)
     list(APPEND _install_targets lincupl)

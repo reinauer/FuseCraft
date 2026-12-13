@@ -57,6 +57,7 @@
                     <section title="Utilities" ref="utilities.html">
                         <section title="backpin" ref="utilities.html#backpin"/>
                         <section title="cbld" ref="utilities.html#cbld"/>
+                        <section title="jed2svf" ref="utilities.html#jed2svf"/>
                     </section>
                     <section title="Error messages" ref="errors.html"/>
                 </section>
@@ -305,6 +306,9 @@
             <keyword name="Wine" ref="fitters.html#finding"/>
             <keyword name="backpin" ref="utilities.html#backpin"/>
             <keyword name="cbld" ref="utilities.html#cbld"/>
+            <keyword name="jed2svf" ref="utilities.html#jed2svf"/>
+            <keyword name="SVF" ref="utilities.html#jed2svf"/>
+            <keyword name="XSVF" ref="utilities.html#jed2svf"/>
             <keyword name="Float All Pins and Nodes" ref="utilities.html#pin-menu"/>
             <keyword name="Assign Pins and Pinnodes" ref="utilities.html#pin-menu"/>
             <keyword name="error messages" ref="errors.html"/>

@@ -1,8 +1,8 @@
 # JEDEC inspection, editing and equivalence
 
-`jedinspect`, `jededit`, `jedcompare` and `jedsim` use LinCUPL's shared
-JEDEC reader. `jedcompare` and `jedsim` also use csim's device
-decoder, binder and evaluator. All four are installed with the
+`jedinspect`, `jededit`, `jedcompare`, `jedsim` and `jed2svf` use
+LinCUPL's shared JEDEC reader. `jedcompare` and `jedsim` also use csim's
+device decoder, binder and evaluator. All five are installed with the
 command-line tools. `jedinspect`, `jedcompare` and `jedsim` never modify
 their input files or create simulation output files; `jededit` writes the
 file it is told to write and nothing else.
@@ -1307,3 +1307,103 @@ V750CEXT. On ATF150x maps use `--no-names`: the fitter may move pins away
 from the names in the `.pld`. `--json` gives the description for
 programs: the signals with pin, role and polarity, and the equations as
 lists of products of literals.
+
+## JTAG programming files
+
+```sh
+jed2svf design.jed                        # design.svf: erase, program, verify
+jed2svf -o design.xsvf design.jed         # the same as XSVF
+jed2svf --mode verify -o check.svf design.jed
+jed2svf --mode erase -d ATF1504AS -o erase.svf design.jed
+jed2svf --to-jed -o back.jed design.svf   # the fuse map the file programs
+jed2svf --trace design.xsvf               # the commands, one per line
+```
+
+`jed2svf` writes the file a JTAG player needs to program a device in
+the circuit: SVF (Serial Vector Format) for players such as OpenOCD or
+UrJTAG, XSVF, its compact binary form, for small players such as a
+microcontroller. It does not drive any hardware itself. The extension of
+`-o` (`.svf`, `.xsvf`) or `--format svf|xsvf` chooses the format; without
+`-o` the file is the fuse map's name with `.svf` (or `.xsvf`).
+
+The device comes from `-d`, else from the fuse map: an `N DEVICE` note,
+a `Device` line of the design text (as cupl and the fitters write it),
+or the fuse count. Devices: the ATF1502AS, ATF1504AS and ATF1508AS in
+all packages, with their ASV and ASL versions (`--list-devices`). The
+BE versions program differently and are refused.
+
+| Option | Meaning |
+|---|---|
+| `--mode program` | (default) erase, program every word, verify |
+| `--no-erase`, `--no-verify` | leave out those steps of `program` |
+| `--mode verify` | compare the device with the fuse map |
+| `--mode erase` | erase the device |
+| `--mode blank` | check that every word of the device is erased |
+| `--protect` | set the read protection after the verify; a `G1` field in the fuse map does the same |
+| `-d DEVICE` | `ATF1504AS`, `ATF1508ASV`, or a cupl device name such as `f1504plcc84` |
+
+Each file first checks the IDCODE of the device. Without a named
+version the check accepts the AS and the ASV versions alike; `-d
+ATF1504AS` or `-d ATF1504ASV` makes it check for that one.
+
+### ATF150x files
+
+The ATF150x has a 10-bit instruction register. The file enters
+in-system configuration mode, erases the device (210 ms), programs the
+flash words one after the other (30 ms each), reads every word back and
+compares it (20 ms per read), and leaves configuration mode. The words
+are those of the fuse map; flash bits that no fuse uses are programmed
+as 1, the erased state.
+
+Two words are programmed out of order. The configuration word, which
+holds the arming switch that lets the outputs drive, comes after every
+other word. The JTAG word comes last, after the verify: it holds the
+read protection and the choice between the JTAG pins and user I/O, and
+both take effect at once. A fuse map with the JTAG pins as user I/O
+(cupl's default for the devices without `isp` in their name, `JTAG OFF`)
+can be programmed this way once: afterwards the device no longer answers
+on those pins. jed2svf says so when it writes such a file.
+
+Waits are written as times (`RUNTEST IDLE 3.00E-02 SEC;`); in XSVF as
+microseconds. The ATF1504AS and ATF1508AS files follow the documented
+flash layout of these devices but have not yet been tried on hardware.
+
+The instruction codes, the flash layout, the order of the words and the
+mapping between JEDEC fuses and flash bits follow the documentation of
+Project Bureau (`third_party/prjbureau/README.lincupl.md`).
+
+### Playing a file back
+
+`--to-jed` reads an SVF or XSVF file, from jed2svf or from other tools,
+runs it through a model of the device's TAP controller and its
+programming logic, and writes the fuse map the device would hold at the
+end (`-o` is required; `-o -` writes to stdout). The device is the one
+whose IDCODE the file checks, or `-d`. Every file jed2svf writes is
+played back this way before it is kept, and the fuses must come out as
+in the map.
+
+The model follows the TAP through the states each command passes,
+including Pause-DR and Pause-IR end states, so the files of other tools
+play as well: values carried over from the previous command (TDI, MASK,
+SMASK), `HIR`/`TIR`/`HDR`/`TDR` for other devices in the chain (their
+bits are passed by), `ENDIR`/`ENDDR`, `STATE`, `FREQUENCY`, `TRST`, and
+`RUNTEST` with clock counts, times, `MAXIMUM` and `ENDSTATE`. XSVF data
+shifts in parts (`XSDRB`, `XSDRC`, `XSDRE` and their TDO forms) and `XWAIT`
+are understood. Refused, with a message: `PIO` and `PIOMAP`, `XSDRINC`
+and the XSVF instructions after `XWAIT`.
+
+What the playback reports (exit status 1):
+
+- a TDO value that differs from what the model shifts out, e.g. an
+  IDCODE of another device or a verify that would fail;
+- an erase, program or read that is given less time than the device
+  needs (when the file says how long: a time, or clocks after
+  `FREQUENCY`);
+- fuses the file neither erases, programs nor verifies; they are
+  written as erased.
+
+A file that only verifies still gives a fuse map: the model takes the
+values the file expects to read where it cannot tell itself. `--trace`
+prints the commands of a file with every value resolved, one per line
+(`TDO` under its mask); two files that program the same way give the
+same `SIR` and `SDR` lines.

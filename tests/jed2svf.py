@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026, LinCUPL team
+"""Round trips of jed2svf: fuse map -> SVF / XSVF -> fuse map.
+
+Every map is written as SVF and as XSVF, both are played back with
+--to-jed, and the maps that come back must have the fuses of the original.
+The maps are those fit1502, fit1504 and fit1508 write for a test design in
+every package, and maps with random fuses.  Around them: the verify, erase
+and blank check files, the read protection, the SVF forms of other tools
+(carried-over values, comments, a chain, values across lines, Pause-DR as
+end state), partial data shifts in XSVF, and files the playback must find
+fault with.
+"""
+import json
+import os
+from pathlib import Path
+import random
+import re
+import subprocess
+import sys
+import tempfile
+
+bindir = Path(sys.argv[1]).resolve()
+suffix = '.exe' if os.name == 'nt' else ''
+library = bindir.parent / 'share/lincupl/lincupl.dl'
+checks = 0
+
+DESIGN = """Name cnt; Partno 00; Date 01/01/26; Revision 01; Designer test;
+Company test; Assembly none; Location none; Device {device};
+PIN = clk; PIN = rst; PIN = en; PIN = [a0..3]; PIN = [q0..5]; PIN = y; PIN = z;
+q0.d = !q0 & en # q0 & !en;
+q1.d = q1 $ (q0 & en);
+q2.d = q2 $ (q1 & q0 & en);
+q3.d = q3 $ (q2 & q1 & q0 & en);
+q4.d = q4 $ (q3 & q2 & q1 & q0 & en);
+q5.d = q5 $ (q4 & q3 & q2 & q1 & q0 & en);
+[q0..5].ck = clk;
+[q0..5].ar = rst;
+y = a0 & a1 # !a2 & a3;
+z = a0 $ a1 $ a2 $ a3;
+z.oe = en;
+"""
+
+PACKAGES = ['f1502plcc44', 'f1502tqfp44', 'f1502ispplcc44', 'f1502isptqfp44',
+            'f1504plcc44', 'f1504plcc68', 'f1504plcc84', 'f1504tqfp44', 'f1504tqfp100',
+            'f1504ispplcc84', 'f1504isptqfp100',
+            'f1508plcc84', 'f1508tqfp100', 'f1508qfp100', 'f1508plcc68', 'f1504qfp100', 'f1508pqfp160', 'f1508ispplcc84',
+            'f1508isppqfp160']
+
+# fuses, the first fuse of the JTAG word, reserved fuses at the end
+ATF = {'ATF1502AS': (16808, 16782, 6), 'ATF1504AS': (34192, 34166, 6), 'ATF1508AS': (74136, 74114, 2)}
+
+
+def run(tool, *args, code=0, cwd=None, error=None, env=None):
+    global checks
+    p = subprocess.run([str(bindir / (tool + suffix)), *map(str, args)], cwd=cwd,
+                       capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL,
+                       env=env)
+    assert p.returncode == code, (tool, args, p.returncode, p.stdout, p.stderr)
+    if error is not None:
+        assert error in p.stderr, (tool, args, p.stderr)
+    checks += 1
+    return p
+
+
+def same_fuses(a, b):
+    run('jedinspect', '--diff', a, '--limit', 4, b)
+
+
+def round_trip(jed, work, *options):
+    """jed -> SVF and XSVF -> jed; the fuses must come back"""
+    for ext in ('svf', 'xsvf'):
+        out = work / f'{jed.stem}.{ext}'
+        back = work / f'{jed.stem}-{ext}.jed'
+        run('jed2svf', *options, '-o', out, jed)
+        run('jed2svf', '--to-jed', '-o', back, out)
+        same_fuses(jed, back)
+    return work / f'{jed.stem}.svf'
+
+
+def write_map(path, bits, device):
+    path.write_bytes(b'\x02Device ' + device.encode() + b'\r\n*QF%d*F0*L0 ' % len(bits) +
+                     bits.encode() + b'*\x030000')
+
+
+def random_map(device, seed):
+    n, jtag, reserved = ATF[device]
+    r = random.Random(seed)
+    bits = [r.choice('01') for _ in range(n)]
+    bits[n - reserved:] = '0' * reserved
+    bits[jtag:jtag + 4] = '1111'     # JTAG pins kept, no read protection
+    return ''.join(bits)
+
+
+def erased_map(device):
+    n, jtag, reserved = ATF[device]
+    return '1' * (n - reserved) + '0' * reserved
+
+
+def svf_variants(text):
+    """The same commands as other tools write them"""
+    lines = text.splitlines()
+    out = ['! another comment style', 'hir 3 tdi (7);', 'tir 1 tdi (1);', 'hdr 2 tdi (0);',
+           'tdr 1 tdi (0);', 'enddr drpause;']
+    prev = {}
+    for line in lines:
+        m = re.match(r'(SIR|SDR) (\d+) TDI \(([0-9a-f]+)\)(.*);$', line)
+        if m:
+            kind, length, tdi, rest = m.groups()
+            # SVF carries TDI and MASK over from the last shift of the
+            # same kind while the length stays the same
+            mask = re.search(r'MASK \(([0-9a-f]+)\)', rest)
+            if mask and prev.get(kind + 'mask') == (length, mask.group(1)):
+                rest = rest.replace(f' MASK ({mask.group(1)})', '')
+            if mask:
+                prev[kind + 'mask'] = (length, mask.group(1))
+            elif prev.get(kind + 'mask', (length,))[0] != length:
+                prev.pop(kind + 'mask', None)
+            if prev.get(kind) == (length, tdi):
+                line = f'{kind.lower()} {length}{rest};'
+            else:
+                # a long value across lines
+                tdi_text = tdi if len(tdi) < 20 else tdi[:10] + '\n    ' + tdi[10:]
+                line = f'{kind.lower()} {length} tdi ({tdi_text}){rest};'
+            prev[kind] = (length, tdi)
+        elif line.startswith('ENDDR'):
+            continue
+        out.append(line)
+    return '\n'.join(out) + '\n'
+
+
+def xsvf_split_shift(data):
+    """Turn the first XSDRTDO that compares nothing into XSDRB + XSDRE"""
+    i, size = 0, 0
+    out = bytearray()
+    done = False
+    while i < len(data):
+        op = data[i]
+        if op == 0x00:
+            out += data[i:]
+            break
+        nb = (size + 7) // 8
+        if op == 0x07:
+            n = 2
+        elif op == 0x04:
+            n = 5
+        elif op == 0x02:
+            n = 2 + (data[i + 1] + 7) // 8
+        elif op == 0x08:
+            size = int.from_bytes(data[i + 1:i + 5], 'big')
+            n = 5
+        elif op == 0x01:
+            n = 1 + nb
+            mask = data[i + 1:i + 1 + nb]
+        elif op == 0x09:
+            n = 1 + 2 * nb
+            if not done and size > 16 and not any(mask):
+                value = int.from_bytes(data[i + 1:i + 1 + nb], 'big')
+                low = 8
+                high = size - low
+                out += bytes([0x08]) + low.to_bytes(4, 'big') + bytes([0x0c, value & 0xff])
+                out += bytes([0x08]) + high.to_bytes(4, 'big') + bytes([0x0e])
+                out += (value >> low).to_bytes((high + 7) // 8, 'big')
+                out += bytes([0x08]) + size.to_bytes(4, 'big') + bytes([0x01]) + bytes(nb)
+                done = True
+                i += n
+                continue
+        elif op in (0x12, 0x13, 0x14):
+            n = 2
+        elif op == 0x17:
+            n = 7
+        else:
+            raise AssertionError(f'unexpected XSVF instruction {op:#x}')
+        out += data[i:i + n]
+        i += n
+    assert done
+    return bytes(out)
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix='jed2svf-') as tmp:
+        root = Path(tmp)
+        env = dict(os.environ, FITTERDIR=str(root / 'nofitters'), LIBCUPL=str(library))
+
+        run('jed2svf', '--help')
+        assert 'ATF1508AS' in run('jed2svf', '--list-devices').stdout
+
+        # fitted maps in every package
+        for package in PACKAGES:
+            work = root / package
+            work.mkdir()
+            (work / 'cnt.pld').write_text(DESIGN.format(device=package))
+            run('cupl', '-jxm1', '-u', library, 'cnt.pld', cwd=work, env=env)
+            p = run('jed2svf', '-o', work / 'probe.svf', work / 'cnt.jed')
+            assert ('JTAG OFF' in p.stderr) == ('isp' not in package), (package, p.stderr)
+            round_trip(work / 'cnt.jed', work)
+
+        # random maps
+        for device in ATF:
+            work = root / device
+            work.mkdir()
+            jed = work / 'random.jed'
+            write_map(jed, random_map(device, device), device.lower())
+            svf = round_trip(jed, work)
+            text = svf.read_text()
+
+            # a map without a device name: the fuse count tells
+            bare = work / 'bare.jed'
+            write_map(bare, random_map(device, 2), 'unnamed')
+            bare.write_bytes(bare.read_bytes().replace(b'Device unnamed', b'no device'))
+            round_trip(bare, work)
+
+            # verify, erase, blank check
+            run('jed2svf', '--mode', 'verify', '-o', work / 'verify.svf', jed)
+            run('jed2svf', '--to-jed', '-o', work / 'verify.jed', work / 'verify.svf')
+            same_fuses(jed, work / 'verify.jed')
+            erased = work / 'erased.jed'
+            write_map(erased, erased_map(device), device)
+            for mode in ('erase', 'blank'):
+                run('jed2svf', '--mode', mode, '-o', work / f'{mode}.xsvf', jed)
+                run('jed2svf', '--to-jed', '-o', work / f'{mode}.jed', work / f'{mode}.xsvf')
+                same_fuses(erased, work / f'{mode}.jed')
+
+            # read protection: the one fuse differs
+            n, jtag, reserved = ATF[device]
+            for how in ('option', 'G1'):
+                if how == 'option':
+                    source, options = jed, ['--protect']
+                else:
+                    source, options = work / 'g1.jed', []
+                    source.write_bytes(jed.read_bytes().replace(b'*F0*', b'*G1*F0*'))
+                run('jed2svf', *options, '-o', work / 'protect.svf', source)
+                run('jed2svf', '--to-jed', '-o', work / 'protect.jed', work / 'protect.svf')
+                report = json.loads(run('jedinspect', '--json', '--diff', jed, work / 'protect.jed',
+                                        code=1).stdout)
+                assert report['comparison']['differences'] == [
+                    {'fuse': jtag, 'left': 0, 'right': 1}], report['comparison']
+
+            # without erase and verify the fuses the map leaves erased are unknown
+            run('jed2svf', '--no-erase', '--no-verify', '-o', work / 'plain.svf', jed)
+            run('jed2svf', '--to-jed', '-o', work / 'plain.jed', work / 'plain.svf', code=1,
+                error='neither erased, programmed nor verified')
+
+            # the SVF of other tools
+            other = work / 'other.svf'
+            other.write_text(svf_variants(text))
+            run('jed2svf', '--to-jed', '-o', work / 'other.jed', other)
+            same_fuses(jed, work / 'other.jed')
+
+            # the XSVF with a shift in two parts
+            xsvf = work / 'random.xsvf'
+            split = work / 'split.xsvf'
+            split.write_bytes(xsvf_split_shift(xsvf.read_bytes()))
+            run('jed2svf', '--to-jed', '-o', work / 'split.jed', split)
+            same_fuses(jed, work / 'split.jed')
+
+            # SVF and XSVF shift the same bits
+            def shifts(path):
+                out = run('jed2svf', '--trace', path).stdout
+                return [line for line in out.splitlines() if line.startswith(('SIR', 'SDR'))]
+            assert shifts(svf) == shifts(xsvf)
+            assert any(line.startswith('! ') for line in
+                       run('jed2svf', '--trace', '--comments', svf).stdout.splitlines())
+
+            # faults the playback finds
+            bad = work / 'bad.svf'
+            verify_at = text.index('// Verify')
+            tdo = re.compile(r'TDO \(([0-9a-f]+)\)')
+            m = tdo.search(text, verify_at)
+            digit = m.group(1)[-1]
+            flipped = m.group(1)[:-1] + ('0' if digit != '0' else '1')
+            bad.write_text(text[:m.start(1)] + flipped + text[m.end(1):])
+            run('jed2svf', '--to-jed', '-o', work / 'bad.jed', bad, code=1, error='TDO of the data shift')
+            bad.write_text(text.replace('RUNTEST IDLE 3.00E-02 SEC;', 'RUNTEST IDLE 1.00E-03 SEC;', 1))
+            run('jed2svf', '--to-jed', '-o', work / 'bad.jed', bad, code=1, error='it needs 30 ms')
+            bad.write_text(text + 'PIO (HLX);\n')
+            run('jed2svf', '--to-jed', '-o', work / 'bad.jed', bad, code=2, error='not supported')
+            bad.write_text(text.replace('SDR 32 TDI (00000000)', 'SDR 32 TDI (100000000)', 1))
+            run('jed2svf', '--to-jed', '-o', work / 'bad.jed', bad, code=2, error='more bits')
+            # another device named: the IDCODE does not match
+            other_device = 'ATF1508AS' if device != 'ATF1508AS' else 'ATF1502AS'
+            run('jed2svf', '--to-jed', '-d', other_device, '-o', work / 'bad.jed', svf, code=1,
+                error='TDO of the data shift')
+            # the wrong device for a map
+            run('jed2svf', '-d', other_device, '-o', work / 'bad.svf', jed, code=2, error='fuses; the')
+            # ASV: the IDCODE has bit 16 set; found from the file
+            asv = work / 'asv.svf'
+            run('jed2svf', '-d', device + 'V', '-o', asv, jed)
+            assert 'TDO (0151' in asv.read_text()
+            run('jed2svf', '--to-jed', '-o', work / 'asv.jed', asv)
+            same_fuses(jed, work / 'asv.jed')
+
+        run('jed2svf', '-d', 'ATF1502BE', '-o', root / 'x.svf', root / 'ATF1502AS' / 'random.jed',
+            code=2, error='BE')
+        run('jed2svf', '--mode', 'fast', root / 'x.jed', code=2)
+        run('jed2svf', '--to-jed', root / 'ATF1502AS' / 'random.svf', code=2, error='needs -o')
+    print(f'jed2svf: {checks} checks')
+
+
+main()

@@ -43,6 +43,7 @@ and [static hosting setup](doc/webcupl-hosting.md).
 | `jededit` | Sets, clears or toggles fuses and rewrites JEDEC files in canonical form with fresh checksums |
 | `jedcompare` | Checks combinational or sequential JEDEC pin equivalence and reports counterexamples |
 | `jedsim` | Steps the fuse map of a JEDEC file interactively or from a script, or prints its logic as CUPL equations |
+| `jed2svf` | Writes SVF or XSVF files that JTAG players use to program ATF150x CPLDs from a fuse map, and plays such files back into a fuse map |
 | `fit1502`, `fit1504`, `fit1508` | Fitters for ATF150x CPLDs, accepting truth tables, EDIF and Boolean equations |
 | `xc95fit` | Fitter for XC9500XL CPLDs: fits designs (cupl PLA or Yosys EDIF) and writes their fuse maps and a fit report with path delays, and a Verilog netlist with SDF delays for timing simulation; also writes fuse maps from device configurations |
 | `machfitr` | Fitter for MACH 1, 2, 3 and 4 CPLDs, from [OpenMACHXL](https://github.com/reinauer/OpenMachXL) |
@@ -229,12 +230,14 @@ tests/         csim_jed.py: `csim -f` against the simulation of the compiled des
 src/fit150x/   ATF1502/1504/1508 fitters
 src/xc95fit/   XC9500XL fitter: device tables, mapping, placement
 src/tools/     cbld, backpin, cfitr
+src/jed2svf/   jed2svf: SVF and XSVF programming files, and their playback
 src/shared/    code used by several programs (library files, paths, checksums)
 src/gui/       lincupl, linsim and their shared code
 doc/help/      help pages and the example designs they show
 third_party/espresso/  Berkeley Espresso 2.5.1 (minimization level -m4)
 third_party/openmachxl/  OpenMACHXL, for machfitr (git submodule)
 third_party/prjcombine/  XC9500XL and XC9500 databases the device tables are generated from
+third_party/prjbureau/   origin and licence of the ATF150x programming documentation jed2svf follows
 ```
 
 ## Trademarks
@@ -254,6 +257,9 @@ is under its own BSD 2-Clause license (`third_party/openmachxl/LICENSE`).
 The XC9500XL and XC9500 device tables in `src/xc95fit/xc95_tables.c` are generated from
 the Project Combine databases in `third_party/prjcombine`, which is under the
 0BSD license (`third_party/prjcombine/LICENSE-0BSD.txt`).
+The ATF150x programming of `jed2svf` follows the documentation of Project
+Bureau, which is under the 0BSD license
+(`third_party/prjbureau/LICENSE-0BSD.txt`).
 The device libraries and example designs
 from the download are not covered by this license. They stay under their
 owner's terms.
