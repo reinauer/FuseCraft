@@ -78,4 +78,14 @@ int atf150x_jed_to_flash(const j2s_target *t, unsigned long fuse, unsigned *addr
 long atf150x_flash_to_jed(const j2s_target *t, unsigned address, unsigned bit);
 unsigned atf150x_word_width(const j2s_target *t, unsigned address);
 
+/* xc95.c */
+extern const j2s_family xc95_family;
+int xc95_by_name(const char *name, j2s_target *t);
+int xc95_by_fuses(unsigned long nfuses, j2s_target *t);
+int xc95_by_idcode(uint32_t idcode, uint32_t mask, j2s_target *t);
+void xc95_list(FILE *fp, int xl);
+/* the fuse of bit b of block fb's byte of the word at a JTAG address, -1
+ * if there is none */
+long xc95_address_fuse(const j2s_target *t, uint32_t address, unsigned fb, int b);
+
 #endif /* JED2SVF_TARGET_H */

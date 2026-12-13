@@ -1328,9 +1328,16 @@ microcontroller. It does not drive any hardware itself. The extension of
 
 The device comes from `-d`, else from the fuse map: an `N DEVICE` note,
 a `Device` line of the design text (as cupl and the fitters write it),
-or the fuse count. Devices: the ATF1502AS, ATF1504AS and ATF1508AS in
-all packages, with their ASV and ASL versions (`--list-devices`). The
-BE versions program differently and are refused.
+or the fuse count. Devices (`--list-devices`):
+
+- the ATF1502AS, ATF1504AS and ATF1508AS in all packages, with their
+  ASV and ASL versions; the BE versions program differently and are
+  refused;
+- the XC9500XL family (XC9536XL, XC9572XL, XC95144XL, XC95288XL) and the
+  5 V XC9500 family (XC9536, XC9572, XC95108, XC95144, XC95216,
+  XC95288), as `xc95fit` writes their maps. An XC95216 map and an
+  XC95288XL map have the same fuse count; without an `N DEVICE` note
+  name the device with `-d`.
 
 | Option | Meaning |
 |---|---|
@@ -1340,7 +1347,7 @@ BE versions program differently and are refused.
 | `--mode erase` | erase the device |
 | `--mode blank` | check that every word of the device is erased |
 | `--protect` | set the read protection after the verify; a `G1` field in the fuse map does the same |
-| `-d DEVICE` | `ATF1504AS`, `ATF1508ASV`, or a cupl device name such as `f1504plcc84` |
+| `-d DEVICE` | `ATF1504AS`, `ATF1508ASV`, `XC95144XL`, or a device name such as `f1504plcc84` or `xc95144xl-10-tq100` |
 
 Each file first checks the IDCODE of the device. Without a named
 version the check accepts the AS and the ASV versions alike; `-d
@@ -1372,6 +1379,38 @@ The instruction codes, the flash layout, the order of the words and the
 mapping between JEDEC fuses and flash bits follow the documentation of
 Project Bureau (`third_party/prjbureau/README.lincupl.md`).
 
+### XC9500XL and XC9500 files
+
+These devices have an 8-bit instruction register. The file checks the
+IDCODE (on the XC9500 also the die revision, 2) and the instruction
+register, enters in-system programming mode, erases the device (200 ms
+on the XC9500XL; the rows and the interconnect array, 1.3 s each, on the
+XC9500), programs it, leaves and enters programming mode again and
+verifies every word.
+
+- XC9500XL: a word holds one column of one row of every function block;
+  a row is loaded word by word and programmed at once (20 ms), then its
+  status is read.
+- XC9500: every word of every function block is programmed on its own
+  (640 µs on the XC9536, 320 µs on the XC9572, 160 µs on the larger
+  devices), and the next shift reads the status of the last one.
+
+Waits are clock counts at the 1 MHz the file asks for (`FREQUENCY 1E6
+HZ`), and a shift that reads a status is followed by the wait again, so
+that an XSVF player that repeats it (XSVF files repeat a failed
+comparison up to 32 times) waits before each try. The blank check uses
+the blank check instruction on the XC9500XL and reads every word on the
+XC9500.
+
+The verify leaves out the write protection bits (row 11, column 0 on
+the XC9500XL; row 68, column 0 on the XC9500): played back, a file that
+only verifies leaves them unknown. `--protect` programs the read
+protection of every function block after the verify; a read-protected
+device cannot be verified, so `--mode verify --protect` is refused.
+
+The instruction set, the registers and the programming times follow the
+documentation of Project Combine (`third_party/prjcombine/README.lincupl.md`).
+
 ### Playing a file back
 
 `--to-jed` reads an SVF or XSVF file, from jed2svf or from other tools,
@@ -1390,7 +1429,9 @@ bits are passed by), `ENDIR`/`ENDDR`, `STATE`, `FREQUENCY`, `TRST`, and
 `RUNTEST` with clock counts, times, `MAXIMUM` and `ENDSTATE`. XSVF data
 shifts in parts (`XSDRB`, `XSDRC`, `XSDRE` and their TDO forms) and `XWAIT`
 are understood. Refused, with a message: `PIO` and `PIOMAP`, `XSDRINC`
-and the XSVF instructions after `XWAIT`.
+and the XSVF instructions after `XWAIT`. On the XC9500 families the
+model does not know the per-block erase and the programming with a
+counting address (`FERASE`, `FPGMI`); it reports them as problems.
 
 What the playback reports (exit status 1):
 

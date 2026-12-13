@@ -5,13 +5,19 @@
 
 Every map is written as SVF and as XSVF, both are played back with
 --to-jed, and the maps that come back must have the fuses of the original.
-The maps are those fit1502, fit1504 and fit1508 write for a test design in
+
+ATF150x: the maps fit1502, fit1504 and fit1508 write for a test design in
 every package, and maps with random fuses.  Around them: the verify, erase
 and blank check files, the read protection, the SVF forms of other tools
 (carried-over values, comments, a chain, values across lines, Pause-DR as
 end state), partial data shifts in XSVF, and files the playback must find
 fault with.
+
+XC9500XL and XC9500: the maps of tests/xc95xl and tests/xc9500, and those
+xc95fit writes for the designs of tests/xc95fit on every device; then the
+other modes, the read protection, a failed verify and a short wait.
 """
+import gzip
 import json
 import os
 from pathlib import Path
@@ -55,7 +61,7 @@ ATF = {'ATF1502AS': (16808, 16782, 6), 'ATF1504AS': (34192, 34166, 6), 'ATF1508A
 def run(tool, *args, code=0, cwd=None, error=None, env=None):
     global checks
     p = subprocess.run([str(bindir / (tool + suffix)), *map(str, args)], cwd=cwd,
-                       capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, errors='replace', timeout=120, stdin=subprocess.DEVNULL,
                        env=env)
     assert p.returncode == code, (tool, args, p.returncode, p.stdout, p.stderr)
     if error is not None:
@@ -178,6 +184,99 @@ def xsvf_split_shift(data):
     return bytes(out)
 
 
+def jed_fuses(path):
+    """the fuses of a JEDEC file, as a string of 0 and 1"""
+    text = path.read_text(errors='replace')
+    text = text[text.index('\x02') + 1:text.index('\x03')]
+    fields = [f.strip() for f in text.split('*')]
+    n = next(int(f[2:]) for f in fields if f.startswith('QF'))
+    default = next((f[1] for f in fields if re.fullmatch(r'F[01]', f)), '0')
+    bits = [default] * n
+    for f in fields:
+        if f.startswith('L'):
+            a, v = f[1:].split(None, 1)
+            v = re.sub(r'\s', '', v)
+            bits[int(a):int(a) + len(v)] = v
+    return ''.join(bits)
+
+
+def xc95(root):
+    work = root / 'xc95'
+    work.mkdir()
+    tests = Path(__file__).resolve().parent
+    maps = []
+    for d in ('xc95xl', 'xc9500'):
+        for gz in sorted((tests / d).glob('*.jed.gz')):
+            jed = work / gz.name[:-3]
+            jed.write_bytes(gzip.decompress(gz.read_bytes()))
+            maps.append(jed)
+    # maps of xc95fit
+    for name, parts in (('fit_count', []), ('fit_bidir', ['xc9536-pc44', 'xc95216-hq208']),
+                        ('fit_locks', []), ('fit_xc95', ['xc9572-pc84', 'xc95108-pc84', 'xc95144-tq100',
+                                                         'xc95288-hq208'])):
+        fit = work / name
+        fit.mkdir()
+        (fit / (name + '.pld')).write_text((tests / 'xc95fit' / (name + '.pld')).read_text())
+        run('cupl', '-jx', name + '.pld', cwd=fit)
+        maps.append(fit / (name + '.jed'))
+        for part in parts:
+            run('xc95fit', name + '.pla', '-p', part, '-o', part + '.jed', cwd=fit)
+            maps.append(fit / (part + '.jed'))
+    devices = set()
+    for jed in maps:
+        round_trip(jed, jed.parent)
+        devices.add(re.search(r'N DEVICE (XC\d+(?:XL)?)', jed.read_text(errors='replace')).group(1))
+    assert devices == {'XC9536XL', 'XC9572XL', 'XC95144XL', 'XC95288XL', 'XC9536', 'XC9572',
+                       'XC95108', 'XC95144', 'XC95216', 'XC95288'}, devices
+
+    for name, protected in (('oe-xc9536xlpc44', [2430, 2438]),
+                            ('oe-xc9536pc44', [1218, 7374, 9072 + 1218, 9072 + 7374])):
+        jed = work / (name + '.jed')
+        fuses = jed_fuses(jed)
+        xl = 'xl' in name
+        erased = work / (name + '-erased.jed')
+        write_map(erased, ('0' if xl else '1') * len(fuses), 'erased')
+        for mode in ('erase', 'blank'):
+            out = work / f'{name}.{mode}.xsvf'
+            run('jed2svf', '--mode', mode, '-o', out, jed)
+            run('jed2svf', '--to-jed', '-o', work / 'back.jed', out)
+            same_fuses(erased, work / 'back.jed')
+        # a verify leaves out the write protection bits: they stay unknown
+        run('jed2svf', '--mode', 'verify', '-o', work / 'verify.svf', jed)
+        run('jed2svf', '--to-jed', '-o', work / 'back.jed', work / 'verify.svf', code=1,
+            error=f'{4 if xl else 2} fuses are neither erased')
+        same_fuses(jed, work / 'back.jed')     # the map leaves them erased
+        run('jed2svf', '--mode', 'verify', '--protect', '-o', work / 'verify.svf', jed, code=2,
+            error='read-protected')
+        # the read protection of every block
+        run('jed2svf', '--protect', '-o', work / 'protect.svf', jed)
+        run('jed2svf', '--to-jed', '-o', work / 'back.jed', work / 'protect.svf')
+        back = jed_fuses(work / 'back.jed')
+        assert [i for i in range(len(fuses)) if fuses[i] != back[i]] == protected, name
+        assert all(back[i] == ('1' if xl else '0') for i in protected)
+
+        # faults the playback finds
+        text = round_trip(jed, work).read_text()
+        bad = work / 'bad.svf'
+        m = re.compile(r'TDO \(([0-9a-f]+)\) MASK').search(text, text.index('// Verify') + 300)
+        flipped = m.group(1)[:-2] + '%02x' % (int(m.group(1)[-2:], 16) ^ 0x10)
+        bad.write_text(text[:m.start(1)] + flipped + text[m.end(1):])
+        run('jed2svf', '--to-jed', '-o', work / 'bad.jed', bad, code=1, error='TDO of the data shift')
+        wait = 'RUNTEST 20000 TCK;' if xl else 'RUNTEST 640 TCK;'
+        bad.write_text(text.replace(wait, 'RUNTEST 100 TCK;', 1))
+        run('jed2svf', '--to-jed', '-o', work / 'bad.jed', bad, code=1,
+            error='it needs %s ms' % ('20' if xl else '0.64'))
+
+    # 186624 fuses: an XC95216 or an XC95288XL; the map must name it
+    jed = work / 'oe-xc95216hq208.jed'
+    nameless = work / 'nameless.jed'
+    write_map(nameless, jed_fuses(jed), 'none')
+    run('jed2svf', '-o', work / 'nameless.svf', nameless, code=2, error='cannot tell the device')
+    run('jed2svf', '-d', 'XC95216', '-o', work / 'nameless.svf', nameless)
+    run('jed2svf', '--to-jed', '-o', work / 'back.jed', work / 'nameless.svf')
+    same_fuses(jed, work / 'back.jed')
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix='jed2svf-') as tmp:
         root = Path(tmp)
@@ -185,6 +284,7 @@ def main():
 
         run('jed2svf', '--help')
         assert 'ATF1508AS' in run('jed2svf', '--list-devices').stdout
+        assert 'XC95288XL' in run('jed2svf', '--list-devices').stdout
 
         # fitted maps in every package
         for package in PACKAGES:
@@ -295,6 +395,7 @@ def main():
             code=2, error='BE')
         run('jed2svf', '--mode', 'fast', root / 'x.jed', code=2)
         run('jed2svf', '--to-jed', root / 'ATF1502AS' / 'random.svf', code=2, error='needs -o')
+        xc95(root)
     print(f'jed2svf: {checks} checks')
 
 

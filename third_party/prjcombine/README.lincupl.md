@@ -11,6 +11,10 @@ The pin maps of the XC9500XL catalog entries (`devices/fitters/xc9536xl.dev`,
 `xc9572xl.dev`, `xc95144xl.dev`, `xc95288xl.dev`) follow the package
 bonding in the same database.
 
+`jed2svf` (`src/jed2svf/xc95.c`) programs these devices through JTAG; its
+instruction set, in-system programming registers and programming times
+follow the JTAG documentation of Project Combine for the two families.
+
 ## Origin
 
 `xc9500xl.txt` and `xc9500.txt` are the text forms of the XC9500XL and
