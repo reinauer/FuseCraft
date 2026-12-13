@@ -110,6 +110,8 @@ typedef struct {
     int density;            /* collapse only when it saves macrocells */
     int n_gck, n_gts;       /* global nets of the device */
     int check;              /* compare the mapped netlist with the design */
+    int xc9500;             /* no clock enable, and clocks and output enables are
+                             * inverted on the global nets only, not per macrocell */
 } XMapOptions;
 
 typedef struct {
@@ -117,8 +119,10 @@ typedef struct {
     int collapsed, split_nodes, control_nodes;
     int unused;             /* buried nodes nothing reads, removed */
     int gck[3], n_gck;      /* signals on the global nets */
+    int gck_inv[3];         /* XC9500: the net carries the complement */
     int gsr, gsr_inv;
     int gts[4], n_gts;
+    int gts_inv[4];
     int checked, unchecked;
 } XMapStats;
 

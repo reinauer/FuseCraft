@@ -48,18 +48,19 @@ static void usage(FILE *fp)
             "       xc95fit -map <design.pla|design.edf> [-p <part>] [-o <file>]\n"
             "\n"
             "Fitter for the Xilinx XC9500XL CPLDs (XC9536XL, XC9572XL, XC95144XL,\n"
-            "XC95288XL). It fits a design (the PLA cupl writes, or EDIF from Yosys)\n"
+            "XC95288XL) and XC9500 CPLDs (XC9536, XC9572, XC95108, XC95144, XC95216,\n"
+            "XC95288). It fits a design (the PLA cupl writes, or EDIF from Yosys)\n"
             "and writes its JEDEC fuse map and a fit report (.fit) next to it; the\n"
             "part comes from the design or -p (xc95144xltq100). -config writes the\n"
             "fuse map of a device configuration, -dump the configuration of a fuse\n"
-            "map (both also for the XC9500: XC9536 to XC95288), -timing its path\n"
-            "delays, -map the design mapped to macrocells.\n"
+            "map, -timing its path delays (XC9500XL), -map the design mapped to\n"
+            "macrocells.\n"
             "\n"
             "Mapping options:\n"
             "  -optimize speed|density  collapse logic whenever it fits a macrocell\n"
             "                           (speed), or only when it saves macrocells\n"
             "  -pterms <n>              most product terms of one function (36)\n"
-            "  -inputs <n>              most inputs of one function (54)\n"
+            "  -inputs <n>              most inputs of one function (54; XC9500: 36)\n"
             "  -nocheck                 do not compare the result with the design\n"
             "\n"
             "Placement options (also PROPERTY xilinx { name = value } in the design):\n"
@@ -262,10 +263,13 @@ static int map_design(const char *design, const char *part, const XMapOptions *b
     if (net->device[0]) {
         const Xc95Package *package;
         const Xc95Device *d = xc95_device_by_name(net->device, &package);
-        if (d && d->family->id != XC95_FAMILY_XC9500XL) d = NULL;
-        if (d) opt.n_gts = d->n_goe;
-        else if (!for_map) {
-            fprintf(stderr, "xc95fit: %s: '%s' is not an XC9500XL device\n", design, net->device);
+        if (d) {
+            opt.n_gts = d->n_goe;
+            opt.xc9500 = d->family->id == XC95_FAMILY_XC9500;
+            if (opt.inputs > d->family->n_imux) opt.inputs = d->family->n_imux;
+        } else if (!for_map) {
+            fprintf(stderr, "xc95fit: %s: '%s' is not an XC9500XL or XC9500 device\n", design,
+                    net->device);
             return 2;
         }
     }
@@ -404,6 +408,12 @@ static int write_fit(const char *design, const char *output, XNet *net, const XM
     else if ((v = option(net, "timing_netlist")) != NULL)
         netlist = same_name(v, "OFF") ? 0 : 2;
     XTiming *timing = NULL;
+    int delays = cfg.device->family->id == XC95_FAMILY_XC9500XL;
+    if (ok && (report || netlist) && !delays) {
+        fprintf(stderr, "xc95fit: %s: warning: no path delays and timing netlist for the XC9500 yet\n",
+                design);
+        report = netlist = 0;
+    }
     if (ok && (report || netlist)) {
         int grade = speed_grade(net, cfg.device, err, sizeof(err));
         if (grade < 0) fprintf(stderr, "xc95fit: %s: %s\n", design, err);
@@ -428,7 +438,7 @@ static int write_fit(const char *design, const char *output, XNet *net, const XM
     const char *summary = getenv("LINCUPL_FIT_SUMMARY");
     if (ok && summary && summary[0]) {
         XTiming *t = timing;
-        if (!t) {
+        if (!t && delays) {
             int grade = speed_grade(net, cfg.device, err, sizeof(err));
             t = grade < 0 ? NULL : timing_model(net, pl, &cfg, grade);
         }

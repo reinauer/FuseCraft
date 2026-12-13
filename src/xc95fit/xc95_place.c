@@ -62,6 +62,7 @@ typedef struct {
     const Xc95Device *d;
     const Xc95Package *pkg;
     int n_slots, n_fbs, n_imux;
+    int xc9500;             /* macrocells reach every block input */
     NInfo *ni;
     int slot_pin[XC95_SLOTS];
     unsigned char n_opt[2][XC95_SLOTS];
@@ -176,6 +177,8 @@ static int pin_slot(P *p, const char *name, int pin, int *slot)
     if (pin < 1 || pin > p->pkg->n_pins)
         return fail(p, -1, "%s: pin %s is not a pin of the package", name, a);
     const Xc95Pin *q = &p->pkg->pins[pin - 1];
+    if (q->kind == XC95_PAD_NC)
+        return fail(p, -1, "%s: pin %s is not connected in the package", name, a);
     if (q->kind != XC95_PAD_IOB || q->mc < 0)
         return fail(p, -1, "%s: pin %s is not an I/O pin", name, a);
     *slot = q->mc;
@@ -238,11 +241,142 @@ static int global_used(P *p, int sig, int a, int b)
     return 0;
 }
 
+/* ---- XC9500: global nets with their polarity ---- */
+
+/* A global net of one polarity becomes a product term. */
+static void demote_pol(P *p, int sig, int ctl, int inv)
+{
+    XNet *net = p->net;
+    for (int i = 0; i < net->n_node; i++) {
+        XNode *n = &net->node[i];
+        if (n->dead || n->c[ctl].kind != XCT_GLOBAL || n->c[ctl].sig != sig || n->c[ctl].inv != inv)
+            continue;
+        int lit = 2 * sig + inv;
+        xcover_clear(&n->c[ctl].pt);
+        xcover_add(&n->c[ctl].pt, &lit, 1);
+        n->c[ctl].kind = XCT_PT;
+        n->c[ctl].inv = 0;
+    }
+    p->pl->demoted++;
+}
+
+static int global_used_pol(P *p, int sig, int ctl, int inv)
+{
+    for (int i = 0; i < p->net->n_node; i++) {
+        const XNode *n = &p->net->node[i];
+        if (!n->dead && n->c[ctl].kind == XCT_GLOBAL && n->c[ctl].sig == sig && n->c[ctl].inv == inv)
+            return 1;
+    }
+    return 0;
+}
+
+/* The nets (signal and polarity) on the block clocks or output enables:
+ * each signal on a global pin, each net on a multiplexer that can select
+ * that pin. */
+typedef struct {
+    P *p;
+    int n, sig[4], inv[4];      /* the nets */
+    int n_pins, n_mux;
+    const int *pin, *pin_mc;    /* package pin and macrocell of each global pin */
+    const Xc95Field *mux;       /* the multiplexers */
+    int first_value;            /* XC95_V_GCLK0 or XC95_V_GOE0 */
+    int pin_of[4], mux_of[4];   /* the result per net */
+    int pin_sig[4], mux_net[4];
+} GNets;
+
+static int gnets_try(GNets *g, int i)
+{
+    if (i == g->n) return 1;
+    int s = g->sig[i];
+    for (int k = 0; k < g->n_pins; k++) {
+        int same = g->pin_sig[k] == s;
+        if (!same) {
+            int earlier = 0;
+            for (int x = 0; x < i; x++) earlier |= g->sig[x] == s;
+            /* a signal that already has its pin (the global set/reset) keeps it */
+            int slot = g->p->pl->sig_slot[s];
+            if (earlier || g->pin_sig[k] >= 0 || (slot >= 0 && slot != g->pin_mc[k]) ||
+                !global_ok(g->p, s, g->pin[k], g->pin_mc[k]))
+                continue;
+        }
+        for (int j = 0; j < g->n_mux; j++) {
+            if (g->mux_net[j] >= 0 || xc95_field_choice(&g->mux[j], g->first_value + k) < 0) continue;
+            if (!same) g->pin_sig[k] = s;
+            g->mux_net[j] = i;
+            g->pin_of[i] = k;
+            g->mux_of[i] = j;
+            if (gnets_try(g, i + 1)) return 1;
+            g->mux_net[j] = -1;
+            if (!same) g->pin_sig[k] = -1;
+        }
+    }
+    return 0;
+}
+
+/* Place the nets, dropping the last ones until the rest fit; returns
+ * how many are placed. */
+static int gnets_place(GNets *g)
+{
+    int want = g->n;
+    for (; g->n >= 0; g->n--) {
+        for (int k = 0; k < 4; k++) g->pin_sig[k] = g->mux_net[k] = -1;
+        if (gnets_try(g, 0)) break;
+    }
+    int placed = g->n;
+    g->n = want;
+    return placed;
+}
+
+static void globals_xc9500(P *p)
+{
+    XPlace *pl = p->pl;
+    const XMapStats *st = p->st;
+    const Xc95GlobalLayout *gl = &p->d->family->global;
+    for (int g = 0; g < 2; g++) {
+        int ctl = g ? XC_OE : XC_CLK;
+        GNets z;
+        memset(&z, 0, sizeof(z));
+        z.p = p;
+        int n_src = g ? st->n_gts : st->n_gck;
+        for (int i = 0; i < n_src; i++) {
+            int s = g ? st->gts[i] : st->gck[i], inv = g ? st->gts_inv[i] : st->gck_inv[i];
+            if (!global_used_pol(p, s, ctl, inv)) continue;
+            z.sig[z.n] = s;
+            z.inv[z.n++] = inv;
+        }
+        z.n_pins = g ? p->d->n_goe : 3;
+        z.pin = g ? p->pkg->goe : p->pkg->gclk;
+        z.pin_mc = g ? p->d->goe_mc : p->d->gclk_mc;
+        z.mux = g ? gl->foe_mux : gl->fclk_mux;
+        z.n_mux = g ? p->d->n_goe : 3;
+        z.first_value = g ? XC95_V_GOE0 : XC95_V_GCLK0;
+        int placed = gnets_place(&z);
+        for (int i = 0; i < z.n; i++) {
+            if (i >= placed) {
+                demote_pol(p, z.sig[i], ctl, z.inv[i]);
+                continue;
+            }
+            int k = z.pin_of[i], j = z.mux_of[i], s = z.sig[i];
+            int *sigs = g ? pl->gts_sig : pl->gck_sig;
+            sigs[k] = s;
+            pl->sig_slot[s] = z.pin_mc[k];
+            pl->slot[z.pin_mc[k]].pad_sig = s;
+            if (g) {
+                pl->foe_goe[j] = k;
+                pl->foe_inv[j] = z.inv[i];
+            } else {
+                pl->fclk_gck[j] = k;
+                pl->fclk_inv[j] = z.inv[i];
+            }
+        }
+    }
+}
+
 static void globals(P *p)
 {
     XPlace *pl = p->pl;
     const XMapStats *st = p->st;
-    for (int i = 0; i < st->n_gck; i++) {
+    for (int i = 0; i < st->n_gck && !p->xc9500; i++) {
         int s = st->gck[i], k;
         if (!global_used(p, s, XC_CLK, XC_CLK)) continue;
         for (k = 0; k < 3; k++)
@@ -265,6 +399,10 @@ static void globals(P *p)
         } else {
             demote(p, s, XC_AR, XC_AP, st->gsr_inv);
         }
+    }
+    if (p->xc9500) {
+        globals_xc9500(p);
+        return;
     }
     for (int i = 0; i < st->n_gts; i++) {
         int s = st->gts[i], k;
@@ -1063,8 +1201,11 @@ static int augment(P *p, int v, const int *list, int *im_of, int *sig_at, char *
 {
     int kind, src = source(p, list[v], &kind);
     if (src < 0) return 0;
-    for (int o = 0; o < p->n_opt[kind][src]; o++) {
-        int im = p->opt[kind][src][o];
+    /* XC9500: a macrocell reaches every input through the interconnect */
+    int every = p->xc9500 && kind == 1;
+    int n_opt = every ? p->n_imux : p->n_opt[kind][src];
+    for (int o = 0; o < n_opt; o++) {
+        int im = every ? o : p->opt[kind][src][o];
         if (visited[im]) continue;
         visited[im] = 1;
         if (sig_at[im] < 0 || augment(p, sig_at[im], list, im_of, sig_at, visited)) {
@@ -1319,8 +1460,9 @@ int xc95_place(XNet *net, const XMapStats *st, int seed, int spread, XPlace *pl,
     p.spread = spread;
     const Xc95Package *pkg = NULL;
     p.d = xc95_device_by_name(net->device, &pkg);
-    if (!p.d || p.d->family->id != XC95_FAMILY_XC9500XL || !pkg)
-        return fail(&p, -1, "'%s' is not an XC9500XL device with a package%s", net->device, "");
+    if (!p.d || !pkg)
+        return fail(&p, -1, "'%s' is not an XC9500XL or XC9500 device with a package%s", net->device, "");
+    p.xc9500 = p.d->family->id == XC95_FAMILY_XC9500;
     p.pkg = pkg;
     pl->device = p.d;
     pl->package = pkg;
@@ -1336,6 +1478,8 @@ int xc95_place(XNet *net, const XMapStats *st, int seed, int spread, XPlace *pl,
     for (int j = 0; j < XC95_SLOTS; j++) pl->slot[j].node = pl->slot[j].pad_sig = -1;
     for (int k = 0; k < 3; k++) pl->gck_sig[k] = -1;
     for (int k = 0; k < 4; k++) pl->gts_sig[k] = -1;
+    for (int k = 0; k < 3; k++) pl->fclk_gck[k] = -1;
+    for (int k = 0; k < 4; k++) pl->foe_goe[k] = -1;
     pl->gsr_sig = -1;
     for (int pin = 1; pin <= pkg->n_pins; pin++)
         if (pkg->pins[pin - 1].kind == XC95_PAD_IOB && pkg->pins[pin - 1].mc >= 0)
