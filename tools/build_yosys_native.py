@@ -184,7 +184,10 @@ def build_runtime(args, work, stage, runtime):
         options += macos_parser_options()
     if os.name == 'nt':
         options += ['-G', 'Visual Studio 17 2022', '-A', 'x64',
-                    '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded']
+                    '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded',
+                    # Match the installed share/yosys layout when locating
+                    # technology maps relative to the relocated executable.
+                    '-DCMAKE_CXX_FLAGS=/DYOSYS_WIN32_UNIX_DIR']
         options += windows_parser_options()
     else:
         options += ['-G', 'Ninja']
