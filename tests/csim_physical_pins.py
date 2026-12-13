@@ -39,6 +39,8 @@ def main():
             return run('csim', '-l', '-u', library, 'test', expected=expected)
 
         for device, input1, input2, out1, out2 in [
+                ('p10l8', 2, 3, 12, 13), ('p10h8', 2, 3, 12, 13),
+                ('p10p8', 2, 3, 12, 13),
                 ('g16v8a', 2, 3, 19, 18), ('g22v10', 2, 3, 23, 22),
                 ('v750c', 2, 3, 16, 17), ('f1502plcc44', 4, 5, 16, 17)]:
             print(f'Checking {device}', flush=True)
