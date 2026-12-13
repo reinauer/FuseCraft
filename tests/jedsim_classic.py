@@ -8,7 +8,6 @@ import subprocess
 import sys
 import tempfile
 
-BIN = Path(sys.argv[1]).resolve()
 
 
 def crc(data):
@@ -89,10 +88,12 @@ def test():
         assert f'P{out}=L' in result.splitlines()[0] and f'P{out}=H' in result.splitlines()[1], result
 
 
-with tempfile.TemporaryDirectory() as tmp:
-    previous = os.getcwd()
-    try:
-        os.chdir(tmp)
-        test()
-    finally:
-        os.chdir(previous)
+if __name__ == '__main__':
+    BIN = Path(sys.argv[1]).resolve()
+    with tempfile.TemporaryDirectory() as tmp:
+        previous = os.getcwd()
+        try:
+            os.chdir(tmp)
+            test()
+        finally:
+            os.chdir(previous)
