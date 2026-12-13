@@ -15,6 +15,10 @@ output level is compared with a model of the design written here:
               output enable from a pin (XC9536XL)
   fit_locks   locked pins on the XC95288XL, kept in the fit report
 
+fit_wide also runs spread over the function blocks (PROPERTY xilinx
+spread = on, and xc95fit -spread), which must use more blocks with fewer
+macrocells in each than the packed fit and still behave as designed.
+
 Then: xc95fit refuses a pin the package does not have, and a design too
 large for its device does not fit (exit 1, which cupl reports).
 
@@ -157,11 +161,16 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix='xc95fit_fit_') as tmp:
         root = Path(tmp)
+        blocks = {}
         for name, model in [('fit_count', count), ('fit_wide', wide), ('fit_bidir', bidir),
-                            ('fit_locks', locks)]:
+                            ('fit_locks', locks), ('fit_wide_spread', wide)]:
             work = root / name
             work.mkdir()
-            shutil.copy(DESIGNS / (name + '.pld'), work)
+            if name == 'fit_wide_spread':
+                text = (DESIGNS / 'fit_wide.pld').read_text().replace('Name fit_wide;', 'Name fit_wide_spread;')
+                (work / (name + '.pld')).write_text(text + 'property xilinx { spread = on };\n')
+            else:
+                shutil.copy(DESIGNS / (name + '.pld'), work)
             out = run(['cupl', '-jx', name + '.pld'], work)
             assert '%s.jed written' % name in out, out[-2000:]
             report = (work / (name + '.fit')).read_text()
@@ -171,6 +180,20 @@ def main():
             used = re.search(r'Total\s+(\d+)/\d+\s+(\d+)/\d+', report)
             print('%s: %s macrocells, %s product terms; %d checks' % (
                 name, used.group(1), used.group(2), steps), flush=True)
+            blocks[name] = [int(m.group(1)) for m in re.finditer(r'^\s+FB\d+\s+(\d+)/18', report, re.M)]
+            assert ('Placement: spread over the function blocks' in report) == (name == 'fit_wide_spread'), report
+            if name == 'fit_wide_spread':
+                packed, spread = blocks['fit_wide'], blocks[name]
+                assert sum(packed) == sum(spread), (packed, spread)
+                assert sum(n > 0 for n in spread) > sum(n > 0 for n in packed), (packed, spread)
+                assert max(spread) < max(packed), (packed, spread)
+                # the same from the command line
+                again = run(['xc95fit', name + '.pla', '-spread', '-o', 'again.jed'], work)
+                assert 'again.jed written' in again, again
+                assert (work / 'again.jed').read_bytes() == (work / (name + '.jed')).read_bytes()
+                # -str spread OFF wins over the property
+                packed_again = run(['xc95fit', name + '.pla', '-str', 'spread', 'OFF', '-o', 'packed.jed'], work)
+                assert 'Placement:' not in (work / 'packed.fit').read_text(), packed_again
             if name == 'fit_locks':
                 for pin, sig in [('P2', 'a'), ('P11', 'x'), ('P100', 'y'), ('P140', 'z'),
                                  ('P30', 'clk')]:

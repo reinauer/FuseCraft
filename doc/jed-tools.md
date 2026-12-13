@@ -926,6 +926,17 @@ When the design does not fit, `xc95fit` tries again with other orders,
 then maps it again with `-optimize density` and fewer product terms per
 function (25, 16, 8).
 
+`-spread` (or `-str spread ON`, or `spread = on` in a PROPERTY of class
+`xilinx`) spreads the logic over the function blocks instead: each node
+goes to the block that is least used afterwards (the largest share of
+its macrocells, product terms or block inputs), and among equals to the
+one that gains the fewest new inputs. The design then usually takes more
+block inputs in all, but every block keeps room for later changes, so a
+changed design can be fitted again with its pins locked. When the design
+does not fit spread, it is packed as without the option; `xc95fit` warns
+about it and the fit report says so (*Placement: packed; the design does
+not fit spread*).
+
 The fuse map leaves everything the design does not use erased: unused
 pins are held by the bus keepers, unused blocks and macrocells are off.
 Output pins have the fast slew rate, and an output without an output

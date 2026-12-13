@@ -60,6 +60,11 @@ static void usage(FILE *fp)
             "  -inputs <n>              most inputs of one function (54)\n"
             "  -nocheck                 do not compare the result with the design\n"
             "\n"
+            "Placement options (also PROPERTY xilinx { name = value } in the design):\n"
+            "  -spread, -str spread ON  spread the logic over the function blocks, leaving\n"
+            "                           room in each for later changes, instead of packing\n"
+            "                           it into as few blocks as possible\n"
+            "\n"
             "Timing options (also PROPERTY xilinx { name = value } in the design):\n"
             "  -str timing_report ON    add the path delays to the fit report\n"
             "  -str tPD <n>             speed grade -n of the path delays (default:\n"
@@ -308,7 +313,8 @@ static const char *option(const XNet *net, const char *name)
     return v ? v : xnet_prop(net, name);
 }
 
-static const char *const known_options[] = { "timing_report", "tPD", "Verilog_sim", "timing_netlist", NULL };
+static const char *const known_options[] = { "timing_report", "tPD", "Verilog_sim", "timing_netlist", "spread",
+                                             NULL };
 
 static int known_option(const char *name)
 {
@@ -466,12 +472,22 @@ static int fit_design(const char *design, const char *part, const XMapOptions *o
         if (mapped) {
             status = mapped;
         } else {
-            for (int seed = 0; seed < 4 && status == 1; seed++) {
-                XPlace pl;
-                int r = xc95_place(&net, &st, seed, &pl, err, sizeof(err));
-                if (r > 0) status = write_fit(design, output, &net, &st, &pl);
-                else if (r < 0) status = 2, refused = 1;
-                xc95_place_free(&pl);
+            /* spread, then packed if spreading does not fit */
+            const char *v = option(&net, "spread");
+            int spread = v && !same_name(v, "OFF");
+            for (int pass = spread ? 0 : 1; pass < 2 && status == 1 && !refused; pass++) {
+                for (int seed = 0; seed < 4 && status == 1; seed++) {
+                    XPlace pl;
+                    int r = xc95_place(&net, &st, seed, pass == 0, &pl, err, sizeof(err));
+                    if (r > 0 && spread && pass == 1) {
+                        fprintf(stderr, "xc95fit: %s: warning: the design does not fit spread over the "
+                                        "function blocks; it is packed\n", design);
+                        pl.spread = -1;
+                    }
+                    if (r > 0) status = write_fit(design, output, &net, &st, &pl);
+                    else if (r < 0) status = 2, refused = 1;
+                    xc95_place_free(&pl);
+                }
             }
         }
         xnet_free(&net);
@@ -505,6 +521,14 @@ int main(int argc, char **argv)
                              !strcmp(a, "-pterms") ? &pterms : !strcmp(a, "-inputs") ? &inputs : NULL;
         if (!strcmp(a, "-nocheck")) {
             opt.check = 0;
+        } else if (!strcmp(a, "-spread")) {
+            if (n_str_opt == 32) {
+                fprintf(stderr, "xc95fit: too many %s options\n", a);
+                return 2;
+            }
+            str_opt[2 * n_str_opt] = "spread";
+            str_opt[2 * n_str_opt + 1] = "ON";
+            n_str_opt++;
         } else if (!strcmp(a, "-str") || !strcmp(a, "-strategy")) {
             if (i + 2 >= argc) {
                 fprintf(stderr, "xc95fit: %s needs a name and a value\n", a);
