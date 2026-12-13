@@ -233,7 +233,7 @@ def compare_libraries(generated, reference):
     families.update({f'p{size}{mode}{suffix}': 'pal_fixed'
                      for size in (16, 20) for mode in ('l8', 'r4', 'r6', 'r8')
                      for suffix in (('', 'alcc') if size == 16 else ('', 'lcc', 'mlcc'))})
-    families.update({name: 'pal_fixed' for name in ('p16h8', 'p16ld8', 'p16hd8', 'p6l16', 'p8l14', 'p12l10', 'p12l10lcc', 'p12l10mlcc')})
+    families.update({name: 'pal_fixed' for name in ('p12h10', 'p14h8', 'p16h6', 'p18h4', 'p20h2', 'p20h8', 'p20h10', 'p16h8', 'p16ld8', 'p16hd8', 'p6l16', 'p8l14', 'p12l10', 'p12l10lcc', 'p12l10mlcc')})
     families.update({f'p19{kind}{storage}{suffix}': 'pal_fixed' for kind in ('l8', 'r4', 'r6', 'r8')
                      for storage in ('r', 't') for suffix in ('', 'lcc')})
     families.update({f'p20rp{n}{enhanced}{suffix}': 'pal_fixed' for enhanced, counts in (('', (4, 6, 8)), ('a', (4, 6, 8, 10)))
