@@ -4076,3 +4076,69 @@ common clock events, disabled outputs, reset and restored snapshots.
 Existing raw-map suites cover all output polarities, package gates,
 unknown controls and the ECL output-mask behavior. All emitted DL images
 remain unchanged.
+
+## JEDEC readback and source writers
+
+`src/sim/jedload.c` reads a JEDEC image with the shared reader. The
+strict policy is per call. The map provides the geometry and metadata
+for device selection. Recognized programmer names resolve to existing
+device mnemonics before mode selection. In particular, a V8 family name
+selects the package family and the configuration fuses select the mode.
+The supplementary fixed PAL entries are in `devices/pld`. Register a
+new interface in the manifest and its hardware family, regenerate the
+library and decoder tables through the normal CMake build, and run
+`devdefault`, `devpal_fixed` and the catalog tests.
+
+`src/sim/export/graph.h` describes the owned logic used by the portable
+writers. Nodes 0 and 1 are constants. Pad reads, data, enable and
+register feedback have separate identities. The XC9500 and ATF150x
+decoders supply gates directly. Other families use the equation
+adapter. A writer must check the operations it can represent before
+emitting output. In particular, truncated equations are unsuitable
+for rebuilding a design. Graph JSON is a diagnostic view of the
+digital model, without a promise of programming-file reconstruction.
+
+The counted sequence API uses one-based positions. Obtain a borrowed
+`sim_seq_view_t` with `sim_seq_view` after `sim_jed_seq_load_n`, then
+allocate `npins + 1` bytes for each vector passed to `sim_seq_step_n`.
+Allocate the two state buffers with `sim_seq_state_size`. Resolve ball
+names separately with `sim_seq_ball`. The legacy truth table and
+loaders retain their 256-slot ABI. Large XC9500 package models bypass
+the legacy one-byte package count. The XC9500 simulator retains its
+own hold, keeper and register state across transitions.
+
+### Classic matrices
+
+`src/sim/classic.c` checks the library entry's package and fuse count,
+binds physical pins and column pairs, and finds the starting row of
+each eight-product sum. The next two rows supply clear and either OE
+or local clock. Each cell has five architecture bits. The EP1800
+entry uses four 12-cell quadrants, with local feedback and global
+columns. The POF reader checks packet lengths, bank dimensions, lane
+masks, the configuration range and CRC before unpacking the parallel
+crosspoints. The matrix decoder receives the same fuse order for JEDEC
+and POF. `tests/jedsim_classic.py` constructs an EP610 in both formats
+and exercises a compiled design for each of the five catalog layouts.
+The 68-pin PGA layout and nonfunctional programming settings remain
+outside that test.
+
+### PAL, GAL and MAPL compatibility
+
+`src/sim/pld` contains the compatibility parser, family modules and
+writers. The legacy command uses its original geometry and formatting
+rules, including programmer-specific files and checksum warnings. The
+GAL6001 and MAPL128/144 adapter in `model.c` passes the checked fuse
+array to the family modules and lowers input groups, page conditions
+and JK excitation to equations and storage. Its graph evaluator is
+used by jedsim. These paths do not automatically enable every legacy
+csim or comparator operation. The compatibility models are still
+separate from some of the generated decoder tables. Keep the standalone
+acceptance cases independent when changing either path.
+
+Run `jedsim_formats` for the 80-layout probes and cross-writer tests,
+`jedsim_packages` for package projections and `seq_counts` for vector
+boundaries. The HDL tests require Icarus Verilog or GHDL. The package
+projections use an existing die configuration and move the observation
+points to the corresponding package positions. They check vector
+semantics without a new vendor fit. `jedsim_project` compiles and
+compares the recovered AS projects with the built-in fitter.

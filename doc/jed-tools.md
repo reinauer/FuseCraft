@@ -2,8 +2,8 @@
 
 `jedinspect`, `jededit`, `jedcompare`, `jedsim` and `jed2svf` use
 LinCUPL's shared JEDEC reader. `jedcompare` and `jedsim` also use csim's
-device decoder, binder and evaluator. All five are installed with the
-command-line tools. `jedinspect`, `jedcompare` and `jedsim` never modify
+device decoder, binder and evaluator. The command-line tools also include the
+`jed2pld` compatibility converter. `jedinspect`, `jedcompare` and `jedsim` never modify
 their input files or create simulation output files; `jededit` writes the
 file it is told to write and nothing else.
 
@@ -784,9 +784,11 @@ names (`xc95144xltq100`) and part names with or without the speed grade
 (`xc95144xl-10-tq100`, `xc95144xl-tq100`). Without either, a 144-pin
 XC95144XL map is ambiguous (TQ144 or CS144) and is refused. In a
 ball-grid package the pins are numbered in ball order, A1 first, then A2
-and so on row by row; csim vectors may also name the balls. A package
-with more than 255 pins is refused because the simulator does not have
-that many pins.
+and so on row by row. Use `BALL_AC18` in jedsim commands to distinguish
+a ball from a numeric position. `jedsim` also accepts XC95216 and XC95288
+BG352 and XC95288XL BG256, FG256 and CS280 maps. BG256 uses 272 vector
+positions in the package model. The fixed-size interfaces used by
+`csim -f` and `jedcompare` remain limited to 255 positions.
 
 Timing, slew rate, power mode, the user code and the protection bits are
 not simulated. The device catalog has entries for the packages with
@@ -1351,6 +1353,114 @@ V750CEXT. On ATF150x maps use `--no-names`: the fitter may move pins away
 from the names in the `.pld`. `--json` gives the description for
 programs: the signals with pin, role and polarity, and the equations as
 lists of products of literals.
+
+### Choosing a source format
+
+```sh
+jedsim --devices
+jedsim --formats board.jed
+jedsim --equations --format=verilog board.jed > recovered.v
+jedsim --equations --format=vhdl --pins board.pins board.jed > recovered.vhd
+jedsim --equations --format=opal -a board.jed > recovered.eqn
+jedsim --equations --format=graph-json board.jed > recovered.json
+jedsim --equations --format=abel --profile=portable board.jed > recovered.abl
+jedsim --equations --format=ahdl --profile=portable board.jed > recovered.tdf
+```
+
+`--devices` lists decoder bindings with package sizes and fuse counts.
+Use `--formats` on the actual file to see which writers can emit its
+logic and why others refuse it. A successful write does not guarantee
+a fit. The shell truncates redirected files before launching a command.
+Use `jed2pld -o FILE` when replacing an existing source file.
+
+| Format | Result |
+| --- | --- |
+| `text`, `json` | Expanded equations. `--json` selects the JSON form |
+| `cupl` | Same-device CUPL, also selected by `--pld`. Use `--profile=portable` for the virtual device, up to 200 positions |
+| `graph-json` | Schema 1 with ports, numbered gates and storage. Port data and output enable are separate. Ball names and active-low labels describe physical connections |
+| `verilog`, `vhdl` | Verilog-2001 module or VHDL-93 entity named `recovered`. These are digital simulation models. Check termination, power, timing and programming options separately |
+| `opal` | Boolean equations. `-a` selects `!`, `&`, `#` and `$` operators |
+| `galette`, `galasm` | GALasm syntax for representable DIP GAL16V8, GAL20V8, GAL22V10 and GAL20RA10 designs |
+| `abel`, `ahdl` | Experimental Boolean source requiring `--profile=portable`. The generic Boolean writers reject pad readback, transparent latches, nonzero initialization and combined asynchronous controls. Vendor compilation is unverified |
+
+The portable HDL writers preserve physical levels. A pin called
+`/RESET` on pin 2 becomes `P2_RESET` and a low level is still a low
+level. Pin files contain whitespace-separated entries, with `#` at
+the start of a word introducing a comment. For example,
+
+```text
+/RESET:2  ADDR0:3
+READY:18  # output
+```
+
+For equation and graph export, `--labels` enables JEDEC `NOTE PINS`.
+`--pins FILE` enables it too. Explicit entries take priority over
+matching companion PLD declarations, then notes, then generated names.
+The compatibility writers for PAL and GAL use their own pin-file and
+note conventions. Use `--no-names` alone to ignore external names.
+`--strict` requires STX and ETX in JEDEC, checks numeric fields and
+verifies supplied checksums. A zero transmission trailer disables that
+check. A zero fuse checksum is checked.
+
+### Selecting parts and reading Classic POF files
+
+```sh
+jedsim -d xc9536 --package pc44 --equations --format=verilog board.jed
+jedsim -d ep610 --package dip24 --equations --json part.jed
+jedsim --equations --format=vhdl part.pof
+jedsim -e 'set P2=1; step; set P13=1; step' part.pof
+```
+
+Use a device mnemonic with `-d` when the programmer omitted the part.
+For a part with several packages, append the package suffix or give it
+with `--package`. The reader recognizes binary Classic POF by its file
+signature and checks record sizes, matrix geometry and CRC. The Classic
+decoder covers EP610 and EP600I in DIP24 or J28, EP910 and EP900I in
+DIP40 or J44, and EP1810 and EP1800I in J68. PGA routing is unavailable.
+These are functional readback paths. The reader does not recover all
+programming options.
+
+### Recovering a native CUPL project
+
+```sh
+jedsim --equations --pld --no-names --project recovered original.jed
+cd recovered
+cupl -jxm1 recovered.pld
+jedcompare ../original.jed recovered.jed
+```
+
+Use a new directory. For supported ATF150x AS maps the command writes
+`recovered.pld` and `project.json` together. The report identifies the
+target and rebuild command. Use `jedcompare --sequential` for registers.
+The project writer refuses BE maps, reserved JTAG pins, power-down
+controls, open-drain outputs and hold loops. Check electrical options
+and timing before programming a part. Other native project formats are
+unavailable.
+
+## Converting a file with jed2pld
+
+```sh
+jed2pld -s -dGAL22V10 --pins board.pins -o out.pld chip.jed
+jed2pld --format=opal -a -o - chip.jed
+jed2pld --strict --format=galette -o chip.asm chip.jed
+jed2pld --format=verilog -o chip.v chip.jed
+jed2pld --format=cupl --profile=native -o recovered.pld chip.jed
+```
+
+The default output is CUPL beside the input. `-s` silences the banner,
+`-e FILE` selects the error log, and `-o -` writes to standard output.
+A successful file conversion replaces the destination using a sibling
+temporary file. Use distinct input, pin, log and output paths.
+
+The PAL, GAL and MAPL compatibility path includes the original programmer
+variants, pin labels, OPAL page notation and checksum warnings. It works
+without a device library. `--strict` turns warnings into errors. The
+original CUPL restrictions apply by default. Select `--profile=native`
+for the LinCUPL CUPL writer. The newer source formats use LinCUPL's
+decoder and may require the installed device library. An explicit
+`-u LIBRARY` must resolve. MAPL128 and MAPL144 support stepping and
+equation export. Native MAPL fitting requires external software.
+
 
 ## JTAG programming files
 
