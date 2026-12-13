@@ -1587,6 +1587,20 @@ void jed150x_equations(sim_equations_t *e)
 
 /* Export the live gates before the diagnostic equation walker expands
  * them into products. Unused configuration bits do not create logic. */
+void jed150x_project_check(void)
+{
+    if (!chip) bad("native CUPL projects require an ATF150x AS fuse map");
+    if (chip->be) bad("ATF150x BE projects need a BE fitter profile");
+    if (chip->jtag) bad("ATF150x project cannot preserve reserved JTAG pins");
+    if (chip->power_down) bad("ATF150x project cannot preserve power-down controls");
+    if (chip->loops) bad("ATF150x project cannot preserve combinational hold loops");
+    for (int i = 0; i < chip->device->params.n_macrocells; i++) {
+        const jmacro_t *m = &chip->mc[i];
+        if (m->pin && chip->output_used[m->pin] && m->cfg[C_OPEN_DRAIN])
+            bad("ATF150x project cannot preserve open-drain configuration");
+    }
+}
+
 void jed150x_graph(graph_t *g)
 {
     static const enum gate kind[] = {

@@ -1213,7 +1213,7 @@ int sim_load_export(graph_t *graph, const char *path, const char *library, const
 {
     volatile int result = 0;
     memset(equations, 0, sizeof(*equations));
-    if (flags & ~(unsigned)(SIM_LOAD_PLD_NAMES | SIM_LOAD_STRICT | SIM_EXPORT_LABELS)) {
+    if (flags & ~(unsigned)(SIM_LOAD_PLD_NAMES | SIM_LOAD_STRICT | SIM_EXPORT_LABELS | SIM_EXPORT_PROJECT)) {
         snprintf(error, size, "invalid load flags");
         return 0;
     }
@@ -1239,6 +1239,7 @@ int sim_load_export(graph_t *graph, const char *path, const char *library, const
         load_jed_logic(path, JLOAD_PART | JLOAD_COUNTED | ((flags & SIM_LOAD_PLD_NAMES) ? JLOAD_NAMES : 0) |
                               ((flags & SIM_LOAD_STRICT) ? JLOAD_STRICT : 0), equations,
                        (flags & SIM_EXPORT_LABELS) ? &notes : NULL);
+        if (flags & SIM_EXPORT_PROJECT) jed150x_project_check();
         design_name(path, equations->name, sizeof(equations->name));
         if (graph && jed150x_active()) {
             jed150x_graph(graph);
