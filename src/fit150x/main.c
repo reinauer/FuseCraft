@@ -508,16 +508,25 @@ static int main_usage_advanced(void)
     return 0;
 }
 
-/* Preserve a single argv value when the command parser splits words. */
+/* argv already contains literal characters. Quote and escape a value
+ * for the command parser without interpreting any quotes from argv. */
 static void main_append_value(char **cmd, const char *value)
 {
-    int quote = value[0] != '"' && strpbrk(value, " \t\r\n") != NULL;
+    int quote = value[0] == '\0' || strpbrk(value, " \t\r\n\"") != NULL;
 
-    if (quote)
-        util_str_append(cmd, "\"");
-    util_str_append(cmd, value);
-    if (quote)
-        util_str_append(cmd, "\"");
+    if (!quote) {
+        util_str_append(cmd, value);
+        return;
+    }
+    util_str_append(cmd, "\"");
+    for (; *value != '\0'; value++) {
+        char character[2] = { *value, '\0' };
+
+        if (*value == '"' || *value == '\\')
+            util_str_append(cmd, "\\");
+        util_str_append(cmd, character);
+    }
+    util_str_append(cmd, "\"");
 }
 
 /* A strategy value is missing when there is no word, the word is empty
@@ -546,17 +555,20 @@ static int main_strategy_error(const char *name)
 static void main_append_strategy_list(char **argv, int argc, int *pi, char **cmd,
                                       const char *name, const char *first, int k)
 {
+    char *value = util_strdup(first);
+
     util_str_append(cmd, " -");
     util_str_append(cmd, name);
     util_str_append(cmd, " ");
-    util_str_append(cmd, first);
     *pi = k - 1;
     while (k < argc && argv[k] != NULL && argv[k][0] != '-') {
-        if ((*cmd)[strlen(*cmd) - 1] != ',')
-            util_str_append(cmd, ",");
-        util_str_append(cmd, argv[k]);
+        if (value[0] == '\0' || value[strlen(value) - 1] != ',')
+            util_str_append(&value, ",");
+        util_str_append(&value, argv[k]);
         *pi = k++;
     }
+    main_append_value(cmd, value);
+    free(value);
 }
 
 /* "-str NAME VALUE", "-str NAME=VALUE", "-str NAME = V1 V2 ...", "-str
@@ -659,20 +671,23 @@ static int main_build_command(int argc, char **argv, char **cmd)
                 if (main_append_strategy(argv, argc, &i, cmd) == 0)
                     return 0;
             } else {
-                /* the extended mode gives -i and -lib all the words up to the next option */
+                /* Extended -i and -lib join all words up to the next
+                 * option before quoting the complete value. */
                 int many = FIT_EXT && (util_str_icmp(argv[i], "-i") == 0 || util_str_icmp(argv[i], "-lib") == 0);
 
                 util_str_append(cmd, " ");
                 util_str_append(cmd, argv[i]);
                 if (i < argc - 1 && argv[i + 1][0] != '-') {
-                    i++;
+                    char *value = util_strdup(argv[++i]);
+
                     util_str_append(cmd, " ");
-                    main_append_value(cmd, argv[i]);
                     while (many && i + 1 < argc && argv[i + 1][0] != '-') {
                         i++;
-                        util_str_append(cmd, " ");
-                        util_str_append(cmd, argv[i]);
+                        util_str_append(&value, " ");
+                        util_str_append(&value, argv[i]);
                     }
+                    main_append_value(cmd, value);
+                    free(value);
                 }
             }
         } else {
@@ -699,16 +714,6 @@ static int main_command_to_params(char *cmd, FitList **params)
     }
     if (*params == NULL || (*params)->count < 1)    /* cannot happen: main requires an argument */
         return 1;
-    for (int i = 0; i < (*params)->count; i++) {
-        FitParam *value = (*params)->items[i];
-        size_t length = strlen(value->value);
-
-        if (length >= 2 && value->value[0] == '"' &&
-            value->value[length - 1] == '"') {
-            memmove(value->value, value->value + 1, length - 2);
-            value->value[length - 2] = '\0';
-        }
-    }
     p = (*params)->items[0];
     if (util_str_icmp(p->name, g_empty_str) == 0)
         strcpy(p->name, "i");
