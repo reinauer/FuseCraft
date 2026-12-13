@@ -205,6 +205,8 @@ def helper_identifier(contents, path, bundle_id):
     if path.parent == contents / "Helpers" and path.name in (
             "icarus-iverilog", "icarus-vvp", "icarus-ivl", "icarus-ivlpp", "icarus-vhdlpp"):
         return f"{bundle_id}.icarus.{path.name.removeprefix('icarus-')}"
+    if path.parent == contents / "Helpers/yosys/bin" and path.name in ("yosys", "yosys-abc"):
+        return f"{bundle_id}.synthesis.{path.name}"
     return None
 
 
@@ -372,6 +374,29 @@ def copy_icarus_runtime(prefix, destination, helpers):
         path.symlink_to(os.path.relpath(target, path.parent))
 
 
+def copy_yosys_runtime(prefix, destination, helpers):
+    """Preserve Yosys' executable-relative data lookup after signing."""
+    binaries = helpers / "yosys/bin"
+    binaries.mkdir(parents=True, exist_ok=True)
+    (destination / "bin").mkdir(parents=True, exist_ok=True)
+    names = ["yosys"]
+    if (prefix / "bin/yosys-abc").is_file():
+        names.append("yosys-abc")
+    for name in names:
+        target = binaries / name
+        shutil.copy2(prefix / "bin" / name, target)
+        path = destination / "bin" / name
+        path.symlink_to(os.path.relpath(target, path.parent))
+    data = destination / "share/yosys"
+    shutil.copytree(prefix / "share/yosys", data)
+    # Resolving the executable symlink must still find ../share/yosys;
+    # resources remain outside the nested code directories.
+    search = binaries.parent / "share/yosys"
+    search.parent.mkdir(parents=True, exist_ok=True)
+    search.symlink_to(os.path.relpath(data, search.parent), target_is_directory=True)
+    shutil.copy2(prefix / "lincupl-yosys.json", destination)
+
+
 def bundle(args):
     build, prefix, destination = args.build.resolve(), args.qt.resolve(), args.output.resolve()
     args.version = build_version(build, args.version)
@@ -389,8 +414,10 @@ def bundle(args):
         directory.mkdir(parents=True, exist_ok=True)
     for name in TOOLS:
         shutil.copy2(build / "bin" / name, binaries / name)
-    shutil.copytree(build / "share/lincupl", resources / "share/lincupl",
-                    ignore=shutil.ignore_patterns("iverilog"))
+    shared = build / "share/lincupl"
+    shutil.copytree(shared, resources / "share/lincupl",
+                    ignore=lambda directory, names: ["iverilog", "yosys"]
+                    if Path(directory) == shared else [])
     icarus = args.icarus.resolve()
     icarus_metadata = json.loads((icarus / "lincupl-icarus.json").read_text())
     if (icarus_metadata.get("target") != "native" or
@@ -401,6 +428,17 @@ def bundle(args):
     copy_icarus_runtime(icarus, runtime, contents / "Helpers")
     shutil.copytree(icarus / "share/lincupl/icarus-sources", resources / "licenses/Icarus")
     shutil.copy2(icarus / "lincupl-icarus.json", runtime)
+    yosys = args.yosys.resolve()
+    yosys_metadata = json.loads((yosys / "lincupl-yosys.json").read_text())
+    if (yosys_metadata.get("target") != "Darwin" or
+            version_tuple(yosys_metadata.get("macos_deployment_target", "99")) >
+            version_tuple(CONFIG["deployment_target"])):
+        raise RuntimeError("Rebuild the bundled synthesis tools for the macOS release baseline")
+    synthesis = resources / "share/lincupl/yosys"
+    copy_yosys_runtime(yosys, synthesis, contents / "Helpers")
+    notices = resources / "licenses/Yosys"
+    shutil.copytree(yosys / "sources", notices)
+    (synthesis / "sources").symlink_to(os.path.relpath(notices, synthesis), target_is_directory=True)
     shutil.copy2(ROOT / "packaging/macos/LinCUPL.icns", resources)
     shutil.copy2(ROOT / "LICENSE", resources / "LICENSE")
     shutil.copy2(ROOT / "third_party/espresso/COPYRIGHT", resources / "espresso-COPYRIGHT")
@@ -528,6 +566,7 @@ def main():
     parser.add_argument("--build", type=Path, default=ROOT / "build/macos")
     parser.add_argument("--qt", type=Path, default=ROOT / "build/macos-qt/install")
     parser.add_argument("--icarus", type=Path, default=ROOT / "build/icarus-native/install")
+    parser.add_argument("--yosys", type=Path, default=ROOT / "build/yosys-native/install")
     parser.add_argument("--output", type=Path, default=ROOT / "build/package")
     parser.add_argument("--version", help="Release version; must match the configured build (the default)")
     parser.add_argument("--build-number", help="CFBundleVersion, increment for each uploaded build")

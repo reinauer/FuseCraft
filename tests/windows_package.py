@@ -15,7 +15,8 @@ with tempfile.TemporaryDirectory(prefix="LinCUPL package ") as tmp:
     bindir = package / "bin"
     env = dict(os.environ)
     for key in ("QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QTDIR",
-                "QT_ROOT", "LIBCUPL", "LINCUPL_SHARE", "FITTERDIR"):
+                "QT_ROOT", "LIBCUPL", "LINCUPL_SHARE", "FITTERDIR",
+                "LINCUPL_YOSYS", "LINCUPL_IVERILOG", "LINCUPL_IVLPP"):
         env.pop(key, None)
     env["PATH"] = str(Path(env["SYSTEMROOT"]) / "System32")
     env["QT_QPA_PLATFORM"] = "windows"
@@ -42,6 +43,21 @@ with tempfile.TemporaryDirectory(prefix="LinCUPL package ") as tmp:
     run("csim", "-fl", "test")
     report = run("jedinspect", "--json", "test.jed")
     assert b'"fuses"' in report.stdout
+    # The installed synthesis and preprocessing tools must be found without
+    # development tools on PATH, including from a directory with spaces.
+    (root / "rtl.v").write_text(
+        "module counter(input clk, input reset, output reg [3:0] count);\n"
+        "always @(posedge clk) if (reset) count <= 0; else count <= count + 1;\n"
+        "endmodule\n")
+    (root / "rtl.pins").write_text(
+        "clk : 1\nreset : 2\ncount[0] : 23\ncount[1] : 22\n"
+        "count[2] : 21\ncount[3] : 20\n")
+    (root / "rtl.si").write_text(
+        "ORDER: P1,P2,P20,P21,P22,P23;\nVECTORS:\n"
+        "C1LLLL\nC0LLLH\nC0LLHL\nC0LLHH\nC0LHLL\n")
+    run("cupl", "-ja", "--top", "counter", "g22v10", "rtl.v")
+    assert (root / "rtl.jed").is_file() and (root / "rtl.rtlmap").is_file()
+    run("csim", "-fl", "g22v10", "rtl")
     # Exercise the compiler's launch of a sibling ATF150x fitter too.
     for part, pins in (("1502", 44), ("1504", 44), ("1508", 84)):
         (root / "test.pld").write_text(

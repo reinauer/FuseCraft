@@ -84,6 +84,8 @@ def check_payload(root, version=None):
         raise ValueError(f"Programs in the package: {names}, expected {sorted(TOOLS)}")
     for tool in TOOLS:
         check_binary(prefix / "bin" / tool)
+    for path in package.macho_files(prefix / "share/lincupl"):
+        check_binary(path)
     if not (prefix / "share/lincupl/lincupl.dl").is_file():
         raise ValueError("The package has no device library")
     if (prefix / "share/lincupl/help").exists():
@@ -150,6 +152,9 @@ def build_package(args):
         stage(args.build, root, version)
         for tool in TOOLS:
             run("codesign", *signing, "--identifier", f"{IDENTIFIER}.{tool}", root / PREFIX / "bin" / tool)
+        for path in package.macho_files(root / PREFIX / "share/lincupl"):
+            relative = path.relative_to(root / PREFIX).as_posix().replace("/", ".")
+            run("codesign", *signing, "--identifier", f"{IDENTIFIER}.runtime.{relative}", path)
         check_payload(root, version)
         scripts = work / "scripts"
         scripts.mkdir()
