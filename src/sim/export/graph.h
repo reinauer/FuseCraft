@@ -19,7 +19,7 @@ typedef struct {
 } storage_t;
 
 typedef struct {
-    char name[256];
+    char name[256], ball[16];
     unsigned drive, enable;
     int input, output, drain, termination, label_low, named;
 } pad_t;

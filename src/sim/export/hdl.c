@@ -155,9 +155,9 @@ static void write_json(FILE *f, const graph_t *g)
         const pad_t *p = &g->pins[i];
         if (!p->input && !p->output) continue;
         fprintf(f, "%s\n{\"pin\":%u,\"name\":\"%s\",\"read\":%d,\"output\":%d,"
-                "\"data\":%u,\"enable\":%u,\"open_drain\":%d,\"termination\":%d,\"active_low_label\":%d}",
+                "\"data\":%u,\"enable\":%u,\"open_drain\":%d,\"termination\":%d,\"active_low_label\":%d,\"ball\":\"%s\"}",
                 first ? "" : ",", i, p->name, p->input, p->output, p->drive, p->enable,
-                p->drain, p->termination, p->label_low);
+                p->drain, p->termination, p->label_low, p->ball);
         first = 0;
     }
     fputs("],\"nodes\":[", f);
@@ -353,6 +353,10 @@ static int write_equations(FILE *out, const char *path, const char *library, con
         format = SIM_EQ_PLD;
         snprintf(e.note, sizeof(e.note), "Portable virtual CUPL model of %s.", e.device);
         strcpy(e.device, "virtual");
+    }
+    if (ok && format == SIM_EQ_PLD && e.npins >= SIM_TRUTH_PINS) {
+        snprintf(error, size, "%s: native CUPL catalog cannot encode %u positions", e.device, e.npins);
+        ok = 0;
     }
     if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "mapl", 4)) {
         snprintf(error, size, "%s requires an external MAPL fitter", e.device);

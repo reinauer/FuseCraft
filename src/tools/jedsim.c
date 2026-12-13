@@ -24,14 +24,14 @@
 
 typedef struct {
     sim_seq_model_t *model;
-    const sim_truth_t *pins;
+    sim_seq_view_t pins;
+    size_t slots;
     unsigned char *state, *next;
     size_t size;
     /* Inputs: 0, 1 or SIM_SEQ_X. Outputs: SIM_SEQ_RELEASE or a drive. */
-    unsigned char drive[SIM_TRUTH_PINS];
-    unsigned char out[SIM_TRUTH_PINS], status[SIM_TRUTH_PINS];
-    unsigned char input[SIM_TRUTH_PINS], output[SIM_TRUTH_PINS];
-    unsigned columns[SIM_TRUTH_PINS], ncolumns;
+    unsigned char *drive, *out, *status, *input, *output;
+    unsigned *columns, ncolumns;
+    char *values, **words;
     unsigned long transitions, mismatches;
     int stepped, interactive, failed;
 } jedsim_t;
@@ -96,7 +96,7 @@ static const char *pin_name(const jedsim_t *s, unsigned pin, char *buffer, size_
 /* A .pld name, P<n> or a pin number of a pin with a role. */
 static unsigned find_pin(const jedsim_t *s, const char *text)
 {
-    unsigned npins = s->pins->npins;
+    unsigned npins = s->pins.npins;
     for (unsigned p = 1; p <= npins; p++) {
         const char *name = sim_seq_pin_name(s->model, p, NULL);
         if (name && !strcmp(name, text)) return p;
@@ -105,13 +105,21 @@ static unsigned find_pin(const jedsim_t *s, const char *text)
         const char *name = sim_seq_pin_name(s->model, p, NULL);
         if (name && !strcasecmp(name, text)) return p;
     }
+    if (!strncasecmp(text, "BALL_", 5)) {
+        for (unsigned p = 1; p <= npins; p++) {
+            const char *ball = sim_seq_ball(s->model, p);
+            if (ball && !strcasecmp(ball, text + 5) && s->pins.role[p] != SIM_PIN_NONE)
+                return p;
+        }
+        return 0;
+    }
     const char *digits = text;
     if (*digits == 'P' || *digits == 'p') digits++;
     if (*digits >= '1' && *digits <= '9') {
         char *end;
         errno = 0;
         unsigned long pin = strtoul(digits, &end, 10);
-        if (!*end && errno != ERANGE && pin <= npins && s->pins->role[pin] != SIM_PIN_NONE)
+        if (!*end && errno != ERANGE && pin <= npins && s->pins.role[pin] != SIM_PIN_NONE)
             return (unsigned)pin;
     }
     return 0;
@@ -167,8 +175,8 @@ static int transition(jedsim_t *s)
     char message[256];
     unsigned flags = SIM_SEQ_ALLOW_UNKNOWN | SIM_SEQ_DRIVE_OUTPUTS;
     message[0] = '\0';
-    if (!sim_seq_step_ex(s->model, s->state, s->next, s->drive, flags, s->out,
-                         s->status, message, sizeof(message))) {
+    if (!sim_seq_step_n(s->model, s->state, s->next, s->drive, flags, s->out,
+                         s->status, s->slots, message, sizeof(message))) {
         error(s, "transition %lu: %s", s->transitions + 1, message);
         return 0;
     }
@@ -181,11 +189,11 @@ static int transition(jedsim_t *s)
 static void power_up(jedsim_t *s)
 {
     sim_seq_initial(s->model, s->state);
-    memset(s->drive, 0, sizeof(s->drive));
-    memset(s->out, 0, sizeof(s->out));
-    memset(s->status, 0, sizeof(s->status));
-    for (unsigned i = 0; i < s->pins->noutputs; i++)
-        s->drive[s->pins->outputs[i]] = SIM_SEQ_UNDRIVEN;
+    memset(s->drive, 0, s->slots);
+    memset(s->out, 0, s->slots);
+    memset(s->status, 0, s->slots);
+    for (unsigned i = 0; i < s->pins.noutputs; i++)
+        s->drive[s->pins.outputs[i]] = SIM_SEQ_UNDRIVEN;
     s->transitions = 0;
     s->stepped = 0;
 }
@@ -221,7 +229,7 @@ static int cmd_set(jedsim_t *s, char **argv, int argc)
             error(s, "set: unknown pin '%s'", argv[i]);
             return 0;
         }
-        int output = s->pins->role[p] != SIM_PIN_INPUT;
+        int output = s->pins.role[p] != SIM_PIN_INPUT;
         int code = drive_code(eq[1], output);
         if (code < 0) {
             error(s, "set: %s takes %s, not '%c'", argv[i], output ? "0, 1, X, Z, H or *" : "0, 1 or X", eq[1]);
@@ -235,8 +243,8 @@ static int cmd_set(jedsim_t *s, char **argv, int argc)
 static unsigned default_clock(jedsim_t *s)
 {
     unsigned found = 0, count = 0;
-    for (unsigned i = 0; i < s->pins->ninputs; i++) {
-        unsigned p = s->pins->inputs[i];
+    for (unsigned i = 0; i < s->pins.ninputs; i++) {
+        unsigned p = s->pins.inputs[i];
         if (sim_seq_is_clock(s->model, p)) {
             found = p;
             count++;
@@ -291,7 +299,7 @@ static void print_columns(const jedsim_t *s)
  * after the last transition, like the vectors of csim. */
 static int cmd_vector(jedsim_t *s, char **argv, int argc)
 {
-    char values[SIM_TRUTH_PINS];
+    char *values = s->values;
     unsigned n = 0;
     for (int i = 1; i < argc; i++) {
         for (const char *c = argv[i]; *c; c++) {
@@ -422,12 +430,12 @@ static void cmd_help(const jedsim_t *s)
 /* Run one command; return 0 to stop reading. */
 static int command(jedsim_t *s, char *line)
 {
-    char *argv[SIM_TRUTH_PINS + 2];
+    char **argv = s->words;
     int argc = 0;
     char *hash = strchr(line, '#');
     if (hash) *hash = '\0';
     for (char *word = strtok(line, " \t\r\n"); word; word = strtok(NULL, " \t\r\n")) {
-        if (argc == (int)(sizeof(argv) / sizeof(argv[0]))) {
+        if ((size_t)argc == s->slots + 2) {
             error(s, "too many words");
             return s->interactive;
         }
@@ -681,34 +689,43 @@ int main(int argc, char **argv)
     if (equations || list)
         return export_design(path, library, device_name, flags, target, pins,
                              alternate, lib_arg != NULL, list);
-    if (!sim_jed_seq_load_ex(path, library, device_name, flags,
+    if (!sim_jed_seq_load_n(path, library, device_name, flags,
                              &sim.model, message, sizeof(message))) {
         fprintf(stderr, "jedsim: %s: %s\n", path, message);
         free(script);
         return EXIT_ERROR;
     }
-    sim.pins = sim_seq_pins(sim.model);
+    sim_seq_view(sim.model, &sim.pins);
+    sim.slots = (size_t)sim.pins.npins + 1;
+    sim.columns = calloc(sim.slots, sizeof(*sim.columns));
+    sim.words = calloc(sim.slots + 2, sizeof(*sim.words));
+    sim.drive = calloc(sim.slots, 6);
     sim.size = sim_seq_state_size(sim.model);
     sim.state = malloc(2 * sim.size);
-    if (!sim.state) {
+    if (!sim.state || !sim.columns || !sim.words || !sim.drive) {
         fprintf(stderr, "jedsim: out of memory\n");
         goto done;
     }
     sim.next = sim.state + sim.size;
-    for (unsigned i = 0; i < sim.pins->ninputs; i++) {
-        sim.input[sim.pins->inputs[i]] = 1;
-        sim.columns[sim.ncolumns++] = sim.pins->inputs[i];
+    sim.out = sim.drive + sim.slots;
+    sim.status = sim.out + sim.slots;
+    sim.input = sim.status + sim.slots;
+    sim.output = sim.input + sim.slots;
+    sim.values = (char *)(sim.output + sim.slots);
+    for (unsigned i = 0; i < sim.pins.ninputs; i++) {
+        sim.input[sim.pins.inputs[i]] = 1;
+        sim.columns[sim.ncolumns++] = sim.pins.inputs[i];
     }
-    for (unsigned i = 0; i < sim.pins->noutputs; i++) {
-        sim.output[sim.pins->outputs[i]] = 1;
-        sim.columns[sim.ncolumns++] = sim.pins->outputs[i];
+    for (unsigned i = 0; i < sim.pins.noutputs; i++) {
+        sim.output[sim.pins.outputs[i]] = 1;
+        sim.columns[sim.ncolumns++] = sim.pins.outputs[i];
     }
     qsort(sim.columns, sim.ncolumns, sizeof(sim.columns[0]), compare_pins);
     power_up(&sim);
     sim.interactive = !script && stdin_is_terminal();
     if (sim.interactive) {
-        printf("%s: %s, %u inputs, %u outputs, %u storage elements\n", path, sim.pins->device,
-               sim.pins->ninputs, sim.pins->noutputs, sim_seq_storage_count(sim.model));
+        printf("%s: %s, %u inputs, %u outputs, %u storage elements\n", path, sim.pins.device,
+               sim.pins.ninputs, sim.pins.noutputs, sim_seq_storage_count(sim.model));
         cmd_help(&sim);
     }
     if (script) {
@@ -736,6 +753,9 @@ int main(int argc, char **argv)
         printf("%lu expected level%s differed\n", sim.mismatches, sim.mismatches == 1 ? "" : "s");
     result = sim.failed ? EXIT_ERROR : sim.mismatches ? EXIT_MISMATCH : 0;
 done:
+    free(sim.columns);
+    free(sim.words);
+    free(sim.drive);
     free(sim.state);
     free(script);
     sim_seq_free(sim.model);

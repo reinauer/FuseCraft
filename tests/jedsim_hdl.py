@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Simulate exported models against the independent design vectors."""
 from jedsim_equations import Runner
+from jedsim_packages import images
 import gzip
 import json
 import os
@@ -159,6 +160,8 @@ def main():
                         expect=['LZHL', 'LHHL', 'LHHH', 'LHHH', 'LHLL',
                                 'HHLL', 'HHLH', 'HZHL'])
             atf(tool, sys.argv[2])
+            for path, count, meta in images():
+                replay(tool, path, meta, sys.argv[2])
             replay(tool, 'eq22.jed', data, sys.argv[2])
         finally:
             os.chdir(prev)

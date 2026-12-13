@@ -5564,9 +5564,12 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
         if (matrix) return;
     }
     int graph = jed150x_load(g_jed.fuses, g_jed.nfuses, g_jed.qp, device, design);
-    if (!graph && jed95_load(g_jed.fuses, g_jed.nfuses, g_jed.qp, device, part)) {
+    if (!graph && jed95_load(g_jed.fuses, g_jed.nfuses, g_jed.qp, device, part, flags & JLOAD_COUNTED)) {
         graph = 1;
         g_pld.use_names = jed95_same_package(g_pld.device);
+        /* The legacy .dl image has a one-byte package size. The counted
+         * interface uses the family package directly instead. */
+        if (jed95_wide()) return;
     } else if (graph) {
         g_pld.use_names = jed150x_same_package(g_pld.device);
     } else {
@@ -5663,6 +5666,14 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
 
 const char *jedec_pin_name(unsigned pin, int *active_low)
 {
+    if (jed95_wide() && g_pld.use_names) {
+        for (int i = 0; i < g_pld.npins; i++) {
+            if ((unsigned)g_pld.pins[i].number != pin) continue;
+            *active_low = g_pld.pins[i].name.low;
+            return g_pld.pins[i].name.name;
+        }
+        return NULL;
+    }
     if (!pin || pin > (unsigned)g_jed.nsignals || pin >= SIM_TRUTH_PINS ||
         !g_jed.pins[pin].named) return NULL;
     *active_low = g_jed.pins[pin].low;

@@ -68,18 +68,46 @@ typedef struct {
     const Xc95Package *package;
     const uint8_t *fuses;
     int n_mcs, keeper, sequential, evaluation_failed, nnodes;
-    uint8_t input_used[X_PINS + 1], output_used[X_PINS + 1];
-    uint8_t drive[X_PINS + 1], keep[X_PINS + 1];
-    int pin_sym[X_PINS + 1], pin_mc[X_PINS + 1], pad[X_PINS + 1];
+    size_t slots;
+    int *pin_sym, *pin_mc, *pad;
+    uint8_t *input_used, *output_used, *drive, *keep, *unstable;
+    uint8_t *levels, *internal, *stimulus;
     int imux[XC95_MAX_FBS][XC95_MAX_IMUX];
     int fclk[3], foe[4], fsr;
     int loops, nholds, holds[X_MAX_HOLDS];  /* combinational feedback */
-    uint8_t unstable[X_PINS + 1];           /* an X output from a loop without a stable value */
     xmc_t mc[X_MAX_MCS];
     xnode_t *nodes;
 } xdevice_t;
 
 static xdevice_t *chip;
+
+/* The decoder and each persistent simulator own separate pin vectors.
+ * Keep the aligned integer arrays first, followed by eight byte arrays. */
+static size_t pin_bytes(size_t slots)
+{
+    return slots * (3 * sizeof(int) + 8);
+}
+
+static void bind_vectors(xdevice_t *x, int *base)
+{
+    size_t n = x->slots;
+    x->pin_sym = base;
+    x->pin_mc = base + n;
+    x->pad = base + 2*n;
+    x->input_used = (uint8_t *)(base + 3*n);
+    x->output_used = x->input_used + n;
+    x->drive = x->output_used + n;
+    x->keep = x->drive + n;
+    x->unstable = x->keep + n;
+    x->levels = x->unstable + n;
+    x->internal = x->levels + n;
+    x->stimulus = x->internal + n;
+}
+
+int jed95_wide(void)
+{
+    return chip && chip->slots > SIM_TRUTH_PINS;
+}
 
 static void bad(const char *detail);
 
@@ -546,7 +574,7 @@ int jed95_ball_pin(const char *name)
 }
 
 int jed95_load(const uint8_t *fuses, unsigned nfuses, unsigned pins,
-               const char *name, const char *note)
+               const char *name, const char *note, int counted)
 {
     /* the devices of this fuse count: the XC95216 and the XC95288XL share
      * one, the name or the pin count tells them apart */
@@ -593,12 +621,16 @@ int jed95_load(const uint8_t *fuses, unsigned nfuses, unsigned pins,
         snprintf(text, sizeof(text), "%s package disagrees with QP pin count", label);
         bad(text);
     }
-    if (p->n_pins > X_PINS - 1) {
+    if (p->n_pins < 1 || p->n_pins > UINT16_MAX || (!counted && p->n_pins >= SIM_TRUTH_PINS)) {
         snprintf(text, sizeof(text), "%s package has more pins than the simulator supports", label);
         bad(text);
     }
     chip = alloc_tracked(sizeof(*chip), "XC9500 decoder");
     memset(chip, 0, sizeof(*chip));
+    chip->slots = (size_t)p->n_pins + 1;
+    size_t bytes = pin_bytes(chip->slots);
+    bind_vectors(chip, alloc_tracked(bytes, "XC9500 pin vectors"));
+    memset(chip->pin_sym, 0, bytes);
     chip->nodes = alloc_tracked(X_MAX_NODES * sizeof(*chip->nodes), "XC9500 logic");
     memset(chip->nodes, 0, X_MAX_NODES * sizeof(*chip->nodes));
     chip->device = d;
@@ -607,7 +639,7 @@ int jed95_load(const uint8_t *fuses, unsigned nfuses, unsigned pins,
     chip->n_mcs = d->n_fbs * XC95_MCS;
     node(X_CONST, LV_LOW, 0);
     node(X_CONST, LV_HIGH, 0);
-    for (int pin = 0; pin <= X_PINS; pin++) chip->pin_mc[pin] = chip->pin_sym[pin] = -1;
+    for (int pin = 0; pin <= p->n_pins; pin++) chip->pin_mc[pin] = chip->pin_sym[pin] = -1;
     for (int pin = 1; pin <= p->n_pins; pin++) {
         const Xc95Pin *q = &p->pins[pin - 1];
         if (q->kind != XC95_PAD_IOB) continue;
@@ -642,7 +674,7 @@ int jed95_load(const uint8_t *fuses, unsigned nfuses, unsigned pins,
     }
     find_loops();
     snprintf(g_device_name, sizeof(g_device_name), "%s%s", d->name, p->name);
-    device_view();
+    if (!jed95_wide()) device_view();
     return 1;
 }
 
@@ -680,8 +712,8 @@ static void settle_loops(void);
 void jed95_powerup(void)
 {
     if (!chip) return;
-    memset(chip->keep, LV_UNKNOWN, sizeof(chip->keep));
-    memset(chip->drive, LV_HIGHZ, sizeof(chip->drive));
+    memset(chip->keep, LV_UNKNOWN, chip->slots);
+    memset(chip->drive, LV_HIGHZ, chip->slots);
     for (int i = 0; i < chip->n_mcs; i++) {
         chip->mc[i].q = chip->mc[i].init ? LV_HIGH : LV_LOW;
         chip->mc[i].previous_clock = LV_UNKNOWN;
@@ -692,8 +724,7 @@ void jed95_powerup(void)
         chip->nodes[chip->holds[i]].oscillating = 0;
     }
     settle_loops();
-    uint8_t pins[X_PINS + 1], nodes[X_PINS + 1];
-    observe(pins, nodes);
+    observe(chip->levels, chip->internal);
 }
 
 static int not_level(int a)
@@ -884,7 +915,7 @@ static void observe(uint8_t *pins, uint8_t *nodes)
 
 static int transition(const uint8_t *drive, int pass, uint8_t *pins, uint8_t *nodes)
 {
-    memcpy(chip->drive, drive, sizeof(chip->drive));
+    memcpy(chip->drive, drive, chip->slots);
     if (!advance(pass)) return 0;
     observe(pins, nodes);
     return !chip->evaluation_failed;
@@ -918,7 +949,7 @@ void jed95_step(int pass)
     }
     if (pass == 0) {
         /* A preload loads storage without clocking it. */
-        memcpy(chip->drive, drive, sizeof(chip->drive));
+        memcpy(chip->drive, drive, chip->slots);
         settle_loops();
         for (int i = 0; i < chip->n_mcs; i++)
             if (chip->mc[i].used)
@@ -975,6 +1006,8 @@ void jed95_clock_pins(uint8_t *pins)
 typedef struct {
     xdevice_t device;
     sim_truth_t pins;
+    sim_seq_view_t view;
+    unsigned *positions;
     uint8_t powerup[X_MAX_MCS];
 } xseq_t;
 
@@ -990,22 +1023,48 @@ sim_seq_model_t *jed95_seq_copy(char *error, size_t size)
     model->device = *chip;
     size_t bytes = (size_t)chip->nnodes * sizeof(*chip->nodes);
     model->device.nodes = malloc(bytes);
-    if (!model->device.nodes) {
+    size_t n = chip->slots;
+    int *vectors = malloc(pin_bytes(n));
+    model->positions = calloc(n, 2*sizeof(unsigned) + 1);
+    if (!model->device.nodes || !vectors || !model->positions) {
+        free(vectors);
+        free(model->positions);
+        free(model->device.nodes);
         free(model);
         snprintf(error, size, "out of memory for sequential logic graph");
         return NULL;
     }
     memcpy(model->device.nodes, chip->nodes, bytes);
     model->device.fuses = NULL;
-    jed95_truth_pins(&model->pins);
+    memcpy(vectors, chip->pin_sym, pin_bytes(n));
+    bind_vectors(&model->device, vectors);
+    if (!jed95_wide()) jed95_truth_pins(&model->pins);
+    else snprintf(model->pins.device, sizeof(model->pins.device), "%s", g_device_name);
+    unsigned *inputs = model->positions, *outputs = inputs + n;
+    uint8_t *role = (uint8_t *)(outputs + n);
+    model->view = (sim_seq_view_t){model->pins.device, (unsigned)n-1, 0, 0, role, inputs, outputs};
+    for (unsigned p = 1; p < n; p++) {
+        if (chip->output_used[p]) {
+            role[p] = SIM_PIN_OUTPUT;
+            outputs[model->view.noutputs++] = p;
+        } else if (chip->pad[p]) {
+            role[p] = SIM_PIN_INPUT;
+            if (chip->input_used[p]) inputs[model->view.ninputs++] = p;
+        }
+    }
     xdevice_t *saved = chip;
     chip = &model->device;
     jed95_powerup();
     for (int i = 0; i < chip->n_mcs; i++) model->powerup[i] = chip->mc[i].q;
     chip = saved;
-    sim_seq_model_t *result = sim_seq_create(model, &xseq_ops);
+    sim_seq_model_t *result = sim_seq_create_n(model, &xseq_ops, &model->view);
+    if (result && chip->package->balls)
+        for (unsigned p = 1; p < n; p++)
+            sim_seq_set_ball(result, p, chip->package->pins[p-1].name);
     if (!result) {
         free(model->device.nodes);
+        free(model->device.pin_sym);
+        free(model->positions);
         free(model);
         snprintf(error, size, "out of memory for sequential model");
     }
@@ -1074,16 +1133,16 @@ static int xseq_step(void *context, const unsigned char *state,
     xseq_t *model = context;
     xdevice_t *saved = chip;
     int success = 0;
-    uint8_t pins[X_PINS + 1] = {0}, nodes[X_PINS + 1] = {0}, drive[X_PINS + 1];
     chip = &model->device;
+    uint8_t *pins = chip->levels, *nodes = chip->internal, *drive = chip->stimulus;
     state++;  /* initial settling: the same model either way */
     for (int i = 0; i < chip->n_mcs; i++) {
         if (!chip->mc[i].used) continue;
         chip->mc[i].q = *state++;
         chip->mc[i].previous_clock = *state++;
     }
-    memset(drive, LV_HIGHZ, sizeof(drive));
-    memset(chip->keep, LV_UNKNOWN, sizeof(chip->keep));
+    memset(drive, LV_HIGHZ, chip->slots);
+    memset(chip->keep, LV_UNKNOWN, chip->slots);
     if (chip->keeper)
         for (int p = 1; p <= chip->package->n_pins; p++)
             if (chip->pad[p]) chip->keep[p] = *state++;
@@ -1093,13 +1152,13 @@ static int xseq_step(void *context, const unsigned char *state,
             h->held = *state & 0x7f;
             h->oscillating = (*state & 0x80) != 0;
         }
-    for (unsigned i = 0; i < model->pins.ninputs; i++) {
-        unsigned p = model->pins.inputs[i];
+    for (unsigned i = 0; i < model->view.ninputs; i++) {
+        unsigned p = model->view.inputs[i];
         drive[p] = (uint8_t)drive_level(inputs[p]);
     }
     if (flags & SIM_SEQ_DRIVE_OUTPUTS)
-        for (unsigned i = 0; i < model->pins.noutputs; i++) {
-            unsigned p = model->pins.outputs[i];
+        for (unsigned i = 0; i < model->view.noutputs; i++) {
+            unsigned p = model->view.outputs[i];
             drive[p] = (uint8_t)drive_level(inputs[p]);
         }
     if (!transition(drive, 1, pins, nodes) || !transition(drive, 2, pins, nodes)) {
@@ -1110,9 +1169,9 @@ static int xseq_step(void *context, const unsigned char *state,
         snprintf(error, size, "combinational routing is too deep");
         goto done;
     }
-    memset(outputs, 0, SIM_TRUTH_PINS);
-    for (unsigned i = 0; i < model->pins.noutputs; i++) {
-        unsigned p = model->pins.outputs[i];
+    memset(outputs, 0, chip->slots);
+    for (unsigned i = 0; i < model->view.noutputs; i++) {
+        unsigned p = model->view.outputs[i];
         switch (pins[p]) {
         case LV_LOW: outputs[p] = '0'; break;
         case LV_HIGH: outputs[p] = '1'; break;
@@ -1133,6 +1192,8 @@ static void xseq_free(void *context)
     xseq_t *model = context;
     if (model) {
         free(model->device.nodes);
+        free(model->device.pin_sym);
+        free(model->positions);
         free(model);
     }
 }
@@ -1287,9 +1348,11 @@ static void pin_name(int pin, char *name, size_t size, int *low, int *named)
 {
     int sym = chip->pin_sym[pin];
     *low = 0;
-    *named = jedec_pin_name((unsigned)pin, low) != NULL;
+    const char *label = jedec_pin_name((unsigned)pin, low);
+    *named = label != NULL;
     if (!*named) *low = 0;
-    if (sym >= 0) snprintf(name, size, "%s", g_syms[sym].name);
+    if (label && sym < 0) snprintf(name, size, "%s", label);
+    else if (sym >= 0) snprintf(name, size, "%s", g_syms[sym].name);
     else snprintf(name, size, "P%d", pin);
 }
 
@@ -1539,6 +1602,8 @@ void jed95_graph(graph_t *g)
         if (!chip->input_used[pin] && !chip->output_used[pin]) continue;
         int low = 0;
         const char *label = jedec_pin_name(pin, &low);
+        if (chip->package->balls)
+            snprintf(g->pins[pin].ball, sizeof(g->pins[pin].ball), "%s", chip->package->pins[pin-1].name);
         g->pins[pin].named = label != NULL;
         g->pins[pin].label_low = low;
         graph_pin(g, pin, label, chip->input_used[pin], chip->output_used[pin]);

@@ -425,10 +425,12 @@ static void print_comment_text(FILE *out, const char *text)
     }
 }
 
-static void print_declarations(FILE *out, const sim_equations_t *e, int format)
+static int print_declarations(FILE *out, const sim_equations_t *e, int format)
 {
-    unsigned order[SIM_TRUTH_PINS * 4], n = 0;
-    for (unsigned i = 0; i < e->nsignals && n < sizeof(order) / sizeof(order[0]); i++)
+    unsigned *order = calloc(e->nsignals ? e->nsignals : 1, sizeof(*order));
+    unsigned n = 0;
+    if (!order) return 0;
+    for (unsigned i = 0; i < e->nsignals; i++)
         if (declared(e, i)) order[n++] = i;
     for (unsigned i = 1; i < n; i++) {
         unsigned v = order[i], j = i;
@@ -457,6 +459,8 @@ static void print_declarations(FILE *out, const sim_equations_t *e, int format)
             fprintf(out, "%s%-16s %s\n", s->low ? "!" : " ", s->name, role_name(s->role));
         }
     }
+    free(order);
+    return 1;
 }
 
 static void print_equation(FILE *out, const sim_equations_t *e, const sim_eq_equation_t *eq,
@@ -608,11 +612,11 @@ int sim_equations_print(FILE *out, const sim_equations_t *e, int format)
             print_comment_text(out, e->note);
         }
         fputs(" */\n\n", out);
-        print_declarations(out, e, format);
+        if (!print_declarations(out, e, format)) return 0;
         fputc('\n', out);
     } else {
         fprintf(out, "Device   %s\n\n  Pin  Name              Role\n", e->device);
-        print_declarations(out, e, format);
+        if (!print_declarations(out, e, format)) return 0;
         if (e->note[0]) fprintf(out, "\nNote: %s\n", e->note);
         fputs("\n===============================================================================\n"
               "                            Expanded Product Terms\n"

@@ -11,6 +11,8 @@ typedef unsigned char level_t;
 typedef struct {
     graph_t graph;
     sim_truth_t pins;
+    sim_seq_view_t view;
+    unsigned *positions;
     unsigned count, *index;
     level_t *value, *pending;
 } machine_t;
@@ -107,8 +109,8 @@ static int step(void *ctx, const level_t *state, level_t *next, const level_t *d
         memcpy(q, m->pending, m->count);
     }
     next[0] = 1;
-    for (unsigned i = 0; i < m->pins.noutputs; i++) {
-        unsigned p = m->pins.outputs[i];
+    for (unsigned i = 0; i < m->view.noutputs; i++) {
+        unsigned p = m->view.outputs[i];
         level_t x = pad(m, p);
         outputs[p] = x <= 1 ? '0' + x : x;
         if (!stable) {
@@ -129,6 +131,7 @@ static void destroy(void *ctx)
     graph_free(&m->graph);
     free(m->value);
     free(m->pending);
+    free(m->positions);
     free(m->index);
     free(m);
 }
@@ -167,29 +170,43 @@ sim_seq_model_t *graph_sequence(graph_t *g, char *error, size_t size)
     m->value = malloc(g->count);
     m->pending = malloc(g->nregs + 1);
     if (!m->value || !m->index || !m->pending) goto fail;
-    sim_seq_model_t *model = sim_seq_create(m, &ops);
-    if (!model) goto fail;
     sim_truth_t *t = &m->pins;
     snprintf(t->device, sizeof(t->device), "%s", g->device);
-    t->npins = g->npins;
+    unsigned n = g->npins;
+    if (!n || n > UINT16_MAX) goto fail;
+    unsigned *inputs = t->inputs, *outputs = t->outputs;
+    unsigned char *role = t->role;
+    if (n >= SIM_TRUTH_PINS) {
+        m->positions = calloc(n+1, 2*sizeof(unsigned)+1);
+        if (!m->positions) goto fail;
+        inputs = m->positions;
+        outputs = inputs + n + 1;
+        role = (unsigned char *)(outputs + n + 1);
+    }
     int feedback = 0;
-    for (unsigned p = 1; p <= g->npins; p++) {
+    for (unsigned p = 1; p <= n; p++) {
         if (g->pins[p].output) {
-            t->role[p] = SIM_PIN_OUTPUT;
-            t->outputs[t->noutputs++] = p;
+            role[p] = SIM_PIN_OUTPUT;
+            outputs[t->noutputs++] = p;
             feedback |= g->pins[p].input;
         } else if (g->pins[p].input) {
-            t->role[p] = SIM_PIN_INPUT;
-            t->inputs[t->ninputs++] = p;
+            role[p] = SIM_PIN_INPUT;
+            inputs[t->ninputs++] = p;
         }
     }
+    t->npins = n;
+    m->view = (sim_seq_view_t){t->device, n, t->ninputs, t->noutputs, role, inputs, outputs};
+    sim_seq_model_t *model = sim_seq_create_n(m, &ops, &m->view);
+    if (!model) goto fail;
+    for (unsigned p = 1; p <= n; p++)
+        if (*g->pins[p].ball) sim_seq_set_ball(model, p, g->pins[p].ball);
     for (unsigned i = 0; i < g->nregs; i++) {
         if (!g->regs[i].q) continue;
         m->index[m->count++] = i;
         net_t clk = g->nets[g->regs[i].clock];
         if (clk.op == G_PAD) sim_seq_set_clock(model, clk.a);
         for (unsigned p = 1; p <= g->npins; p++)
-            if (g->pins[p].output && g->pins[p].drive == i + 2) t->role[p] = SIM_PIN_REGISTER;
+            if (g->pins[p].output && g->pins[p].drive == g->regs[i].q) role[p] = SIM_PIN_REGISTER;
     }
     sim_seq_set_combinational(model, !m->count && !feedback, m->count ? "storage" : "pad feedback");
     m->graph = *g;
