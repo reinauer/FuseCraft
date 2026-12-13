@@ -114,11 +114,18 @@ def smoke_test(prefix):
         shutil.copytree(prefix / "bin", runtime / "bin")
         shutil.copytree(prefix / "lib", runtime / "lib")
         source = root / "smoke.v"
+        library = root / "library files"
+        library.mkdir()
+        (library / "delayed_gate.v").write_text('''`timescale 1ns/1ps
+module delayed_gate(input a, output y);
+  assign #2 y = ~a;
+endmodule
+''')
         source.write_text('''`timescale 1ns/1ps
 module smoke;
   reg a = 0;
   wire y;
-  assign #2 y = ~a;
+  delayed_gate gate(a, y);
   initial begin
     $dumpfile("smoke.vcd"); $dumpvars(0, smoke);
     #3; if (y !== 1) $fatal(1, "initial propagation");
@@ -136,7 +143,7 @@ endmodule
         if "module smoke" not in expanded.read_text():
             raise RuntimeError("The relocated preprocessor lost its output path")
         run(runtime / ("bin/iverilog" + suffix), "-g2012", "-gspecify", "-N", netlist,
-            "-o", root / "smoke.vvp", source, cwd=root)
+            "-y", library, "-o", root / "smoke.vvp", source, cwd=root)
         if not netlist.is_file():
             raise RuntimeError("The relocated compiler lost its netlist dump path")
         run(runtime / ("bin/vvp" + suffix), "-M", runtime / "lib/ivl", root / "smoke.vvp", cwd=root)

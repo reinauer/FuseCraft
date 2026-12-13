@@ -19,7 +19,7 @@
  const char*mtm  = 0;
  const char*opath = "a.out";
  const char*npath = 0;
-@@ -321,6 +326,62 @@
+@@ -321,6 +326,80 @@
        return pathbuf;
  }
  
@@ -79,16 +79,35 @@
 +      return quoted;
 +}
 +
++/* cmd.exe removes the first and last quotes of a command. Preserve the
++   quoted executable and redirected filenames inside an outer pair. */
++static int execute_command(const char *command)
++{
++#ifdef __MINGW32__
++      size_t size = strlen(command) + 3;
++      char *quoted = malloc(size);
++      int result;
++      assert(quoted);
++      snprintf(quoted, size, "\"%s\"", command);
++      result = system(quoted);
++      free(quoted);
++      return result;
++#else
++      return system(command);
++#endif
++}
++
  static int t_version_only(void)
  {
        int rc;
-@@ -328,15 +389,15 @@
+@@ -328,16 +407,16 @@
        free(source_path);
  
        fflush(0);
 -      snprintf(tmp, sizeof tmp, "%s%civlpp -V", ivlpp_dir, sep);
+-      rc = system(tmp);
 +      snprintf(tmp, sizeof tmp, "%s -V", ivlpp_command);
-       rc = system(tmp);
++      rc = execute_command(tmp);
        if (rc != 0) {
  	    fprintf(stderr, "Unable to get version from \"%s\"\n", tmp);
        }
@@ -96,12 +115,14 @@
        fflush(0);
 -      snprintf(tmp, sizeof tmp, "%s%civl -V -C\"%s\" -C\"%s\"", base, sep,
 -	       iconfig_path, iconfig_common_path);
+-      rc = system(tmp);
 +      snprintf(tmp, sizeof tmp, "%s -V -C%s -C%s", ivl_command,
 +	       quoted_argument(iconfig_path), quoted_argument(iconfig_common_path));
-       rc = system(tmp);
++      rc = execute_command(tmp);
        if (rc != 0) {
  	    fprintf(stderr, "Unable to get version from \"%s\"\n", tmp);
-@@ -356,14 +417,14 @@
+       }
+@@ -356,14 +435,14 @@
  
  static void build_preprocess_command(int e_flag)
  {
@@ -120,7 +141,7 @@
  	       e_flag ? "" : " |");
  }
  
-@@ -380,7 +441,7 @@
+@@ -380,7 +459,7 @@
        strcpy(cmd, tmp);
  
        if (strcmp(opath,"-") != 0) {
@@ -129,7 +150,12 @@
  	    cmd = realloc(cmd, ncmd+strlen(tmp)+1);
  	    strcpy(cmd+ncmd, tmp);
        }
-@@ -442,7 +503,7 @@
+@@ -391,3 +470,3 @@
+-      rc = system(cmd);
++      rc = execute_command(cmd);
+       remove(source_path);
+       free(source_path);
+@@ -442,7 +521,7 @@
  #endif
  
  	/* Build the ivl command. */
@@ -138,7 +164,7 @@
        rc = strlen(tmp);
        cmd = realloc(cmd, ncmd+rc+1);
        strcpy(cmd+ncmd, tmp);
-@@ -457,27 +518,27 @@
+@@ -457,27 +536,27 @@
        }
  
        if (npath != 0) {
@@ -170,7 +196,11 @@
        else
  	    snprintf(tmp, sizeof tmp, " -- -");
        rc = strlen(tmp);
-@@ -1330,6 +1391,8 @@
+@@ -492,2 +571,2 @@
+-      rc = system(cmd);
++      rc = execute_command(cmd);
+       if ( ! getenv("IVERILOG_ICONFIG")) {
+@@ -1330,6 +1409,8 @@
  	    vpi_dir = base;
        if (ivlpp_dir == 0)
  	    ivlpp_dir = base;
@@ -179,7 +209,7 @@
        if (vhdlpp_dir == 0)
  	    vhdlpp_dir = base;
  
-@@ -1484,11 +1547,11 @@
+@@ -1484,11 +1565,11 @@
  	/* Write the preprocessor command needed to preprocess a
  	   single file. This may be used to preprocess library
  	   files. */
@@ -204,3 +234,18 @@
  AC_SUBST(EXEEXT)
  
  # Combined check for Microsoft-related bogosities; sets WIN32 if found
+--- a/pform.cc
++++ b/pform.cc
+@@ -3432 +3432,5 @@
+-	                                             strlen(path) + 4));
++	                                             strlen(path) + 6));
++#ifdef __MINGW32__
++	    strcpy(cmdline, "\"");
++	    strcat(cmdline, ivlpp_string);
++#else
+@@ -3433,0 +3438 @@
++#endif
+@@ -3436,0 +3442,3 @@
++#ifdef __MINGW32__
++	    strcat(cmdline, "\"");
++#endif
