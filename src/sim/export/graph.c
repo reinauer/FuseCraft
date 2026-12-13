@@ -140,7 +140,13 @@ void graph_from_equations(graph_t *g, const sim_equations_t *e)
     for (unsigned i = 0; i < e->nsignals; i++) {
         if (e->signals[i].unused) continue;
         if (!g->nets[i+2].op) fatal_error(ERR_JEDEC_DEVICE, "unresolved logic in HDL export");
-        if (g->regs[i].q && !g->regs[i].clock)
-            fatal_error(ERR_JEDEC_DEVICE, "unresolved storage clock in HDL export");
+        if (g->regs[i].q && !g->regs[i].clock) {
+            /* An explicit low product-term clock is a valid tie-off. */
+            int fixed = 0;
+            for (unsigned k = 0; k < e->nequations; k++)
+                if (e->equations[k].signal == i && (!strcmp(e->equations[k].ext, "ck") ||
+                    !strcmp(e->equations[k].ext, "le"))) fixed = 1;
+            if (!fixed) fatal_error(ERR_JEDEC_DEVICE, "unresolved storage clock in HDL export");
+        }
     }
 }

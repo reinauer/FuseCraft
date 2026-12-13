@@ -26,6 +26,7 @@
  * Part of the CUPL simulator (see sim.c).
  */
 #include "sim.h"
+#include "pld/model.h"
 #include "jedread.h"
 #include "strutil.h"
 #include "devdecode.h"
@@ -2234,6 +2235,8 @@ static int check_device(const char *device, const char *jed_name, int *code, cha
         return 0;
     }
     if (g_jed.nfuses != fuses && !(g_jed.plane && g_jed.nfuses == g_jed.plane->active_fuses) &&
+        /* Some programmers include 16 trailing GAL20RA10 padding bits. */
+        !(g_jed.ra10 && fuses == 3274 && g_jed.nfuses == 3290) &&
         !extra_power_down_disabled(fuses) &&
         !(hdr[HDR_UES_BITS] != 0 && g_jed.nfuses == rd32(hdr + HDR_UES_FUSE) &&
           g_jed.nfuses + hdr[HDR_UES_BITS] == fuses)) {
@@ -5436,9 +5439,44 @@ sym_t *jedec_pin_symbol(const char *name, int *inverted, int *node_level)
     return find_symbol(g_jed.pins[number].name);
 }
 
+/* JEDEC programmers also put a bare part number in the design field.
+ * Only translate complete names. In particular, a QF shared by PAL
+ * layouts is never enough evidence for polarity or register allocation. */
+static const char *programmer_part(const char *name)
+{
+    static const struct { const char *part, *entry; } names[] = {
+        {"EC16P8", "p1016p8"}, {"GAL20RA10", "g20ra10"},
+        {"PAL22V10", "p22v10"}, {"GAL22V10", "g22v10"},
+        {"GAL22V10V", "g22v10lcc"}, {"GAL22CV10", "p22v10"},
+        {"GAL22CV10V", "p22v10lcc"}, {"GAL6001", "g6001"},
+        {"GAL6001V", "g6001lcc"}, {"MAPL128", "mapl128"}, {"MAPL144", "mapl144"},
+        {"PAL16C4", "p1016c4"}, {"PAL16P4", "p1016p4"},
+        {"PAL16PE8", "p1016pe8"}, {"PAL16RD8", "p1016rd8"}, {"PAL16RM4", "p1016rm4"}
+    };
+    for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++) {
+        const char *entry = names[i].entry;
+        if (!strcasecmp(name, names[i].part))
+            return entry;
+        if (!strncmp(entry, "p1016", 5) && !strncasecmp(names[i].part, "PAL", 3) &&
+            (*name == 'P' || *name == 'p') && !strcasecmp(name + 1, entry + 3))
+            return entry;
+    }
+    if (strncasecmp(name, "PAL", 3) || strlen(name) > 12) return NULL;
+    if (!pal_supports_device(name)) return NULL;
+    char *entry = dup_string(name + 2, "PAL name");
+    copy_lowercase(entry, name + 2);
+    entry[0] = 'p';
+    return entry;
+}
+
 /* Only the interactive simulator lets adjacent source files choose the
  * device and prints the pin summary. Library callers may read names. */
 void load_jedec_file(const char *jed_name, int flags)
+{
+    load_jed_logic(jed_name, flags, NULL);
+}
+
+void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra)
 {
     int source_names = (flags & JLOAD_NAMES) != 0;
     int interactive = (flags & JLOAD_INTERACTIVE) != 0;
@@ -5475,6 +5513,12 @@ void load_jedec_file(const char *jed_name, int flags)
     jed_free(&map);
 
     read_header_device(design);
+    if (flags & JLOAD_PART) {
+        int forced = *g_args[4] && *g_args[4] != '&';
+        const char *header = *g_jed.device ? g_jed.device : *part ? part : design;
+        const char *alias = programmer_part(forced ? g_args[4] : header);
+        if (alias) g_args[4] = alias;
+    }
     memset(&g_pld, 0, sizeof(g_pld));
     if (source_names) {
         read_pld();
@@ -5484,6 +5528,11 @@ void load_jedec_file(const char *jed_name, int flags)
                          interactive && (jed150x_name_matches(g_pld.device, g_jed.nfuses, g_jed.qp) ||
                                          jed95_name_matches(g_pld.device, g_jed.nfuses, g_jed.qp)) ?
                          g_pld.device : g_jed.device;
+    if (extra) {
+        int loaded = pld_equations(extra, device, g_jed.qp, g_jed.fuses, g_jed.nfuses);
+        if (loaded < 0) fatal_error(ERR_JEDEC_DEVICE, "invalid GAL6001 or MAPL geometry or mode");
+        if (loaded) return;
+    }
     int graph = jed150x_load(g_jed.fuses, g_jed.nfuses, g_jed.qp, device, design);
     if (!graph && jed95_load(g_jed.fuses, g_jed.nfuses, g_jed.qp, device, part)) {
         graph = 1;
