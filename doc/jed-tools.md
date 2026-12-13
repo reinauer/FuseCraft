@@ -1397,7 +1397,11 @@ For a part with several packages, append the package suffix or give it
 with `--package`. The reader recognizes binary Classic POF by its file
 signature and checks record sizes, matrix geometry and CRC. The Classic
 decoder covers EP610 and EP600I in DIP24 or J28, EP910 and EP900I in
-DIP40 or J44, and EP1810 and EP1800I in J68. PGA routing is unavailable.
+DIP40 or J44, and EP1810 and EP1800I in J68 or PGA68. Use
+`--package pga68` or the full ordering code for a PGA. The numerical
+positions follow the J68 library entry. Graph JSON supplies the physical
+coordinate in `ball`, and scripts can use `set BALL_B7=1`. PGA source
+uses the portable profile. Native placement is unavailable.
 These are functional readback paths. The reader does not recover all
 programming options.
 

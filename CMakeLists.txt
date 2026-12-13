@@ -1676,12 +1676,15 @@ if(Python3_EXECUTABLE)
        (IVERILOG_EXECUTABLE AND VVP_EXECUTABLE AND GHDL_EXECUTABLE AND GALETTE_EXECUTABLE))
         message(FATAL_ERROR "Export tests need iverilog, vvp, ghdl and galette")
     endif()
+    set(_replay_languages)
     if(IVERILOG_EXECUTABLE AND VVP_EXECUTABLE)
+        list(APPEND _replay_languages verilog)
         add_test(NAME jedsim_verilog COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_hdl.py" "$<TARGET_FILE:jedsim>" verilog)
         set_tests_properties(jedsim_verilog PROPERTIES TIMEOUT 900)
     endif()
     if(GHDL_EXECUTABLE)
+        list(APPEND _replay_languages vhdl)
         add_test(NAME jedsim_vhdl COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_hdl.py" "$<TARGET_FILE:jedsim>" vhdl)
         set_tests_properties(jedsim_vhdl PROPERTIES TIMEOUT 900)
@@ -1690,6 +1693,8 @@ if(Python3_EXECUTABLE)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project.py" "$<TARGET_FILE_DIR:jedsim>")
     add_test(NAME jedsim_packages COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_packages.py" "$<TARGET_FILE_DIR:jedsim>")
+    add_test(NAME jedsim_pga COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_pga.py" "$<TARGET_FILE:jedsim>" ${_replay_languages})
     add_test(NAME jedsim_classic COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_classic.py" "$<TARGET_FILE_DIR:jedsim>")
     add_test(NAME jedsim_formats COMMAND "${Python3_EXECUTABLE}" -B

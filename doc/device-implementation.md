@@ -4119,8 +4119,13 @@ masks, the configuration range and CRC before unpacking the parallel
 crosspoints. The matrix decoder receives the same fuse order for JEDEC
 and POF. `tests/jedsim_classic.py` constructs an EP610 in both formats
 and exercises a compiled design for each of the five catalog layouts.
-The 68-pin PGA layout and nonfunctional programming settings remain
-outside that test.
+The EP1810 PGA uses the same array indices as the J-lead package.
+Walk the two outer rings in bottom view from F2, skipping the corners,
+and rotate 180 degrees for the opposite 34 pads. Compare pin roles
+with the Altera Classic EPLD Family Data Sheet, Table 32, p. 785.
+`tests/jedsim_pga.py` checks four independent clocks, the data input
+and registered outputs across the four quadrants. The package mapping
+does not qualify placement or nonfunctional programming settings.
 
 ### PAL, GAL and MAPL compatibility
 
