@@ -3,6 +3,7 @@
 #define LINCUPL_GRAPH_H
 #include <stdint.h>
 #include "sim_equations.h"
+#include "sim_seq.h"
 
 /* Node IDs 0 and 1 are constants. The graph owns all storage, including
  * pin names. IDs stay stable when the decoder's scratch pool goes away. */
@@ -20,7 +21,7 @@ typedef struct {
 typedef struct {
     char name[128];
     unsigned drive, enable;
-    int input, output, drain, termination;
+    int input, output, drain, termination, label_low;
 } pad_t;
 
 typedef struct {
@@ -32,6 +33,7 @@ typedef struct {
 } graph_t;
 
 void graph_init(graph_t *g, const char *device, unsigned nodes, unsigned pins, unsigned regs);
+sim_seq_model_t *graph_sequence(graph_t *g, char *error, size_t size);
 void graph_free(graph_t *g);
 void graph_pin(graph_t *g, unsigned pin, const char *label, int input, int output);
 void graph_from_equations(graph_t *g, const sim_equations_t *e);

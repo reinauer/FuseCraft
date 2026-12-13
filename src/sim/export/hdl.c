@@ -4,6 +4,8 @@
  */
 #include "graph.h"
 #include "sim_export.h"
+#include "platform.h"
+#include "sim_seq.h"
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -209,6 +211,7 @@ static int pin_names(graph_t *g, const char *path, char *error, size_t size)
             seen[p] = 1;
             /* Port values are physical. A label never inserts an inverter. */
             graph_pin(g, (unsigned)p, w + (*w == '/'), 0, 0);
+            g->pins[p].label_low = *w == '/';
         }
     }
     free(seen);
@@ -229,10 +232,9 @@ static int prepare_names(graph_t *g, char *error, size_t size)
         ports++;
         char id[128];
         snprintf(id, sizeof(id), "P%u", i);
-        if (!strcmp(id, p->name)) continue;
         for (unsigned j = 1; j < i; j++) {
             if (!g->pins[j].input && !g->pins[j].output) continue;
-            if (!strcmp(g->pins[j].name, p->name)) {
+            if (!strcasecmp(g->pins[j].name, p->name)) {
                 snprintf(error, size, "duplicate name on pins %u and %u", j, i);
                 return 0;
             }
@@ -263,9 +265,89 @@ static int prepare_names(graph_t *g, char *error, size_t size)
     return 1;
 }
 
+/* Equations are in declared polarity. Rebase both the left side and
+ * every use of a renamed active-low pin before printing the new names. */
+static int rename_signals(sim_equations_t *e, const char *pins, char *error, size_t size)
+{
+    graph_t labels = {.npins = e->npins};
+    labels.pins = calloc(e->npins + 1, sizeof(*labels.pins));
+    if (!labels.pins) {
+        snprintf(error, size, "out of memory reading names");
+        return 0;
+    }
+    int ok = pin_names(&labels, pins, error, size);
+    for (unsigned i = 0; ok && i < e->nsignals; i++) {
+        sim_eq_signal_t *s = &e->signals[i];
+        if (!s->pin || s->pin > e->npins) continue;
+        const pad_t *p = &labels.pins[s->pin];
+        if (!p->name[0]) continue;
+        if (strlen(p->name) >= sizeof(s->name) || !isalpha((unsigned char)p->name[0]) ||
+            strspn(p->name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != strlen(p->name)) {
+            snprintf(error, size, "invalid equation name for pin %u", s->pin);
+            ok = 0;
+            break;
+        }
+        strcpy(s->name, p->name);
+        s->named = 1;
+        if (s->low == p->label_low) continue;
+        s->low = p->label_low;
+        for (unsigned k = 0; k < e->nequations; k++) {
+            sim_eq_equation_t *q = &e->equations[k];
+            if (q->signal == i && (!q->ext[0] || !strcmp(q->ext, "d") ||
+                                  !strcmp(q->ext, "l") || !strcmp(q->ext, "t")))
+                q->negated ^= 1;
+            if (q->clock == (int)i) q->clock_falling ^= 1;
+            for (unsigned h = 0; h < q->ngroups; h++)
+                for (unsigned t = 0; t < q->group[h].nterms; t++) {
+                    sim_eq_term_t *term = &q->group[h].terms[t];
+                    for (unsigned l = 0; l < term->nliterals; l++)
+                        if (term->literals[l].signal == i) term->literals[l].negated ^= 1;
+                }
+        }
+    }
+    free(labels.pins);
+    for (unsigned i = 0; ok && i < e->nsignals; i++)
+        for (unsigned j = 0; j < i; j++)
+            if (!e->signals[i].unused && !e->signals[j].unused &&
+                !strcasecmp(e->signals[i].name, e->signals[j].name) &&
+                e->signals[i].pin != e->signals[j].pin) {
+                snprintf(error, size, "duplicate signal name %s", e->signals[i].name);
+                return 0;
+            }
+    return ok;
+}
+
+static int write_equations(FILE *out, const char *path, const char *library, const char *device,
+                           unsigned flags, int format, const char *pins, char *error, size_t size)
+{
+    sim_equations_t e;
+    if (!sim_jed_equations(path, library, device, flags, &e, error, size)) return 0;
+    int ok = !pins || rename_signals(&e, pins, error, size);
+    for (unsigned i = 0; ok && i < e.nequations; i++) {
+        if (e.equations[i].truncated && (format == SIM_EQ_PLD || (flags & SIM_LOAD_STRICT))) {
+            snprintf(error, size, "cannot export truncated equation for %s",
+                     e.signals[e.equations[i].signal].name);
+            ok = 0;
+        }
+    }
+    if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "mapl", 4)) {
+        snprintf(error, size, "%s requires an external MAPL fitter", e.device);
+        ok = 0;
+    }
+    if (ok && !sim_equations_print(out, &e, format)) {
+        snprintf(error, size, "error writing equations");
+        ok = 0;
+    }
+    sim_equations_free(&e);
+    return ok;
+}
+
 int sim_export(FILE *out, const char *path, const char *library, const char *device,
                unsigned flags, const char *format, const char *pins, char *error, size_t size)
 {
+    int view = !strcmp(format, "text") ? SIM_EQ_TEXT : !strcmp(format, "json") ? SIM_EQ_JSON :
+               !strcmp(format, "cupl") ? SIM_EQ_PLD : -1;
+    if (view >= 0) return write_equations(out, path, library, device, flags, view, pins, error, size);
     graph_t g;
     int vhdl = !strcmp(format, "vhdl");
     int json = !strcmp(format, "graph-json");

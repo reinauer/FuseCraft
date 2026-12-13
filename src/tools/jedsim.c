@@ -60,6 +60,8 @@ static void usage(FILE *out)
                  "  quit\n"
                  "Inputs start at 0, output pins as '*'. The first transition settles\n"
                  "power-up without a clock edge. Levels are pin levels.\n"
+                 "--devices lists decoder models. --formats FILE checks the selected image.\n"
+                 "--package CODE qualifies -d PART. HDL uses --profile=portable.\n"
                  "--format selects text, cupl, json, opal, galette, verilog, vhdl or graph-json.\n"
                  "--pins FILE supplies pin labels for source export. -a selects alternate OPAL operators.\n"
                  "--strict requires framed JEDEC, well-formed fields and valid checksums.\n"
@@ -478,6 +480,72 @@ static int compare_pins(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
+static int source(FILE *out, const char *path, const char *library, const char *device,
+                  unsigned flags, const char *target, const char *pins, int alternate,
+                  int custom, int probe, char *message, size_t size)
+{
+    if (strcmp(target, "opal") && strcmp(target, "galette") && strcmp(target, "galasm"))
+        return sim_export(out, path, library, device, flags, target, pins, message, size);
+    if (custom) {
+        snprintf(message, size, "%s requires the built-in PAL/GAL models", target);
+        return 0;
+    }
+    FILE *diagnostic = probe ? tmpfile() : stderr;
+    if (!diagnostic) {
+        snprintf(message, size, "cannot create diagnostic spool");
+        return 0;
+    }
+    int ok = sim_pld_write(out, diagnostic, path, device, target, pins,
+                           !!(flags & SIM_LOAD_STRICT), alternate, !!(flags & SIM_LOAD_PLD_NAMES));
+    snprintf(message, size, "%s conversion failed", target);
+    if (probe) {
+        rewind(diagnostic);
+        if (fgets(message, (int)size, diagnostic)) message[strcspn(message, "\r\n")] = 0;
+        fclose(diagnostic);
+    }
+    return ok;
+}
+
+static int export_design(const char *path, const char *library, const char *device,
+                         unsigned flags, const char *target, const char *pins,
+                         int alternate, int custom, int list)
+{
+    static const char *const formats[] = {
+        "text", "json", "cupl", "graph-json", "verilog", "vhdl", "opal", "galette"
+    };
+    int any = 0;
+    for (size_t i = 0; i < (list ? sizeof(formats)/sizeof(*formats) : 1); i++) {
+        if (list) target = formats[i];
+        char message[256];
+        FILE *spool = tmpfile();
+        if (!spool) {
+            fprintf(stderr, "jedsim: cannot create output spool\n");
+            return EXIT_ERROR;
+        }
+        int ok = source(spool, path, library, device, flags, target, pins, alternate,
+                        custom, list, message, sizeof(message));
+        if (ok && (fflush(spool) || ferror(spool) || fseek(spool, 0, SEEK_SET))) {
+            snprintf(message, sizeof(message), "cannot read back source");
+            ok = 0;
+        }
+        if (list) {
+            printf("%s\t%s%s\n", target, ok ? "yes" : "no\t", ok ? "" : message);
+        } else if (ok) {
+            char buf[8192];
+            size_t n;
+            while ((n = fread(buf, 1, sizeof(buf), spool))) {
+                if (fwrite(buf, 1, n, stdout) != n) { ok = 0; break; }
+            }
+            if (ferror(spool)) ok = 0;
+        } else {
+            fprintf(stderr, "jedsim: %s: %s\n", path, message);
+        }
+        fclose(spool);
+        any |= ok;
+    }
+    return any && !fflush(stdout) && !ferror(stdout) ? 0 : EXIT_ERROR;
+}
+
 int main(int argc, char **argv)
 {
     lincupl_init_file_mode();
@@ -486,9 +554,14 @@ int main(int argc, char **argv)
     char *script = NULL;
     size_t script_len = 0;
     const char *target = NULL, *pins = NULL;
-    int alternate = 0;
+    int alternate = 0, list = 0;
+    const char *package = NULL, *profile = NULL;
+    if (argc == 2 && !strcmp(argv[1], "--devices")) {
+        sim_export_devices(stdout);
+        return fflush(stdout) || ferror(stdout) ? EXIT_ERROR : 0;
+    }
     unsigned flags = SIM_LOAD_PLD_NAMES;
-    int options = 1, result = EXIT_ERROR, equations = 0, format = SIM_EQ_TEXT;
+    int options = 1, result = EXIT_ERROR, equations = 0;
     jedsim_t sim;
 
     memset(&sim, 0, sizeof(sim));
@@ -510,6 +583,12 @@ int main(int argc, char **argv)
             flags &= ~(unsigned)SIM_LOAD_PLD_NAMES;
         } else if (options && !strcmp(arg, "--strict")) {
             flags |= SIM_LOAD_STRICT;
+        } else if (options && !strcmp(arg, "--formats")) {
+            list = 1;
+        } else if (options && !strcmp(arg, "--package") && !package && i+1 < argc) {
+            package = argv[++i];
+        } else if (options && !strncmp(arg, "--profile=", 10) && !profile) {
+            profile = arg + 10;
         } else if (options && !strcmp(arg, "--equations")) {
             equations = 1;
         } else if (options && !strcmp(arg, "--pins") && !pins && i+1 < argc) {
@@ -544,56 +623,41 @@ int main(int argc, char **argv)
         }
     }
     if (!path || strlen(device) >= sizeof(device_name) || (equations && script) ||
-        (!equations && (target || pins || alternate)) ||
+        (list && (equations || target || script || alternate || profile)) ||
+        (!equations && (target || profile || (pins && !list) || alternate)) ||
         (pins && !(flags & SIM_LOAD_PLD_NAMES)) ||
         (alternate && (!target || strcmp(target, "opal")))) goto bad_usage;
     if (!target) target = "text";
-    if (!strcmp(target, "cupl")) format = SIM_EQ_PLD;
-    else if (!strcmp(target, "json")) format = SIM_EQ_JSON;
     for (size_t i = 0; i <= strlen(device); i++)
         device_name[i] = (char)tolower((unsigned char)device[i]);
+    if (package) {
+        size_t n = strlen(device_name);
+        if (!n || !*package || n + strlen(package) >= sizeof(device_name)) goto bad_usage;
+        for (size_t i = 0; i <= strlen(package); i++)
+            device_name[n+i] = (char)tolower((unsigned char)package[i]);
+    }
+    if (profile) {
+        int hdl = !strcmp(target, "verilog") || !strcmp(target, "vhdl");
+        if (!(hdl && !strcmp(profile, "portable")) &&
+            !( !strcmp(target, "cupl") && !strcmp(profile, "native"))) {
+            fprintf(stderr, "jedsim: unsupported %s profile for %s\n", profile, target);
+            free(script);
+            return EXIT_ERROR;
+        }
+    }
     if (lib_arg) {
         if (strlen(lib_arg) >= sizeof(library)) goto bad_usage;
-        lincupl_resolve_explicit_dl(lib_arg, library, sizeof(library));
+        if (!lincupl_resolve_explicit_dl(lib_arg, library, sizeof(library)) || !lincupl_is_reg_file(library)) {
+            fprintf(stderr, "jedsim: cannot locate library %s\n", lib_arg);
+            free(script);
+            return EXIT_ERROR;
+        }
     } else if (!lincupl_find_default_dl(library, sizeof(library))) {
         snprintf(library, sizeof(library), "lincupl.dl");
     }
-    if (equations) {
-        sim_equations_t description;
-        free(script);
-        if (!strcmp(target, "opal") || !strcmp(target, "galette") || !strcmp(target, "galasm")) {
-            if (lib_arg) goto bad_usage;
-            return sim_pld_export(path, device, target, pins, !!(flags & SIM_LOAD_STRICT),
-                                  alternate, !!(flags & SIM_LOAD_PLD_NAMES)) ? 0 : EXIT_ERROR;
-        }
-        if (format == SIM_EQ_TEXT && strcmp(target, "text")) {
-            if (!sim_export(stdout, path, library, device_name, flags, target, pins,
-                            message, sizeof(message))) {
-                fprintf(stderr, "jedsim: %s: %s\n", path, message);
-                return EXIT_ERROR;
-            }
-            return fflush(stdout) ? EXIT_ERROR : 0;
-        }
-        if (pins) goto bad_usage;
-        if (!sim_jed_equations(path, library, device_name, flags,
-                               &description, message, sizeof(message))) {
-            fprintf(stderr, "jedsim: %s: %s\n", path, message);
-            return EXIT_ERROR;
-        }
-        for (unsigned i = 0; i < description.nequations; i++) {
-            if (description.equations[i].truncated &&
-                (format == SIM_EQ_PLD || (flags & SIM_LOAD_STRICT))) {
-                fprintf(stderr, "jedsim: cannot export truncated equation for %s\n",
-                        description.signals[description.equations[i].signal].name);
-                sim_equations_free(&description);
-                return EXIT_ERROR;
-            }
-        }
-        result = sim_equations_print(stdout, &description, format) ? 0 : EXIT_ERROR;
-        sim_equations_free(&description);
-        if (fflush(stdout) == EOF) result = EXIT_ERROR;
-        return result;
-    }
+    if (equations || list)
+        return export_design(path, library, device_name, flags, target, pins,
+                             alternate, lib_arg != NULL, list);
     if (!sim_jed_seq_load_ex(path, library, device_name, flags,
                              &sim.model, message, sizeof(message))) {
         fprintf(stderr, "jedsim: %s: %s\n", path, message);

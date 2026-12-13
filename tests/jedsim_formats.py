@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: BSD-2-Clause
+"""Check all compatibility layouts and the shared export interface."""
+import gzip
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parent / 'src/sim/pld/tests'))
+from devices import DEVICES
+from equations import jedec, probe_map, put_term
+
+BIN = Path(sys.argv[1]).resolve()
+
+
+def run(tool, *args, expected=0):
+    name = tool + ('.exe' if os.name == 'nt' else '')
+    p = subprocess.run([BIN / name, *args], capture_output=True, text=True, timeout=30)
+    assert p.returncode == expected, (args, p.returncode, p.stdout[:100], p.stderr[:500])
+    if expected:
+        assert p.stderr and not p.stdout, (args, p.stdout[:100])
+    return p.stdout
+
+
+def layouts():
+    assert len(DEVICES) == 80
+    for d in DEVICES:
+        bits = probe_map(d, [('X', '!Y')])
+        if d.kind == 'T':
+            put_term(bits, d.address - d.width, d.width, [], {})
+        if d.kind == '6001':
+            bits[8218:8222] = [1] * 4  # bypass both input banks
+        if d.kind == 'V8':
+            bits[64*d.width + 80] = 1  # enable the programmed product
+        f = Path(d.name + '.jed')
+        f.write_bytes(jedec(d, bits))
+        args = ('--no-names', '--equations', f)
+        graph = json.loads(run('jedsim', *args, '--format=graph-json'))
+        nodes = {n[0] for n in graph['nodes']}
+        assert graph['npins'] == d.pins, d
+        for port in graph['ports']:
+            assert {port['data'], port['enable']} <= nodes, (d, port)
+        assert run('jedsim', *args, '--json') == run(
+            'jedsim', *args, '-d', graph['device'], '--format=json'), d
+        run('jedsim', '--no-names', '-e', 'step', f)
+        if d.kind in ('C', 'T', '6001', 'V10', 'V8'):
+            cmd = f'step;set P{d.x}=1;step;set P{d.y}=1;step'
+            actual = run('jedsim', '--no-names', '-e', cmd, f)
+            levels = ''.join(line.split(f'P{d.output}=')[1][0] for line in actual.splitlines())
+            assert levels == ('HLH' if d.negative else 'LHL'), (d, actual)
+        if d.kind == 'MAPL':
+            for jk in (0, 1):
+                node = 11 if d.name == 'MAPL128' else 3
+                bits[14622+node] = jk
+                bits[14595+node] = jk  # enable D or keep K low
+                for i in range(3):
+                    bits[14568+i] = 1  # keep the page register cleared
+                put_term(bits, 14394, 58, [], {})
+                f.write_bytes(jedec(d, bits))
+                actual = run('jedsim', '--no-names', '-e', 'set P6=1;step;set P1=1;step', f)
+                assert f'P{d.output}=H' in actual.splitlines()[-1], (d, actual)
+
+
+def cli():
+    f = Path('bus.jed')
+    f.write_bytes(gzip.decompress((ROOT/'xc9500/bus-xc9536pc44.jed.gz').read_bytes()))
+    assert 'xc9536pc44' in run('jedsim', '--devices')
+    assert 'verilog\tyes' in run('jedsim', '--formats', f)
+    for fmt in ('json', 'text', 'graph-json', 'verilog', 'vhdl', 'cupl'):
+        arg = '--format=' + fmt
+        reference = run('jedsim', '--equations', '--no-names', arg, f)
+        assert reference == run('jed2pld', '-s', '-o', '-', arg, f)
+        assert reference == run('jedsim', '-d', 'xc9536', '--package', 'pc44',
+                                '--equations', '--no-names', arg, f)
+    pin = json.loads(run('jedsim', '--equations', '--format=graph-json', f))['ports'][0]['pin']
+    pins = Path('board.pins')
+    pins.write_text(f'/Board:{pin}\n')
+    for fmt in ('json', 'text', 'graph-json', 'verilog', 'vhdl', 'cupl'):
+        assert 'Board' in run('jedsim', '--equations', '--format=' + fmt, '--pins', pins, f)
+    pins.write_text(f'x:{pin} y:{pin}\n')
+    out = Path('saved.v')
+    out.write_text('old\n')
+    run('jed2pld', '-s', '--format=verilog', '--pins', pins, '-o', out, f, expected=2)
+    assert out.read_text() == 'old\n'
+    run('jed2pld', '-s', '-u', 'missing.dl', '-o', '-', f, expected=2)
+    run('jedsim', '--equations', '--json', '--format=verilog', f, expected=2)
+    run('jedsim', '--equations', '--format=verilog', '--pins', pins, f, expected=2)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    cwd = os.getcwd()
+    try:
+        os.chdir(tmp)
+        cli()
+        layouts()
+    finally:
+        os.chdir(cwd)

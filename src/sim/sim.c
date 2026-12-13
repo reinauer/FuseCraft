@@ -28,6 +28,7 @@
 #include "seq.h"
 #include "equations.h"
 #include "export/graph.h"
+#include "pld/model.h"
 #include <ctype.h>
 #include <time.h>
 #include "locate.h"
@@ -1088,7 +1089,8 @@ int sim_jed_seq_load(const char *path, const char *library, const char *device,
     return sim_jed_seq_load_ex(path, library, device, 0, model, error, size);
 }
 
-int sim_jed_seq_load_ex(const char *path, const char *library, const char *device,
+static int load_sequence(sim_equations_t *extra, graph_t *graph,
+                         const char *path, const char *library, const char *device,
                         unsigned flags, sim_seq_model_t **model, char *error, size_t size)
 {
     *model = NULL;
@@ -1115,16 +1117,20 @@ int sim_jed_seq_load_ex(const char *path, const char *library, const char *devic
         } else {
             g_dir_prefix = dup_string("", "initialization");
         }
-        load_jedec_file(path, ((flags & SIM_LOAD_PLD_NAMES) ? JLOAD_NAMES : 0) |
-                              ((flags & SIM_LOAD_STRICT) ? JLOAD_STRICT : 0));
+        load_jed_logic(path, JLOAD_PART | ((flags & SIM_LOAD_PLD_NAMES) ? JLOAD_NAMES : 0) |
+                              ((flags & SIM_LOAD_STRICT) ? JLOAD_STRICT : 0), extra);
         sim_seq_model_t *result;
-        if (jed150x_active()) result = jed150x_seq_copy(error, size);
+        if (extra->device[0]) {
+            eq_finish(extra);
+            graph_from_equations(graph, extra);
+            result = graph_sequence(graph, error, size);
+        } else if (jed150x_active()) result = jed150x_seq_copy(error, size);
         else if (jed95_active()) result = jed95_seq_copy(error, size);
         else {
             sim_allocate();
             result = sim_legacy_seq_copy(error, size);
         }
-        if (result && !describe_model(result, flags, error, size)) {
+        if (result && !extra->device[0] && !describe_model(result, flags, error, size)) {
             sim_seq_free(result);
             result = NULL;
         }
@@ -1136,6 +1142,17 @@ int sim_jed_seq_load_ex(const char *path, const char *library, const char *devic
     jed150x_reset();
     jed95_reset();
     return *model != NULL;
+}
+
+int sim_jed_seq_load_ex(const char *path, const char *library, const char *device,
+                        unsigned flags, sim_seq_model_t **model, char *error, size_t size)
+{
+    sim_equations_t extra = {0};
+    graph_t graph = {0};
+    int ok = load_sequence(&extra, &graph, path, library, device, flags, model, error, size);
+    sim_equations_free(&extra);
+    graph_free(&graph);
+    return ok;
 }
 
 /* A design name cupl accepts, from the base name of the map. */
@@ -1181,8 +1198,8 @@ static int read_logic(graph_t *graph, const char *path, const char *library, con
         } else {
             g_dir_prefix = dup_string("", "initialization");
         }
-        load_jedec_file(path, ((flags & SIM_LOAD_PLD_NAMES) ? JLOAD_NAMES : 0) |
-                              ((flags & SIM_LOAD_STRICT) ? JLOAD_STRICT : 0));
+        load_jed_logic(path, JLOAD_PART | ((flags & SIM_LOAD_PLD_NAMES) ? JLOAD_NAMES : 0) |
+                              ((flags & SIM_LOAD_STRICT) ? JLOAD_STRICT : 0), equations);
         design_name(path, equations->name, sizeof(equations->name));
         if (graph && jed150x_active()) {
             jed150x_graph(graph);
@@ -1192,7 +1209,7 @@ static int read_logic(graph_t *graph, const char *path, const char *library, con
             jed150x_equations(equations);
         } else if (jed95_active()) {
             jed95_equations(equations);
-        } else {
+        } else if (!equations->device[0]) {
             sim_allocate();
             equations_legacy(equations);
         }
