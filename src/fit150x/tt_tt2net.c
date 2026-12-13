@@ -1308,6 +1308,21 @@ static void tt2_apply_active_low(FitEntity *entity, char *name)
  * and not connected to an instance is one signal: the output takes over
  * the input's id (a node additionally becomes a local).  Returns 0 after
  * an error. */
+/* A node that no function reads (it is not in .ilb) becomes a local in a
+ * design with registers (lib_output_to_local), and like any local without
+ * readers it is then left out.  A design without registers has no netlist
+ * for lib_output_to_local; the node becomes a local all the same, so that
+ * it does not take a pin as an output of its own. */
+static void tt2_unread_node_to_local(FitEntity *entity, const char *name)
+{
+    FitVariable *v = var_list_find_name(entity->outputs, name);
+
+    if (v == NULL)
+        return;
+    entity->locals = tt2_list_add_counted(entity->locals, v, &entity->n_local);
+    entity->outputs = tt2_list_del_counted(entity->outputs, v, &entity->n_out);
+}
+
 int tt2_apply_node_decls(FitEntity *entity)
 {
     int ok = 1;
@@ -1352,7 +1367,10 @@ int tt2_apply_node_decls(FitEntity *entity)
                 fprintf(g_msg, "Error : Node %s Has no equation\n", decl->name);
                 return 0;
             }
-            lib_output_to_local(entity, decl->name);
+            if (entity->net == NULL)
+                tt2_unread_node_to_local(entity, decl->name);
+            else
+                lib_output_to_local(entity, decl->name);
         }
     }
     if (g_tt2_node_decls != NULL)
