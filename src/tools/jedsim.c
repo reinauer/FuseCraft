@@ -64,7 +64,8 @@ static void usage(FILE *out)
                  "--profile=portable enables generic abel, ahdl and virtual cupl.\n"
                  "--package CODE qualifies -d PART. HDL uses --profile=portable.\n"
                  "--format selects text, cupl, json, opal, galette, verilog, vhdl or graph-json.\n"
-                 "--pins FILE supplies pin labels for source export. -a selects alternate OPAL operators.\n"
+                 "--labels reads NOTE PINS for export. --pins FILE enables labels and overrides names.\n"
+                 "-a selects alternate OPAL operators.\n"
                  "--strict requires framed JEDEC, well-formed fields and valid checksums.\n"
                  "--equations prints the logic of the fuse map as CUPL equations, like the\n"
                  "Expanded Product Terms of a .doc file; --pld writes a .pld for the same\n"
@@ -605,6 +606,9 @@ int main(int argc, char **argv)
             equations = 1;
         } else if (options && !strcmp(arg, "--pins") && !pins && i+1 < argc) {
             pins = argv[++i];
+            flags |= SIM_EXPORT_LABELS;
+        } else if (options && !strcmp(arg, "--labels")) {
+            flags |= SIM_EXPORT_LABELS;
         } else if (options && !strcmp(arg, "-a")) {
             alternate = 1;
         } else if (options && !target && !strcmp(arg, "--pld")) {
@@ -637,7 +641,7 @@ int main(int argc, char **argv)
     if (!path || strlen(device) >= sizeof(device_name) || (equations && script) ||
         (list && (equations || target || script || alternate || profile)) ||
         (!equations && (target || profile || (pins && !list) || alternate)) ||
-        (pins && !(flags & SIM_LOAD_PLD_NAMES)) ||
+        ((flags & SIM_EXPORT_LABELS) && (!(flags & SIM_LOAD_PLD_NAMES) || (!equations && !list))) ||
         (alternate && (!target || strcmp(target, "opal")))) goto bad_usage;
     if (!target) target = "text";
     for (size_t i = 0; i <= strlen(device); i++)

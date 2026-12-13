@@ -155,9 +155,9 @@ static void write_json(FILE *f, const graph_t *g)
         const pad_t *p = &g->pins[i];
         if (!p->input && !p->output) continue;
         fprintf(f, "%s\n{\"pin\":%u,\"name\":\"%s\",\"read\":%d,\"output\":%d,"
-                "\"data\":%u,\"enable\":%u,\"open_drain\":%d,\"termination\":%d}",
+                "\"data\":%u,\"enable\":%u,\"open_drain\":%d,\"termination\":%d,\"active_low_label\":%d}",
                 first ? "" : ",", i, p->name, p->input, p->output, p->drive, p->enable,
-                p->drain, p->termination);
+                p->drain, p->termination, p->label_low);
         first = 0;
     }
     fputs("],\"nodes\":[", f);
@@ -180,41 +180,47 @@ static void write_json(FILE *f, const graph_t *g)
     fputs("]}\n", f);
 }
 
-static int pin_names(graph_t *g, const char *path, char *error, size_t size)
+static int read_names(graph_t *g, char *line, int explicit_names)
 {
+    for (char *w = strtok(line, " \r\n\t"); w; w = strtok(NULL, " \r\n\t")) {
+        if (*w == '#' && explicit_names) break;
+        char *colon = strrchr(w, ':');
+        if (!colon || colon == w || colon - w > 79 || !isdigit((unsigned char)colon[1]))
+            return 0;
+        *colon++ = 0;
+        char *end;
+        unsigned long pin = strtoul(colon, &end, 10);
+        if (*end || !pin || pin > g->npins || !strcmp(w, "/")) return 0;
+        pad_t *p = &g->pins[pin];
+        if (p->name[0] && p->named == explicit_names) return 0;
+        p->named = explicit_names;
+        p->label_low = *w == '/';
+        strcpy(p->name, w + p->label_low);
+    }
+    return 1;
+}
+
+static int pin_names(graph_t *g, char **notes, const char *path, char *error, size_t size)
+{
+    for (unsigned i = 0; notes && notes[i]; i++) {
+        if (!read_names(g, notes[i], 0)) {
+            snprintf(error, size, "NOTE PINS %u: invalid or duplicate pin assignment", i + 1);
+            return 0;
+        }
+    }
+    if (!path) return 1;
     FILE *f = fopen(path, "r");
     if (!f) {
         snprintf(error, size, "cannot open %s", path);
         return 0;
     }
-    unsigned char *seen = calloc(g->npins + 1, 1);
     char line[4096];
     unsigned lineno = 0;
-    int ok = seen != NULL;
+    int ok = 1;
     while (ok && fgets(line, sizeof(line), f)) {
         lineno++;
-        if (!strchr(line, '\n') && !feof(f)) { ok = 0; break; }
-        for (char *w = strtok(line, " \r\n\t"); w; w = strtok(NULL, " \r\n\t")) {
-            if (*w == '#') break;
-            char *colon = strrchr(w, ':');
-            if (!colon || colon == w || colon - w > 79 || !isdigit((unsigned char)colon[1])) {
-                ok = 0;
-                break;
-            }
-            *colon++ = 0;
-            char *end;
-            unsigned long p = strtoul(colon, &end, 10);
-            if (*end || !p || p > g->npins || seen[p] || !strcmp(w, "/")) {
-                ok = 0;
-                break;
-            }
-            seen[p] = 1;
-            /* Port values are physical. A label never inserts an inverter. */
-            graph_pin(g, (unsigned)p, w + (*w == '/'), 0, 0);
-            g->pins[p].label_low = *w == '/';
-        }
+        ok = (strchr(line, '\n') || feof(f)) && read_names(g, line, 1);
     }
-    free(seen);
     if (ferror(f)) ok = 0;
     fclose(f);
     if (!ok) snprintf(error, size, "%s line %u: invalid or duplicate pin assignment", path, lineno);
@@ -230,8 +236,6 @@ static int prepare_names(graph_t *g, char *error, size_t size)
         pad_t *p = &g->pins[i];
         if (!p->output && !p->input) continue;
         ports++;
-        char id[128];
-        snprintf(id, sizeof(id), "P%u", i);
         for (unsigned j = 1; j < i; j++) {
             if (!g->pins[j].input && !g->pins[j].output) continue;
             if (!strcasecmp(g->pins[j].name, p->name)) {
@@ -247,7 +251,7 @@ static int prepare_names(graph_t *g, char *error, size_t size)
     for (unsigned i = 1; i <= g->npins; i++) {
         pad_t *p = &g->pins[i];
         if (!p->output && !p->input) continue;
-        char id[128];
+        char id[sizeof(p->name)];
         size_t k = (size_t)snprintf(id, sizeof(id), "P%u", i);
         if (!strcmp(id, p->name)) continue;
         id[k++] = '_';
@@ -267,20 +271,31 @@ static int prepare_names(graph_t *g, char *error, size_t size)
 
 /* Equations are in declared polarity. Rebase both the left side and
  * every use of a renamed active-low pin before printing the new names. */
-static int rename_signals(sim_equations_t *e, const char *pins, char *error, size_t size)
+int export_labels(graph_t *g, sim_equations_t *e, char **notes, const char *pins,
+                  char *error, size_t size)
 {
-    graph_t labels = {.npins = e->npins};
-    labels.pins = calloc(e->npins + 1, sizeof(*labels.pins));
+    graph_t labels = {.npins = g ? g->npins : e->npins};
+    labels.pins = calloc(labels.npins + 1, sizeof(*labels.pins));
     if (!labels.pins) {
         snprintf(error, size, "out of memory reading names");
         return 0;
     }
-    int ok = pin_names(&labels, pins, error, size);
+    int ok = pin_names(&labels, notes, pins, error, size);
+    if (g) {
+        for (unsigned i = 1; ok && i <= g->npins; i++) {
+            const pad_t *p = &labels.pins[i];
+            if (!p->name[0] || (!p->named && g->pins[i].named)) continue;
+            strcpy(g->pins[i].name, p->name);
+            g->pins[i].label_low = p->label_low;
+        }
+        free(labels.pins);
+        return ok;
+    }
     for (unsigned i = 0; ok && i < e->nsignals; i++) {
         sim_eq_signal_t *s = &e->signals[i];
         if (!s->pin || s->pin > e->npins) continue;
         const pad_t *p = &labels.pins[s->pin];
-        if (!p->name[0]) continue;
+        if (!p->name[0] || (!p->named && s->named)) continue;
         if (strlen(p->name) >= sizeof(s->name) || !isalpha((unsigned char)p->name[0]) ||
             strspn(p->name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != strlen(p->name)) {
             snprintf(error, size, "invalid equation name for pin %u", s->pin);
@@ -321,8 +336,8 @@ static int write_equations(FILE *out, const char *path, const char *library, con
                            unsigned flags, int format, const char *pins, char *error, size_t size)
 {
     sim_equations_t e;
-    if (!sim_jed_equations(path, library, device, flags, &e, error, size)) return 0;
-    int ok = !pins || rename_signals(&e, pins, error, size);
+    if (!sim_load_export(NULL, path, library, device, flags, &e, pins, error, size)) return 0;
+    int ok = 1;
     for (unsigned i = 0; ok && i < e.nequations; i++) {
         if (e.equations[i].truncated && (format == -2 || format == SIM_EQ_PLD || (flags & SIM_LOAD_STRICT))) {
             snprintf(error, size, "cannot export truncated equation for %s",
@@ -358,7 +373,8 @@ int sim_export(FILE *out, const char *path, const char *library, const char *dev
                !strcmp(format, "cupl") ? SIM_EQ_PLD : -1;
     if (!strcmp(format, "virtual")) view = -2;
     if (view != -1) return write_equations(out, path, library, device, flags, view, pins, error, size);
-    graph_t g;
+    graph_t g = {0};
+    sim_equations_t e;
     int vhdl = !strcmp(format, "vhdl");
     int json = !strcmp(format, "graph-json");
     int boolean = !strcmp(format, "abel") || !strcmp(format, "ahdl") ||
@@ -367,8 +383,8 @@ int sim_export(FILE *out, const char *path, const char *library, const char *dev
         snprintf(error, size, "unknown source format %s", format);
         return 0;
     }
-    if (!sim_load_graph(path, library, device, flags, &g, error, size)) return 0;
-    int ok = (!pins || pin_names(&g, pins, error, size)) && prepare_names(&g, error, size);
+    if (!sim_load_export(&g, path, library, device, flags, &e, pins, error, size)) return 0;
+    int ok = prepare_names(&g, error, size);
     if (ok) {
         if (boolean) ok = graph_boolean(out, &g, format, error, size);
         else if (json) write_json(out, &g);

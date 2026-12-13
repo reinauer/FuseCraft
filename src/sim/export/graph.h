@@ -19,9 +19,9 @@ typedef struct {
 } storage_t;
 
 typedef struct {
-    char name[128];
+    char name[256];
     unsigned drive, enable;
-    int input, output, drain, termination, label_low;
+    int input, output, drain, termination, label_low, named;
 } pad_t;
 
 typedef struct {
@@ -40,6 +40,9 @@ void graph_pin(graph_t *g, unsigned pin, const char *label, int input, int outpu
 void graph_from_equations(graph_t *g, const sim_equations_t *e);
 void jed95_graph(graph_t *g);
 void jed150x_graph(graph_t *g);
-int sim_load_graph(const char *path, const char *library, const char *device,
-                   unsigned flags, graph_t *g, char *error, size_t size);
+int sim_load_export(graph_t *graph, const char *path, const char *library, const char *device,
+                    unsigned flags, sim_equations_t *equations, const char *pins,
+                    char *error, size_t size);
+int export_labels(graph_t *g, sim_equations_t *e, char **notes, const char *pins,
+                  char *error, size_t size);
 #endif

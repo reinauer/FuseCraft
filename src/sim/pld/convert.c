@@ -1231,7 +1231,7 @@ static int write_design(FILE *out, const struct conversion *c, const struct deco
         }
         snprintf(device, sizeof(device), "%s", c->device);
         for (char *p = device; *p; p++) *p = (char)tolower((unsigned char)*p);
-        unsigned flags = strict ? SIM_LOAD_STRICT : 0;
+        unsigned flags = SIM_EXPORT_LABELS | (strict ? SIM_LOAD_STRICT : 0);
         if (!sim_export(out, input_path, library, device, flags, source_format ? source_format : "cupl",
                         pin_file, message, sizeof(message))) {
             fprintf(c->err, "%s: %s\n", input_path, message);
