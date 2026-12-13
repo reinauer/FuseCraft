@@ -1537,8 +1537,11 @@ void jed95_graph(graph_t *g)
     }
     for (unsigned pin = 1; pin <= g->npins; pin++) {
         if (!chip->input_used[pin] && !chip->output_used[pin]) continue;
-        int low;
-        graph_pin(g, pin, jedec_pin_name(pin, &low), chip->input_used[pin], chip->output_used[pin]);
+        int low = 0;
+        const char *label = jedec_pin_name(pin, &low);
+        g->pins[pin].named = label != NULL;
+        g->pins[pin].label_low = low;
+        graph_pin(g, pin, label, chip->input_used[pin], chip->output_used[pin]);
         pad_t *p = &g->pins[pin];
         p->termination = chip->keeper;
         if (!p->output) continue;

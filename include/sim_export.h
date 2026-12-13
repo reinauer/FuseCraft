@@ -3,6 +3,8 @@
 #define LINCUPL_SIM_EXPORT_H
 #include <stdio.h>
 
+enum { SIM_EXPORT_LABELS = 1u << 2 };
+
 void sim_export_devices(FILE *out);
 
 /* Load one design and write only after all target checks have passed. */

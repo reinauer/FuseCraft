@@ -106,6 +106,40 @@ def boolean():
     run('cupl', '-a', '-u', BIN.parent / 'share/lincupl/lincupl.dl', 'portable.pld')
 
 
+def names():
+    f = Path('labels.jed')
+    source = gzip.decompress((ROOT/'xc9500/comb-xc9536pc44.jed.gz').read_bytes())
+    def notes(words):
+        data = source.split(b'\x03')[0].replace(b'QP44*', b'QP44*NOTE PINS ' + words + b'*')
+        f.write_bytes(data + b'\x030000')
+
+    notes(b'/GATE:34 Status:9')
+    flags = ('--equations', '--format=graph-json', f)
+    def ports(*args):
+        graph = json.loads(run('jedsim', *flags, *args))
+        return {p['pin']: p for p in graph['ports']}
+    assert ports()[34]['name'] == 'P34'
+    named = ports('--labels')
+    assert named[34]['name'] == 'P34_GATE' and named[34]['active_low_label']
+    assert named[9]['name'] == 'P9_Status'
+    assert 'GATE' in run('jed2pld', '-s', '-o', '-', *flags[1:])
+    Path('labels.pld').write_text('Name labels; Device xc9536pc44; Pin 34=Companion;\n')
+    assert ports('--labels')[34]['name'].lower() == 'p34_companion'
+    pins = Path('labels.pins')
+    pins.write_text('/Board:34\n')
+    actual = ports('--pins', pins)
+    assert actual[34]['name'] == 'P34_Board' and actual[9]['name'] == 'P9_Status'
+    assert 'Status' in run('jedsim', '--equations', '--pld', '--pins', pins, f)
+    run('jedsim', *flags, '--no-names', '--labels', expected=2)
+    run('jedsim', *flags, '--no-names', '--pins', pins, expected=2)
+    pins.write_text('a'*79 + ':9\n')
+    assert ports('--pins', pins)[9]['name'] == 'P9_' + 'a'*79
+    for invalid in (b'a:18 a:9', b'a:9 b:9', b'a:45', b'a:0', b'a:4z', b'a'*80 + b':9'):
+        notes(invalid)
+        run('jedsim', *flags, '--labels', expected=2)
+        run('jedsim', *flags, '--no-names')
+
+
 def cli():
     f = Path('bus.jed')
     f.write_bytes(gzip.decompress((ROOT/'xc9500/bus-xc9536pc44.jed.gz').read_bytes()))
@@ -136,6 +170,7 @@ with tempfile.TemporaryDirectory() as tmp:
     cwd = os.getcwd()
     try:
         os.chdir(tmp)
+        names()
         cli()
         boolean()
         layouts()

@@ -26,6 +26,7 @@
  * Part of the CUPL simulator (see sim.c).
  */
 #include "sim.h"
+#include <ctype.h>
 #include "pld/model.h"
 #include "classic.h"
 #include "jedread.h"
@@ -5474,10 +5475,10 @@ static const char *programmer_part(const char *name)
  * device and prints the pin summary. Library callers may read names. */
 void load_jedec_file(const char *jed_name, int flags)
 {
-    load_jed_logic(jed_name, flags, NULL);
+    load_jed_logic(jed_name, flags, NULL, NULL);
 }
 
-void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra)
+void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, char ***notes)
 {
     int source_names = (flags & JLOAD_NAMES) != 0;
     int interactive = (flags & JLOAD_INTERACTIVE) != 0;
@@ -5518,6 +5519,22 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra)
         if (!strncmp(map.fields[i], "N DEVICE ", 9)) note = map.fields[i] + 9;
         else if (extra && !strncasecmp(map.fields[i], "ND EP", 5)) note = map.fields[i] + 3;
     part = dup_string(note, "initialization");
+    if (notes) {
+        /* Retain only pin declarations from this validated image. */
+        size_t n = 0;
+        *notes = alloc_tracked((map.nfields + 1) * sizeof(char *), "pin notes");
+        for (size_t i = 0; i < map.nfields; i++) {
+            const char *field = map.fields[i];
+            if (strncasecmp(field, "NOTE", 4) || !isspace((unsigned char)field[4])) continue;
+            field += 4;
+            field += strspn(field, " \t\r\n");
+            size_t len = strcspn(field, " \t\r\n");
+            if ((len == 3 && !strncasecmp(field, "PIN", 3)) ||
+                (len == 4 && !strncasecmp(field, "PINS", 4)))
+                (*notes)[n++] = dup_string(field + len, "pin notes");
+        }
+        (*notes)[n] = NULL;
+    }
     jed_free(&map);
 
     read_header_device(design);
