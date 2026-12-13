@@ -17,6 +17,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
 #include <QPlainTextEdit>
@@ -1250,6 +1251,19 @@ int runLinSimSelfTest() {
             st.check(runAction && runAction->isEnabled() && cancelAction && !cancelAction->isEnabled(),
                      QStringLiteral("Timing simulation restores run and cancellation controls"));
             timedWin.document().modified = false;
+            const bool xcWritten = source.open(QIODevice::WriteOnly | QIODevice::Truncate) && source.write(
+                "Name timingui; Device xc9536xlpc44;\nPin 5=clk; Pin 1=a; Pin 2=q; q.d=a; q.ck=clk;\n") > 0 &&
+                vectors.open(QIODevice::WriteOnly | QIODevice::Truncate) && vectors.write(
+                "ORDER: clk,a,q; VECTORS:\n00X\nC1X\nC0X\n") > 0;
+            source.close(); vectors.close();
+            succeeded = false;
+            const bool violating = xcWritten && timedWin.openDocument(vectorsPath, &err) &&
+                timedWin.runTimingSimulation(8000, false, &err);
+            if (violating && runner->isRunning()) { deadline.start(90000); loop.exec(); }
+            const auto *status = timedWin.findChild<QLabel *>(QStringLiteral("StatusBadge"));
+            st.check(violating && succeeded && !runner->violations().isEmpty() &&
+                     timedWin.timedWaveformsActive() && status && status->text().contains(QStringLiteral("Timing violations")),
+                     QStringLiteral("Timing violations retain the VCD and show an error status"), err + runner->log());
         } else std::fprintf(stdout, "  [SKIP] Icarus Verilog is unavailable for the timing action test\n");
     }
 

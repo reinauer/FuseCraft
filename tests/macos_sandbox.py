@@ -39,7 +39,9 @@ def main():
             print(f"In the Open Project Folder dialog, choose:\n{project}", flush=True)
             for mode in ("--sandbox-workflow", "--sandbox-restore"):
                 subprocess.run(command + [mode, str(project)], env=env, check=True, timeout=150)
-            for name in ("workflow.jed", "workflow.wo", "workflow.png", "nested.jed"):
+            for name in ("workflow.jed", "workflow.wo", "workflow.png", "nested.jed",
+                         "nested-timing.vcd", "nested-restored-timing.vcd",
+                         "xc-timing.vcd", "xc-restored-timing.vcd"):
                 if (project / name).stat().st_size == 0:
                     raise AssertionError(f"Empty workflow artifact: {name}")
 
