@@ -5,7 +5,7 @@
   "NET \"clk\" LOC = \"P30\";",
   "NET \"rst\" LOC = \"P143\";"
  ],
- "cpldfit_options": "",
+ "fit_options": "",
  "pins": {
   "clk": 30,
   "rst": 143,

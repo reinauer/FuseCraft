@@ -13,7 +13,7 @@
   "NET \"q4\" LOC = \"P50\";",
   "NET \"q5\" LOC = \"P3\";"
  ],
- "cpldfit_options": "",
+ "fit_options": "",
  "pins": {
   "clk": 9,
   "rst": 74,

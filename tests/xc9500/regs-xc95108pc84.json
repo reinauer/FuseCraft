@@ -14,7 +14,7 @@
   "NET \"s2\" LOC = \"P82\";",
   "NET \"tq\" LOC = \"P21\";"
  ],
- "cpldfit_options": "",
+ "fit_options": "",
  "pins": {
   "clk": 9,
   "d": 31,

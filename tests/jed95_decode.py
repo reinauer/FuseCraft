@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # Copyright (c) 2026, LinCUPL team
-"""Decode XC9500XL fuse maps made by the Xilinx fitter and check them.
+"""Decode reference fuse maps of the XC9500XL and check them.
 
 tests/xc95xl holds small Verilog designs (*.v) and, per design and part,
-the fuse map the Xilinx ISE 14.7 fitter (cpldfit) made of it (*.jed.gz,
-the unchanged .jed compressed) and a description (*.json): the part, the
-pin constraints and fitter options used, the pin of every port, and a
+a reference fuse map made of it (*.jed.gz, the unchanged .jed
+compressed) and a description (*.json): the part, the pin constraints
+and fitter options used, the pin of every port, and a
 vector sequence with the outputs Icarus Verilog computed for the design.
 tests/xc9500 holds the same for the 5 V XC9500, which is decoded and
 checked the same way.

@@ -2,7 +2,7 @@
  "design": "wide.v",
  "part": "xc95144-15-TQ100",
  "ucf": [],
- "cpldfit_options": "",
+ "fit_options": "",
  "pins": {
   "s0": 74,
   "s1": 11,

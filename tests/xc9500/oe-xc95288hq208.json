@@ -17,7 +17,7 @@
   "NET \"y4\" LOC = \"P199\";",
   "NET \"y5\" LOC = \"P160\";"
  ],
- "cpldfit_options": "",
+ "fit_options": "",
  "pins": {
   "clk": 44,
   "goe": 7,

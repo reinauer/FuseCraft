@@ -10,7 +10,7 @@
   "NET \"s1\" LOC = \"P12\";",
   "NET \"y\" LOC = \"P29\";"
  ],
- "cpldfit_options": "",
+ "fit_options": "",
  "pins": {
   "a": 22,
   "b": 35,

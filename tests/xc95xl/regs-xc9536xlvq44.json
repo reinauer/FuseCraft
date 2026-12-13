@@ -4,7 +4,7 @@
  "ucf": [
   "NET \"clk\" LOC = \"P43\";"
  ],
- "cpldfit_options": "",
+ "fit_options": "",
  "pins": {
   "clk": 43,
   "d": 30,

@@ -6,7 +6,7 @@
   "NET \"goe\" LOC = \"D4\";",
   "NET \"goen\" LOC = \"D3\";"
  ],
- "cpldfit_options": "",
+ "fit_options": "",
  "pins": {
   "clk": 94,
   "goe": 43,
