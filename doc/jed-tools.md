@@ -957,7 +957,10 @@ The placement
   enables on the global pins the package has (three clocks, one
   set/reset, two or four output enables); a global net locked to another
   pin, or one for which no global pin is left, becomes a product term of
-  every macrocell that uses it;
+  every macrocell that uses it; a signal used as several global nets
+  keeps the pin it gets first (the clocks are placed first on the
+  XC9500XL, the set/reset on the XC9500, the output enables last), and
+  its other nets become product terms that read that pin;
 - splits a pin whose block cannot read the inputs of all the pins locked
   there: the logic moves to a buried macrocell, and the pin's macrocell
   only passes its value on;

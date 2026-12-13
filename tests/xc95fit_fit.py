@@ -14,6 +14,8 @@ output level is compared with a model of the design written here:
   fit_bidir   a bidirectional pin read back, clock enable, preset, an
               output enable from a pin (XC9536XL)
   fit_locks   locked pins on the XC95288XL, kept in the fit report
+  fit_gsrgts  one input as reset, preset and output enable in both
+              polarities, on one pin (XC95144XL)
 
 fit_wide also runs spread over the function blocks (PROPERTY xilinx
 spread = on, and xc95fit -spread), which must use more blocks with fewer
@@ -185,6 +187,23 @@ def locks(sim):
         sim.check('v = %d' % v, x=a and b, y=c or d, z=a != d)
 
 
+def gsrgts(sim):
+    rng = random.Random(5)
+    q = s = False
+    for n in range(200):
+        r, a, b = (rng.random() < 0.5 for _ in range(3))
+        r = r or n == 0                 # from reset: no power-up state
+        sim.set(clk=0, r=r, a=a, b=b)
+        sim.step()
+        if r:
+            q, s = False, True
+        sim.check('r %d, step %d' % (r, n), q=q, s=s, y=(a and b) if r else 'Z', z='Z' if r else (a or b))
+        sim.clock()
+        if not r:
+            q, s = a, b
+        sim.check('clock %d' % n, q=q, s=s)
+
+
 def xc95(sim):
     rng = random.Random(3)
     sim.set(clk=0, a=0, b=0, c=0, en=0, oe=0)
@@ -283,7 +302,8 @@ def main():
         root = Path(tmp)
         blocks = {}
         for name, model in [('fit_count', count), ('fit_wide', wide), ('fit_bidir', bidir),
-                            ('fit_locks', locks), ('fit_wide_spread', wide), ('fit_xc95', xc95)]:
+                            ('fit_locks', locks), ('fit_wide_spread', wide), ('fit_gsrgts', gsrgts),
+                            ('fit_xc95', xc95)]:
             work = root / name
             work.mkdir()
             if name == 'fit_wide_spread':
@@ -319,6 +339,13 @@ def main():
                                  ('P30', 'clk')]:
                     assert re.search(r'^\s+%s\s+\S+\s+\S+\s+%s$' % (pin, sig), report, re.M), (pin, report)
                 assert re.search(r'GCK\d\s+clk', report), report
+            if name == 'fit_gsrgts':
+                # the reset pin, which feeds the global set/reset; the
+                # output enables are product terms of that pin
+                pins = re.findall(r'^\s+(P\d+)\s+\S+\s+\S+\s+r$', report, re.M)
+                assert pins == ['P99'], (pins, report)
+                assert re.search(r'^\s+GSR\s+r$', report, re.M), report
+                assert not re.search(r'^\s+GTS\d\s+r$', report, re.M), report
 
         # the XC9500
         for name, model, parts in XC9500_FITS:

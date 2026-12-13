@@ -1,0 +1,19 @@
+Name fit_gsrgts; Partno none; Date 12/13/26; Revision 01; Designer LinCUPL; Company LinCUPL; Assembly none; Location none;
+Device xc95144xltq100;
+/* One input as asynchronous reset and preset and as output enable in
+   both polarities: it takes one pin. */
+pin = clk;
+pin = r;
+pin = [a, b];
+pin = [q, s];
+pin = [y, z];
+q.d = a;
+q.ck = clk;
+q.ar = r;
+s.d = b;
+s.ck = clk;
+s.ap = r;
+y = a & b;
+y.oe = r;
+z = a # b;
+z.oe = !r;
