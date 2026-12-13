@@ -17,7 +17,6 @@
  *
  * The part of -dump and -timing comes from -p, else from the "N DEVICE"
  * note of the map, else from the fuse count (then the package is unknown).
- * -config and -dump also take the 5 V XC9500 devices.
  */
 #include "xc95_cfg.h"
 #include "xc95_net.h"
@@ -54,8 +53,7 @@ static void usage(FILE *fp)
             "and writes its JEDEC fuse map and a fit report (.fit) next to it; the\n"
             "part comes from the design or -p (xc95144xltq100). -config writes the\n"
             "fuse map of a device configuration, -dump the configuration of a fuse\n"
-            "map, -timing its path delays (XC9500XL), -map the design mapped to\n"
-            "macrocells.\n"
+            "map, -timing its path delays, -map the design mapped to macrocells.\n"
             "\n"
             "Mapping options:\n"
             "  -optimize speed|density  collapse logic whenever it fits a macrocell\n"
@@ -202,10 +200,6 @@ static int dump_jed(const char *input, const char *part, const char *output, int
     }
     xc95_cfg_decode(&cfg, map.fuses);
     jed_free(&map);
-    if (timing && cfg.device->family->id != XC95_FAMILY_XC9500XL) {
-        fprintf(stderr, "xc95fit: %s: -timing reads XC9500XL fuse maps only\n", input);
-        return 2;
-    }
     if (timing && !cfg.package) {
         fprintf(stderr, "xc95fit: %s: the package is not known; name the part with -p\n", input);
         return 2;
@@ -245,6 +239,18 @@ static int is_edif(const char *file, FILE *fp)
     return c == '(';
 }
 
+/* the design's name without its extension, with a new one */
+static char *with_extension(const char *design, const char *ext)
+{
+    const char *slash = strrchr(design, '/'), *dot = strrchr(design, '.');
+    size_t n = dot && (!slash || dot > slash) ? (size_t)(dot - design) : strlen(design);
+    char *name = malloc(n + strlen(ext) + 1);
+    if (!name) exit(2);
+    memcpy(name, design, n);
+    strcpy(name + n, ext);
+    return name;
+}
+
 /* Read and map a design; 0 on success, else the exit status. */
 static int map_design(const char *design, const char *part, const XMapOptions *base, int for_map,
                       XNet *net, XMapStats *st)
@@ -269,8 +275,14 @@ static int map_design(const char *design, const char *part, const XMapOptions *b
             opt.xc9500 = d->family->id == XC95_FAMILY_XC9500;
             if (opt.inputs > d->family->n_imux) opt.inputs = d->family->n_imux;
         } else if (!for_map) {
-            fprintf(stderr, "xc95fit: %s: '%s' is not an XC9500XL or XC9500 device\n", design,
-                    net->device);
+            int k = 0;
+            while (k < 7 && tolower((unsigned char)net->device[k]) == "xc95180"[k]) k++;
+            if (k == 7)
+                fprintf(stderr, "xc95fit: %s: '%s': the XC95180 cannot be fitted; there is no device "
+                        "data for it\n", design, net->device);
+            else
+                fprintf(stderr, "xc95fit: %s: '%s' is not an XC9500XL or XC9500 device\n", design,
+                        net->device);
             return 2;
         }
     }
@@ -295,18 +307,6 @@ static int write_map(const char *design, const char *part, const XMapOptions *op
     xc95_min_reset();
     xbdd_done();
     return status;
-}
-
-/* the design's name without its extension, with a new one */
-static char *with_extension(const char *design, const char *ext)
-{
-    const char *slash = strrchr(design, '/'), *dot = strrchr(design, '.');
-    size_t n = dot && (!slash || dot > slash) ? (size_t)(dot - design) : strlen(design);
-    char *name = malloc(n + strlen(ext) + 1);
-    if (!name) exit(2);
-    memcpy(name, design, n);
-    strcpy(name + n, ext);
-    return name;
 }
 
 /* -str name value of the command line */
@@ -409,12 +409,6 @@ static int write_fit(const char *design, const char *output, XNet *net, const XM
     else if ((v = option(net, "timing_netlist")) != NULL)
         netlist = same_name(v, "OFF") ? 0 : 2;
     XTiming *timing = NULL;
-    int delays = cfg.device->family->id == XC95_FAMILY_XC9500XL;
-    if (ok && (report || netlist) && !delays) {
-        fprintf(stderr, "xc95fit: %s: warning: no path delays and timing netlist for the XC9500 yet\n",
-                design);
-        report = netlist = 0;
-    }
     if (ok && (report || netlist)) {
         int grade = speed_grade(net, cfg.device, err, sizeof(err));
         if (grade < 0) fprintf(stderr, "xc95fit: %s: %s\n", design, err);
@@ -439,7 +433,7 @@ static int write_fit(const char *design, const char *output, XNet *net, const XM
     const char *summary = getenv("LINCUPL_FIT_SUMMARY");
     if (ok && summary && summary[0]) {
         XTiming *t = timing;
-        if (!t && delays) {
+        if (!t) {
             int grade = speed_grade(net, cfg.device, err, sizeof(err));
             t = grade < 0 ? NULL : timing_model(net, pl, &cfg, grade);
         }
@@ -636,12 +630,31 @@ int main(int argc, char **argv)
         fprintf(stderr, "xc95fit: -inputs takes 2 to 54\n");
         return 2;
     }
+    char *pla = NULL;
+    if (design) {
+        /* cupl names the PLA file of some devices without its extension */
+        const char *slash = strrchr(design, '/'), *dot = strrchr(design, '.');
+        FILE *fp = fopen(design, "rb");
+        if (fp) fclose(fp);
+        else if (!dot || (slash && slash > dot)) {
+            pla = with_extension(design, ".pla");
+            if ((fp = fopen(pla, "rb")) != NULL) {
+                fclose(fp);
+                design = pla;
+            }
+        }
+    }
     int modes = !!config + !!dump + !!map + !!design + !!timing;
     if (modes == 1 && config) return write_config_jed(config, output);
     if (modes == 1 && dump) return dump_jed(dump, part, output, 0);
     if (modes == 1 && timing) return dump_jed(timing, part, output, 1);
     if (modes == 1 && map) return write_map(map, part, &opt, output);
-    if (modes == 1 && design) return fit_design(design, part, &opt, output);
+    if (modes == 1 && design) {
+        int status = fit_design(design, part, &opt, output);
+        free(pla);
+        return status;
+    }
+    free(pla);
     usage(stderr);
     return 2;
 }

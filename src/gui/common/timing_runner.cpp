@@ -396,7 +396,7 @@ bool TimingSimulationRunner::prepareFitter(QString *errorOut) {
     const QString reportPath = uniqueFile(workingDirectory_, QStringLiteral(".fit"));
     QByteArray report;
     if (reportPath.isEmpty() || !readFile(reportPath, &report, errorOut))
-        return fail(errorOut, QStringLiteral("No single fitter report was produced. Timing simulation requires an ATF150x or XC9500XL design."));
+        return fail(errorOut, QStringLiteral("No single fitter report was produced. Timing simulation requires an ATF150x, XC9500XL or XC9500 design."));
     QString reportText = QString::fromLocal8Bit(report);
     reportText.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
     QString input, fitterName;
@@ -404,15 +404,15 @@ bool TimingSimulationRunner::prepareFitter(QString *errorOut) {
     if (reportText.startsWith(QStringLiteral("xc95fit fit report"))) {
         const auto flags = QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption;
         const auto design = QRegularExpression(QStringLiteral("^Design:\\s+([^\\r\\n]+)$"), flags).match(reportText);
-        const auto device = QRegularExpression(QStringLiteral("^Device:\\s+(xc95[0-9]+xl[-a-z0-9]*)\\s*$"), flags).match(reportText);
+        const auto device = QRegularExpression(QStringLiteral("^Device:\\s+(xc95[0-9]+(?:xl)?[-a-z0-9]*)\\s*$"), flags).match(reportText);
         if (!design.hasMatch() || !device.hasMatch())
-            return fail(errorOut, QStringLiteral("The XC9500XL fitter report has no valid design and package."));
+            return fail(errorOut, QStringLiteral("The xc95fit report has no valid design and package."));
         const QString file = QFileInfo(design.captured(1).trimmed()).fileName();
         input = QDir(workingDirectory_).filePath(file);
         if (!QFileInfo(input).isFile() ||
             (QFileInfo(file).suffix().compare(QStringLiteral("pla"), Qt::CaseInsensitive) &&
              QFileInfo(file).suffix().compare(QStringLiteral("tt2"), Qt::CaseInsensitive)))
-            return fail(errorOut, QStringLiteral("The XC9500XL fitter input is missing."));
+            return fail(errorOut, QStringLiteral("The xc95fit input is missing."));
         fitterName = QStringLiteral("xc95fit");
         arguments = {QStringLiteral("./") + file, QStringLiteral("-p"), device.captured(1)};
     } else {
@@ -421,7 +421,7 @@ bool TimingSimulationRunner::prepareFitter(QString *errorOut) {
                                                  QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
         const auto match = command.match(reportText);
         if (input.isEmpty() || !match.hasMatch())
-            return fail(errorOut, QStringLiteral("Timing simulation requires an ATF150x or XC9500XL fitted netlist."));
+            return fail(errorOut, QStringLiteral("Timing simulation requires an ATF150x, XC9500XL or XC9500 fitted netlist."));
         fitterName = QStringLiteral("fit") + match.captured(1);
         arguments = QProcess::splitCommand(match.captured(0));
         arguments.removeFirst();

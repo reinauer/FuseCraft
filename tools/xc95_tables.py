@@ -559,7 +559,14 @@ def device_tables(db, w, devices):
                 NO_DELAY[kind] - {'FBK_IMUX'}
             if missing != expected:
                 fail(f'speed {speed}: missing {sorted(missing)}, not {sorted(expected)}')
-            speeds.append((block['grades'][name], speed, block['values']))
+            values = dict(block['values'])
+            if 'IMUX_PT_SR' not in values:
+                # The XC9500 data give no delay of its own for a set or reset
+                # term. Such a term is an ordinary product term led to the
+                # register; it takes the delay of a term into the sum, which
+                # is also what the set/reset term of the XC9500XL takes.
+                values['IMUX_PT_SR'] = values['IMUX_D_HP']
+            speeds.append((block['grades'][name], speed, values))
         speeds.sort()
         w(f'/* {name}: speed grades {", ".join("-%d" % g for g, _, _ in speeds)}, in ps: '
           f'{", ".join(DELAY_ORDER)}; -1: none */')

@@ -2,7 +2,7 @@
  * Copyright (c) 2026, LinCUPL team
  *
  * xc95_simout.h - the Verilog netlist and SDF file of a fitted XC9500XL
- * design, for simulating it with its delays.
+ * or XC9500 design, for simulating it with its delays.
  */
 #ifndef XC95_SIMOUT_H
 #define XC95_SIMOUT_H

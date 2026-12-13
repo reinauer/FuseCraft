@@ -1010,6 +1010,39 @@ block inputs and pins it uses, the global nets, every pin with its
 macrocell, and every macrocell with its signal and the terms it uses or
 lends to its neighbours.
 
+### Fitting XC9500 designs
+
+`xc95fit` fits designs into the 5 V XC9500 the same way; `cupl` starts
+it for `xc9536pc44`, `xc9536vq44`, `xc9572pc84`, `xc9572pq100`,
+`xc95108pc84`, `xc95108pq100`, `xc95108pq160`, `xc95144pq100`,
+`xc95144pq160`, `xc95216pq160`, `xc95216hq208` and `xc95288hq208`, and
+`-p` names any package of the six devices (`-p xc95144-15-tq100`). The
+fit follows what the [XC9500 maps](#xc9500-maps) can do:
+
+- A function block has 36 inputs (`-inputs` is at most 36). A block
+  reads the output of one of its own macrocells by local feedback (not
+  on the XC9536), and the output of a macrocell of another block through
+  the interconnect, as a wired AND of that macrocell alone. A pin
+  reaches each block through a few of its inputs; on the XC9536 through
+  one.
+- There is no clock enable: it becomes part of the register's data.
+- A macrocell cannot invert its clock or output enable; an inverted
+  clock or output enable pin takes a global clock or output enable of
+  that polarity. The three global clocks select their pins in pairs
+  (`fclk0` GCK1 or GCK2, `fclk1` GCK2 or GCK3, `fclk2` GCK3 or GCK1), the
+  four global output enables of the larger devices likewise (two of GTS1
+  and GTS2 on the XC9536, XC9572 and XC95108). The placement chooses the
+  pins so that the global nets of the design get one where they can; a
+  net left without one becomes a product term of every macrocell that
+  uses it. A signal used as several global nets keeps one pin.
+- A pin that the package leaves unconnected is refused: *a: pin 4 is not
+  connected in the package*.
+- The XC95288 connects a pin to the interconnect where it is read; its
+  input buffer fuses are set for each pin used as an input.
+
+The `xc95180pq160` and `xc95180hq208` entries are refused: *the XC95180
+cannot be fitted; there is no device data for it*.
+
 ### XC9500XL path delays and timing simulation
 
 Timing options are set in the design with a PROPERTY statement of class
@@ -1035,7 +1068,10 @@ xc95fit -timing design.jed                   # the path delays of any fuse map
 
 The speed grades are those of the devices: `-5`, `-7` and `-10` for
 the XC9536XL, XC9572XL and XC95144XL, `-6`, `-7` and `-10` for the
-XC95288XL. A part named with its grade (`-p xc95144xl-7-tq100`) selects
+XC95288XL; on the XC9500 `-5`, `-7`, `-10` and `-15` for the XC9536,
+`-7`, `-10` and `-15` for the XC9572 and XC95144, `-7`, `-10`, `-15` and
+`-20` for the XC95108, and `-10`, `-15` and `-20` for the XC95216 and
+XC95288. A part named with its grade (`-p xc95144xl-7-tq100`) selects
 it; a grade the device does not have is an error. A PROPERTY of another
 class, such as `atmel`, is left to the other fitters; an unknown name of
 class `xilinx` is reported and ignored.
@@ -1048,7 +1084,11 @@ one import delay for terms taken from a neighbour and one step for each
 further macrocell of the export chain, the combinational output, clock
 to output, set/reset to output, the global clock, set/reset and output
 enable drivers, the product-term clock, clock enable, set/reset and
-output enable, and the output buffer by slew rate. It lists
+output enable, and the output buffer by slew rate. On the XC9500 a
+macrocell output reaches a block input by local feedback or through the
+interconnect (the wired AND, which arrives with its latest macrocell),
+each with its own delay, and a set or reset term has the delay of a term
+into the sum. It lists
 
 - per output pin: `tPD` from an input pin through logic only, `tCO`
   from a clock pin (also through registers whose clock is a product term
@@ -1076,7 +1116,11 @@ With `Verilog_sim sdf` (or `timing_netlist = on`) `xc95fit` also writes
   instance of a cell of `xc95xl_cells.v`: the input buffer of each pin
   (`P12$ibuf`), each block input of the switch matrix (`FB1$uim7`), the
   global clock, set/reset and output enable drivers (`GCK1$glob`,
-  `GSR$glob`, `GTS2$glob`), each product term (`FB1_5$pt2`), the terms
+  `GSR$glob`, `GTS2$glob`; on the XC9500 the global clocks and enables
+  of the function blocks with their polarity), on the XC9500 the wired
+  AND of a block input (`FB1$uim7`) and each macrocell output that
+  drives it with its enable and polarity (`FB2_3$uimdrv`), each product
+  term (`FB1_5$pt2`), the terms
   taken from neighbours (`FB1_5$exp0`), the sum, the XOR gate with the
   polarity, the combinational output, the D or T register with its
   clock, clock enable, reset and set, and the output buffer with its

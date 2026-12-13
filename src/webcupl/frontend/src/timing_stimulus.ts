@@ -265,9 +265,9 @@ export function timingFitterCommand(report: string): { tool: string; args: strin
       !/\.(tt2|pla)$/i.test(design) ||
       /[\x00-\x1f]/.test(design) ||
       !device ||
-      !/^xc95[0-9]+xl[a-z0-9_-]*$/i.test(device)
+      !/^xc95[0-9]+(?:xl)?[a-z0-9_-]*$/i.test(device)
     )
-      throw new Error('The XC9500XL fit report has no supported design and package');
+      throw new Error('The xc95fit report has no supported design and package');
     return {
       tool: 'xc95fit',
       args: [
@@ -286,7 +286,7 @@ export function timingFitterCommand(report: string): { tool: string; args: strin
   const command = report.split(/\r?\n/).find((line) => /^fit150[248]\s/i.test(line));
   if (!command)
     throw new Error(
-      'Timing simulation requires an ATF150x or XC9500XL fitted netlist and SDF report',
+      'Timing simulation requires an ATF150x, XC9500XL or XC9500 fitted netlist and SDF report',
     );
   const words: string[] = [];
   let word = '',

@@ -2,7 +2,7 @@
  * Copyright (c) 2026, LinCUPL team
  *
  * xc95_simout.c - the Verilog netlist (.vo) and SDF file (.sdo) of a
- * fitted XC9500XL design; see xc95_simout.h.
+ * fitted XC9500XL or XC9500 design; see xc95_simout.h.
  *
  * The netlist is built from the timing model (xc95_timing.h), which is
  * built from the device configuration, so that it simulates the device as
@@ -56,6 +56,7 @@ typedef struct {
     char *port[XT_MAX_SLOTS + 1];   /* per pin */
     unsigned char glob_made[8];
     unsigned char uim_made[XC95_MAX_FBS][XC95_MAX_IMUX];
+    unsigned char drv_made[XT_MAX_SLOTS], oe_made[XT_MAX_SLOTS];
 } Ctx;
 
 /* Verilog and SystemVerilog keywords: a name equal to one is written as
@@ -232,6 +233,63 @@ static void mc_out(Ctx *c, int m, char *buf, size_t size)
     else snprintf(buf, size, "%s$%s_o", name, c->t->mc[m].comb ? "comb" : "reg");
 }
 
+static void enable(Ctx *c, int m, int kind, int k, char *buf, size_t size);
+
+/* XC9500: the output of macrocell m onto the interconnect */
+static void uim_driver(Ctx *c, int m, char *buf, size_t size)
+{
+    const XTMc *x = &c->t->mc[m];
+    char name[32], mc[16], in[48], oe[64] = "1'b1", params[32];
+    mc_out(c, m, in, sizeof(in));
+    if (x->uim_oe == XTC_GLOBAL && !x->uim_inv) {
+        snprintf(buf, size, "%s", in);
+        return;
+    }
+    xc95_mc_name(mc, sizeof(mc), m);
+    snprintf(name, sizeof(name), "%s$uimdrv", mc);
+    snprintf(buf, size, "%s_o", name);
+    if (c->drv_made[m]) return;
+    c->drv_made[m] = 1;
+    if (x->uim_oe == XTC_NONE) snprintf(oe, sizeof(oe), "1'b0");
+    else if (x->uim_oe == XTC_PT) enable(c, m, x->oe_mux, x->oe_mux_k, oe, sizeof(oe));
+    snprintf(params, sizeof(params), "#(.INV(1'b%d)) ", x->uim_inv);
+    add(&c->decl, "    wire %s_o;\n", name);
+    add(&c->body, "    xc95xl_uimdrv %s%s (.i(%s), .oe(%s), .o(%s_o));\n", params, name, in, oe, name);
+    sdf_cell(c, "xc95xl_uimdrv", name);
+    add(&c->timing, "    (DELAY (ABSOLUTE\n");
+    iopath(c, "i", "o", 0);
+    iopath(c, "oe", "o", 0);
+    add(&c->timing, "    ))\n  )\n");
+}
+
+/* XC9500: block input im of block fb from the wired AND */
+static void wired_and(Ctx *c, int fb, int im, const char *name)
+{
+    XTiming *t = c->t;
+    Buf ins = { 0 };
+    int n = 0;
+    for (int b = t->d->n_fbs - 1; b >= 0; b--)
+        for (int j = XC95_MCS - 1; j >= 0; j--) {
+            int m = b * XC95_MCS + j;
+            if (!(t->uim[fb][im][b] >> j & 1) || (t->mc[m].uim_oe == XTC_NONE && !t->mc[m].uim_inv)) continue;
+            char net[64];
+            uim_driver(c, m, net, sizeof(net));
+            add(&ins, "%s%s", n ? ", " : "", net);
+            n++;
+        }
+    add(&c->decl, "    wire %s_o;\n", name);
+    if (!n) {
+        add(&c->body, "    xc95xl_const #(.V(1'b1)) %s (.o(%s_o));\n", name, name);
+        return;
+    }
+    add(&c->body, "    xc95xl_wand #(.N(%d)) %s (.i({%s}), .o(%s_o));\n", n, name, ins.s, name);
+    free(ins.s);
+    sdf_cell(c, "xc95xl_wand", name);
+    add(&c->timing, "    (DELAY (ABSOLUTE\n");
+    iopath(c, "i", "o", t->sp->ps[XC95_T_UIM_IMUX]);
+    add(&c->timing, "    ))\n  )\n");
+}
+
 /* the block input im of block fb */
 static void uim(Ctx *c, int fb, int im, char *buf, size_t size)
 {
@@ -246,9 +304,12 @@ static void uim(Ctx *c, int fb, int im, char *buf, size_t size)
         int pin = pin_of(t, src);
         simple(c, "xc95xl_uim", NULL, name, "i", pin ? pin_in(c, pin, in, sizeof(in)) : "1'bx", "o",
                t->sp->ps[XC95_T_IBUF_IMUX]);
-    } else if (t->src_kind[fb][im] == XC95_SRC_MC) {
+    } else if (t->src_kind[fb][im] == XC95_SRC_MC || t->src_kind[fb][im] == XC95_SRC_FBK) {
         mc_out(c, src, in, sizeof(in));
-        simple(c, "xc95xl_uim", NULL, name, "i", in, "o", t->sp->ps[XC95_T_UIM_IMUX]);
+        simple(c, "xc95xl_uim", NULL, name, "i", in, "o",
+               t->sp->ps[t->src_kind[fb][im] == XC95_SRC_FBK ? XC95_T_FBK_IMUX : XC95_T_UIM_IMUX]);
+    } else if (t->src_kind[fb][im] == XC95_SRC_UIM) {
+        wired_and(c, fb, im, name);
     } else {
         simple(c, "xc95xl_uim", NULL, name, "i", "1'bx", "o", 0);
     }
@@ -357,7 +418,8 @@ static void macrocell(Ctx *c, int m)
     /* the register and its controls */
     char clk[64] = "1'b0", ce[64] = "1'b1", ar[64] = "1'b0", ap[64] = "1'b0";
     if (x->clk == XTC_GLOBAL)
-        global(c, "GCK", x->clk_k, t->fclk[x->clk_k], 0, ps[XC95_T_IBUF_FCLK], clk, sizeof(clk));
+        global(c, "GCK", x->clk_k, t->fclk[x->clk_k], t->fclk_inv[x->clk_k], ps[XC95_T_IBUF_FCLK], clk,
+               sizeof(clk));
     else if (x->clk == XTC_PT)
         pterm(c, m, 0, ps[XC95_T_IMUX_PT_CLK], clk, sizeof(clk));
     if (x->clk != XTC_NONE && x->clk_inv) {
@@ -377,10 +439,13 @@ static void macrocell(Ctx *c, int m)
             pterm(c, m, which ? 3 : 2, ps[XC95_T_IMUX_PT_SR], dst, 64);
         }
     }
+    /* the XC9500 has no clock enable: no limits for it */
+    int ce_setup = ps[XC95_T_SETUP_CE_CLK] < 0 ? 0 : ps[XC95_T_SETUP_CE_CLK];
+    int ce_hold = ps[XC95_T_HOLD_CE_CLK] < 0 ? 0 : ps[XC95_T_HOLD_CE_CLK];
     snprintf(name, sizeof(name), "%s$reg", mc);
     snprintf(params, sizeof(params), "#(.INIT(1'b%d), .TIMING_CHECKS(%d), .SETUP_PS(%d), .HOLD_PS(%d), "
              ".CE_SETUP_PS(%d), .CE_HOLD_PS(%d)) ", x->init, c->with_sdf,
-             ps[XC95_T_SETUP_D_CLK], ps[XC95_T_HOLD_D_CLK], ps[XC95_T_SETUP_CE_CLK], ps[XC95_T_HOLD_CE_CLK]);
+             ps[XC95_T_SETUP_D_CLK], ps[XC95_T_HOLD_D_CLK], ce_setup, ce_hold);
     const char *cell = x->tff ? "xc95xl_tff" : "xc95xl_dff";
     add(&c->decl, "    wire %s_o;\n", name);
     add(&c->body, "    %s %s%s (.%s(%s), .clk(%s), .ce(%s), .ar(%s), .ap(%s), .q(%s_o));\n", cell, params, name,
@@ -401,10 +466,36 @@ static void macrocell(Ctx *c, int m)
     add(&c->timing, ")\n      (HOLD %s (posedge clk) ", d);
     triple(&c->timing, ps[XC95_T_HOLD_D_CLK]);
     add(&c->timing, ")\n      (SETUP ce (posedge clk) ");
-    triple(&c->timing, ps[XC95_T_SETUP_CE_CLK]);
+    triple(&c->timing, ce_setup);
     add(&c->timing, ")\n      (HOLD ce (posedge clk) ");
-    triple(&c->timing, ps[XC95_T_HOLD_CE_CLK]);
+    triple(&c->timing, ce_hold);
     add(&c->timing, ")\n    )\n  )\n");
+}
+
+/* the output enable of macrocell m: kind XTC_*, k the global enable */
+static void enable(Ctx *c, int m, int kind, int k, char *buf, size_t size)
+{
+    XTiming *t = c->t;
+    const XTMc *x = &t->mc[m];
+    const int *ps = t->sp->ps;
+    char mc[16], name[48];
+    snprintf(buf, size, "1'b1");
+    xc95_mc_name(mc, sizeof(mc), m);
+    if (kind == XTC_PT && c->oe_made[m]) {
+        /* made already for the pin or the interconnect output */
+        snprintf(buf, size, "%s$%s_o", mc, x->oe_inv ? "oeinv" : "pt1");
+        return;
+    }
+    if (kind == XTC_PT) c->oe_made[m] = 1;
+    if (kind == XTC_GLOBAL)
+        global(c, "GTS", k, t->foe[k], t->foe_inv[k], ps[XC95_T_IBUF_FOE], buf, size);
+    else if (kind == XTC_PT)
+        pterm(c, m, 1, ps[XC95_T_IMUX_PT_OE], buf, size);
+    if (kind != XTC_NONE && x->oe_inv) {
+        snprintf(name, sizeof(name), "%s$oeinv", mc);
+        simple(c, "xc95xl_pol", "#(.INV(1'b1)) ", name, "i", buf, "o", 0);
+        snprintf(buf, size, "%s_o", name);
+    }
 }
 
 /* the output buffer of the pin of macrocell m */
@@ -418,15 +509,7 @@ static void output(Ctx *c, int m)
     xc95_mc_name(mc, sizeof(mc), m);
     if (x->gnd) snprintf(in, sizeof(in), "1'b0");
     else mc_out(c, m, in, sizeof(in));
-    if (x->oe == XTC_GLOBAL)
-        global(c, "GTS", x->oe_k, t->foe[x->oe_k], 0, ps[XC95_T_IBUF_FOE], oe, sizeof(oe));
-    else if (x->oe == XTC_PT)
-        pterm(c, m, 1, ps[XC95_T_IMUX_PT_OE], oe, sizeof(oe));
-    if (x->oe != XTC_NONE && x->oe_inv) {
-        snprintf(name, sizeof(name), "%s$oeinv", mc);
-        simple(c, "xc95xl_pol", "#(.INV(1'b1)) ", name, "i", oe, "o", 0);
-        snprintf(oe, sizeof(oe), "%s_o", name);
-    }
+    enable(c, m, x->oe, x->oe_k, oe, sizeof(oe));
     snprintf(name, sizeof(name), "%s$obuf", pin_label(t, pin));
     add(&c->body, "    xc95xl_obuf %s (.i(%s), .oe(%s), .pad(%s));\n", name, in, oe, port(c, pin));
     c->pin_out[pin] = 1;

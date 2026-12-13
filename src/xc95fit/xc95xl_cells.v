@@ -2,10 +2,12 @@
 // Copyright (c) 2026, LinCUPL team
 //
 // xc95xl_cells.v - cell library of the Verilog netlists (.vo) xc95fit
-// writes for the XC9500XL devices with -str Verilog_sim sdf.
+// writes for the XC9500XL and XC9500 devices with -str Verilog_sim sdf.
 //
 // Each cell is one element of the device: the input buffer of a pin, a
-// block input of the switch matrix, the global clock, set/reset and
+// block input of the switch matrix (on the XC9500 also the wired AND of
+// the interconnect and the macrocell outputs that drive it), the global
+// clock, set/reset and
 // output enable drivers, product terms, the export chain into a sum, the
 // sum, the XOR gate with the output polarity, the combinational output,
 // the D and T registers, and the output buffer.
@@ -48,6 +50,30 @@ module xc95xl_uim (i, o);
     buf (o, i);
     specify
         (i => o) = (0, 0);
+    endspecify
+endmodule
+
+// XC9500: a macrocell output onto the interconnect, with its enable and
+// polarity. A macrocell that does not drive leaves the wired AND high.
+module xc95xl_uimdrv (i, oe, o);
+    parameter INV = 1'b0;
+    input i, oe;
+    output o;
+    assign o = (oe === 1'b0 ? 1'b1 : oe === 1'b1 ? i : (i === 1'b1 ? 1'b1 : 1'bx)) ^ INV;
+    specify
+        (i => o) = (0, 0);
+        (oe => o) = (0, 0);
+    endspecify
+endmodule
+
+// XC9500: block input from the wired AND of N macrocell outputs.
+module xc95xl_wand (i, o);
+    parameter N = 1;
+    input [N-1:0] i;
+    output o;
+    assign o = &i;
+    specify
+        (i *> o) = (0, 0);
     endspecify
 endmodule
 

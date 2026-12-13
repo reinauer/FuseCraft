@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026, LinCUPL team
  *
- * xc95_timing.h - path delays of an XC9500XL configuration.
+ * xc95_timing.h - path delays of an XC9500XL or XC9500 configuration.
  *
  * The model is built from the device configuration (xc95_cfg.h), the
  * same data the fuse map is written from, so that it times the device as
@@ -11,7 +11,9 @@
  * performance or low power), each macrocell an exported term passes,
  * sum to combinational output, clock to register output, set/reset to
  * register output, output buffer by slew rate, and the global and term
- * clocks, set/resets, clock enables and output enables.
+ * clocks, set/resets, clock enables and output enables. On the XC9500 a
+ * block input is a pad, the wired AND of macrocell outputs on the
+ * interconnect, or the local feedback of a macrocell of the block.
  */
 #ifndef XC95_TIMING_H
 #define XC95_TIMING_H
@@ -50,6 +52,11 @@ typedef struct {
     int rst, set;               /* XTC_* */
     int oe, oe_k, oe_inv;       /* XTC_NONE: always on (oe_inv) or off */
     int xor_pt;                 /* term 4 is XORed with the sum */
+    int uim_oe;                 /* XC9500: drives the interconnect: XTC_NONE never,
+                                 * XTC_GLOBAL always, XTC_PT with the output enable
+                                 * oe_mux, oe_mux_k (XTC_*, the global enable k) */
+    int oe_mux, oe_mux_k;
+    int uim_inv;                /* XC9500: inverted on the interconnect */
     int n_imp;
     XTImport imp[XC95_MCS * XC95_PTS];
 } XTMc;
@@ -63,8 +70,13 @@ typedef struct {
     XTMc mc[XT_MAX_SLOTS];
     signed char src_kind[XC95_MAX_FBS][XC95_MAX_IMUX];  /* XC95_SRC_* */
     short src_mc[XC95_MAX_FBS][XC95_MAX_IMUX];
+    int xc9500;
     int fclk[3];                /* macrocell of the global clock pad, -1 off */
     int foe[4];
+    int fclk_inv[3], foe_inv[4];  /* XC9500: the global net inverted */
+    /* XC9500: per block, block input and source block the macrocells
+     * (bit mc) in the wired AND */
+    uint32_t uim[XC95_MAX_FBS][XC95_UIM_INPUTS][XC95_MAX_FBS];
     int fsr, fsr_inv;
     int pin_of_mc[XT_MAX_SLOTS];
     const char *pad_name[XT_MAX_SLOTS];     /* the signal at a pad, NULL */

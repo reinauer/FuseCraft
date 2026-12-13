@@ -29,6 +29,10 @@ through the interconnect:
 
 and every fit must again behave as designed.
 
+cupl fits a small design for each of its 5 V XC9500 entries (on the
+XC9536 it names the PLA file without its extension); the two XC95180
+entries are refused, as xc95fit has no device data for that part.
+
 Then: ten sums of about twenty terms of nine inputs, packed into two
 blocks of the XC95144XL: the blocks exchange sums so that no export chain
 reaches farther than needed (a PLA written here; every input combination
@@ -291,6 +295,40 @@ def main():
             sim.check('inputs %d' % m, **{'o%d' % o: any(all(c == '-' or int(c) == bits[k] for k, c in enumerate(cube))
                                                          for cube in sums[o]) for o in range(10)})
         print('chains: %d checks, slowest %.1f ns' % (sim.run(), max(tpd)), flush=True)
+
+        # every 5 V entry of cupl
+        for device in ['xc9536pc44', 'xc9536vq44', 'xc9572pc84', 'xc9572pq100', 'xc95108pc84',
+                       'xc95108pq100', 'xc95108pq160', 'xc95144pq100', 'xc95144pq160', 'xc95216pq160',
+                       'xc95216hq208', 'xc95288hq208', 'xc95180pq160', 'xc95180hq208']:
+            work = root / ('entry_' + device)
+            work.mkdir()
+            (work / 'e.pld').write_text('Name e; Device %s;\npin = clk; pin = a; pin = b; pin = q; pin = y;\n'
+                                        'q.d = a $ q; q.ck = clk;\ny = a & b # q;\n' % device)
+            out = run(['cupl', '-jx', 'e.pld'], work, expected=None)
+            if device.startswith('xc95180'):
+                assert "'%s': the XC95180 cannot be fitted; there is no device data for it" % device in out, \
+                    out[-2000:]
+                assert not (work / 'e.jed').exists()
+                continue
+            assert 'e.jed written' in out, out[-2000:]
+            report = (work / 'e.fit').read_text()
+            sim = Sim(bindir, work, 'e.jed', report)
+            sim.set(clk=0, a=0, b=0)
+            sim.step()
+            sim.check('reset', q=0, y=0)
+            sim.set(a=1)
+            sim.step()
+            sim.check('a', y=0)
+            sim.set(b=1)
+            sim.step()
+            sim.check('a & b', y=1)
+            sim.clock()
+            sim.check('q set', q=1)
+            sim.set(a=0, b=0)
+            sim.step()
+            sim.check('q', y=1)
+            sim.run()
+        print('cupl entries of the XC9500: fitted, XC95180 refused')
 
         # a pin the package does not have
         work = root / 'badpin'

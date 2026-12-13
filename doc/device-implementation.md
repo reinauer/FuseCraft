@@ -232,7 +232,10 @@ views. The global clock, set/reset and output-enable pins (GCK, GSR and
 GTS) also have the clock view. Ground and supply pins have one view of
 their role, the four JTAG pins (TDI, TMS, TCK and TDO) are recorded as
 ground, and unconnected pins as not connected. `xc95180pq160` and
-`xc95180hq208` keep their records unchanged.
+`xc95180hq208` keep their records unchanged. `cupl` starts `xc95fit` for
+these entries ([fitting XC9500 designs](jed-tools.md#fitting-xc9500-designs)),
+which refuses the two `xc95180` entries and a signal on an unconnected
+pin.
 
 The archival records of 33 pins in eight entries do not match their
 packages. The generated images record these pins as follows:
