@@ -1,0 +1,487 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# Copyright (c) 2026, LinCUPL team
+"""ispMACH 4000 fuse maps in the jed tools.
+
+Each case is a configuration in the text form of jedinspect --config;
+jededit --config writes its fuse map. The test then requires:
+
+  - jedsim steps the map to the expected pin levels and reads back the
+    expected equations (--equations, and --json evaluated for the
+    combinational case);
+  - jedinspect --config reads the map back to the same configuration,
+    and jededit --config writes the same fuses again;
+  - jedcompare proves a map equivalent to its copy and finds the
+    difference of a map with one field changed, also with --sequential;
+  - the part is found from -d, from the map's part line, by QP for a part
+    named without its package, and is refused when the fuse count does
+    not fit; LF line ends are read; bad configurations are reported.
+
+The cases cover combinational logic with XOR and inversion, product term
+steering and SuperWIDE, the output routing and the 5-PT fast path, the D
+and T registers and the latch with clock enable, initialization and the
+asynchronous term, the input register, block clock polarity, the output
+enables (product term 4, the OE bus, a GOE pin with its polarity), open
+drain, the pull-up, pull-down, keeper and floating bus maintenance, and
+on the ZE the per-pin pull and the input power guard; the LC4064 with
+32 I/O cells, the LC4128 with its 19-way GLB inputs and a ball grid
+package.
+
+Optional checks, each skipped without its environment variable:
+
+  LC4K_TUTORIAL_JED   a fuse map of a LC4032B in the 48-pin TQFP with a 32
+                      stage shift register (the tutorial design)
+  LC4K_CORPUS         a directory with index.tsv and fuse maps: every
+                      map of a supported part decodes, and its
+                      configuration round trip gives the same fuses
+  LC4K_TABLES_INPUTS  four paths, separated by the path separator: the
+                      inputs of tools/lc4k_tables.py, whose output must
+                      equal src/lc4k/lc4k_tables.c
+
+Usage: jed4k_decode.py <bindir>
+"""
+import csv
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent
+
+# LC4032V-T48: cells A1, A2, A3 are pins 45, 46, 47; CLK0 is pin 43.
+COMB = '''device LC4032V-T48
+fill pt 0
+mc A0 func=comb cluster=self invert=off
+io A0 orp=0 mode=bypass oe=on
+pt A0 0 A1.pin A2.pin
+pt A0 1 !A3.pin
+mc A4 func=comb xor=pt0 cluster=self invert=off
+io A4 orp=0 mode=bypass oe=on
+pt A4 0 A1.pin
+pt A4 1 A2.pin
+mc A5 func=comb cluster=self invert=on
+io A5 orp=0 mode=bypass oe=on
+pt A5 0 A1.pin A2.pin
+pt A5 1 A3.pin
+'''
+
+SEQ = '''device LC4032V-T48
+fill pt 0
+glb A bclk01=pair0
+mc A6 func=d clock=bclk0 cluster=self invert=off init=reset initsrc=pt3
+pt A6 0 A1.pin
+pt A6 3 A2.pin
+mc A7 func=t clock=bclk0 cluster=self invert=off init=reset initsrc=pt3
+pt A7 0 A1.pin
+pt A7 3 A2.pin
+mc A8 func=latch clock=bclk0 cluster=self invert=off
+pt A8 0 A1.pin
+mc A9 func=d clock=bclk0 ce=pt2 cluster=self invert=off
+pt A9 0 A1.pin
+pt A9 2 A3.pin
+mc A10 func=d clock=bclk0 cluster=self invert=off init=reset async=pt2
+pt A10 0 A1.pin
+pt A10 2 A3.pin
+mc A11 func=d clock=bclk0 inreg=on cluster=self invert=off
+mc A12 func=comb cluster=self invert=off
+pt A12 0 A11
+mc A13 func=d clock=bclk1 cluster=self invert=off
+pt A13 0 A1.pin
+io A6 orp=0 mode=bypass oe=on
+io A7 orp=0 mode=bypass oe=on
+io A8 orp=0 mode=bypass oe=on
+io A9 orp=0 mode=bypass oe=on
+io A10 orp=0 mode=bypass oe=on
+io A12 orp=0 mode=bypass oe=on
+io A13 orp=0 mode=bypass oe=on
+'''
+
+ROUTE = '''device LC4032V-T48
+fill pt 0
+mc B0 cluster=plus1
+pt B0 0 A1.pin
+mc B1 func=comb cluster=self invert=off
+pt B1 0 A2.pin
+mc B4 cluster=self wide=plus4
+pt B4 0 A3.pin
+mc B8 func=comb cluster=self invert=off
+pt B8 0 A1.pin A2.pin
+mc B14 func=comb cluster=self invert=off
+pt B14 0 !A1.pin
+mc B13 func=d cluster=self
+pt B13 0 A2.pin
+mc B5 func=comb cluster=self invert=off
+pt B5 0 A1.pin
+pt B5 1 A2.pin
+io B1 orp=0 mode=bypass oe=on
+io B8 orp=0 mode=bypass oe=on
+io B12 orp=2 mode=orm oe=on
+io B13 orp=0 mode=fast oe=on
+io B5 orp=0 mode=!fast oe=on
+'''
+
+# B15 (pin 41) is enabled by its term 4, B11 (34) by GOE0 from the OE
+# bus, B10 (33) by GOE2 (pin 44) active low; B9 (32) is open drain; B6
+# (27) reads the pad of B15.
+OE = '''device LC4032V-T48
+fill pt 0
+global goepol2=low pull={pull}
+glb B oebus0=on
+pt B oe A3.pin
+mc B15 func=comb cluster=self invert=off pt4oe=on
+pt B15 0 A1.pin
+pt B15 4 A2.pin
+io B15 orp=0 oe=pt4 mode=bypass
+mc B11 func=comb cluster=self invert=off
+pt B11 0 A1.pin
+io B11 orp=0 oe=goe0 mode=bypass
+mc B10 func=comb cluster=self invert=off
+pt B10 0 A1.pin
+io B10 orp=0 oe=goe2 mode=bypass
+mc B9 func=comb cluster=self invert=off
+pt B9 0 A1.pin
+io B9 orp=0 oe=on mode=bypass drive=od
+mc B6 func=comb cluster=self invert=off
+pt B6 0 B15.pin
+io B6 orp=0 oe=on mode=bypass
+'''
+
+# LC4064ZE-TN100: A2 (pin 93) is guarded by the input enable of GLB A
+# (IN0, pin 12); A10 (pin 5) has its own pull-up and is read by A12 (8).
+ZE = '''device LC4064ZE-TN100
+fill pt 0
+pt A oe IN0
+io A2 guard=on
+mc A3 func=comb cluster=self invert=off
+pt A3 0 A2.pin
+io A3 orp=0 oe=on
+mc A10 func=comb cluster=self invert=off pt4oe=on
+pt A10 0 B0.pin
+pt A10 4 A1.pin
+io A10 orp=0 oe=pt4 pull=up
+mc A12 func=comb cluster=self invert=off
+pt A12 0 A10.pin
+io A12 orp=0 oe=on
+'''
+
+# The LC4064 with 32 I/O cells (only even macrocells have one): B2 is pin 8.
+S44 = '''device LC4064V-T44
+fill pt 0
+mc B2 func=comb cluster=self invert=off
+pt B2 0 A0.pin CLK0
+io B2 orp=0 oe=on
+'''
+
+S144 = '''device LC4128V-T144
+fill pt 0
+mc H14 func=comb cluster=self invert=off
+pt H14 0 !A0.pin
+pt H14 1 CLK2
+pt H14 2 G5
+mc G5 func=comb cluster=self invert=off
+pt G5 0 A0.pin CLK2
+io H14 orp=0 oe=on
+'''
+
+
+def main():
+    bindir = Path(sys.argv[1]).resolve()
+    suffix = '.exe' if os.name == 'nt' else ''
+    checks = 0
+
+    def run(tool, args, cwd, expected=0, stdout=False):
+        nonlocal checks
+        checks += 1
+        p = subprocess.run([str(bindir / (tool + suffix)), *map(str, args)], cwd=cwd,
+                           capture_output=True, text=True, timeout=300)
+        text = p.stdout if stdout else p.stdout + p.stderr
+        assert expected is None or p.returncode == expected, (tool, args, p.returncode, text[-3000:])
+        return text
+
+    with tempfile.TemporaryDirectory(prefix='jed4k ') as temp:
+        root = Path(temp)
+
+        def make(name, config):
+            (root / f'{name}.cfg').write_text(config)
+            run('jededit', ['--config', f'{name}.cfg', '-o', f'{name}.jed'], root)
+            round_trip(name)
+            return f'{name}.jed'
+
+        def round_trip(name):
+            """jedinspect --config and jededit --config give the same fuses"""
+            text = run('jedinspect', ['--config', f'{name}.jed'], root, stdout=True)
+            (root / f'{name}.rt.cfg').write_text(text)
+            run('jededit', ['--config', f'{name}.rt.cfg', '-o', f'{name}.rt.jed'], root)
+            assert fuses(root / f'{name}.jed') == fuses(root / f'{name}.rt.jed'), name
+            again = run('jedinspect', ['--config', f'{name}.rt.jed'], root)
+            assert again == text, (name, text, again)
+            return text
+
+        def steps(jed, commands, device=None):
+            args = (['-d', device] if device else []) + [jed, '-e', commands]
+            text = run('jedsim', args, root)
+            return [dict(item.split('=', 1) for item in m.group(1).split())
+                    for m in re.finditer(r'^#\d+\s+in:.*\| out:(.*)$', text, re.M)]
+
+        def expect(rows, table):
+            assert len(rows) == len(table), (rows, table)
+            for i, (got, want) in enumerate(zip(rows, table)):
+                for pin, level in want.items():
+                    assert got.get(pin) == level, (i, pin, level, got)
+
+        # Combinational logic, XOR and inversion, also as JSON equations
+        comb = make('comb', COMB)
+        equations = run('jedsim', ['--equations', comb], root)
+        assert 'Device   LC4032V-T48' in equations, equations
+        assert re.search(r'^P44  =>\n    P45 & P46\n  # !P47$', equations, re.M), equations
+        data = json.loads(run('jedsim', ['--equations', '--json', comb], root))
+        model = {'P44': lambda a, b, c: (a & b) | (1 - c), 'P48': lambda a, b, c: a ^ b,
+                 'P2': lambda a, b, c: 1 - ((a & b) | c)}
+        for a in (0, 1):
+            for b in (0, 1):
+                for c in (0, 1):
+                    levels = {'P45': a, 'P46': b, 'P47': c}
+                    seen = set()
+                    for eq in data['equations']:
+                        sums = [max((min((levels[l.lstrip('!')] ^ l.startswith('!')
+                                          for l in t['literals']), default=1)
+                                     for t in group), default=0) for group in eq['groups']]
+                        value = (sums[0] ^ sums[1] if eq['xor'] else sums[0]) ^ eq['negated']
+                        assert value == model[eq['signal']](a, b, c), (eq, levels)
+                        seen.add(eq['signal'])
+                    assert seen == set(model), seen
+                    expect(steps(comb, f'set P45={a} P46={b} P47={c}; step'),
+                           [{p: 'HL'[1 - f(a, b, c)] for p, f in model.items()}])
+
+        # Registers, latch, clock enable, init, async, input register,
+        # block clock 1 as the complement of CLK0
+        seq = make('seq', SEQ)
+        equations = run('jedsim', ['--equations', seq], root)
+        for text in ('P3.d  =>\n    P45', 'P3.ar  =>\n    P46', 'P4.t  =>\n    P45',
+                     'P7.l  =>\n    P45', 'P7.le  =>\n    P43', 'P8.ce  =>\n    P47',
+                     'P9.ap  =>\n    P47', 'A_M11.d  =>\n    P10', 'P15.ck  =>\n    !P43'):
+            assert text in equations, (text, equations)
+        expect(steps(seq, 'step; set P45=1; clock P43; set P45=0 P47=1; clock P43; set P46=1; step; '
+                          'set P46=0 P47=0 P10=1; clock P43; set P10=0; step; clock P43'),
+               [dict(P3='L', P4='L', P7='L', P8='L', P9='L', P14='L', P15='L'),
+                dict(P3='H', P4='H', P7='H', P8='L', P9='H', P14='L', P15='H'),
+                dict(P3='L', P4='H', P7='L', P8='L', P9='H', P14='L', P15='L'),
+                dict(P3='L', P4='L', P7='L', P8='L', P9='H'),
+                dict(P3='L', P4='L', P9='L', P14='H'),
+                dict(P14='H'),
+                dict(P14='L')])
+
+        # Steering, SuperWIDE, output routing, the 5-PT path
+        route = make('route', ROUTE)
+        equations = run('jedsim', ['--equations', route], root)
+        for text in ('P21  =>\n    P45\n  # P46', 'P31  =>\n    P45 & P46\n  # P47',
+                     '!P38  =>\n    P45', 'P39  =>\n    P46', '!P26  =>\n    P45\n  # P46'):
+            assert text in equations, (text, equations)
+        expect(steps(route, 'set P45=1; step; set P45=0 P46=1; step; set P46=0 P47=1; step'),
+               [dict(P21='H', P26='L', P31='L', P38='L', P39='L'),
+                dict(P21='H', P26='L', P31='L', P38='H', P39='H'),
+                dict(P21='L', P26='H', P31='H', P38='H', P39='L')])
+
+        # Output enables, open drain, bus maintenance
+        oe = make('oe', OE.format(pull='up'))
+        equations = run('jedsim', ['--equations', oe], root)
+        for text in ('P41.oe  =>\n    P46', 'P34.oe  =>\n    P47', 'P33.oe  =>\n    !P44',
+                     'P32.oe  =>\n    !P32', 'P27  =>\n    P41.io', 'open-drain'):
+            assert text in equations, (text, equations)
+        expect(steps(oe, 'set P45=1; step; set P46=1; step; set P45=0 P47=1; step; set P44=1; step'),
+               [dict(P27='H', P32='Z', P33='H', P34='Z', P41='Z'),
+                dict(P27='H', P32='Z', P33='H', P34='Z', P41='H'),
+                dict(P27='L', P32='L', P33='L', P34='L', P41='L'),
+                dict(P27='L', P33='Z', P34='L', P41='L')])
+        pulls = {'down': ['L', 'L'], 'keeper': ['H', 'L'], 'float': ['X', 'X']}
+        for pull, reads in pulls.items():
+            jed = make(f'oe_{pull}', OE.format(pull=pull))
+            rows = steps(jed, 'set P45=1 P46=1; step; set P46=0; step; set P45=0 P46=1; step; set P46=0; step')
+            assert [rows[1]['P27'], rows[3]['P27']] == reads, (pull, rows)
+            assert rows[1]['P41'] == 'Z' and rows[0]['P41'] == 'H', (pull, rows)
+
+        # ZE: input power guard and per-pin pull
+        ze = make('ze', ZE)
+        equations = run('jedsim', ['--equations', ze], root)
+        for text in ('A_M2_PG.l  =>\n    P93', 'A_M2_PG.le  =>\n    P12', 'P94  =>\n    A_M2_PG'):
+            assert text in equations, (text, equations)
+        expect(steps(ze, 'set P12=1 P93=1; step; set P12=0; step; set P93=0; step; set P12=1; step; '
+                         'set P92=1 P37=1; step; set P37=0; step; set P92=0; step'),
+               [dict(P94='H'), dict(P94='H'), dict(P94='H'), dict(P94='L'),
+                dict(P5='H', P8='H'), dict(P5='L', P8='L'), dict(P5='Z', P8='H')])
+        ze_config = round_trip('ze')
+        assert re.search(r'^io A10 .*pull=up .*# pin 5$', ze_config, re.M), ze_config
+        assert re.search(r'^input IN0 .*# pin 12$', ze_config, re.M), ze_config
+
+        # The 32-I/O LC4064 and the LC4128
+        s44 = make('s44', S44)
+        expect(steps(s44, 'set P40=1; step; set P39=1; step'), [dict(P8='L'), dict(P8='H')])
+        s144 = make('s144', S144)
+        equations = run('jedsim', ['--equations', s144], root)
+        assert 'P111  =>\n    !P130\n  # P56\n  # G_M5' in equations, equations
+        expect(steps(s144, 'set P130=1; step; set P56=1; step'), [dict(P111='L'), dict(P111='H')])
+
+        # A ball grid package: positions in ball order (A1 is 1, B3 is 11)
+        bga = make('bga', 'device LC4064ZE-MN64\nfill pt 0\nmc A4 func=comb cluster=self invert=off\n'
+                          'pt A4 0 !A1.pin\nio A4 orp=0 oe=on\n')
+        assert '!P2  =>\n    P11' in run('jedsim', ['--equations', bga], root)
+        expect(steps(bga, 'set BALL_B3=1; step; set BALL_B3=0; step'), [dict(P2='L'), dict(P2='H')])
+
+        # jedcompare: a copy is equivalent, one changed field is not
+        out = run('jedcompare', [comb, 'comb.rt.jed'], root)
+        assert 'Equivalent' in out, out
+        changed = COMB.replace('mc A4 func=comb xor=pt0', 'mc A4 func=comb xor=off')
+        (root / 'comb2.cfg').write_text(changed)
+        run('jededit', ['--config', 'comb2.cfg', '-o', 'comb2.jed'], root)
+        out = run('jedcompare', [comb, 'comb2.jed'], root, expected=1)
+        assert 'Not equivalent: P48' in out, out
+        out = run('jedcompare', ['--sequential', seq, 'seq.rt.jed'], root)
+        assert 'Equivalent' in out, out
+        (root / 'seq2.cfg').write_text(SEQ.replace('mc A7 func=t', 'mc A7 func=d'))
+        run('jededit', ['--config', 'seq2.cfg', '-o', 'seq2.jed'], root)
+        out = run('jedcompare', ['--sequential', seq, 'seq2.jed'], root, expected=1)
+        assert 'Not equivalent: P4' in out, out
+
+        # The part: -d, the part line, QP, fuse count; LF line ends
+        text = (root / comb).read_bytes()
+        plain = text.replace(b'DEVICE NAME:   LC4032V-T48', b'DEVICE NAME:   LC4032V')
+        assert plain != text
+        (root / 'plain.jed').write_bytes(plain)
+        assert 'Device   LC4032V-T48' in run('jedsim', ['--equations', 'plain.jed'], root)
+        (root / 'noqp.jed').write_bytes(plain.replace(b'*QP48 \r\n', b''))
+        out = run('jedsim', ['--equations', 'noqp.jed'], root, expected=2)
+        assert 'package' in out, out
+        out = run('jedsim', ['-d', 'lc4032v-tq48', '--equations', 'noqp.jed'], root)
+        assert 'Device   LC4032V-T48' in out, out
+        out = run('jedsim', ['-d', 'LC4032ZE-7TN48C', '--equations', 'noqp.jed'], root)
+        assert 'Device   LC4032ZE-TN48' in out, out
+        out = run('jedsim', ['-d', 'lc4064v-tq100', '--equations', 'noqp.jed'], root, expected=2)
+        assert 'disagrees with QF' in out, out
+        out = run('jedinspect', ['--config', 'noqp.jed'], root)
+        assert 'device LC4032V\n' in out, out
+        # no part at all: two dies have this fuse count
+        (root / 'anon.jed').write_bytes(plain.replace(b'*QP48 \r\n', b'')
+                                        .replace(b'DEVICE NAME:   LC4032V', b''))
+        out = run('jedsim', ['--equations', 'anon.jed'], root, expected=2)
+        assert 'ambiguous' in out, out
+        out = run('jedinspect', ['--config', 'anon.jed'], root, expected=2)
+        assert '--device' in out, out
+        out = run('jedinspect', ['--config', '--device', 'lc4032v-tq48', 'anon.jed'], root)
+        assert 'device LC4032V-T48' in out, out
+        # LF line ends; the transmission checksum still counts CR LF
+        (root / 'lf.jed').write_bytes(text.replace(b'\r\n', b'\n'))
+        assert run('jedsim', ['--equations', 'lf.jed'], root) == run('jedsim', ['--equations', comb], root)
+        out = run('jedinspect', ['--config', 'lf.jed'], root)
+        assert 'warning' in out and 'transmission checksum' in out, out
+        run('jedinspect', ['lf.jed'], root, expected=2)
+        run('jededit', ['--config', 'comb.cfg', '--lf', '-o', 'lf2.jed'], root)
+        run('jedinspect', ['lf2.jed'], root)
+
+        # A GLB input with two sources, an OE bus line nobody drives, bad text
+        (root / 'bad.cfg').write_text('device LC4032V-T48\nfill pt 0\n'
+                                      'mc A0 func=comb cluster=self invert=off\n'
+                                      'io A0 orp=0 mode=bypass oe=goe0\npt A0 0 A1.pin\n')
+        run('jededit', ['--config', 'bad.cfg', '-o', 'bad.jed'], root)
+        out = run('jedsim', ['--equations', 'bad.jed'], root, expected=2)
+        assert 'OE bus line 0' in out, out
+        two = run('jedinspect', ['--config', comb], root)
+        gi = re.search(r'^gi A (\d+) (\S+)$', two, re.M)
+        # a second source this input can select
+        for other in [f'{g}{n}{p}' for g in 'AB' for n in range(16) for p in ('', '.pin')
+                      if f'{g}{n}{p}' != gi.group(2)]:
+            (root / 'two.cfg').write_text(two + f'gi A {gi.group(1)} {gi.group(2)} {other}\n')
+            if 'cannot select' not in run('jededit', ['--config', 'two.cfg', '-o', 'two.jed'], root,
+                                          expected=None):
+                break
+        else:
+            raise AssertionError('no second source for a GLB input')
+        out = run('jedsim', ['--equations', 'two.jed'], root, expected=2)
+        assert 'selects no single source' in out, out
+        for bad, message in (('device LC4099V\n', 'unknown device'),
+                             ('device LC4032V-T48\nmc A16 func=d\n', 'bad macrocell'),
+                             ('device LC4064V-T44\nio A1 oe=on\n', 'no I/O cell'),
+                             ('device LC4032V-T48\nmc A0 func=dd\n', 'func'),
+                             ('mc A0 func=d\n', 'device')):
+            (root / 'bad.cfg').write_text(bad)
+            out = run('jededit', ['--config', 'bad.cfg', '-o', 'bad2.jed'], root, expected=2)
+            assert message in out, (bad, out)
+
+        tutorial(run, root)
+        corpus(run, root)
+        tables(root)
+    print(f'PASS: ispMACH 4000 fuse maps, {checks} runs')
+
+
+def fuses(path):
+    """The fuse states of a JEDEC file"""
+    text = path.read_bytes().decode('latin-1')
+    text = text[text.index('\x02'):text.index('\x03')]
+    count = int(re.search(r'\*\s*QF(\d+)', text).group(1))
+    default = re.search(r'\*\s*F([01])', text)
+    state = [int(default.group(1)) if default else 0] * count
+    for m in re.finditer(r'\*\s*L(\d+)\s+([01\s]+)', text):
+        start = int(m.group(1))
+        for i, c in enumerate(re.sub(r'\s', '', m.group(2))):
+            state[start + i] = int(c)
+    return state
+
+
+def tutorial(run, root):
+    path = os.environ.get('LC4K_TUTORIAL_JED')
+    if not path:
+        print('SKIP: LC4K_TUTORIAL_JED is not set')
+        return
+    out = run('jedsim', ['-d', 'lc4032b-tq48', '--equations', path], root)
+    assert 'Device   LC4032B-T48' in out, out
+    # 32 stages: every I/O cell but one holds a register, clocked by pin 43
+    # and initialized by pin 44
+    assert len(re.findall(r'^\S+\.ck  =>\n    P43$', out, re.M)) == 32, out
+    assert len(re.findall(r'^\S+\.(ap|ar)  =>\n    P44$', out, re.M)) == 32, out
+    run('jedcompare', ['-d', 'lc4032b-tq48', '--sequential', '--sample', '20', path, path], root, expected=None)
+    print('tutorial map: 32 stages decoded')
+
+
+def corpus(run, root):
+    path = os.environ.get('LC4K_CORPUS')
+    if not path:
+        print('SKIP: LC4K_CORPUS is not set')
+        return
+    base = Path(path)
+    count = 0
+    with open(base / 'index.tsv', newline='', encoding='utf-8') as f:
+        for row in csv.DictReader(f, delimiter='\t'):
+            if not re.match(r'L[CA]4(032|064|128)', row['device']):
+                continue
+            jed = base / row['dir'] / row['jed path']
+            out = run('jedsim', ['--equations', jed], root, expected=None)
+            # an oscillator or timer output is not simulated
+            assert out.startswith('Device') or 'oscillator or timer' in out, (jed, out[:300])
+            text = run('jedinspect', ['--config', jed], root, stdout=True)
+            (root / 'corpus.cfg').write_text(text)
+            run('jededit', ['--config', 'corpus.cfg', '-o', 'corpus.jed'], root)
+            assert fuses(jed) == fuses(root / 'corpus.jed'), jed
+            count += 1
+    assert count > 0
+    print(f'corpus: {count} fuse maps decoded and written again')
+
+
+def tables(root):
+    inputs = os.environ.get('LC4K_TABLES_INPUTS')
+    if not inputs:
+        print('SKIP: LC4K_TABLES_INPUTS is not set')
+        return
+    paths = inputs.split(os.pathsep)
+    assert len(paths) == 4, paths
+    out = root / 'lc4k_tables.c'
+    subprocess.run([sys.executable, '-I', str(ROOT.parent / 'tools/lc4k_tables.py'), *paths,
+                    '-o', str(out)], check=True, timeout=300)
+    reference = ROOT.parent / 'src/lc4k/lc4k_tables.c'
+    assert out.read_text(encoding='utf-8') == reference.read_text(encoding='utf-8'), \
+        'generated ispMACH 4000 tables differ from checked-in source'
+    print('tables: generated again, identical')
+
+
+if __name__ == '__main__':
+    main()

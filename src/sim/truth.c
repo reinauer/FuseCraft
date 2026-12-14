@@ -45,7 +45,7 @@ static int order_pin(unsigned pin, int token)
  * jed150x_sequential() and jed95_sequential(). */
 int sim_combinational_reason(const sim_truth_t *table, char *error, size_t size)
 {
-    if (jed150x_sequential() || jed95_sequential() || sim_power_down_symbol() >= 0)
+    if (jed150x_sequential() || jed95_sequential() || jed4k_sequential() || sim_power_down_symbol() >= 0)
         return fail(error, size, "stateful design; use --sequential for reachable-state equivalence");
     for (unsigned i = 0; i < table->noutputs; i++) {
         unsigned pin = table->outputs[i];

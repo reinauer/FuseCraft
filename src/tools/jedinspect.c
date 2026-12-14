@@ -7,6 +7,7 @@
 #include "jedread.h"
 #include "locate.h"
 #include "cli.h"
+#include "../lc4k/lc4k_cfg.h"
 
 #include <errno.h>
 #include <stdlib.h>
@@ -16,11 +17,15 @@ static void usage(FILE *out)
 {
     fprintf(out, "Usage: jedinspect [--json] [--fuses START:COUNT]\n"
                  "                  [--diff OTHER] [--limit COUNT] FILE\n"
+                 "       jedinspect --config [--device PART] FILE\n"
                  "Show fuse counts, checksums, framing and design text.\n"
                  "--diff compares fuse states, ignoring text and record order.\n"
                  "--limit bounds listed differences (default 64; 0: summary only).\n"
                  "Nonzero transmission checksums are verified; absent or 0000 are unchecked.\n"
                  "Security settings, notes and test vectors are not interpreted.\n"
+                 "--config writes the configuration of an ispMACH 4000 map as text\n"
+                 "(jededit --config reads it back); the part comes from --device or the map;\n"
+                 "a bad transmission checksum is only a warning there.\n"
                  "Exit status: 0 success/equal, 1 different fuses, 2 error.\n");
 }
 
@@ -37,7 +42,9 @@ static int number(const char *text, unsigned long *out, const char **end)
     return 1;
 }
 
-static int read_map(const char *path, jed_map_t *map)
+/* lenient: a bad transmission checksum is a warning (--config decodes
+ * the fuses as the simulator does) */
+static int read_map_checked(const char *path, jed_map_t *map, int lenient)
 {
     char error[256];
     FILE *fp = lincupl_fopen_ci(path, "rb");
@@ -48,11 +55,21 @@ static int read_map(const char *path, jed_map_t *map)
     }
     ok = jed_read(fp, map, error, sizeof(error));
     fclose(fp);
-    if (ok)
-        ok = jed_check_transmission(map, error, sizeof(error));
+    if (ok && !jed_check_transmission(map, error, sizeof(error))) {
+        if (lenient) {
+            fprintf(stderr, "jedinspect: warning: %s: %s\n", path, error);
+            return 1;
+        }
+        ok = 0;
+    }
     if (!ok)
         fprintf(stderr, "jedinspect: %s: %s\n", path, error);
     return ok;
+}
+
+static int read_map(const char *path, jed_map_t *map)
+{
+    return read_map_checked(path, map, 0);
 }
 
 static void transmission_json(const jed_map_t *map)
@@ -122,7 +139,8 @@ int main(int argc, char **argv)
     lincupl_init_file_mode();
     const char *path = NULL, *other = NULL;
     unsigned long first = 0, count = 0, limit = 64, ones = 0, differences = 0;
-    int json = 0, range = 0, options = 1, result = 2;
+    int json = 0, range = 0, options = 1, result = 2, config = 0;
+    const char *device = NULL;
     jed_map_t map = {0}, rhs = {0};
 
     for (int i = 1; i < argc; i++) {
@@ -135,6 +153,10 @@ int main(int argc, char **argv)
         } else if (options && (strcmp(arg, "--version") == 0 || strcmp(arg, "-V") == 0)) {
             cli_print_version("jedinspect");
             return 0;
+        } else if (options && strcmp(arg, "--config") == 0) {
+            config = 1;
+        } else if (options && strcmp(arg, "--device") == 0 && i + 1 < argc && !device) {
+            device = argv[++i];
         } else if (options && strcmp(arg, "--json") == 0) {
             json = 1;
         } else if (options && strcmp(arg, "--diff") == 0 && i + 1 < argc && !other) {
@@ -153,8 +175,25 @@ int main(int argc, char **argv)
             path = arg;
         }
     }
-    if (!path)
+    if (!path || (config && (json || other || range)) || (device && !config))
         goto bad_usage;
+    if (config) {
+        const Lc4kPackage *package;
+        const Lc4kDevice *part;
+        if (!read_map_checked(path, &map, 1))
+            goto done;
+        part = lc4k_device_for_map(map.nfuses, map.pins, device, map.design, map.fields, map.nfields, &package);
+        if (!part) {
+            fprintf(stderr, "jedinspect: %s: %s\n", path,
+                    device ? "the device is not an ispMACH 4000 part of this fuse count" :
+                    "the map names no ispMACH 4000 part of its fuse count; give --device");
+            goto done;
+        }
+        result = lc4k_cfg_write(stdout, part, package, map.fuses) && fflush(stdout) != EOF ? 0 : 2;
+        if (result)
+            fprintf(stderr, "jedinspect: output error\n");
+        goto done;
+    }
     if (!read_map(path, &map) || (other && !read_map(other, &rhs)))
         goto done;
     if (range && (first >= map.nfuses || count > map.nfuses - first)) {

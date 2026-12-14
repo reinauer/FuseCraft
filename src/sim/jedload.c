@@ -4609,6 +4609,12 @@ static void read_header_device(const char *design)
         if (strncasecmp(s, "device", 6) == 0 && (s[6] == ' ' || s[6] == '\t' || s[6] == ':')) {
             for (s += 6; *s == ' ' || *s == '\t' || *s == ':'; s++) {
             }
+            /* "DEVICE NAME: LC4032B": the part with its package, for the
+             * decoder that reads the design text */
+            if (strncasecmp(s, "name", 4) == 0 && !is_alnum(s[4]) && s[4] != '_') {
+                line = end != NULL ? end + 1 : NULL;
+                continue;
+            }
             while (is_alnum(s[len]) || s[len] == '_') {
                 len++;
             }
@@ -5370,7 +5376,7 @@ static void print_summary(const char *jed_name)
  * it, as in the simulation of the compiled design. */
 void jedec_design_bound(void)
 {
-    if (jed150x_active() || jed95_active()) return;
+    if (jed150x_active() || jed95_active() || jed4k_active()) return;
     if (g_jed.pal23) {
         int control = -1;
         for (int i = 0; i < g_nsyms; i++)
@@ -5433,7 +5439,8 @@ void jedec_hold_undriven_enables(void)
 
 sym_t *jedec_pin_symbol(const char *name, int *inverted, int *node_level)
 {
-    int ball = jed95_active() ? jed95_ball_pin(name) : jed150x_ball_pin(name);
+    int ball = jed95_active() ? jed95_ball_pin(name) :
+               jed4k_active() ? jed4k_ball_pin(name) : jed150x_ball_pin(name);
     if (ball) {
         *inverted = g_jed.pins[ball].low;
         return &g_syms[g_jed.pins[ball].sym];
@@ -5544,6 +5551,9 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
     const char *note = "";
     for (size_t i = 0; i < map.nfields && !*note; i++)
         if (!strncmp(map.fields[i], "N DEVICE ", 9)) note = map.fields[i] + 9;
+        else if (!strncmp(map.fields[i], "NOTE DEVICE NAME", 16) && strchr(map.fields[i], ':'))
+            /* "NOTE DEVICE NAME :LC4032V-75T44I" */
+            note = strchr(map.fields[i], ':') + 1 + strspn(strchr(map.fields[i], ':') + 1, " \t");
         else if (extra && !strncasecmp(map.fields[i], "ND EP", 5)) note = map.fields[i] + 3;
     part = dup_string(note, "initialization");
     if (notes) {
@@ -5578,7 +5588,8 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
     g_pld.interactive = interactive;
     const char *device = g_args[4][0] != '&' && g_args[4][0] != '\0' ? g_args[4] :
                          interactive && (jed150x_name_matches(g_pld.device, g_jed.nfuses, g_jed.qp) ||
-                                         jed95_name_matches(g_pld.device, g_jed.nfuses, g_jed.qp)) ?
+                                         jed95_name_matches(g_pld.device, g_jed.nfuses, g_jed.qp) ||
+                                         jed4k_name_matches(g_pld.device, g_jed.nfuses, g_jed.qp)) ?
                          g_pld.device : g_jed.device;
     if (extra) {
         const char *hint = *part ? part : !strncasecmp(design, "EP", 2) ? design : "";
@@ -5594,6 +5605,11 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
         /* The legacy .dl image has a one-byte package size. The counted
          * interface uses the family package directly instead. */
         if (jed95_wide()) return;
+    } else if (!graph && jed4k_load(g_jed.fuses, g_jed.nfuses, g_jed.qp, device, part, design,
+                                    flags & JLOAD_COUNTED)) {
+        graph = 1;
+        g_pld.use_names = jed4k_same_package(g_pld.device);
+        if (jed4k_wide()) return;
     } else if (graph) {
         g_pld.use_names = jed150x_same_package(g_pld.device);
     } else {
@@ -5641,6 +5657,7 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
         build_symbols();
         build_frames();
         if (jed95_active()) jed95_symbols();
+        else if (jed4k_active()) jed4k_symbols();
         else jed150x_symbols();
         define_pld_fields();
         if (interactive)
@@ -5690,7 +5707,7 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
 
 const char *jedec_pin_name(unsigned pin, int *active_low)
 {
-    if (jed95_wide() && g_pld.use_names) {
+    if ((jed95_wide() || jed4k_wide()) && g_pld.use_names) {
         for (int i = 0; i < g_pld.npins; i++) {
             if ((unsigned)g_pld.pins[i].number != pin) continue;
             *active_low = g_pld.pins[i].name.low;
@@ -5716,6 +5733,7 @@ void jedec_truth_pins(sim_truth_t *table)
 {
     if (jed150x_active()) { jed150x_truth_pins(table); return; }
     if (jed95_active()) { jed95_truth_pins(table); return; }
+    if (jed4k_active()) { jed4k_truth_pins(table); return; }
     table->npins = (unsigned)g_jed.npins;
     snprintf(table->device, sizeof(table->device), "%s", g_device_name);
     const devdecode_generic_t *generic = generic_named(g_device_name);
@@ -5767,7 +5785,7 @@ void jedec_truth_pins(sim_truth_t *table)
  * Registers of a bypassed bank are not observable and are left alone. */
 int jedec_bank_controls(void)
 {
-    if (jed150x_active() || jed95_active() || !g_jed.plane) return 0;
+    if (jed150x_active() || jed95_active() || jed4k_active() || !g_jed.plane) return 0;
     for (unsigned i = 0; i < g_jed.plane->cell_count; i++)
         if (g_jed.plane->cells[i].preload) return 1;
     return 0;
@@ -5837,7 +5855,7 @@ int jedec_apply_bank_controls(void)
 /* For the equations of a decoded map (equations.c). */
 int jedec_clock_symbol(int sym)
 {
-    if (jed150x_active() || jed95_active() || sym < 0 || sym >= g_nsyms) return -1;
+    if (jed150x_active() || jed95_active() || jed4k_active() || sym < 0 || sym >= g_nsyms) return -1;
     unsigned p = g_syms[sym].pin;
     if (!p || p > (unsigned)g_jed.nsignals) return -1;
     const jpin_t *pin = &g_jed.pins[p];

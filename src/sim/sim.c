@@ -1053,16 +1053,20 @@ int sim_jed_truth_ex(const char *path, const char *library, const char *device,
 /* Record what does not depend on the backend while the map is loaded. */
 static int describe_model(sim_seq_model_t *model, unsigned flags, char *error, size_t size)
 {
-    if (jed95_wide()) {
+    if (jed95_wide() || jed4k_wide()) {
         sim_seq_view_t view;
         sim_seq_view(model, &view);
-        sim_seq_set_combinational(model, !jed95_sequential(), "XC9500 storage or feedback");
+        if (jed4k_wide())
+            sim_seq_set_combinational(model, !jed4k_sequential(), "LC4000 storage or feedback");
+        else
+            sim_seq_set_combinational(model, !jed95_sequential(), "XC9500 storage or feedback");
         uint8_t *clocks = calloc(view.npins + 1, 1);
         if (!clocks) {
             snprintf(error, size, "out of memory for package clocks");
             return 0;
         }
-        jed95_clock_pins(clocks);
+        if (jed4k_wide()) jed4k_clock_pins(clocks);
+        else jed95_clock_pins(clocks);
         for (unsigned p = 1; p <= view.npins; p++) {
             if (clocks[p]) sim_seq_set_clock(model, p);
             int low;
@@ -1082,9 +1086,10 @@ static int describe_model(sim_seq_model_t *model, unsigned flags, char *error, s
     jedec_truth_pins(&table);
     int combinational = sim_combinational_reason(&table, reason, sizeof(reason));
     sim_seq_set_combinational(model, combinational, reason);
-    if (jed150x_active() || jed95_active()) {
+    if (jed150x_active() || jed95_active() || jed4k_active()) {
         uint8_t clocks[SIM_TRUTH_PINS] = {0};
         if (jed95_active()) jed95_clock_pins(clocks);
+        else if (jed4k_active()) jed4k_clock_pins(clocks);
         else jed150x_clock_pins(clocks);
         for (unsigned p = 1; p <= table.npins; p++)
             if (clocks[p]) sim_seq_set_clock(model, p);
@@ -1150,6 +1155,7 @@ static int load_sequence(sim_equations_t *extra, graph_t *graph, int counted,
             result = graph_sequence(graph, error, size);
         } else if (jed150x_active()) result = jed150x_seq_copy(error, size);
         else if (jed95_active()) result = jed95_seq_copy(error, size);
+        else if (jed4k_active()) result = jed4k_seq_copy(error, size);
         else {
             sim_allocate();
             result = sim_legacy_seq_copy(error, size);
@@ -1165,6 +1171,7 @@ static int load_sequence(sim_equations_t *extra, graph_t *graph, int counted,
     phase_end(&g_rt);
     jed150x_reset();
     jed95_reset();
+    jed4k_reset();
     return *model != NULL;
 }
 
@@ -1245,10 +1252,14 @@ int sim_load_export(graph_t *graph, const char *path, const char *library, const
             jed150x_graph(graph);
         } else if (graph && jed95_active()) {
             jed95_graph(graph);
+        } else if (graph && jed4k_active()) {
+            jed4k_graph(graph);
         } else if (jed150x_active()) {
             jed150x_equations(equations);
         } else if (jed95_active()) {
             jed95_equations(equations);
+        } else if (jed4k_active()) {
+            jed4k_equations(equations);
         } else if (!equations->device[0]) {
             sim_allocate();
             equations_legacy(equations);
@@ -1274,6 +1285,7 @@ int sim_load_export(graph_t *graph, const char *path, const char *library, const
     phase_end(&g_rt);
     jed150x_reset();
     jed95_reset();
+    jed4k_reset();
     return result;
 }
 

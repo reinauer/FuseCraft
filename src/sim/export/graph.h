@@ -39,6 +39,7 @@ void graph_free(graph_t *g);
 void graph_pin(graph_t *g, unsigned pin, const char *label, int input, int output);
 void graph_from_equations(graph_t *g, const sim_equations_t *e);
 void jed95_graph(graph_t *g);
+void jed4k_graph(graph_t *g);
 void jed150x_graph(graph_t *g);
 enum { SIM_EXPORT_PROJECT = 1u << 3 };
 void jed150x_project_check(void);

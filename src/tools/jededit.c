@@ -9,6 +9,7 @@
 #include "jedwrite.h"
 #include "locate.h"
 #include "cli.h"
+#include "../lc4k/lc4k_cfg.h"
 
 #include <errno.h>
 #include <stdlib.h>
@@ -34,7 +35,7 @@ typedef struct {
     int security;                   /* -1: as read */
     int normalize, standard_header, drop_notes, drop_vectors, format;
     jed_write_opts write;
-    const char *in, *out;
+    const char *in, *out, *config;
     int in_place;
 } options_t;
 
@@ -44,6 +45,7 @@ static void usage(FILE *out)
                  "               [--normalize] [--width N] [--full] [--lf] [--standard-header]\n"
                  "               [--drop-notes] [--drop-vectors] [--keep-disabled]\n"
                  "               (-o OUT | --in-place) IN\n"
+                 "       jededit --config CFG [edits] -o OUT\n"
                  "Change fuses of a JEDEC file and write it in canonical form.\n"
                  "LIST: fuse numbers, ranges A-B or START:COUNT, separated by commas;\n"
                  "the edits are applied in the order given.\n"
@@ -54,6 +56,8 @@ static void usage(FILE *out)
                  "--drop-notes removes N fields; --drop-vectors removes V, P and QV fields.\n"
                  "--keep-disabled keeps a 0000 transmission checksum.\n"
                  "--in-place replaces IN; -o never overwrites IN.\n"
+                 "--config writes a new ispMACH 4000 map from configuration text (the form\n"
+                 "jedinspect --config writes) instead of reading IN.\n"
                  "Exit status: 0 written, 1 usage error (nothing written), 2 error.\n");
 }
 
@@ -292,6 +296,52 @@ static int replace_file(const char *from, const char *to)
 #endif
 }
 
+/* A new map from the configuration text in path; 0 after a message */
+static int config_map(const char *path, jed_map_t *map)
+{
+    char error[300], name[48];
+    const Lc4kDevice *device;
+    const Lc4kPackage *package;
+    uint8_t *fuses;
+    FILE *fp = lincupl_fopen_ci(path, "rb");
+    char *text;
+    long size;
+    if (fp == NULL || fseek(fp, 0, SEEK_END) != 0 || (size = ftell(fp)) < 0 ||
+        fseek(fp, 0, SEEK_SET) != 0 || (text = malloc((size_t)size + 1)) == NULL) {
+        fprintf(stderr, "jededit: %s: %s\n", path, strerror(errno));
+        if (fp != NULL) {
+            fclose(fp);
+        }
+        return 0;
+    }
+    size_t got = fread(text, 1, (size_t)size, fp);
+    fclose(fp);
+    text[got] = '\0';
+    int ok = lc4k_cfg_read(text, path, &fuses, &device, &package, error, sizeof(error));
+    free(text);
+    if (!ok) {
+        fprintf(stderr, "jededit: %s\n", error);
+        return 0;
+    }
+    lc4k_part_name(device, package, name, sizeof(name));
+    memset(map, 0, sizeof(*map));
+    map->nfuses = (unsigned long)lc4k_n_fuses(device->die);
+    map->fuses = fuses;
+    map->design = malloc(strlen(name) + 32);
+    map->fields = malloc(sizeof(*map->fields));
+    if (map->design == NULL || map->fields == NULL || (map->fields[0] = malloc(4)) == NULL) {
+        fprintf(stderr, "jededit: out of memory\n");
+        return 0;
+    }
+    /* the part, where the decoders find it */
+    snprintf(map->design, strlen(name) + 32, "\nDEVICE NAME:   %s\n", name);
+    strcpy(map->fields[0], "G0");
+    map->nfields = 1;
+    map->pins = package != NULL ? (unsigned)package->n_pins : 0;
+    map->checksum = jed_fuse_checksum(map->fuses, map->nfuses);
+    return 1;
+}
+
 /* Parse the command line; 1 if it is fine, 0 on a usage error, -1 if
  * there is nothing to do */
 static int parse_options(int argc, char **argv, options_t *opt)
@@ -326,6 +376,8 @@ static int parse_options(int argc, char **argv, options_t *opt)
                 return 0;
             }
             opt->format = 1;
+        } else if (options && value != NULL && strcmp(arg, "--config") == 0 && opt->config == NULL) {
+            opt->config = argv[++i];
         } else if (options && value != NULL && strcmp(arg, "-o") == 0 && opt->out == NULL) {
             opt->out = argv[++i];
         } else if (options && strcmp(arg, "--in-place") == 0) {
@@ -349,6 +401,9 @@ static int parse_options(int argc, char **argv, options_t *opt)
         } else {
             opt->in = arg;
         }
+    }
+    if (opt->config != NULL) {
+        return opt->in == NULL && opt->out != NULL && !opt->in_place;
     }
     if (opt->in == NULL || (opt->out != NULL) == opt->in_place) {
         return 0;
@@ -392,6 +447,14 @@ int main(int argc, char **argv)
         return EXIT_UNWRITTEN;
     }
 
+    if (opt.config != NULL) {
+        if (!config_map(opt.config, &map)) {
+            goto done;
+        }
+        opt.in = opt.config;
+        goto edits;
+    }
+
     /* read the input */
     if (lincupl_resolve_ci_path(opt.in, target, sizeof(target)) != 0) {
         lincupl_normalize_slashes(opt.in, target, sizeof(target));
@@ -427,6 +490,7 @@ int main(int argc, char **argv)
     }
 
     /* the edits */
+edits:
     for (size_t i = 0; i < opt.nedits; i++) {
         const edit_t *e = &opt.edits[i];
         if (e->first >= map.nfuses || e->count > map.nfuses - e->first) {
