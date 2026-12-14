@@ -5,6 +5,7 @@
  */
 #include "platform.h"
 #include "jedread.h"
+#include "pof.h"
 #include "locate.h"
 #include "cli.h"
 #include "../lc4k/lc4k_cfg.h"
@@ -15,15 +16,16 @@
 
 static void usage(FILE *out)
 {
-    fprintf(out, "Usage: jedinspect [--json] [--xepld PART] [--fuses START:COUNT]\n"
+    fprintf(out, "Usage: jedinspect [--json] [--xepld PART | --pof] [--fuses START:COUNT]\n"
                  "                  [--diff OTHER] [--limit COUNT] FILE\n"
                  "       jedinspect --config [--device PART] FILE\n"
+                 "--pof reads a single MAX 7000S or MAX 9000 programming stream and checks its CRC.\n"
                  "--xepld XC7336PC44 reads XACT MAKEJED or MAKEPRG in populated word order.\n"
                  "Show fuse counts, checksums, framing and design text.\n"
                  "--diff compares fuse states, ignoring text and record order.\n"
                  "--limit bounds listed differences (default 64; 0: summary only).\n"
                  "Nonzero transmission checksums are verified; absent or 0000 are unchecked.\n"
-                 "Security settings, notes and test vectors are not interpreted.\n"
+                 "JEDEC security settings, notes and test vectors are not interpreted.\n"
                  "--config writes the configuration of an ispMACH 4000 map as text\n"
                  "(jededit --config reads it back); the part comes from --device or the map;\n"
                  "a bad transmission checksum is only a warning there.\n"
@@ -45,7 +47,8 @@ static int number(const char *text, unsigned long *out, const char **end)
 
 /* lenient: a bad transmission checksum is a warning (--config decodes
  * the fuses as the simulator does) */
-static int read_map(const char *path, const char *xepld, jed_map_t *map, int lenient)
+static int read_map(const char *path, const char *xepld, jed_map_t *map, int lenient,
+                    pof_info_t *pof)
 {
     char error[256];
     FILE *fp = lincupl_fopen_ci(path, "rb");
@@ -54,7 +57,8 @@ static int read_map(const char *path, const char *xepld, jed_map_t *map, int len
         fprintf(stderr, "jedinspect: %s: %s\n", path, strerror(errno));
         return 0;
     }
-    ok = xepld ? jed_read_xepld(fp, xepld, map, error, sizeof(error)) :
+    ok = pof ? pof_read_stream(fp, map, pof, error, sizeof(error)) :
+         xepld ? jed_read_xepld(fp, xepld, map, error, sizeof(error)) :
                  jed_read(fp, map, error, sizeof(error));
     fclose(fp);
     if (ok && !jed_check_transmission(map, error, sizeof(error))) {
@@ -69,8 +73,12 @@ static int read_map(const char *path, const char *xepld, jed_map_t *map, int len
     return ok;
 }
 
-static void transmission_json(const jed_map_t *map)
+static void checks_json(const jed_map_t *map, const pof_info_t *pof)
 {
+    if (pof) {
+        printf(",\"pof_crc\":\"%04X\",\"pof_security\":%u", pof->crc, pof->security);
+        return;
+    }
     int verified = map->transmission_status == JED_TRANSMISSION_VALID;
     int absent = map->transmission_status == JED_TRANSMISSION_ABSENT;
     printf(",\"transmission_checksum_checked\":%s,\"transmission_checksum_status\":\"%s\","
@@ -87,8 +95,12 @@ static void transmission_json(const jed_map_t *map)
         printf("null");
 }
 
-static void transmission_text(const jed_map_t *map)
+static void checks_text(const jed_map_t *map, const pof_info_t *pof)
 {
+    if (pof) {
+        printf("POF CRC: %04X (verified)\nPOF security field: %u\n", pof->crc, pof->security);
+        return;
+    }
     if (map->transmission_status == JED_TRANSMISSION_VALID) {
         printf("Transmission checksum: %04X (verified)\n", map->transmission_checksum);
     } else {
@@ -139,6 +151,8 @@ int main(int argc, char **argv)
     int json = 0, range = 0, options = 1, result = 2, config = 0;
     const char *device = NULL;
     jed_map_t map = {0}, rhs = {0};
+    pof_info_t info, other_info;
+    int pof = 0;
 
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i], *end;
@@ -156,6 +170,8 @@ int main(int argc, char **argv)
             device = argv[++i];
         } else if (options && strcmp(arg, "--json") == 0) {
             json = 1;
+        } else if (options && strcmp(arg, "--pof") == 0 && !pof) {
+            pof = 1;
         } else if (options && strcmp(arg, "--xepld") == 0 && i + 1 < argc && !xepld) {
             xepld = argv[++i];
         } else if (options && strcmp(arg, "--diff") == 0 && i + 1 < argc && !other) {
@@ -174,12 +190,12 @@ int main(int argc, char **argv)
             path = arg;
         }
     }
-    if (!path || (config && (json || other || range || xepld)) || (device && !config))
+    if (!path || (pof && (xepld || config)) || (config && (json || other || range || xepld)) || (device && !config))
         goto bad_usage;
     if (config) {
         const Lc4kPackage *package;
         const Lc4kDevice *part;
-        if (!read_map(path, NULL, &map, 1))
+        if (!read_map(path, NULL, &map, 1, NULL))
             goto done;
         part = lc4k_device_for_map(map.nfuses, map.pins, device, map.design, map.fields, map.nfields, &package);
         if (!part) {
@@ -193,7 +209,8 @@ int main(int argc, char **argv)
             fprintf(stderr, "jedinspect: output error\n");
         goto done;
     }
-    if (!read_map(path, xepld, &map, 0) || (other && !read_map(other, xepld, &rhs, 0)))
+    if (!read_map(path, xepld, &map, 0, pof ? &info : NULL) ||
+        (other && !read_map(other, xepld, &rhs, 0, pof ? &other_info : NULL)))
         goto done;
     if (range && (first >= map.nfuses || count > map.nfuses - first)) {
         fprintf(stderr, "jedinspect: fuse range exceeds %lu fuses\n", map.nfuses);
@@ -211,7 +228,7 @@ int main(int argc, char **argv)
                map.has_checksum ? "true" : "false", map.has_stx ? "true" : "false",
                map.has_etx ? "true" : "false");
         if (xepld) printf(",\"xepld_qf\":%lu", map.qf);
-        transmission_json(&map);
+        checks_json(&map, pof ? &info : NULL);
         printf(",\"design\":");
         json_string(map.design ? map.design : "");
     } else {
@@ -221,7 +238,7 @@ int main(int argc, char **argv)
                map.has_checksum ? "verified" : "computed; no C field",
                map.has_stx ? "present" : "absent", map.has_etx ? "present" : "absent");
         if (xepld) printf("XEPLD QF: %lu (fuse offsets omit unpopulated words)\n", map.qf);
-        transmission_text(&map);
+        checks_text(&map, pof ? &info : NULL);
         printf("Design: ");
         design_text(map.design ? map.design : "");
     }
@@ -244,11 +261,11 @@ int main(int argc, char **argv)
             printf(",\"comparison\":{\"file\":");
             json_string(other);
             printf(",\"fuses\":%lu", rhs.nfuses);
-            transmission_json(&rhs);
+            checks_json(&rhs, pof ? &other_info : NULL);
             printf(",\"differences\":[");
         } else {
             printf("Compare: %s (%lu fuses)\n", other, rhs.nfuses);
-            transmission_text(&rhs);
+            checks_text(&rhs, pof ? &other_info : NULL);
         }
         for (unsigned long i = 0; i < length; i++) {
             int a = state(&map, i), b = state(&rhs, i);

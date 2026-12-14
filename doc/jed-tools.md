@@ -77,6 +77,22 @@ I/O error. Equality here describes the fuse data only.
 ispMACH 4000 map instead; see
 [ispMACH 4000 configurations](#ispmach-4000-configurations).
 
+### Altera programming streams
+
+```sh
+jedinspect --pof --json --fuses 0:64 design.pof
+jedinspect --pof --diff revised.pof design.pof
+```
+
+Use `--pof` for the single tag-17 programming stream in EPM7032SLC44,
+EPM7032STC44, EPM7064SLC44, EPM7128SLC84, EPM7128STC100 and EPM9320LC84
+files. The reader checks the packet sequence, device geometry and
+file CRC. Offsets count low bits first within each byte. The fuse sum
+and comparison exclude padding after the last programming bit.
+`pof_crc` and `pof_security` report the file CRC and security field
+separately. A matching stream can have different metadata and security
+settings. Inspection alone does not establish logic equivalence.
+
 ### XACT 5.0 programming files
 
 ```sh
