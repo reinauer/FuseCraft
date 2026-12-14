@@ -167,21 +167,52 @@ def dependencies(path):
                if line.startswith("\t"))
 
 
-def rpaths(path):
+def rpaths(path, architecture=None):
+    selection = ("-arch", architecture) if architecture else ()
     return set(re.findall(r"cmd LC_RPATH\n.*?\n\s*path (.*?) \(offset",
-                          run("otool", "-l", path, capture=True)))
+                          run("otool", *selection, "-l", path, capture=True)))
 
 
-def update_framework_rpaths(path, uses_frameworks):
-    wanted = "@executable_path/../Frameworks" if uses_frameworks else None
-    current = rpaths(path)
-    for value in current:
+def architecture_rpaths(path):
+    architectures = run("lipo", "-archs", path, capture=True).split()
+    if not architectures:
+        raise RuntimeError(f"Cannot determine Mach-O architectures: {path}")
+    return {architecture: rpaths(path, architecture) for architecture in architectures}
+
+
+def replace_rpaths(path, current, wanted):
+    for value in sorted(current):
         if value != wanted:
             run("install_name_tool", "-delete_rpath", value, path)
     # System-only helpers need no additional load commands. Some modules
     # have no header space for an unused framework search path.
     if wanted and wanted not in current:
         run("install_name_tool", "-add_rpath", wanted, path)
+
+
+def update_framework_rpaths(path, uses_frameworks):
+    wanted = "@executable_path/../Frameworks" if uses_frameworks else None
+    slices = architecture_rpaths(path)
+    current = next(iter(slices.values()))
+    if all(paths == current for paths in slices.values()):
+        replace_rpaths(path, current, wanted)
+        return
+    # install_name_tool applies every option to every slice. Different build
+    # prefixes therefore need separate edits, including a wanted path that
+    # already exists in only one architecture.
+    mode = path.stat().st_mode & 0o7777
+    with tempfile.TemporaryDirectory(prefix=".lincupl-rpaths-", dir=path.parent) as temporary:
+        directory = Path(temporary)
+        binaries = []
+        for architecture, paths in slices.items():
+            binary = directory / architecture
+            run("lipo", path, "-thin", architecture, "-output", binary)
+            replace_rpaths(binary, paths, wanted)
+            binaries.append(binary)
+        replacement = directory / "universal"
+        run("lipo", "-create", *binaries, "-output", replacement)
+        replacement.chmod(mode)
+        os.replace(replacement, path)
 
 
 def version_tuple(value):

@@ -50,13 +50,16 @@ class SigningTests(unittest.TestCase):
 
     def test_system_only_modules_need_no_framework_load_commands(self):
         path = Path("LinCUPL.app/Contents/Helpers/icarus-vvp.tgt")
-        with patch.object(package, "rpaths", return_value=set()), patch.object(package, "run") as run:
+        with patch.object(package, "architecture_rpaths", return_value={"arm64": set()}), \
+                patch.object(package, "run") as run:
             package.update_framework_rpaths(path, uses_frameworks=False)
             run.assert_not_called()
 
     def test_framework_search_paths_replace_the_build_prefix(self):
         path = Path("LinCUPL.app/Contents/MacOS/lincupl")
-        with patch.object(package, "rpaths", return_value={"/build/qt/lib"}), patch.object(package, "run") as run:
+        paths = {"arm64": {"/build/qt/lib"}, "x86_64": {"/build/qt/lib"}}
+        with patch.object(package, "architecture_rpaths", return_value=paths), \
+                patch.object(package, "run") as run:
             package.update_framework_rpaths(path, uses_frameworks=True)
             self.assertEqual(run.call_args_list, [
                 unittest.mock.call("install_name_tool", "-delete_rpath", "/build/qt/lib", path),
@@ -335,6 +338,81 @@ class QtSourceTests(unittest.TestCase):
             (recipe / "clang-acle.patch").unlink()
             with self.assertRaisesRegex(RuntimeError, "clang-acle.patch"):
                 package.qt_licenses(prefix, root / "missing-patch")
+
+
+@unittest.skipUnless(sys.platform == "darwin", "requires Mach-O build tools")
+class UniversalRpathTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="lincupl rpaths ")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+
+    def fixture(self, search_paths):
+        slices = []
+        for architecture, paths in search_paths.items():
+            output = self.root / architecture
+            command = ["xcrun", "clang", "-arch", architecture,
+                       "-mmacosx-version-min=13.0", "-Wl,-headerpad_max_install_names"]
+            command += ["-Wl,-rpath," + value for value in paths]
+            command += ["-x", "c", "-", "-o", str(output)]
+            subprocess.run(command, input="int main(void) { return 0; }\n",
+                           text=True, capture_output=True, check=True)
+            slices.append(output)
+        binary = self.root / "universal helper"
+        subprocess.run(["lipo", "-create", *map(str, slices), "-output", str(binary)],
+                       capture_output=True, check=True)
+        binary.chmod(0o751)
+        return binary
+
+    def check_slices(self, binary, expected):
+        self.assertEqual(set(package.run("lipo", "-archs", binary, capture=True).split()),
+                         {"arm64", "x86_64"})
+        self.assertEqual(binary.stat().st_mode & 0o7777, 0o751)
+        for architecture in ("arm64", "x86_64"):
+            thin = self.root / (architecture + "-checked")
+            package.run("lipo", binary, "-thin", architecture, "-output", thin)
+            self.assertEqual(package.rpaths(thin), expected)
+        subprocess.run(["codesign", "--force", "--sign", "-", str(binary)],
+                       capture_output=True, check=True)
+        subprocess.run(["codesign", "--verify", "--strict", str(binary)],
+                       capture_output=True, check=True)
+        subprocess.run([str(binary)], capture_output=True, check=True)
+
+    def test_remove_architecture_specific_search_paths(self):
+        binary = self.fixture({"arm64": ["/build/arm64/lib"],
+                               "x86_64": ["/build/x86_64/lib"]})
+        package.update_framework_rpaths(binary, uses_frameworks=False)
+        self.check_slices(binary, set())
+
+    def test_framework_search_path_missing_from_one_slice(self):
+        wanted = "@executable_path/../Frameworks"
+        binary = self.fixture({"arm64": [wanted], "x86_64": []})
+        package.update_framework_rpaths(binary, uses_frameworks=True)
+        self.check_slices(binary, {wanted})
+
+    def test_failed_slice_edit_preserves_the_original_binary(self):
+        binary = self.fixture({"arm64": ["/build/arm64/lib"],
+                               "x86_64": ["/build/x86_64/lib"]})
+        original = binary.read_bytes()
+        mode = binary.stat().st_mode
+        entries = set(self.root.iterdir())
+        real_run = package.run
+        edits = []
+
+        def fail_second_edit(*args, **kwargs):
+            if args[0] == "install_name_tool":
+                edits.append(args)
+                if len(edits) == 2:
+                    raise subprocess.CalledProcessError(1, args)
+            return real_run(*args, **kwargs)
+
+        with patch.object(package, "run", side_effect=fail_second_edit):
+            with self.assertRaises(subprocess.CalledProcessError):
+                package.update_framework_rpaths(binary, uses_frameworks=False)
+        self.assertEqual(len(edits), 2)
+        self.assertEqual(binary.read_bytes(), original)
+        self.assertEqual(binary.stat().st_mode, mode)
+        self.assertEqual(set(self.root.iterdir()), entries)
 
 
 if __name__ == "__main__":
