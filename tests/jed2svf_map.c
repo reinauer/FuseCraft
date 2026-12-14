@@ -16,6 +16,8 @@
  * fuse that the row, column and bit coordinates of the fuse map give;
  * then every fuse must be reached from exactly one address, block and
  * bit.
+ *
+ * Then the devices that names, fuse counts and IDCODEs lead to.
  */
 #include "target.h"
 
@@ -159,7 +161,7 @@ static void check_xc95(const char *device, const xsample *s, size_t n)
     j2s_target t;
     unsigned char *seen;
     unsigned long reached = 0;
-    if (!j2s_by_name(device, &t)) {
+    if (!j2s_by_name(device, 0, &t)) {
         CHECK(0, "%s: unknown", device);
         return;
     }
@@ -204,13 +206,31 @@ int main(void)
     CHECK(atf150x_by_name("f1502isptqfp44", &t) == 1 && (t.idmask >> 16 & 1) == 0, "f1502isptqfp44");
     CHECK(atf150x_by_name("ATF1502BE", &t) < 0, "ATF1502BE must be refused");
     CHECK(atf150x_by_name("g22v10", &t) == 0, "g22v10 is no ATF150x");
-    CHECK(j2s_by_name("XC95144XL-10-TQ100", &t) && t.nfuses == 93312 && t.pins == 100 &&
+    CHECK(j2s_by_name("XC95144XL-10-TQ100", 0, &t) && t.nfuses == 93312 && t.pins == 100 &&
           t.ir_len == 8 && t.idcode == 0x09608093 && t.idmask == 0x0fffffff, "XC95144XL-10-TQ100");
-    CHECK(j2s_by_name("xc9536-15-pc44", &t) && t.idcode == 0x29502093 && t.idmask == 0xffffffff,
+    CHECK(j2s_by_name("xc9536-15-pc44", 0, &t) && t.idcode == 0x29502093 && t.idmask == 0xffffffff,
           "xc9536-15-pc44");
     CHECK(j2s_by_fuses(186624, &t) == 0, "186624 fuses: XC95216 or XC95288XL");
     CHECK(j2s_by_idcode(8, 0xfe, 0x59616093, 0x0fffffff, &t) && !strcmp(t.name, "XC95288XL"),
           "IDCODE of the XC95288XL");
+
+    /* ispMACH 4000: the dies of a part told apart by the package or the
+     * fuse count; the parts of an IDCODE */
+    CHECK(j2s_by_name("LC4064V", 33440, &t) && t.idcode == 0x01809043, "LC4064V, 33440 fuses");
+    CHECK(j2s_by_name("LC4064V", 35600, &t) && t.idcode == 0x0180d043, "LC4064V, 35600 fuses");
+    CHECK(!j2s_by_name("LC4064V", 0, &t), "LC4064V alone has two dies");
+    CHECK(j2s_by_name("lc4064v-tq44", 0, &t) && t.nfuses == 33440 && t.pins == 44, "lc4064v-tq44");
+    CHECK(j2s_by_name("LC4064ZE-7TN100C", 0, &t) && t.idcode == 0x0180e043 && t.idmask == 0xffffffff &&
+          !strcmp(t.part, "LC4064ZE-TN100"), "LC4064ZE-7TN100C");
+    CHECK(j2s_by_name("LC4512V", 0, &t) && t.nfuses == 345040, "LC4512V: two dies that program alike");
+    CHECK(j2s_by_name("LC4256B", 151240, &t) && t.idmask == 0x1fffffff && t.ir_len == 8, "LC4256B");
+    CHECK(j2s_by_fuses(17200, &t) == 0, "17200 fuses: one of the LC4032 parts");
+    CHECK(j2s_by_idcode(8, 0x16, 0x1180c043, 0xffffffff, &t) && !strcmp(t.name, "LC4064ZC"),
+          "IDCODE of the LC4064ZC");
+    CHECK(j2s_by_idcode(8, 0x16, 0x5180c043, 0x0fffffff, &t) && !strcmp(t.name, "LC4064C"),
+          "IDCODE of an LC4064C of another revision");
+    CHECK(j2s_by_idcode(8, 0x16, 0x01825043, 0x0fffffff, &t) && t.nfuses == 162400,
+          "IDCODE of the LC4256V with 160 I/O cells");
     if (failures) {
         fprintf(stderr, "%d failures\n", failures);
         return 1;

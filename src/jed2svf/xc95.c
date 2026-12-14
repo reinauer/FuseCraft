@@ -991,6 +991,7 @@ static void xc95_model_free(jtag_model *m)
 
 const j2s_family xc95_family = {
     "XC9500", xc95_generate, xc95_model_new, xc95_model_fuses, xc95_model_free, xc95_protect,
+    NULL, 1, 0,
 };
 
 /* For the unit test: the fuse of bit b of the byte of block fb of the

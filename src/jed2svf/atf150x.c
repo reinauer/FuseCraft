@@ -674,4 +674,5 @@ static void atf_protect(const j2s_target *t, uint8_t *fuses)
 
 const j2s_family atf150x_family = {
     "ATF150x", atf_generate, atf_model_new, atf_model_fuses, atf_model_free, atf_protect,
+    NULL, 0, 0,
 };

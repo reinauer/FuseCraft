@@ -1987,7 +1987,8 @@ microcontroller. It does not drive any hardware itself. The extension of
 
 The device comes from `-d`, else from the fuse map: an `N DEVICE` note,
 a `Device` line of the design text (as cupl and the fitters write it),
-or the fuse count. Devices (`--list-devices`):
+an ispMACH 4000 part named in a `NOTE DEVICE NAME` field, or the fuse
+count. Devices (`--list-devices`):
 
 - the ATF1502AS, ATF1504AS and ATF1508AS in all packages, with their
   ASV and ASL versions; the BE versions program differently and are
@@ -1996,7 +1997,10 @@ or the fuse count. Devices (`--list-devices`):
   5 V XC9500 family (XC9536, XC9572, XC95108, XC95144, XC95216,
   XC95288), as `xc95fit` writes their maps. An XC95216 map and an
   XC95288XL map have the same fuse count; without an `N DEVICE` note
-  name the device with `-d`.
+  name the device with `-d`;
+- the ispMACH 4000 parts (LC4032 to LC4512 in the V, B, C, ZC and ZE
+  versions, and the LA parts) in all packages. The fuse count tells
+  only the die, not the part, so the map or `-d` must name it.
 
 | Option | Meaning |
 |---|---|
@@ -2007,7 +2011,7 @@ or the fuse count. Devices (`--list-devices`):
 | `--mode blank` | check that every word of the device is erased |
 | `--protect` | set the read protection after the verify; a `G1` field in the fuse map does the same |
 | `--any-revision` | the IDCODE check accepts every revision of the device |
-| `-d DEVICE` | `ATF1504AS`, `ATF1508ASV`, `XC95144XL`, or a device name such as `f1504plcc84` or `xc95144xl-10-tq100` |
+| `-d DEVICE` | `ATF1504AS`, `ATF1508ASV`, `XC95144XL`, `LC4064ZE`, or a device name such as `f1504plcc84`, `xc95144xl-10-tq100` or `LC4064V-T44` |
 
 Each file first checks the IDCODE of the device. Without a named
 version the check accepts the AS and the ASV versions alike; `-d
@@ -2070,6 +2074,47 @@ device cannot be verified, so `--mode verify --protect` is refused.
 
 The instruction set, the registers and the programming times follow the
 documentation of Project Combine (`third_party/prjcombine/README.lincupl.md`).
+
+### ispMACH 4000 files
+
+These devices have an 8-bit instruction register and program their fuse
+array a row at a time; a row is a line of the fuse map (100 rows on most
+dies, 95 on the LC4064 with 32 I/O cells, the LC4256 with up to 128 I/O
+cells, the LC4384 and the LC4512), shifted with column 0 first. The file:
+
+1. checks the IDCODE. Its top four bits, the revision, are left out on
+   the V, B and C parts; the check takes them in on the ZC and ZE parts
+   and one of them on the LC4256V/B/C with up to 128 I/O cells, unless
+   `--any-revision` is given;
+2. loads the boundary scan register with zeros (`SAMPLE/PRELOAD`): the
+   pins hold it while the device is in programming mode;
+3. enters programming mode (20 ms), erases the device (200 ms, then 200
+   ms of `ISC_DISCHARGE`), sets the address to the first row and
+   programs the rows one after the other (13 ms each; the address counts
+   on by itself);
+4. verifies: it addresses the first row again and reads each row (1 ms
+   before each shift);
+5. programs the USERCODE if the map has a `U` field (`UH0000C2A5`, binary
+   digits or `UA` text; 13 ms) and checks it;
+6. sets the read protection with `--protect` or a `G1` field (50 ms);
+7. programs the DONE bit twice (50 ms each), leaves programming mode
+   (200 ms) and checks that the instruction register captures the DONE
+   bit set (`1D`).
+
+The waits are written as clocks and times (`RUNTEST IDLE 3 TCK 1.30E-02
+SEC;`), in XSVF as microseconds. The end states are Pause-IR and
+Pause-DR, so that the device does not pass through Run-Test/Idle, where
+it acts on the instruction, before a wait; `ISC_ADDRESS_INIT` is
+followed by `STATE IDLE` to take effect. `--mode verify` reads the rows
+(and the USERCODE of a `U` field) and checks the DONE bit; `--mode blank`
+checks that every row and the USERCODE read as erased (all 1).
+
+Played back, the model keeps the fuse array, the address register with
+its counting, the USERCODE, the read protection and the DONE bit. It
+accepts an erase as short as 100 ms and a discharge as short as 10 ms.
+The fuse map it writes names the part in an `N DEVICE` note and has a
+`UH` field for a programmed USERCODE and `G1` when the file sets the
+read protection. These files have not yet been tried on hardware.
 
 ### Playing a file back
 

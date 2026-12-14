@@ -49,7 +49,8 @@ static void usage(FILE *out)
             "--protect sets the read protection after the verify (as does a G1\n"
             "field in the fuse map).\n"
             "--any-revision: the IDCODE check accepts every revision of the device\n"
-            "(on the XC9500 only revision 2 by default).\n"
+            "(by default only revision 2 of the XC9500, the revision of the LC4000\n"
+            "ZC and ZE parts and one revision bit of the LC4256V/B/C).\n"
             "--trace prints the commands one per line, values resolved (--comments\n"
             "keeps comments).\n"
             "Exit status: 0 success, 1 the playback found differences or fuses it\n"
@@ -118,21 +119,22 @@ static char *with_extension(const char *path, const char *ext)
 /* The device of a fuse map                                            */
 /* ------------------------------------------------------------------ */
 
-static int lookup(const char *name, j2s_target *t)
+static int lookup(const char *name, unsigned long nfuses, j2s_target *t)
 {
-    int r = j2s_by_name(name, t);
+    int r = j2s_by_name(name, nfuses, t);
     if (r < 0) j2s_error("%s: the BE devices are not supported", name);
     return r;
 }
 
 /* "N DEVICE <part>", else a "Device <name>" line of the design
- * specification, else the fuse count */
+ * specification, else an LC4000 part named in a note, else the fuse
+ * count */
 static int map_device(const jed_map_t *map, const char *path, j2s_target *t)
 {
     char word[48];
     for (size_t i = 0; i < map->nfields; i++)
         if (!strncmp(map->fields[i], "N DEVICE ", 9)) {
-            int r = lookup(map->fields[i] + 9, t);
+            int r = lookup(map->fields[i] + 9, map->nfuses, t);
             if (r) return r;
         }
     for (const char *line = map->design; line && *line;) {
@@ -148,12 +150,13 @@ static int map_device(const jed_map_t *map, const char *path, j2s_target *t)
             }
             word[n] = '\0';
             if (n) {
-                int r = lookup(word, t);
+                int r = lookup(word, map->nfuses, t);
                 if (r) return r;
             }
         }
         line = end ? end + 1 : NULL;
     }
+    if (lc4k_by_map(map->nfuses, map->pins, map->design, map->fields, map->nfields, t)) return 1;
     if (j2s_by_fuses(map->nfuses, t)) return 1;
     j2s_error("%s: cannot tell the device (%lu fuses); name it with -d", path, map->nfuses);
     return 0;
@@ -205,16 +208,50 @@ typedef struct {
     int to_jed, trace, comments, list;
 } options;
 
+/* The USERCODE of a U field: hexadecimal ("UH0000C2A5"), ASCII ("UA...")
+ * or binary digits, the most significant first.  0 if it is none. */
+static int usercode_field(const char *field, uint32_t *out)
+{
+    const char *s = field + 1;
+    unsigned long long v = 0;
+    int digits = 0, base = 2;
+    if (*s == 'H' || *s == 'h') base = 16, s++;
+    else if (*s == 'A' || *s == 'a') base = 256, s++;
+    for (; *s; s++) {
+        int d;
+        if (base == 256) {
+            d = (unsigned char)*s;
+        } else if (isspace((unsigned char)*s)) {
+            continue;
+        } else if (base == 16 && isxdigit((unsigned char)*s)) {
+            d = isdigit((unsigned char)*s) ? *s - '0' : tolower((unsigned char)*s) - 'a' + 10;
+        } else if (base == 2 && (*s == '0' || *s == '1')) {
+            d = *s - '0';
+        } else {
+            return 0;
+        }
+        v = v * (unsigned)base + (unsigned)d;
+        if (v > 0xffffffffULL) return 0;
+        digits++;
+    }
+    if (!digits) return 0;
+    *out = (uint32_t)v;
+    return 1;
+}
+
 /* Play a file (in memory) into the model of t. */
 static int play(const char *name, const uint8_t *data, size_t size, int xsvf, j2s_target *t,
-                uint8_t *fuses, unsigned long *unknown, unsigned long *problems)
+                uint8_t *fuses, unsigned long *unknown, unsigned long *problems,
+                j2s_model_info *info)
 {
     jtag_model *m = t->family->model_new(t);
     jtag_player *p = jtag_player_new(m, name);
     int ok = xsvf ? xsvf_read(name, data, size, jtag_player_sink(p))
                   : svf_read(name, (const char *)data, size, jtag_player_sink(p));
+    memset(info, 0, sizeof(*info));
     if (ok) {
         t->family->model_fuses(m, fuses, unknown);
+        if (t->family->model_info) t->family->model_info(m, info);
         if (jtag_player_untimed(p))
             fprintf(stderr, "jed2svf: %s: waits given in clocks without FREQUENCY were not checked\n", name);
     }
@@ -232,11 +269,12 @@ static int to_jed(const options *o)
     int xsvf, result = EXIT_ERROR;
     uint8_t *fuses = NULL;
     unsigned long unknown = 0, problems = 0;
+    j2s_model_info info;
     if (!data) return EXIT_ERROR;
     xsvf = ends_with(o->in, ".xsvf") || (!ends_with(o->in, ".svf") && xsvf_detect(data, size));
     if (o->device) {
-        if (lookup(o->device, &t) <= 0) {
-            if (!j2s_by_name(o->device, &t)) j2s_error("unknown device %s", o->device);
+        if (lookup(o->device, 0, &t) <= 0) {
+            if (!j2s_by_name(o->device, 0, &t)) j2s_error("unknown device %s", o->device);
             goto done;
         }
     } else {
@@ -249,11 +287,11 @@ static int to_jed(const options *o)
         }
     }
     fuses = j2s_alloc(t.nfuses);
-    if (!play(o->in, data, size, xsvf, &t, fuses, &unknown, &problems)) goto done;
+    if (!play(o->in, data, size, xsvf, &t, fuses, &unknown, &problems, &info)) goto done;
     {
         jed_map_t map;
         jed_write_opts wo = {0, 0, 0, 0};
-        char design[256], field[64], *fields[1];
+        char design[256], field[64], ufield[16], gfield[4] = "G1", *fields[3];
         FILE *fp;
         int ok;
         const char *base = strrchr(o->in, '/');
@@ -264,13 +302,18 @@ static int to_jed(const options *o)
         map.pins = t.pins;
         snprintf(design, sizeof(design), "Fuse map of %s, played by jed2svf\nDevice   %s\n", base, t.part);
         map.design = design;
-        if (t.ir_len == 8) {   /* the XC9500 families name the part in a note */
+        map.fields = fields;
+        if (t.family->name_field) {
             snprintf(field, sizeof(field), "N DEVICE %s", t.part);
             for (char *c = field; *c; c++) *c = (char)toupper((unsigned char)*c);
-            fields[0] = field;
-            map.fields = fields;
-            map.nfields = 1;
+            fields[map.nfields++] = field;
         }
+        /* a USERCODE other than the erased one, the read protection */
+        if (info.usercode_known && info.usercode != 0xffffffffu) {
+            snprintf(ufield, sizeof(ufield), "UH%08X", (unsigned)info.usercode);
+            fields[map.nfields++] = ufield;
+        }
+        if (info.protect) fields[map.nfields++] = gfield;
         fp = strcmp(o->out, "-") ? lincupl_fopen_ci(o->out, "wb") : stdout;
         if (!fp) {
             j2s_error("%s: %s", o->out, strerror(errno));
@@ -336,7 +379,8 @@ static int to_svf(const options *o)
         return EXIT_ERROR;
     }
     if (o->device) {
-        int r = lookup(o->device, &t);
+        int r = lookup(o->device, map.nfuses, &t);
+        if (!r) r = lookup(o->device, 0, &t);      /* a device of another size */
         if (r <= 0) {
             if (!r) j2s_error("unknown device %s", o->device);
             goto done;
@@ -355,8 +399,16 @@ static int to_svf(const options *o)
     jo.erase = o->erase;
     jo.verify = o->verify;
     jo.protect = o->protect;
-    for (size_t i = 0; i < map.nfields; i++)
+    for (size_t i = 0; i < map.nfields; i++) {
         if (jed_field_is(map.fields[i], "G") && strtoul(map.fields[i] + 1, NULL, 10) != 0) jo.protect = 1;
+        if (jed_field_is(map.fields[i], "U") && t.family->usercode) {
+            if (!usercode_field(map.fields[i], &jo.usercode)) {
+                j2s_error("%s: the U field '%s' is not a 32-bit USERCODE", o->in, map.fields[i]);
+                goto done;
+            }
+            jo.has_usercode = 1;
+        }
+    }
     {
         const char *base = strrchr(o->in, '/');
         jo.source = base ? base + 1 : o->in;
@@ -401,12 +453,22 @@ static int to_svf(const options *o)
     }
     {
         unsigned long unknown = 0, problems, differ = 0, first = 0;
+        int extra = 0;
         int compare = o->mode == J2S_VERIFY || (o->mode == J2S_PROGRAM && (o->erase || o->verify));
         want = j2s_alloc(t.nfuses);
         got = j2s_alloc(t.nfuses);
         memcpy(want, map.fuses, t.nfuses);
         if (jo.protect && (o->mode == J2S_PROGRAM || o->mode == J2S_VERIFY)) t.family->protect(&t, want);
         t.family->model_fuses(m, got, &unknown);
+        if (t.family->model_info) {
+            /* the USERCODE and the read protection the file programs */
+            j2s_model_info info;
+            t.family->model_info(m, &info);
+            if (o->mode == J2S_PROGRAM &&
+                ((jo.has_usercode && (!info.usercode_known || info.usercode != jo.usercode)) ||
+                 info.protect != jo.protect))
+                extra = 1;
+        }
         t.family->model_free(m);
         m = NULL;
         problems = jtag_player_mismatches(p);
@@ -416,6 +478,11 @@ static int to_svf(const options *o)
                     if (!differ) first = f;
                     differ++;
                 }
+        if (extra) {
+            j2s_error("%s: internal error: played back, the file does not program the USERCODE "
+                      "or the read protection of the map", out);
+            goto done;
+        }
         if (problems || differ) {
             j2s_error("%s: internal error: played back, the file gives %lu different fuse%s "
                       "(first %lu) and %lu problem%s", out, differ, differ == 1 ? "" : "s", first,

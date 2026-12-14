@@ -7,9 +7,9 @@
  * an instruction (SIR) or data (SDR) through the TAP, optionally comparing
  * what comes out of TDO, wait in a state (RUNTEST), move to a state
  * (STATE), and the settings that go with them.  The generators of the
- * device files (atf150x.c, xc95.c) hand their commands to a sink; the SVF
- * and XSVF writers are sinks, and so is the player (play.c), which runs
- * them through a model of the device.  The SVF and XSVF readers turn a
+ * device files (atf150x.c, xc95.c, lc4k.c) hand their commands to a
+ * sink; the SVF and XSVF writers are sinks, and so is the player
+ * (play.c), which runs them through a model of the device.  The SVF and XSVF readers turn a
  * file back into commands for a sink.
  *
  * Bit vectors are packed, bit i in byte i / 8 at position i % 8.  Bit 0 is
@@ -98,6 +98,8 @@ int jtag_sdr(jtag_sink *s, unsigned long len, const uint8_t *tdi, const uint8_t 
 int jtag_sdr32(jtag_sink *s, unsigned long len, uint32_t tdi, int check, uint32_t tdo, uint32_t mask);
 int jtag_runtest_tck(jtag_sink *s, unsigned long count);
 int jtag_runtest_sec(jtag_sink *s, double seconds);
+/* RUNTEST IDLE: at least count clocks of TCK and seconds */
+int jtag_runtest(jtag_sink *s, unsigned long count, double seconds);
 int jtag_state(jtag_sink *s, int state);
 int jtag_end_states(jtag_sink *s, int endir, int enddr);
 int jtag_frequency(jtag_sink *s, double hz);
