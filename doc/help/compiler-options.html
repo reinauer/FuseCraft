@@ -27,6 +27,33 @@ cupl -axl virtual counter.pld</pre>
 gates", <tt>-q</tt> "subtle warnings off", ...).  The tables below say
 what each flag does.</p>
 
+<h2 id="rtl">Verilog and VHDL sources</h2>
+<p>Use <tt>.v</tt> or <tt>.sv</tt> for Verilog, and <tt>.vhd</tt> or
+<tt>.vhdl</tt> for VHDL. Choose a device and provide a pin assignment file.
+Yosys synthesizes Verilog; the bundled GHDL runtime synthesizes VHDL before
+Yosys maps it to gates and registers. The resulting design uses the same
+compiler, fitters and simulation outputs as CUPL.</p>
+<pre class="shell">cupl -ja --top counter --pins counter.pins g22v10 counter.v
+cupl -ja --top counter --architecture rtl --pins counter.pins g22v10 counter.vhd</pre>
+<table>
+<tr><th>Option</th><th>Meaning</th></tr>
+<tr><td><tt>--top name</tt></td><td>Top Verilog module or VHDL entity.</td></tr>
+<tr><td><tt>--pins file</tt></td><td>Pin assignments, one <tt>signal : pin</tt> per line. Array bits retain their source indices, such as <tt>count[7] : 23</tt>.</td></tr>
+<tr><td><tt>--source file</tt></td><td>Additional source; repeat for multiple files. VHDL dependencies are analyzed before the primary source, in listed order.</td></tr>
+<tr><td><tt>--include directory</tt>, <tt>--define NAME=value</tt></td><td>Verilog include paths and preprocessor definitions; repeat as needed.</td></tr>
+<tr><td><tt>--vhdl-standard 08|93</tt></td><td>VHDL-2008 (default) or VHDL-1993.</td></tr>
+<tr><td><tt>--architecture name</tt></td><td>Optional VHDL architecture selection.</td></tr>
+<tr><td><tt>--work-library name</tt></td><td>VHDL work library; defaults to <tt>work</tt>.</td></tr>
+<tr><td><tt>--generic NAME=value</tt></td><td>VHDL generic value; repeat as needed.</td></tr>
+<tr><td><tt>--library-source LIBRARY=file</tt></td><td>VHDL dependency library source, analyzed in listed order before work-library sources.</td></tr>
+<tr><td><tt>--yosys path</tt>, <tt>--ghdl path</tt></td><td>Select synthesis tools. GHDL must include LinCUPL's port-metadata adapter.</td></tr>
+<tr><td><tt>--edif file</tt></td><td>Import an already synthesized netlist for the source instead of running synthesis.</td></tr>
+</table>
+<p>The IDE and WebCUPL save these settings in a companion <tt>.rtl.json</tt>
+file. The command-line compiler receives them as options. Each project
+uses one source language. Synthesizable logic is supported; arbitrary HDL
+testbenches and mixed Verilog/VHDL hierarchies are not.</p>
+
 <h2 id="output">Output files</h2>
 <table>
 <tr><th>Flag</th><th>Effect</th></tr>

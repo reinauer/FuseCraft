@@ -7,6 +7,9 @@ Small PALs and GALs use the same compilation path as their CUPL equations.
 Language support follows the synthesizable subset accepted by Yosys's
 built-in Verilog frontend.
 
+[VHDL projects](vhdl.md) use the same device mapper and pin constraints,
+with GHDL handling VHDL analysis and synthesis.
+
 ## Start a project
 
 Open a Verilog source in LinCUPL and use **Verilog Project**, or use

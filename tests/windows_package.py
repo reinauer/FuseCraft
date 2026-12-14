@@ -16,7 +16,8 @@ with tempfile.TemporaryDirectory(prefix="LinCUPL package ") as tmp:
     env = dict(os.environ)
     for key in ("QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QTDIR",
                 "QT_ROOT", "LIBCUPL", "LINCUPL_SHARE", "FITTERDIR",
-                "LINCUPL_YOSYS", "LINCUPL_IVERILOG", "LINCUPL_IVLPP"):
+                "LINCUPL_YOSYS", "LINCUPL_IVERILOG", "LINCUPL_IVLPP",
+                "LINCUPL_GHDL", "GHDL_PREFIX"):
         env.pop(key, None)
     env["PATH"] = str(Path(env["SYSTEMROOT"]) / "System32")
     env["QT_QPA_PLATFORM"] = "windows"
@@ -58,6 +59,24 @@ with tempfile.TemporaryDirectory(prefix="LinCUPL package ") as tmp:
     run("cupl", "-ja", "--top", "counter", "g22v10", "rtl.v")
     assert (root / "rtl.jed").is_file() and (root / "rtl.rtlmap").is_file()
     run("csim", "-fl", "g22v10", "rtl")
+    # VHDL synthesis must likewise use the installed compiler and portable
+    # standard libraries rather than a developer's GHDL installation.
+    ghdl = package / "share/lincupl/ghdl"
+    assert (ghdl / "sources/ghdl-6.1.0-sources.tar.gz").is_file()
+    assert (ghdl / "sources/LICENSES.txt").is_file()
+    (root / "vhdl.vhd").write_text(
+        "library ieee; use ieee.std_logic_1164.all; use ieee.numeric_std.all;\n"
+        "entity counter is port(clk,reset:in std_logic; count:out unsigned(3 downto 0)); end;\n"
+        "architecture rtl of counter is signal q:unsigned(3 downto 0); begin\n"
+        "count<=q; process(clk) begin if rising_edge(clk) then\n"
+        "if reset='1' then q<=(others=>'0'); else q<=q+1; end if;\n"
+        "end if; end process; end;\n")
+    (root / "vhdl.pins").write_text((root / "rtl.pins").read_text())
+    (root / "vhdl.si").write_text((root / "rtl.si").read_text())
+    run("cupl", "-ja", "--top", "counter", "g22v10", "vhdl.vhd")
+    assert (root / "vhdl.jed").is_file() and (root / "vhdl.rtlmap").is_file()
+    run("csim", "-l", "vhdl")
+    run("csim", "-fl", "g22v10", "vhdl")
     # Exercise the compiler's launch of a sibling ATF150x fitter too.
     for part, pins in (("1502", 44), ("1504", 44), ("1508", 84)):
         (root / "test.pld").write_text(

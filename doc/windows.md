@@ -8,8 +8,11 @@ Run `bin/webcupl.exe C:\path\to\project` for the browser workspace.
 Its Stop button terminates the compiler and its fitter subprocesses;
 Ctrl+C or Ctrl+Break in the launching console shuts down the workspace.
 
-The binaries are built with Visual C++ 2022. The archive includes the
+The LinCUPL binaries are built with Visual C++ 2022. The archive includes the
 Visual C++ runtime and Qt libraries; no development environment is needed.
+Yosys, GHDL and Icarus are bundled as separate native programs for HDL
+synthesis and timing simulation. Keep their directories under
+`share/lincupl` with the application.
 
 The archive includes `share/lincupl/lincupl.dl`, the default device library
 with 692 device mnemonics. The tools find it beside `bin`; no download or

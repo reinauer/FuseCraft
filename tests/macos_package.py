@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import shutil
 
 
 def main():
@@ -20,7 +21,7 @@ def main():
         bindir = app / "Contents/MacOS"
         env = dict(os.environ)
         for key in tuple(env):
-            if key.startswith(("QT_", "DYLD_", "LINCUPL_")) or key in ("LIBCUPL", "FITTERDIR", "QTDIR"):
+            if key.startswith(("QT_", "DYLD_", "LINCUPL_", "GHDL_")) or key in ("LIBCUPL", "FITTERDIR", "QTDIR"):
                 env.pop(key)
         env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
         env["QT_QPA_PLATFORM"] = "offscreen"
@@ -68,6 +69,14 @@ def main():
         assert (project / "rtl.jed").stat().st_size > 0
         assert (project / "rtl.rtlmap").is_file()
         run("csim", "-fl", "g22v10", "rtl")
+        examples = Path(__file__).resolve().parents[1] / "doc/help/examples"
+        for suffix in ("vhd", "pins", "si"):
+            shutil.copy2(examples / f"vhdl_counter.{suffix}", project)
+        run("cupl", "-ja", "--top", "vhdl_counter", "--architecture", "rtl",
+            "g22v10", "vhdl_counter.vhd")
+        assert (project / "vhdl_counter.jed").stat().st_size > 0
+        run("csim", "-l", "vhdl_counter")
+        run("csim", "-fl", "g22v10", "vhdl_counter")
         print(f"Packaged applications, library, simulator, fitters and synthesis pass ({args.architecture or 'host'})")
 
 

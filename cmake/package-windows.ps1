@@ -41,6 +41,13 @@ foreach ($tool in 'bin/iverilog.exe', 'bin/vvp.exe', 'lib/ivl/ivl.exe', 'lib/ivl
 if (!(Test-Path "$icarus/share/lincupl/icarus-sources/iverilog-v13_0-sources.tar.gz")) {
     throw 'Missing Icarus source archive'
 }
+$ghdl = "$package/share/lincupl/ghdl"
+foreach ($file in 'bin/ghdl.exe', 'lincupl-ghdl.json', 'lib/ghdl',
+                  'sources/LICENSES.txt', 'sources/ghdl-6.1.0-sources.tar.gz') {
+    if (!(Test-Path "$ghdl/$file")) {
+        throw "Missing bundled VHDL synthesis file: $file"
+    }
+}
 foreach ($library in 'atf150x_cells.v', 'xc95xl_cells.v', 'lincupl_timing_checks.v') {
     if (!(Test-Path "$package/share/lincupl/verilog/$library")) {
         throw "Missing timing cell library: $library"
