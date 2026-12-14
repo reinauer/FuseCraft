@@ -1760,14 +1760,12 @@ the physical coordinate in `ball`.
 
 The decoder follows pin inputs and macrocell feedback through the
 programmable interconnect array (PIA) across logic array blocks (LABs).
-All 39 packages have tests for combinational paths in the first and
-last LABs. AE and B support two-product sums with optional inversion.
-
-On S devices, supported configurations also include buried logic,
-XOR, shared and parallel expanders, D and toggle registers, global
-and product clocks, enable, clear, preset, tri-state and open-drain
-outputs. Fitted designs have been checked on EPM7032S, EPM7064S and
-EPM7128S. Coverage on the other dies comes from generated POFs.
+The S, AE and B families support direct products, sums, inversion,
+XOR, buried logic, shared expanders and selected D and toggle register
+modes with global clock, enable and asynchronous clear. Tri-state
+outputs on AE and B currently require the first global enable.
+S devices also support selected parallel expanders, product clocks,
+preset and open-drain outputs.
 
 Unknown cell modes, conflicting selections and use of reserved JTAG
 pins can prevent recovery. Use `jedinspect --pof` to check the stream

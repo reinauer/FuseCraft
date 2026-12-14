@@ -4238,15 +4238,23 @@ before selecting the local or paired line. Allocate all feedback
 nodes before reading products so a source can follow its consumer
 in the file. Reject conflicting sources and inactive feedback.
 
-On S parts the cell mode assigns products to the sum, XOR, shared
-expander or register controls. Adjacent donor cells contribute
-parallel terms within a LAB. Six global enable selectors have
-independent polarity bits. Only measured control combinations are
-admitted. AE and B use the two-product combinational subset.
+An unbonded PIA source is harmless until a product selects it.
+An idle cell can supply an inverted shared expander without driving a
+pin. Direct data uses the second product alone, even when the control
+word also sets the bit used by parallel expanders. Only donor cells
+extend the following sum. On 256-cell dies the primary clock uses the
+first dedicated input in the pad map. Smaller dies use the fourth.
+
+S, AE and B pads occupy six, seven and twelve bits respectively.
+The three-bit enable field starts at bit zero, four or three within
+the pad. Decode JTAG reservations by die and package, including the
+separate 208-pin layout for 256 cells. Check the remaining options
+before admitting a pad or a product allocation.
 
 `tests/jedsim_max7000.py` exercises both ends of the array on every
-package, including paired switches on larger dies. An EPM7032SLC44
-test feeds a registered output in LAB B from buried logic in LAB A.
+package, including paired switches on larger dies, direct products
+and registered paths on 256-cell devices. An EPM7032SLC44 test feeds
+a registered output in LAB B from buried logic in LAB A.
 Fitted traces cover EPM7032S LC44 and TC44, EPM7064S LC44 and
 EPM7128S LC84 and TC100. These comparisons check logic levels,
 including high impedance, without qualifying timing or placement.
