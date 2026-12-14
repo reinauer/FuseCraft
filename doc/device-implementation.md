@@ -4211,8 +4211,17 @@ other five models have one byte per word. The C field is the low
 The offset was constant across distinct fitted designs for each die.
 Other tool versions are unverified. Keep this policy explicit and
 separate from JESD3. `jedinspect_xepld` checks a synthetic XC7336
-pair, corrupt fields and a changed bit. The container reader provides
-no routing, equation or simulation model.
+pair, corrupt fields and a changed bit.
+
+`src/sim/xc7300.c` consumes the same validated sparse words. Each
+128-word group holds one product column and control fields across
+several parallel blocks. The interconnect selector uses 64-word
+groups starting at address 8192. Package-specific routes come from
+independently fitted pin and mapping reports. The simulator accepts
+only the measured fast combinational control patterns, ignoring the
+signature fields. Tests synthesize XOR maps for all 12 packages and
+exercise the graph, csim, HDL replay and portable format paths.
+Additional blocks need separate route and configuration probes.
 
 ### PAL, GAL and MAPL compatibility
 

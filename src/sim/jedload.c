@@ -32,6 +32,7 @@
 #include "max5000.h"
 #include "flash370.h"
 #include "isplsi.h"
+#include "xc7300.h"
 #include "coolrunner2.h"
 #include "export/graph.h"
 #include "pld/cupl.h"
@@ -5540,7 +5541,10 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
     int pof = extra && fread(magic, 1, sizeof(magic), fp) == sizeof(magic) &&
               !memcmp(magic, "POF\0", 4);
     if (extra) rewind(fp);
-    int loaded = pof ? classic_pof(fp, &map, reason, sizeof(reason)) :
+    const char *xepld = extra && !pof ? xc73_target(fp, g_args[4]) : NULL;
+    int *words = xepld ? alloc_tracked(65536 * sizeof(*words), "XEPLD image") : NULL;
+    int loaded = xepld ? jed_xepld_words(fp, xepld, &map, words, reason, sizeof(reason)) :
+                 pof ? classic_pof(fp, &map, reason, sizeof(reason)) :
                  jed_read_ex(fp, &map, (jed_read_policy_t)((flags & JLOAD_STRICT ? JED_READ_STRICT : 0) |
                                                        (extra ? JED_READ_WARP : 0)),
                              reason, sizeof(reason));
@@ -5618,7 +5622,8 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
                          g_pld.device : g_jed.device;
     if (extra) {
         const char *hint = *part ? part : !strncasecmp(design, "EP", 2) ? design : "";
-        int matrix = lsi_decode(extra, device, design, g_jed.fuses, g_jed.nfuses,
+        int matrix = xepld ? xc73_decode(extra, xepld, words) :
+                     lsi_decode(extra, device, design, g_jed.fuses, g_jed.nfuses,
                                 g_jed.qp, lsi_restricted);
         if (!matrix)
             matrix = flash370_decode(extra, device, *part ? part : design, package_note,

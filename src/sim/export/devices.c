@@ -5,6 +5,7 @@
 #include "../max5000.h"
 #include "../flash370.h"
 #include "../isplsi.h"
+#include "../xc7300.h"
 #include "../coolrunner2.h"
 #include "../../xc95fit/xc95_dev.h"
 #include "../../lc4k/lc4k_dev.h"
@@ -57,6 +58,7 @@ void sim_export_devices(FILE *out)
     max5_devices(out);
     flash370_devices(out);
     lsi_devices(out);
+    xc73_devices(out);
     cr2_devices(out);
     for (int i = 0; i < xc95_n_devices; i++) {
         const Xc95Device *d = &xc95_devices[i];

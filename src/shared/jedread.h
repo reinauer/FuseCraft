@@ -104,6 +104,10 @@ int jed_check_transmission(const jed_map_t *map, char *err, size_t err_size);
 /* XACT 5.0 MAKEJED or MAKEPRG. Requires an explicit die and package.
  * Fuses are the populated words in address order, LSB first. */
 int jed_read_xepld(FILE *fp, const char *device, jed_map_t *map, char *err, size_t size);
+/* As above, also returning the words at their programming addresses.
+ * Missing addresses in the 64K word space have value -1. */
+int jed_xepld_words(FILE *fp, const char *device, jed_map_t *map, int *words,
+                    char *err, size_t size);
 void jed_free(jed_map_t *map);
 
 /* The compatibility reader accepts DOS programmer syntax and reports
