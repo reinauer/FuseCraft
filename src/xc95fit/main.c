@@ -248,17 +248,18 @@ static int dump_jed(const char *input, const char *part, const char *output, int
         if (!(t = timing_model(NULL, NULL, &cfg, grade))) return 2;
     }
     FILE *out = open_output(output, "w");
-    if (!out) return 2;
     if (t) {
-        fprintf(out, "Path delays of %s (%s)\n", input, part);
-        xc95_timing_report(out, t);
+        if (out) {
+            fprintf(out, "Path delays of %s (%s)\n", input, part);
+            xc95_timing_report(out, t);
+        }
         xc95_timing_free(t);
         free(t);
-    } else {
+    } else if (out) {
         fprintf(out, "# configuration of %s\n", input);
         xc95_cfg_write(out, &cfg);
     }
-    return close_output(out, output) ? 0 : 2;
+    return out && close_output(out, output) ? 0 : 2;
 }
 
 static int is_edif(const char *file, FILE *fp)
