@@ -22,10 +22,13 @@ struct cupl_options {
     char library[PATH_MAX];     /* device library */
     char device[128];           /* lower case; "" if none was given */
     char source[PATH_MAX];      /* design file */
-    /* Verilog synthesis options point into the original argv. */
+    /* RTL synthesis options point into the original argv. */
     const char *rtl_top, *rtl_pins, *rtl_yosys, *rtl_edif;
     const char *rtl_sources[64], *rtl_includes[64], *rtl_defines[64];
     unsigned rtl_source_count, rtl_include_count, rtl_define_count;
+    const char *vhdl_ghdl, *vhdl_standard, *vhdl_work, *vhdl_architecture;
+    const char *vhdl_generics[64], *vhdl_libraries[64];
+    unsigned vhdl_generic_count, vhdl_library_count;
 };
 
 enum {

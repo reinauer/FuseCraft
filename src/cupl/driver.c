@@ -224,6 +224,17 @@ int cupl_parse_options(int argc, char **argv, struct cupl_options *opt)
         else if (!strcmp(argv[i], "--pins")) value = &opt->rtl_pins;
         else if (!strcmp(argv[i], "--yosys")) value = &opt->rtl_yosys;
         else if (!strcmp(argv[i], "--edif")) value = &opt->rtl_edif;
+        else if (!strcmp(argv[i], "--ghdl")) value = &opt->vhdl_ghdl;
+        else if (!strcmp(argv[i], "--vhdl-standard")) value = &opt->vhdl_standard;
+        else if (!strcmp(argv[i], "--work-library")) value = &opt->vhdl_work;
+        else if (!strcmp(argv[i], "--architecture")) value = &opt->vhdl_architecture;
+        else if (!strcmp(argv[i], "--generic")) {
+            if (opt->vhdl_generic_count == 64) return CUPL_OPTIONS_USAGE;
+            value = &opt->vhdl_generics[opt->vhdl_generic_count++];
+        } else if (!strcmp(argv[i], "--library-source")) {
+            if (opt->vhdl_library_count == 64) return CUPL_OPTIONS_USAGE;
+            value = &opt->vhdl_libraries[opt->vhdl_library_count++];
+        }
         else if (!strcmp(argv[i], "--source")) {
             if (opt->rtl_source_count == 64) return CUPL_OPTIONS_USAGE;
             value = &opt->rtl_sources[opt->rtl_source_count++];

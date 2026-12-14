@@ -9,9 +9,11 @@
 #include "rtl_edif.h"
 #include "locate.h"
 #include "runfit.h"
+#include "strutil.h"
 
 #include <ctype.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,10 +21,97 @@
 #include <windows.h>
 #endif
 
+int cupl_is_vhdl_source(const char *path)
+{
+    const char *dot = strrchr(path, '.');
+    return dot && (!strcasecmp(dot, ".vhd") || !strcasecmp(dot, ".vhdl"));
+}
+
 int cupl_is_rtl_source(const char *path)
 {
     const char *dot = strrchr(path, '.');
-    return dot && (!strcasecmp(dot, ".v") || !strcasecmp(dot, ".sv"));
+    return dot && (!strcasecmp(dot, ".v") || !strcasecmp(dot, ".sv") ||
+                   cupl_is_vhdl_source(path));
+}
+
+static int vhdl_identifier(const char *name, size_t length)
+{
+    if (!length || !isalpha((unsigned char)name[0]) || name[length - 1] == '_')
+        return 0;
+    for (size_t i = 0; i < length; i++) {
+        unsigned char ch = (unsigned char)name[i];
+        if (ch >= 127 || !(isalnum(ch) || ch == '_') ||
+            (i && ch == '_' && name[i - 1] == '_')) return 0;
+    }
+    return 1;
+}
+
+static int vhdl_options_used(const struct cupl_options *opt)
+{
+    return opt->vhdl_ghdl || opt->vhdl_standard || opt->vhdl_work ||
+           opt->vhdl_architecture || opt->vhdl_generic_count || opt->vhdl_library_count;
+}
+
+static int validate_rtl_options(const struct cupl_options *opt, int vhdl)
+{
+    if (!vhdl && vhdl_options_used(opt)) {
+        fprintf(stderr, "VHDL: VHDL synthesis options require a .vhd or .vhdl source.\n");
+        return 0;
+    }
+    for (unsigned i = 0; i < opt->rtl_source_count; i++) {
+        if (cupl_is_vhdl_source(opt->rtl_sources[i]) != vhdl) {
+            fprintf(stderr, "RTL: source lists cannot mix VHDL and Verilog or other languages.\n");
+            return 0;
+        }
+    }
+    if (!vhdl) return 1;
+    if (opt->rtl_include_count || opt->rtl_define_count) {
+        fprintf(stderr, "VHDL: --include and --define apply only to Verilog.\n");
+        return 0;
+    }
+    if (opt->vhdl_standard && strcmp(opt->vhdl_standard, "08") &&
+        strcmp(opt->vhdl_standard, "93")) {
+        fprintf(stderr, "VHDL: --vhdl-standard must be 93 or 08.\n");
+        return 0;
+    }
+    const char *names[] = {opt->rtl_top, opt->vhdl_work, opt->vhdl_architecture};
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if (names[i] && !vhdl_identifier(names[i], strlen(names[i]))) {
+            fprintf(stderr, "VHDL: top, architecture and library names must be basic identifiers.\n");
+            return 0;
+        }
+    }
+    if (opt->vhdl_architecture && !opt->rtl_top) {
+        fprintf(stderr, "VHDL: --architecture requires --top.\n");
+        return 0;
+    }
+    for (unsigned i = 0; i < opt->vhdl_generic_count; i++) {
+        const char *value = opt->vhdl_generics[i], *equal = strchr(value, '=');
+        if (!equal || !vhdl_identifier(value, (size_t)(equal - value)) ||
+            !equal[1] || strpbrk(equal + 1, "\r\n")) {
+            fprintf(stderr, "VHDL: --generic requires a basic NAME=VALUE.\n");
+            return 0;
+        }
+        for (unsigned j = 0; j < i; j++) {
+            const char *previous = opt->vhdl_generics[j];
+            const char *previous_equal = strchr(previous, '=');
+            size_t length = (size_t)(equal - value);
+            if ((size_t)(previous_equal - previous) == length &&
+                !strncasecmp(value, previous, length)) {
+                fprintf(stderr, "VHDL: generic names must be unique regardless of case.\n");
+                return 0;
+            }
+        }
+    }
+    for (unsigned i = 0; i < opt->vhdl_library_count; i++) {
+        const char *value = opt->vhdl_libraries[i], *equal = strchr(value, '=');
+        if (!equal || !vhdl_identifier(value, (size_t)(equal - value)) ||
+            !equal[1] || !cupl_is_vhdl_source(equal + 1)) {
+            fprintf(stderr, "VHDL: --library-source requires a basic NAME=file.vhd.\n");
+            return 0;
+        }
+    }
+    return 1;
 }
 
 static int absolute_path(const char *path, char *out, size_t size)
@@ -64,6 +153,7 @@ static int quoted(FILE *file, const char *text)
     fputc('"', file);
     return !ferror(file);
 }
+#endif
 
 static FILE *temporary_file(char *path, size_t size)
 {
@@ -89,6 +179,32 @@ static FILE *temporary_file(char *path, size_t size)
     return result;
 #endif
 }
+
+/* Basic VHDL identifiers are case-insensitive. Keep the index syntax intact
+ * and let the shared EDIF constraint reader diagnose malformed assignments. */
+static int vhdl_pin_constraints(const char *input, char *path, size_t size)
+{
+    FILE *source = fopen(input, "rb");
+    if (!source) {
+        fprintf(stderr, "VHDL: cannot open pin constraints '%s'.\n", input);
+        return 0;
+    }
+    FILE *output = temporary_file(path, size);
+    if (!output) { fclose(source); return 0; }
+    int ch, name = 1;
+    while ((ch = fgetc(source)) != EOF) {
+        if (ch == ':' || ch == '#') name = 0;
+        if (ch == '\n') name = 1;
+        fputc(name ? tolower((unsigned char)ch) : ch, output);
+    }
+    int ok = !ferror(source) && !ferror(output);
+    if (fclose(source)) ok = 0;
+    if (fclose(output)) ok = 0;
+    if (!ok) { unlink(path); path[0] = '\0'; }
+    return ok;
+}
+
+#ifndef __EMSCRIPTEN__
 
 static int program_on_path(const char *name, char *out, size_t size)
 {
@@ -134,6 +250,240 @@ static int find_yosys(const struct cupl_options *opt, char *out, size_t size)
         }
     }
     return runfit_find_in_path("yosys", out, size);
+}
+
+static int find_ghdl(const struct cupl_options *opt, char *out, size_t size)
+{
+    const char *specified = opt->vhdl_ghdl;
+    if (!specified || !specified[0]) specified = getenv("LINCUPL_GHDL");
+    if (specified && specified[0]) {
+        if (lincupl_is_reg_file(specified)) return absolute_path(specified, out, size);
+        return program_on_path(specified, out, size);
+    }
+    char dir[PATH_MAX];
+    if (lincupl_get_exe_dir(dir, sizeof(dir))) {
+        const char *relative[] = {
+            "/ghdl" LINCUPL_EXE_SUFFIX,
+            "/../share/lincupl/ghdl/bin/ghdl" LINCUPL_EXE_SUFFIX,
+            "/../Resources/share/lincupl/ghdl/bin/ghdl" LINCUPL_EXE_SUFFIX,
+            "/share/lincupl/ghdl/bin/ghdl" LINCUPL_EXE_SUFFIX
+        };
+        for (size_t i = 0; i < sizeof(relative) / sizeof(relative[0]); i++)
+            if (snprintf(out, size, "%s%s", dir, relative[i]) < (int)size &&
+                lincupl_is_reg_file(out)) return 1;
+    }
+    lincupl_normalize_slashes(opt->library, dir, sizeof(dir));
+    char *slash = strrchr(dir, '/');
+    if (slash) {
+        *slash = '\0';
+        if (snprintf(out, size, "%s/ghdl/bin/ghdl%s", dir,
+                     LINCUPL_EXE_SUFFIX) < (int)size && lincupl_is_reg_file(out))
+            return 1;
+    }
+    return runfit_find_in_path("ghdl", out, size);
+}
+
+typedef struct {
+    char name[1024];
+    const char *mode;
+    int vector;
+    long left, right;
+    unsigned width;
+} Vhdl_Port;
+
+static int vhdl_bound(const char *text, long *value)
+{
+    if (!text[0] || (text[0] != '-' && !isdigit((unsigned char)text[0]))) return 0;
+    char *end;
+    errno = 0;
+    long long parsed = strtoll(text, &end, 10);
+    if (*end || errno || parsed < -2147483647LL - 1 || parsed > 2147483647LL)
+        return 0;
+    *value = (long)parsed;
+    return 1;
+}
+
+static int vhdl_metadata_line(FILE *input, char *line, size_t size)
+{
+    if (!fgets(line, (int)size, input)) return 0;
+    size_t length = strlen(line);
+    if (!length || line[length - 1] != '\n') return -1;
+    line[--length] = '\0';
+    if (length && line[length - 1] == '\r') line[--length] = '\0';
+    return 1;
+}
+
+/* The adapter reports elaborated bounds, including generic-dependent ranges.
+ * A wrapper retains those port identities while leaving normalized internal
+ * bit selections untouched. Vector association maps the leftmost bits. */
+static int vhdl_wrapper(const char *metadata, const char *verilog)
+{
+    FILE *input = fopen(metadata, "rb"), *output = NULL;
+    char line[4096], top[1024] = "";
+    Vhdl_Port *ports = NULL;
+    size_t count = 0;
+    unsigned bit_count = 0;
+    int ok = 0;
+    if (!input || fseek(input, 0, SEEK_END)) goto cleanup;
+    long bytes = ftell(input);
+    if (bytes < 0 || bytes > 1024 * 1024 || fseek(input, 0, SEEK_SET)) goto cleanup;
+    if (vhdl_metadata_line(input, line, sizeof(line)) != 1 ||
+        strcmp(line, "LINCUPL_VHDL_PORTS\t1")) goto cleanup;
+    if (vhdl_metadata_line(input, line, sizeof(line)) != 1 || strncmp(line, "TOP\t", 4)) goto cleanup;
+    size_t length = strlen(line);
+    if (length - 4 >= sizeof(top) || !vhdl_identifier(line + 4, length - 4)) goto cleanup;
+    strcpy(top, line + 4);
+    int read;
+    while ((read = vhdl_metadata_line(input, line, sizeof(line))) != 0) {
+        if (read != 1 || strncmp(line, "PORT\t", 5)) goto cleanup;
+        char *parts[5], *cursor = line + 5;
+        for (unsigned i = 0; i < 5; i++) {
+            parts[i] = cursor;
+            char *tab = strchr(cursor, '\t');
+            if (i == 4) { if (tab) goto cleanup; }
+            else { if (!tab) goto cleanup; *tab = '\0'; cursor = tab + 1; }
+        }
+        if (strlen(parts[0]) >= sizeof(ports[0].name) ||
+            !vhdl_identifier(parts[0], strlen(parts[0]))) goto cleanup;
+        Vhdl_Port port;
+        memset(&port, 0, sizeof(port));
+        strcpy(port.name, parts[0]);
+        if (!strcmp(parts[1], "input")) port.mode = "input";
+        else if (!strcmp(parts[1], "output")) port.mode = "output";
+        else if (!strcmp(parts[1], "inout")) port.mode = "inout";
+        else goto cleanup;
+        if (!strcmp(parts[2], "vector")) port.vector = 1;
+        else if (strcmp(parts[2], "scalar")) goto cleanup;
+        if (!vhdl_bound(parts[3], &port.left) || !vhdl_bound(parts[4], &port.right) ||
+            (!port.vector && (port.left || port.right))) goto cleanup;
+        long long span = (long long)port.right - port.left;
+        unsigned long long width = (unsigned long long)(span < 0 ? -span : span) + 1;
+        if (width > 65536 - bit_count) goto cleanup;
+        port.width = (unsigned)width;
+        bit_count += port.width;
+        for (size_t i = 0; i < count; i++)
+            if (!strcasecmp(ports[i].name, port.name)) goto cleanup;
+        if (count == SIZE_MAX / sizeof(*ports)) goto cleanup;
+        Vhdl_Port *grown = realloc(ports, (count + 1) * sizeof(*ports));
+        if (!grown) goto cleanup;
+        ports = grown;
+        ports[count++] = port;
+    }
+    if (ferror(input)) goto cleanup;
+    output = fopen(verilog, "ab");
+    if (!output) goto cleanup;
+    fputs("\nmodule __lincupl_vhdl_top (\n", output);
+    unsigned emitted = 0;
+    for (size_t i = 0; i < count; i++) {
+        for (unsigned bit = 0; bit < ports[i].width; bit++) {
+            fprintf(output, "  %s \\%s", ports[i].mode, ports[i].name);
+            if (ports[i].vector) {
+                long index = ports[i].left + (ports[i].right >= ports[i].left ? (long)bit : -(long)bit);
+                fprintf(output, "[%ld]", index);
+            }
+            fprintf(output, " %s\n", ++emitted < bit_count ? "," : "");
+        }
+    }
+    fprintf(output, ");\n\\%s  __lincupl_vhdl_design (\n", top);
+    for (size_t i = 0; i < count; i++) {
+        fprintf(output, "  .\\%s (", ports[i].name);
+        if (ports[i].width > 1) fputc('{', output);
+        for (unsigned bit = 0; bit < ports[i].width; bit++) {
+            fprintf(output, "\\%s", ports[i].name);
+            if (ports[i].vector) {
+                long index = ports[i].left + (ports[i].right >= ports[i].left ? (long)bit : -(long)bit);
+                fprintf(output, "[%ld]", index);
+            }
+            fprintf(output, " %s", bit + 1 < ports[i].width ? ", " : "");
+        }
+        if (ports[i].width > 1) fputc('}', output);
+        fprintf(output, ")%s\n", i + 1 < count ? "," : "");
+    }
+    fputs(");\nendmodule\n", output);
+    ok = !ferror(output);
+cleanup:
+    if (input && fclose(input)) ok = 0;
+    if (output && fclose(output)) ok = 0;
+    free(ports);
+    if (!ok) fprintf(stderr, "VHDL: invalid or unavailable elaborated port metadata.\n");
+    return ok;
+}
+
+static int vhdl_argument(char **args, size_t *count, size_t capacity,
+                         const char *prefix, const char *value, int lower)
+{
+    if (*count + 1 >= capacity) return 0;
+    size_t length = strlen(prefix) + strlen(value) + 1;
+    char *text = malloc(length);
+    if (!text) return 0;
+    snprintf(text, length, "%s%s", prefix, value);
+    if (lower) lincupl_strlwr(text + strlen(prefix));
+    args[(*count)++] = text;
+    args[*count] = NULL;
+    return 1;
+}
+
+static int preprocess_vhdl(const struct cupl_options *opt, const char *output)
+{
+    char program[PATH_MAX], metadata[PATH_MAX] = "", path[PATH_MAX];
+    char *args[512] = {NULL};
+    size_t count = 0;
+    int ok = 0;
+    const char *work = opt->vhdl_work ? opt->vhdl_work : "work";
+    if (!find_ghdl(opt, program, sizeof(program))) {
+        fprintf(stderr, "VHDL: GHDL was not found. Install the LinCUPL GHDL runtime or select it with --ghdl.\n");
+        return 1;
+    }
+    FILE *file = temporary_file(metadata, sizeof(metadata));
+    if (!file) goto cleanup;
+    if (fclose(file)) goto cleanup;
+#define VHDL_ARG(prefix, value, lower) \
+    do { if (!vhdl_argument(args, &count, sizeof(args) / sizeof(args[0]), \
+                            prefix, value, lower)) goto cleanup; } while (0)
+    VHDL_ARG("", program, 0);
+    VHDL_ARG("", "--synth", 0);
+    VHDL_ARG("--std=", opt->vhdl_standard ? opt->vhdl_standard : "08", 0);
+    VHDL_ARG("--work=", work, 1);
+    VHDL_ARG("", "--out=verilog", 0);
+    VHDL_ARG("-o=", output, 0);
+    VHDL_ARG("--lincupl-ports=", metadata, 0);
+    for (unsigned i = 0; i < opt->vhdl_generic_count; i++)
+        VHDL_ARG("-g", opt->vhdl_generics[i], 0);
+    for (unsigned i = 0; i < opt->vhdl_library_count; i++) {
+        const char *value = opt->vhdl_libraries[i], *equal = strchr(value, '=');
+        size_t length = (size_t)(equal - value);
+        if (length >= sizeof(path)) goto cleanup;
+        memcpy(path, value, length); path[length] = '\0';
+        VHDL_ARG("--work=", path, 1);
+        if (!absolute_path(equal + 1, path, sizeof(path))) goto cleanup;
+        VHDL_ARG("", path, 0);
+    }
+    VHDL_ARG("--work=", work, 1);
+    char primary[PATH_MAX];
+    if (!absolute_path(opt->source, primary, sizeof(primary))) goto cleanup;
+    for (unsigned i = 0; i < opt->rtl_source_count; i++) {
+        if (!absolute_path(opt->rtl_sources[i], path, sizeof(path))) goto cleanup;
+        if (!strcmp(primary, path)) continue;
+        VHDL_ARG("", path, 0);
+    }
+    VHDL_ARG("", primary, 0);
+    VHDL_ARG("", "-e", 0);
+    if (opt->rtl_top) VHDL_ARG("", opt->rtl_top, 1);
+    if (opt->vhdl_architecture) VHDL_ARG("", opt->vhdl_architecture, 1);
+    const char *programs[] = {program, NULL};
+    printf("Synthesizing VHDL with %s\n", program);
+    fflush(stdout);
+    int status = runfit_spawn(programs, args, NULL);
+    if (status) {
+        fprintf(stderr, "VHDL: synthesis failed (status %d).\n", status);
+        goto cleanup;
+    }
+    ok = vhdl_wrapper(metadata, output);
+cleanup:
+    for (size_t i = 0; i < count; i++) free(args[i]);
+    if (metadata[0]) unlink(metadata);
+    return !ok;
+#undef VHDL_ARG
 }
 
 static int uses_system_verilog(const struct cupl_options *opt)
@@ -350,10 +700,12 @@ static int normalize_line_paths(char *source, size_t size)
 static int write_script(FILE *script, const struct cupl_options *opt,
                         const char *source, const char *edif)
 {
+    int vhdl = cupl_is_vhdl_source(opt->source);
     fprintf(script, "read_verilog%s ", uses_system_verilog(opt) ? " -sv" : "");
     if (!quoted(script, source)) return 0;
     fputs("\nhierarchy -check ", script);
-    if (opt->rtl_top) {
+    if (vhdl) fputs("-top __lincupl_vhdl_top", script);
+    else if (opt->rtl_top) {
         fputs("-top ", script);
         if (!(isalpha((unsigned char)opt->rtl_top[0]) || opt->rtl_top[0] == '_')) return 0;
         for (const unsigned char *p = (const unsigned char *)opt->rtl_top; *p; p++)
@@ -374,39 +726,41 @@ static int write_script(FILE *script, const struct cupl_options *opt,
 static int synthesize(const struct cupl_options *opt, char *edif, size_t size)
 {
     char program[PATH_MAX], script_path[PATH_MAX] = "", expanded[PATH_MAX] = "";
+    int vhdl = cupl_is_vhdl_source(opt->source);
+    const char *language = vhdl ? "VHDL" : "Verilog";
     if (!find_yosys(opt, program, sizeof(program))) {
-        fprintf(stderr, "Verilog: Yosys was not found. Install Yosys or select it with --yosys.\n");
+        fprintf(stderr, "%s: Yosys was not found. Install Yosys or select it with --yosys.\n", language);
         return 1;
     }
     FILE *output = temporary_file(edif, size);
     if (!output) {
-        fprintf(stderr, "Verilog: cannot create synthesis output: %s\n", strerror(errno));
+        fprintf(stderr, "%s: cannot create synthesis output: %s\n", language, strerror(errno));
         return 1;
     }
     fclose(output);
     FILE *script = temporary_file(script_path, sizeof(script_path));
     if (!script) {
-        fprintf(stderr, "Verilog: cannot create synthesis script: %s\n", strerror(errno));
+        fprintf(stderr, "%s: cannot create synthesis script: %s\n", language, strerror(errno));
         unlink(edif); edif[0] = '\0';
         return 1;
     }
     FILE *preprocessed = temporary_file(expanded, sizeof(expanded));
     int written = preprocessed != NULL;
     if (preprocessed && fclose(preprocessed)) written = 0;
-    if (written && preprocess_rtl(opt, expanded)) written = 0;
-    if (written && !normalize_line_paths(expanded, sizeof(expanded))) written = 0;
+    if (written && (vhdl ? preprocess_vhdl(opt, expanded) : preprocess_rtl(opt, expanded))) written = 0;
+    if (written && !vhdl && !normalize_line_paths(expanded, sizeof(expanded))) written = 0;
     if (written) written = write_script(script, opt, expanded, edif);
     if (fclose(script)) written = 0;
     int result = 1;
     if (!written) {
-        fprintf(stderr, "Verilog: invalid source path, macro definition or synthesis option.\n");
+        fprintf(stderr, "%s: invalid source path or synthesis option.\n", language);
     } else {
         const char *programs[] = { program, NULL };
         char *args[] = { program, "-Q", "-T", "-e", "Exporting x-bit", "-s", script_path, NULL };
-        printf("Synthesizing Verilog with %s\n", program);
+        printf("Synthesizing %s gates with %s\n", language, program);
         fflush(stdout);
         result = runfit_spawn(programs, args, NULL);
-        if (result) fprintf(stderr, "Verilog: synthesis failed (status %d).\n", result);
+        if (result) fprintf(stderr, "%s: synthesis failed (status %d).\n", language, result);
     }
     unlink(script_path);
     if (expanded[0]) unlink(expanded);
@@ -418,29 +772,33 @@ static int synthesize(const struct cupl_options *opt, char *edif, size_t size)
 int cupl_prepare_rtl(const struct cupl_options *opt, char *input, size_t size)
 {
     input[0] = '\0';
+    int vhdl = cupl_is_vhdl_source(opt->source);
+    const char *language = vhdl ? "VHDL" : "Verilog";
+    if (!validate_rtl_options(opt, vhdl)) return 1;
     if (!cupl_is_rtl_source(opt->source) && !opt->rtl_edif) {
         if (opt->rtl_top || opt->rtl_pins || opt->rtl_yosys ||
             opt->rtl_source_count || opt->rtl_include_count || opt->rtl_define_count) {
-            fprintf(stderr, "Verilog: synthesis options require a .v or .sv source.\n");
+            fprintf(stderr, "RTL: synthesis options require a .v, .sv, .vhd or .vhdl source.\n");
             return 1;
         }
         return 0;
     }
     if (!opt->device[0]) {
-        fprintf(stderr, "Verilog: select a device on the command line.\n");
+        fprintf(stderr, "%s: select a device on the command line.\n", language);
         return 1;
     }
     char pins[PATH_MAX], map[PATH_MAX], edif[PATH_MAX] = "", stem[PATH_MAX];
+    char normalized_pins[PATH_MAX] = "";
     if (!output_path(opt->source, ".synth", input, size) ||
         !output_path(opt->source, ".rtlmap", map, sizeof(map)) ||
         !output_path(opt->source, ".pins", pins, sizeof(pins)) ||
         !output_path(opt->source, "", stem, sizeof(stem))) {
-        fprintf(stderr, "Verilog: the design path is too long.\n");
+        fprintf(stderr, "%s: the design path is too long.\n", language);
         return 1;
     }
     const char *name = strrchr(stem, '/'); name = name ? name + 1 : stem;
     if (!name[0] || strlen(name) >= 64) {
-        fprintf(stderr, "Verilog: the design basename must contain 1 to 63 characters.\n");
+        fprintf(stderr, "%s: the design basename must contain 1 to 63 characters.\n", language);
         return 1;
     }
     const char *pinfile = opt->rtl_pins ? opt->rtl_pins :
@@ -448,16 +806,25 @@ int cupl_prepare_rtl(const struct cupl_options *opt, char *input, size_t size)
     const char *netlist = opt->rtl_edif;
     if (!netlist) {
 #ifdef __EMSCRIPTEN__
-        fprintf(stderr, "Verilog: synthesize in the browser worker, then pass --edif.\n");
+        fprintf(stderr, "%s: synthesize in the browser worker, then pass --edif.\n", language);
         return 1;
 #else
         if (synthesize(opt, edif, sizeof(edif))) return 1;
         netlist = edif;
 #endif
     }
+    if (vhdl && pinfile) {
+        if (!vhdl_pin_constraints(pinfile, normalized_pins, sizeof(normalized_pins))) {
+            if (edif[0]) unlink(edif);
+            input[0] = '\0';
+            return 1;
+        }
+        pinfile = normalized_pins;
+    }
     int result = rtl_edif_to_cupl(netlist, pinfile, opt->library, opt->device,
                                   name, input, map, stderr);
     if (edif[0]) unlink(edif);
+    if (normalized_pins[0]) unlink(normalized_pins);
     if (result) input[0] = '\0';
     return result;
 }

@@ -46,14 +46,22 @@ static void cupl_usage(void) {
     printf(" -m2 Quine-McCluskey \n");
     printf(" -m3 Presto          \n");
     printf(" -m4 Espresso        \n");
-    printf("Verilog/SystemVerilog input (.v/.sv):\n");
-    printf(" --top module       select the top module (default: automatic)\n");
-    printf(" --pins file.pins   assign Verilog port bits to device pins\n");
-    printf(" --source file.v    add another source file (repeatable)\n");
+    printf("RTL input (.v/.sv/.vhd/.vhdl):\n");
+    printf(" --top name         select the top module/entity (default: automatic)\n");
+    printf(" --pins file.pins   assign port bits to device pins\n");
+    printf(" --source file      add another source file (repeatable)\n");
+    printf(" --yosys program    select the gate synthesis executable\n");
+    printf(" --edif file.edf    import a synthesized netlist\n");
+    printf("Verilog/SystemVerilog options:\n");
     printf(" --include dir      add an include directory (repeatable)\n");
     printf(" --define NAME=val  define a preprocessor macro (repeatable)\n");
-    printf(" --yosys program    select the synthesis executable\n");
-    printf(" --edif file.edf    import a synthesized netlist instead of running Yosys\n");
+    printf("VHDL options:\n");
+    printf(" --ghdl program     select the VHDL synthesis executable\n");
+    printf(" --vhdl-standard 93|08  select the language standard (default: 08)\n");
+    printf(" --work-library name   select the primary library (default: work)\n");
+    printf(" --architecture name   select an architecture of --top\n");
+    printf(" --generic NAME=value  override a generic (repeatable)\n");
+    printf(" --library-source NAME=file  add a dependency library source\n");
     printf("Normal exit\n");
 }
 
