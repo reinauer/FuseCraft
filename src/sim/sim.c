@@ -999,6 +999,7 @@ int sim_run(int vsima, int argc, char **argv)
         fflush(NULL);
         result = 0;
     }
+    matrix_close();
     phase_end(&g_rt);
     return result;
 }
