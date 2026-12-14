@@ -20,6 +20,7 @@
 
 #ifndef _WIN32
 #include <dirent.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -914,13 +915,20 @@ static void xf_report(const xf_result_t *x, const xf_result_t *f, int keep_xor, 
              keep_xor ? "XOR form" : "multiplied-out form", why);
     print_flushed("%s\n", text);
     snprintf(path, sizeof(path), "%s%s.fit", g_xf_dir, g_xf_base);
-    if (access(path, F_OK) == 0) {
-        FILE *fp = fopen(path, "a");
-        if (fp != NULL) {
-            fprintf(fp, "\n%s\n", text);
-            fclose(fp);
-        }
-    }
+    /* Append only if the fitter produced a report. */
+#ifdef _WIN32
+    int fd = _open(path, _O_WRONLY | _O_APPEND | _O_BINARY);
+    if (fd < 0) return;
+    FILE *fp = _fdopen(fd, "ab");
+    if (!fp) { _close(fd); return; }
+#else
+    int fd = open(path, O_WRONLY | O_APPEND);
+    if (fd < 0) return;
+    FILE *fp = fdopen(fd, "a");
+    if (!fp) { close(fd); return; }
+#endif
+    fprintf(fp, "\n%s\n", text);
+    fclose(fp);
 }
 
 /* run one compiler/simulator phase; returns 1 for an unknown phase id */
