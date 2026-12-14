@@ -73,6 +73,10 @@ Exit status is 0 for successful inspection or equal fuse maps, 1 for
 different fuse maps, and 2 for invalid arguments, malformed input or an
 I/O error. Equality here describes the fuse data only.
 
+`jedinspect --config [--device PART] FILE` prints the configuration of an
+ispMACH 4000 map instead; see
+[ispMACH 4000 configurations](#ispmach-4000-configurations).
+
 ## Editing a fuse map
 
 ```sh
@@ -138,6 +142,10 @@ Test vectors describe the pin behavior of the fuses they were made for.
 When fuses change and `V` fields remain, `jededit` warns that they were not
 checked against the new map; `--drop-vectors` removes the `V`, `P` and `QV`
 fields. `--drop-notes` removes the `N` fields.
+
+`jededit --config CFG -o OUT` writes a new ispMACH 4000 map from a
+configuration instead of reading one; the edits above then apply to it.
+See [ispMACH 4000 configurations](#ispmach-4000-configurations).
 
 `-o OUT` refuses to overwrite the input file. `--in-place` writes a
 temporary file next to the input and renames it over the input, so an error
@@ -362,6 +370,10 @@ Current proof scope:
   maps (XC9536 to XC95288), described in
   [XC9500XL fuse maps](#xc9500xl-fuse-maps). Use `--sequential` for
   registers and for latches built from logic.
+- ispMACH 4000 maps (LC4032, LC4064 and LC4128 in their V, B, C, ZC and
+  ZE variants), described in
+  [ispMACH 4000 fuse maps](#ispmach-4000-fuse-maps). Use `--sequential`
+  for registers, latches and the ZE input holds.
 - GAL24V10 maps in simple, complex or registered mode, including maps
   without signature fuses. Use `--sequential` for registers or feedback.
 - Matching physical pin interfaces. A different pin count or input/output
@@ -568,7 +580,7 @@ jedcompare --sequential --max-states 100000 --max-transitions 10000000 left.jed 
 Sequential mode supports GAL16V8, GAL20V8, GAL20XV10, GAL22V10, GAL26CV12,
 PAL18U8, PAL18V8, PAL22RX8, PAL26V12, PAL32VX10, PLC16V8, PLC18V8Z, PLC20V8, PAL18G8, PAL20G10, M16V8,
 PAL19, PAL20RP, PAL20RA10, GAL20RA10, PAL24,
-ATF750, ATF2500, ATF150x and XC9500XL maps. It explores reachable pairs of states from their configured
+ATF750, ATF2500, ATF150x, XC9500XL and ispMACH 4000 maps. It explores reachable pairs of states from their configured
 power-up values. It tries every binary assignment to the union
 of used inputs at each state, including asynchronous controls and clocks.
 Registers need not occupy matching macrocells or have matching counts.
@@ -625,7 +637,8 @@ jedcompare --sequential --preload-left MC1=s,MC2=1 --preload-right MC5=s left.je
 ```
 
 `MC<n>` identifies ATF150x registers, `FB<b>_<m>` the register of
-macrocell `m` in function block `b` of an XC9500XL or XC9500; `R<n>` identifies
+macrocell `m` in function block `b` of an XC9500XL or XC9500, `A_M<m>` that of
+macrocell `m` in GLB `A` of an ispMACH 4000; `R<n>` identifies
 registers in the other architectures. These names refer to raw register Q, before output polarity
 and output enable, including buried registers. The listing gives the
 configured power-up value of each storage element. Names are local to
@@ -1245,6 +1258,156 @@ itself from `design.sdo` in the current directory:
 iverilog -gspecify -o sim design_tb.v design.vo /usr/local/share/lincupl/verilog/xc95xl_cells.v
 vvp sim
 ```
+
+## ispMACH 4000 fuse maps
+
+`jedsim`, `jedcompare` and `csim -f` read the JEDEC files of the Lattice
+ispMACH 4000 CPLDs with 32, 64 and 128 macrocells, in all their
+variants and packages:
+
+| Family | Parts | Packages |
+|---|---|---|
+| 3.3/2.5/1.8 V | LC4032V/B/C, LA4032V | 44 and 48 TQFP |
+| | LC4064V/B/C, LA4064V | 44 and 48 TQFP (32 I/O cells), 100 TQFP |
+| | LC4128V/B/C, LA4128V | 100, 128 and 144 TQFP (144 TQFP: V only) |
+| ZC | LC4032ZC, LA4032ZC | 48 TQFP, 56 csBGA |
+| | LC4064ZC, LA4064ZC | 48 and 100 TQFP, 56 and 132 csBGA |
+| | LC4128ZC, LA4128ZC | 100 TQFP, 132 csBGA |
+| ZE | LC4032ZE | 48 TQFP, 64 csBGA |
+| | LC4064ZE | 48 and 100 TQFP, 64 csBGA, 64 ucBGA, 144 csBGA |
+| | LC4128ZE | 100 and 144 TQFP, 132 ucBGA, 144 csBGA |
+
+The csBGA parts above are not offered in every variant; the table lists
+the packages the decoder knows. LC4256, LC4384 and LC4512 maps are not
+read yet.
+
+The decoder rebuilds every generic logic block (GLB) from the fuses: the
+36 inputs each GLB selects from the switch matrix (macrocell feedback, I/O
+pins, clock and dedicated input pins), the 83 product terms, the steering
+of each macrocell's five-term cluster to its neighbours and the
+SuperWIDE steering of a whole allocator four macrocells on, the XOR term
+and output inversion, D or T register, latch or combinational output,
+the clock (one of four block clocks, made of the clock pins with either
+polarity, a product term of either polarity, or the shared clock term),
+clock enable, initialization (the macrocell's term or the shared term of
+its GLB, with its polarity) and the asynchronous term that sets the
+opposite level, the power-up level, the input register, the output
+routing (the macrocell, a neighbour up to seven on, or the five-term
+cluster alone with either polarity), the output enable (a global enable,
+term 4 of the routed macrocell with either polarity, on or off), the
+global output enables (their pins, or the OE bus the shared enable terms
+of the GLBs drive, each with its polarity), open drain, and the bus
+maintenance: pull-up, pull-down, keeper or none, for the whole device or,
+on the ZE, per pin. On the ZE an input can also be held by its GLB's
+block input enable (the shared enable term): it then passes the pin
+while the term is high and keeps its last level while it is low.
+
+Reset has priority over set in other families; here a macrocell whose
+initialization and asynchronous term are asserted together reads `X`.
+Undriven inputs read their bus maintenance level, so at power-up, before
+any input is driven, a pull-up reads 1. Logic that feeds back on itself
+without a register holds its level as in
+[XC9500XL maps](#xc9500xl-fuse-maps). A GLB input that selects more
+than one source, an OE bus line that no GLB or more than one GLB drives,
+an output enable from a term 4 that is in the sum, or a pin that the
+package does not bond is reported when the logic uses it. The ZE
+oscillator and timer are not simulated: a map whose logic reads them is
+refused. Timing, slew rate, input thresholds, the zero hold time setting
+and the security fuse are not simulated.
+
+`--equations` names a macrocell after the first pin that shows its
+output, and other macrocells `A_M3` (macrocell 3 of GLB A); an input
+that its block input enable holds is the latch `A_M3_PG` or `CLK0_PG`.
+An open-drain output is shown with the output enable `OE & !output`.
+`jedcompare --list-state` lists the same names, the registers before
+output inversion and enable.
+
+The part is taken from `-d`, from the part the JEDEC heading names
+(a `DEVICE NAME: LC4064ZE-5TN100C` line, a `NOTE DEVICE NAME` or an
+`N DEVICE` field), or,
+when the map names none, from its fuse count and pin count (QP). A part
+named without its package takes the package of the QP pin count. Lattice
+part numbers are accepted with or without the speed grade and the
+temperature range (`LC4064ZE-4TN100C`, `LC4064ZE-TN100`), and so are the
+names `lc4064ze-tq100`, `lc4064zetq100` and `LC4064ZE_TQFP100`. The
+32-I/O LC4064 (95 rows of 352 fuses) has a fuse count of its own, so
+`LC4064V` alone selects it or the 100-pin die by the fuse count. The ZE
+dies have the fuse counts of the others: a map that names no part and
+no package is refused as ambiguous. In a ball-grid package the pins are
+numbered in ball order, as for the XC9500; use `BALL_B3` in jedsim
+commands.
+
+Maps written with LF line ends are read; their transmission checksum
+then usually counts CR LF, which `jedinspect` reports (and
+`jedinspect --config` only as a warning).
+
+### ispMACH 4000 configurations
+
+`jedinspect --config` prints the configuration of an ispMACH 4000 fuse
+map as text, and `jededit --config` writes the fuse map of such a
+configuration:
+
+```sh
+jedinspect --config design.jed > design.cfg
+jedinspect --config --device LC4064ZE-TN100 design.jed
+jededit --config design.cfg -o design.jed
+```
+
+```
+device LC4032V-T48
+fill pt 0
+glb A bclk01=normal clkpol=pos
+mc A6 func=d clock=bclk0 cluster=self invert=off init=reset initsrc=pt3
+io A6 orp=0 mode=bypass oe=on      # pin 3
+pt A6 0 A1.pin !A2.pin
+pt A6 3 CLK1
+```
+
+One statement per line; `#` starts a comment. A statement names every
+field of what it sets that it does not leave erased; every fuse not set
+stays erased (1), so a hand-written configuration names the fields it
+needs (an erased macrocell steers its cluster to macrocell n-1 and
+inverts its output).
+
+- `device` comes first: a part, with or without its package (the map
+  then has no pin count).
+- `fill pt 0` clears every product term first. A cleared term connects
+  every input in both polarities and is false; an erased term connects
+  none and is true.
+- `global`: `goepol0`..`goepol3=low|high`, `goesrc0`, `goesrc1=pin|bus`,
+  `zerohold=on|off`, `pull=up|down|keeper|float` (not on the ZE), and on
+  the ZE `oscen=dynamic|on`, `oscreset=reset|free`, `timerout=on|off`,
+  `oscout=on|off`, `timerdiv=128|1024|1048576`.
+- `input CLK<n>` or `IN<n>`: `threshold=high|low`, and on the ZE `pull`
+  and `guard=on|off`.
+- `glb A`: `bclk01`, `bclk23=normal|pair0|pair1|inverted` (block clocks
+  0 and 1 are CLK0 and CLK1, CLK0 and !CLK0, !CLK1 and CLK1, or !CLK1
+  and !CLK0; likewise 2 and 3 with `pair2`, `pair3`), `clkpol=neg|pos`
+  and `initpol=low|high` for the shared clock and initialization terms,
+  `oebus0`..`oebus3=on|off` for the OE bus lines the shared enable term
+  drives.
+- `mc A3`: `xor=pt0|off`, `invert=on|off`,
+  `cluster=minus2|self|plus1|minus1`, `wide=self|plus4`,
+  `func=comb|latch|t|d`, `clock=bclk0..bclk3|pt1|!pt1|shared|gnd`,
+  `ce=pt2|!pt2|shared|on`, `init=set|reset`, `initsrc=pt3|shared`,
+  `async=pt2|off`, `pt4oe=on|off`, `inreg=on|off`.
+- `io A3`: `orp=0..7`, `mode=orm|bypass|fast|!fast`,
+  `oe=goe0..goe3|pt4|!pt4|on|off`, `slew=fast|slow`, `drive=pp|od`,
+  `threshold=high|low`, and on the ZE `pull` and `guard`. The writer
+  adds the pin as a comment.
+- `gi A <n> SOURCE...` sets what GLB input `n` selects: `A3` (macrocell
+  feedback), `A3.pin`, `CLK0`, `IN2`, or `none`.
+- `pt A3 <k> LITERAL...` gives term `k` (0 to 4) of a macrocell,
+  `pt A init|clock|oe` a shared term; a literal is `i<n>` or `!i<n>` for
+  GLB input `n`, or a source, which takes a GLB input that selects it or
+  the first free one that can. `1` is a term without inputs, `0` a
+  cleared one.
+- `fuse <n> 0|1` sets a fuse the other statements do not describe.
+
+`name=#<n>` gives the raw value of any field; the writer uses it for
+values that have no name, so a fuse map is written again fuse by fuse.
+The macrocells of a GLB are numbered 0 to 15 and the GLBs A to H; on the
+32-I/O LC4064 only even macrocells have an I/O cell.
 
 ## Stepping a fuse map
 

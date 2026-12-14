@@ -3,6 +3,7 @@
 #include "../pld/model.h"
 #include "../classic.h"
 #include "../../xc95fit/xc95_dev.h"
+#include "../../lc4k/lc4k_dev.h"
 #include "../../fit150x/dev.h"
 #include "devdecode.h"
 #include "devdecode_ecl.h"
@@ -54,6 +55,15 @@ void sim_export_devices(FILE *out)
         for (int k = 0; k < d->n_packages; k++)
             fprintf(out, "%s%s\t%d\t%d\tdecode,step,export\n", d->name,
                     d->packages[k].name, d->packages[k].n_pins, d->n_fuses);
+    }
+    for (int i = 0; i < lc4k_n_devices; i++) {
+        const Lc4kDevice *d = &lc4k_devices[i];
+        for (int k = 0; k < d->n_packages; k++) {
+            char name[48];
+            lc4k_short_name(d, &d->packages[k], name, sizeof(name));
+            fprintf(out, "%s\t%d\t%ld\tdecode,step,export\n", name, d->packages[k].n_pins,
+                    lc4k_n_fuses(d->die));
+        }
     }
     for (int i = 0; i < 3; i++) {
         const FitDeviceDesc *d = &g_dev_descs[i];

@@ -376,6 +376,24 @@ void jed95_powerup(void);
 void jed95_step(int pass);
 void jed95_truth_pins(sim_truth_t *table);
 void jed95_clock_pins(uint8_t *pins);
+/* The same for ispMACH 4000 maps (jed4k.c); design is the JEDEC design
+ * text, which may name the part ("DEVICE NAME: LC4032B"). */
+sim_seq_model_t *jed4k_seq_copy(char *error, size_t size);
+int jed4k_load(const uint8_t *fuses, unsigned nfuses, unsigned pins, const char *name,
+               const char *note, const char *design, int counted);
+int jed4k_wide(void);
+int jed4k_name_matches(const char *name, unsigned nfuses, unsigned pins);
+int jed4k_same_package(const char *name);
+int jed4k_ball_pin(const char *name);
+int jed4k_active(void);
+int jed4k_sequential(void);
+void jed4k_reset(void);
+void jed4k_symbols(void);
+void jed4k_bind(void);
+void jed4k_powerup(void);
+void jed4k_step(int pass);
+void jed4k_truth_pins(sim_truth_t *table);
+void jed4k_clock_pins(uint8_t *pins);
 /* Start of section n inside the device record: rec + u32(rec + n*20 + 8). */
 const uint8_t *dev_section(int n);
 /* Number of records in section n: u16(rec + n*20 + 4).  A count whose

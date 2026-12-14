@@ -115,6 +115,7 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/classic.c
     src/sim/jed150x.c
     src/sim/jed95.c
+    src/sim/jed4k.c
     src/sim/truth.c
     src/sim/seq.c
     src/sim/seqlegacy.c
@@ -189,6 +190,9 @@ set(LINCUPL_SHARED_SOURCES
     src/fit150x/dev_tables.c
     src/xc95fit/xc95_dev.c
     src/xc95fit/xc95_tables.c
+    src/lc4k/lc4k_cfg.c
+    src/lc4k/lc4k_dev.c
+    src/lc4k/lc4k_tables.c
     src/shared/absdump.c
     src/shared/cfile.c
     src/shared/cli.c
@@ -1737,6 +1741,9 @@ if(Python3_EXECUTABLE)
     add_test(NAME jed95_loops
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jed95_loops.py" "$<TARGET_FILE_DIR:jedsim>")
     set_tests_properties(jed95_loops PROPERTIES TIMEOUT 300)
+    add_test(NAME jed4k_decode
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jed4k_decode.py" "$<TARGET_FILE_DIR:jedsim>")
+    set_tests_properties(jed4k_decode PROPERTIES TIMEOUT 300)
     add_test(NAME jed150x_loops
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jed150x_loops.py" "$<TARGET_FILE_DIR:jedsim>")
     set_tests_properties(jed150x_loops PROPERTIES TIMEOUT 300)

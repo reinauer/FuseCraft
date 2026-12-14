@@ -208,9 +208,27 @@ static int read_names(graph_t *g, char *line, int explicit_names)
     return 1;
 }
 
+/* "NAME : 18 : in", one pin per note, as "NAME:18"; the heading
+ * "NOTE PIN ASSIGNMENTS" names no pin */
+static void one_pin_note(char *note)
+{
+    char name[80], kind[16];
+    unsigned pin;
+    int end = 0;
+    if (sscanf(note, " ASSIGNMENTS %n", &end) == 0 && end && !note[end]) {
+        *note = 0;
+        return;
+    }
+    end = 0;
+    if (sscanf(note, " %79[^: \t] : %u : %15[A-Za-z] %n", name, &pin, kind, &end) == 3 &&
+        !note[end])
+        snprintf(note, strlen(note) + 1, "%s:%u", name, pin);
+}
+
 static int pin_names(graph_t *g, char **notes, const char *path, char *error, size_t size)
 {
     for (unsigned i = 0; notes && notes[i]; i++) {
+        one_pin_note(notes[i]);
         if (!read_names(g, notes[i], 0)) {
             snprintf(error, size, "NOTE PINS %u: invalid or duplicate pin assignment", i + 1);
             return 0;

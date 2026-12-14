@@ -23,5 +23,6 @@ void eq_finish(sim_equations_t *e);
 void equations_legacy(sim_equations_t *e);
 void jed150x_equations(sim_equations_t *e);
 void jed95_equations(sim_equations_t *e);
+void jed4k_equations(sim_equations_t *e);
 
 #endif

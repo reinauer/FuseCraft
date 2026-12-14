@@ -964,7 +964,7 @@ static void bind_register_aliases(void)
  * the product terms. */
 void pair_feedback_symbols(void)
 {
-    if (jed150x_active() || jed95_active()) return;
+    if (jed150x_active() || jed95_active() || jed4k_active()) return;
     if (g_vsima) {
         for (int i = 0; i < g_nsyms; i++) {
             const sym_t *s = &g_syms[i];
@@ -2092,6 +2092,7 @@ void bind_cells(void)
     }
     if (jed150x_active()) { jed150x_bind(); return; }
     if (jed95_active()) { jed95_bind(); return; }
+    if (jed4k_active()) { jed4k_bind(); return; }
     int has_node_5_or_7 = 0;
     int has_pin_kind_e = 0;
     if (g_vsima) {

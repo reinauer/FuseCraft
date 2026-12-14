@@ -232,6 +232,7 @@ src/sim/       simulator
 tests/         csim_jed.py: `csim -f` against the simulation of the compiled design (run by `ctest`)
 src/fit150x/   ATF1502/1504/1508 fitters
 src/xc95fit/   XC9500XL fitter: device tables, mapping, placement
+src/lc4k/      ispMACH 4000 device tables and the configuration text of jedinspect and jededit
 src/tools/     cbld, backpin, cfitr
 src/jed2svf/   jed2svf: SVF and XSVF programming files, and their playback
 src/shared/    code used by several programs (library files, paths, checksums)
@@ -241,6 +242,7 @@ third_party/espresso/  Berkeley Espresso 2.5.1 (minimization level -m4)
 third_party/openmachxl/  OpenMACHXL, for machfitr (git submodule)
 third_party/prjcombine/  XC9500XL and XC9500 databases the device tables are generated from
 third_party/prjbureau/   origin and licence of the ATF150x programming documentation jed2svf follows
+third_party/re4k/        origin and licence of the ispMACH 4000 fuse maps the device tables are generated from
 ```
 
 ## Trademarks
@@ -264,6 +266,9 @@ XC9500 programming of `jed2svf` follows its documentation.
 The ATF150x programming of `jed2svf` follows the documentation of Project
 Bureau, which is under the 0BSD license
 (`third_party/prjbureau/LICENSE-0BSD.txt`).
+The ispMACH 4000 device tables in `src/lc4k/lc4k_tables.c` are generated
+from the fuse maps of RE4k, which is under the MIT license
+(`third_party/re4k/LICENSE-MIT.txt`).
 The device libraries and example designs
 from the download are not covered by this license. They stay under their
 owner's terms.
