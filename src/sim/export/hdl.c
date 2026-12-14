@@ -430,6 +430,10 @@ static int write_equations(FILE *out, const char *path, const char *library, con
         snprintf(error, size, "%s: native CUPL catalog cannot encode %u positions", e.device, e.npins);
         ok = 0;
     }
+    if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "cy7c37", 6)) {
+        snprintf(error, size, "%s needs a FLASH370 fitter, use --profile=portable", e.device);
+        ok = 0;
+    }
     if (ok && format == SIM_EQ_PLD && !strcmp(e.device, "ep1810pga")) {
         snprintf(error, size, "no native PGA placement for %s, use --profile=portable", e.device);
         ok = 0;

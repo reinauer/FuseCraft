@@ -2,6 +2,7 @@
 #include "sim_export.h"
 #include "../pld/model.h"
 #include "../classic.h"
+#include "../flash370.h"
 #include "../../xc95fit/xc95_dev.h"
 #include "../../lc4k/lc4k_dev.h"
 #include "../../fit150x/dev.h"
@@ -50,6 +51,7 @@ void sim_export_devices(FILE *out)
 #undef LIST
     pld_devices(out);
     classic_devices(out);
+    flash370_devices(out);
     for (int i = 0; i < xc95_n_devices; i++) {
         const Xc95Device *d = &xc95_devices[i];
         for (int k = 0; k < d->n_packages; k++)

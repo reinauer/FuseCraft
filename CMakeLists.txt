@@ -113,6 +113,7 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/load.c
     src/sim/jedload.c
     src/sim/classic.c
+    src/sim/flash370.c
     src/sim/jed150x.c
     src/sim/jed95.c
     src/sim/jed4k.c
@@ -155,6 +156,17 @@ set(LINCUPL_ESPRESSO_SOURCES
 add_library(lincupl_espresso STATIC ${LINCUPL_ESPRESSO_SOURCES})
 
 add_library(cupl_phases STATIC ${LINCUPL_PHASE_SOURCES})
+set(FLASH370_DIR "${CMAKE_CURRENT_SOURCE_DIR}/devices/readback/flash370")
+set(FLASH370_HEADER "${CMAKE_CURRENT_BINARY_DIR}/flash370_data.h")
+add_custom_command(OUTPUT "${FLASH370_HEADER}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/flash370.py"
+        "${FLASH370_DIR}" "${FLASH370_HEADER}"
+    DEPENDS tools/flash370.py "${FLASH370_DIR}/c371.map" "${FLASH370_DIR}/c372.map"
+        "${FLASH370_DIR}/c373.map" "${FLASH370_DIR}/c374.map" "${FLASH370_DIR}/c375.map"
+        "${FLASH370_DIR}/c374.pga" "${FLASH370_DIR}/c375.pga"
+    VERBATIM)
+target_sources(cupl_phases PRIVATE "${FLASH370_HEADER}")
+target_include_directories(cupl_phases PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 if(CMAKE_LIBRARY_ARCHITECTURE)
     set_property(SOURCE src/cupl/rtl_input.c APPEND PROPERTY COMPILE_DEFINITIONS
         "LINCUPL_LIBRARY_ARCHITECTURE=\"${CMAKE_LIBRARY_ARCHITECTURE}\"")
@@ -1726,6 +1738,8 @@ if(Python3_EXECUTABLE)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_packages.py" "$<TARGET_FILE_DIR:jedsim>")
     add_test(NAME jedsim_pga COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_pga.py" "$<TARGET_FILE:jedsim>" ${_replay_languages})
+    add_test(NAME jedsim_flash370 COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_flash370.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_classic COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_classic.py" "$<TARGET_FILE_DIR:jedsim>")
     add_test(NAME jedsim_formats COMMAND "${Python3_EXECUTABLE}" -B

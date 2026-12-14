@@ -88,7 +88,11 @@ typedef struct {
  * *map (to be released with jed_free), or 0 and the reason as text in err. */
 /* Strict callers require one framed payload, valid numeric fields and
  * matching checksums. Other users keep the original reader policy. */
-typedef enum { JED_READ_DEFAULT, JED_READ_STRICT } jed_read_policy_t;
+typedef enum {
+    JED_READ_DEFAULT = 0,
+    JED_READ_STRICT = 1,
+    JED_READ_WARP = 2 /* also accept Warp K records and their CRLF checksum */
+} jed_read_policy_t;
 int jed_read_ex(FILE *fp, jed_map_t *map, jed_read_policy_t policy, char *err, size_t err_size);
 int jed_read(FILE *fp, jed_map_t *map, char *err, size_t err_size);
 /* Accept absent or disabled transmission checksums. Otherwise require a

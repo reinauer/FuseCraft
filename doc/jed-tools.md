@@ -1642,6 +1642,40 @@ uses the portable profile. Native placement is unavailable.
 These are functional readback paths. The reader does not recover all
 programming options.
 
+### Cypress FLASH370 readback
+
+Use the package from the device marking when the JEDEC header has no
+`NOTE PACKAGE` ordering code. The reader accepts binary L records and
+Warp hexadecimal K records. A file must use one encoding throughout.
+
+```sh
+jedsim -d c371 --package J --formats board.jed
+jedsim -d CY7C371-143JC --equations --format=verilog board.jed
+jedsim -d c374g --equations --format=vhdl board.jed
+jedsim -d c374g -e 'set BALL_F2=0; step' board.jed
+```
+
+| Device | Package codes |
+| --- | --- |
+| CY7C371, CY7C371i | A, J, Y |
+| CY7C372, CY7C372i | J, Y |
+| CY7C373, CY7C373i | A, J |
+| CY7C374 | A, G, J, Y |
+| CY7C374i | A, J, Y |
+| CY7C375, CY7C375i | A, G, U |
+
+For G packages the graph includes ball coordinates. Numerical positions
+follow J on the 374 and A on the 375. Use `--profile=portable` for CUPL.
+Native placement and programming-file generation are unavailable.
+
+Supported logic includes combinational cells, D registers, latches,
+shared asynchronous controls, output enables and sampled inputs.
+The reader refuses unverified modes including T storage, inverted
+asynchronous controls, 372/374 input latches and falling-edge or
+low-transparent input storage on 373. The i devices reserve the
+programming pin. These models have been tested with synthetic maps.
+Electrical characteristics and hardware operation remain unverified.
+
 ### Recovering a native CUPL project
 
 ```sh
