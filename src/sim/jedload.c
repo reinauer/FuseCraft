@@ -4605,6 +4605,13 @@ static void read_header_items(const char *design)
     }
 }
 
+/* A character of a device name: letters, digits, '_' and '-' (the
+ * ispMACH 4000 entries are named by part and package, "lc4064ze-tq100") */
+static int is_device_char(int c)
+{
+    return is_alnum(c) || c == '_' || c == '-';
+}
+
 /* The device a JEDEC file names in its design specification, as cupl
  * writes it there ("Device   g22v10lcc  Library DLIB-h-40-2"), in lower
  * case; "" if it names none. */
@@ -4627,7 +4634,7 @@ static void read_header_device(const char *design)
                 line = end != NULL ? end + 1 : NULL;
                 continue;
             }
-            while (is_alnum(s[len]) || s[len] == '_') {
+            while (is_device_char(s[len])) {
                 len++;
             }
             if (len > 0 && len <= DL_ENTRY_NAME_SIZE) {
@@ -4886,7 +4893,15 @@ static void read_pld_statement(const char *s)
         field->next = *link;
         *link = field;
     } else if (strcasecmp(word, "device") == 0 && g_pld.device[0] == '\0') {
-        if (read_word(&s, word) && strlen(word) <= DL_ENTRY_NAME_SIZE) {
+        /* the whole name, hyphens included ("lc4064ze-tq100") */
+        size_t len = 0;
+        skip_blanks(&s);
+        while (is_device_char(s[len])) {
+            len++;
+        }
+        if (len > 0 && len <= DL_ENTRY_NAME_SIZE && len < NAME_SIZE) {
+            memcpy(word, s, len);
+            word[len] = '\0';
             copy_lowercase(g_pld.device, word);
         }
     }
