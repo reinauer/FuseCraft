@@ -56,6 +56,7 @@
  * GLB inputs that are not erased and the fuses not described that are 0.
  */
 #include "lc4k_cfg.h"
+#include "platform.h"
 
 #include <ctype.h>
 #include <stdarg.h>
