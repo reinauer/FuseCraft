@@ -18,7 +18,7 @@ family FITTER_LC4384 {
         extra_symbols = 128
         download = jedec
     }
-    simulation { output_polarity_mode = 1 power_up = low }
+    simulation { internal_polarity_mode = 1 power_up = low preload_polarity = 1 }
     sequence { next_function = d next_count = 1 input_function = d input_count = 1 }
     prom { data_width = 199 }
     exchange { format = 10 executable = "machfitr" options = [alternate_keywords, jedec_keyword, omit_plus] }
