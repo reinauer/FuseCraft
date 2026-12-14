@@ -54,8 +54,7 @@ jobs:
       - name: Install Linux Qt dependencies
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y qt6-base-dev qt6-tools-dev qt6-tools-dev-tools autoconf bison flex gnat gperf ninja-build
+          sudo tools/ci-install-ubuntu.sh qt6-base-dev qt6-tools-dev qt6-tools-dev-tools autoconf bison flex gnat gperf ninja-build
 
       # The macOS archive links Homebrew's Qt, which is built for the runner's
       # system. It stays a per-commit artifact; releases ship the DMG instead,
@@ -194,8 +193,7 @@ jobs:
       - name: Install EDIF and source export test tools
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends yosys iverilog ghdl
+          sudo tools/ci-install-ubuntu.sh --no-install-recommends yosys iverilog ghdl
           cargo install --locked --version 0.3.0 galette
           echo "LINCUPL_REQUIRE_EXPORT_TOOLS=ON" >> "$GITHUB_ENV"
 
@@ -248,8 +246,7 @@ jobs:
 
       - name: Install native Windows cross compiler
         run: |
-          sudo apt-get update
-          sudo apt-get install -y autoconf bison flex gperf mingw-w64
+          sudo tools/ci-install-ubuntu.sh autoconf bison flex gperf mingw-w64
 
       - name: Cache Windows timing simulator
         id: icarus
@@ -329,8 +326,7 @@ jobs:
 
       - name: Install native Windows Ada cross compiler
         run: |
-          sudo apt-get update
-          sudo apt-get install -y gnat gnat-mingw-w64-x86-64 gcc-mingw-w64-x86-64 make patch
+          sudo tools/ci-install-ubuntu.sh gnat gnat-mingw-w64-x86-64 gcc-mingw-w64-x86-64 make patch
 
       - name: Cache Windows VHDL synthesis tools
         id: ghdl
