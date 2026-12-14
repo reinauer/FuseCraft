@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-"""Generate two-product equations with both polarities in LAB A."""
+"""Exercise both ends of the interconnect and registered feedback."""
 from pathlib import Path
 import json
 import os
@@ -115,10 +115,98 @@ def vectors(die, pkg, invert=2):
                 bidir=[], steps=steps, expect=expected)
 
 
+# Pad used for the first bonded output in the final LAB.
+LAST = {
+    32: dict(LC44=41, TC44=35),
+    64: dict(FC100=57, LC44=33, TC100=63, TC44=27, LC84=63),
+    128: dict(FC100=30, TC100=75, TC144=106, LC84=73, QC100=77, QC160=121),
+    160: dict(LC84=74, QC160=123, TC100=77),
+    192: dict(QC160=125),
+    256: dict(FC100=77, FC256=235, QC208=65, RC208=65, TC100=46, TC144=66),
+}
+
+
+def last_lab(die, pkg):
+    n, size, _ = DIES[die]
+    kind = die[4]
+    width = dict(S=13, A=14, B=15)[kind]
+    nc = {32: 32, 64: 64, 128: 96, 160: 100, 192: 120, 256: 160}[n]
+    stride = dict(S=6, A=7, B=12)[kind]
+    first = size-dict(S=33, A=39, B=55)[kind]-(nc-1)*stride
+    slot = nc-nc*16//n
+    cell = n-16
+    if n == 128 and pkg == 'LC84':
+        cell += 2
+        slot += 1
+    bits = design(die, pkg)
+    pia = n*(440+width)
+    bits[:pia] = '1'*(440*n)+'1111010000011'.ljust(width, '1')*n
+    bits[pia:first] = '1'*(first-pia)
+    for i in range(nc):
+        pos = first+stride*i
+        bits[pos:pos+3] = '111' if i == slot else '001' if kind == 'S' else '100'
+    pos = 440*n+width*cell
+    bits[pos:pos+13] = '0011110000100'
+    # Use one dedicated input directly. On larger parts, select
+    # the other through the two-by-two switch in the opposite bank.
+    a, b = dict(LC44=(2, 1), LC84=(2, 1), TC44=(40, 39), TC100=(90, 89),
+                QC100=(92, 91), QC160=(142, 141), FC100=(5, 15),
+                TC144=(128, 127), FC256=(57, 73), RC208=(184, 183),
+                QC208=(184, 183))[pkg]
+    if n == 256 and pkg in ('FC100', 'TC100', 'TC144'):
+        a, b = (6, 16) if pkg == 'FC100' else (a-3, b-1)
+    line, selector, step = {32: (0, 1, 4), 64: (6, 3, 8), 128: (0, 7, 14),
+                            160: (0, 8, 16), 192: (2, 11, 19), 256: (28, 14, 25)}[n]
+    if kind == 'B':
+        step += 2
+    lab = n//16-1
+    other = {128: 9, 160: 9, 192: 10, 256: 20}.get(n, line)
+    if n >= 128:
+        # Route the local source via its other dedicated tap to avoid
+        # selecting the same line for both product inputs.
+        local, tap = {128: (15, 7), 160: (14, 9), 192: (15, 10), 256: (25, 14)}[n]
+        bits[pia+(lab*36+other+1)*step-1-(2 if kind == 'B' else 0)] = '0'
+        bits[pia+((3 if n == 256 else 0)*36+line)*step+selector] = '0'
+    else:
+        local, tap = line+9, selector
+        bits[pia+(lab*36+line)*step+selector] = '0'
+    bits[pia+(lab*36+local)*step+tap] = '0'
+    bits[440*cell+other*2] = bits[440*cell+local*2+1] = '0'
+    bits[440*cell+88:440*(cell+1)] = '0'*352
+    return bits, dict(pins=dict(a=a, b=b, y=LAST[n][pkg]), inputs=['a', 'b'],
+                      outputs=['y'], bidir=[], steps=['00', '01', '10', '11'],
+                      expect=['L', 'L', 'H', 'L'])
+
+
+def registered():
+    # Route pin 2 through buried LC4 in LAB A into a flip-flop in
+    # LAB B (LC17). Pin 43 clocks the data onto pin 41.
+    bits, _ = last_lab('7032S', 'LC44')
+    pia = 32*453
+    bits[pia:pia+288] = '1'*288
+    bits[pia+1] = bits[pia+144] = '0'
+    for cell, mode in [(3, 0x142d), (16, 0x100d)]:
+        cfg = 440*32+13*cell
+        bits[cfg:cfg+13] = f'{mode:013b}'[::-1]
+        start = 440*cell
+        bits[start:start+440] = '1'*88+'0'+'1'*87+'0'*88+'1'*88+'0'*88
+    meta = dict(pins=dict(a=2, clk=43, y=41), inputs=['a', 'clk'], outputs=['y'],
+                bidir=[], registered=True, steps=['00', '10', '11', '01', '00', '01'],
+                expect=list('LLHHHL'))
+    return bits, meta
+
+
 def images():
     for name, die, pkg in names():
         Path('m7.pof').write_bytes(pof(die, pkg, design(die, pkg)))
         yield name, vectors(die, pkg)
+        bits, meta = last_lab(die, pkg)
+        Path('m7.pof').write_bytes(pof(die, pkg, bits))
+        yield name, meta
+        if (die, pkg) == ('7032S', 'LC44'):
+            bits, meta = registered()
+            Path('m7.pof').write_bytes(pof(die, pkg, bits))
+            yield name, meta
 
 
 def check(tool):
@@ -141,6 +229,17 @@ def check(tool):
         assert {p['pin'] for p in g['ports']} == set(vectors(die, pkg)['pins'].values())
         if pkg.startswith('FC'):
             assert all(p['ball'] for p in g['ports'])
+        last, meta = last_lab(die, pkg)
+        g = run(pof(die, pkg, last))
+        assert {p['pin'] for p in g['ports']} == set(meta['pins'].values()), (name, g['ports'])
+        if (die, pkg) == ('7032S', 'LC44'):
+            reg, meta = registered()
+            g = run(pof(die, pkg, reg))
+            assert len(g['storage']) == 1 and not g['storage'][0]['initial']
+            assert {p['pin'] for p in g['ports']} == set(meta['pins'].values())
+            reg[440*3:440*4] = '1'*440
+            reg[440*32+13*3:440*32+13*4] = '1111010000011'
+            run(pof(die, pkg, reg), error='feedback from inactive cell')
         run(image, '-d', 'epm9320lc84', error='mismatch')
         if pkg != DIES[die][2].split()[0]:
             continue
@@ -152,7 +251,7 @@ def check(tool):
         cell = ROUTES[n, pkg][3][0]
         for pos, msg in [(-1, 'global'), (440*n+cell*width, 'mode'),
                          (440*cell+176, 'product'), (440*cell+72, 'expander'),
-                         (pia+100, 'PIA'), (pad, 'enable')]:
+                         (pia, 'PIA'), (pad, 'enable')]:
             mutated = bits.copy()
             mutated[pos] = '0' if mutated[pos] == '1' else '1'
             run(pof(die, pkg, mutated), error=msg)

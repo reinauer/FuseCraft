@@ -4129,23 +4129,33 @@ does not qualify placement or nonfunctional programming settings.
 
 ### MAX 7000
 
-`src/shared/max7.c` binds the POF order code, bit count and package
-to direct LAB A paths. Enabling one pad at a time establishes the
-mapping from the macrocell to the package position. Selecting one
-programmable interconnect array (PIA) input at a time identifies its
-source. A pin count alone cannot distinguish these layouts.
+`src/shared/max7.c` binds each POF order code and bit count to a pad
+map. Enabling one output at a time identifies the package position
+of each bonded cell. Selecting a single PIA switch and reading the
+resulting product identifies a pin or a macrocell feedback path.
+A pin count alone cannot distinguish these layouts.
 
-Five 88-bit products per macrocell precede the 13, 14 or 15 control
-bits per cell for S, AE or B respectively. The decoder checks unused
-products, inactive cells, pad enables and device controls. It counts
-all active-low PIA switches and rejects any outside the selected paths.
-Both switches of the composite LC16 input on EPM7128SLC84 must agree.
-The graph represents package logic levels only.
+Five 88-bit products per cell precede the 13, 14 or 15 control bits
+per cell for S, AE or B respectively. In `src/sim/max7000.c`, each LAB
+has 36 input lines. On 32- and 64-cell parts the four groups of nine
+lines permute the same base pattern. Larger parts have a selector
+per buffer followed by a two-by-two switch. Resolve all buffers
+before selecting the local or paired line. Allocate all feedback
+nodes before reading products so a source can follow its consumer
+in the file. Reject conflicting sources and inactive feedback.
 
-`tests/jedsim_max7000.py` generates two-term sums, complemented literals
-and inverted outputs for each package. The simulation and HDL tests
-enumerate all eight input combinations. These synthetic cases do not
-establish support for general fitted boards or electrical settings.
+On S parts the cell mode assigns products to the sum, XOR, shared
+expander or register controls. Adjacent donor cells contribute
+parallel terms within a LAB. Six global enable selectors have
+independent polarity bits. Only measured control combinations are
+admitted. AE and B use the two-product combinational subset.
+
+`tests/jedsim_max7000.py` exercises both ends of the array on every
+package, including paired switches on larger dies. An EPM7032SLC44
+test feeds a registered output in LAB B from buried logic in LAB A.
+Fitted traces cover EPM7032S LC44 and TC44, EPM7064S LC44 and
+EPM7128S LC84 and TC100. These comparisons check logic levels,
+including high impedance, without qualifying timing or placement.
 
 ### MAX 9000
 
