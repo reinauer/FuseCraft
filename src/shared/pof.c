@@ -3,6 +3,7 @@
  * final record header and excludes the two CRC bytes themselves.
  */
 #include "pof.h"
+#include "max7.h"
 #include "le.h"
 #include "jedsum.h"
 #include <stdlib.h>
@@ -33,9 +34,7 @@ typedef struct {
 static const part_t *identify(const char *name)
 {
     static const part_t parts[] = {
-        {"EPM7032SLC44", 44, 0, 15033}, {"EPM7032STC44", 44, 0, 15033},
-        {"EPM7064SLC44", 44, 0, 30609}, {"EPM7128SLC84", 84, 0, 62703},
-        {"EPM7128STC100", 100, 0, 62703}, {"EPM9320LC84", 84, 3, 201551},
+        {"EPM9320LC84", 84, 3, 201551},
         {"EPM9320RC208", 208, 3, 201551}, {"EPM9320GC280", 280, 3, 201551},
         {"EPM9320BC356", 356, 3, 201551}, {"EPM9320ALC84", 84, 3, 201567},
         {"EPM9320ARC208", 208, 3, 201567}, {"EPM9320ABC356", 356, 3, 201567}
@@ -62,6 +61,7 @@ static const char *unpack(const unsigned char *data, size_t len, jed_map_t *map,
         rd32(data + 8) != sizeof(order)/sizeof(order[0]))
         return "unsupported POF version or packet count";
     const char *name = NULL;
+    part_t max7;
     const part_t *part = NULL;
     const unsigned char *bits = NULL;
     size_t offset = 12;
@@ -76,7 +76,13 @@ static const char *unpack(const unsigned char *data, size_t len, jed_map_t *map,
             if (!count || p[count-1] || memchr(p, 0, count-1)) return "invalid POF text";
             if (tag == 2) {
                 name = (const char *)p;
-                part = identify(name);
+                const max7_part_t *m = max7_part(name);
+                if (m && !strncmp(name, m->order, strlen(m->order))) {
+                    max7 = (part_t){m->order, m->pins, 0, m->bits};
+                    part = &max7;
+                } else {
+                    part = identify(name);
+                }
                 if (!part) return "unsupported POF device or package";
             }
         } else if (tag == 5) {

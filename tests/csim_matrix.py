@@ -9,6 +9,7 @@ import tempfile
 from jedsim_xepld import images as xe_images
 from jedsim_isplsi import images as lsi_images
 from jedsim_flash370 import images
+from jedsim_max7000 import images as max7_images
 from jedsim_max9000 import images as max9_images, BALLS
 from jedsim_max5000 import images as max5_images
 from jedsim_cr2 import images as cr2_images
@@ -58,6 +59,9 @@ def check():
     for part, meta in lsi_images():
         path.write_bytes(Path('lsi.jed').read_bytes())
         vectors(meta['pins'].values(), ['000L', '101L', '1C1H', '001H', '000L'])
+    for part, meta in max7_images():
+        path.write_bytes(Path('m7.pof').read_bytes())
+        vectors(meta['pins'].values(), [a+b for a, b in zip(meta['steps'], meta['expect'])])
     for part, meta in max9_images():
         path.write_bytes(Path('m9.pof').read_bytes())
         rows = [a+b for a, b in zip(meta['steps'], meta['expect'])]

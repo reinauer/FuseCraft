@@ -84,10 +84,9 @@ jedinspect --pof --json --fuses 0:64 design.pof
 jedinspect --pof --diff revised.pof design.pof
 ```
 
-Use `--pof` for the single tag-17 programming stream in EPM7032SLC44,
-EPM7032STC44, EPM7064SLC44, EPM7128SLC84, EPM7128STC100 and the
-[MAX 9000 packages](#altera-max-9000) below. The reader checks the packet sequence, device geometry and
-file CRC. Offsets count low bits first within each byte. The fuse sum
+Use `--pof` for the single tag-17 programming stream in the
+[MAX 7000](#altera-max-7000) and [MAX 9000](#altera-max-9000) packages
+below. The reader checks the packet sequence, device geometry and file CRC. Offsets count low bits first within each byte. The fuse sum
 and comparison exclude padding after the last programming bit.
 `pof_crc` and `pof_security` report the file CRC and security field
 separately. A matching stream can have different metadata and security
@@ -1698,8 +1697,8 @@ uses the portable profile. Native placement is unavailable.
 These are functional readback paths. The reader does not recover all
 programming options.
 
-For Classic, single-array MAX 5000, MAX 9000, GAL6001, MAPL, XEPLD, ispLSI 1000, FLASH370 and
-CoolRunner-II, `csim -fl DEVICE board`
+For Classic, single-array MAX 5000, MAX 7000, MAX 9000, GAL6001,
+MAPL, XEPLD, ispLSI 1000, FLASH370 and CoolRunner-II, `csim -fl DEVICE board`
 runs `board.si` against `board.jed` using the same graph as `jedsim`.
 List all required inputs in ORDER. Undriven input pins start unknown.
 Use physical P numbers or `BALL_` coordinates for a grid package.
@@ -1741,6 +1740,29 @@ feedback, registers, shared products, dynamic enables and unknown
 routes are rejected. Portable exports omit placement, timing and the
 programmer signature. There is no native XEPLD fitter in LinCUPL.
 
+### Altera MAX 7000
+
+```sh
+jedsim --devices | grep '^epm7'
+jedinspect --pof logic.pof
+jedsim --equations --format=verilog logic.pof > logic.v
+```
+
+The POF order code selects the device and package. The 39 entries cover
+EPM7032, 7064, 7128 and 7256 in S, AE and B variants, plus EPM7160S and
+7192S. Use the exact package shown by `--devices` for an explicit `-d`.
+FBGA vector positions count across each row from A1. Graph JSON gives
+the physical coordinate in `ball`.
+
+Logic recovery is limited to three measured input routes and three
+fixed output paths in the first logic array block (LAB A) per package.
+Each output can combine up to two product terms with optional output
+inversion. EPM7032SLC44, EPM7064SLC84 and EPM7128SLC84 also support a
+pair of input paths to LC16. Registers, feedback, expanders, other
+routing and unknown pad controls cause an error. Most fitted designs
+will exceed these limits. Use `jedinspect --pof` to check the stream
+in that case. Native fitting and electrical behavior are unavailable.
+
 ### Altera MAX 9000
 
 ```sh
@@ -1781,7 +1803,7 @@ jedsim --equations --format=verilog board.pof
 These models handle shared expanders, pad feedback, XOR, registers,
 latches and global or local clocks. Latches start unknown. Simultaneous
 preset and clear produce an unknown value. Use portable source profiles.
-Native fitting, multi-array MAX parts and MAX 9000 are unavailable.
+Native fitting and multi-array MAX 5000 readback are unavailable.
 
 ### Lattice ispLSI 1000 readback
 

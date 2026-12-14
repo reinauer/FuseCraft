@@ -4127,6 +4127,26 @@ with the Altera Classic EPLD Family Data Sheet, Table 32, p. 785.
 and registered outputs across the four quadrants. The package mapping
 does not qualify placement or nonfunctional programming settings.
 
+### MAX 7000
+
+`src/shared/max7.c` binds the POF order code, bit count and package
+to direct LAB A paths. Enabling one pad at a time establishes the
+mapping from the macrocell to the package position. Selecting one
+programmable interconnect array (PIA) input at a time identifies its
+source. A pin count alone cannot distinguish these layouts.
+
+Five 88-bit products per macrocell precede the 13, 14 or 15 control
+bits per cell for S, AE or B respectively. The decoder checks unused
+products, inactive cells, pad enables and device controls. It counts
+all active-low PIA switches and rejects any outside the selected paths.
+Both switches of the composite LC16 input on EPM7128SLC84 must agree.
+The graph represents package logic levels only.
+
+`tests/jedsim_max7000.py` generates two-term sums, complemented literals
+and inverted outputs for each package. The simulation and HDL tests
+enumerate all eight input combinations. These synthetic cases do not
+establish support for general fitted boards or electrical settings.
+
 ### MAX 9000
 
 The tag-17 stream maps five 114-bit products per cell followed by
