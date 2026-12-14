@@ -89,7 +89,20 @@ jobs:
       - name: Test browser HDL workflows
         run: |
           npm install --prefix build/browser-tests --no-save --ignore-scripts playwright@1.66.0
-          node build/browser-tests/node_modules/playwright/cli.js install --with-deps chromium firefox
+          # Playwright runs apt-get through sudo, which drops APT_CONFIG.
+          # Scope the Ubuntu-only sources to its dependency installation.
+          playwright=build/browser-tests/node_modules/playwright/cli.js
+          (
+            config=$(sudo mktemp /etc/apt/apt.conf.d/99webcuplXXXXXX)
+            trap 'sudo rm -f "$config"' EXIT
+            sudo tee "$config" >/dev/null <<'EOF'
+          Dir::Etc::sourcelist "/etc/apt/sources.list.d/ubuntu.sources";
+          Dir::Etc::sourceparts "-";
+          APT::Get::List-Cleanup "false";
+          EOF
+            node "$playwright" install-deps chromium firefox
+          )
+          node "$playwright" install chromium firefox
           node tests/webcupl_verilog_browser.cjs build/wasm/site
       - name: Save browser validation screenshots
         if: always()
