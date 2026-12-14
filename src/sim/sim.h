@@ -492,6 +492,8 @@ SIM_EXTERN uint8_t *g_reg_before;   /* register state before the evaluation */
 SIM_EXTERN uint8_t *g_latch_held;   /* scratch: held latch state for one settling phase */
 SIM_EXTERN int g_latch_settling;   /* held snapshot is valid during native settle */
 SIM_EXTERN uint8_t *g_node_level;   /* level in front of the output buffer */
+SIM_EXTERN uint8_t *g_pad_kept;     /* level the pin keeper of an I/O pin holds */
+SIM_EXTERN int g_pin_keeper;        /* the I/O pins have a pin keeper */
 SIM_EXTERN uint8_t *g_power_hold;   /* scratch: g_nsyms values, then g_nsyms outputs */
 SIM_EXTERN uint16_t *g_feedback_sym; /* per symbol, index of the symbol it feeds */
 SIM_EXTERN uint16_t *g_fb_undefined; /* bit set: feedback symbols without a defined value */
@@ -689,6 +691,9 @@ enum { JLOAD_NAMES = 1, JLOAD_INTERACTIVE = 2, JLOAD_STRICT = 4, JLOAD_PART = 8,
 void load_jedec_file(const char *path, int flags);
 /* The .pld name of a pin of the loaded map, NULL if it has none. */
 const char *jedec_pin_name(unsigned pin, int *active_low);
+/* Whether <design>.pld switches the ATF150x pin keeper off with
+ * PROPERTY ATMEL { pin_keep = off }; 0 if there is no such file. */
+int pld_pin_keep_off(void);
 void jedec_truth_pins(sim_truth_t *table);
 /* MegaPAL bank preload and reset pins of a decoded map: whether the map
  * has them, and their effect on the registers after a vector (nonzero if
