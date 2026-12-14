@@ -1678,6 +1678,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/machfitr_lc4k.py"
             "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(machfitr_lc4k PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+    add_test(NAME csim_pld_device_name
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_pld_device_name.py"
+            "$<TARGET_FILE_DIR:cupl>")
+    set_tests_properties(csim_pld_device_name PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
     add_test(NAME fit150x_edif
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fit150x_edif.py"
             "$<TARGET_FILE_DIR:cupl>")
