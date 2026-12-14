@@ -1,0 +1,59 @@
+--- a/src/grt/grt-stdio.ads
++++ b/src/grt/grt-stdio.ads
+@@ -58,8 +58,11 @@
+      (buffer : voids; size : size_t; count : size_t; stream : FILEs)
+      return size_t;
+ 
+-   function fputc (c : int; stream : FILEs) return int;
+-   procedure fputc (c : int; stream : FILEs);
++   function fputc (c : int; stream : FILEs) return int
++     with Import, Convention => C, External_Name => "putc_unlocked";
++   procedure fputc (c : int; stream : FILEs)
++     with Import, Convention => C,
++          External_Name => "lincupl_stdio_putc";
+ 
+    function fputs (s : chars; stream : FILEs) return int;
+ 
+@@ -67,15 +70,21 @@
+    function fgets (s : chars; size : int; stream : FILEs) return chars;
+    function ungetc (c : int; stream : FILEs) return int;
+ 
+-   function fflush (stream : FILEs) return int;
+-   procedure fflush (stream : FILEs);
++   function fflush (stream : FILEs) return int
++     with Import, Convention => C, External_Name => "fflush";
++   procedure fflush (stream : FILEs)
++     with Import, Convention => C,
++          External_Name => "lincupl_stdio_flush";
+ 
+    function feof (stream : FILEs) return int;
+ 
+    function ftell (stream : FILEs) return long;
+ 
+-   function fclose (stream : FILEs) return int;
+-   procedure fclose (Stream : FILEs);
++   function fclose (stream : FILEs) return int
++     with Import, Convention => C, External_Name => "fclose";
++   procedure fclose (Stream : FILEs)
++     with Import, Convention => C,
++          External_Name => "lincupl_stdio_close";
+ private
+    --  This is a little bit dubious, but this package should be preelaborated,
+    --  and Null_Address is not static (since defined in the private part
+@@ -91,16 +100,13 @@
+    pragma Import (C, fread);
+ 
+    pragma Import (C, fputs);
+-   pragma Import (C, fputc, "putc_unlocked");
+ 
+    pragma Import (C, fgetc, "getc_unlocked");
+    pragma Import (C, fgets);
+    pragma Import (C, ungetc);
+ 
+-   pragma Import (C, fflush);
+    pragma Import (C, feof, "feof_unlocked");
+    pragma Import (C, ftell);
+-   pragma Import (C, fclose);
+ 
+    pragma Import (C, stdout, "__ghdl_get_stdout");
+    pragma Import (C, stderr, "__ghdl_get_stderr");
