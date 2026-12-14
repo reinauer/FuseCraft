@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: coverity-scan
+  group: coverity-scan-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
