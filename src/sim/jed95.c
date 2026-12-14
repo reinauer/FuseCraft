@@ -520,26 +520,6 @@ static void find_loops(void)
     for (int i = 0; i < chip->nnodes; i++) chip->nodes[i].color = 0;
 }
 
-static void device_view(void)
-{
-    int count = chip->package->n_pins;
-    size_t header = DL_SECTIONS * DL_SECTION_HEADER_SIZE;
-    size_t pins = header + 152, size = pins + count * DEV_PIN_REC_SIZE;
-    uint8_t *record = alloc_tracked(size, "XC9500 device");
-    wr32(record + DEV_SEC_HEADER * DL_SECTION_HEADER_SIZE + 8, (uint32_t)header);
-    wr16(record + DEV_SEC_HEADER * DL_SECTION_HEADER_SIZE + 4, 1);
-    wr32(record + DEV_SEC_PINS * DL_SECTION_HEADER_SIZE + 8, (uint32_t)pins);
-    wr16(record + DEV_SEC_PINS * DL_SECTION_HEADER_SIZE + 4, (uint16_t)count);
-    record[header + 8] = (uint8_t)count;
-    wr16(record + header + 0x19, chip->sequential ? 1 : 0);
-    for (int p = 1; p <= count; p++) {
-        uint8_t *pin = record + pins + (p - 1) * DEV_PIN_REC_SIZE;
-        wr16(pin + 2, (uint16_t)p);
-        if (chip->pad[p]) pin[5] = 16;
-    }
-    use_device_image(record, size);
-}
-
 /* The package from the name: a -d name, the .pld's device or the part in
  * the fuse map's note ("N DEVICE XC95144XL-10-TQ100"). */
 static const Xc95Package *package_for(const Xc95Device *d, const char *name)
@@ -674,7 +654,7 @@ int jed95_load(const uint8_t *fuses, unsigned nfuses, unsigned pins,
     }
     find_loops();
     snprintf(g_device_name, sizeof(g_device_name), "%s%s", d->name, p->name);
-    if (!jed95_wide()) device_view();
+    if (!jed95_wide()) jed_device_view(p->n_pins, chip->pad, chip->sequential);
     return 1;
 }
 
@@ -692,17 +672,7 @@ void jed95_symbols(void)
 
 void jed95_bind(void)
 {
-    for (int i = 0; i < g_nsyms; i++) {
-        cell_t *c = &g_cells[i];
-        int p = g_syms[i].pin;
-        c->number = (uint16_t)p;
-        c->clock_enable = -1;
-        c->true_out = c->true_fb = 1;
-        c->node_type = -1;
-        c->bound = 1;
-        c->kind = p > 0 && chip->output_used[p] ? 3 : 1;
-        g_feedback_sym[i] = (uint16_t)i;
-    }
+    jed_bind_pads(chip->output_used);
 }
 
 static void clear_cache(void);

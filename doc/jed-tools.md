@@ -1642,6 +1642,12 @@ uses the portable profile. Native placement is unavailable.
 These are functional readback paths. The reader does not recover all
 programming options.
 
+For Classic, GAL6001, MAPL and FLASH370, `csim -fl DEVICE board`
+runs `board.si` against `board.jed` using the same graph as `jedsim`.
+List all required inputs in ORDER. Undriven input pins start unknown.
+Use physical P numbers or `BALL_` coordinates for a grid package.
+Physical preload assignments are unavailable for these models.
+
 ### Cypress FLASH370 readback
 
 Use the package from the device marking when the JEDEC header has no

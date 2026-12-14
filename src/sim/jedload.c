@@ -5377,7 +5377,7 @@ static void print_summary(const char *jed_name)
  * it, as in the simulation of the compiled design. */
 void jedec_design_bound(void)
 {
-    if (jed150x_active() || jed95_active() || jed4k_active()) return;
+    if (jed150x_active() || jed95_active() || jed4k_active() || matrix_active()) return;
     if (g_jed.pal23) {
         int control = -1;
         for (int i = 0; i < g_nsyms; i++)
@@ -5440,7 +5440,8 @@ void jedec_hold_undriven_enables(void)
 
 sym_t *jedec_pin_symbol(const char *name, int *inverted, int *node_level)
 {
-    int ball = jed95_active() ? jed95_ball_pin(name) :
+    int ball = matrix_active() ? matrix_ball_pin(name) :
+               jed95_active() ? jed95_ball_pin(name) :
                jed4k_active() ? jed4k_ball_pin(name) : jed150x_ball_pin(name);
     if (ball) {
         *inverted = g_jed.pins[ball].low;
@@ -5606,14 +5607,18 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
                          g_pld.device : g_jed.device;
     if (extra) {
         const char *hint = *part ? part : !strncasecmp(design, "EP", 2) ? design : "";
-        if (flash370_decode(extra, device, *part ? part : design, package_note,
-                            g_jed.fuses, g_jed.nfuses, g_jed.qp)) return;
-        if (classic_decode(extra, device, hint, g_jed.fuses, g_jed.nfuses, g_jed.qp)) return;
-        int matrix = pld_equations(extra, device, g_jed.qp, g_jed.fuses, g_jed.nfuses);
+        int matrix = flash370_decode(extra, device, *part ? part : design, package_note,
+                                     g_jed.fuses, g_jed.nfuses, g_jed.qp);
+        if (!matrix)
+            matrix = classic_decode(extra, device, hint, g_jed.fuses, g_jed.nfuses, g_jed.qp);
+        if (!matrix)
+            matrix = pld_equations(extra, device, g_jed.qp, g_jed.fuses, g_jed.nfuses);
         if (matrix < 0) fatal_error(ERR_JEDEC_DEVICE, "invalid GAL6001 or MAPL geometry or mode");
-        if (matrix) return;
+        if (matrix && !interactive) return;
+        if (matrix) matrix_open();
     }
-    int graph = jed150x_load(g_jed.fuses, g_jed.nfuses, g_jed.qp, device, design);
+    int graph = matrix_active() ||
+                jed150x_load(g_jed.fuses, g_jed.nfuses, g_jed.qp, device, design);
     if (!graph && jed95_load(g_jed.fuses, g_jed.nfuses, g_jed.qp, device, part, flags & JLOAD_COUNTED)) {
         graph = 1;
         g_pld.use_names = jed95_same_package(g_pld.device);
@@ -5625,6 +5630,8 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
         graph = 1;
         g_pld.use_names = jed4k_same_package(g_pld.device);
         if (jed4k_wide()) return;
+    } else if (matrix_active()) {
+        g_pld.use_names = !strcasecmp(g_pld.device, extra->device);
     } else if (graph) {
         g_pld.use_names = jed150x_same_package(g_pld.device);
     } else {
@@ -5671,7 +5678,8 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
         name_pins();
         build_symbols();
         build_frames();
-        if (jed95_active()) jed95_symbols();
+        if (matrix_active()) matrix_symbols();
+        else if (jed95_active()) jed95_symbols();
         else if (jed4k_active()) jed4k_symbols();
         else jed150x_symbols();
         define_pld_fields();
@@ -5739,8 +5747,8 @@ const char *jedec_pin_name(unsigned pin, int *active_low)
 /* Build the design from <design>.jed: the counterpart of load_design(). */
 void load_design_jedec(void)
 {
-    load_jedec_file(make_file_name(g_dir_prefix, g_base_name, ".jed"),
-                    JLOAD_NAMES | JLOAD_INTERACTIVE);
+    load_jed_logic(make_file_name(g_dir_prefix, g_base_name, ".jed"),
+                   JLOAD_NAMES | JLOAD_INTERACTIVE, matrix_equations(), NULL);
 }
 
 /* Describe the physical pins of the map already decoded above. */
