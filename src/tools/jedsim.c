@@ -62,7 +62,7 @@ static void usage(FILE *out)
                  "power-up without a clock edge. Levels are pin levels.\n"
                  "--devices lists decoder models. --formats FILE checks the selected image.\n"
                  "--project DIR creates an ATF150x AS project with --equations --pld.\n"
-                 "--profile=portable enables generic abel, ahdl and virtual cupl.\n"
+                 "--profile=portable enables generic abel, ahdl, plusasm and virtual cupl.\n"
                  "--package CODE qualifies -d PART. HDL uses --profile=portable.\n"
                  "--format selects text, cupl, json, opal, galette, verilog, vhdl or graph-json.\n"
                  "--labels reads NOTE PINS for export. --pins FILE enables labels and overrides names.\n"
@@ -530,7 +530,7 @@ static int export_design(const char *path, const char *library, const char *devi
                          int alternate, int custom, int list)
 {
     static const char *const formats[] = {
-        "text", "json", "cupl", "graph-json", "verilog", "vhdl", "opal", "galette", "abel", "ahdl", "virtual"
+        "text", "json", "cupl", "graph-json", "verilog", "vhdl", "opal", "galette", "abel", "ahdl", "plusasm", "virtual"
     };
     int any = 0;
     for (size_t i = 0; i < (list ? sizeof(formats)/sizeof(*formats) : 1); i++) {
@@ -550,6 +550,7 @@ static int export_design(const char *path, const char *library, const char *devi
         if (list) {
             const char *label = !strcmp(target, "virtual") ? "cupl --profile=portable" :
                                 !strcmp(target, "abel") ? "abel --profile=portable" :
+                                !strcmp(target, "plusasm") ? "plusasm --profile=portable" :
                                 !strcmp(target, "ahdl") ? "ahdl --profile=portable" : target;
             printf("%s\t%s%s\n", label, ok ? "yes" : "no\t", ok ? "" : message);
         } else if (ok) {
@@ -664,7 +665,7 @@ int main(int argc, char **argv)
         for (size_t i = 0; i <= strlen(package); i++)
             device_name[n+i] = (char)tolower((unsigned char)package[i]);
     }
-    int portable_only = !strcmp(target, "abel") || !strcmp(target, "ahdl");
+    int portable_only = !strcmp(target, "plusasm") || !strcmp(target, "abel") || !strcmp(target, "ahdl");
     if (portable_only && !profile) {
         fprintf(stderr, "jedsim: no native %s profile, use --profile=portable\n", target);
         return EXIT_ERROR;

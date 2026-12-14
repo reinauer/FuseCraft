@@ -515,7 +515,7 @@ int sim_export(FILE *out, const char *path, const char *library, const char *dev
     sim_equations_t e;
     int vhdl = !strcmp(format, "vhdl");
     int json = !strcmp(format, "graph-json");
-    int boolean = !strcmp(format, "abel") || !strcmp(format, "ahdl") ||
+    int boolean = !strcmp(format, "plusasm") || !strcmp(format, "abel") || !strcmp(format, "ahdl") ||
                   !strcmp(format, "opal") || !strcmp(format, "opal-alt");
     if (!(vhdl || json || boolean || !strcmp(format, "verilog"))) {
         snprintf(error, size, "unknown source format %s", format);

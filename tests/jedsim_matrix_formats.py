@@ -24,12 +24,21 @@ def check(part, image, pins, exhaustive):
     formats = run('jedsim', '--formats', image).decode().splitlines()
     supported = [line.split('\t')[0] for line in formats if '\tyes' in line]
     assert {'graph-json', 'verilog', 'vhdl', 'cupl --profile=portable'} <= set(supported), part
+    if image.startswith('max.'):
+        assert any(row.startswith('plusasm --profile=portable\tno\t') and
+                   'tristate' in row for row in formats), formats
+        run('jedsim', *opts, '--format=plusasm', '--profile=portable', image, expected=2)
+    else:
+        assert 'plusasm --profile=portable' in supported
     for entry in supported:
-        if not exhaustive and entry not in ('graph-json', 'cupl --profile=portable'):
+        if not exhaustive and entry not in ('graph-json', 'cupl --profile=portable', 'plusasm --profile=portable'):
             continue
         args = ['--format=' + entry.split()[0], *entry.split()[1:], image]
         source = run('jedsim', *opts, *args)
         assert source and source == run('jed2pld', '-s', '-o', '-', *args), (part, entry)
+        if entry == 'plusasm --profile=portable':
+            assert b'CHIP RECOVER XEPLD' in source
+            assert b' := ' in source and b'.CLKF = ' in source
         if entry == 'cupl --profile=portable':
             pairs = re.findall(rb'^Pin (\d+) = [^;]+;(?:  /\* package P(\d+) \*/)?', source, re.M)
             assert {int(orig or pin) for pin, orig in pairs} == set(pins), (part, pairs)
