@@ -148,6 +148,29 @@ active at start-up, for example from a power-on reset input.  If the
 design does not fit either way, the fitter reports the failure of its
 first attempt and keeps the <tt>.fit</tt> report of that attempt.</p>
 
+<h2 id="readback">Reading an output that has an output enable</h2>
+<p>On the right side of an equation the name of an output is the output
+of its macrocell (see <a href="lang-extensions.html">extensions</a>): the
+register of a registered output, the logic of a combinational one.  While
+the output is enabled its pin carries the same value.  While its
+<tt>.oe</tt> is 0 the pin is driven from outside or floats, and what logic
+that reads the output sees depends on where the fitter takes the signal
+from:</p>
+<table>
+<tr><th>Devices</th><th>Registered output</th><th>Combinational output</th></tr>
+<tr><td>ATF150x</td><td>the register</td><td>the pin</td></tr>
+<tr><td>XC9500XL, XC9500</td><td>the register</td><td>the logic</td></tr>
+<tr><td>ispMACH 4000</td><td>the pin</td><td>the pin</td></tr>
+</table>
+<p>csim simulates the equations of a design by the first line of the
+table, and the fuse map (<tt>csim -f</tt>, <tt>jedsim</tt>) as the
+fitter built it.  For an XC9500 or ispMACH 4000 design the two can
+therefore differ while such an output is disabled; while it is enabled
+they agree.  A design whose logic must not depend on the fitter reads
+the output only while it is enabled, or names the pin with <tt>.io</tt>
+where the device has that extension (ATF150x, XC9500XL, XC9500,
+ispMACH 4000).  On the ispMACH 4000, <tt>.reg</tt> names the register.</p>
+
 <h2 id="property">Fitter options</h2>
 <p>Fitter options are set in the design with a
 <a href="lang-property.html">PROPERTY</a> statement; cupl passes them to
