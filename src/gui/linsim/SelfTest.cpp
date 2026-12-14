@@ -1232,18 +1232,23 @@ int runLinSimSelfTest() {
             timedWin.document().setPinState(0, QStringLiteral("a"), QLatin1Char('1'));
             const QString savedVectors = timedWin.document().serializeSi();
             auto *runner = timedWin.findChild<TimingSimulationRunner *>();
-            QEventLoop loop;
-            QTimer deadline;
-            deadline.setSingleShot(true);
-            bool succeeded = false;
-            if (runner) {
+            const auto runTiming = [&](quint64 periodPs) {
+                if (!runner) return false;
+                QEventLoop loop;
                 QObject::connect(runner, &TimingSimulationRunner::finished, &loop,
-                    [&](bool ok, const QString &, const QString &error) { succeeded = ok; err = error; loop.quit(); });
-                QObject::connect(&deadline, &QTimer::timeout, &loop, [&] { runner->cancel(); loop.quit(); });
-            }
-            const bool started = runner && timedWin.runTimingSimulation(100000, false, &err);
-            if (started && runner->isRunning()) { deadline.start(90000); loop.exec(); }
-            st.check(started && succeeded && timedWin.timedWaveformsActive() &&
+                    [&](bool ok, const QString &, const QString &error) {
+                        err = error;
+                        loop.exit(ok ? 1 : 0);
+                    });
+                // Start inside the loop so even a synchronous finish can exit it.
+                QTimer::singleShot(0, &loop, [&] {
+                    if (!timedWin.runTimingSimulation(periodPs, false, &err)) loop.quit();
+                });
+                QTimer::singleShot(90000, &loop, [&] { runner->cancel(); loop.quit(); });
+                return loop.exec() == 1;
+            };
+            const bool succeeded = runTiming(100000);
+            st.check(succeeded && timedWin.timedWaveformsActive() &&
                          timedWin.timedWaveformView()->document() && timedWin.timedWaveformView()->document()->endTime > 0 &&
                          timedWin.document().serializeSi() == savedVectors && timedWin.hasUnsavedChanges(),
                      QStringLiteral("Run Timing Simulation opens VCD and preserves unsaved vectors"),
@@ -1258,14 +1263,13 @@ int runLinSimSelfTest() {
                 vectors.open(QIODevice::WriteOnly | QIODevice::Truncate) && vectors.write(
                 "ORDER: clk,a,q; VECTORS:\n00X\nC1X\nC0X\n") > 0;
             source.close(); vectors.close();
-            succeeded = false;
             const bool violating = xcWritten && timedWin.openDocument(vectorsPath, &err) &&
-                timedWin.runTimingSimulation(8000, false, &err);
-            if (violating && runner->isRunning()) { deadline.start(90000); loop.exec(); }
+                runTiming(8000);
             const auto *status = timedWin.findChild<QLabel *>(QStringLiteral("StatusBadge"));
-            st.check(violating && succeeded && !runner->violations().isEmpty() &&
+            st.check(violating && !runner->violations().isEmpty() &&
                      timedWin.timedWaveformsActive() && status && status->text().contains(QStringLiteral("Timing violations")),
-                     QStringLiteral("Timing violations retain the VCD and show an error status"), err + runner->log());
+                     QStringLiteral("Timing violations retain the VCD and show an error status"),
+                     err + (runner ? runner->log() : QString()));
         } else std::fprintf(stdout, "  [SKIP] Icarus Verilog is unavailable for the timing action test\n");
     }
 
