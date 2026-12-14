@@ -366,6 +366,14 @@ static void eval_pin_cells(int which, int pass)
         if (which == PIN_CELLS_NOT_D && (t == 0x17 || t == 0x18)) {
             continue;
         }
+        if (g_vsima && !(g_syms[i].flags & 0x80)) {
+            /* vsima runs the pin model only of a pin the design reads
+             * (init_all_cells); an extension symbol bound to a pin
+             * record, as q.t is on devices whose pins have a registered
+             * view, runs its node model alone. Running it here too
+             * toggled a T register twice at each clock. */
+            continue;
+        }
         type = &cell_types()[t];
         if (type->eval != NULL) {
             type->eval(i, pass);

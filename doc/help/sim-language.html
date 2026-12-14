@@ -107,6 +107,18 @@ vector is simulated.</p>
 ATF150x CPLDs never clocks such a register; the usual workaround was to
 pass the clock through a <tt>PINNODE</tt>.  LinCUPL does not need
 it.</p>
+<p>A T register (<tt>.t</tt>) toggles once at each rising edge of its
+clock while <tt>.t</tt> is 1.  A latch (<tt>.l</tt>, <tt>.le</tt>)
+follows <tt>.l</tt> while <tt>.le</tt> is 1 and holds while it is 0,
+whatever the polarity of its pin; the simulation of the fuse map
+(<tt>csim -f</tt>) gives the same values.</p>
+<p class="note">The original's simulator opened the latch of an output
+declared active low (<tt>Pin = !q;</tt>) while <tt>.le</tt> was 0, on the
+virtual device and on the CPLDs that a fitter fits (the ATF150x and
+XC9500 among them), and a T register on a pin of an XC9500 entry (and of the
+ispMACH 4000 entries, which LinCUPL adds) never toggled.  The fitted
+devices do not behave so, and LinCUPL simulates the design as they
+do.</p>
 <p>A field takes its value in quotes: <tt>'5A'</tt> in single quotes sets
 inputs, <tt>"5A"</tt> in double quotes gives the expected value of
 outputs, in the <a href="#base">base</a> of the file.  A quoted value may
