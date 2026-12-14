@@ -7,7 +7,8 @@ jededit --config writes its fuse map. The test then requires:
 
   - jedsim steps the map to the expected pin levels and reads back the
     expected equations (--equations, and --json evaluated for the
-    combinational case);
+    combinational case and for the reset and preset of registers that
+    initialize high or low, also with pin labels of either polarity);
   - jedinspect --config reads the map back to the same configuration,
     and jededit --config writes the same fuses again;
   - jedcompare proves a map equivalent to its copy and finds the
@@ -336,6 +337,8 @@ def main():
                 dict(P14='H'),
                 dict(P14='L')])
 
+        init_levels(run, make, steps, root)
+
         # Steering, SuperWIDE, output routing, the 5-PT path
         route = make('route', ROUTE)
         equations = run('jedsim', ['--equations', route], root)
@@ -535,6 +538,79 @@ def main():
         corpus(run, root)
         tables(root)
     print(f'PASS: ispMACH 4000 fuse maps, {checks} runs')
+
+
+def init_config():
+    """B0..B11 (pins 20-24, 26-28, 31-34): every combination of the
+    initialization term (pt3 or the shared one, P46) or the asynchronous
+    term (P47), init=set or reset, and invert off or on. Returns the
+    configuration and the controlling input pin of each output pin."""
+    lines = ['device LC4032V-T48', 'fill pt 0', 'glb B bclk01=pair0 initpol=high',
+             'pt B init A2.pin']
+    pins = (20, 21, 22, 23, 24, 26, 27, 28, 31, 32, 33, 34)
+    control = {}
+    n = 0
+    for source in ('pt3', 'shared', 'async'):
+        for init in ('set', 'reset'):
+            for invert in ('off', 'on'):
+                cell = f'B{n}'
+                extra = {'pt3': 'initsrc=pt3', 'shared': 'initsrc=shared',
+                         'async': 'initsrc=pt3 async=pt2'}[source]
+                lines += [f'mc {cell} func=d clock=bclk0 cluster=self invert={invert} '
+                          f'init={init} {extra}',
+                          f'pt {cell} 0 A1.pin', f'io {cell} orp=0 mode=bypass oe=on']
+                if source == 'pt3': lines.append(f'pt {cell} 3 A2.pin')
+                if source == 'async': lines.append(f'pt {cell} 2 A3.pin')
+                control[pins[n]] = 47 if source == 'async' else 46
+                n += 1
+    return '\n'.join(lines) + '\n', control
+
+
+def init_levels(run, make, steps, root):
+    """The reset or preset in the equations drives each pin to the level
+    the model steps to, with the names of the map and with labels of
+    either polarity. A register that powers up high is named active low,
+    so that its signal powers up 0 as cupl's registers do."""
+    config, control = init_config()
+    jed = make('init', config)
+    stepped = {}
+    for ctl in (46, 47):
+        for d in (0, 1):
+            rows = steps(jed, f'set P45={d}; step; clock P43; set P{ctl}=1; step')
+            stepped.update({(pin, d): rows[-1][f'P{pin}']
+                            for pin, c in control.items() if c == ctl})
+    assert len(stepped) == 2 * len(control), stepped
+    powerup = steps(jed, 'step')[0]
+    seen = set()
+    for labels in (None, '{}:{}', '/{}:{}'):
+        args = ['--equations', '--json', jed]
+        if labels:
+            (root / 'init.pins').write_text(
+                ''.join(labels.format(f'q{pin}', pin) + '\n' for pin in control))
+            args = ['--pins', 'init.pins', *args]
+        data = json.loads(run('jedsim', args, root, stdout=True))
+        signals = {s['name']: s for s in data['signals'] if not s['ext']}
+        for eq in data['equations']:
+            if eq['ext'] not in ('ar', 'ap'): continue
+            s = signals[eq['signal']]
+            [[term]] = eq['groups']
+            [literal] = term['literals']
+            assert not eq['negated'] and signals[literal]['pin'] == control[s['pin']], (labels, eq)
+            if labels: assert s['low'] == labels.startswith('/'), (labels, s)
+            level = 'LH'[(eq['ext'] == 'ap') ^ s['low']]
+            for d in (0, 1):
+                assert stepped[s['pin'], d] == level, (labels, eq, s, d, stepped)
+            if not labels:
+                assert powerup[f'P{s["pin"]}'] == 'LH'[s['low']], (s, powerup)
+            seen.add((labels, s['pin']))
+    assert len(seen) == 3 * len(control), seen
+    # B0 initializes high, B2 low; the labels are now active low
+    text = run('jedsim', ['--equations', jed], root)
+    for want in ('!P20.d  =>\n    P45', 'P20.ar  =>\n    P46', 'P22.ar  =>\n    P46'):
+        assert want in text, (want, text)
+    text = run('jedsim', ['--pins', 'init.pins', '--equations', jed], root)
+    for want in ('!q20.d  =>\n    P45', 'q20.ar  =>\n    P46', 'q22.ap  =>\n    P46'):
+        assert want in text, (want, text)
 
 
 def fuses(path):
