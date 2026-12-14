@@ -122,7 +122,7 @@ static int finish_output(char *temp, int created, const char *name, int ok)
             fprintf(stderr, "xc95fit: cannot write %s\n", name);
             ok = 0;
         }
-        if (!ok && created) remove(temp);
+        if (!ok && created) lincupl_discard_temp(temp, stderr);
         free(temp);
     }
     return ok;
