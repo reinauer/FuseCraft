@@ -49,6 +49,14 @@ XC95144, fitted by cupl):
               is off; with -optimize density the macrocell of the parity
               n drives the interconnect only while its enable is on
               (uimoe=oe), the register r becomes logic
+  fit_wreads  (written here) 32 registers that each decode one value of
+              21 inputs, and four outputs, each the OR of eight of them,
+              on the 36 macrocells of the XC9536: a block that holds two
+              outputs would need 21 + 16 inputs, more than its 36, so the
+              design fits only with each output reading its registers as
+              one wired AND (complemented, on one block input); every
+              register is set and cleared through the pins, and with
+              -nouim the design does not fit
 
 Then: ten sums of about twenty terms of nine inputs, packed into two
 blocks of the XC95144XL: the blocks exchange sums so that no export chain
@@ -469,6 +477,53 @@ def main():
             steps += sim.run()
             print('%s: %d macrocells (%d without the interconnect); %d checks' % (name, mcs, plain, steps),
                   flush=True)
+
+        # outputs that read their registers as one wired AND, where the
+        # blocks run out of inputs
+        work = root / 'fit_wreads'
+        work.mkdir()
+        rng = random.Random(7)
+        values = rng.sample(range(1 << 21), 32)
+        lines = ['Name fit_wreads;', 'Device xc9536pc44;', 'pin = clk;', 'pin = [x0..20];', 'pin = [y0..3];',
+                 'pinnode = [q0..31];', '[q0..31].ck = clk;']
+        for i, v in enumerate(values):
+            lines.append('q%d.d = %s;' % (i, ' & '.join(('' if v >> j & 1 else '!') + 'x%d' % j
+                                                       for j in range(21))))
+        for k in range(4):
+            lines.append('y%d = %s;' % (k, ' # '.join('q%d' % i for i in range(8 * k, 8 * k + 8))))
+        (work / 'fit_wreads.pld').write_text('\n'.join(lines) + '\n')
+        out = run(['cupl', '-jx', 'fit_wreads.pld'], work)
+        assert 'fit_wreads.jed written' in out, out[-2000:]
+        out = run(['xc95fit', 'fit_wreads.pla'], work)
+        assert ': 36 macrocells, 36 product terms' in out, out
+        report = (work / 'fit_wreads.fit').read_text()
+        assert 'Wired ANDs read in place of macrocell outputs (too many inputs for the blocks): 4' in report, report
+        for k in range(4):
+            line = r'^\s+FB\d+ input \d+\s+wired AND y%d\$and = !q%d \(FB\d+_\d+\)( & !q\d+ \(FB\d+_\d+\)){7}$'
+            assert re.search(line % (k, 8 * k), report, re.M), report
+        dump = run(['xc95fit', '-dump', 'fit_wreads.jed'], work)
+        assert len(re.findall(r'^uim \d+ \d+( FB\d+_\d+){8}$', dump, re.M)) == 4, dump
+        assert len(re.findall(r'^mc FB\d+_\d+ .*uimoe=vcc uiminv', dump, re.M)) == 32, dump
+        sim = Sim(bindir, work, 'fit_wreads.jed', report)
+
+        def levels(v):
+            return {'x%d' % j: v >> j & 1 for j in range(21)}
+
+        sim.set(clk=0, **levels(rng.getrandbits(21) | 1))
+        sim.clock()
+        for i in list(range(32)) + rng.sample(range(32), 32):
+            sim.set(**levels(values[i]))
+            sim.clock()
+            sim.check('q%d' % i, **{'y%d' % k: k == i // 8 for k in range(4)})
+            v = rng.getrandbits(21)
+            sim.set(**levels(v))
+            sim.clock()
+            sim.check('q%d cleared' % i, **{'y%d' % k: any(values[j] == v for j in range(8 * k, 8 * k + 8))
+                                            for k in range(4)})
+        steps = sim.run()
+        out = run(['xc95fit', 'fit_wreads.pla', '-nouim', '-o', 'plain.jed'], work, expected=1)
+        assert 'the design does not fit' in out, out
+        print('fit_wreads: 36 macrocells, 4 wired ANDs read; %d checks' % steps, flush=True)
 
         # five sums of 32 terms that cannot be merged (minterms at least
         # two inputs apart): two fill most of a block, the fifth is split

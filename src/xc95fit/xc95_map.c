@@ -48,7 +48,9 @@
  *    requests first, then by name); the others use product terms.
  * 7. XC9500: a combinational node whose function is a single product
  *    term of macrocell outputs becomes a wired AND of the interconnect
- *    (xc95_uim.c), which needs no macrocell.
+ *    (xc95_uim.c), which needs no macrocell. With opt->wired_reads a
+ *    term that reads several macrocell outputs nothing else reads takes
+ *    their wired AND on one block input.
  * 8. The check: every function of the mapped netlist, built back from
  *    its product terms, is compared with the design's, both expanded
  *    through their combinational nodes down to pins and registers.
@@ -1977,6 +1979,7 @@ void xc95_map_defaults(XMapOptions *opt)
     opt->n_gts = 4;
     opt->check = 1;
     opt->interconnect = 1;
+    opt->wired_reads = 0;
     opt->extract = 0;
     opt->quiet = 0;
 }
@@ -2032,6 +2035,7 @@ int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)
     if (ok) resubstitute(&m);
     if (ok) globals(&m);
     if (ok && opt->interconnect && opt->xc9500) xc95_wired_and(net, st);
+    if (ok && opt->interconnect && opt->xc9500 && opt->wired_reads) xc95_wired_reads(net, st);
     for (int i = 0; i < net->n_node && ok; i++) {
         const XNode *n = &net->node[i];
         if (n->dead) continue;
@@ -2160,4 +2164,5 @@ void xc95_map_write(FILE *fp, const XNet *net, const XMapStats *st)
     if (st->wired || st->gated)
         fprintf(fp, "# wired ANDs %d (saving %d macrocells, %d product terms), gated nodes %d\n", st->wired,
                 st->wired_mcs, st->wired_pts, st->gated);
+    if (st->wired_reads) fprintf(fp, "# wired ANDs read in place of macrocell outputs %d\n", st->wired_reads);
 }

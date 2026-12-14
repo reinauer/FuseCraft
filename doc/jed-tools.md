@@ -1106,7 +1106,7 @@ fit follows what the [XC9500 maps](#xc9500-maps) can do:
   input buffer fuses are set for each pin used as an input.
 
 The interconnect does more than carry single macrocell outputs; `-nouim`
-turns both of these off:
+turns all of these off:
 
 - **Wired AND.** A buried combinational node that is the AND of
   macrocell outputs (true or complemented) needs no macrocell of its
@@ -1138,6 +1138,19 @@ without them; the fit keeps them only where they take no more
 macrocells and product terms, save at least one of them or some delay,
 and, unless `-optimize density`, leave the slowest path no slower. The
 report then says what they save against the fit without them.
+
+- **Wired ANDs read in place of macrocell outputs.** Only when the design
+  fits neither way, although the device has the macrocells and product
+  terms it needs: a product term that reads several macrocell
+  outputs takes their wired AND on one block input instead of one input
+  each, where every term that reads one of them reads them all alike (`y0$and` of
+  `y0 = q0 # ... # q7`: the AND of the complemented registers, which
+  `y0` takes complemented). The macrocells and product terms stay the
+  same, and a block whose terms read many such outputs needs fewer
+  inputs; the outputs reach the term through the interconnect, also
+  those of its own block, which would otherwise use the faster local
+  feedback. The report counts these wired ANDs and lists them under
+  *Interconnect*.
 
 The `xc95180pq160` and `xc95180hq208` entries are refused: *the XC95180
 cannot be fitted; there is no device data for it*.

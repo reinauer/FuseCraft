@@ -546,9 +546,12 @@ static int placed_worst(XNet *net, const XPlace *pl, const char *design)
 #define MAX_SPLITS 8
 
 /* What a fit gave: macrocells, product terms, the worst path delay, and
- * whether it uses the XC9500 interconnect for wired ANDs or gated nodes. */
+ * whether it uses the XC9500 interconnect for wired ANDs or gated nodes;
+ * also when the design does not fit: whether the device is an XC9500
+ * and whether a mapping had no more macrocells and product terms than
+ * the device. */
 typedef struct {
-    int mcs, pts, delay, interconnect;
+    int mcs, pts, delay, interconnect, xc9500, room;
 } FitResult;
 
 /* A run writes its fit always, never, or only if it does not use the
@@ -566,6 +569,8 @@ typedef struct {
     int map_mcs, map_pts;   /* of the mapping */
     int mcs, pts, worst;    /* of the fit */
     int interconnect;       /* wired ANDs and gated nodes */
+    int xc9500;             /* the device is an XC9500 */
+    int room;               /* the mapping fits the device's macrocells and terms */
 } Fit;
 
 /* Is a fit with mcs, pts and worst better than fit a: for speed with no
@@ -589,7 +594,7 @@ static Fit fit_once(const char *design, const char *part, const XMapOptions *o, 
                     int quiet, const Fit *against, int density, int need_extracted, char *err, size_t err_size,
                     char *large, size_t large_size, int *warned)
 {
-    Fit res = { 1, 0, 0, 0, 0, 0, 0, 0, 0, INT_MAX, 0 };
+    Fit res = { 1, 0, 0, 0, 0, 0, 0, 0, 0, INT_MAX, 0, 0, 0 };
     XNet net;
     XMapStats st;
     xnet_init(&net);
@@ -600,10 +605,14 @@ static Fit fit_once(const char *design, const char *part, const XMapOptions *o, 
                     net.prop[2 * i]);
     *warned |= !mapped;
     if (!mapped) {
+        const Xc95Package *pkg;
+        const Xc95Device *d = xc95_device_by_name(net.device, &pkg);
         res.map_mcs = st.macrocells;
         res.map_pts = st.pterms;
+        res.xc9500 = d && d->family->id == XC95_FAMILY_XC9500;
+        res.room = d && st.macrocells <= d->n_fbs * XC95_MCS && st.pterms <= d->n_fbs * XC95_MCS * XC95_PTS;
     }
-    Fit map_only = { 1, 0, 0, 0, 0, 0, 0, res.map_mcs, res.map_pts, 0, 0 };
+    Fit map_only = { 1, 0, 0, 0, 0, 0, 0, res.map_mcs, res.map_pts, 0, 0, 0, 0 };
     if (against) map_only.mcs = against->map_mcs, map_only.pts = against->map_pts;
     if (mapped) {
         res.status = mapped;
@@ -611,6 +620,8 @@ static Fit fit_once(const char *design, const char *part, const XMapOptions *o, 
         if (res.too_large && !large[0]) snprintf(large, large_size, "%s", st.message);
     } else if ((need_extracted || against) && !st.extracted) {
         /* the same mapping as without extraction */
+    } else if (o->wired_reads && !st.wired_reads) {
+        /* the same mapping as without the wired ANDs read */
     } else if (!against || better(st.macrocells, st.pterms, 0, &map_only, density)) {
         res.placed = 1;
         /* spread, then packed if spreading does not fit; every order
@@ -649,7 +660,7 @@ static Fit fit_once(const char *design, const char *part, const XMapOptions *o, 
                     }
                     if (r > 0) {
                         done = 1;
-                        res.interconnect = st.wired + st.gated;
+                        res.interconnect = st.wired + st.gated + st.wired_reads;
                         res.mcs = res.pts = 0;
                         for (int j = 0; j < pl.n_slots; j++) {
                             res.mcs += pl.slot[j].node >= 0;
@@ -706,7 +717,7 @@ static int fit_run(const char *design, const char *part, const XMapOptions *opt,
     };
     char err[300] = "", large[300] = "";
     int status = 1, refused = 0, warned = 0, placed = 0;
-    Fit last = { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    Fit last = { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     for (size_t t = 0; t < sizeof(tries) / sizeof(tries[0]) && status == 1 && !refused; t++) {
         if (t && tries[t].pterms > opt->pterms) continue;
         int again = 0;
@@ -736,6 +747,8 @@ static int fit_run(const char *design, const char *part, const XMapOptions *opt,
         status = f.status;
         refused = f.refused;
         placed |= f.placed;
+        res->xc9500 |= f.xc9500;
+        res->room |= f.room;
         last = f;
     }
     if (status == 1 && !placed && large[0]) {
@@ -764,15 +777,27 @@ static int fit_run(const char *design, const char *part, const XMapOptions *opt,
 /* Fit with the XC9500 interconnect (wired ANDs, gated nodes) and, where
  * the fit uses it, without: the interconnect is kept only if it does not
  * take more macrocells or product terms, nor (but with -optimize
- * density) make the worst path slower, and saves something. */
+ * density) make the worst path slower, and saves something. An XC9500
+ * design that fits neither way is fitted once more with terms reading
+ * wired ANDs in place of several macrocell outputs. */
 static int fit_design(const char *design, const char *part, const XMapOptions *opt,
                       const char *output)
 {
-    FitResult with = { 0, 0, 0, 0 }, without = { 0, 0, 0, 0 };
+    FitResult with = { 0, 0, 0, 0, 0, 0 }, without = { 0, 0, 0, 0, 0, 0 };
     XMapOptions plain = *opt;
     plain.interconnect = 0;
     if (!opt->interconnect) return fit_run(design, part, opt, output, W_ALWAYS, 0, &with);
     int status = fit_run(design, part, opt, output, W_PLAIN, Q_FAIL, &with);
+    if (status == 1 && with.xc9500 && with.room) {
+        /* last, terms that read several macrocell outputs read their
+         * wired AND, where the blocks run out of inputs (which changes
+         * no macrocells nor terms: only if a mapping has room) */
+        status = fit_run(design, part, &plain, output, W_ALWAYS, Q_WARN | Q_FAIL, &without);
+        if (status != 1) return status;
+        XMapOptions reads = *opt;
+        reads.wired_reads = 1;
+        return fit_run(design, part, &reads, output, W_ALWAYS, Q_WARN, &with);
+    }
     if (status == 1) return fit_run(design, part, &plain, output, W_ALWAYS, Q_WARN, &without);
     if (status != 0 || !with.interconnect) return status;
     int alone = fit_run(design, part, &plain, output, W_NEVER, Q_WARN | Q_FAIL, &without);
