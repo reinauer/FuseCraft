@@ -4,6 +4,9 @@
 #include "jedread.h"
 #include "jedsum.h"
 
+#include <ctype.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -254,13 +257,18 @@ static int trailer_space(unsigned char c)
 }
 
 static void read_transmission(jed_map_t *map, const char *start,
-                              const char *end, const char *file_end)
+                              const char *end, const char *file_end, int full_bytes)
 {
     if (!map->has_etx) {
         return;
     }
     if (map->has_stx) {
-        map->transmission_computed = jedsum_bytes(0, start - 1, (size_t)(end - start + 2));
+        if (full_bytes) {
+            for (const char *q = start - 1; q <= end; q++)
+                map->transmission_computed = (map->transmission_computed + (unsigned char)*q) & 0xffff;
+        } else {
+            map->transmission_computed = jedsum_bytes(0, start - 1, (size_t)(end - start + 2));
+        }
     }
     const char *p = end + 1;
     while (p < file_end && trailer_space((unsigned char)*p)) {
@@ -361,6 +369,156 @@ static int strict_field(const char *p, const char *end)
     return tag == 'L' ? p < end && is_blank((unsigned char)*p) : p == end;
 }
 
+/* Return one bounded record and advance past its terminator, if any. */
+static const char *next_field(const char **cursor, const char *end, const char **stop)
+{
+    const char *field = *cursor;
+    const char *star = memchr(field, '*', (size_t)(end - field));
+    *stop = star ? star : end;
+    *cursor = star ? star + 1 : end;
+    return field;
+}
+
+/* Wellon may omit leading zeroes from its fuse checksum. */
+static int compat_checksum(const char *p, const char *end, unsigned *value, int min_digits)
+{
+    while (p < end && isspace((unsigned char)*p))
+        p++;
+    unsigned n = 0;
+    int digits = 0;
+    for (; digits < 4 && p < end && isxdigit((unsigned char)*p); digits++) {
+        n = (n << 4) | (unsigned)(isdigit((unsigned char)*p) ? *p - '0' : toupper((unsigned char)*p) - 'A' + 10);
+        p++;
+    }
+    while (p < end && isspace((unsigned char)*p))
+        p++;
+    if (p != end || digits < min_digits)
+        return 0;
+    *value = n;
+    return 1;
+}
+
+int jed_single_frame(const char *text, size_t length)
+{
+    const char *start = memchr(text, JED_STX, length);
+    const char *end = memchr(text, JED_ETX, length);
+    return start && end && start < end &&
+           !memchr(start + 1, JED_STX, (size_t)(text + length - start - 1)) &&
+           !memchr(end + 1, JED_ETX, (size_t)(text + length - end - 1));
+}
+
+/* The DOS policy allows empty numeric fields as zero outside strict
+ * mode. Preserve that convention without narrowing an overflowing value. */
+static int compat_number(const char *s, unsigned *out, char **after)
+{
+    while (trailer_space((unsigned char)*s)) s++;
+    errno = 0;
+    unsigned long n = strtoul(s, after, 10);
+    if (*s == '-' || errno == ERANGE || n > UINT_MAX) return 0;
+    *out = (unsigned)n;
+    return 1;
+}
+
+static int compat_strict(const char *q, const char *end)
+{
+    if (q == end) return 1;
+    if (*q == 'F' || (*q == 'Q' && end-q >= 2 && (q[1] == 'F' || q[1] == 'P')))
+        return strict_field(q, end);
+    if (*q != 'L') return 1;
+    if (!strict_field(q, end)) return 0;
+    q++;
+    while (q < end && *q >= '0' && *q <= '9') q++;
+    int bits = 0;
+    for (; q < end; q++) {
+        if (*q == '0' || *q == '1') bits = 1;
+        else if (!is_blank((unsigned char)*q)) return 0;
+    }
+    return bits;
+}
+
+jed_compat_status_t jed_read_compat(jed_compat_t *c, const char *text,
+                                    size_t length, const char *wellon)
+{
+    if (c->strict && !jed_single_frame(text, length)) return JED_COMPAT_FIELD;
+    const char *end = text + length, *first = memchr(text, '*', length);
+    const char *p = wellon ? wellon : first ? first + 1 : text;
+    int listed = 0, have_count = 0;
+    unsigned highest = 0;
+    c->count = c->expected_fuses;
+    c->has_checksum = 0;
+    memset(c->fuses, 0, c->capacity);
+    while (p < end) {
+        const char *q, *stop;
+        q = next_field(&p, end, &stop);
+        while (q < stop && is_blank((unsigned char)*q)) q++;
+        if (q == stop) continue;
+        if (c->strict && !compat_strict(q, stop)) return JED_COMPAT_FIELD;
+        c->tag = (unsigned char)*q;
+        if (*q == 'N') {
+            if (c->note) c->note(c->user, q, stop);
+        } else if (*q == 'Q' && q+1 < stop && upper(q[1]) == 'F') {
+            have_count = 1;
+            if (!compat_number(q+2, &c->count, NULL) ||
+                (c->accept_count && !c->accept_count(c->user, c->count))) return JED_COMPAT_QF;
+        } else if (*q == 'Q' && q+1 < stop && q[1] == 'P') {
+            unsigned pins;
+            if (!compat_number(q+2, &pins, NULL) ||
+                (c->expected_pins && pins != c->expected_pins)) return JED_COMPAT_QP;
+        } else if (*q == 'C') {
+            unsigned value;
+            if (!compat_checksum(q+1, stop, &value, wellon ? 1 : 4) ||
+                (c->has_checksum && c->checksum != value)) return JED_COMPAT_CHECKSUM;
+            c->checksum = value;
+            c->has_checksum = 1;
+        } else if (*q == 'F') {
+            if (listed) return JED_COMPAT_ORDER;
+            memset(c->fuses, strtoul(q+1, NULL, 10) & 1, c->capacity);
+        } else if (*q == 'L' && q+1 < stop) {
+            listed = 1;
+            unsigned cursor = 0;
+            q++;
+            if (*q >= '0' && *q <= '9') {
+                char *after;
+                if (!compat_number(q, &cursor, &after)) return JED_COMPAT_RANGE;
+                q = after;
+            }
+            /* The old reader always consumes one separator. If it was
+             * the terminator, the following field supplies the states. */
+            if (q < end) q++;
+            if (q > stop) q = next_field(&p, end, &stop);
+            for (; q < stop; q++) {
+                if (*q == '0' || *q == '1') {
+                    if (cursor < c->capacity) c->fuses[cursor] = (unsigned char)(*q - '0');
+                    if (cursor < UINT_MAX) cursor++;
+                } else if (!is_blank((unsigned char)*q) && c->ignored) {
+                    c->ignored(c->user, (unsigned char)*q);
+                }
+            }
+            if (cursor > highest) highest = cursor;
+            if ((have_count || c->expected_fuses) && cursor > c->count) return JED_COMPAT_RANGE;
+            if (stop == end) return JED_COMPAT_EOF;
+        } else if (!strchr("NQCGVXPADT\003", *q)) return JED_COMPAT_TAG;
+        if (stop == end && c->tag != JED_ETX && c->tag != 'L') return JED_COMPAT_EOF;
+    }
+    if (highest > c->count) return JED_COMPAT_RANGE;
+    if (!listed) return JED_COMPAT_NO_LIST;
+    if (wellon && (highest != c->count || c->count != c->expected_fuses)) return JED_COMPAT_INCOMPLETE;
+    if (c->count > c->capacity) return JED_COMPAT_LIMIT;
+    if (c->has_checksum) c->computed = jed_fuse_checksum(c->fuses, c->count);
+    jed_map_t frame = {0};
+    const char *etx = memchr(text, JED_ETX, length);
+    if (etx) {
+        const char *stx = memchr(text, JED_STX, (size_t)(etx-text));
+        frame.has_etx = 1;
+        frame.has_stx = stx != NULL;
+        read_transmission(&frame, stx ? stx+1 : text, etx, end, 1);
+    }
+    c->transmission = frame.transmission_status;
+    c->trailer = frame.transmission_checksum;
+    c->calculated = frame.transmission_computed;
+    return JED_COMPAT_OK;
+}
+
 int jed_read_ex(FILE *fp, jed_map_t *map, jed_read_policy_t policy, char *err, size_t err_size)
 {
     int hex = 0, binary = 0;
@@ -399,22 +557,16 @@ int jed_read_ex(FILE *fp, jed_map_t *map, jed_read_policy_t policy, char *err, s
         }
     }
     if (strict && (!map->has_stx || !map->has_etx ||
-                   memchr(text, JED_ETX, len) != end ||
-                   memchr(start, JED_STX, (size_t)(text + len - start)) ||
-                   memchr(end + 1, JED_ETX, (size_t)(text + len - end - 1)) ||
+                   !jed_single_frame(text, len) ||
                    memchr(start, 0, (size_t)(end - start)))) {
         free(text);
         return jed_fail(err, err_size, "strict mode requires one STX/ETX frame without NULs");
     }
-    read_transmission(map, start, end, text + len);
+    read_transmission(map, start, end, text + len, 0);
 
     for (p = start; ok && p < end; ) {
-        const char *field = p;
-        const char *stop = memchr(p, '*', (size_t)(end - p));
-        if (stop == NULL) {
-            stop = end;
-        }
-        p = stop < end ? stop + 1 : end;
+        const char *stop;
+        const char *field = next_field(&p, end, &stop);
         if (first) {
             /* the design specification */
             size_t n = (size_t)(stop - field);

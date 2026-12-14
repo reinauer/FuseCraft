@@ -1767,7 +1767,9 @@ temporary file. Use distinct input, pin, log and output paths.
 The PAL, GAL and MAPL compatibility path includes the original programmer
 variants, pin labels, OPAL page notation and checksum warnings. It works
 without a device library. `--strict` turns warnings into errors. The
-original CUPL restrictions apply by default. Select `--profile=native`
+compatibility reader sums all eight bits of each transmission byte.
+The standard LinCUPL reader sums the low seven bits. The original
+CUPL restrictions apply by default. Select `--profile=native`
 for the LinCUPL CUPL writer. The newer source formats use LinCUPL's
 decoder. Both commands include a compact subset of the generated
 models for the 80 compatibility layouts when the installed library

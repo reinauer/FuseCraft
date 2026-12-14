@@ -6,6 +6,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "sim_pld.h"
+#include "jedread.h"
 #include "sim_export.h"
 #include "sim_seq.h"
 #include "locate.h"
@@ -45,9 +46,6 @@ struct jedec
 {
     unsigned char fuse[MAX_FUSES];
     unsigned count;
-    unsigned max_written;
-    int had_l, had_qf, had_checksum;
-    unsigned checksum;
     char device[80];
     label_t label[MAX_PINS];
     char label_words[256][160];
@@ -536,120 +534,6 @@ static int parse_unsigned(const char *text, char **end, unsigned *result)
     return 1;
 }
 
-/* Wellon may omit leading zeroes from its fuse checksum. */
-static int parse_checksum(const char *p, const char *end, unsigned *value, int min_digits)
-{
-    while (p < end && isspace((unsigned char)*p))
-        p++;
-    unsigned n = 0;
-    int digits = 0;
-    for (; digits < 4 && p < end && isxdigit((unsigned char)*p); digits++) {
-        n = (n << 4) | (unsigned)(isdigit((unsigned char)*p) ? *p - '0' : toupper((unsigned char)*p) - 'A' + 10);
-        p++;
-    }
-    while (p < end && isspace((unsigned char)*p))
-        p++;
-    if (p != end || digits < min_digits)
-        return 0;
-    *value = n;
-    return 1;
-}
-
-static int verify_checksums(const struct jedec *j, const char *buf, size_t length)
-{
-    unsigned sum = 0;
-    if (j->had_checksum) {
-        for (unsigned i = 0; i < j->count; i++)
-            sum += (unsigned)j->fuse[i] << (i % 8);
-        if ((sum & 0xffff) != j->checksum) {
-            pld_report_warning(errors, "Warning: JEDEC fuse checksum mismatch: expected %04X, calculated %04X.\n",
-                    j->checksum, sum & 0xffff);
-        }
-    }
-    const char *end = buf + length, *etx = memchr(buf, '\003', length);
-    if (!etx)
-        return 1;
-    const char *p = etx + 1;
-    while (p < end && isspace((unsigned char)*p))
-        p++;
-    if (p == end)
-        return 1; /* An omitted transmission checksum is allowed. */
-    unsigned expected;
-    if (!parse_checksum(p, end, &expected, 4)) {
-        fputs("Invalid JEDEC transmission checksum.\n", errors);
-        return 0;
-    }
-    if (!expected)
-        return 1; /* JEDEC defines 0000 as disabling transmission checking. */
-    const char *stx = memchr(buf, '\002', (size_t)(etx - buf));
-    if (!stx) {
-        fputs("Cannot validate JEDEC transmission checksum without STX.\n", errors);
-        return 0;
-    }
-    sum = 0;
-    for (p = stx; p <= etx; p++)
-        sum += (unsigned char)*p;
-    if ((sum & 0xffff) != expected) {
-        pld_report_warning(errors, "Warning: JEDEC transmission checksum mismatch: expected %04X, calculated %04X.\n",
-                expected, sum & 0xffff);
-    }
-    return 1;
-}
-
-static int strict_field(const char *p, const char *end)
-{
-    if (!strict)
-        return 1;
-    while (p < end && isspace((unsigned char)*p))
-        p++;
-    while (end > p && isspace((unsigned char)end[-1]))
-        end--;
-    if (p == end)
-        return 1;
-    if (*p == 'F')
-        return end - p == 2 && (p[1] == '0' || p[1] == '1');
-    if (*p == 'Q' && end - p >= 2 && (p[1] == 'F' || p[1] == 'P')) {
-        p += 2;
-        if (p == end || !isdigit((unsigned char)*p))
-            return 0;
-        while (p < end && isdigit((unsigned char)*p))
-            p++;
-        return p == end;
-    }
-    if (*p == 'L') {
-        p++;
-        if (p == end || !isdigit((unsigned char)*p))
-            return 0;
-        while (p < end && isdigit((unsigned char)*p))
-            p++;
-        if (p == end || !isspace((unsigned char)*p))
-            return 0;
-        int bits = 0;
-        while (p < end) {
-            if (*p == '0' || *p == '1')
-                bits = 1;
-            else if (!isspace((unsigned char)*p))
-                return 0;
-            p++;
-        }
-        return bits;
-    }
-    return 1;
-}
-
-static int strict_framing(const char *buf, size_t length)
-{
-    if (!strict)
-        return 1;
-    const char *stx = memchr(buf, '\002', length), *etx = memchr(buf, '\003', length);
-    if (!stx || !etx || etx <= stx || memchr(stx + 1, '\002', (size_t)(buf + length - stx - 1)) ||
-        memchr(etx + 1, '\003', (size_t)(buf + length - etx - 1))) {
-        fputs("Strict mode requires one STX followed by one ETX.\n", errors);
-        return 0;
-    }
-    return 1;
-}
-
 /* Read a complete numeric metadata field without interpreting note text.
  * Conflicting or malformed copies cannot be used to infer a device. */
 static int metadata_number(const char *buf, size_t length, const char *tag, unsigned *value)
@@ -801,142 +685,101 @@ static const char *wellon_fields(const char *buf, const char *end, const char **
     return p + sizeof("QF0000*") - 1;
 }
 
-/* Read the fields after the header. Report the first fault and stop: QF/QP are checked as they are read, not after the
- * whole file. */
-static int parse_fields(struct jedec *j, const char *buf, size_t length, const char *device, const char *path,
-                        const char *wellon)
+struct compat_device {
+    struct jedec *jed;
+    const char *key;
+    const struct geometry *geometry;
+};
+
+static int accept_count(void *user, unsigned count)
 {
-    const char *end = buf + length, *first_star = memchr(buf, '*', length);
-    const char *p = wellon ? wellon : first_star ? first_star + 1 : buf;
-    char key_buffer[80];
-    const char *key          = geometry_key(device, key_buffer);
-    const struct geometry *g = find_geometry(device);
-    unsigned cursor          = 0;
-    while (p < end) {
-        const char *star = memchr(p, '*', (size_t)(end - p));
-        const char *q    = p;
-        int unterminated = !star;
-        if (unterminated)
-            star = end; /* Trailing text is a field, e.g. after a missing ETX */
-        while (q < star && isspace((unsigned char)*q))
-            q++;
-        const char *field = q;
-        if (!strict_field(q, star)) {
-            fputs("Malformed JEDEC field in strict mode.\n", errors);
-            return 0;
-        }
-        if (*q == 'N' && starts_with_ignore_case(q, "NOTE") && isspace((unsigned char)q[4])) {
-            /* "NOTE <word> labels...": only the first letter must be upper case;
-             * the word must start with PIN or NODE and is skipped whole, so
-             * "NOTE PINS a:2" and "NOTE PIN a:2" both label pin 2 but
-             * "NOTE PINSa:2" does not. Any other note is ignored. */
-            const char *word = q + 4, *after;
-            while (word < star && isspace((unsigned char)*word))
-                word++;
-            for (after = word; after < star && !isspace((unsigned char)*after); after++)
-                ;
-            if (starts_with_ignore_case(word, "PIN") || starts_with_ignore_case(word, "NODE"))
-                collect_label_tokens(j, after, star);
-        } else if (*q == 'Q' && q + 1 < star && toupper((unsigned char)q[1]) == 'F') {
-            j->had_qf = 1;
-            if (!parse_unsigned(q + 2, NULL, &j->count) || !qf_is_valid(key, g, j->count)) {
-                fprintf(errors, "E0404: Incorrect QF value for '%s'. Correct value is %u.\n", key, g ? g->fuses : 0);
-                return 0;
-            }
-        } else if (*q == 'Q' && q + 1 < star && q[1] == 'P') {
-            unsigned pins;
-            if (!parse_unsigned(q + 2, NULL, &pins) || (g && pins != g->pins)) {
-                fprintf(errors, "E0406: Incorrect QP value for '%s'. Correct value is %u.\n", key, g ? g->pins : 0);
-                return 0;
-            }
-        } else if (*q == 'C') {
-            unsigned checksum;
-            if (!parse_checksum(q + 1, star, &checksum, wellon ? 1 : 4) ||
-                (j->had_checksum && j->checksum != checksum)) {
-                fputs("Invalid or conflicting JEDEC fuse checksum.\n", errors);
-                return 0;
-            }
-            j->checksum = checksum;
-            j->had_checksum = 1;
-        } else if (*q == 'F') {
-            if (j->had_l) {
-                fputs("E0411: F Field must appear before L Field in JEDEC file.\n", errors);
-                return 0;
-            }
-            memset(j->fuse, atoi(q + 1) & 1, sizeof(j->fuse));
-        } else if (*q == 'L' && q + 1 < star) {
-            j->had_l = 1;
-            /* Read only digits for the fuse number (no sign or leading space), then
-             * always consume one more character, even when it
-             * is the '*', in which case the field runs on to the next '*'. */
-            q++;
-            cursor = 0;
-            if (isdigit((unsigned char)*q)) {
-                char *after;
-                if (!parse_unsigned(q, &after, &cursor)) {
-                    fputs("E0405: Fuse number in L field is greater than QF value.\n", errors);
-                    return 0;
-                }
-                q = after;
-            }
-            if (q < end)
-                q++;
-            if (q > star && !unterminated) {
-                const char *next = memchr(q, '*', (size_t)(end - q));
-                star             = next ? next : end;
-                unterminated     = !next;
-            }
-            for (; q < star; q++)
-                if (*q == '0' || *q == '1') {
-                    if (cursor < MAX_FUSES)
-                        j->fuse[cursor] = (unsigned char)(*q - '0');
-                    if (cursor < ~0u)
-                        cursor++;
-                } else if (!isspace((unsigned char)*q))
-                    pld_report_warning(errors, "W0407: Illegal character '%c' in JEDEC fusemap ignored.\n", *q);
-            if (cursor > j->max_written)
-                j->max_written = cursor;
-            /* Reported as soon as the field is read, against QF if it has been
-             * seen, else the device size. */
-            if (cursor > (j->had_qf ? j->count : g ? g->fuses : ~0u)) {
-                fputs("E0405: Fuse number in L field is greater than QF value.\n", errors);
-                return 0;
-            }
-            if (unterminated) {
-                fprintf(errors, "E0010: Unexpected EOF encountered in file '%s'.\n", path);
-                return 0;
-            }
-        } else if (q < star && !strchr("NQCGVXPADT\003", *q)) {
-            fprintf(errors, "E0410: Illegal JEDEC field character '%c' (%d).\n", *q, (unsigned char)*q);
-            return 0;
-        }
-        /* A field cut off by the end of the file is an error, except the ETX
-         * and checksum that follow the last field. */
-        if (unterminated && field < end && *field != 0x03 && *field != 'L') {
-            fprintf(errors, "E0010: Unexpected EOF encountered in file '%s'.\n", path);
-            return 0;
-        }
-        if (unterminated)
-            break;
-        p = star + 1;
-    }
-    return 1;
+    const struct compat_device *d = user;
+    return qf_is_valid(d->key, d->geometry, count);
 }
 
-/* Checks that need the whole file. */
-static int finish_parse(struct jedec *j, const char *device, const char *path)
+static void ignore_character(void *user, unsigned char c)
 {
+    (void)user;
+    pld_report_warning(errors, "W0407: Illegal character '%c' in JEDEC fusemap ignored.\n", c);
+}
+
+static void collect_note(void *user, const char *q, const char *end)
+{
+    struct compat_device *d = user;
+    if (end - q < 5 || !starts_with_ignore_case(q, "NOTE") || !isspace((unsigned char)q[4])) return;
+    /* Skip the whole keyword. NOTE PINSa:2 does not label pin 2. */
+    const char *word = q + 4, *after;
+    while (word < end && isspace((unsigned char)*word)) word++;
+    for (after = word; after < end && !isspace((unsigned char)*after); after++) {}
+    if (starts_with_ignore_case(word, "PIN") || starts_with_ignore_case(word, "NODE"))
+        collect_label_tokens(d->jed, after, end);
+}
+
+static int parse_fields(struct jedec *j, const char *buf, size_t length, const char *device,
+                        const char *path, const char *wellon)
+{
+    char key_buffer[80];
+    const char *key = geometry_key(device, key_buffer);
     const struct geometry *g = find_geometry(device);
-    if (!j->had_qf && g)
-        j->count = g->fuses;
-    if (j->max_written > j->count) {
+    struct compat_device context = {j, key, g};
+    jed_compat_t c = {
+        .fuses = j->fuse, .capacity = sizeof(j->fuse),
+        .expected_fuses = g ? g->fuses : 0, .expected_pins = g ? g->pins : 0,
+        .strict = strict, .user = &context, .accept_count = accept_count,
+        .note = collect_note, .ignored = ignore_character
+    };
+    switch (jed_read_compat(&c, buf, length, wellon)) {
+    case JED_COMPAT_FIELD:
+        fputs("Malformed JEDEC field in strict mode.\n", errors);
+        return 0;
+    case JED_COMPAT_QF:
+        fprintf(errors, "E0404: Incorrect QF value for '%s'. Correct value is %u.\n", key, c.expected_fuses);
+        return 0;
+    case JED_COMPAT_QP:
+        fprintf(errors, "E0406: Incorrect QP value for '%s'. Correct value is %u.\n", key, c.expected_pins);
+        return 0;
+    case JED_COMPAT_CHECKSUM:
+        fputs("Invalid or conflicting JEDEC fuse checksum.\n", errors);
+        return 0;
+    case JED_COMPAT_ORDER:
+        fputs("E0411: F Field must appear before L Field in JEDEC file.\n", errors);
+        return 0;
+    case JED_COMPAT_RANGE:
         fputs("E0405: Fuse number in L field is greater than QF value.\n", errors);
         return 0;
-    }
-    if (!j->had_l) {
+    case JED_COMPAT_EOF:
+        fprintf(errors, "E0010: Unexpected EOF encountered in file '%s'.\n", path);
+        return 0;
+    case JED_COMPAT_TAG:
+        fprintf(errors, "E0410: Illegal JEDEC field character '%c' (%d).\n", c.tag, c.tag);
+        return 0;
+    case JED_COMPAT_NO_LIST:
         fprintf(errors, "E0409: No fuse number found in JEDEC file %s.\n", path);
         return 0;
+    case JED_COMPAT_INCOMPLETE:
+        fputs("Incomplete Wellon fuse map.\n", errors);
+        return 0;
+    case JED_COMPAT_LIMIT:
+        fprintf(errors, "Invalid JEDEC fuse map: %s\n", path);
+        return 0;
+    case JED_COMPAT_OK:
+        j->count = c.count;
+        break;
     }
+    if (c.has_checksum && c.checksum != c.computed)
+        pld_report_warning(errors, "Warning: JEDEC fuse checksum mismatch: expected %04X, calculated %04X.\n",
+                           c.checksum, c.computed);
+    if (c.transmission == JED_TRANSMISSION_MALFORMED) {
+        fputs("Invalid JEDEC transmission checksum.\n", errors);
+        return 0;
+    }
+    if (c.transmission == JED_TRANSMISSION_UNFRAMED) {
+        fputs("Cannot validate JEDEC transmission checksum without STX.\n", errors);
+        return 0;
+    }
+    if (c.transmission == JED_TRANSMISSION_MISMATCH)
+        pld_report_warning(errors, "Warning: JEDEC transmission checksum mismatch: expected %04X, calculated %04X.\n",
+                           c.trailer, c.calculated);
     return 1;
 }
 
@@ -1153,8 +996,10 @@ static const struct decoder *load_fuse_map(struct jedec *j, char device[80], con
                                            const char *device_arg, const char *path, int extended)
 {
     const struct decoder *decoder = NULL;
-    if (!strict_framing(buf, length))
+    if (strict && !jed_single_frame(buf, length)) {
+        fputs("Strict mode requires one STX followed by one ETX.\n", errors);
         return NULL;
+    }
     /* Historically jed2pld requires -d for a bare EC16P8 header. */
     scan_device(j, buf, length, extended);
     const char *wellon_device = NULL;
@@ -1199,18 +1044,7 @@ static const struct decoder *load_fuse_map(struct jedec *j, char device[80], con
             return NULL;
         }
     }
-    if (!parse_fields(j, buf, length, device, path, wellon) || !finish_parse(j, device, path))
-        return NULL;
-    if (wellon_geometry && (j->count != wellon_geometry->fuses || j->max_written != j->count)) {
-        fputs("Incomplete Wellon fuse map.\n", errors);
-        return NULL;
-    }
-    if (j->count > MAX_FUSES) {
-        fprintf(errors, "Invalid JEDEC fuse map: %s\n", path);
-        return NULL;
-    }
-    if (!verify_checksums(j, buf, length))
-        return NULL;
+    if (!parse_fields(j, buf, length, device, path, wellon)) return NULL;
     if (!ignore_labels) assign_pin_labels(j, device, path);
     if (pin_file && !read_pin_file(j, device, pin_file))
         return NULL;
