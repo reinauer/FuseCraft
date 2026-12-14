@@ -167,6 +167,15 @@ static int stream_matches_path(FILE *stream, const char *path)
 #endif
 }
 
+static void discard_equation_temporary(int fd, const char *path)
+{
+    int saved = errno;
+    if (close(fd) != 0)
+        fprintf(errors, "warning: cannot close temporary file '%s': %s\n", path, strerror(errno));
+    lincupl_discard_temp(path, errors);
+    errno = saved;
+}
+
 /* Create beside the destination so that publishing the completed file is a
  * single rename. Exclusive creation also protects against existing links. */
 static FILE *open_equation_temporary(const char *path, char *temporary, size_t size)
@@ -190,19 +199,13 @@ static FILE *open_equation_temporary(const char *path, char *temporary, size_t s
         /* Replacing a private file must not make it more widely readable. */
         struct stat previous;
         if (!stat(path, &previous) && S_ISREG(previous.st_mode) && fchmod(fd, previous.st_mode & 0777)) {
-            int saved_errno = errno;
-            close(fd);
-            remove(temporary);
-            errno = saved_errno;
+            discard_equation_temporary(fd, temporary);
             return NULL;
         }
 #endif
         FILE *stream = fdopen(fd, "w");
         if (!stream) {
-            int saved_errno = errno;
-            close(fd);
-            remove(temporary);
-            errno = saved_errno;
+            discard_equation_temporary(fd, temporary);
         }
         return stream;
     }
@@ -1176,7 +1179,7 @@ static int write_equation_file(const struct jedec *j, const char *device, const 
         ok = 0;
     }
     if (!ok)
-        remove(temporary_path);
+        lincupl_discard_temp(temporary_path, errors);
     return ok;
 }
 

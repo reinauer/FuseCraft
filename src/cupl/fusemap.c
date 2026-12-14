@@ -176,7 +176,7 @@ FILE *open_output(const char *path, const char *mode)
 static void discard_outputs(void)
 {
     for (pending_output_t *p = s_pending; p != NULL; p = p->next) {
-        remove(p->temp);
+        lincupl_discard_temp(p->temp, stderr);
     }
     s_pending = NULL;
 }
@@ -188,7 +188,7 @@ static void commit_outputs(void)
         pending_output_t *p = s_pending;
         s_pending = p->next;
         if (lincupl_replace_file(p->temp, p->path) != 0) {
-            remove(p->temp);
+            lincupl_discard_temp(p->temp, stderr);
             fatal_error(ERR_DISK_WRITE, p->path);
         }
     }

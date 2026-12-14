@@ -51,6 +51,9 @@ FILE *lincupl_fopen_ci(const char *raw_path, const char *raw_mode);
  * Returns 0 on success, -1 with errno set otherwise. */
 int lincupl_replace_file(const char *from, const char *to);
 
+/* Warn about a leftover temporary output without replacing the original error. */
+void lincupl_discard_temp(const char *path, FILE *errors);
+
 /* Path of the running executable (symbolic links resolved where the system
  * allows); 0 if it cannot be determined. */
 int lincupl_get_exe_path(char *path_out, size_t path_sz);

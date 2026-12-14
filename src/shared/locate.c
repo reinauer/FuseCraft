@@ -24,6 +24,7 @@
 #else
 #include <dirent.h>
 #endif
+#include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -64,6 +65,13 @@ int lincupl_replace_file(const char *from, const char *to) {
 #else
     return rename(src, dst);
 #endif
+}
+
+void lincupl_discard_temp(const char *path, FILE *errors) {
+    int saved = errno;
+    if (remove(path) != 0 && errno != ENOENT)
+        fprintf(errors, "warning: cannot remove temporary file '%s': %s\n", path, strerror(errno));
+    errno = saved;
 }
 
 int lincupl_is_dir(const char *path) {
