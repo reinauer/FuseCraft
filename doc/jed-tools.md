@@ -1682,7 +1682,7 @@ uses the portable profile. Native placement is unavailable.
 These are functional readback paths. The reader does not recover all
 programming options.
 
-For Classic, single-array MAX 5000, GAL6001, MAPL, FLASH370 and
+For Classic, single-array MAX 5000, GAL6001, MAPL, ispLSI 1000, FLASH370 and
 CoolRunner-II, `csim -fl DEVICE board`
 runs `board.si` against `board.jed` using the same graph as `jedsim`.
 List all required inputs in ORDER. Undriven input pins start unknown.
@@ -1708,6 +1708,32 @@ These models handle shared expanders, pad feedback, XOR, registers,
 latches and global or local clocks. Latches start unknown. Simultaneous
 preset and clear produce an unknown value. Use portable source profiles.
 Native fitting, multi-array MAX parts and MAX 9000 are unavailable.
+
+### Lattice ispLSI 1000 readback
+
+The loader uses the ispEXPERT `PART NAME` header or an explicit device
+and package. Run `jedsim --devices` for the accepted spellings for
+1016, 1024, 1032, 1048, 1048C, 1016E, 1032E and 1048E.
+
+```sh
+jedsim -d ispLSI1016-60LJ44 --formats board.jed
+jedsim --equations --format=verilog board.jed
+jedsim --equations --format=abel --profile=portable board.jed
+```
+
+Drive the active-low reset high during normal operation. On the 1016
+this requires Y1 configured as RESET. For PGA parts use the ball names
+in graph JSON. Numeric vector positions follow the equivalent PLCC84 or
+PQFP128 pinout.
+
+Readback covers direct input pads, logic feedback, product banks,
+XOR, combinational and registered outputs, Y0 and product clocks,
+and selected internally generated clocks on the 1016. Output enable
+must be fixed. Input storage, unverified dedicated routes, security
+or signature fields and other unsupported control modes cause an
+error. The model omits electrical options such as pull-ups and slew.
+Use portable source profiles. The external fitter and placement
+constraints are separate from readback.
 
 ### Cypress FLASH370 readback
 

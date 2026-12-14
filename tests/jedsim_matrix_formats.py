@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 
+import jedsim_isplsi
 import jedsim_cr2
 import jedsim_flash370
 import jedsim_max5000
@@ -53,7 +54,8 @@ def check(part, image, pins, exhaustive):
 
 
 def matrix():
-    for module, file in [(jedsim_flash370, 'flash.jed'), (jedsim_cr2, 'cr.jed'),
+    for module, file in [(jedsim_isplsi, 'lsi.jed'),
+                         (jedsim_flash370, 'flash.jed'), (jedsim_cr2, 'cr.jed'),
                          (jedsim_max5000, 'max.jed'), (jedsim_max5000, 'max.pof')]:
         for i, (name, meta) in enumerate(module.images()):
             check(name, file, meta['pins'].values(), i == 0)

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 
+from jedsim_isplsi import images as lsi_images
 from jedsim_flash370 import images
 from jedsim_max5000 import images as max5_images
 from jedsim_cr2 import images as cr2_images
@@ -46,6 +47,9 @@ def check():
         path.write_bytes(Path('cr.jed').read_bytes())
         if not wide_package(name):
             vectors(meta['pins'].values(), steps + preload)
+    for part, meta in lsi_images():
+        path.write_bytes(Path('lsi.jed').read_bytes())
+        vectors(meta['pins'].values(), ['000L', '101L', '1C1H', '001H', '000L'])
     for part, meta in max5_images():
         path.write_bytes(Path('max.jed').read_bytes())
         vectors(meta['pins'].values(), ['000Z', '101L', '1C1H', '000Z', '0C1L',
