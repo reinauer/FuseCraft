@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: BSD-2-Clause
+"""Check source recovery through both installed commands on the same images."""
+import os
+import re
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+import jedsim_cr2
+import jedsim_flash370
+import jedsim_max5000
+
+
+def run(tool, *args, expected=0):
+    exe = binaries / (tool + ('.exe' if os.name == 'nt' else ''))
+    p = subprocess.run([exe, *args], capture_output=True, timeout=45)
+    assert p.returncode == expected, (args, p.stderr[-500:], p.stdout[-500:])
+    return p.stdout
+
+
+def check(part, image, pins, exhaustive):
+    opts = ['--equations', '--labels']
+    formats = run('jedsim', '--formats', image).decode().splitlines()
+    supported = [line.split('\t')[0] for line in formats if '\tyes' in line]
+    assert {'graph-json', 'verilog', 'vhdl', 'cupl --profile=portable'} <= set(supported), part
+    for entry in supported:
+        if not exhaustive and entry not in ('graph-json', 'cupl --profile=portable'):
+            continue
+        args = ['--format=' + entry.split()[0], *entry.split()[1:], image]
+        source = run('jedsim', *opts, *args)
+        assert source and source == run('jed2pld', '-s', '-o', '-', *args), (part, entry)
+        if entry == 'cupl --profile=portable':
+            pairs = re.findall(rb'^Pin (\d+) = [^;]+;(?:  /\* package P(\d+) \*/)?', source, re.M)
+            assert {int(orig or pin) for pin, orig in pairs} == set(pins), (part, pairs)
+            assert len({pin for pin, _ in pairs}) == len(pairs)
+            assert all(1 <= int(pin) <= 200 and (not orig or int(orig) > 200)
+                       for pin, orig in pairs)
+            Path('result.pld').write_bytes(source)
+            run('cupl', '-a', '-u', binaries.parent / 'share/lincupl/lincupl.dl', 'result.pld')
+    if exhaustive:
+        run('jed2pld', '-s', '-o', '-', '--format=cupl', image, expected=2)
+        run('jed2pld', '-s', '-o', '-', '--format=galette', image, expected=2)
+
+
+def matrix():
+    for module, file in [(jedsim_flash370, 'flash.jed'), (jedsim_cr2, 'cr.jed'),
+                         (jedsim_max5000, 'max.jed'), (jedsim_max5000, 'max.pof')]:
+        for i, (name, meta) in enumerate(module.images()):
+            check(name, file, meta['pins'].values(), i == 0)
+
+
+if __name__ == '__main__':
+    binaries = Path(sys.argv[1]).resolve()
+    with tempfile.TemporaryDirectory() as d:
+        prev = os.getcwd()
+        try:
+            os.chdir(d)
+            matrix()
+        finally:
+            os.chdir(prev)

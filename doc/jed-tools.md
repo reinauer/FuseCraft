@@ -1581,12 +1581,18 @@ Use `jed2pld -o FILE` when replacing an existing source file.
 | Format | Result |
 | --- | --- |
 | `text`, `json` | Expanded equations. `--json` selects the JSON form |
-| `cupl` | Same-device CUPL, also selected by `--pld`. Use `--profile=portable` for the virtual device, up to 200 positions |
+| `cupl` | Same-device CUPL, also selected by `--pld`. Use `--profile=portable` for the virtual device, up to 200 used pins |
 | `graph-json` | Schema 1 with ports, numbered gates and storage. Port data and output enable are separate. Ball names and active-low labels describe physical connections |
 | `verilog`, `vhdl` | Verilog-2001 module or VHDL-93 entity named `recovered`. These are digital simulation models. Check termination, power, timing and programming options separately |
 | `opal` | Boolean equations. `-a` selects `!`, `&`, `#` and `$` operators |
 | `galette`, `galasm` | GALasm syntax for representable DIP GAL16V8, GAL20V8, GAL22V10 and GAL20RA10 designs |
 | `abel`, `ahdl` | Experimental Boolean source requiring `--profile=portable`. The generic Boolean writers reject pad readback, transparent latches, nonzero initialization and combined asynchronous controls. Vendor compilation is unverified |
+
+Portable CUPL retains used package positions 1 through 200. For a
+larger package it assigns higher positions in order to free virtual
+pins. A comment such as `/* package P291 */` records the original
+position beside each changed declaration. Use the original position
+for `--pins`, `jedsim` and `csim -f` with the input map.
 
 The portable HDL writers preserve physical levels. A pin called
 `/RESET` on pin 2 becomes `P2_RESET` and a low level is still a low

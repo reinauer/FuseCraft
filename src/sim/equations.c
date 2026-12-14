@@ -426,7 +426,8 @@ static void print_comment_text(FILE *out, const char *text)
     }
 }
 
-static int print_declarations(FILE *out, const sim_equations_t *e, int format)
+static int print_declarations(FILE *out, const sim_equations_t *e, int format,
+                              const unsigned *virtual_pins)
 {
     unsigned *order = calloc(e->nsignals ? e->nsignals : 1, sizeof(*order));
     unsigned n = 0;
@@ -450,9 +451,12 @@ static int print_declarations(FILE *out, const sim_equations_t *e, int format)
         const sim_eq_signal_t *s = &e->signals[order[k]];
         if (format == SIM_EQ_PLD) {
             int node = s->role == SIM_EQ_NODE;
+            unsigned pin = virtual_pins && !node && s->pin <= e->npins ?
+                           virtual_pins[s->pin] : s->pin;
             if (node && (!s->pin || !strcmp(e->device, "virtual"))) fprintf(out, "Pinnode = %s%s;", s->low ? "!" : "", s->name);
-            else fprintf(out, "%s %u = %s%s;", node ? "Pinnode" : "Pin", s->pin,
+            else fprintf(out, "%s %u = %s%s;", node ? "Pinnode" : "Pin", pin,
                          s->low ? "!" : "", s->name);
+            if (pin != s->pin) fprintf(out, "  /* package P%u */", s->pin);
             fprintf(out, "  /* %s */\n", role_name(s->role));
         } else {
             if (s->pin) fprintf(out, "%5u  ", s->pin);
@@ -658,11 +662,11 @@ int print_labeled_equations(FILE *out, const sim_equations_t *e, int format,
             print_comment_text(out, e->note);
         }
         fputs(" */\n\n", out);
-        if (!print_declarations(out, e, format)) return 0;
+        if (!print_declarations(out, e, format, meta ? meta->virtual_pins : NULL)) return 0;
         fputc('\n', out);
     } else {
         fprintf(out, "Device   %s\n\n  Pin  Name              Role\n", e->device);
-        if (!print_declarations(out, e, format)) return 0;
+        if (!print_declarations(out, e, format, NULL)) return 0;
         if (e->note[0]) fprintf(out, "\nNote: %s\n", e->note);
         fputs("\n===============================================================================\n"
               "                            Expanded Product Terms\n"

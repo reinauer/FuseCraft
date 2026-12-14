@@ -50,6 +50,7 @@ void cupl_device_name(sim_equations_t *e);
 typedef char eq_label_t[80];
 typedef struct {
     eq_label_t *labels;
+    unsigned *virtual_pins; /* optional package position to virtual pin */
     char signature[19], partno[10];
     int printable;
 } eq_metadata_t;

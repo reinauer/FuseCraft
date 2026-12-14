@@ -405,6 +405,36 @@ void cupl_device_name(sim_equations_t *e)
         strcpy(e->device+5, "qfp100");
 }
 
+/* Preserve all representable package positions. Assign only higher
+ * positions, in ascending order, to the holes left by unused pads. */
+static int virtual_pins(const sim_equations_t *e, eq_metadata_t *meta, char *error, size_t size)
+{
+    enum { LIMIT = 200 };
+    if (e->npins <= LIMIT) return 1;
+    unsigned *map = calloc((size_t)e->npins + 1, sizeof(*map));
+    if (!map) {
+        snprintf(error, size, "out of memory mapping virtual pins");
+        return 0;
+    }
+    meta->virtual_pins = map;
+    for (unsigned i = 0; i < e->nsignals; i++) {
+        const sim_eq_signal_t *s = &e->signals[i];
+        if (s->unused || s->role == SIM_EQ_NODE || s->role == SIM_EQ_INTERMEDIATE) continue;
+        if (s->pin && s->pin <= e->npins) map[s->pin] = s->pin;
+    }
+    unsigned next = 1;
+    for (unsigned p = LIMIT + 1; p <= e->npins; p++) {
+        if (!map[p]) continue;
+        while (next <= LIMIT && map[next]) next++;
+        if (next > LIMIT) {
+            snprintf(error, size, "virtual CUPL supports at most %d used pins", LIMIT);
+            return 0;
+        }
+        map[p] = next++;
+    }
+    return 1;
+}
+
 static int write_equations(FILE *out, const char *path, const char *library, const char *device,
                            unsigned flags, int format, const char *pins, char *error, size_t size)
 {
@@ -437,10 +467,7 @@ static int write_equations(FILE *out, const char *path, const char *library, con
                 ok = 0;
             }
         }
-        if (e.npins > 200) {
-            snprintf(error, size, "virtual CUPL supports at most 200 package positions");
-            ok = 0;
-        }
+        if (ok) ok = virtual_pins(&e, &meta, error, size);
         format = SIM_EQ_PLD;
         snprintf(e.note, sizeof(e.note), "Portable virtual CUPL model of %s.", e.device);
         strcpy(e.device, "virtual");
@@ -451,7 +478,7 @@ static int write_equations(FILE *out, const char *path, const char *library, con
         snprintf(error, size, "%s: binary signature cannot be encoded by PartNo", e.device);
         ok = 0;
     }
-    if (ok && format == SIM_EQ_PLD && e.npins >= SIM_TRUTH_PINS) {
+    if (ok && format == SIM_EQ_PLD && !meta.virtual_pins && e.npins >= SIM_TRUTH_PINS) {
         snprintf(error, size, "%s: native CUPL catalog cannot encode %u positions", e.device, e.npins);
         ok = 0;
     }
@@ -471,6 +498,7 @@ static int write_equations(FILE *out, const char *path, const char *library, con
         snprintf(error, size, "error writing equations");
         ok = 0;
     }
+    free(meta.virtual_pins);
     free(meta.labels);
     sim_equations_free(&e);
     return ok;
