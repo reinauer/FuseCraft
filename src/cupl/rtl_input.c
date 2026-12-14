@@ -331,9 +331,9 @@ static int vhdl_wrapper(const char *metadata, const char *verilog)
     if (vhdl_metadata_line(input, line, sizeof(line)) != 1 ||
         strcmp(line, "LINCUPL_VHDL_PORTS\t1")) goto cleanup;
     if (vhdl_metadata_line(input, line, sizeof(line)) != 1 || strncmp(line, "TOP\t", 4)) goto cleanup;
-    size_t length = strlen(line);
-    if (length - 4 >= sizeof(top) || !vhdl_identifier(line + 4, length - 4)) goto cleanup;
-    strcpy(top, line + 4);
+    size_t length = strlen(line + 4);
+    if (length >= sizeof(top) || !vhdl_identifier(line + 4, length)) goto cleanup;
+    memcpy(top, line + 4, length + 1);
     int read;
     while ((read = vhdl_metadata_line(input, line, sizeof(line))) != 0) {
         if (read != 1 || strncmp(line, "PORT\t", 5)) goto cleanup;
@@ -344,11 +344,12 @@ static int vhdl_wrapper(const char *metadata, const char *verilog)
             if (i == 4) { if (tab) goto cleanup; }
             else { if (!tab) goto cleanup; *tab = '\0'; cursor = tab + 1; }
         }
-        if (strlen(parts[0]) >= sizeof(ports[0].name) ||
-            !vhdl_identifier(parts[0], strlen(parts[0]))) goto cleanup;
+        size_t name_length = strlen(parts[0]);
+        if (name_length >= sizeof(ports[0].name) ||
+            !vhdl_identifier(parts[0], name_length)) goto cleanup;
         Vhdl_Port port;
         memset(&port, 0, sizeof(port));
-        strcpy(port.name, parts[0]);
+        memcpy(port.name, parts[0], name_length + 1);
         if (!strcmp(parts[1], "input")) port.mode = "input";
         else if (!strcmp(parts[1], "output")) port.mode = "output";
         else if (!strcmp(parts[1], "inout")) port.mode = "inout";
