@@ -2,6 +2,7 @@
 """Simulate exported models against the independent design vectors."""
 from jedsim_equations import Runner
 from jedsim_packages import images
+from jedsim_flash370 import images as flash_images
 from jedsim_project import fitted
 import gzip
 import json
@@ -161,6 +162,8 @@ def main():
                         expect=['LZHL', 'LHHL', 'LHHH', 'LHHH', 'LHLL',
                                 'HHLL', 'HHLH', 'HZHL'])
             atf(tool, sys.argv[2])
+            for name, meta in flash_images():
+                replay(tool, 'flash.jed', meta, sys.argv[2])
             for path, count, meta in images():
                 replay(tool, path, meta, sys.argv[2])
             replay(tool, 'eq22.jed', data, sys.argv[2])

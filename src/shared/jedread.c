@@ -149,6 +149,63 @@ static int read_fuse_list(const char *p, const char *end, fuse_list_t *list, cha
     return 1;
 }
 
+/* Warp K records pack the lowest fuse into the high bit. A record
+ * can end part way through a digit, even at an interior boundary. */
+static int trim_hex(fuse_list_t *list, unsigned long limit, char *err, size_t size)
+{
+    if (list->used > limit + 3)
+        return jed_fail(err, size, "overlapping or oversized K field");
+    while (list->used > limit)
+        if (list->state[--list->used])
+            return jed_fail(err, size, "nonzero padding in K field");
+    return 1;
+}
+
+static int read_hex(const char *p, const char *end, fuse_list_t *list,
+                    unsigned long *next, char *err, size_t size)
+{
+    long addr = read_number(&p, end);
+    if (addr < 0 || (unsigned long)addr < *next || p == end || !is_blank(*p))
+        return jed_fail(err, size, "invalid or unordered K field address");
+    unsigned long fuse = (unsigned long)addr;
+    if (!trim_hex(list, fuse, err, size)) return 0;
+    *next = fuse + 1;
+    for (; p < end; p++) {
+        if (is_blank((unsigned char)*p)) continue;
+        int c = upper((unsigned char)*p);
+        int value = c >= '0' && c <= '9' ? c-'0' : c >= 'A' && c <= 'F' ? c-'A'+10 : -1;
+        if (value < 0 || fuse > JED_MAX_FUSES-4)
+            return jed_fail(err, size, "invalid hexadecimal data in K field");
+        for (int bit = 3; bit >= 0; bit--)
+            if (!set_fuse(list, fuse++, (value >> bit) & 1))
+                return jed_fail(err, size, "out of memory");
+    }
+    return fuse >= *next || jed_fail(err, size, "empty K field");
+}
+
+static int check_hex(jed_map_t *map, const char *start, const char *end,
+                     fuse_list_t *list, char *err, size_t size)
+{
+    if (!map->qf || !map->has_checksum || !map->has_stx || !map->has_etx ||
+        map->transmission_status == JED_TRANSMISSION_ABSENT)
+        return jed_fail(err, size, "K fields require QF, C and a framed transmission checksum");
+    if (!trim_hex(list, map->qf, err, size)) return 0;
+    unsigned sum = 0;
+    for (const char *p = start; p < end; p++) {
+        if (*p == '\n' || (*p == '\r' && (p+1 == end || p[1] != '\n')))
+            return jed_fail(err, size, "K fields require CRLF line endings");
+        if (*p == '\r') {
+            sum = (sum + 23) & 0xffff;
+            p++;
+        }
+    }
+    map->transmission_computed = sum;
+    if (map->transmission_status != JED_TRANSMISSION_MALFORMED)
+        map->transmission_status = sum == map->transmission_checksum ?
+            JED_TRANSMISSION_VALID : JED_TRANSMISSION_MISMATCH;
+    return jed_check_transmission(map, err, size);
+}
+
 unsigned jed_fuse_checksum(const unsigned char *fuses, unsigned long nfuses)
 {
     jedsum_fuses_t sum;
@@ -306,7 +363,9 @@ static int strict_field(const char *p, const char *end)
 
 int jed_read_ex(FILE *fp, jed_map_t *map, jed_read_policy_t policy, char *err, size_t err_size)
 {
-    int strict = policy == JED_READ_STRICT, seen_qf = 0, seen_qp = 0;
+    int hex = 0, binary = 0;
+    unsigned long next = 0;
+    int strict = policy & JED_READ_STRICT, seen_qf = 0, seen_qp = 0;
     fuse_list_t list = { NULL, 0, 0 };
     size_t len = 0;
     char *text;
@@ -348,10 +407,6 @@ int jed_read_ex(FILE *fp, jed_map_t *map, jed_read_policy_t policy, char *err, s
         return jed_fail(err, err_size, "strict mode requires one STX/ETX frame without NULs");
     }
     read_transmission(map, start, end, text + len);
-    if (strict && !jed_check_transmission(map, err, err_size)) {
-        free(text);
-        return 0;
-    }
 
     for (p = start; ok && p < end; ) {
         const char *field = p;
@@ -425,7 +480,16 @@ int jed_read_ex(FILE *fp, jed_map_t *map, jed_read_policy_t policy, char *err, s
             }
             break;
         }
+        case 'K':
+            if (!(policy & JED_READ_WARP)) {
+                if (!keep_field(map, field, stop)) ok = jed_fail(err, err_size, "out of memory");
+                break;
+            }
+            hex = 1;
+            ok = read_hex(field + 1, stop, &list, &next, err, err_size);
+            break;
         case 'L':
+            binary = 1;
             ok = read_fuse_list(field + 1, stop, &list, err, err_size);
             break;
         case 'C': {
@@ -463,6 +527,9 @@ int jed_read_ex(FILE *fp, jed_map_t *map, jed_read_policy_t policy, char *err, s
             break;
         }
     }
+    if (ok && hex && binary) ok = jed_fail(err, err_size, "mixed K and L fields");
+    if (ok && hex) ok = check_hex(map, start, end, &list, err, err_size);
+    if (ok && strict) ok = jed_check_transmission(map, err, err_size);
     free(text);
 
     if (ok && !map->has_etx && !map->has_checksum) {

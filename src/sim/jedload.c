@@ -29,6 +29,7 @@
 #include <ctype.h>
 #include "pld/model.h"
 #include "classic.h"
+#include "flash370.h"
 #include "export/graph.h"
 #include "pld/cupl.h"
 #include "jedread.h"
@@ -5533,7 +5534,8 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
               !memcmp(magic, "POF\0", 4);
     if (extra) rewind(fp);
     int loaded = pof ? classic_pof(fp, &map, reason, sizeof(reason)) :
-                 jed_read_ex(fp, &map, (flags & JLOAD_STRICT) ? JED_READ_STRICT : JED_READ_DEFAULT,
+                 jed_read_ex(fp, &map, (jed_read_policy_t)((flags & JLOAD_STRICT ? JED_READ_STRICT : 0) |
+                                                       (extra ? JED_READ_WARP : 0)),
                              reason, sizeof(reason));
     if (!loaded) {
         close_file(fp);
@@ -5556,6 +5558,17 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
             note = strchr(map.fields[i], ':') + 1 + strspn(strchr(map.fields[i], ':') + 1, " \t");
         else if (extra && !strncasecmp(map.fields[i], "ND EP", 5)) note = map.fields[i] + 3;
     part = dup_string(note, "initialization");
+    const char *package_note = "";
+    for (size_t i = 0; extra && i < map.nfields; i++) {
+        if (strncasecmp(map.fields[i], "NOTE PACKAGE ", 13)) continue;
+        const char *value = map.fields[i] + 13;
+        value += strspn(value, " \t");
+        if (*package_note && strcasecmp(value, package_note)) {
+            jed_free(&map);
+            fatal_error(ERR_JEDEC_DEVICE, "conflicting package notes");
+        }
+        package_note = dup_string(value, "initialization");
+    }
     if (notes) {
         /* Retain only pin declarations from this validated image. */
         size_t n = 0;
@@ -5593,6 +5606,8 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
                          g_pld.device : g_jed.device;
     if (extra) {
         const char *hint = *part ? part : !strncasecmp(design, "EP", 2) ? design : "";
+        if (flash370_decode(extra, device, *part ? part : design, package_note,
+                            g_jed.fuses, g_jed.nfuses, g_jed.qp)) return;
         if (classic_decode(extra, device, hint, g_jed.fuses, g_jed.nfuses, g_jed.qp)) return;
         int matrix = pld_equations(extra, device, g_jed.qp, g_jed.fuses, g_jed.nfuses);
         if (matrix < 0) fatal_error(ERR_JEDEC_DEVICE, "invalid GAL6001 or MAPL geometry or mode");

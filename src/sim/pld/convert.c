@@ -1357,7 +1357,7 @@ static int classic_or_large(const char *buf, size_t length)
     else if (metadata_number(buf, length, "QF", &nfuses) != 1)
         nfuses = 0;
     int classic = !strncmp(buf, "POF", 3) || nfuses == 6482 || nfuses == 17402 || nfuses == 42490;
-    return classic || nfuses > 14833;
+    return classic || nfuses == 13274 || nfuses > 14833;
 }
 
 static int convert(const char *input_path, const char *output_path, const char *device_arg)
