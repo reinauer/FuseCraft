@@ -449,7 +449,7 @@ static int write_equations(FILE *out, const char *path, const char *library, con
             ok = 0;
         }
     }
-    if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "epm50", 5)) {
+    if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "epm", 3)) {
         snprintf(error, size, "%s requires a MAX fitter, use --profile=portable", e.device);
         ok = 0;
     }

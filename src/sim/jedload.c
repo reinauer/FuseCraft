@@ -30,6 +30,8 @@
 #include "pld/model.h"
 #include "classic.h"
 #include "max5000.h"
+#include "max9000.h"
+#include "pof.h"
 #include "flash370.h"
 #include "isplsi.h"
 #include "xc7300.h"
@@ -5537,17 +5539,29 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
     if (fp == NULL) {
         fatal_error(ERR_OPEN, jed_name);
     }
-    unsigned char magic[4];
-    int pof = extra && fread(magic, 1, sizeof(magic), fp) == sizeof(magic) &&
-              !memcmp(magic, "POF\0", 4);
+    unsigned char magic[12];
+    size_t got = extra ? fread(magic, 1, sizeof(magic), fp) : 0;
+    int pof = got >= 4 && !memcmp(magic, "POF\0", 4);
+    /* The single-stream POF has six packets. Classic and MAX 5000
+     * have separate matrix packets and always use at least seven. */
+    int stream = pof && got == sizeof(magic) && rd32(magic+8) == 6;
     if (extra) rewind(fp);
     const char *xepld = extra && !pof ? xc73_target(fp, g_args[4]) : NULL;
     int *words = xepld ? alloc_tracked(65536 * sizeof(*words), "XEPLD image") : NULL;
-    int loaded = xepld ? jed_xepld_words(fp, xepld, &map, words, reason, sizeof(reason)) :
+    pof_info_t info;
+    int loaded = stream ? pof_read_stream(fp, &map, &info, reason, sizeof(reason)) :
+                 xepld ? jed_xepld_words(fp, xepld, &map, words, reason, sizeof(reason)) :
                  pof ? classic_pof(fp, &map, reason, sizeof(reason)) :
                  jed_read_ex(fp, &map, (jed_read_policy_t)((flags & JLOAD_STRICT ? JED_READ_STRICT : 0) |
                                                        (extra ? JED_READ_WARP : 0)),
                              reason, sizeof(reason));
+    if (stream && loaded && (info.security || strncmp(map.design, "EPM9320", 7))) {
+        snprintf(reason, sizeof(reason), "%s: %s", map.design,
+                 info.security ? "unsupported POF security field" :
+                                 "POF inspection only, no logic decoder");
+        jed_free(&map);
+        loaded = 0;
+    }
     if (!loaded) {
         close_file(fp);
         snprintf(text, sizeof(text), "%s: %s", jed_name, reason);
@@ -5622,7 +5636,9 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
                          g_pld.device : g_jed.device;
     if (extra) {
         const char *hint = *part ? part : !strncasecmp(design, "EP", 2) ? design : "";
-        int matrix = xepld ? xc73_decode(extra, xepld, words) :
+        int matrix = stream ? max9_decode(extra, *g_args[4] == '&' ? "" : g_args[4], design,
+                                          g_jed.fuses, g_jed.nfuses) :
+                     xepld ? xc73_decode(extra, xepld, words) :
                      lsi_decode(extra, device, design, g_jed.fuses, g_jed.nfuses,
                                 g_jed.qp, lsi_restricted);
         if (!matrix)

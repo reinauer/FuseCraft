@@ -3,6 +3,7 @@
 #include "../pld/model.h"
 #include "../classic.h"
 #include "../max5000.h"
+#include "../max9000.h"
 #include "../flash370.h"
 #include "../isplsi.h"
 #include "../xc7300.h"
@@ -56,6 +57,7 @@ void sim_export_devices(FILE *out)
     pld_devices(out);
     classic_devices(out);
     max5_devices(out);
+    max9_devices(out);
     flash370_devices(out);
     lsi_devices(out);
     xc73_devices(out);

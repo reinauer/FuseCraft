@@ -12,6 +12,7 @@ import jedsim_xepld
 import jedsim_cr2
 import jedsim_flash370
 import jedsim_max5000
+import jedsim_max9000
 
 
 def run(tool, *args, expected=0):
@@ -58,7 +59,8 @@ def check(part, image, pins, exhaustive):
 
 
 def matrix():
-    for module, file in [(jedsim_xepld, 'xe.jed'), (jedsim_isplsi, 'lsi.jed'),
+    for module, file in [(jedsim_max9000, 'm9.pof'),
+                         (jedsim_xepld, 'xe.jed'), (jedsim_isplsi, 'lsi.jed'),
                          (jedsim_flash370, 'flash.jed'), (jedsim_cr2, 'cr.jed'),
                          (jedsim_max5000, 'max.jed'), (jedsim_max5000, 'max.pof')]:
         for i, (name, meta) in enumerate(module.images()):

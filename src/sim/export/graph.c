@@ -4,6 +4,7 @@
 #include "../flash370.h"
 #include "../isplsi.h"
 #include "../xc7300.h"
+#include "../max9000.h"
 #include "../coolrunner2.h"
 #include "graph.h"
 #include <ctype.h>
@@ -102,6 +103,8 @@ void graph_from_equations(graph_t *g, const sim_equations_t *e)
             graph_pin(g, s->pin, s->name, input, !input);
             if (!strcmp(e->device, "ep1810pga"))
                 classic_ball(s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
+            else if (!strncmp(e->device, "epm9320", 7))
+                max9_ball(e->device, s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
             else if (!strncmp(e->device, "xc73", 4))
                 xc73_ball(e->device, s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
             else if (!strncmp(e->device, "isplsi", 6))

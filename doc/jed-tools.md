@@ -85,8 +85,8 @@ jedinspect --pof --diff revised.pof design.pof
 ```
 
 Use `--pof` for the single tag-17 programming stream in EPM7032SLC44,
-EPM7032STC44, EPM7064SLC44, EPM7128SLC84, EPM7128STC100 and EPM9320LC84
-files. The reader checks the packet sequence, device geometry and
+EPM7032STC44, EPM7064SLC44, EPM7128SLC84, EPM7128STC100 and the
+[MAX 9000 packages](#altera-max-9000) below. The reader checks the packet sequence, device geometry and
 file CRC. Offsets count low bits first within each byte. The fuse sum
 and comparison exclude padding after the last programming bit.
 `pof_crc` and `pof_security` report the file CRC and security field
@@ -1698,7 +1698,7 @@ uses the portable profile. Native placement is unavailable.
 These are functional readback paths. The reader does not recover all
 programming options.
 
-For Classic, single-array MAX 5000, GAL6001, MAPL, XEPLD, ispLSI 1000, FLASH370 and
+For Classic, single-array MAX 5000, MAX 9000, GAL6001, MAPL, XEPLD, ispLSI 1000, FLASH370 and
 CoolRunner-II, `csim -fl DEVICE board`
 runs `board.si` against `board.jed` using the same graph as `jedsim`.
 List all required inputs in ORDER. Undriven input pins start unknown.
@@ -1740,6 +1740,32 @@ Use `ball` in graph JSON for the physical labels. Other blocks,
 feedback, registers, shared products, dynamic enables and unknown
 routes are rejected. Portable exports omit placement, timing and the
 programmer signature. There is no native XEPLD fitter in LinCUPL.
+
+### Altera MAX 9000
+
+```sh
+jedsim --formats delay.pof
+jedsim --equations --format=vhdl delay.pof > delay.vhd
+```
+
+The POF device field selects EPM9320 (LC84, RC208, GC280, BC356)
+or EPM9320A (LC84, RC208, BC356). These models cover direct paths
+from dedicated inputs, local feedback, a data product with optional
+XOR, and D registers with a global clock, product enable and either
+asynchronous clear or preset. Four output paths are available.
+
+| Package | Dedicated inputs, clock first | Outputs in row order |
+| --- | --- | --- |
+| LC84 | 1, 13, 84, 72 | 27, 23, 20, 17 |
+| RC208 | 182, 153, 183, 4 | 117, 124, 129, 135 |
+| GC280 | V10, V17, U10, W2 | D18, G16, J16, L17 |
+| BC356 | AD13, AD1, AF14, AC24 | G5, J2, M3, P3 |
+
+Grid packages use the equivalent RC208 numbers for vector positions.
+Use the physical labels in graph JSON or the `BALL_` names in csim.
+The reader rejects other routing, expanders, I/O registers, unknown
+pad settings, security and programmed user codes. Use portable source
+profiles for refitting. Timing and electrical behavior are unverified.
 
 ### Altera single-array MAX 5000
 
