@@ -1,0 +1,537 @@
+/* SPDX-License-Identifier: BSD-2-Clause
+ * ispLSI 1000. Each pair of mirror-image GLBs shares a twenty-column
+ * strip. Number strips clockwise from A0 and rows from the nearest edge.
+ * The middle band connects logic feedback and pads to both half arrays.
+ */
+#include "isplsi.h"
+#include "equations.h"
+#include "sim.h"
+#include <ctype.h>
+
+typedef struct {
+    unsigned count, clock, reset, span;
+    unsigned first[8];
+    const char *balls;
+} package_t;
+
+/* PGA vector positions follow the equivalent leaded package. Store
+ * clock, reset and then the I/O pads in order around the die. */
+static const package_t packages[] = {
+    {44, 11, 35, 8, {15, 25, 37, 3}, NULL},
+    {44, 5, 29, 8, {9, 19, 31, 41}, NULL},
+    {68, 16, 20, 12, {22, 37, 56, 3}, NULL},
+    {100, 9, 17, 0, {19, 28, 42, 53, 69, 78, 92, 3}, NULL},
+    {84, 20, 24, 16, {26, 45, 68, 3}, NULL},
+    {100, 11, 15, 0, {17, 28, 40, 53, 67, 78, 90, 3}, NULL},
+    {120, 14, 18, 24, {20, 49, 80, 109}, NULL},
+    {128, 15, 19, 12, {21, 34, 52, 66, 85, 98, 117, 2}, NULL},
+    {84,
+     20,
+     24,
+     16,
+     {26, 45, 68, 3},
+     "E1 G1 F1 H1 H2 J1 K1 J2 L1 K2 K3 L2 L3 K4 L4 J5 K5 L5 "
+     "L7 K7 L6 L8 K8 L9 L10 K9 L11 K10 J10 K11 J11 H10 H11 F10 "
+     "E9 D11 D10 C11 B11 C10 A11 B10 B9 A10 A9 B8 A8 B6 B7 A7 "
+     "A5 B5 C5 A4 B4 A3 A2 B3 A1 B2 C2 B1 C1 D2 D1 E3"},
+    {133,
+     15,
+     19,
+     12,
+     {21, 34, 52, 66, 85, 98, 117, 2},
+     "G1 H1 J2 J3 K1 L1 K2 M1 L2 K3 N1 M2 L3 P1 M3 P2 N3 M4 P3 N4 P4 M5 N5 P5 "
+     "M6 N6 "
+     "N9 M9 P10 P11 N10 P12 N11 M10 P13 N12 M11 P14 M12 N14 M13 L12 M14 L13 "
+     "L14 K12 K13 K14 J12 J13 "
+     "F13 F12 E14 D14 E13 C14 D13 E12 B14 C13 D12 A14 C12 A13 B12 C11 A12 B11 "
+     "A11 C10 B10 A10 C9 B9 "
+     "B6 C6 A5 A4 B5 A3 B4 C5 A2 B3 C4 A1 C3 B1 C2 D3 C1 D2 D1 E3 E2 E1 F3 "
+     "F2"}};
+
+typedef struct {
+    const char *name;
+    unsigned blocks, package;
+} part_t;
+
+static const part_t parts[] = {
+    {"isplsi1016lj44", 16, 0},   {"isplsi1016lh44/883", 16, 0}, {"isplsi1016lt44", 16, 1},
+    {"isplsi1024lj68", 24, 2},   {"isplsi1024lh68/883", 24, 2}, {"isplsi1024lt100", 24, 3},
+    {"isplsi1032lj84", 32, 4},   {"isplsi1032lg84/883", 32, 8}, {"isplsi1032lt100", 32, 5},
+    {"isplsi1048lq120", 48, 6},  {"isplsi1048clq128", 48, 7},   {"isplsi1048clg133/883", 48, 9},
+    {"isplsi1016elj44", 16, 0},  {"isplsi1016elt44", 16, 1},    {"isplsi1032elj84", 32, 4},
+    {"isplsi1032elt100", 32, 5}, {"isplsi1048elq128", 48, 7},   {"isplsi1048elt128", 48, 7}};
+
+static void bad(const char *message)
+{
+    fatal_error(ERR_JEDEC_DEVICE, message);
+}
+
+static const part_t *identify(const char *s)
+{
+    if (!s || strncasecmp(s, "isplsi10", 8)) return NULL;
+    size_t len = strcspn(s, " \r\n\t");
+    for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
+        const char *name = parts[i].name;
+        size_t die = 10 + (name[10] != 'l');
+        if (len <= die || strncasecmp(s, name, die)) continue;
+        const char *pkg = s + die;
+        if (*pkg == '-') {
+            pkg++;
+            if (!isdigit((unsigned char)*pkg)) continue;
+            while (isdigit((unsigned char)*pkg))
+                pkg++;
+        }
+        size_t n = strlen(name + die);
+        if (strncasecmp(name + die, pkg, n)) continue;
+        if (pkg + n == s + len || (pkg + n + 1 == s + len && tolower((unsigned char)pkg[n]) == 'i'))
+            return parts + i;
+    }
+    bad("unknown ispLSI 1000 device or package");
+    return NULL;
+}
+
+static unsigned pad(const package_t *p, unsigned io)
+{
+    unsigned group, offset;
+    if (p->span) {
+        group = io / p->span;
+        offset = io % p->span;
+    } else {
+        /* The TQFP100 has alternating long and short runs around
+         * the four groups of unconnected corner leads. */
+        unsigned quarter = p->clock == 9 ? 12 : 16;
+        group = io / quarter;
+        offset = io % quarter;
+        unsigned split = quarter / 2 - 1 + 2 * (group % 2);
+        group *= 2;
+        if (offset >= split) {
+            group++;
+            offset -= split;
+        }
+    }
+    return (p->first[group] + offset - 1) % p->count + 1;
+}
+
+void lsi_ball(const char *name, unsigned pin, char *ball, size_t size)
+{
+    const part_t *d = identify(name);
+    if (!d) return;
+    const package_t *p = packages + d->package;
+    const char *s = p->balls;
+    if (!s) return;
+    for (unsigned k = 0; k < 2 * d->blocks + 2; k++) {
+        size_t n = strcspn(s, " ");
+        if (pin == (k == 0 ? p->clock : k == 1 ? p->reset : pad(p, k - 2))) {
+            snprintf(ball, size, "%.*s", (int)n, s);
+            return;
+        }
+        s += n + 1;
+    }
+}
+
+static unsigned rows(const part_t *d)
+{
+    return 84 + 2 * (d->name[10] == 'e') + 3 * d->blocks / (d->name[10] == 'l' ? 4 : 2);
+}
+
+void lsi_devices(FILE *out)
+{
+    for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
+        const part_t *d = parts + i;
+        fprintf(out, "%s\t%u\t%u\tdecode,step,export\n", d->name, packages[d->package].count,
+                rows(d) * 10 * d->blocks);
+    }
+}
+
+typedef struct {
+    sim_equations_t *e;
+    const package_t *package;
+    const unsigned char *bits;
+    unsigned blocks, width, height, edge;
+    int enhanced, dense;
+    unsigned pending[192], count, cell[192], source[48][16];
+} array_t;
+
+/* JEDEC sweeps the even columns right to left before the odd ones. */
+static unsigned bit(const array_t *a, unsigned g, unsigned r, unsigned x)
+{
+    if (g >= a->blocks / 2) {
+        r = a->height - 1 - r;
+        g = a->blocks - 1 - g;
+    }
+    return a->bits[r * a->width + (1 + (x & 1)) * a->width / 2 - 1 - g * 10 - x / 2];
+}
+
+static unsigned field(const array_t *a, unsigned g, unsigned row, unsigned col, unsigned n)
+{
+    unsigned v = 0;
+    for (unsigned j = 0; j < n; j++)
+        v = 2 * v + bit(a, g, row, col + j);
+    return v;
+}
+
+static unsigned lane(const array_t *a, unsigned io)
+{
+    return (io & 1) ^ (io >= a->blocks);
+}
+
+static unsigned pin(array_t *a, unsigned p, int output)
+{
+    char name[16];
+    snprintf(name, sizeof(name), "P%u", p);
+    const char *ext = "";
+    if (!output) {
+        for (unsigned i = 0; i < a->e->nsignals; i++)
+            if (a->e->signals[i].pin == p && a->e->signals[i].role == SIM_EQ_OUTPUT) ext = "io";
+    }
+    return eq_signal(a->e, name, ext, p, output ? SIM_EQ_OUTPUT : SIM_EQ_INPUT, 0, 0);
+}
+
+/* Allocate cells on first use. A work list lets registered feedback
+ * refer to an output before its data equation has been assembled. */
+static unsigned cell(array_t *a, unsigned index)
+{
+    if (index >= 4 * a->blocks) bad("invalid ispLSI feedback index");
+    if (!a->cell[index]) {
+        char name[24];
+        snprintf(name, sizeof(name), "GLB%c%uQ%u", 'A' + index / 32, index / 4 % 8, index % 4);
+        a->cell[index] = 1 + eq_signal(a->e, name, "", 0, SIM_EQ_NODE, 0, 0);
+        a->pending[a->count++] = index;
+    }
+    return a->cell[index] - 1;
+}
+
+/* Each switch bank offers sixteen sources. Early parts use two rows
+ * per bank, C and E parts split each octet again into quartets. */
+static void routing(array_t *a)
+{
+    unsigned m = a->blocks / 8, depth = a->dense ? 4 : 2;
+    for (unsigned bank = 0; bank < 3 * m; bank++) {
+        unsigned base;
+        if (!a->enhanced)
+            base = bank < m ? bank : bank < 2 * m ? m + bank : bank - m;
+        else if (bank < m / 2)
+            base = 2 * m + m / 2 - 1 - bank;
+        else if (bank >= 5 * m / 2)
+            base = 5 * m - 1 - bank;
+        else
+            base = (bank < 3 * m / 2 ? 3 * m / 2 : 7 * m / 2) - 1 - bank;
+        for (unsigned row = 0; row < depth; row++) {
+            unsigned r = a->edge + depth * bank + row;
+            for (unsigned strip = 0; strip < a->blocks / 2; strip++) {
+                for (unsigned k = 0; k < 16; k++) {
+                    if (bit(a, strip, r, k + 2)) continue;
+                    unsigned bottom, wire;
+                    if (depth == 2) {
+                        bottom = (k < 8) ^ row;
+                        wire = bottom ? 15 - k : k;
+                    } else {
+                        int inner = row == 1 || row == 2;
+                        bottom = (inner ? ((k >> 2) & 1) : (k < 8)) ^ (row >= 2);
+                        unsigned reverse = inner ? ((k < 8) ^ (row == 2)) : bottom;
+                        wire = (3 - row) * 4 + ((k & 3) ^ (reverse ? 3 : 0));
+                    }
+                    unsigned g = bottom ? a->blocks - 1 - strip : strip;
+                    if (a->source[g][k]) bad("multiple ispLSI routes to one GLB input");
+                    a->source[g][k] = 1 + 16 * base + wire;
+                }
+            }
+        }
+    }
+}
+
+static unsigned input(array_t *a, unsigned g, unsigned k)
+{
+    if (k >= 16) {
+        /* The last two inputs can bypass the routing pool. */
+        if (a->enhanced) {
+            unsigned v = field(a, g, 3, k == 16 ? 15 : 3, 2);
+            if (k == 16 && v) return cell(a, 4 * g + v % 3);
+            if (k == 17 && (v == 1 || v == 2)) return cell(a, 4 * g + 1 + v);
+        } else {
+            unsigned v = k == 16 ? 2 * bit(a, g, 2, 19) + bit(a, g, 2, 18) : field(a, g, 2, 0, 2);
+            if ((k == 16 && v) || (k == 17 && v == 3)) return cell(a, 4 * g + v - 1 + (k == 17));
+        }
+        bad("unverified ispLSI dedicated input selection");
+    }
+    unsigned src = a->source[g][k];
+    if (!src) bad("unrouted ispLSI product input");
+    if (src <= 4 * a->blocks) return cell(a, src - 1);
+    unsigned io = src - 1 - 4 * a->blocks, i = io / 2, side = lane(a, io);
+    if (a->enhanced) {
+        if (field(a, i, 0, 10 * side, 3) != 6 || field(a, i, 0, 10 * side + 6, 4) != 5 ||
+            !bit(a, i, 1, 10 * side + 9))
+            bad("unsupported ispLSI E input mode");
+    } else {
+        if (field(a, i, 0, side ? 13 : 3, 2) || bit(a, i, 2, side ? 17 : 3) ||
+            !(side ? bit(a, i, 0, 15) : bit(a, i, 2, 4)) ||
+            bit(a, i, 2, side ? 12 : 6) != (a->blocks != 32))
+            bad("unsupported ispLSI input mode");
+    }
+    return pin(a, pad(a->package, io), 0);
+}
+
+/* AND rows are pairs of true/complement rails. On the original die
+ * the central group runs straight while the outside rails fold back. */
+static unsigned rail(const array_t *a, unsigned k)
+{
+    if (a->enhanced) return 42 - 2 * k;
+    if (k >= 3 && k <= 12) return 41 - 2 * (k - 3) - (k & 1);
+    if (k < 3) return 12 + 4 * k + (k & 1);
+    if (k <= 15) return 18 - 4 * (k - 13) + !(k & 1);
+    return 6 + 2 * (k - 16);
+}
+
+static unsigned column(const array_t *a, unsigned t)
+{
+    if (a->enhanced || t < 8 || t >= 16) return t;
+    if (t <= 12) return (t == 12 ? 8 : t == 10 ? 12 : t == 8 ? 10 : t);
+    return 28 - t;
+}
+
+static void product(array_t *a, unsigned g, unsigned t, sim_eq_equation_t *q, int group)
+{
+    unsigned x = column(a, t), n = 0;
+    if (bit(a, g, a->edge - 37, x)) return;
+    sim_eq_literal_t lit[18];
+    for (unsigned k = 0; k < 18; k++) {
+        unsigned y = rail(a, k);
+        unsigned positive = !bit(a, g, y, x),
+                 negative = !bit(a, g, a->enhanced ? y - 1 : (y ^ 1), x);
+        if (positive && negative) return;
+        if (positive || negative) lit[n++] = (sim_eq_literal_t){input(a, g, k), negative};
+    }
+    eq_add_term(a->e, q, group, lit, n, 0);
+}
+
+/* Four disjoint product banks feed each programmable sum. Some
+ * products can instead drive XOR, clock, clear or output enable. */
+static int diverted(const array_t *a, unsigned g, unsigned t)
+{
+    if (!a->enhanced) {
+        switch (t) {
+        case 0:
+        case 19:
+            return bit(a, g, 4, t);
+        case 4:
+        case 13:
+            return bit(a, g, 4, t + 1);
+        case 8:
+            return bit(a, g, 4, 12);
+        case 12:
+            return bit(a, g, 4, 10);
+        default:
+            return 0;
+        }
+    }
+    switch (t) {
+    case 0:
+        return bit(a, g, 5, 1);
+    case 4:
+    case 13:
+    case 19:
+        return bit(a, g, 5, t);
+    case 8:
+        return bit(a, g, 4, 7);
+    case 12:
+        return bit(a, g, 4, 10);
+    default:
+        return 0;
+    }
+}
+
+static void sum(array_t *a, unsigned g, unsigned bank, sim_eq_equation_t *q, int group)
+{
+    unsigned enable;
+    if (a->enhanced) {
+        if (bank == 0)
+            enable = (bit(a, g, 5, 0) << 3) | (field(a, g, 5, 2, 2) << 1) | bit(a, g, 5, 5);
+        else if (bank == 2)
+            enable = field(a, g, 5, 10, 3) * 2 + bit(a, g, 5, 14);
+        else
+            enable = field(a, g, 5, bank == 1 ? 6 : 15, 4);
+    } else {
+        if (bank < 2) {
+            unsigned x = 5 * bank;
+            enable = 8 * bit(a, g, 4, x + 2) + 4 * bit(a, g, 4, x + 1) + field(a, g, 4, x + 3, 2);
+        } else if (bank == 2)
+            enable = 8 * bit(a, g, 4, 13) + 4 * bit(a, g, 4, 11) + field(a, g, 3, 13, 2);
+        else
+            enable = 4 * field(a, g, 4, 17, 2) + 2 * bit(a, g, 4, 16) + bit(a, g, 4, 15);
+        enable ^= 5;
+    }
+    for (unsigned t = 0; t < 20; t++) {
+        unsigned mask = t < 4 ? 8 : t < 8 ? 4 : t < 13 ? 2 : 1;
+        if ((mask & enable) && !diverted(a, g, t)) product(a, g, t, q, group);
+    }
+}
+
+static void single(array_t *a, sim_eq_equation_t *q, unsigned signal, int invert)
+{
+    sim_eq_literal_t lit = {signal, invert};
+    eq_add_term(a->e, q, 0, &lit, 1, 0);
+}
+
+static void control(array_t *a, unsigned g, unsigned id)
+{
+    unsigned mode, reset;
+    int invert;
+    if (a->enhanced) {
+        mode = 2 * field(a, g, 3, 9, 3) + bit(a, g, 3, 17);
+        reset = field(a, g, 3, 12, 2);
+        invert = bit(a, g, 3, 6) == (mode != 13);
+    } else {
+        mode = 4 * field(a, g, 3, 4, 2) + 2 * bit(a, g, 2, 2) + bit(a, g, 2, 7);
+        reset = 2 * bit(a, g, 2, 15) + bit(a, g, 2, 14);
+        invert = !bit(a, g, 2, 13);
+    }
+    sim_eq_equation_t *q = eq_equation(a->e, id, "ck");
+    q->negated = invert;
+    if (mode == (a->enhanced ? 13 : 3))
+        single(a, q, pin(a, a->package->clock, 0), 0);
+    else if (mode == (a->enhanced ? 14 : 6)) {
+        if (!diverted(a, g, 12) || bit(a, g, a->edge - 37, column(a, 12)))
+            bad("missing ispLSI clock product");
+        product(a, g, 12, q, 0);
+    } else if (!a->enhanced && a->blocks == 16 && (mode == 5 || mode == 15)) {
+        unsigned clock = mode == 5;
+        if (!bit(a, 15, 0, 139 + 10 * clock) || bit(a, 15, 0, 130 + 10 * clock))
+            bad("unknown ispLSI global clock source");
+        single(a, q, cell(a, 32 + clock), 0);
+    } else
+        bad("unsupported ispLSI register clock");
+
+    q = eq_equation(a->e, id, "ar");
+    single(a, q, pin(a, a->package->reset, 0), 1);
+    if (reset == 3) return;
+    unsigned t = reset == 2 ? 12 : 19;
+    if (!reset || !diverted(a, g, t) || bit(a, g, a->edge - 37, column(a, t)) ||
+        (t == 19 && !bit(a, g, 2, a->enhanced ? 9 : 16)))
+        bad("unsupported ispLSI register clear");
+    product(a, g, t, q, 0);
+}
+
+static void logic(array_t *a, unsigned index)
+{
+    unsigned g = index / 4, bank = 3 - index % 4, id = a->cell[index] - 1;
+    unsigned first = bank == 3 ? 13 : 4 * bank;
+    int fast, reg;
+    unsigned xor_mode;
+    if (a->enhanced) {
+        unsigned x = bank * 5;
+        unsigned normal = bank == 1 ? bit(a, g, 3, 8) : bit(a, g, 4, bank ? x + 4 : 6);
+        unsigned bypass = bank == 1 ? bit(a, g, 3, 7) : bit(a, g, 4, x + 2);
+        if (!normal && !bypass) bad("unknown ispLSI E output mode");
+        reg = normal && bypass;
+        fast = reg ? !bit(a, g, 4, x + 3) : !normal;
+        xor_mode = 2 * bit(a, g, 4, x + 1) + bit(a, g, 4, bank == 1 ? 4 : bank == 2 ? 9 : x);
+    } else {
+        unsigned x = 5 * bank;
+        if (bank & 1) x += 4;
+        int step = bank & 1 ? -1 : 1;
+        reg = bit(a, g, 3, bank == 2 ? 15 : x + 3 * step);
+        fast = !bit(a, g, 3, x + 2 * step);
+        xor_mode = 2 * bit(a, g, 3, x) + bit(a, g, 3, x + step);
+    }
+    sim_eq_equation_t *q = eq_equation(a->e, id, reg ? "d" : "");
+    if (fast) {
+        for (unsigned t = first; t < first + 4; t++)
+            product(a, g, t, q, 0);
+    } else {
+        sum(a, g, bank, q, 0);
+        if (xor_mode == 1) {
+            if (!diverted(a, g, first))
+                q->negated = 1;
+            else {
+                if (bit(a, g, a->edge - 37, column(a, first))) bad("missing ispLSI XOR product");
+                q->ngroups = 2;
+                product(a, g, first, q, 1);
+            }
+        } else if (xor_mode == 2 && a->enhanced) {
+            q->ngroups = 2;
+            sum(a, g, (bank + 3) % 4, q, 1);
+        } else if (xor_mode != 3)
+            bad("unsupported ispLSI XOR mode");
+    }
+    if (reg) control(a, g, id);
+}
+
+static void outputs(array_t *a)
+{
+    for (unsigned io = 0; io < 2 * a->blocks; io++) {
+        unsigned g = io / 2, x = lane(a, io), mb = g & ~7u, source = 0;
+        int enabled, invert;
+        if (a->enhanced) {
+            unsigned start = 10 * x;
+            if (field(a, g, 1, start, 8) != 255 || !bit(a, g, 2, start))
+                bad("unsupported ispLSI E output enable");
+            enabled = !bit(a, g, 1, start + 8);
+            invert = bit(a, g, 0, start + 5);
+        } else {
+            if (!bit(a, g, 0, x ? 17 : 2) || bit(a, g, 1, x ? 18 : 1) ||
+                (a->dense && bit(a, g, 1, 19 * x)))
+                bad("unsupported ispLSI output enable");
+            enabled = !bit(a, g, 0, x ? 18 : 1);
+            invert = !bit(a, g, a->blocks == 32 ? 0 : 2, a->blocks == 32 ? 6 + x : x ? 11 : 8);
+            if (bit(a, g, 2, x ? 10 : 9) || (a->blocks == 32 && !bit(a, g, 2, x ? 11 : 8)))
+                bad("unsupported ispLSI output mode");
+        }
+        for (unsigned j = 0; j < 8; j++) {
+            unsigned fuse =
+                a->enhanced ? bit(a, g, 2, 10 * x + 1 + j) : bit(a, mb + j, 1, 17 - io % 16);
+            if (fuse) continue;
+            if (source) bad("multiple ispLSI routes to one pad");
+            source = 1 + 4 * (mb + j) + io % 4;
+        }
+        if (enabled != (source != 0)) bad("ispLSI output route and enable disagree");
+        if (!enabled) continue;
+        unsigned id = pin(a, pad(a->package, io), 1);
+        single(a, eq_equation(a->e, id, ""), cell(a, source - 1), invert);
+    }
+}
+
+int lsi_decode(sim_equations_t *e, const char *device, const char *description,
+               const unsigned char *bits, unsigned count, unsigned pins, int protected_map)
+{
+    const part_t *d = identify(device);
+    for (const char *line = description; line && *line;) {
+        const char *s = line + strspn(line, " \t");
+        line = strchr(s, '\n');
+        if (line) line++;
+        if (!strncasecmp(s, "PART NAME", 9)) {
+            s += 9;
+            s += strspn(s, " \t");
+            if (*s != ':') continue;
+            s++;
+            s += strspn(s, " \t");
+        } else if (s != description)
+            continue;
+        const part_t *header = identify(s);
+        if (!header) continue;
+        if ((*device && !d) || (d && d != header)) bad("ispLSI device and header disagree");
+        d = header;
+    }
+    if (!d) return 0;
+    array_t a = {0};
+    a.e = e;
+    a.bits = bits;
+    a.blocks = d->blocks;
+    a.package = packages + d->package;
+    a.enhanced = d->name[10] == 'e';
+    a.dense = d->name[10] != 'l';
+    a.width = 10 * d->blocks;
+    a.height = rows(d);
+    a.edge = 42 + a.enhanced;
+    if (count != a.width * a.height || (pins && pins != a.package->count))
+        bad("ispLSI fuse count or package mismatch");
+    if (protected_map) bad("unsupported ispLSI security or signature field");
+    if (a.blocks == 16 && !bit(&a, 15, a.enhanced ? 3 : 0, a.enhanced ? 0 : 120))
+        bad("ispLSI Y1 must be configured as reset");
+    snprintf(e->device, sizeof(e->device), "%s", d->name);
+    e->npins = a.package->count;
+    routing(&a);
+    outputs(&a);
+    for (unsigned j = 0; j < a.count; j++)
+        logic(&a, a.pending[j]);
+    return 1;
+}

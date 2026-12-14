@@ -4145,6 +4145,24 @@ buried partner can replace its expander pair with pad feedback.
 `tests/jedsim_max5000.py` checks all nine package choices in both
 containers, including an inverted expander followed by an XOR.
 
+### ispLSI 1000
+
+The readback model uses the same package sizes and product counts as
+the LSI fitter descriptions for the original parts. The E parts and
+1048C have a denser routing pool. Read each twenty-column strip in two
+passes, even columns first. Two GLBs share a strip. The active-low
+switches in the centre select pad inputs or internal feedback. Follow
+drivers inward from bonded pads, scheduling each GLB result once so
+a register can reference itself.
+
+Package and reset references are the pin descriptions in the
+[1996 Lattice Data Book](https://bitsavers.trailing-edge.com/components/latticeSemiconductor/_dataBooks/1996_Lattice_Data_Book.pdf).
+The register fixtures in tests/jedsim_isplsi.py exercise the routing
+pool, direct clock, asynchronous clear and pad mapping. Additional
+all-pad probes exercise every bonded output and both PGA grids.
+The register vectors are a functional test of the selected paths.
+They do not qualify every possible switch or electrical mode.
+
 ### FLASH370
 
 The programming geometry in `src/sim/flash370.c` is separate from

@@ -31,6 +31,7 @@
 #include "classic.h"
 #include "max5000.h"
 #include "flash370.h"
+#include "isplsi.h"
 #include "coolrunner2.h"
 #include "export/graph.h"
 #include "pld/cupl.h"
@@ -5564,8 +5565,13 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
             note = strchr(map.fields[i], ':') + 1 + strspn(strchr(map.fields[i], ':') + 1, " \t");
         else if (extra && !strncasecmp(map.fields[i], "ND EP", 5)) note = map.fields[i] + 3;
     part = dup_string(note, "initialization");
+    int lsi_restricted = 0;
     const char *package_note = "";
     for (size_t i = 0; extra && i < map.nfields; i++) {
+        const char *s = map.fields[i];
+        if (((*s == 'G' || *s == 'g') && s[1 + strspn(s + 1, " \t")] != '0') ||
+            *s == 'U' || *s == 'u' || !strncasecmp(s, "N User Electronic", 17))
+            lsi_restricted = 1;
         if (strncasecmp(map.fields[i], "NOTE PACKAGE ", 13)) continue;
         const char *value = map.fields[i] + 13;
         value += strspn(value, " \t");
@@ -5612,7 +5618,10 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
                          g_pld.device : g_jed.device;
     if (extra) {
         const char *hint = *part ? part : !strncasecmp(design, "EP", 2) ? design : "";
-        int matrix = flash370_decode(extra, device, *part ? part : design, package_note,
+        int matrix = lsi_decode(extra, device, design, g_jed.fuses, g_jed.nfuses,
+                                g_jed.qp, lsi_restricted);
+        if (!matrix)
+            matrix = flash370_decode(extra, device, *part ? part : design, package_note,
                                      g_jed.fuses, g_jed.nfuses, g_jed.qp);
         if (!matrix)
             matrix = cr2_decode(extra, device, *part ? part : design,

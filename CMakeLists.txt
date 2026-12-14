@@ -114,6 +114,7 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/jedload.c
     src/sim/classic.c
     src/sim/flash370.c
+    src/sim/isplsi.c
     src/sim/max5000.c
     src/sim/coolrunner2.c
     src/sim/matrix.c
@@ -1758,6 +1759,8 @@ if(Python3_EXECUTABLE)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_matrix.py" "$<TARGET_FILE:csim>")
     add_test(NAME jedsim_max5000 COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_max5000.py" "$<TARGET_FILE:jedsim>")
+    add_test(NAME jedsim_isplsi COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_isplsi.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_cr2 COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_cr2.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_flash370 COMMAND "${Python3_EXECUTABLE}" -B
