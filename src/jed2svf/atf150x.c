@@ -173,6 +173,7 @@ long atf150x_flash_to_jed(const j2s_target *t, unsigned a, unsigned b)
 static void word_of(const j2s_target *t, const uint8_t *fuses, unsigned a, uint8_t *w)
 {
     unsigned width = atf150x_word_width(t, a);
+    memset(w, 0, bit_bytes(width));
     for (unsigned b = 0; b < width; b++) {
         long f = atf150x_flash_to_jed(t, a, b);
         bit_put(w, b, f < 0 || fuses[f]);
