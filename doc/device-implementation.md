@@ -4127,6 +4127,41 @@ with the Altera Classic EPLD Family Data Sheet, Table 32, p. 785.
 and registered outputs across the four quadrants. The package mapping
 does not qualify placement or nonfunctional programming settings.
 
+### FLASH370
+
+The programming geometry in `src/sim/flash370.c` is separate from
+the Cypress fitter catalog. Each of the five files under
+`devices/readback/flash370` with a `.map` suffix lists measured fanout
+from a pad or macrocell to lane and selector pairs. Pair j serves
+blocks j and B−1−j. The generator checks for missing sources,
+duplicate destinations and invalid selectors. Each cell sees a
+window of 16 product terms through 12 switches. Two products share
+one switch at each multiple of four. The six dedicated inputs
+follow the bonded I/O pads. The PGA files list coordinates in this
+same order. The data were derived with synthetic single-source,
+single-switch and pin probes. The portable tests construct images
+without accessing these files.
+
+### CoolRunner-II
+
+`tools/coolrunner2.py` reads the Project Combine database documented
+in `third_party/prjcombine/README.lincupl.md`. The interconnect selectors
+appear least significant bit first in the JEDEC stream. Each block
+has 40 selectors, 56 pairs of 40-bit literal masks, a 56 by 16 OR
+plane and 16 macrocell records. Records are 27 bits on the small
+dies and 29 or 16 bits on larger dies, according to the presence
+of an I/O buffer on the die. Package bonding is a separate step.
+The work list in `src/sim/coolrunner2.c` follows active outputs to
+the sums and storage they use, including feedback across blocks.
+The graph retains initial state, dual-edge triggers, open-drain
+drivers and input termination. `jedsim_cr2` covers all packages and
+cross-block buried registers on each larger die.
+
+`src/sim/matrix.c` bridges the csim phase to the graph state machine.
+The phase retains its 255-position ceiling and rejects preloads
+without physical storage bindings. Use the counted interface for
+larger packages. `csim_matrix` checks the supported vector-file path.
+
 ### PAL, GAL and MAPL compatibility
 
 `src/sim/pld` contains the compatibility parser, family modules and

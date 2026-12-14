@@ -574,8 +574,13 @@ static void print_json(FILE *out, const sim_equations_t *e, const eq_metadata_t 
         fputs(", \"ext\": ", out);
         json_string(out, s->ext);
         fprintf(out, ", \"pin\": %u, \"role\": \"%s\", \"low\": %s, \"named\": %s, "
-                "\"unused\": %s}", s->pin, role_name(s->role), s->low ? "true" : "false",
+                "\"unused\": %s", s->pin, role_name(s->role), s->low ? "true" : "false",
                 s->named ? "true" : "false", s->unused ? "true" : "false");
+        if (s->initial) fputs(", \"initial\": 1", out);
+        if (s->dual) fputs(", \"dual_edge\": true", out);
+        if (s->drain) fputs(", \"open_drain\": true", out);
+        if (s->termination) fprintf(out, ", \"termination\": %u", s->termination);
+        fputc('}', out);
     }
     fputs("\n  ],\n  \"equations\": [", out);
     int first = 1;

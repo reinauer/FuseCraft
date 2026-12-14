@@ -7,6 +7,7 @@ import sys
 import tempfile
 
 from jedsim_flash370 import images
+from jedsim_cr2 import images as cr2_images
 from jedsim_classic import image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src/sim/pld/tests'))
@@ -39,6 +40,14 @@ def check():
         if part == 'cy7c374g':
             vectors(['BALL_K6', 'BALL_F2', 'BALL_B5'], steps)
     vectors([59, 19, 143], ['00L', '1CL'], fail=True)
+    for name, meta in cr2_images():
+        path.write_bytes(Path('cr.jed').read_bytes())
+        count = int(name[-3:]) if name[-3:].isdigit() else int(name[-2:])
+        if count > 255:
+            p = subprocess.run([tool, '-fl', 'flash'], capture_output=True, text=True)
+            assert p.returncode and 'capacity' in p.stdout + p.stderr
+        else:
+            vectors(meta['pins'].values(), steps)
     path.write_bytes(image())
     vectors([2, 13, 22], steps)
     for d in DEVICES:

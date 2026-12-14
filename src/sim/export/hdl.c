@@ -29,6 +29,9 @@ static void verilog_reg(FILE *f, const storage_t *r)
     if (r->clear) fprintf(f, "if (n%u) n%u <= 1'b0;\n    else ", r->clear, q);
     if (r->preset) fprintf(f, "if (n%u) n%u <= 1'b1;\n    else ", r->preset, q);
     if (r->latch) fprintf(f, "if (n%u) ", r->clock);
+    else if (r->dual)
+        fprintf(f, "if ((prev%u === 1'b0 && n%u === 1'b1) || (prev%u === 1'b1 && n%u === 1'b0)) ",
+                q, r->clock, q, r->clock);
     else fprintf(f, "if (prev%u === 1'b0 && n%u === 1'b1) ", q, r->clock);
     if (r->sync_set) fprintf(f, "if (n%u) n%u <= 1'b1;\n    else ", r->sync_set, q);
     if (r->enable != 1) fprintf(f, "if (n%u) ", r->enable);
@@ -55,7 +58,9 @@ static void vhdl_reg(FILE *f, const storage_t *r)
         fprintf(f, "n%u = '1' and n%u = '1' then n%u <= 'X';\n    elsif ", r->clear, r->preset, q);
     if (r->clear) fprintf(f, "n%u = '1' then n%u <= '0';\n    elsif ", r->clear, q);
     if (r->preset) fprintf(f, "n%u = '1' then n%u <= '1';\n    elsif ", r->preset, q);
-    fprintf(f, r->latch ? "n%u = '1' then\n" : "rising_edge(n%u) then\n", r->clock);
+    if (r->dual)
+        fprintf(f, "rising_edge(n%u) or falling_edge(n%u) then\n", r->clock, r->clock);
+    else fprintf(f, r->latch ? "n%u = '1' then\n" : "rising_edge(n%u) then\n", r->clock);
     if (r->sync_set) fprintf(f, "      if n%u = '1' then n%u <= '1';\n      else\n", r->sync_set, q);
     if (r->enable != 1) fprintf(f, "      if n%u = '1' then\n", r->enable);
     fprintf(f, "      n%u <= ", q);
@@ -175,9 +180,9 @@ static void write_json(FILE *f, const graph_t *g)
         if (!r->q) continue;
         fprintf(f, "%s\n{\"id\":%u,\"q\":%u,\"data\":%u,\"clock\":%u,\"enable\":%u,"
                 "\"clear\":%u,\"preset\":%u,\"sync_set\":%u,\"initial\":%d,"
-                "\"toggle\":%d,\"latch\":%d,\"reset_first\":%d}", first ? "" : ",",
+                "\"toggle\":%d,\"latch\":%d,\"reset_first\":%d%s}", first ? "" : ",",
                 i, r->q, r->data, r->clock, r->enable, r->clear, r->preset, r->sync_set,
-                r->init, r->toggle, r->latch, r->reset_first);
+                r->init, r->toggle, r->latch, r->reset_first, r->dual ? ",\"dual_edge\":1" : "");
         first = 0;
     }
     fputs("]}\n", f);
@@ -411,7 +416,20 @@ static int write_equations(FILE *out, const char *path, const char *library, con
             ok = 0;
         }
     }
+    if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "xc2c", 4)) {
+        snprintf(error, size, "%s needs a CoolRunner-II fitter, use --profile=portable", e.device);
+        ok = 0;
+    }
     if (format == -2) {
+        for (unsigned i = 0; ok && i < e.nsignals; i++) {
+            const sim_eq_signal_t *s = &e.signals[i];
+            if (!s->unused && (s->dual || s->initial || s->drain)) {
+                snprintf(error, size, "virtual CUPL cannot preserve %s on %s",
+                         s->dual ? "dual-edge storage" : s->initial ? "power-up high" : "open drain",
+                         s->name);
+                ok = 0;
+            }
+        }
         if (e.npins > 200) {
             snprintf(error, size, "virtual CUPL supports at most 200 package positions");
             ok = 0;

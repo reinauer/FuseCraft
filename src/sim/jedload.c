@@ -30,6 +30,7 @@
 #include "pld/model.h"
 #include "classic.h"
 #include "flash370.h"
+#include "coolrunner2.h"
 #include "export/graph.h"
 #include "pld/cupl.h"
 #include "jedread.h"
@@ -5609,6 +5610,9 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
         const char *hint = *part ? part : !strncasecmp(design, "EP", 2) ? design : "";
         int matrix = flash370_decode(extra, device, *part ? part : design, package_note,
                                      g_jed.fuses, g_jed.nfuses, g_jed.qp);
+        if (!matrix)
+            matrix = cr2_decode(extra, device, *part ? part : design,
+                                g_jed.fuses, g_jed.nfuses, g_jed.qp);
         if (!matrix)
             matrix = classic_decode(extra, device, hint, g_jed.fuses, g_jed.nfuses, g_jed.qp);
         if (!matrix)

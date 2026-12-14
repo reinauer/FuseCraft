@@ -15,7 +15,7 @@ typedef struct {
 
 typedef struct {
     unsigned q, data, clock, enable, clear, preset, sync_set;
-    int toggle, latch, init, reset_first;
+    int toggle, latch, init, reset_first, dual;
 } storage_t;
 
 typedef struct {

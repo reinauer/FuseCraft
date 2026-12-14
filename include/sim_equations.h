@@ -35,6 +35,8 @@ typedef struct {
     unsigned char low;      /* declared active low (Pin n = !name) */
     unsigned char named;    /* the name comes from the .pld file */
     unsigned char unused;   /* a node or intermediate no pin depends on */
+    unsigned char initial, dual; /* storage power-up and dual-edge trigger */
+    unsigned char drain, termination; /* physical output and pad attributes */
 } sim_eq_signal_t;
 
 typedef struct {

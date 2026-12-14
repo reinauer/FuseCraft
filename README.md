@@ -240,7 +240,7 @@ src/gui/       lincupl, linsim and their shared code
 doc/help/      help pages and the example designs they show
 third_party/espresso/  Berkeley Espresso 2.5.1 (minimization level -m4)
 third_party/openmachxl/  OpenMACHXL, for machfitr (git submodule)
-third_party/prjcombine/  XC9500XL and XC9500 databases the device tables are generated from
+third_party/prjcombine/  XC9500, XC9500XL and CoolRunner-II device databases
 third_party/prjbureau/   origin and licence of the ATF150x programming documentation jed2svf follows
 third_party/re4k/        origin and licence of the ispMACH 4000 fuse maps the device tables are generated from
 ```
@@ -259,7 +259,7 @@ BSD 2-Clause; see [LICENSE](LICENSE). Berkeley Espresso in
 `third_party/espresso` has its own license
 (`third_party/espresso/COPYRIGHT`). OpenMACHXL in `third_party/openmachxl`
 is under its own BSD 2-Clause license (`third_party/openmachxl/LICENSE`).
-The XC9500XL and XC9500 device tables in `src/xc95fit/xc95_tables.c` are generated from
+The XC9500, XC9500XL and CoolRunner-II device tables are generated from
 the Project Combine databases in `third_party/prjcombine`, which is under the
 0BSD license (`third_party/prjcombine/LICENSE-0BSD.txt`); the XC9500XL and
 XC9500 programming of `jed2svf` follows its documentation.
