@@ -168,6 +168,16 @@ int jtag_runtest_sec(jtag_sink *s, double seconds)
     return s->put(s, &c);
 }
 
+int jtag_runtest(jtag_sink *s, unsigned long count, double seconds)
+{
+    jtag_cmd c;
+    cmd_init(&c, JC_RUNTEST);
+    c.run_state = JS_IDLE;
+    c.run_count = count;
+    c.min_time = seconds;
+    return s->put(s, &c);
+}
+
 int jtag_state(jtag_sink *s, int state)
 {
     jtag_cmd c;

@@ -288,6 +288,7 @@ add_library(jed2svf_core STATIC
     src/jed2svf/atf150x.c
     src/jed2svf/device.c
     src/jed2svf/jtag.c
+    src/jed2svf/lc4k.c
     src/jed2svf/play.c
     src/jed2svf/svf.c
     src/jed2svf/xc95.c

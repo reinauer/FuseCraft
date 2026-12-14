@@ -96,12 +96,13 @@ the device list of the current library, and the
 
 <h2 id="jed2svf">jed2svf: JTAG programming files</h2>
 <pre class="syntax">jed2svf [-d device] [-o out.svf|out.xsvf] [--mode program|verify|erase|blank]
-        [--no-erase] [--no-verify] [--protect] design.jed
+        [--no-erase] [--no-verify] [--protect] [--any-revision] design.jed
 jed2svf --to-jed [-d device] -o out.jed in.svf|in.xsvf</pre>
 <p><tt>jed2svf</tt> writes the file a JTAG player (OpenOCD, UrJTAG, a
 microcontroller running XSVF) needs to program an ATF1502AS, ATF1504AS
-or ATF1508AS (and their ASV and ASL versions), or a CPLD of the
-XC9500XL or XC9500 family, in the circuit.  By
+or ATF1508AS (and their ASV and ASL versions), a CPLD of the
+XC9500XL or XC9500 family, or an ispMACH 4000 CPLD (LC4032 to LC4512),
+in the circuit.  By
 default the file erases the device, programs it and verifies it.  The
 device comes from the fuse map or from <tt>-d</tt>; the extension of
 <tt>-o</tt> chooses SVF or XSVF.</p>
@@ -111,6 +112,7 @@ device comes from the fuse map or from <tt>-d</tt>; the extension of
 <tr><td><tt>--mode erase</tt>, <tt>--mode blank</tt></td><td>Erase the device; check that it is erased.</td></tr>
 <tr><td><tt>--no-erase</tt>, <tt>--no-verify</tt></td><td>Leave out those steps.</td></tr>
 <tr><td><tt>--protect</tt></td><td>Set the read protection after the verify.</td></tr>
+<tr><td><tt>--any-revision</tt></td><td>Accept every revision of the device in the IDCODE check.</td></tr>
 <tr><td><tt>--to-jed</tt></td><td>Play an SVF or XSVF file through a model of the device and write the fuse map it programs.</td></tr>
 </table>
 <pre class="shell">jed2svf counter.jed                    # counter.svf

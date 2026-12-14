@@ -5,10 +5,11 @@
  */
 #include "target.h"
 
-int j2s_by_name(const char *name, j2s_target *t)
+int j2s_by_name(const char *name, unsigned long nfuses, j2s_target *t)
 {
     int r = atf150x_by_name(name, t);     /* -1: a version that is refused */
-    return r ? r : xc95_by_name(name, t);
+    if (r) return r;
+    return xc95_by_name(name, t) || lc4k_by_name(name, nfuses, t);
 }
 
 int j2s_by_fuses(unsigned long nfuses, j2s_target *t)
@@ -20,6 +21,7 @@ int j2s_by_idcode(unsigned ir_len, uint32_t ir_idcode, uint32_t idcode, uint32_t
 {
     if (ir_len == 10 && ir_idcode == 0x059) return atf150x_by_idcode(idcode, mask, t);
     if (ir_len == 8 && ir_idcode == 0xfe) return xc95_by_idcode(idcode, mask, t);
+    if (ir_len == 8 && ir_idcode == 0x16) return lc4k_by_idcode(idcode, mask, t);
     return 0;
 }
 
@@ -31,5 +33,7 @@ void j2s_list_devices(FILE *fp)
     xc95_list(fp, 1);
     fputs("\nXC9500:", fp);
     xc95_list(fp, 0);
+    fputs("\nispMACH 4000:", fp);
+    lc4k_list(fp);
     fputc('\n', fp);
 }
