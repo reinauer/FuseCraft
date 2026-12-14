@@ -515,6 +515,15 @@ property lattice { tPD = 5; timing_netlist = on };
 | `tPD` | the fastest grade of the device | Speed grade of the delays: `tPD = 5` for `-5`, `tPD = 7.5` for `-75`. |
 | `timing_netlist` | `off`, `on` | The same as `Verilog_sim = sdf`. |
 | `Verilog_sim` | `off`, `verilog`, `sdf` | Write a Verilog netlist of the fitted device, with `sdf` also an SDF file of its delays. |
+| `tpd_target`, `tco_target`, `tsu_target` | none | A timing target in ns for all tPD, tCO or tSU paths. |
+| `fmax_target` | none | A timing target in MHz for the fMAX of all clocks. |
+
+The timing targets steer the timing-driven fit: of its fits for speed it
+keeps the one that misses its targets by least, and the report lists each
+target with its limit, the longest path it bounds and the slack. A target
+missed is a warning; the fit is written all the same. Targets for single
+signals go into the `[Timing Constraints]` section of a `.lci` file given
+to `machfitr` (`tPD_0 = 7.5, a, y;`, `fMAX_0 = 100, clk, clk;`).
 
 Other names of class `lattice`, such as `TIMER_DIV`, are not passed as
 options; a value `machfitr` does not take stops the fit with its message. With

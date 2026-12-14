@@ -456,7 +456,14 @@ statement of class <tt>lattice</tt>; cupl passes each to the fitter as
 <tr><td><tt>tPD</tt></td><td>the fastest grade of the device</td><td>Speed grade of the path delays (<tt>5</tt> for <tt>-5</tt>, <tt>7.5</tt> for <tt>-75</tt>).</td></tr>
 <tr><td><tt>timing_netlist</tt></td><td><tt>off</tt>, <tt>on</tt></td><td>Write a Verilog netlist of the fitted device (<tt>.vo</tt>) and an SDF file with its delays (<tt>.sdo</tt>).</td></tr>
 <tr><td><tt>Verilog_sim</tt></td><td><tt>OFF</tt>, <tt>Verilog</tt>, <tt>sdf</tt></td><td>The netlist without or with the SDF file.</td></tr>
+<tr><td><tt>tpd_target</tt>, <tt>tco_target</tt>, <tt>tsu_target</tt></td><td>none</td><td>A timing target in ns for all tPD, tCO or tSU paths.</td></tr>
+<tr><td><tt>fmax_target</tt></td><td>none</td><td>A timing target in MHz for the fMAX of all clocks.</td></tr>
 </table>
+<p>The fit for speed keeps the placement that misses the timing targets
+by least; the report lists each target with its limit, the longest path
+it bounds and the slack.  A target missed is a warning, and the JEDEC
+file is written all the same:</p>
+<pre class="syntax">property lattice { fmax_target = 100; tpd_target = 7.5 };</pre>
 <p>Other names of class <tt>lattice</tt> are not passed to the fitter as
 options.  The cells of the netlist are in <tt>lc4k_cells.v</tt>, installed beside
 <tt>atf150x_cells.v</tt>; compiled with <tt>LINCUPL_SDF_ANNOTATE</tt>

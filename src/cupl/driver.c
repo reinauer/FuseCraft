@@ -451,7 +451,9 @@ static int cuplk_fitter_args(char *text, char **argv, int capacity)
 
 #define LC4K_REPORT_LETTER 'R'
 
-static const char *const k_lc4k_options[] = { "timing_report", "tPD", "Verilog_sim", "timing_netlist" };
+static const char *const k_lc4k_options[] = {
+    "timing_report", "tPD",        "Verilog_sim", "timing_netlist",
+    "tpd_target",    "tco_target", "tsu_target",  "fmax_target"};
 #define LC4K_OPTIONS (int)(sizeof(k_lc4k_options) / sizeof(k_lc4k_options[0]))
 
 typedef struct {

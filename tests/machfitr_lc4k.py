@@ -62,6 +62,10 @@ netlist, annotated from its SDF file and compiled with the cell library
 staged in share/lincupl/verilog, shows the reported tPD, tCO, tR, tOE and
 tOD.
 
+Timing targets: PROPERTY lattice { tpd_target = 50; fmax_target = 1000 }
+reaches machfitr, whose report lists both, the first met, the second
+missed; cupl shows the warning of the miss and writes the map.
+
 A design for mach445 that reads a tristate combinational output and a
 tristate register at their pins and their macrocells (x.PIN, x.FB in the
 PLA) fits.
@@ -620,7 +624,8 @@ def check_timed(work, cells):
         return round(value + 1e-9, 1)
 
     y, q = outputs['y'], outputs['q']
-    assert ns(y[5], y, 1) == 8.0, ('tPD', y)
+    # y = a & b takes the 5-PT fast path, which bypasses the macrocell
+    assert y[4] == '5-PT' and ns(y[5]) == 7.5, ('tPD', y)
     for name in ('q', 'c', 'e'):
         assert ns(outputs[name][7], outputs[name], -1) == 4.5, ('tCO', outputs[name])
     assert q[10] == 'r1' and ns(q[9], q, 1) == 9.0, ('tR', q)
@@ -642,6 +647,27 @@ def check_timed(work, cells):
     want = {'tPD': y[5], 'tCO': q[7], 'tR': q[9], 'tOE': z[11], 'tOD': z[12]}
     assert got == want, ('simulated', got, 'reported', want, sim.stdout + sim.stderr)
     return 2
+
+
+# ---- timing targets ------------------------------------------------------
+TARGETS = '''property lattice { tpd_target = 50; fmax_target = 1000 };
+PIN 43 = clk; PIN = a; PIN = b; PIN = y; PIN = q;
+y = a & b;
+q.d = !q & a; q.ck = clk;
+'''
+
+
+def check_targets(work):
+    """the targets of PROPERTY lattice in the report, a miss a warning"""
+    p, output, jed = fit(work, 'targets', 'lc4032v-tq48', TARGETS)
+    assert p.returncode == 0 and jed.is_file(), output
+    report = (work / 'targets.fit').read_text()
+    rows = {line.split()[0]: line.split() for line in
+            report.split('\nTiming targets\n')[1].split('\n\n')[0].splitlines()[1:-1]}
+    assert rows['tpd_target'][1:5] == ['tPD', '*', '*', '50.00'] and rows['tpd_target'][7] == 'met', rows
+    assert rows['fmax_target'][1:5] == ['fMAX', '*', '*', '1.00'] and rows['fmax_target'][7] == 'missed', rows
+    assert re.findall(r'warning: timing target (\S+):', output) == ['fmax_target'], output
+    return 1
 
 
 # ---- MACH 4: reads of the pin and the macrocell ---------------------------
@@ -758,6 +784,7 @@ with tempfile.TemporaryDirectory(prefix='machfitr_lc4k ') as tmp:
 
     # The path delays and the timing simulation netlist.
     checks += check_timed(work, bindir.parent / 'share/lincupl/verilog/lc4k_cells.v')
+    checks += check_targets(work)
 
     # MACH 4: x.PIN and x.FB in the PLA.
     fitted(work, 'mach', 'mach445', MACH_READS)
