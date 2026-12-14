@@ -99,6 +99,19 @@ per signal of <tt>ORDER</tt>:</p>
 <tr><td><tt>N</tt></td><td>outputs</td><td>Do not check the output.</td></tr>
 <tr><td><tt>*</tt></td><td>outputs</td><td>Do not check; the listing shows the simulated value.</td></tr>
 </table>
+<p>An I/O pin that its output does not drive reads the level the test
+vector gives it (<tt>0</tt>, <tt>1</tt>, or <tt>X</tt> for an unknown
+level).  If the vector does not drive it either, the pin of an ATF1502,
+ATF1504 or ATF1508 reads the level its pin keeper holds: the last level
+the pin had, from its output or from a vector, and unknown before it had
+one.  The fitter switches the keeper on unless the design says
+<tt>property atmel { pin_keep = off };</tt> (see
+<a href="fitters.html#property">fitter options</a>); csim reads this from
+the design's <tt>.pld</tt> file beside the <tt>.abs</tt> file, and the
+pin reads unknown without the keeper.  The simulation of the fuse map
+takes the keeper from the map.</p>
+<p class="note">The original's simulator read such a pin as unknown also
+with the keeper on.</p>
 <p>A register may be clocked by another signal of the design, for
 example by the register before it in a ripple counter
 (<tt>q1.ck = q0;</tt>).  It loads when that signal rises while the

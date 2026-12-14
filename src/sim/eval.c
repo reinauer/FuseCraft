@@ -142,6 +142,20 @@ static int vector_level_of_pin(int sym, int number)
     return LV_UNKNOWN;
 }
 
+/* Whether the test vector gives pin `number` the value X, an unknown
+ * level that it drives. */
+static int vector_drives_pin_unknown(int sym, int number)
+{
+    for (int i = 0; i < g_value_count; i++) {
+        const order_t *o = &g_order[i];
+        if ((g_vsima ? strcmp(g_syms[sym].name, g_syms[o->sym_index].name) == 0 : o->pin == number) &&
+            o->value == T_VAL_X) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Combine two output enable signals with one of the k_enable_mix tables. */
 static int mix_enables(const uint8_t *table, int second, int first)
 {
@@ -947,15 +961,22 @@ int eval_internal_feedback(int sym, int pass)
 }
 
 /* Feed the level at an I/O pin back: when the buffer is off, the level the
- * test vector applies to the pin. */
+ * test vector applies to the pin; when the vector does not drive it, the
+ * level a pin keeper holds (unknown without one). */
 static void feed_back_pin(int sym, int pin_level)
 {
+    int level = pin_level;
     if (pin_level == LV_HIGHZ) {
-        int given = vector_level_of_pin(sym, g_cells[sym].number);
-        set_input_value((given == LV_HIGH || given == LV_LOW) ? given : LV_UNKNOWN, sym);
-    } else {
-        set_input_value(pin_level, sym);
+        level = vector_level_of_pin(sym, g_cells[sym].number);
+        if (level != LV_HIGH && level != LV_LOW) {
+            level = g_pin_keeper && !vector_drives_pin_unknown(sym, g_cells[sym].number) ?
+                    (int8_t)g_pad_kept[sym] : LV_UNKNOWN;
+        }
     }
+    if (g_pin_keeper && (level == LV_HIGH || level == LV_LOW)) {
+        g_pad_kept[sym] = (uint8_t)level;
+    }
+    set_input_value(level, sym);
 }
 
 /* I/O pin (pin type 0x25) */

@@ -383,6 +383,7 @@ static struct {
     pld_field_t *fields;        /* FIELD statements, sorted by name */
     int use_names;              /* the simulated device has these pin numbers */
     int interactive;            /* csim: report unusable names */
+    int pin_keep_off;           /* PROPERTY ATMEL { pin_keep = off } */
 } g_pld;
 
 /* -------------------------------------------------------------------------
@@ -5208,6 +5209,38 @@ static void blank_comments(char *text)
     }
 }
 
+/* PROPERTY ATMEL { name = value; ... } statements: the fitter of the
+ * ATF150x keeps its pin keeper on unless pin_keep is off. */
+static void read_pld_properties(const char *text)
+{
+    for (const char *s = text; *s != '\0'; s++) {
+        char word[NAME_SIZE];
+        const char *p = s;
+        if (!is_alpha(*s) || (s > text && (is_alnum(s[-1]) || s[-1] == '_')) ||
+            !read_word(&p, word) || strcasecmp(word, "property") != 0 ||
+            !read_word(&p, word) || strcasecmp(word, "atmel") != 0 || !take(&p, '{')) {
+            continue;
+        }
+        while (*p != '\0' && *p != '}') {
+            char name[NAME_SIZE], value[NAME_SIZE];
+            if (read_word(&p, name)) {
+                take(&p, '=');
+                if (read_word(&p, value) && strcasecmp(name, "pin_keep") == 0 &&
+                    strcasecmp(value, "off") == 0) {
+                    g_pld.pin_keep_off = 1;
+                }
+            }
+            while (*p != '\0' && *p != ';' && *p != '}') {
+                p++;
+            }
+            if (*p == ';') {
+                p++;
+            }
+        }
+        s = *p == '\0' ? p - 1 : p;
+    }
+}
+
 /* Read the declarations of <design>.pld, if the file is there. */
 static void read_pld(void)
 {
@@ -5227,6 +5260,7 @@ static void read_pld(void)
     pp_flush(1);
     text[g_pp.length] = '\0';
     blank_comments(text);
+    read_pld_properties(text);
     /* statements end with ';'; a declaration also starts at the start of
      * a line, whatever stands in front of it */
     for (char *s = text; *s != '\0'; ) {
@@ -5251,6 +5285,13 @@ static void read_pld(void)
         s = end + 1;
     }
     free_tracked(text);
+}
+
+int pld_pin_keep_off(void)
+{
+    memset(&g_pld, 0, sizeof(g_pld));
+    read_pld();
+    return g_pld.pin_keep_off;
 }
 
 static int pin_by_name(const char *name)

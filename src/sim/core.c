@@ -168,6 +168,7 @@ static void init_levels(void)
     /* An omitted PD column keeps the device awake, like an omitted OE
      * keeps its outputs enabled. Explicit X remains indeterminate. */
     if (pd >= 0) g_vec_level[pd] = LV_LOW;
+    if (g_pad_kept != NULL) memset(g_pad_kept, LV_UNKNOWN, (size_t)g_nsyms);
     int level;
     switch (hdr[0x31]) {
     case 1: level = LV_LOW; break;
@@ -255,6 +256,25 @@ void reset_simulation(void)
     }
 }
 
+/* The ATF1502, ATF1504 and ATF1508 hold an undriven I/O pin at the last
+ * level it had with their pin keeper. Their fitter switches it on unless
+ * the design's PROPERTY ATMEL { pin_keep = off } or the fitter's extended
+ * mode ($LINCUPL_FIT150X_MODE=extended) leaves it off; a fuse map says
+ * itself whether it is on (jed150x.c). */
+static int design_pin_keeper(void)
+{
+    const char *mode = getenv("LINCUPL_FIT150X_MODE");
+    if ((g_options & OPT_FUSEMAP) || (strncasecmp(g_device_name, "f1502", 5) != 0 &&
+                                      strncasecmp(g_device_name, "f1504", 5) != 0 &&
+                                      strncasecmp(g_device_name, "f1508", 5) != 0)) {
+        return 0;
+    }
+    if (mode != NULL && strcmp(mode, "extended") == 0) {
+        return 0;
+    }
+    return !pld_pin_keep_off();
+}
+
 /* Allocate the per-row and per-symbol state, bind the symbols to their
  * macrocell models and set the power-up levels. */
 void sim_allocate(void)
@@ -282,6 +302,8 @@ void sim_allocate(void)
     g_sig_is_clock = alloc_tracked(n, what);
     g_sig_saved = alloc_tracked(n, what);
     g_node_level = alloc_tracked(n, what);
+    g_pad_kept = alloc_tracked(n, what);
+    g_pin_keeper = design_pin_keeper();
     memset(g_sig_saved, LV_LOW, n);
     memset(g_vec_level, LV_UNKNOWN, n);
     /* The three planes of the input vector are one block; a few accesses
