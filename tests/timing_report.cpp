@@ -116,6 +116,25 @@ int main(int argc, char **argv) {
               "clock periods without register paths and derived endpoints retained");
     }
 
+    // machfitr's ispMACH 4000 report has a Path column after Slew.
+    const auto lc4k = TimingReport::parse(QStringLiteral(
+        "Design t fitted to lc4032v-tq48 (LC4032V-T48)\n\n** Path Delays **\n\n"
+        "Timing model : LC4032V, speed grade -5 (5 ns)\n\nOutputs\n"
+        "Pin   Output          Type Slew Path      tPD from               tCO clock               tR from               tOE    tOD OE\n"
+        "3     q               D    fast direct      - -                 3.35 clk                  - -                    -      - on\n"
+        "44    t               C    fast ORP      5.45 a                    - -                    - -                 9.00   9.00 global\n"
+        "\nRegisters\nMC    Register        Type Clock           Kind       tSU    tH data             tSU CE  tH CE\n"
+        "A6    q               D    clk             block     3.00  0.00 d                     -      -\n"));
+    check(lc4k.recognized() && lc4k.device == QStringLiteral("LC4032V") && lc4k.paths.size() == 10 &&
+              lc4k.registers.size() == 1, "ispMACH 4000 outputs and registers recognized");
+    if (lc4k.paths.size() == 10) {
+        check(lc4k.paths[1].kind == QStringLiteral("tCO") && lc4k.paths[1].maximum.number == 3.35 &&
+                  lc4k.paths[1].from == QStringLiteral("clk") && lc4k.paths[5].maximum.number == 5.45 &&
+                  lc4k.paths[8].kind == QStringLiteral("tOE") && lc4k.paths[8].maximum.number == 9.0 &&
+                  lc4k.paths[5].detail == QStringLiteral("C, fast slew, ORP; OE global"),
+              "ispMACH 4000 Path column kept out of the delays");
+    }
+
     const auto structural = TimingReport::parse(QString::fromLatin1(mach));
     check(structural.paths.size() == 8 && structural.units == QStringLiteral("switch-matrix passes"),
           "MACH structural units preserved");

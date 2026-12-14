@@ -414,6 +414,34 @@ refused.  The <tt>xc95180pq160</tt> and <tt>xc95180hq208</tt> entries
 cannot be fitted: the fitter has no device data for the XC95180 and
 says so.</p>
 
+<h2 id="machfitr">ispMACH 4000 fitter</h2>
+<p>For the ispMACH 4000 devices (<tt>lc4032v-tq44</tt> ...
+<tt>lc4512c-tq176</tt>) cupl writes the design as a fitter PLA
+(<tt>.pla</tt>) and runs <tt>machfitr</tt>, which writes the JEDEC file
+and a fit report, <tt><i>design</i>.fit</tt>: the macrocells, terms and
+GLB inputs used, the pin and macrocell of every signal and, at its end,
+the path delays of the fit.  Timing options are set with a PROPERTY
+statement of class <tt>lattice</tt>; cupl passes each to the fitter as
+<tt>-str <i>name</i> <i>value</i></tt>:</p>
+<pre class="syntax">property lattice { tPD = 5; timing_netlist = on };</pre>
+<table>
+<tr><th>Property</th><th>Values (default first)</th><th>Effect</th></tr>
+<tr><td><tt>timing_report</tt></td><td><tt>on</tt>, <tt>off</tt>, <tt>all</tt></td><td>The path delays in the <tt>.fit</tt> report; <tt>all</tt> adds every path.</td></tr>
+<tr><td><tt>tPD</tt></td><td>the fastest grade of the device</td><td>Speed grade of the path delays (<tt>5</tt> for <tt>-5</tt>, <tt>7.5</tt> for <tt>-75</tt>).</td></tr>
+<tr><td><tt>timing_netlist</tt></td><td><tt>off</tt>, <tt>on</tt></td><td>Write a Verilog netlist of the fitted device (<tt>.vo</tt>) and an SDF file with its delays (<tt>.sdo</tt>).</td></tr>
+<tr><td><tt>Verilog_sim</tt></td><td><tt>OFF</tt>, <tt>Verilog</tt>, <tt>sdf</tt></td><td>The netlist without or with the SDF file.</td></tr>
+</table>
+<p>Other names of class <tt>lattice</tt> are not passed to the fitter as
+options.  The cells of the netlist are in <tt>lc4k_cells.v</tt>, installed beside
+<tt>atf150x_cells.v</tt>; compiled with <tt>LINCUPL_SDF_ANNOTATE</tt>
+defined, the netlist annotates itself from <tt><i>design</i>.sdo</tt>:</p>
+<pre class="shell">iverilog -g2012 -gspecify -DLINCUPL_SDF_ANNOTATE -o sim design_tb.v design.vo \
+  /usr/local/share/lincupl/verilog/lc4k_cells.v</pre>
+<p>An output with an output enable has two sources: <tt>x.io</tt> reads
+its pin, which carries what drives it from outside while the output is
+disabled, and the bare name <tt>x</tt> reads the pin too, unless the
+design also reads <tt>x.io</tt>; then <tt>x</tt> reads the macrocell.</p>
+
 <h2 id="command">Running a fitter by hand</h2>
 <pre class="shell">fit1502 -i cpld.tt2 -CUPL -dev P1502C44 -JTAG ON
 fit1502 -h2                     # list of all -strategy options</pre>

@@ -31,6 +31,8 @@ void parsePaths(TimingReport &report, const QStringList &lines) {
         "^(.*?) \\((.*?)\\): (?:register to register (\\S+) ns(?: \\((\\S+) to (\\S+)\\))?, )?minimum clock period "
         "(\\S+) ns, fMAX (\\S+) MHz(.*)$"));
     bool continuingCondition = false;
+    // machfitr's ispMACH 4000 reports have a Path column after Slew.
+    bool pathColumn = false;
     for (const QString &raw : lines) {
         const QString line = raw.trimmed();
         if (line == QStringLiteral("** Path Delays **")) {
@@ -77,15 +79,20 @@ void parsePaths(TimingReport &report, const QStringList &lines) {
             }
             continue;
         }
-        const QStringList fields = words(line);
+        QStringList fields = words(line);
         if (section == Section::Outputs) {
-            if (line.startsWith(QStringLiteral("Pin "))) continue;
+            if (line.startsWith(QStringLiteral("Pin "))) {
+                pathColumn = fields.size() > 4 && fields[4] == QStringLiteral("Path");
+                continue;
+            }
+            const QString route = pathColumn && fields.size() > 4 ? fields.takeAt(4) : QString();
             if (fields.size() < 13) {
                 appendNote(report.notes, QStringLiteral("Unrecognized output row: %1").arg(line));
                 continue;
             }
-            const QString detail = QStringLiteral("%1, %2 slew; OE %3")
-                .arg(fields[2], fields[3], fields[12]);
+            QString detail = QStringLiteral("%1, %2 slew").arg(fields[2], fields[3]);
+            if (!route.isEmpty()) detail += QStringLiteral(", %1").arg(route);
+            detail += QStringLiteral("; OE %1").arg(fields[12]);
             const struct { const char *kind; int value; int source; } columns[] = {
                 {"tPD", 4, 5}, {"tCO", 6, 7}, {"tAO", 8, 9},
                 {"tOE", 10, 13}, {"tOD", 11, 13}

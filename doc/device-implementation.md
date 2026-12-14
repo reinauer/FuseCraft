@@ -415,8 +415,8 @@ the lead-free versions (TN); the LA automotive parts end in E.
 `lc4384.dev` and `lc4512.dev` describe them, one family per macrocell
 count. They name the fitting program `machfitr` and the fitter PLA of the
 MACH entries (`#AMD` keywords). The extensions reach the fitter as `.d`
-REG, `.t` T, `.l` G, `.ck` and `.le` C, `.ce` CE, `.ar` RE, `.ap` PR and
-`.oe` OE. Every I/O pin has the combinational, registered and
+REG, `.t` T, `.l` G, `.ck` and `.le` C, `.ce` CE, `.ar` RE, `.ap` PR,
+`.oe` OE, `.io` PIN and `.reg` FB. Every I/O pin has the combinational, registered and
 buried-register views. The I/O pins that the LC4128 and LC4256 in the
 100-pin TQFP and the LC4256 in the 144-pin TQFP bond as inputs only, and
 the dedicated input pins of the LC4064 in the 100-pin TQFP, have the input
@@ -444,8 +444,13 @@ resets with its signal low and presets with it high, and a preload sets
 the values given. The four
 global output enables go to the enables that the most outputs share: an
 enable that is one input takes a GOE pin where it can, any other enable
-a line of the OE bus. `machfitr` refuses an input that names its
-feedback (`.io`, `.reg`). The
+a line of the OE bus. An output with an output enable can be read at
+its pin and at its macrocell, which are separate sources of the switch
+matrix: `x.io` reads the pin, which follows what drives it from outside
+while the output is disabled, and the bare name `x` reads the pin too,
+unless the design also reads `x.io`, in which case cupl writes `x.reg`
+for it and it reads the macrocell. A pin declared active low reads as
+the complement of its level either way. The
 [JEDEC tools](jed-tools.md#ispmach-4000-fuse-maps) read, step and compare
 the fuse maps.
 
@@ -483,6 +488,61 @@ pin is stepped with `jedsim` on eight parts from the LC4032 to the
 LC4512, including two ZE parts, with the pins the design gives and with
 pins the fitter places; written with D flip-flops instead, it is proved
 equivalent from power-up on the LC4064ZE and the LC4512V.
+
+### ispMACH 4000 path delays and timing simulation
+
+Every fit writes a fit report beside the design, `design.fit`: the
+macrocells, terms and GLB inputs used, the pin and macrocell of every
+signal, the global output enables and, at the end, the path delays of
+the fit at its speed grade (*Path Delays*): for each output tPD, tCO,
+tR, tOE and tOD with the input of the worst path, for each register its
+clock and the setup and hold times of its data and clock enable, for
+each clock pin the longest register to register path and fMAX, and the
+worst tPD, tCO, tSU and fMAX of the design.
+
+Timing options are set in the design with a PROPERTY statement of class
+`lattice`. `machfitr` takes them on its command line: cupl reads them
+from the PLA, where fusemap copies them, and starts `machfitr` with
+`-str name value` for each:
+
+```
+property lattice { tPD = 5; timing_netlist = on };
+```
+
+| Option | Values (default first) | Effect |
+|---|---|---|
+| `timing_report` | `on`, `off`, `all` | The path delays in the `.fit` report; `all` adds every path. |
+| `tPD` | the fastest grade of the device | Speed grade of the delays: `tPD = 5` for `-5`, `tPD = 7.5` for `-75`. |
+| `timing_netlist` | `off`, `on` | The same as `Verilog_sim = sdf`. |
+| `Verilog_sim` | `off`, `verilog`, `sdf` | Write a Verilog netlist of the fitted device, with `sdf` also an SDF file of its delays. |
+
+Other names of class `lattice`, such as `TIMER_DIV`, are not passed as
+options; a value `machfitr` does not take stops the fit with its message. With
+`timing_netlist = on` (or `Verilog_sim = sdf`) the fit also writes
+`design.vo`, a structural Verilog netlist of the device as programmed,
+and `design.sdo`, the delay of every instance in SDF 3.0, so that the
+delays along a path add up to the path delays of the report. The cells
+of the netlist are in `share/lincupl/verilog/lc4k_cells.v`, installed
+beside `atf150x_cells.v` and `xc95xl_cells.v`; they have no delays of
+their own, so without the SDF file the netlist simulates the logic
+only. The netlist compiled with `LINCUPL_SDF_ANNOTATE` annotates itself
+from `design.sdo`; with `LINCUPL_TIMING_CHECKS` the registers and
+latches also check their setup and hold times and print each violation:
+
+```sh
+iverilog -g2012 -gspecify -DLINCUPL_SDF_ANNOTATE -DLINCUPL_TIMING_CHECKS \
+  -o sim design_tb.v design.vo /usr/local/share/lincupl/verilog/lc4k_cells.v
+vvp sim
+```
+
+`machfitr_lc4k` checks the reads of the pin and the macrocell with
+`jedsim` on the `lc4032v-tq48` and the `lc4256v-tq100`: a combinational
+and a registered output with an output enable, read at the pin and by
+its bare name, while enabled, disabled and driven from outside, on pins
+declared active high and active low, and pins read only with `.io`. A
+fit at a given speed grade gives the path delays of its report, and the
+netlist with its SDF file, compiled with Icarus Verilog where installed,
+shows those delays in a timed simulation.
 
 ## ATF1504 44-pin aliases
 

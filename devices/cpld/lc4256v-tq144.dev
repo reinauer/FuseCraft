@@ -92,6 +92,8 @@ device "lc4256v-tq144" {
             row("ar", "RE"),
             row("ap", "PR"),
             row("oe", "OE"),
+            row("io", "PIN"),
+            row("reg", "FB"),
         ]
     }
 

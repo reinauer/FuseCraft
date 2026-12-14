@@ -51,6 +51,7 @@
                             <section title="BE parts" ref="fitters.html#be-timing"/>
                         </section>
                         <section title="Timing simulation netlist" ref="fitters.html#verilog"/>
+                        <section title="ispMACH 4000 fitter" ref="fitters.html#machfitr"/>
                         <section title="Running a fitter by hand" ref="fitters.html#command"/>
                         <section title="Where the fitters are found" ref="fitters.html#finding"/>
                     </section>
@@ -295,6 +296,9 @@
             <keyword name="SDF" ref="fitters.html#verilog"/>
             <keyword name="timing simulation" ref="fitters.html#verilog"/>
             <keyword name="atf150x_cells.v" ref="fitters.html#verilog"/>
+            <keyword name="machfitr" ref="fitters.html#machfitr"/>
+            <keyword name="ispMACH 4000" ref="fitters.html#machfitr"/>
+            <keyword name="lc4k_cells.v" ref="fitters.html#machfitr"/>
             <keyword name=".vo file" ref="output-files.html#vo"/>
             <keyword name=".sdo file" ref="output-files.html#sdo"/>
             <keyword name="fit1502" ref="fitters.html#command"/>

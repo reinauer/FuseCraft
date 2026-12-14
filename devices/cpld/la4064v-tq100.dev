@@ -92,6 +92,8 @@ device "la4064v-tq100" {
             row("ar", "RE"),
             row("ap", "PR"),
             row("oe", "OE"),
+            row("io", "PIN"),
+            row("reg", "FB"),
         ]
     }
 
