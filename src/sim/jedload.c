@@ -31,6 +31,7 @@
 #include "classic.h"
 #include "max5000.h"
 #include "max9000.h"
+#include "max7000.h"
 #include "pof.h"
 #include "flash370.h"
 #include "isplsi.h"
@@ -5555,10 +5556,8 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
                  jed_read_ex(fp, &map, (jed_read_policy_t)((flags & JLOAD_STRICT ? JED_READ_STRICT : 0) |
                                                        (extra ? JED_READ_WARP : 0)),
                              reason, sizeof(reason));
-    if (stream && loaded && (info.security || strncmp(map.design, "EPM9320", 7))) {
-        snprintf(reason, sizeof(reason), "%s: %s", map.design,
-                 info.security ? "unsupported POF security field" :
-                                 "POF inspection only, no logic decoder");
+    if (stream && loaded && info.security) {
+        snprintf(reason, sizeof(reason), "%s: unsupported POF security field", map.design);
         jed_free(&map);
         loaded = 0;
     }
@@ -5636,11 +5635,18 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
                          g_pld.device : g_jed.device;
     if (extra) {
         const char *hint = *part ? part : !strncasecmp(design, "EP", 2) ? design : "";
-        int matrix = stream ? max9_decode(extra, *g_args[4] == '&' ? "" : g_args[4], design,
-                                          g_jed.fuses, g_jed.nfuses) :
-                     xepld ? xc73_decode(extra, xepld, words) :
-                     lsi_decode(extra, device, design, g_jed.fuses, g_jed.nfuses,
+        int matrix;
+        if (stream) {
+            const char *forced = *g_args[4] == '&' ? "" : g_args[4];
+            matrix = !strncmp(design, "EPM7", 4) ?
+                     max7_decode(extra, forced, design, g_jed.fuses, g_jed.nfuses) :
+                     max9_decode(extra, forced, design, g_jed.fuses, g_jed.nfuses);
+        } else if (xepld) {
+            matrix = xc73_decode(extra, xepld, words);
+        } else {
+            matrix = lsi_decode(extra, device, design, g_jed.fuses, g_jed.nfuses,
                                 g_jed.qp, lsi_restricted);
+        }
         if (!matrix)
             matrix = flash370_decode(extra, device, *part ? part : design, package_note,
                                      g_jed.fuses, g_jed.nfuses, g_jed.qp);
