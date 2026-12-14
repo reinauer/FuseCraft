@@ -36,6 +36,27 @@ def document(ports, models, instances, nets, contents_extra='', libraries=''):
             f'(design test (cellRef top (libraryRef work))))\n')
 
 
+def grouping_case():
+    # Eight outputs in one block, each with three distinct product terms.
+    ports = [(f'x{i}', 'INPUT') for i in range(11)] + [(f'y{i}', 'OUTPUT') for i in range(8)]
+    nets = {name: [(name, None)] for name, _ in ports}
+    instances = []
+
+    def gate(model, name, a, b):
+        instances.append((name, model))
+        nets[a].append(('A', name))
+        nets[b].append(('B', name))
+        nets.setdefault(name, []).append(('Q', name))
+        return name
+
+    for i in range(8):
+        terms = [gate('AND2', f'p{i}_{j}', f'x{i}', f'x{i+j+1}') for j in range(3)]
+        pair = gate('OR2', f's{i}', *terms[:2])
+        gate('OR2', f'y{i}', pair, terms[2])
+    pins = [('A', 'INPUT'), ('B', 'INPUT'), ('Q', 'OUTPUT')]
+    return document(ports, {'AND2': pins, 'OR2': pins}, instances, nets.values())
+
+
 def one_cell(model, inputs, outputs=('Q',)):
     ports = [(name.lower(), 'INPUT') for name in inputs]
     ports += [(name.lower(), 'OUTPUT') for name in outputs]
@@ -150,6 +171,16 @@ def main():
             assert not (work / (basename + '.jed')).exists(), output
             if message:
                 assert message in output, (message, output)
+
+        # Pin all eight outputs to one block. Automatic foldbacks prevent
+        # grouping, but expanding them keeps the same pin assignments.
+        fixed = {f'y{i}': pin for i, pin in enumerate((12, 11, 10, 9, 8, 6, 5, 4))}
+        keep = ('-preassign', 'keep')
+        grouped = grouping_case()
+        fit(grouped, 'EDIF', 1508, fixed, keep + ('-foldback_logic', 'on'),
+            success=False, message='Grouping fail')
+        expanded = fit(grouped, 'EDIF', 1508, fixed, keep + ('-foldback_logic', 'off'))
+        assert fit(grouped, 'EDIF', 1508, fixed, keep) == expanded
 
         def compare(model, ins, function, out='Q'):
             names = [p.lower() for p in ins]

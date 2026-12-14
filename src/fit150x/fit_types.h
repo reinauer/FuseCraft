@@ -106,6 +106,7 @@ enum FitExitCode {
     FIT_EXIT_INPUT_OPEN      = 0xc9,   /* input file not found (input_read) */
     FIT_EXIT_INPUT_SYNTAX    = 0x12d,  /* reader failed (input_read) */
     FIT_EXIT_INPUT_FAILED    = 0x12e,  /* "Reading input file failed" (main_fit_job) */
+    FIT_EXIT_GROUPING        = 0x1f7,  /* block partition failed */
     FIT_EXIT_FUSE_MAP        = 0x1fa,  /* "Fuse mapping fail" (fit_driver) */
     FIT_EXIT_JEDEC_WRITE     = 0x1fb   /* jed_write_file failed (fit_driver) */
 };

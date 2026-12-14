@@ -1758,7 +1758,7 @@ int fit_drv_pass(FitEntity *ent, FitList *used, int *result)
         g_fit_route_limit = limit;
         if (alloc_partition(ent, n_mc) == 0) {
             *result = 1;
-            g_exit_code = 0x1f7;
+            g_exit_code = FIT_EXIT_GROUPING;
             g_fit_place_failed = 1;
             return 0;
         }
