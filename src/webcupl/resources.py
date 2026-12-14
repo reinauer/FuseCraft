@@ -35,6 +35,11 @@ if str(output) == '-':
                      'wasm/iverilog-v13_0-sources.tar.gz\n\n')
         for name in ('Icarus-COPYING.txt', 'Icarus-COPYING.lesser.txt'):
             stream.write((assets / 'wasm' / name).read_text(encoding='utf-8') + '\n')
+        stream.write('\n\n=== GHDL ===\n\n'
+                     'The VHDL synthesizer is a separate GPL-licensed program.\n'
+                     'Complete corresponding sources, adapters and build recipes:\n'
+                     'wasm/ghdl/sources/ghdl-6.1.0-sources.tar.gz\n\n')
+        stream.write((assets / 'wasm/ghdl/LICENSES.txt').read_text(encoding='utf-8') + '\n')
     raise SystemExit(0)
 root = ET.Element('RCC')
 web = ET.SubElement(root, 'qresource', prefix='/web')

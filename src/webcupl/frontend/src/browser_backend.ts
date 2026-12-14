@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-import { isVerilog, designStem, readVerilogProject } from '../../wasm/verilog_project.mjs';
+import { isRtl, isVhdl, designStem, readVerilogProject } from '../../wasm/verilog_project.mjs';
 import { parseDesign, parseDiagnostics, parseWaveform, type DeviceCatalog } from './artifacts.ts';
 import type { BrowserToolProject, BrowserFile } from './browser_storage.ts';
 import type { Diagnostic, Job, WorkspaceBackend } from './workspace';
@@ -54,18 +54,20 @@ function rtlLabels(files: BrowserFile[], stem: string): Map<string, string> {
 }
 function inputSignature(files: BrowserFile[]): string {
   return files
-    .filter((file) => /\.(v|sv|vh|svh|pins|json)$/i.test(file.path))
+    .filter((file) => /\.(v|sv|vhd|vhdl|vh|svh|pins|json)$/i.test(file.path))
     .sort((a, b) => a.path.localeCompare(b.path))
     .map((file) => file.path + '\0' + new TextDecoder().decode(file.data))
     .join('\0');
 }
 export function verilogDiagnostics(output: string): Diagnostic[] {
   return output.split(/\r?\n/).flatMap((line) => {
-    const match = /^(.*\.(?:v|sv|vh|svh)):(\d+)(?:[.:](\d+)(?:[-.]\d+)?)?:\s*(.*)$/i.exec(line);
+    const match = /^(.*\.(?:v|sv|vhd|vhdl|vh|svh)):(\d+)(?:[.:](\d+)(?:[-.]\d+)?)?:\s*(.*)$/i.exec(
+      line,
+    );
     if (!match) return [];
     let file = match[1];
     try {
-      file = decodeURIComponent(file);
+      if (!isVhdl(file)) file = decodeURIComponent(file);
     } catch {
       /* Keep literal filenames. */
     }
@@ -75,9 +77,13 @@ export function verilogDiagnostics(output: string): Diagnostic[] {
         file,
         line: Number(match[2]),
         column: Number(match[3]) || 1,
-        severity: /^warning\b/i.test(match[4]) ? 'Warning' : 'Error',
-        code: 'verilog',
-        message: match[4],
+        severity: /^warning\b/i.test(match[4])
+          ? 'Warning'
+          : /^note\b/i.test(match[4])
+            ? 'Note'
+            : 'Error',
+        code: isVhdl(file) ? 'vhdl' : 'verilog',
+        message: isVhdl(file) ? match[4].replace(/^(warning|error|note):\s*/i, '') : match[4],
         vector: 0,
       },
     ];
@@ -185,7 +191,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
       const result = await invoke(tool, args, files, library, cwd, active, extra);
       if (cancelled()) throw new Error('Stopped');
       active.exitCode = result.status;
-      if (tool === 'cupl' || tool === 'verilog')
+      if (tool === 'cupl' || tool === 'verilog' || tool === 'vhdl')
         active.diagnostics.push(
           ...parseDiagnostics(
             [...result.stdout, ...result.stderr].join('\n'),
@@ -193,12 +199,16 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
             decode(files, active.source),
           ),
         );
+      if (tool === 'verilog' || tool === 'vhdl')
+        active.diagnostics.push(
+          ...verilogDiagnostics([...result.stdout, ...result.stderr].join('\n')),
+        );
       if (result.status) throw new Error(`${label} failed with exit ${result.status}`);
       return result;
     }
     const compiledResult = await phase(
-      isVerilog(active.source) ? 'verilog' : 'cupl',
-      [...compilerArgs(options.compiler), ...(isVerilog(active.source) ? [] : [name])],
+      isVhdl(active.source) ? 'vhdl' : isRtl(active.source) ? 'verilog' : 'cupl',
+      [...compilerArgs(options.compiler), ...(isRtl(active.source) ? [] : [name])],
       'compile',
       { source: active.source },
     );
@@ -222,7 +232,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     const netlist = parseTimingNetlist(decode(files, netlistPath));
     const stimulus = makeTimingStimulus(
       decode(files, stem + '.si'),
-      decode(files, isVerilog(active.source) ? stem + '.synth' : active.source),
+      decode(files, isRtl(active.source) ? stem + '.synth' : active.source),
       netlist,
       options.vectorPeriodPs,
       recordingPath.slice(slash + 1),
@@ -266,7 +276,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
       [...result.stdout, ...result.stderr].join('\n'),
       stem + '.si',
       decode(artifacts, stem + '.si'),
-      decode(artifacts, isVerilog(active.source) ? stem + '.synth' : active.source),
+      decode(artifacts, isRtl(active.source) ? stem + '.synth' : active.source),
       options.vectorPeriodPs,
       netlist.registers,
     );
@@ -280,7 +290,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     );
     if (cancelled()) return;
     compiled.set(active.source, decode(artifacts, active.source));
-    if (isVerilog(active.source)) compiledRtl.set(active.source, inputSignature(artifacts));
+    if (isRtl(active.source)) compiledRtl.set(active.source, inputSignature(artifacts));
     active.waveform = recordingPath;
     active.exitCode = violations.length ? 1 : 0;
   }
@@ -337,20 +347,22 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
         active.phase = phase;
         const tool =
           phase === 'compile'
-            ? isVerilog(active.source)
-              ? 'verilog'
-              : 'cupl'
+            ? isVhdl(active.source)
+              ? 'vhdl'
+              : isRtl(active.source)
+                ? 'verilog'
+                : 'cupl'
             : phase === 'compare'
               ? 'jedcompare'
               : 'csim';
         const args =
           phase === 'compile'
-            ? [...compilerArgs(options.compiler), ...(isVerilog(active.source) ? [] : [name])]
+            ? [...compilerArgs(options.compiler), ...(isRtl(active.source) ? [] : [name])]
             : phase === 'compare'
               ? [...compareArgs(options), '--', active.source, options.reference!]
               : [
                   active.action === 'jedec' ? '-flnw' : '-lnw',
-                  isVerilog(active.source) ? designStem(name) : name,
+                  isRtl(active.source) ? designStem(name) : name,
                 ];
         active.output += `\n› ${tool} ${args.join(' ')}\n\n`;
         const result = await invoke(tool, args, files, library, cwd, active, {
@@ -366,7 +378,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
           // Equivalence is read-only, including when a limit stops the proof.
           break;
         }
-        if (phase === 'compile' && isVerilog(active.source))
+        if (phase === 'compile' && isRtl(active.source))
           active.diagnostics.push(
             ...verilogDiagnostics([...result.stdout, ...result.stderr].join('\n')),
           );
@@ -398,7 +410,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
         files = published;
         if (phase === 'compile' && !result.status) {
           compiled.set(active.source, decode(files, active.source));
-          if (isVerilog(active.source)) compiledRtl.set(active.source, inputSignature(files));
+          if (isRtl(active.source)) compiledRtl.set(active.source, inputSignature(files));
         }
         if (phase === 'simulate' && published.some((file) => file.path === `${stem}.wo`))
           active.waveform = `${stem}.wo`;
@@ -445,11 +457,13 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
         if (job.running) throw new Error('A job is already running');
         const fuseInput = action === 'jedec' || action === 'compare';
         if (
-          !(fuseInput ? /\.jed$/i : /\.(pld|v|sv)$/i).test(source) ||
+          !(fuseInput ? /\.jed$/i : /\.(pld|v|sv|vhd|vhdl)$/i).test(source) ||
           !snapshot.files.some((file) => file.path === source)
         )
           throw new Error(
-            fuseInput ? 'Select a JEDEC file' : 'Select a CUPL or Verilog source file to build',
+            fuseInput
+              ? 'Select a JEDEC file'
+              : 'Select a CUPL, Verilog or VHDL source file to build',
           );
         if (
           action === 'compare' &&
@@ -488,7 +502,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
         const [{ files }, { catalog }] = await Promise.all([project.snapshot(), loadAssets()]);
         const source = decode(files, path);
         const stem = designStem(path);
-        if (isVerilog(path)) {
+        if (isRtl(path)) {
           const config = readVerilogProject(files, path);
           if (compiledRtl.get(path) !== inputSignature(files))
             return parseDesign(`Device ${config.device};`, '', catalog);

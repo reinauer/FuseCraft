@@ -140,6 +140,7 @@ private slots:
     // File menu
     void actionNewProject();
     void actionNewVerilogProject();
+    void actionNewVhdlProject();
     void actionVerilogSettings();
     void actionOpenProject();
     void actionCloseProject();
@@ -225,6 +226,7 @@ private:
     void updateCompanionSidebar();
     void updateDeviceInspector(const QString &mnemonic, CodeEditor *source);
     bool configureVerilogProject(const QString &source);
+    void newRtlProject(bool vhdl);
     bool prepareVerilogProject(const QString &source, VerilogProject *project);
     bool updateVerilogInspector(const QString &source, const QString &mnemonic);
     QString designDevice(const QString &source) const;

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, webcrypto } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -386,6 +386,10 @@ test("manifest generation is reproducible and includes every shipped asset", asy
     );
     await writeFile(join(directory, "engine.wasm"), "wasm");
     await writeFile(join(directory, "licenses.txt"), "licenses");
+    for (const engine of ["yosys", "ghdl"]) {
+      await mkdir(join(directory, "wasm", engine), { recursive: true });
+      await writeFile(join(directory, "wasm", engine, "engine.wasm"), engine);
+    }
     const generate = () => {
       const run = spawnSync(
         "python3",
@@ -407,7 +411,19 @@ test("manifest generation is reproducible and includes every shipped asset", asy
     const manifest = JSON.parse(first);
     assert.deepEqual(
       manifest.assets.map((file) => file.path),
-      ["engine.wasm", "index.html", "licenses.txt"],
+      [
+        "engine.wasm",
+        "index.html",
+        "licenses.txt",
+        "wasm/ghdl/engine.wasm",
+        "wasm/yosys/engine.wasm",
+      ],
+    );
+    assert.deepEqual(
+      manifest.assets
+        .filter((asset) => asset.optional)
+        .map((asset) => asset.path),
+      ["wasm/ghdl/engine.wasm", "wasm/yosys/engine.wasm"],
     );
     for (const asset of manifest.assets)
       assert.equal(

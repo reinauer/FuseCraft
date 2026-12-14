@@ -224,7 +224,7 @@ export default function BrowserApp() {
   async function createProject(
     name: string,
     save: () => Promise<void>,
-    language: 'cupl' | 'verilog' = 'cupl',
+    language: 'cupl' | 'verilog' | 'vhdl' = 'cupl',
   ) {
     if (
       !confirm(
@@ -239,11 +239,13 @@ export default function BrowserApp() {
       const copy = browserProject.current!;
       await copy.createProject(
         name,
-        language === 'verilog'
-          ? defaultVerilogFiles('counter.v').map(({ path, text }) => ({
-              path,
-              data: encoder.encode(text),
-            }))
+        language !== 'cupl'
+          ? defaultVerilogFiles(language === 'vhdl' ? 'counter.vhd' : 'counter.v').map(
+              ({ path, text }) => ({
+                path,
+                data: encoder.encode(text),
+              }),
+            )
           : [
               {
                 path: 'design.pld',

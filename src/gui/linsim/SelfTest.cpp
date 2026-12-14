@@ -1273,15 +1273,22 @@ int runLinSimSelfTest() {
         } else std::fprintf(stdout, "  [SKIP] Icarus Verilog is unavailable for the timing action test\n");
     }
 
-    if (qEnvironmentVariable("LINCUPL_SELFTEST_VERILOG") == QStringLiteral("1")) {
-        const QString directory = QDir(tempDir.path()).filePath(QStringLiteral("verilog_ui"));
+    for (const QString &language : {QStringLiteral("Verilog"), QStringLiteral("VHDL")}) {
+        if (qEnvironmentVariable(language == QStringLiteral("VHDL") ? "LINCUPL_SELFTEST_VHDL" :
+                                                                      "LINCUPL_SELFTEST_VERILOG") != QStringLiteral("1")) continue;
+        const bool vhdl = language == QStringLiteral("VHDL");
+        const QString directory = QDir(tempDir.path()).filePath(language.toLower() + QStringLiteral("_ui"));
         QDir().mkpath(directory);
-        const QString source = QDir(directory).filePath(QStringLiteral("rtlui.v"));
+        const QString source = QDir(directory).filePath(vhdl ? QStringLiteral("rtlui.vhd") : QStringLiteral("rtlui.v"));
         const QString vectors = QDir(directory).filePath(QStringLiteral("rtlui.si"));
         VerilogProject project = VerilogProject::defaults(source);
         project.device = QStringLiteral("f1502plcc44");
-        const bool written = project.save(source, &err) && ProjectAccess::writeFile(source,
-            "module rtlui(input a, input b, output y); assign y = a & b; endmodule\n", &err) &&
+        const QByteArray design = vhdl
+            ? "library ieee; use ieee.std_logic_1164.all;\n"
+              "entity rtlui is port(a,b: in std_logic; y: out std_logic); end;\n"
+              "architecture rtl of rtlui is begin y <= a and b; end;\n"
+            : "module rtlui(input a, input b, output y); assign y = a & b; endmodule\n";
+        const bool written = project.save(source, &err) && ProjectAccess::writeFile(source, design, &err) &&
             ProjectAccess::writeFile(QDir(directory).filePath(QStringLiteral("rtlui.pins")),
                 "a : 4\nb : 5\ny : 16\n", &err) &&
             ProjectAccess::writeFile(vectors,
@@ -1293,7 +1300,7 @@ int runLinSimSelfTest() {
             rtlWindow.runSimulation(true, false, &log);
         st.check(simulated && rtlWindow.document().signalsList.size() == 3 &&
                  rtlWindow.document().signalsList[2].displayLabel() == QStringLiteral("y"),
-                 QStringLiteral("LinSIM compiles Verilog and displays original port names"), err + log);
+                 QStringLiteral("LinSIM compiles %1 and displays original port names").arg(language), err + log);
         if (simulated) {
             auto *runner = rtlWindow.findChild<TimingSimulationRunner *>();
             QEventLoop loop;
@@ -1306,7 +1313,7 @@ int runLinSimSelfTest() {
             const bool started = rtlWindow.runTimingSimulation(100000, false, &err);
             if (started && runner->isRunning()) { deadline.start(90000); loop.exec(); }
             st.check(started && succeeded && rtlWindow.timedWaveformsActive(),
-                QStringLiteral("LinSIM timing simulation resolves Verilog physical-pin vectors"), err + runner->log());
+                QStringLiteral("LinSIM timing simulation resolves %1 physical-pin vectors").arg(language), err + runner->log());
             if (runner->isRunning()) runner->cancel();
         }
     }

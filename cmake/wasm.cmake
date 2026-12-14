@@ -35,6 +35,7 @@ endforeach()
 
 set(_wasm_runtime "${CMAKE_CURRENT_SOURCE_DIR}/src/webcupl/wasm")
 include("${CMAKE_SOURCE_DIR}/cmake/icarus_wasm.cmake")
+include("${CMAKE_SOURCE_DIR}/cmake/ghdl_wasm.cmake")
 add_custom_command(OUTPUT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/yosys/manifest.json"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/build_yosys_wasm.py"
         --output "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/yosys"
@@ -71,8 +72,9 @@ add_custom_target(webcupl_wasm ALL
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         "${_wasm_runtime}/run.mjs" "${_wasm_runtime}/worker.mjs" "${_wasm_runtime}/timing.mjs"
         "${_wasm_runtime}/verilog.mjs" "${_wasm_runtime}/verilog_project.mjs"
+        "${_wasm_runtime}/vhdl.mjs"
         "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-    DEPENDS ${_wasm_tools} lincupl_dl icarus_wasm_stage yosys_wasm_stage
+    DEPENDS ${_wasm_tools} lincupl_dl icarus_wasm_stage yosys_wasm_stage ghdl_wasm_stage
     COMMENT "Staging the WebAssembly tools and device library"
     VERBATIM
 )
@@ -88,6 +90,9 @@ if(LINCUPL_NATIVE_BIN_DIR)
     add_test(NAME icarus_wasm COMMAND "${LINCUPL_NODE_EXECUTABLE}"
         "${CMAKE_SOURCE_DIR}/tests/icarus_wasm.mjs" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
     set_tests_properties(icarus_wasm PROPERTIES TIMEOUT 60)
+    add_test(NAME vhdl_wasm COMMAND "${LINCUPL_NODE_EXECUTABLE}"
+        "${CMAKE_SOURCE_DIR}/tests/webcupl_vhdl_wasm.mjs" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+    set_tests_properties(vhdl_wasm PROPERTIES TIMEOUT 180)
     add_test(NAME webcupl_offline COMMAND "${LINCUPL_NODE_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/webcupl_offline.mjs")
     add_test(NAME webcupl_site COMMAND "${Python3_EXECUTABLE}"
@@ -117,6 +122,7 @@ install(FILES
     ${_wasm_fitter_files}
     "${_wasm_runtime}/run.mjs" "${_wasm_runtime}/worker.mjs"
     "${_wasm_runtime}/verilog.mjs" "${_wasm_runtime}/verilog_project.mjs"
+    "${_wasm_runtime}/vhdl.mjs"
     "${LINCUPL_MERGED_DL}"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/wasm")
 install(DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/yosys/"

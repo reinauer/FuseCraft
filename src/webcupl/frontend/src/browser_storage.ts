@@ -28,7 +28,20 @@ export interface BrowserPersistence {
   save(project: StoredBrowserProject, expectedGeneration: string | null): Promise<void>;
 }
 
-const sourceTypes = new Set(['pld', 'si', 'inc', 'dev', 'v', 'sv', 'vh', 'svh', 'pins', 'json']);
+const sourceTypes = new Set([
+  'pld',
+  'si',
+  'inc',
+  'dev',
+  'v',
+  'sv',
+  'vhd',
+  'vhdl',
+  'vh',
+  'svh',
+  'pins',
+  'json',
+]);
 const textTypes = new Set([
   ...sourceTypes,
   'jed',
@@ -92,7 +105,9 @@ function checkedPath(path: string): string {
 function checkedSourcePath(path: string): string {
   checkedPath(path);
   if (!sourceTypes.has(suffix(path)))
-    throw new Error('Choose a CUPL, Verilog, vector, include, device, pins or JSON source file');
+    throw new Error(
+      'Choose a CUPL, Verilog, VHDL, vector, include, device, pins or JSON source file',
+    );
   const directories = path.split('/').slice(0, -1);
   if (
     directories.length > 8 ||

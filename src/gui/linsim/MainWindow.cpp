@@ -62,7 +62,7 @@
 
 namespace {
 QString companionDesign(const QString &base) {
-    for (const auto &extension : {QStringLiteral(".pld"), QStringLiteral(".v"), QStringLiteral(".sv")}) {
+    for (const auto &extension : {QStringLiteral(".pld"), QStringLiteral(".v"), QStringLiteral(".sv"), QStringLiteral(".vhd"), QStringLiteral(".vhdl")}) {
         const QString source = SimDocument::findCompanionFile(base, extension);
         if (!source.isEmpty()) return source;
     }
@@ -1790,7 +1790,7 @@ bool MainWindow::runSimulation(bool compileFirst, bool interactive, QString *log
             QString error;
             if (!VerilogProject::load(companionPld, &project, &error) || !project.validate(companionPld, &error)) {
                 if (logOut) *logOut = error;
-                if (interactive) QMessageBox::warning(this, QStringLiteral("Verilog Project"), error);
+                if (interactive) QMessageBox::warning(this, QStringLiteral("RTL Project"), error);
                 return false;
             }
             cuplArgs << project.arguments(companionPld) << project.device;
@@ -1898,7 +1898,7 @@ bool MainWindow::runTimingSimulation(quint64 vectorPeriodPs, bool interactive, Q
     if (source.isEmpty() && !doc_.header.name.isEmpty())
         source = companionDesign(QFileInfo(doc_.filePath).dir().filePath(doc_.header.name));
     if (source.isEmpty()) {
-        if (errorOut) *errorOut = QStringLiteral("No companion CUPL or Verilog source was found for these vectors.");
+        if (errorOut) *errorOut = QStringLiteral("No companion CUPL, Verilog or VHDL source was found for these vectors.");
         return false;
     }
     if (!ProjectAccess::ensureDirectory(QFileInfo(source).absolutePath(), this, errorOut, interactive)) return false;

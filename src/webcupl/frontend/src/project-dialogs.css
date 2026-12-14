@@ -193,3 +193,14 @@
   resize: vertical;
   font-family: monospace;
 }
+.rtl-settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+@media (max-width: 480px) {
+  .rtl-settings-row {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

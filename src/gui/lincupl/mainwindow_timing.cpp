@@ -264,7 +264,7 @@ bool MainWindow::startTimingSimulation(quint64 vectorPeriodPs, QString *error,
         return fail(QStringLiteral("A compiler or simulator is already running."));
     QString sourcePath = activeDesignPldPath(), simulationPath;
     if (sourcePath.isEmpty() && !ensureActiveSourceSaved({QStringLiteral("pld")}, &sourcePath))
-        return fail(QStringLiteral("Open and save a CUPL or Verilog design before running timing simulation."));
+        return fail(QStringLiteral("Open and save a CUPL, Verilog or VHDL design before running timing simulation."));
     simulationPath = findCompanionFile(sourcePath, QStringLiteral("si"));
     if (simulationPath.isEmpty())
         return fail(QStringLiteral("A companion .SI file is needed to drive the timing simulation."));
@@ -294,7 +294,7 @@ bool MainWindow::startTimingSimulation(quint64 vectorPeriodPs, QString *error,
     }
     if (VerilogProject::isSource(sourcePath)) {
         VerilogProject project;
-        if (!prepareVerilogProject(sourcePath, &project)) return fail(QStringLiteral("Check the Verilog project settings."));
+        if (!prepareVerilogProject(sourcePath, &project)) return fail(QStringLiteral("Check the RTL project settings."));
         options.compilerArguments << project.arguments(sourcePath) << project.device;
     } else if (!m_deviceOverride.isEmpty()) options.compilerArguments << m_deviceOverride;
     const QDir application(QCoreApplication::applicationDirPath());

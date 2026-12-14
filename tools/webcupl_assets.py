@@ -20,7 +20,7 @@ def stage_tools(source, destination):
     for path in sorted(source.iterdir()):
         if path.is_dir():
             # Preserve the synthesis runtime's relative assets, never caches.
-            if path.name == 'yosys':
+            if path.name in ('yosys', 'ghdl'):
                 shutil.copytree(path, destination / path.name, dirs_exist_ok=True)
             continue
         if not path.is_file():
@@ -79,7 +79,7 @@ def offline_manifest(destination):
                      sha256=hashlib.sha256(path.read_bytes() if content is None else content).hexdigest())
         # Synthesis is a large optional toolchain, cached after first use.
         # Its source archives need not be fetched merely to open a project.
-        if relative.startswith('wasm/yosys/'):
+        if relative.startswith(('wasm/yosys/', 'wasm/ghdl/')):
             asset['optional'] = True
         return asset
 

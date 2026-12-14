@@ -24,6 +24,7 @@ import {
   Files,
   FolderOpen,
   Hammer,
+  Info,
   LoaderCircle,
   Maximize2,
   Moon,
@@ -44,7 +45,8 @@ import type { editor as MonacoEditor } from 'monaco-editor';
 import Editor from './Editor';
 import VerilogDialog from './VerilogDialog';
 import {
-  isVerilog,
+  isRtl,
+  isVhdl,
   designStem,
   defaultVerilogFiles,
   projectConfigPath,
@@ -106,7 +108,7 @@ const useSaved = <T,>(key: string, initial: T) => {
 };
 function FileGlyph({ path }: { path: string }) {
   const ext = extension(path);
-  return ['pld', 'v', 'sv'].includes(ext) ? (
+  return ['pld', 'v', 'sv', 'vhd', 'vhdl'].includes(ext) ? (
     <FileCode2 size={15} className="source-icon" />
   ) : ext === 'si' ? (
     <Activity size={15} className="vector-icon" />
@@ -136,7 +138,7 @@ export interface ProjectActions {
   createProject?(
     name: string,
     save: () => Promise<void>,
-    language?: 'cupl' | 'verilog',
+    language?: 'cupl' | 'verilog' | 'vhdl',
   ): Promise<void>;
   openFiles(save: () => Promise<void>): Promise<void>;
   openFolder(save: () => Promise<void>): Promise<void>;
@@ -201,7 +203,7 @@ export default function App({
   const [vectorSource, setVectorSource] = useState('');
   const vectorCompanion = active.replace(
     /\.si$/i,
-    isVerilog(target) && designStem(target) === active.replace(/\.si$/i, '') ? '.synth' : '.pld',
+    isRtl(target) && designStem(target) === active.replace(/\.si$/i, '') ? '.synth' : '.pld',
   );
   const vectorSourceBuffer = buffers[vectorCompanion]?.text;
   const editorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
@@ -211,7 +213,7 @@ export default function App({
     draftsLoaded = useRef(false);
   const busy = job.running || launching || managing || Boolean(projectActions?.locked);
   const dirty = Object.keys(buffers).filter((p) => buffers[p].text !== buffers[p].saved);
-  const errors = job.diagnostics.filter((d) => d.severity !== 'Warning'),
+  const errors = job.diagnostics.filter((d) => d.severity !== 'Warning' && d.severity !== 'Note'),
     warnings = job.diagnostics.filter((d) => d.severity === 'Warning');
   const showError = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
   const notify = (message: string) => {
@@ -284,7 +286,7 @@ export default function App({
       }
       setTabs((t) => (t.includes(path) ? t : [...t, path]));
       setActive(path);
-      if (['pld', 'v', 'sv'].includes(extension(path))) setTarget(path);
+      if (['pld', 'v', 'sv', 'vhd', 'vhdl'].includes(extension(path))) setTarget(path);
       if (['fit', 'tal'].includes(extension(path))) {
         setTimingPath(path);
         setPane('timing');
@@ -333,13 +335,15 @@ export default function App({
         const initial = available.has(stored.active)
           ? stored.active
           : restored[0] ||
-            w.files.find((f) => ['pld', 'v', 'sv'].includes(extension(f.path)))?.path ||
+            w.files.find((f) => ['pld', 'v', 'sv', 'vhd', 'vhdl'].includes(extension(f.path)))
+              ?.path ||
             w.files[0]?.path;
         setTabs(restored);
         setTarget(
           available.has(stored.target)
             ? stored.target
-            : w.files.find((f) => ['pld', 'v', 'sv'].includes(extension(f.path)))?.path || '',
+            : w.files.find((f) => ['pld', 'v', 'sv', 'vhd', 'vhdl'].includes(extension(f.path)))
+                ?.path || '',
         );
         draftsLoaded.current = true;
         if (initial) await openFile(initial);
@@ -560,7 +564,7 @@ export default function App({
       setLaunching(false);
     }
   }
-  async function manageFile(name: string, language: 'cupl' | 'verilog' = 'cupl') {
+  async function manageFile(name: string, language: 'cupl' | 'verilog' | 'vhdl' = 'cupl') {
     setManaging(true);
     setFileError('');
     try {
@@ -573,7 +577,7 @@ export default function App({
           : /\.si$/i.test(name)
             ? 'ORDER: a,q;\nVECTORS:\n0L\n1H\n'
             : '';
-        if (isVerilog(name)) {
+        if (isRtl(name)) {
           const additions = defaultVerilogFiles(name);
           const existing = await backend.files.describe();
           const conflict = additions.find((file) =>
@@ -596,7 +600,7 @@ export default function App({
         const nextTabs = state.current.tabs.map((tab) => (tab === path ? name : tab));
         const nextTarget =
           state.current.target === path
-            ? /\.(pld|v|sv)$/i.test(name)
+            ? /\.(pld|v|sv|vhd|vhdl)$/i.test(name)
               ? name
               : ''
             : state.current.target;
@@ -983,7 +987,13 @@ export default function App({
                 </div>
                 <div>
                   <strong>{workspace?.name || 'Local project'}</strong>
-                  <span>{isVerilog(target) ? 'Verilog logic project' : 'CUPL logic project'}</span>
+                  <span>
+                    {isVhdl(target)
+                      ? 'VHDL logic project'
+                      : isRtl(target)
+                        ? 'Verilog logic project'
+                        : 'CUPL logic project'}
+                  </span>
                 </div>
               </div>
               <label className="file-filter">
@@ -1073,7 +1083,7 @@ export default function App({
               </span>
             </div>
             <div className="spacer" />
-            {isVerilog(target) && (
+            {isRtl(target) && (
               <button
                 className="button subtle"
                 disabled={busy}
@@ -1083,7 +1093,7 @@ export default function App({
                     .catch(showError)
                 }
               >
-                <Braces size={14} /> Verilog settings
+                <Braces size={14} /> {isVhdl(target) ? 'VHDL' : 'Verilog'} settings
               </button>
             )}
             <button
@@ -1210,13 +1220,15 @@ export default function App({
                     <span>{active}</span>
                     <ChevronRight size={11} />
                     <span className="muted">
-                      {isVerilog(active)
-                        ? 'VERILOG'
-                        : extension(active) === 'pld'
-                          ? 'Source'
-                          : extension(active) === 'si'
-                            ? 'Test vectors'
-                            : 'Generated output'}
+                      {isVhdl(active)
+                        ? 'VHDL'
+                        : isRtl(active)
+                          ? 'VERILOG'
+                          : extension(active) === 'pld'
+                            ? 'Source'
+                            : extension(active) === 'si'
+                              ? 'Test vectors'
+                              : 'Generated output'}
                     </span>
                     <div className="spacer" />
                     {extension(active) === 'si' && (
@@ -1578,6 +1590,8 @@ export default function App({
                           <button className="diagnostic" key={i} onClick={() => diagnostic(d)}>
                             {d.severity === 'Warning' ? (
                               <TriangleAlert size={15} />
+                            ) : d.severity === 'Note' ? (
+                              <Info size={15} />
                             ) : (
                               <CircleAlert size={15} />
                             )}

@@ -10,6 +10,7 @@ on:
       - 'doc/help/**'
       - 'doc/images/**'
       - 'packaging/icarus/**'
+      - 'packaging/ghdl/**'
       - 'src/**'
       - 'tests/**'
       - 'tools/**'
@@ -30,7 +31,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -55,6 +56,15 @@ jobs:
         run: |
           cmake -S . -B build/native -DLINCUPL_BUILD_GUI=OFF
           cmake --build build/native --target cupl csim jedcompare machfitr fit1502 fit1504 fit1508 xc95fit --parallel 3
+      - name: Cache browser VHDL runtime
+        id: ghdl
+        uses: actions/cache@v5
+        with:
+          path: build/ghdl-wasm/dist
+          key: ghdl-wasm-${{ hashFiles('tools/build_ghdl_wasm.py', 'tools/ghdl_source.py', 'packaging/ghdl/**') }}
+      - name: Build browser VHDL runtime
+        if: steps.ghdl.outputs.cache-hit != 'true'
+        run: python3 tools/build_ghdl_wasm.py --docker --work build/ghdl-wasm --output build/ghdl-wasm/dist --jobs 3
       - name: Build WebAssembly tools and application
         shell: bash
         run: |
@@ -62,21 +72,22 @@ jobs:
           sudo apt-get install -y autoconf bison flex gperf
           source build/emsdk/emsdk_env.sh
           emcmake cmake -S . -B build/wasm -DLINCUPL_BUILD_WEB_STATIC=ON \
-            -DLINCUPL_NATIVE_BIN_DIR="$PWD/build/native/bin"
+            -DLINCUPL_NATIVE_BIN_DIR="$PWD/build/native/bin" \
+            -DLINCUPL_GHDL_WASM_DIR="$PWD/build/ghdl-wasm/dist"
           cmake --build build/wasm --target webcupl_static --parallel 3
       - name: Check tool parity and project storage
         run: |
           ctest --test-dir build/wasm --output-on-failure
           node --experimental-strip-types tests/webcupl_browser_storage.ts
           node --experimental-strip-types tests/webcupl_browser_backend.ts
-          node --test tests/webcupl_verilog.mjs tests/webcupl_offline.mjs
+          node --test tests/webcupl_verilog.mjs tests/webcupl_vhdl.mjs tests/webcupl_offline.mjs
           node tests/webcupl_verilog_wasm.mjs build/wasm/bin
           node --experimental-strip-types tests/webcupl_timing.ts
           node --experimental-strip-types tests/webcupl_vcd.ts
           node --experimental-strip-types tests/webcupl_timing_stimulus.ts
           node --experimental-strip-types tests/webcupl_timing_diagnostics.ts
           node --experimental-strip-types tests/webcupl_vectors.ts build/native/bin
-      - name: Test browser Verilog workflow
+      - name: Test browser HDL workflows
         run: |
           npm install --prefix build/browser-tests --no-save --ignore-scripts playwright@1.66.0
           node build/browser-tests/node_modules/playwright/cli.js install --with-deps chromium firefox
@@ -85,7 +96,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: webcupl-verilog-screenshots
+          name: webcupl-hdl-screenshots
           path: build/browser-tests/screenshots/
           if-no-files-found: ignore
       - name: Assemble website

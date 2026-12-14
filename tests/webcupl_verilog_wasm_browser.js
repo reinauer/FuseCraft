@@ -6,7 +6,11 @@ async function webcuplVerilogWasmBrowserCheck(
   simulate = true,
   onStage = async () => {},
   offline = false,
+  language = "verilog",
 ) {
+  const vhdl = language === "vhdl";
+  const title = vhdl ? "VHDL" : "Verilog";
+  const badFile = vhdl ? "bad design.vhd" : "bad design.sv";
   const requests = [];
   const observe = (request) =>
     requests.push({
@@ -27,21 +31,22 @@ async function webcuplVerilogWasmBrowserCheck(
       .getByRole("button", { name: "New project", exact: true })
       .click();
     let dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Project name").fill("Verilog counter");
-    await dialog.getByLabel("Design language").selectOption("verilog");
+    await dialog.getByLabel("Project name").fill(title + " counter");
+    await dialog.getByLabel("Design language").selectOption(language);
     await dialog
       .getByRole("button", { name: "Create project", exact: true })
       .click();
     await page
-      .getByRole("button", { name: "Verilog settings", exact: true })
+      .getByRole("button", { name: title + " settings", exact: true })
       .waitFor();
     await page
-      .getByRole("button", { name: "Verilog settings", exact: true })
+      .getByRole("button", { name: title + " settings", exact: true })
       .click();
-    dialog = page.getByRole("dialog", { name: "Verilog project settings" });
+    dialog = page.getByRole("dialog", { name: title + " project settings" });
     if (
-      (await dialog.getByLabel("Top module", { exact: true }).inputValue()) !==
-      "counter"
+      (await dialog
+        .getByLabel(vhdl ? "Top entity" : "Top module", { exact: true })
+        .inputValue()) !== "counter"
     )
       throw new Error("The new project lost its Verilog top module");
     if (
@@ -49,11 +54,19 @@ async function webcuplVerilogWasmBrowserCheck(
       "g22v10"
     )
       throw new Error("The new project did not select a 22V10");
-    const definitions = dialog.getByLabel(
-      "Definitions · one NAME=value per line",
-      { exact: true },
-    );
-    await definitions.fill("WIDTH=4\nEMPTY=\nSYNTHESIS");
+    if (vhdl) {
+      await dialog
+        .getByLabel("VHDL standard", { exact: true })
+        .selectOption("93");
+      await dialog.getByLabel("Work library", { exact: true }).fill("design");
+      await dialog
+        .getByLabel("Architecture · optional", { exact: true })
+        .fill("rtl");
+    } else {
+      await dialog
+        .getByLabel("Definitions · one NAME=value per line", { exact: true })
+        .fill("WIDTH=4\nEMPTY=\nSYNTHESIS");
+    }
     await onStage("settings");
     await dialog
       .getByRole("button", { name: "Save settings", exact: true })
@@ -63,8 +76,15 @@ async function webcuplVerilogWasmBrowserCheck(
       .getByRole("treeitem", { name: "counter.jed", exact: true })
       .waitFor({ timeout: 120000 });
     await page.getByText("Complete", { exact: true }).waitFor();
-    if ((await page.getByRole('tab', {name: /^Problems/}).locator('span').innerText()) !== '0')
-      throw new Error('The new Verilog example compiled with unexpected diagnostics');
+    if (
+      (await page
+        .getByRole("tab", { name: /^Problems/ })
+        .locator("span")
+        .innerText()) !== "0"
+    )
+      throw new Error(
+        "The new Verilog example compiled with unexpected diagnostics",
+      );
     const pins = await page.locator(".pin-name").allTextContents();
     if (!pins.includes("count[0]") || !pins.includes("clk"))
       throw new Error(
@@ -77,8 +97,15 @@ async function webcuplVerilogWasmBrowserCheck(
         .getByText("5 vectors", { exact: true })
         .waitFor({ timeout: 120000 });
       await page.getByText("Complete", { exact: true }).waitFor();
-      if ((await page.getByRole('tab', {name: /^Problems/}).locator('span').innerText()) !== '0')
-        throw new Error('The supplied Verilog vectors simulated with unexpected diagnostics');
+      if (
+        (await page
+          .getByRole("tab", { name: /^Problems/ })
+          .locator("span")
+          .innerText()) !== "0"
+      )
+        throw new Error(
+          "The supplied Verilog vectors simulated with unexpected diagnostics",
+        );
       const wave = await page.locator(".signal-row").allTextContents();
       if (!wave.some((name) => name.includes("count[0]")))
         throw new Error("The waveform lost its original Verilog labels");
@@ -89,31 +116,54 @@ async function webcuplVerilogWasmBrowserCheck(
         const cache = await caches.open(name);
         urls.push(...(await cache.keys()).map((request) => request.url));
       }
-      return urls.filter((url) => url.includes('/wasm/yosys/'));
+      return urls.filter(
+        (url) => url.includes("/wasm/yosys/") || url.includes("/wasm/ghdl/"),
+      );
     });
-    if (!cachedSynthesis.some((url) => url.endsWith('/yosys.core.wasm')))
-      throw new Error('The synthesis runtime was not retained for offline reload');
+    if (!cachedSynthesis.some((url) => url.endsWith("/yosys.core.wasm")))
+      throw new Error(
+        "The synthesis runtime was not retained for offline reload",
+      );
+    if (
+      vhdl &&
+      !cachedSynthesis.some(
+        (url) => url.includes("/ghdl/") && url.endsWith(".wasm"),
+      )
+    )
+      throw new Error("GHDL was not retained for offline reload");
     await onStage("complete");
     if (offline) {
-      await page.getByText('Offline ready', {exact:true}).waitFor();
+      await page.getByText("Offline ready", { exact: true }).waitFor();
       await page.context().setOffline(true);
       try {
         await page.reload();
-        await page.getByRole('button', {name: 'Simulate', exact:true}).waitFor();
-        await page.getByRole('button', {name: 'Simulate', exact:true}).click();
-        await page.getByText('5 vectors', {exact:true}).waitFor({timeout:120000});
-        await page.getByText('Complete', {exact:true}).waitFor();
-      } finally { await page.context().setOffline(false); }
-      await page.evaluate(() => { window.confirm = () => true; });
+        await page
+          .getByRole("button", { name: "Simulate", exact: true })
+          .waitFor();
+        await page
+          .getByRole("button", { name: "Simulate", exact: true })
+          .click();
+        await page
+          .getByText("5 vectors", { exact: true })
+          .waitFor({ timeout: 120000 });
+        await page.getByText("Complete", { exact: true }).waitFor();
+      } finally {
+        await page.context().setOffline(false);
+      }
+      await page.evaluate(() => {
+        window.confirm = () => true;
+      });
     }
     await page
       .getByLabel("Project files or ZIP", { exact: true })
       .setInputFiles([
         {
-          name: "bad design.sv",
+          name: badFile,
           mimeType: "text/plain",
           buffer: Buffer.from(
-            "module bad(input a, output q);\nassign q = ;\nendmodule\n",
+            vhdl
+              ? "entity bad is port(a:in bit; q:out bit); end;\narchitecture rtl of bad is begin q<=missing; end;\n"
+              : "module bad(input a, output q);\nassign q = ;\nendmodule\n",
           ),
         },
         {
@@ -128,14 +178,18 @@ async function webcuplVerilogWasmBrowserCheck(
             JSON.stringify({
               top: "bad",
               device: "g22v10",
-              sources: ["bad design.sv"],
+              sources: [badFile],
               pinFile: "bad design.pins",
             }),
           ),
         },
       ]);
     await page
-      .getByRole("treeitem", { name: /^bad design\.sv(?: entry)?$/ })
+      .getByRole("treeitem", {
+        name: vhdl
+          ? /^bad design\.vhd(?: entry)?$/
+          : /^bad design\.sv(?: entry)?$/,
+      })
       .waitFor();
     await page.getByRole("button", { name: /^Build/ }).click();
     await page
@@ -144,11 +198,13 @@ async function webcuplVerilogWasmBrowserCheck(
     await page.getByRole("tab", { name: /^Problems/ }).click();
     const diagnostic = page
       .locator(".diagnostic")
-      .filter({ hasText: "bad design.sv" })
+      .filter({ hasText: badFile })
       .first();
     await diagnostic.waitFor();
     await diagnostic.click();
-    await page.getByText("Ln 2, Col 1", { exact: true }).waitFor();
+    await page
+      .getByText(vhdl ? /^Ln 2, Col \d+$/ : "Ln 2, Col 1", { exact: true })
+      .waitFor();
     for (const request of requests) {
       if (
         !["GET", "HEAD"].includes(request.method) ||
@@ -161,6 +217,7 @@ async function webcuplVerilogWasmBrowserCheck(
         );
     }
     return {
+      language,
       newProject: true,
       settings: true,
       yosys: true,
