@@ -278,6 +278,15 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn(b"Could not write error log", result.stderr)
 
+    def test_invalid_leading_fuse_count_preserves_output(self):
+        for count in (b"-1", b"18446744073709551616"):
+            with self.subTest(count=count):
+                self.input.write_bytes(b"\x02QF" + count + b"*QP20*F0*L0 0*\x030000")
+                self.output.write_bytes(PREVIOUS)
+                result = self.run_converter()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(self.output.read_bytes(), PREVIOUS)
+
     def test_oversized_counts_and_addresses_are_rejected(self):
         cases = (
             (b"QF2048", b"QF4294969344", b"E0404"),

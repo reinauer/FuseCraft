@@ -1189,10 +1189,12 @@ static int classic_or_large(const char *buf, size_t length)
      * by LinCUPL, without imposing the compatibility buffer limit. */
     unsigned nfuses = 0;
     const char *start = memchr(buf, 2, length);
-    if (start && !strncasecmp(start + 1, "QF", 2))
-        parse_unsigned(start + 3, NULL, &nfuses);
-    else if (metadata_number(buf, length, "QF", &nfuses) != 1)
+    if (start && !strncasecmp(start + 1, "QF", 2)) {
+        if (!parse_unsigned(start + 3, NULL, &nfuses))
+            nfuses = 0;
+    } else if (metadata_number(buf, length, "QF", &nfuses) != 1) {
         nfuses = 0;
+    }
     int classic = !strncmp(buf, "POF", 3) || nfuses == 6482 || nfuses == 17402 || nfuses == 42490;
     return classic || nfuses == 13124 || nfuses == 13274 || nfuses == 12274 || nfuses == 12278 || nfuses > 14833;
 }
