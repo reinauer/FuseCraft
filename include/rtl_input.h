@@ -6,8 +6,9 @@
 
 struct cupl_options;
 
-/* One for a Verilog/SystemVerilog source, zero for ordinary CUPL. */
+/* One for a Verilog, SystemVerilog or VHDL source. */
 int cupl_is_rtl_source(const char *path);
+int cupl_is_vhdl_source(const char *path);
 
 /* Synthesize/import RTL and write .synth and .rtlmap artifacts. On success,
  * input_path is the absolute path of the generated equations, or empty

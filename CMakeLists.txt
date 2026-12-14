@@ -547,6 +547,7 @@ endif()
 enable_testing()
 include(cmake/icarus.cmake)
 include(cmake/yosys.cmake)
+include(cmake/ghdl.cmake)
 set(_rtl_test_options)
 if(LINCUPL_YOSYS_PREFIX)
     list(APPEND _rtl_test_options --yosys "${LINCUPL_YOSYS_PREFIX}/bin/yosys${CMAKE_EXECUTABLE_SUFFIX}")
@@ -559,6 +560,30 @@ add_test(NAME verilog_input COMMAND "${Python3_EXECUTABLE}"
     --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl"
     ${_rtl_test_options})
 set_tests_properties(verilog_input PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
+set(_vhdl_test_options)
+if(LINCUPL_GHDL_PREFIX)
+    list(APPEND _vhdl_test_options --ghdl "${LINCUPL_GHDL_PREFIX}/bin/ghdl${CMAKE_EXECUTABLE_SUFFIX}")
+endif()
+if(LINCUPL_YOSYS_PREFIX)
+    list(APPEND _vhdl_test_options --yosys "${LINCUPL_YOSYS_PREFIX}/bin/yosys${CMAKE_EXECUTABLE_SUFFIX}")
+endif()
+add_test(NAME vhdl_input COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/vhdl_input.py"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl"
+    ${_vhdl_test_options})
+set_tests_properties(vhdl_input PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+if(UNIX)
+    add_executable(ghdl_wasm_fs_test tests/ghdl_wasm_fs.c
+        packaging/ghdl/wasm/ghdl_wasm_fs.c)
+    target_compile_options(ghdl_wasm_fs_test PRIVATE -UNDEBUG)
+    add_test(NAME ghdl_wasm_fs COMMAND ghdl_wasm_fs_test)
+    set_tests_properties(ghdl_wasm_fs PROPERTIES TIMEOUT 30)
+    add_executable(ghdl_wasm_stdio_test tests/ghdl_wasm_stdio.c
+        packaging/ghdl/wasm/ghdl_wasm_stdio.c)
+    target_compile_options(ghdl_wasm_stdio_test PRIVATE -UNDEBUG)
+    add_test(NAME ghdl_wasm_stdio COMMAND ghdl_wasm_stdio_test)
+    set_tests_properties(ghdl_wasm_stdio PROPERTIES TIMEOUT 30)
+endif()
 add_test(NAME fitter_paths COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/fitter_paths.py"
     --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl"
