@@ -130,6 +130,20 @@ int sim_seq_storage_value(const sim_seq_model_t *model,
  * re-settle without a clock edge. Returns 0 for an invalid index or value. */
 int sim_seq_set_storage(sim_seq_model_t *model, unsigned char *state,
                         unsigned index, int value);
+/* The ZE oscillator and timer of an ispMACH 4000 map. The model has no
+ * time: OSCOUT and TIMEROUT are extra input positions after the package
+ * pins, which the caller drives (jedsim's osc command runs the oscillator
+ * and the divider), and DYNOSCDIS and TIMERRES extra output positions
+ * that show what the logic drives into the block. A position is 0 when
+ * the map does not use it: OSCOUT or TIMEROUT not routed, the oscillator
+ * always running (no DYNOSCDIS), the timer running free (no TIMERRES).
+ * Returns 0 when the map uses neither output. */
+typedef struct {
+    unsigned oscout, timerout;  /* inputs */
+    unsigned disable, reset;    /* outputs: DYNOSCDIS, TIMERRES */
+    unsigned long divider;      /* TIMER_DIV: 128, 1024 or 1048576 */
+} sim_seq_oscillator_t;
+int sim_seq_oscillator(const sim_seq_model_t *model, sim_seq_oscillator_t *oscillator);
 void sim_seq_free(sim_seq_model_t *model);
 
 #endif

@@ -27,8 +27,9 @@ on the ZE the per-pin pull and the input power guard; the LC4064 with
 32 I/O cells, the LC4128 with its 19-way GLB inputs and a ball grid
 package; the LC4256 with I/O cells bonded as inputs and a GOE pin, the
 160-I/O LC4256 with its output routing, the LC4512 with a GLB of four
-I/O cells, the LC4384 with its GOE1 pin, the oscillator and timer
-outputs of the LC4256ZE, and the large parts by name, die and QP.
+I/O cells, the LC4384 with its GOE1 pin, the oscillator and timer of
+the LC4256ZE with jedsim's osc command, and the large parts by name, die
+and QP.
 
 Optional checks, each skipped without its environment variable:
 
@@ -249,6 +250,24 @@ pt A2 0 {cell}
 io A2 orp=0 oe=on
 '''
 
+# LC4256ZE with the oscillator (C15) and the timer (F15): A2 (pin 130)
+# shows TIMEROUT, A4 (pin 131) toggles on OSCOUT; the pin of A6 (132)
+# drives DYNOSCDIS through C15, the pin of A8 (133) TIMERRES through F15.
+OSC256 = '''device LC4256ZE-TN144
+fill pt 0
+global oscen=dynamic oscreset=reset oscout=on timerout=on timerdiv={div}
+mc A2 func=comb cluster=self invert=off
+pt A2 0 F15
+io A2 orp=0 oe=on
+mc A4 func=t clock=pt1 cluster=self invert=on
+pt A4 1 C15
+io A4 orp=0 oe=on
+mc C15 func=comb cluster=self invert=off
+pt C15 0 A6.pin
+mc F15 func=comb cluster=self invert=off
+pt F15 0 A8.pin
+'''
+
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
@@ -432,11 +451,44 @@ def main():
         assert 'P159  =>\n    P150\n\nP159.oe  =>\n    P151' in equations, equations
         expect(steps(x384, 'set P150=1 P151=1; step; set P151=0; step'), [dict(P159='H'), dict(P159='Z')])
 
-        # LC4256ZE: the oscillator and timer outputs are refused by the simulator
+        # LC4256ZE: the oscillator and timer outputs replace the feedback
+        # of C15 and F15
         for output, cell in (('oscout', 'C15'), ('timerout', 'F15')):
             jed = make(f'ze256_{output}', ZE256.format(output=output, cell=cell))
-            out = run('jedsim', ['--equations', jed], root, expected=2)
-            assert f'feedback of {cell[0]}_M{cell[1:]}' in out, out
+            out = run('jedsim', ['--equations', jed], root)
+            assert f'P130  =>\n    {output.upper()}\n' in out, out
+        osc = make('osc', OSC256.format(div=128))
+        out = run('jedsim', ['--equations', osc], root)
+        for text in ('P130  =>\n    TIMEROUT\n', 'P131.ck  =>\n    OSCOUT\n', 'DYNOSCDIS  =>\n    P132\n',
+                     'TIMERRES  =>\n    P133\n', 'timer (TIMER_DIV = 128)'):
+            assert text in out, (text, out)
+        out = run('jedsim', ['--equations', '--pld', osc], root)
+        for text in ('Pinnode = OSCOUT;', 'Pinnode = TIMEROUT;', 'PROPERTY LATTICE { TIMER_DIV = 128 };\n',
+                     'DYNOSCDIS = P132;'):
+            assert text in out, (text, out)
+        # The timer: high after 64 cycles, low after 128; TIMERRES holds it
+        # at 0 and is taken in at an edge, so that the count starts one
+        # cycle late; DYNOSCDIS stops the oscillator and resets the timer.
+        rows = steps(osc, 'set P132=0 P133=0; step; osc 63; osc 1; osc 64; osc 1; set P133=1; osc 2; '
+                     'set P133=0; osc 64; osc 1; set P132=1; osc 10; set P132=0; osc 1')
+        expect(rows, [dict(P130='L', P131='L', DYNOSCDIS='L', TIMERRES='L'), dict(P130='L', P131='H'),
+                      dict(P130='H', P131='L'), dict(P130='L', P131='L'), dict(P130='L', P131='H'),
+                      dict(P130='L', TIMERRES='H'), dict(P130='L', TIMERRES='L'), dict(P130='H'),
+                      dict(P130='L', DYNOSCDIS='H'), dict(P130='L', DYNOSCDIS='L')])
+        # Only TIMEROUT in use: the run goes from edge to edge.
+        slow = make('osc_slow', OSC256.format(div=1048576).replace('oscout=on', 'oscout=off')
+                    .replace('pt A4 1 C15', 'pt A4 1 F15'))
+        rows = steps(slow, 'set P132=0 P133=0; osc 524287; osc 1; osc 3145728')
+        expect(rows, [dict(P130='L', P131='L'), dict(P130='H', P131='H'), dict(P130='H', P131='L')])
+        # OSCOUT and TIMEROUT are free inputs to jedcompare; the divider
+        # must agree.
+        out = run('jedcompare', ['--sequential', osc, osc], root)
+        assert 'Equivalent' in out, out
+        other = make('osc1024', OSC256.format(div=1024))
+        out = run('jedcompare', ['--sequential', osc, other], root, expected=1)
+        assert 'TIMER_DIV 128 versus 1024' in out, out
+        out = run('jedsim', ['--equations', '--format=verilog', osc], root, expected=2)
+        assert 'oscillator' in out, out
 
         # The large parts by name: package letters, die suffix, QP
         for part, device in (('LC4256V-5FT256AC', 'LC4256V-FT256A'), ('lc4256v-ftbga256b', 'LC4256V-FT256B'),
@@ -655,8 +707,7 @@ def corpus(run, root):
                 continue
             jed = base / row['dir'] / row['jed path']
             out = run('jedsim', ['--equations', jed], root, expected=None)
-            # an oscillator or timer output is not simulated
-            assert out.startswith('Device') or 'oscillator or timer' in out, (jed, out[:300])
+            assert out.startswith('Device'), (jed, out[:300])
             text = run('jedinspect', ['--config', jed], root, stdout=True)
             (root / 'corpus.cfg').write_text(text)
             run('jededit', ['--config', 'corpus.cfg', '-o', 'corpus.jed'], root)

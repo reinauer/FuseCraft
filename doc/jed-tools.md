@@ -1385,15 +1385,27 @@ without a register holds its level as in
 than one source, an OE bus line that no GLB or more than one GLB drives,
 an output enable from a term 4 that is in the sum, or a pin that the
 package does not bond is reported when the logic uses it. The ZE
-oscillator and timer are not simulated: a map whose logic reads them is
-refused. Timing, slew rate, input thresholds, the zero hold time setting
-and the security fuse are not simulated.
+oscillator and timer replace the feedback of their two macrocells (C15
+and F15 on the LC4256ZE) with `OSCOUT` and `TIMEROUT`, and the outputs
+of these macrocells drive `DYNOSCDIS` and `TIMERRES` when the map lets
+them stop the oscillator and reset the timer. The model has no time:
+`OSCOUT` and `TIMEROUT` are inputs after the package pins, which
+`jedsim`'s `osc` command drives
+([the oscillator](#the-ispmach-4000ze-oscillator)) and which
+`jedcompare` treats as free inputs; `DYNOSCDIS` and `TIMERRES` are
+outputs after them. `jedcompare` also requires the same timer divider.
+The portable export formats refuse a map that uses the oscillator.
+Timing, slew rate, input thresholds, the zero hold time setting and the
+security fuse are not simulated.
 
 `--equations` names a macrocell after the first pin that shows its
 output, and other macrocells `A_M3` (macrocell 3 of GLB A, `AX_M3` in
 GLB AX); an input
 that its block input enable holds is the latch `A_M3_PG` or `CLK0_PG`.
 An open-drain output is shown with the output enable `OE & !output`.
+The oscillator and timer outputs are the nodes `OSCOUT` and `TIMEROUT`,
+and the logic that drives its inputs the node equations `DYNOSCDIS` and
+`TIMERRES`; a note gives the timer divider.
 `jedcompare --list-state` lists the same names, the registers before
 output inversion and enable.
 
@@ -1511,6 +1523,7 @@ its signal is true.
 | `clock [PIN]` | The clock pin high, then low; the default is the only clock pin of the map |
 | `v CHARS` | One character per column, as in a csim vector: `0 1 X` drive, `C` and `K` pulse, `H L Z X` expect an output level, `*` expects nothing |
 | `preload S=V ...` | Set storage (names from `state`) to 0, 1 or X, then settle |
+| `osc N` | A transition, then N cycles of the ispMACH 4000ZE oscillator, which drives `OSCOUT` and, divided, `TIMEROUT` |
 | `state`, `show` | Storage values; the pins of the last transition |
 | `reset`, `help`, `quit` | Back to power-up; the commands and the `v` columns; stop |
 
@@ -1529,6 +1542,30 @@ that the device drives too is marked `(conflict)`:
 The exit status is 0 on success, 1 if an expected level differed and 2
 on an error (a bad command stops a script; a map without a decoder fails
 at load). The ATF150x and XC9500XL maps use the same model as `jedcompare`.
+
+### The ispMACH 4000ZE oscillator
+
+```sh
+jedsim -e 'set rst=0; osc 1048576; osc 2097152; state' blink.jed
+```
+
+A map that routes the oscillator or the timer of an ispMACH 4000ZE has
+the inputs `OSCOUT` and `TIMEROUT` after its pins, and when its logic
+stops the oscillator or resets the timer, the outputs `DYNOSCDIS` and
+`TIMERRES`. Time passes only in `osc N`: it runs N cycles of the
+oscillator (5 MHz nominal, so N = 5000000 is about one second) with the
+other inputs as they are. Each cycle is a rising and a falling
+transition of `OSCOUT`; the timer counts the rising edges and drives
+`TIMEROUT` high after TIMER_DIV/2 of them and low again after TIMER_DIV
+(128, 1024 or 1048576, from the map). `TIMERRES` holds the count at 0;
+the timer takes it in at an edge, so that the count starts one cycle
+after it goes low. While `DYNOSCDIS` is high the oscillator stops, the
+timer is reset and `osc` ends early. When the logic reads `TIMEROUT`
+but not `OSCOUT`, only the edges of `TIMEROUT` are transitions, so even
+long runs are quick; with `OSCOUT` in use a run costs two transitions
+per cycle. The other commands take no oscillator time, and `set` can
+drive `OSCOUT` and `TIMEROUT` directly, for instance with `clock
+TIMEROUT`; `reset` also resets the timer.
 
 ### Reading back the equations
 

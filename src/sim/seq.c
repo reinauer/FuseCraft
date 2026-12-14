@@ -17,6 +17,7 @@ struct sim_seq_model {
     unsigned capacity;
     sim_seq_view_t layout;
     unsigned char *scratch;
+    sim_seq_oscillator_t oscillator;
     struct {
         char *name;
         const char *ball;
@@ -102,6 +103,17 @@ const char *sim_seq_pin_name(const sim_seq_model_t *m, unsigned pin, int *active
     const char *name = pin < m->capacity ? m->pin[pin].name : NULL;
     if (active_low) *active_low = name ? m->pin[pin].low : 0;
     return name;
+}
+
+void sim_seq_set_oscillator(sim_seq_model_t *m, const sim_seq_oscillator_t *oscillator)
+{
+    m->oscillator = *oscillator;
+}
+
+int sim_seq_oscillator(const sim_seq_model_t *m, sim_seq_oscillator_t *oscillator)
+{
+    *oscillator = m->oscillator;
+    return oscillator->oscout || oscillator->timerout;
 }
 
 int sim_seq_combinational(const sim_seq_model_t *m, char *reason, size_t size)

@@ -353,6 +353,13 @@ static int pair_interface(pair_t *pair, int map_registers, int print_ignored)
 {
     int result = compare_views(&pair->pins[0], &pair->pins[1], pair->ignore, map_registers);
     if (result) return result;
+    /* The oscillator outputs are free inputs here; their divider is not. */
+    sim_seq_oscillator_t osc[2];
+    for (int i = 0; i < 2; i++) sim_seq_oscillator(pair->models[i], &osc[i]);
+    if (osc[0].timerout && osc[1].timerout && osc[0].divider != osc[1].divider) {
+        printf("Different oscillator timers: TIMER_DIV %lu versus %lu\n", osc[0].divider, osc[1].divider);
+        return 1;
+    }
     size_t count = (size_t)pair->pins[0].npins + 1;
     pair->inputs = calloc(count, sizeof(*pair->inputs));
     pair->drive = calloc(count, 1);
