@@ -636,6 +636,8 @@ add_test(NAME csim_physical_pins COMMAND "${Python3_EXECUTABLE}"
 set_tests_properties(csim_physical_pins PROPERTIES TIMEOUT 60)
 add_test(NAME yosys_runtime COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/yosys_runtime.py")
+add_test(NAME ghdl_runtime COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/ghdl_runtime.py")
 add_test(NAME macos_signing COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_signing.py")
 add_test(NAME macos_dmg_layout COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_dmg_layout.py")
 add_test(NAME macos_cli_install COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_cli_install.py")
