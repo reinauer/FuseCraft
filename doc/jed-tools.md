@@ -1616,7 +1616,7 @@ Use `jed2pld -o FILE` when replacing an existing source file.
 The PLUSASM writer supports Boolean nodes and edge-triggered D storage.
 It rejects tristate or open-drain drivers, pad readback, latches, dual-edge
 clocks, nonzero initialization and simultaneous asynchronous controls.
-Four example designs compiled in XACT 5.0 with
+All 77 tested exports compiled in XACT 5.0 with
 `FITEQN -e RECOVER -p 73108-12PC84`. Review the resulting pin and
 fit reports and verify the behavior before using a new target.
 
@@ -1685,7 +1685,11 @@ CoolRunner-II, `csim -fl DEVICE board`
 runs `board.si` against `board.jed` using the same graph as `jedsim`.
 List all required inputs in ORDER. Undriven input pins start unknown.
 Use physical P numbers or `BALL_` coordinates for a grid package.
-Physical preload assignments are unavailable for these models.
+In a preload vector, put `P` on the clock and `0`, `1` or `X` on a
+register output to load raw Q. This skips clock and asynchronous
+updates for the preload vector. A path through buffers or inversion
+is accepted. A numeric preload on a combinational output is rejected.
+Use `jedsim` storage names to reach buried registers.
 
 ### Altera single-array MAX 5000
 

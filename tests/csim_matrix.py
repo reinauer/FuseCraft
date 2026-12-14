@@ -36,20 +36,23 @@ def vectors(order, steps, device=None, fail=False):
 def check():
     path = Path('flash.jed')
     steps = ['00L', '10L', '1CH', '00H', '0CL']
+    preload = ['0P1', '00H', '0CL', '1P0', '10L', '1CH']
     for part, meta in images():
-        vectors(meta['pins'].values(), steps)
+        vectors(meta['pins'].values(), steps + preload)
         if part == 'cy7c374g':
             vectors(['BALL_K6', 'BALL_F2', 'BALL_B5'], steps)
     vectors([59, 19, 143], ['00L', '1CL'], fail=True)
     for name, meta in cr2_images():
         path.write_bytes(Path('cr.jed').read_bytes())
         if not wide_package(name):
-            vectors(meta['pins'].values(), steps)
+            vectors(meta['pins'].values(), steps + preload)
     for part, meta in max5_images():
         path.write_bytes(Path('max.jed').read_bytes())
-        vectors(meta['pins'].values(), ['000Z', '101L', '1C1H', '000Z', '0C1L'])
+        vectors(meta['pins'].values(), ['000Z', '101L', '1C1H', '000Z', '0C1L',
+                                        '0P11', '001H', '0C1L', '1P10', '101L', '1C1H'])
     path.write_bytes(image())
-    vectors([2, 13, 22], steps)
+    vectors([2, 13, 22], steps + preload)
+    vectors([2, 13, 22], ['0P1', '00L'], fail=True)
     for d in DEVICES:
         if d.kind not in ('6001', 'MAPL'):
             continue
@@ -81,7 +84,7 @@ def wide():
         if not wide_package(name):
             continue
         path.write_bytes(Path('cr.jed').read_bytes())
-        steps = ['00L', '10L', '1CH', '00H', '0CL']
+        steps = ['00L', '10L', '1CH', '00H', '0CL', '0P1', '00H', '0CL']
         vectors(meta['pins'].values(), steps)
         if all(meta['balls'].values()):
             vectors(['BALL_' + ball for ball in meta['balls'].values()], steps)

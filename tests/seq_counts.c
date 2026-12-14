@@ -19,7 +19,7 @@ static int exercise(unsigned n)
         g.regs[i] = (storage_t){.q = 3+i, .data = 1, .clock = 2, .enable = 1};
     }
     char err[128] = "";
-    sim_seq_model_t *m = graph_sequence(&g, err, sizeof(err));
+    sim_seq_model_t *m = graph_sequence(&g, NULL, err, sizeof(err));
     if (!m) { graph_free(&g); return 0; }
     sim_seq_view_t v;
     sim_seq_view(m, &v);
