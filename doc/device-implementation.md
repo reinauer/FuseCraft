@@ -432,21 +432,31 @@ These entries have no archival images; the catalog descriptions are the
 compiled fitter images. `cupl -j` compiles a design, writes the PLA file
 and starts `machfitr`, which writes the fuse map (`.jed`) next to it; a
 design that does not fit, or that `machfitr` refuses, makes `cupl` report
-that the fitter could not fit it. `machfitr` fits the LC4032, LC4064 and
-LC4128 parts and refuses the LC4256, LC4384 and LC4512 parts for now. It
-does not take buried nodes (`NODE`, `PINNODE`) yet, nor a register on a
-pin declared active low; an active-low combinational output fits. The
+that the fitter could not fit it. `machfitr` fits every part, from the
+LC4032 to the LC4512. Buried nodes (`NODE`, `PINNODE`) take macrocells
+that the fitter chooses. A register or latch on a pin declared active low
+shows the complement of its signal at the pin: a reset sets the signal
+low and the pin high, and the pin is high at power-up. Every other
+register and latch powers up low, also one with only a preset. The four
+global output enables go to the enables that the most outputs share: an
+enable that is one input takes a GOE pin where it can, any other enable
+a line of the OE bus. `machfitr` refuses an input that names its
+feedback (`.io`, `.reg`). The
 [JEDEC tools](jed-tools.md#ispmach-4000-fuse-maps) read, step and compare
 the fuse maps.
 
 `devlc4k_pins` holds every entry to the package tables of `src/lc4k`:
 the pins, the views of every pin, the nodes, the fuse count and the
-fitter. `machfitr_lc4k` fits designs through `cupl -j`: two of them
+fitter. `machfitr_lc4k` fits designs through `cupl -j`: six of them
 `jedcompare --sequential` proves equal to fuse maps written by hand as
-configurations, and a counter with reset, preset, clock enable, a tristate
-output and a bidirectional pin is stepped with `jedsim` on four parts,
-including a ZE part, with the pins the design gives and with pins the
-fitter places.
+configurations, among them buried nodes, registers and a latch on
+active-low pins, a register and a latch with only a preset, and outputs
+that share enables, which must use the global output enables. A counter
+with reset, preset, clock enable, a tristate output and a bidirectional
+pin is stepped with `jedsim` on eight parts from the LC4032 to the
+LC4512, including two ZE parts, with the pins the design gives and with
+pins the fitter places; written with D flip-flops instead, it is proved
+equivalent from power-up on the LC4064ZE and the LC4512V.
 
 ## ATF1504 44-pin aliases
 

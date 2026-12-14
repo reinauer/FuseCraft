@@ -8,23 +8,35 @@ jedcompare --sequential proves the fitted map equivalent to the
 hand-written one from power-up: combinational logic with an XOR and a
 complemented sum, an output with a term output enable and its pin read
 back (also while it is disabled); a D and a T flip-flop with reset, a
-latch, a clock enable and a register on the falling clock edge.
+latch, a clock enable and a register on the falling clock edge; a
+combinational and a registered buried node (NODE, PINNODE); a D and a T
+flip-flop and a latch on pins declared active low, with reset or
+preset, one of them a tristate register whose pin is read back, and a
+register reading two of them; a register and a latch with only a
+preset, which power up low; three groups of outputs sharing an enable:
+an input, the complement of an input and a product term. jedsim checks
+the power-up levels of the active-low pins (high) and of the preset
+registers (low). The groups that share an enable must each use one
+global output enable: the inputs their GOE pins, the term a line of the
+OE bus that one GLB drives (the hand-written map gives every output its
+own term 4).
 
 A counter design on lc4032b-tq44, la4064zc-tq48, lc4064ze-tq100 (its
-enable on the dedicated input pin 12) and lc4128v-tq144 (no pin given
-but the clock: the fitter places them, NOTE PINS names them): a 4-bit
-T flip-flop counter with enable and asynchronous reset, its terminal
-count on a tristate output, a register with an asynchronous preset, a
-toggle register with clock enable, a bidirectional pin and logic that
-reads it back. jedsim steps every fuse map through 120 random clock
-cycles and every output level is compared with a model of the design
-written here. The pins the design gives are the pins of the map. The
-counter written with D flip-flops instead is proved equivalent from
-power-up (jedcompare --sequential) on lc4064ze-tq100.
+enable on the dedicated input pin 12), lc4256v-tq100 (inputs on the
+pins bonded as inputs only) and lc4512v-tq176 with the pins given, and
+on lc4128v-tq144, lc4256ze-tq144 and lc4384v-tq176 with no pin given but
+the clock (the fitter places them, NOTE PINS names them): a 4-bit T
+flip-flop counter with enable and asynchronous reset, its terminal count
+on a tristate output, a register with an asynchronous preset, a toggle
+register with clock enable, a bidirectional pin and logic that reads it
+back. jedsim steps every fuse map through 120 random clock cycles and
+every output level is compared with a model of the design written here.
+The pins the design gives are the pins of the map. The counter written
+with D flip-flops instead is proved equivalent from power-up (jedcompare
+--sequential) on lc4064ze-tq100 and lc4512v-tq176.
 
 machfitr refuses an output on a pin whose I/O cell drives no pad
-(lc4128v-tq100 pin 23) and cupl reports the failed fit. The LC4256 is
-fitted when machfitr supports it, else refused with a message saying so.
+(lc4128v-tq100 pin 23) and cupl reports the failed fit.
 
 Usage: machfitr_lc4k.py <bindir>
 """
@@ -144,6 +156,153 @@ l.l = d; l.le = clk;
 e.d = d; e.ck = clk; e.ce = ce;
 f.d = d; f.ck = !clk;
 '''
+# Buried nodes: n is placed by the fitter, m has a node number.
+NODE_CFG = '''device LC4032V-T48
+fill pt 0
+glb B bclk01=pair0
+mc B0 func=comb cluster=self invert=off
+pt B0 0 A1.pin A2.pin
+io B0 oe=off
+mc B1 func=d clock=bclk0 cluster=self invert=off init=reset initsrc=pt3
+pt B1 0 B0 !A3.pin
+pt B1 1 !B0 A3.pin
+pt B1 3 !A2.pin
+io B1 oe=off
+mc A0 func=comb cluster=self invert=off
+pt A0 0 B0
+pt A0 1 B1
+io A0 orp=0 mode=bypass oe=on
+mc A4 func=comb cluster=self invert=off
+pt A4 0 !B0 A3.pin
+io A4 orp=0 mode=bypass oe=on
+mc A5 func=comb cluster=self invert=on
+pt A5 0 B1
+io A5 orp=0 mode=bypass oe=on
+'''
+NODE = '''PIN 43 = clk; PIN 45 = a; PIN 46 = b; PIN 47 = c;
+PIN 44 = y; PIN 48 = z; PIN 2 = w;
+NODE n;
+PINNODE 60 = m;
+n = a & b;
+m.d = n $ c; m.ck = clk; m.ar = !b;
+y = n # m;
+z = !n & c;
+w = !m;
+'''
+# Registers and a latch on pins declared active low: the pin shows the
+# complement of the signal, a reset sets the signal low and the pin high,
+# and every one of them powers up with its pin high. r reads the pin of
+# the tristate register e (the pad, also while it is disabled), u the
+# registers q and t.
+ALOW_CFG = '''device LC4032V-T48
+fill pt 0
+glb A bclk01=pair0
+mc A6 func=d clock=bclk0 cluster=self invert=on init=set initsrc=pt3
+pt A6 0 A1.pin
+pt A6 3 A2.pin
+mc A7 func=t clock=bclk0 cluster=self invert=off init=set initsrc=pt3 async=pt2
+pt A7 0 A1.pin
+pt A7 2 A3.pin
+mc A8 func=latch clock=bclk0 cluster=self invert=on init=set initsrc=pt3
+pt A8 0 A1.pin
+pt A8 3 A2.pin
+mc A9 func=d clock=bclk0 cluster=self invert=on init=set initsrc=pt3 async=pt2 pt4oe=on
+pt A9 0 A1.pin
+pt A9 2 A3.pin
+pt A9 4 A4.pin
+mc A10 func=comb cluster=self invert=off
+pt A10 0 !A9.pin
+mc A12 func=d clock=bclk0 cluster=self invert=off init=reset initsrc=pt3
+pt A12 0 !A6 A7
+io A6 orp=0 mode=bypass oe=on
+io A7 orp=0 mode=bypass oe=on
+io A8 orp=0 mode=bypass oe=on
+io A9 orp=0 mode=bypass oe=pt4
+io A10 orp=0 mode=bypass oe=on
+io A12 orp=0 mode=bypass oe=on
+'''
+ALOW = '''PIN 43 = clk; PIN 45 = d; PIN 46 = rst; PIN 47 = set; PIN 48 = oe;
+PIN 3 = !q; PIN 4 = !t; PIN 7 = !l; PIN 8 = !e; PIN 9 = r; PIN 14 = u;
+q.d = d; q.ck = clk; q.ar = rst;
+t.t = d; t.ck = clk; t.ap = set;
+l.l = d; l.le = clk; l.ar = rst;
+e.d = d; e.ck = clk; e.ap = set; e.oe = oe;
+r = e;
+u.d = q & !t; u.ck = clk;
+'''
+# A register with a preset only powers up low; so does a latch with one.
+PRE_CFG = '''device LC4032V-T48
+fill pt 0
+glb A bclk01=pair0
+mc A6 func=d clock=bclk0 cluster=self invert=off init=reset initsrc=pt3 async=pt2
+pt A6 0 A1.pin
+pt A6 2 A2.pin
+mc A7 func=latch clock=bclk0 cluster=self invert=off init=reset initsrc=pt3 async=pt2
+pt A7 0 A1.pin
+pt A7 2 A2.pin
+io A6 orp=0 mode=bypass oe=on
+io A7 orp=0 mode=bypass oe=on
+'''
+PRE = '''PIN 43 = clk; PIN 45 = a; PIN 46 = set;
+PIN 3 = p; PIN 4 = h;
+p.d = a; p.ck = clk; p.ap = set;
+h.l = a; h.le = clk; h.ap = set;
+'''
+# Outputs that share an enable: the input en (pin 44, a GOE pin), the
+# complement of en2 (pin 41, the other one) and the term a & !b. The map
+# written by hand gives each output its term 4.
+GOE_CFG = '''device LC4032V-T48
+fill pt 0
+mc A5 func=comb cluster=self invert=off pt4oe=on
+pt A5 0 A1.pin
+pt A5 4 A0.pin
+mc A6 func=comb cluster=self invert=off pt4oe=on
+pt A6 0 A2.pin
+pt A6 4 A0.pin
+mc A7 func=comb cluster=self invert=off pt4oe=on
+pt A7 0 A1.pin A2.pin
+pt A7 4 A0.pin
+mc A8 func=comb cluster=self invert=off pt4oe=on
+pt A8 0 A1.pin
+pt A8 1 A3.pin
+pt A8 4 A0.pin
+mc A9 func=comb cluster=self invert=off pt4oe=on
+pt A9 0 !A1.pin
+pt A9 4 !B15.pin
+mc A10 func=comb cluster=self invert=off pt4oe=on
+pt A10 0 A2.pin !A3.pin
+pt A10 1 !A2.pin A3.pin
+pt A10 4 !B15.pin
+mc A12 func=comb cluster=self invert=off pt4oe=on
+pt A12 0 A3.pin
+pt A12 4 A1.pin !A2.pin
+mc A13 func=comb cluster=self invert=on pt4oe=on
+pt A13 0 A3.pin
+pt A13 4 A1.pin !A2.pin
+mc A14 func=comb cluster=self invert=off pt4oe=on
+pt A14 0 A1.pin A3.pin
+pt A14 4 A1.pin !A2.pin
+io A5 orp=0 mode=bypass oe=pt4
+io A6 orp=0 mode=bypass oe=pt4
+io A7 orp=0 mode=bypass oe=pt4
+io A8 orp=0 mode=bypass oe=pt4
+io A9 orp=0 mode=bypass oe=pt4
+io A10 orp=0 mode=bypass oe=pt4
+io A12 orp=0 mode=bypass oe=pt4
+io A13 orp=0 mode=bypass oe=pt4
+io A14 orp=0 mode=bypass oe=pt4
+'''
+GOE = '''PIN 45 = a; PIN 46 = b; PIN 47 = c; PIN 44 = en; PIN 41 = en2;
+PIN 2 = y0; PIN 3 = y1; PIN 4 = y2; PIN 7 = y3; PIN 8 = x0; PIN 9 = x1;
+PIN 14 = z0; PIN 15 = z1; PIN 16 = z2;
+y0 = a; y1 = b; y2 = a & b; y3 = a # c;
+[y0..3].oe = en;
+x0 = !a; x1 = b $ c;
+[x0..1].oe = !en2;
+z0 = c; z1 = !c; z2 = a & c;
+[z0..2].oe = a & !b;
+'''
+GOE_GROUPS = {'en': (2, 3, 4, 7), 'en2': (8, 9), 'term': (14, 15, 16)}
 
 # ---- the counter -------------------------------------------------------
 SIGNALS = ['en', 'rst', 'set', 'oe', 'dir', 'a', 'b',
@@ -179,6 +338,10 @@ PARTS = {
     'la4064zc-tq48': (43, [2, 3, 4, 7, 8, 9, 10, 14, 15, 16, 17, 20, 21, 22, 23, 24]),
     'lc4064ze-tq100': (89, [12, 4, 5, 6, 8, 9, 10, 11, 14, 15, 16, 17, 19, 20, 21, 22]),
     'lc4128v-tq144': (128, None),
+    'lc4256v-tq100': (89, [12, 23, 27, 62, 73, 77, 3, 15, 30, 44, 50, 56, 66, 80, 93, 98]),
+    'lc4256ze-tq144': (128, None),
+    'lc4384v-tq176': (154, None),
+    'lc4512v-tq176': (154, [5, 20, 30, 39, 50, 60, 72, 85, 96, 105, 115, 125, 138, 148, 160, 172]),
 }
 
 
@@ -248,21 +411,67 @@ def step_counter(bindir, work, jed, pins, seed):
     return len(expect)
 
 
+def simulate(work, jed, commands):
+    """jedsim; the output levels of every transition, by pin number"""
+    proc = subprocess.run([str(bindir / ('jedsim' + suffix)), '--no-names', jed.name],
+                          input='\n'.join(commands) + '\n', cwd=work, env=env,
+                          capture_output=True, text=True, timeout=300)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    return [{int(k[1:]): v for k, v in (w.split('=') for w in line.split('| out:')[1].split())}
+            for line in proc.stdout.splitlines() if '| out:' in line]
+
+
+def output_enables(work, jed):
+    """pin: the output enable of its I/O cell; OE bus line: the GLBs that drive it"""
+    text = run('jedinspect', ['--config', jed.name], work).stdout
+    enables = {int(m.group(2)): m.group(1) for m in
+               re.finditer(r'^io \S+ .*\boe=(\S+).*# pin (\d+)', text, re.M)}
+    bus = {}
+    for m in re.finditer(r'^glb (\S+) (.*)$', text, re.M):
+        for line in re.findall(r'\boebus(\d)=on', m.group(2)):
+            bus.setdefault(int(line), []).append(m.group(1))
+    return enables, bus
+
+
 with tempfile.TemporaryDirectory(prefix='machfitr_lc4k ') as tmp:
     work = Path(tmp)
     checks = 0
 
     # The hand-written maps.
-    for name, body, config, options in (('comb', COMB, COMB_CFG, ['--sequential']),
-                                        ('seq', SEQ, SEQ_CFG, ['--sequential'])):
-        jed = fitted(work, name, 'lc4032v-tq48', body)
+    maps = {'comb': (COMB, COMB_CFG), 'seq': (SEQ, SEQ_CFG), 'node': (NODE, NODE_CFG),
+            'alow': (ALOW, ALOW_CFG), 'pre': (PRE, PRE_CFG), 'goe': (GOE, GOE_CFG)}
+    jeds = {}
+    for name, (body, config) in maps.items():
+        jed = jeds[name] = fitted(work, name, 'lc4032v-tq48', body)
         (work / (name + '.cfg')).write_text(config)
         run('jededit', ['--config', name + '.cfg', '-o', name + '_ref.jed'], work)
-        p = run('jedcompare', [*options, jed.name, name + '_ref.jed'], work, ok=False)
+        p = run('jedcompare', ['--sequential', jed.name, name + '_ref.jed'], work, ok=False)
         assert p.returncode == 0, (name, p.stdout + p.stderr)
         checks += 1
 
-    # The counter on four parts.
+    # The buried nodes are macrocells of their own.
+    nodes = re.findall(r'^NOTE NODES (\S+) :', jeds['node'].read_text(), re.M)
+    assert sorted(nodes) == ['m', 'n'], nodes
+
+    # From power-up: the active-low pins high, the preset registers low.
+    shows = simulate(work, jeds['alow'], ['step'])
+    assert all(shows[0][pin] == 'H' for pin in (3, 4, 7)), shows
+    shows = simulate(work, jeds['pre'], ['step', 'set P46=1', 'step', 'set P46=0', 'clock P43'])
+    assert [(s[3], s[4]) for s in shows] == [('L', 'L'), ('H', 'H'), ('L', 'L')], shows
+    checks += 2
+
+    # Each group of outputs that share an enable shares a global output
+    # enable: the inputs their GOE pins (GOE2 and GOE3 on the LC4032), the
+    # term an OE bus line, which one GLB drives.
+    enables, bus = output_enables(work, jeds['goe'])
+    goes = {group: {enables[pin] for pin in pins} for group, pins in GOE_GROUPS.items()}
+    assert all(len(lines) == 1 for lines in goes.values()), goes
+    assert goes['en'] | goes['en2'] == {'goe2', 'goe3'}, goes
+    line, = goes['term']
+    assert line in ('goe0', 'goe1') and len(bus.get(int(line[3]), [])) == 1, (goes, bus)
+    checks += 1
+
+    # The counter on every part.
     for seed, (device, (clock, given)) in enumerate(PARTS.items()):
         name = 'count%d' % seed
         jed = fitted(work, name, device, counter(clock, given, COUNT_T))
@@ -274,12 +483,13 @@ with tempfile.TemporaryDirectory(prefix='machfitr_lc4k ') as tmp:
         checks += step_counter(bindir, work, jed, pins, seed)
 
     # The same counter with D flip-flops is equivalent from power-up.
-    clock, given = PARTS['lc4064ze-tq100']
-    left = fitted(work, 'count_t', 'lc4064ze-tq100', counter(clock, given, COUNT_T))
-    right = fitted(work, 'count_d', 'lc4064ze-tq100', counter(clock, given, COUNT_D))
-    p = run('jedcompare', ['--sequential', left.name, right.name], work, ok=False)
-    assert p.returncode == 0, p.stdout + p.stderr
-    checks += 1
+    for device in ('lc4064ze-tq100', 'lc4512v-tq176'):
+        clock, given = PARTS[device]
+        left = fitted(work, 'count_t', device, counter(clock, given, COUNT_T))
+        right = fitted(work, 'count_d', device, counter(clock, given, COUNT_D))
+        p = run('jedcompare', ['--sequential', left.name, right.name], work, ok=False)
+        assert p.returncode == 0, (device, p.stdout + p.stderr)
+        checks += 1
 
     # An output on a pin that is an input only.
     p, output, jed = fit(work, 'inonly', 'lc4128v-tq100',
@@ -287,17 +497,5 @@ with tempfile.TemporaryDirectory(prefix='machfitr_lc4k ') as tmp:
     assert p.returncode != 0 and 'pin 23 is an input only' in output, output
     assert 'Fitter could not fit design' in output and not jed.exists(), output
 
-    # The LC4256: fitted once machfitr supports it.
-    p, output, jed = fit(work, 'big', 'lc4256v-tq100', 'PIN 14 = a; PIN 15 = b; PIN 16 = y;\ny = a & b;\n')
-    if p.returncode == 0:
-        pins = note_pins(jed)
-        run('jedsim', ['--no-names', '-e', 'set P%d=1 P%d=1; step; set P%d=0; step' %
-                       (pins['a'], pins['b'], pins['b']), jed.name], work)
-        big = 'fitted'
-    else:
-        assert 'not supported yet' in output and 'Fitter could not fit design' in output, output
-        assert not jed.exists()
-        big = 'refused'
-
-print(f'PASS: 2 hand-written maps proved equal, {len(PARTS)} parts fitted and stepped '
-      f'({checks} checks), D and T counters equivalent, LC4256 {big}')
+print(f'PASS: {len(maps)} hand-written maps proved equal, {len(PARTS)} parts fitted and stepped, '
+      f'D and T counters equivalent on 2 parts ({checks} checks)')
