@@ -7,6 +7,7 @@ import sys
 import tempfile
 
 from jedsim_flash370 import images
+from jedsim_max5000 import images as max5_images
 from jedsim_cr2 import images as cr2_images
 from jedsim_classic import image
 
@@ -48,6 +49,9 @@ def check():
             assert p.returncode and 'capacity' in p.stdout + p.stderr
         else:
             vectors(meta['pins'].values(), steps)
+    for part, meta in max5_images():
+        path.write_bytes(Path('max.jed').read_bytes())
+        vectors(meta['pins'].values(), ['000Z', '101L', '1C1H', '000Z', '0C1L'])
     path.write_bytes(image())
     vectors([2, 13, 22], steps)
     for d in DEVICES:

@@ -104,7 +104,8 @@ static int step(void *ctx, const level_t *state, level_t *next, const level_t *d
             data = resolve(v[r->enable], data, q[i]);
             level_t x = resolve(edge, resolve(v[r->sync_set], 1, data), q[i]);
             x = resolve(v[r->preset], 1, x);
-            x = resolve(v[r->clear], 0, x);
+            level_t cleared = r->reset_first ? 0 : resolve(v[r->preset], SIM_SEQ_X, 0);
+            x = resolve(v[r->clear], cleared, x);
             previous[i] = clk;
             m->pending[i] = x;
             if (x != q[i]) stable = 0;
@@ -146,7 +147,7 @@ static int describe(const void *ctx, unsigned index, char *name, size_t size, le
     if (index >= m->count) return 0;
     const storage_t *r = &m->graph.regs[m->index[index]];
     snprintf(name, size, "Q%u", r->q);
-    *powerup = '0' + r->init;
+    *powerup = r->init == SIM_SEQ_X ? SIM_SEQ_X : '0' + r->init;
     return 1;
 }
 

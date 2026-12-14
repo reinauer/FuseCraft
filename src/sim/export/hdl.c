@@ -95,8 +95,10 @@ static void write_hdl(FILE *f, const graph_t *g, int vhdl)
         if (!n.op) continue;
         if (vhdl) fprintf(f, "  signal n%u : std_logic", i);
         else fprintf(f, "  %s n%u", n.op == G_STATE ? "reg" : "wire", i);
-        if (n.op == G_STATE)
-            fprintf(f, vhdl ? " := '%d'" : " = 1'b%d", g->regs[n.a].init);
+        if (n.op == G_STATE) {
+            int init = g->regs[n.a].init;
+            fprintf(f, vhdl ? " := '%c'" : " = 1'b%c", init == SIM_SEQ_X ? 'X' : '0'+init);
+        }
         fputs(";\n", f);
     }
     if (vhdl) fputs("begin\n", f);
@@ -179,10 +181,11 @@ static void write_json(FILE *f, const graph_t *g)
         const storage_t *r = &g->regs[i];
         if (!r->q) continue;
         fprintf(f, "%s\n{\"id\":%u,\"q\":%u,\"data\":%u,\"clock\":%u,\"enable\":%u,"
-                "\"clear\":%u,\"preset\":%u,\"sync_set\":%u,\"initial\":%d,"
+                "\"clear\":%u,\"preset\":%u,\"sync_set\":%u,\"initial\":%s,"
                 "\"toggle\":%d,\"latch\":%d,\"reset_first\":%d%s}", first ? "" : ",",
                 i, r->q, r->data, r->clock, r->enable, r->clear, r->preset, r->sync_set,
-                r->init, r->toggle, r->latch, r->reset_first, r->dual ? ",\"dual_edge\":1" : "");
+                r->init == SIM_SEQ_X ? "\"X\"" : r->init ? "1" : "0",
+                r->toggle, r->latch, r->reset_first, r->dual ? ",\"dual_edge\":1" : "");
         first = 0;
     }
     fputs("]}\n", f);
@@ -416,6 +419,10 @@ static int write_equations(FILE *out, const char *path, const char *library, con
             ok = 0;
         }
     }
+    if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "epm50", 5)) {
+        snprintf(error, size, "%s requires a MAX fitter, use --profile=portable", e.device);
+        ok = 0;
+    }
     if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "xc2c", 4)) {
         snprintf(error, size, "%s needs a CoolRunner-II fitter, use --profile=portable", e.device);
         ok = 0;
@@ -425,7 +432,7 @@ static int write_equations(FILE *out, const char *path, const char *library, con
             const sim_eq_signal_t *s = &e.signals[i];
             if (!s->unused && (s->dual || s->initial || s->drain)) {
                 snprintf(error, size, "virtual CUPL cannot preserve %s on %s",
-                         s->dual ? "dual-edge storage" : s->initial ? "power-up high" : "open drain",
+                         s->dual ? "dual-edge storage" : s->initial ? "initial state" : "open drain",
                          s->name);
                 ok = 0;
             }

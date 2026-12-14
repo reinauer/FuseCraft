@@ -1648,6 +1648,22 @@ List all required inputs in ORDER. Undriven input pins start unknown.
 Use physical P numbers or `BALL_` coordinates for a grid package.
 Physical preload assignments are unavailable for these models.
 
+### Altera single-array MAX 5000
+
+Both JEDEC and POF files are accepted for EPM5016 (D, L, P, S)
+and EPM5032 (D, J, L, P, S). Supply the full package or order code
+if a JEDEC file has no device note.
+
+```sh
+jedsim -d epm5016 --package L --formats board.jed
+jedsim --equations --format=verilog board.pof
+```
+
+These models handle shared expanders, pad feedback, XOR, registers,
+latches and global or local clocks. Latches start unknown. Simultaneous
+preset and clear produce an unknown value. Use portable source profiles.
+Native fitting, multi-array MAX parts and MAX 9000 are unavailable.
+
 ### Cypress FLASH370 readback
 
 Use the package from the device marking when the JEDEC header has no

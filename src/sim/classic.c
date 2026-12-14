@@ -5,6 +5,7 @@
  */
 #include "sim.h"
 #include "classic.h"
+#include "max5000.h"
 #include "equations.h"
 #include <ctype.h>
 #include <stdlib.h>
@@ -312,7 +313,8 @@ static int unpack(const unsigned char *data, size_t length, jed_map_t *map)
     unsigned packets = rd32(data+8);
     size_t at = 12;
     unsigned seen = 0, banks = 0;
-    const unsigned char *matrix[6], *config = NULL;
+    const unsigned char *matrix[7], *config = NULL;
+    unsigned max5 = 0;
     const char *name = NULL;
     const layout_t *d = NULL;
     for (unsigned i = 0; i < packets; i++) {
@@ -330,10 +332,13 @@ static int unpack(const unsigned char *data, size_t length, jed_map_t *map)
                     if (p[k] < 33 || p[k] > 126) return 0;
                 name = (const char *)p;
                 d = lookup(name);
-                if (!d) return 0;
+                if (!d && !(max5 = max5_cells(name))) return 0;
             }
         } else if (tag == 5) {
             if (bytes != 2 || rd16(p) > 1) return 0;
+        } else if (tag == 7 && max5) {
+            if (!max5_packet(max5, banks, p, bytes)) return 0;
+            matrix[banks++] = p+12;
         } else if (tag == 7) {
             if (!d || banks == 6 || config || bytes != 12 + 10*d->width) return 0;
             unsigned stride = d->cells == 16 ? 64 : 128;
@@ -353,7 +358,11 @@ static int unpack(const unsigned char *data, size_t length, jed_map_t *map)
         } else return 0;
         at += bytes;
     }
-    if (at != length || !d || !config || (seen & ~(1u<<3)) != 0x1e6) return 0;
+    if (at != length) return 0;
+    if (max5)
+        return banks == 7 && (seen & ~(1u<<3)) == 0x1a6 &&
+               max5_unpack(map, max5, name, matrix);
+    if (!d || !config || (seen & ~(1u<<3)) != 0x1e6) return 0;
     map->fuses = malloc(d->bits);
     map->design = malloc(strlen(name)+1);
     if (!map->fuses || !map->design) {
@@ -381,6 +390,6 @@ int classic_pof(FILE *fp, jed_map_t *map, char *reason, size_t length)
     size_t n = fread(image, 1, sizeof(image), fp);
     memset(map, 0, sizeof(*map));
     if (n < sizeof(image) && !ferror(fp) && unpack(image, n, map)) return 1;
-    snprintf(reason, length, "invalid or unsupported Classic POF packet, geometry or CRC");
+    snprintf(reason, length, "invalid or unsupported Altera POF packet, geometry or CRC");
     return 0;
 }

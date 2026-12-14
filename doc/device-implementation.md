@@ -4127,6 +4127,24 @@ with the Altera Classic EPLD Family Data Sheet, Table 32, p. 785.
 and registered outputs across the four quadrants. The package mapping
 does not qualify placement or nonfunctional programming settings.
 
+### Single-array MAX 5000
+
+The Altera container reader checks the CRC and packet boundaries
+before `src/sim/max5000.c` reconstructs the JEDEC order. Columns
+are interleaved by quadrant. One byte holds four or eight cells at
+a common row and product index. Two eight-row slices hold dedicated
+inputs and two banks supply alternating configuration bits. The
+model checks all four copies of clock mode. Binary address probes
+distinguished all 13,124 or 46,724 locations in each container.
+
+Each cell XORs a product with a three-product sum. A pair of
+active-low asynchronous controls selects a D register. The gate
+row distinguishes a combinational output from a latch. The two
+expander products are inverted before they feed the array. A
+buried partner can replace its expander pair with pad feedback.
+`tests/jedsim_max5000.py` checks all nine package choices in both
+containers, including an inverted expander followed by an XOR.
+
 ### FLASH370
 
 The programming geometry in `src/sim/flash370.c` is separate from
