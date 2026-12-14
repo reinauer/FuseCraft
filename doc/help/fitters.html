@@ -409,10 +409,13 @@ the fitter does not know is reported and ignored.</p>
 <p>The XC9500 has no clock enable, which the fitter builds into the
 register's data, and no clock or output enable inversion in the
 macrocell: an inverted clock or output enable pin takes a global net of
-that polarity.  A signal on a pin that the package leaves unconnected is
-refused.  The <tt>xc95180pq160</tt> and <tt>xc95180hq208</tt> entries
-cannot be fitted: the fitter has no device data for the XC95180 and
-says so.</p>
+that polarity.  Nor has it a latch: a latch becomes logic that holds its
+value through its own feedback, and such a loop has no defined level at
+power-up.  The latch starts unknown, in the simulation of the design as
+well, until <tt>.le</tt> opens it or a reset or preset sets it.  A signal
+on a pin that the package leaves unconnected is refused.  The
+<tt>xc95180pq160</tt> and <tt>xc95180hq208</tt> entries cannot be
+fitted: the fitter has no device data for the XC95180 and says so.</p>
 
 <h2 id="machfitr">ispMACH 4000 fitter</h2>
 <p>For the ispMACH 4000 devices (<tt>lc4032v-tq44</tt> ...
