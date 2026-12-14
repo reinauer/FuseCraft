@@ -37,6 +37,7 @@ typedef struct {
     unsigned char unused;   /* a node or intermediate no pin depends on */
     unsigned char initial, dual; /* storage power-up and dual-edge trigger */
     unsigned char drain, termination; /* physical output and pad attributes */
+    unsigned char keep;     /* a node shown although no pin depends on it */
 } sim_eq_signal_t;
 
 typedef struct {
@@ -79,6 +80,7 @@ typedef struct {
     sim_eq_equation_t *equations;
     unsigned nequations;
     char note[256];         /* a limitation of the description, "" if none */
+    char property[64];      /* a PROPERTY statement of a .pld ("LATTICE { ... }"), "" if none */
 } sim_equations_t;
 
 /* Load flags: SIM_LOAD_PLD_NAMES of sim_seq.h names the pins. */

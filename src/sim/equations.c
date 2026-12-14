@@ -164,7 +164,7 @@ static int node_value(const sim_equations_t *e, unsigned i, sim_eq_literal_t *li
 {
     const sim_eq_equation_t *eq = &e->equations[i];
     const sim_eq_signal_t *s = &e->signals[eq->signal];
-    if ((s->role != SIM_EQ_NODE && s->role != SIM_EQ_INTERMEDIATE) || s->ext[0] || eq->ext[0] ||
+    if ((s->role != SIM_EQ_NODE && s->role != SIM_EQ_INTERMEDIATE) || s->keep || s->ext[0] || eq->ext[0] ||
         eq->ngroups != 1 || eq->truncated)
         return -1;
     for (unsigned j = 0; j < e->nequations; j++)
@@ -268,7 +268,7 @@ void eq_finish(sim_equations_t *e)
     for (unsigned i = 0; i < e->nequations; i++) {
         unsigned b = base_signal(e, e->equations[i].signal);
         int role = e->signals[b].role;
-        if (role != SIM_EQ_NODE && role != SIM_EQ_INTERMEDIATE) live[b] = 1;
+        if ((role != SIM_EQ_NODE && role != SIM_EQ_INTERMEDIATE) || e->signals[b].keep) live[b] = 1;
     }
     for (int changed = 1; changed;) {
         changed = 0;
@@ -618,6 +618,10 @@ static void print_json(FILE *out, const sim_equations_t *e, const eq_metadata_t 
     }
     fputs("\n  ],\n  \"note\": ", out);
     json_string(out, e->note);
+    if (e->property[0]) {
+        fputs(",\n  \"property\": ", out);
+        json_string(out, e->property);
+    }
     fputs("\n}\n", out);
 }
 
@@ -663,6 +667,7 @@ int print_labeled_equations(FILE *out, const sim_equations_t *e, int format,
         }
         fputs(" */\n\n", out);
         if (!print_declarations(out, e, format, meta ? meta->virtual_pins : NULL)) return 0;
+        if (e->property[0]) fprintf(out, "\nPROPERTY %s;\n", e->property);
         fputc('\n', out);
     } else {
         fprintf(out, "Device   %s\n\n  Pin  Name              Role\n", e->device);

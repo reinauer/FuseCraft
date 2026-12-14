@@ -449,6 +449,28 @@ feedback (`.io`, `.reg`). The
 [JEDEC tools](jed-tools.md#ispmach-4000-fuse-maps) read, step and compare
 the fuse maps.
 
+The ZE parts have an oscillator and a timer that divides it by 128, 1024
+or 1048576. A design uses them through four buried nodes with reserved
+names: `OSCOUT` and `TIMEROUT`, the outputs, which have no equations and
+are read like other signals (as a clock, for example), and `DYNOSCDIS`
+and `TIMERRES`, the inputs, which have equations: while `DYNOSCDIS` is
+high the oscillator stops and the timer is reset, while `TIMERRES` is
+high the timer is reset. A property sets the divider; without it the
+timer divides by 128:
+
+```
+PROPERTY LATTICE { TIMER_DIV = 1024 };
+PINNODE = TIMEROUT;
+PINNODE = TIMERRES;
+led.d = !led;
+led.ck = TIMEROUT;
+TIMERRES = !run;
+```
+
+The fitter puts `DYNOSCDIS` and `TIMERRES` in the macrocells whose
+feedback the oscillator and the timer outputs replace, and refuses the
+names on parts without an oscillator.
+
 `devlc4k_pins` holds every entry to the package tables of `src/lc4k`:
 the pins, the views of every pin, the nodes, the fuse count and the
 fitter. `machfitr_lc4k` fits designs through `cupl -j`: six of them

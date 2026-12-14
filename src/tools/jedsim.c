@@ -34,6 +34,11 @@ typedef struct {
     char *values, **words;
     unsigned long transitions, mismatches;
     int stepped, interactive, failed;
+    /* the ZE oscillator: the timer count since its reset, the reset as
+     * the timer has taken it in at the last oscillator edge */
+    sim_seq_oscillator_t osc;
+    unsigned long osc_count;
+    int osc_reset;
 } jedsim_t;
 
 static void usage(FILE *out)
@@ -55,6 +60,9 @@ static void usage(FILE *out)
                  "                  expect an output level, * expects nothing; output\n"
                  "                  columns leave the pad to the device as csim does\n"
                  "  preload S=V ... set storage S to 0, 1 or X, then settle again\n"
+                 "  osc N           a transition, then N cycles of the ispMACH 4000ZE\n"
+                 "                  oscillator: it drives OSCOUT and, through the\n"
+                 "                  TIMER_DIV divider, TIMEROUT\n"
                  "  state           storage values     show   pins of the last transition\n"
                  "  reset           back to power-up   help   commands and columns\n"
                  "  quit\n"
@@ -197,6 +205,8 @@ static void power_up(jedsim_t *s)
         s->drive[s->pins.outputs[i]] = SIM_SEQ_UNDRIVEN;
     s->transitions = 0;
     s->stepped = 0;
+    s->osc_count = 0;
+    s->osc_reset = 0;
 }
 
 static int drive_code(int c, int output)
@@ -280,6 +290,86 @@ static int cmd_clock(jedsim_t *s, char **argv, int argc)
     if (!transition(s)) return 0;
     s->drive[p] = 0;
     if (!transition(s)) return 0;
+    print_line(s);
+    return 1;
+}
+
+static int osc_high(const jedsim_t *s, unsigned position)
+{
+    return position && s->out[position] == '1';
+}
+
+/* N oscillator cycles with the drive levels kept. The timer counts the
+ * rising edges of the oscillator: TIMEROUT goes high after TIMER_DIV/2,
+ * low again after TIMER_DIV. TIMERRES holds the count at 0, taken in at
+ * an edge, so that the count starts one cycle after it goes low; while
+ * DYNOSCDIS is high the oscillator stops and the timer is reset. Without
+ * OSCOUT in use, only the edges of TIMEROUT are transitions. */
+static int cmd_osc(jedsim_t *s, char **argv, int argc)
+{
+    const sim_seq_oscillator_t *o = &s->osc;
+    char *end;
+    if (argc != 2) {
+        error(s, "osc: expected the number of oscillator cycles");
+        return 0;
+    }
+    errno = 0;
+    unsigned long n = strtoul(argv[1], &end, 10);
+    if (errno || end == argv[1] || *end || argv[1][0] == '-') {
+        error(s, "osc: '%s' is no number of cycles", argv[1]);
+        return 0;
+    }
+    if (!o->oscout && !o->timerout) {
+        error(s, "osc: the design does not use the oscillator");
+        return 0;
+    }
+    /* the outputs that drive the oscillator follow the drive levels first */
+    if (!transition(s)) return 0;
+    unsigned long half = o->divider / 2;
+    while (n) {
+        int changed = 0;
+        if (osc_high(s, o->disable)) {
+            /* stopped: no edges until DYNOSCDIS goes low */
+            s->osc_count = 0;
+            s->osc_reset = 0;
+            if (o->oscout && s->drive[o->oscout]) { s->drive[o->oscout] = 0; changed = 1; }
+            if (o->timerout && s->drive[o->timerout]) { s->drive[o->timerout] = 0; changed = 1; }
+            if (changed && !transition(s)) return 0;
+            break;
+        }
+        int reset = osc_high(s, o->reset);
+        unsigned long cycles = 1;
+        if (!o->oscout && !s->osc_reset && !reset) {
+            /* to the next edge of TIMEROUT */
+            unsigned long next = s->osc_count < half ? half : o->divider;
+            cycles = next - s->osc_count;
+            if (cycles > n) {
+                s->osc_count += n;
+                break;
+            }
+        }
+        if (o->oscout) {
+            s->drive[o->oscout] = 1;
+            changed = 1;
+        }
+        if (o->divider)
+            s->osc_count = s->osc_reset ? 0 : (s->osc_count + cycles) % o->divider;
+        /* held in reset, nothing changes any more once TIMEROUT is low */
+        int held = !o->oscout && s->osc_reset && reset;
+        s->osc_reset = reset;
+        if (o->timerout) {
+            unsigned char level = s->osc_count >= half;
+            changed |= s->drive[o->timerout] != level;
+            s->drive[o->timerout] = level;
+        }
+        if (changed && !transition(s)) return 0;
+        if (o->oscout) {
+            s->drive[o->oscout] = 0;
+            if (!transition(s)) return 0;
+        }
+        n -= cycles;
+        if (held && !changed) break;
+    }
     print_line(s);
     return 1;
 }
@@ -424,7 +514,9 @@ static void cmd_state(const jedsim_t *s)
 static void cmd_help(const jedsim_t *s)
 {
     printf("commands: set PIN=V ..., step (eval), clock [PIN], v CHARS, preload S=V ...,\n"
-           "          state, show, reset, help, quit\n");
+           "          %sstate, show, reset, help, quit\n", s->osc.oscout || s->osc.timerout ? "osc N, " : "");
+    if (s->osc.oscout || s->osc.timerout)
+        printf("oscillator: TIMER_DIV %lu\n", s->osc.divider);
     print_columns(s);
 }
 
@@ -452,6 +544,7 @@ static int command(jedsim_t *s, char *line)
     } else if (!strcmp(name, "clock")) ok = cmd_clock(s, argv, argc);
     else if (!strcmp(name, "v")) ok = cmd_vector(s, argv, argc);
     else if (!strcmp(name, "preload")) ok = cmd_preload(s, argv, argc);
+    else if (!strcmp(name, "osc")) ok = cmd_osc(s, argv, argc);
     else if (!strcmp(name, "state")) cmd_state(s);
     else if (!strcmp(name, "show")) print_line(s);
     else if (!strcmp(name, "reset")) power_up(s);
@@ -712,6 +805,7 @@ int main(int argc, char **argv)
         return EXIT_ERROR;
     }
     sim_seq_view(sim.model, &sim.pins);
+    sim_seq_oscillator(sim.model, &sim.osc);
     sim.slots = (size_t)sim.pins.npins + 1;
     sim.columns = calloc(sim.slots, sizeof(*sim.columns));
     sim.words = calloc(sim.slots + 2, sizeof(*sim.words));

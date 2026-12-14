@@ -60,6 +60,9 @@ enum { X_MAX_NODES = 400000, X_MAX_DEPTH = 4096, X_MAX_EVENTS = 256, X_PINS = 25
 enum { X_CONST, X_WIRE, X_NOT, X_AND, X_OR, X_XOR, X_PAD, X_STATE, X_INVALID, X_HOLD };
 /* What an invalid node stands for (b of the node), for the message. */
 enum { BAD_SOURCE = 1, BAD_PAD, BAD_SETTING, BAD_BUS, BAD_OE, BAD_OSC };
+/* ZE: the positions after the package pins */
+enum { X_OSCOUT, X_TIMEROUT, X_DYNOSCDIS, X_TIMERRES, X_OSC_POSITIONS };
+static const char *const osc_names[X_OSC_POSITIONS] = {"OSCOUT", "TIMEROUT", "DYNOSCDIS", "TIMERRES"};
 /* termination of a pad */
 enum { TERM_NONE, TERM_KEEPER, TERM_UP, TERM_DOWN };
 
@@ -102,6 +105,11 @@ typedef struct {
     int cell_pin[LC4K_MAX_CELLS], input_pin[LC4K_MAX_INPUTS];
     int mc_pin[LC4K_MAX_CELLS]; /* the output pin named after the macrocell */
     int loops, nholds, holds[X_MAX_HOLDS];
+    /* ZE: the oscillator and timer, at the positions after the package
+     * pins (osc_base + 1 + X_OSCOUT ...); osc_base is 0 without them.
+     * osc_in: the macrocell outputs that drive DYNOSCDIS and TIMERRES. */
+    int osc_base, osc_in[2];
+    unsigned long osc_divider;
     xmc_t mc[LC4K_MAX_CELLS];
     xio_t io[LC4K_MAX_CELLS];
     xreg_t reg[X_MAX_REGS];
@@ -492,8 +500,8 @@ static void reachable(int n, int depth)
             snprintf(text, sizeof(text), "output enable from %s is used but its term 4 is not "
                      "an output enable", cell);
         else if (v->b == BAD_OSC)
-            snprintf(text, sizeof(text), "oscillator or timer output (feedback of %s) is used; "
-                     "it is not simulated", cell);
+            snprintf(text, sizeof(text), "timer output (feedback of %s) is used but no timer "
+                     "divider is set", cell);
         else
             snprintf(text, sizeof(text), "%s has an undefined setting", cell);
         bad_family(text);
@@ -648,7 +656,7 @@ static void setup_pins(void)
     int global_pull = die->ze ? -1 : die->pull[globalv(LC4K_XF_PULL)];
     static const uint8_t term[] = { [LC4K_PULL_PULLUP] = TERM_UP, [LC4K_PULL_PULLDOWN] = TERM_DOWN,
                                     [LC4K_PULL_KEEPER] = TERM_KEEPER, [LC4K_PULL_FLOAT] = TERM_NONE };
-    for (int pin = 0; pin <= p->n_pins; pin++) chip->pin_cell[pin] = chip->pin_sym[pin] = -1;
+    for (size_t pin = 0; pin < chip->slots; pin++) chip->pin_cell[pin] = chip->pin_sym[pin] = -1;
     for (int pin = 1; pin <= p->n_pins; pin++) {
         const Lc4kPin *q = &p->pins[pin - 1];
         if (q->kind == LC4K_PAD_IO) {
@@ -696,7 +704,7 @@ int jed4k_load(const uint8_t *fuses, unsigned nfuses, unsigned pins, const char 
     const Lc4kDie *die = d->die;
     chip = alloc_tracked(sizeof(*chip), "LC4000 decoder");
     memset(chip, 0, sizeof(*chip));
-    chip->slots = (size_t)p->n_pins + 1;
+    chip->slots = (size_t)p->n_pins + 1 + (die->osc_cell >= 0 ? X_OSC_POSITIONS : 0);
     size_t bytes = pin_bytes(chip->slots);
     bind_vectors(chip, alloc_tracked(bytes, "LC4000 pin vectors"));
     memset(chip->pin_sym, 0, bytes);
@@ -719,11 +727,25 @@ int jed4k_load(const uint8_t *fuses, unsigned nfuses, unsigned pins, const char 
         m->fb = m->out;
     }
     setup_pins();
-    /* ZE: the oscillator and timer outputs replace a feedback */
-    if (die->osc_cell >= 0 && globalv(LC4K_XF_OSC_OUT) == 0)
-        chip->mc[die->osc_cell].fb = invalid(BAD_OSC, die->osc_cell);
-    if (die->timer_cell >= 0 && globalv(LC4K_XF_OSC_TIMER_OUT) == 0)
-        chip->mc[die->timer_cell].fb = invalid(BAD_OSC, die->timer_cell);
+    /* ZE: the oscillator and timer outputs replace a feedback each */
+    int osc_used = 0;
+    if (die->osc_cell >= 0) {
+        static const unsigned long dividers[4] = {128, 1048576, 1024, 0};
+        chip->osc_base = p->n_pins;
+        chip->osc_divider = dividers[globalv(LC4K_XF_OSC_DIV) & 3];
+        if (globalv(LC4K_XF_OSC_OUT) == 0) {
+            int pos = chip->osc_base + 1 + X_OSCOUT;
+            chip->mc[die->osc_cell].fb = chip->pad[pos] = node(X_PAD, pos, 0);
+            osc_used = 1;
+        }
+        if (globalv(LC4K_XF_OSC_TIMER_OUT) == 0) {
+            int pos = chip->osc_base + 1 + X_TIMEROUT;
+            chip->pad[pos] = node(X_PAD, pos, 0);
+            chip->mc[die->timer_cell].fb = chip->osc_divider ? chip->pad[pos] :
+                                           invalid(BAD_OSC, die->timer_cell);
+            osc_used = 1;
+        }
+    }
     for (int glb = 0; glb < die->n_glbs; glb++)
         for (int gi = 0; gi < LC4K_GIS; gi++)
             chip->gi[glb][gi] = source_node(lc4k_gi_source(fuses, die, glb, gi), glb, gi);
@@ -745,6 +767,20 @@ int jed4k_load(const uint8_t *fuses, unsigned nfuses, unsigned pins, const char 
         reachable(io->out, 0);
         reachable(io->oe, 0);
     }
+    /* the macrocells of the oscillator and the timer drive its inputs */
+    if (osc_used && globalv(LC4K_XF_OSC_ENABLE) == 0)
+        chip->osc_in[0] = chip->mc[die->osc_cell].out;
+    if (osc_used && globalv(LC4K_XF_OSC_RESET) == 0)
+        chip->osc_in[1] = chip->mc[die->timer_cell].out;
+    for (int k = 0; k < 2; k++) {
+        if (!chip->osc_in[k]) continue;
+        chip->output_used[chip->osc_base + 1 + X_DYNOSCDIS + k] = 1;
+        reachable(chip->osc_in[k], 0);
+    }
+    /* time runs with the oscillator: no truth table */
+    for (int k = 0; k < X_OSC_POSITIONS && chip->osc_base; k++)
+        if (chip->input_used[chip->osc_base + 1 + k] || chip->output_used[chip->osc_base + 1 + k])
+            chip->sequential = 1;
     /* name a macrocell after the first pin that shows it as it is */
     for (int pin = 1; pin <= p->n_pins; pin++) {
         int cell = chip->pin_cell[pin];
@@ -991,6 +1027,13 @@ static int advance(int pass)
 
 static void observe(uint8_t *pins, uint8_t *nodes)
 {
+    for (int p = chip->package->n_pins + 1; p < (int)chip->slots; p++) {
+        int k = p - chip->osc_base - 1 - X_DYNOSCDIS;
+        int id = k >= 0 && chip->output_used[p] ? chip->osc_in[k] : chip->pad[p];
+        int result = id ? value(id, 0) : LV_UNKNOWN;
+        nodes[p] = pins[p] = (uint8_t)result;
+        chip->unstable[p] = id && chip->nodes[id].unstable;
+    }
     for (int p = 1; p <= chip->package->n_pins; p++) {
         int cell = chip->pin_cell[p];
         int result = chip->pad[p] ? value(chip->pad[p], 0) : LV_UNKNOWN;
@@ -1162,8 +1205,24 @@ sim_seq_model_t *jed4k_seq_copy(char *error, size_t size)
     chip = saved;
     sim_seq_model_t *result = sim_seq_create_n(model, &xseq_ops, &model->view);
     if (result && chip->package->balls)
-        for (unsigned p = 1; p < n; p++)
-            sim_seq_set_ball(result, p, chip->package->pins[p-1].name);
+        for (int p = 1; p <= chip->package->n_pins; p++)
+            sim_seq_set_ball(result, (unsigned)p, chip->package->pins[p-1].name);
+    if (result && chip->osc_base) {
+        unsigned pos[X_OSC_POSITIONS] = {0};
+        for (int k = 0; k < X_OSC_POSITIONS; k++) {
+            unsigned p = (unsigned)(chip->osc_base + 1 + k);
+            if (!role[p]) continue;
+            pos[k] = p;
+            if (!sim_seq_set_pin_name(result, p, osc_names[k], 0)) {
+                sim_seq_free(result);
+                snprintf(error, size, "out of memory for sequential model");
+                return NULL;
+            }
+        }
+        sim_seq_oscillator_t osc = {pos[X_OSCOUT], pos[X_TIMEROUT], pos[X_DYNOSCDIS],
+                                    pos[X_TIMERRES], chip->osc_divider};
+        sim_seq_set_oscillator(result, &osc);
+    }
     if (!result) {
         free(model->device.nodes);
         free(model->device.pin_sym);
@@ -1508,6 +1567,8 @@ static unsigned pad_signal(xwalk_t *w, int pin)
 {
     char name[40];
     int low, named;
+    if (pin > chip->package->n_pins)
+        return eq_signal(w->e, osc_names[pin - chip->osc_base - 1], "", 0, SIM_EQ_NODE, 0, 0);
     pin_name(pin, name, sizeof(name), &low, &named);
     if (chip->output_used[pin]) {
         if (pin_mc(pin) >= 0) {
@@ -1699,6 +1760,23 @@ void jed4k_equations(sim_equations_t *e)
             equation(w, y, "oe", io->oe, 0);
         }
     }
+    for (int k = 0; k < 2; k++) {
+        if (!chip->osc_in[k]) continue;
+        unsigned y = eq_signal(e, osc_names[X_DYNOSCDIS + k], "", 0, SIM_EQ_NODE, 0, 0);
+        e->signals[y].keep = 1;
+        equation(w, y, "", chip->osc_in[k], 1);
+    }
+    for (int k = 0; k < X_OSC_POSITIONS && chip->osc_base; k++) {
+        int p = chip->osc_base + 1 + k;
+        if (!chip->input_used[p] && !chip->output_used[p]) continue;
+        char text[160];
+        snprintf(text, sizeof(text), "OSCOUT and TIMEROUT are the outputs of the oscillator and "
+                 "timer (TIMER_DIV = %lu), DYNOSCDIS and TIMERRES its inputs.", chip->osc_divider);
+        eq_note(e, text);
+        if (chip->osc_divider)
+            snprintf(e->property, sizeof(e->property), "LATTICE { TIMER_DIV = %lu }", chip->osc_divider);
+        break;
+    }
     for (int changed = 1; changed;) {
         changed = 0;
         for (int i = 0; i < chip->n_regs; i++)
@@ -1725,6 +1803,9 @@ void jed4k_graph(graph_t *g)
     static const int termination[] = { [TERM_NONE] = 0, [TERM_KEEPER] = 1, [TERM_UP] = 2,
                                        [TERM_DOWN] = 3 };
     if (chip->loops) bad("portable export cannot represent a combinational hold loop");
+    for (int k = 0; k < X_OSC_POSITIONS && chip->osc_base; k++)
+        if (chip->input_used[chip->osc_base + 1 + k] || chip->output_used[chip->osc_base + 1 + k])
+            bad("portable export cannot represent the oscillator and timer");
     graph_init(g, g_device_name, chip->nnodes, chip->package->n_pins, chip->n_regs);
     for (int i = 2; i < chip->nnodes; i++) {
         const xnode_t *n = &chip->nodes[i];
