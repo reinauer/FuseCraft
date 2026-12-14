@@ -226,6 +226,23 @@ static int iov(int field, int cell) { return lc4k_io_value(chip->fuses, chip->di
 static int glbv(int field, int glb) { return lc4k_glb_value(chip->fuses, chip->die, field, glb); }
 static int globalv(int field) { return lc4k_global_value(chip->fuses, chip->die, field); }
 
+static int selector(int value, unsigned choices)
+{
+    if (value < 0 || (unsigned)value >= choices)
+        bad_family("configuration field is missing or out of range");
+    return value;
+}
+
+static int termination(int raw)
+{
+    static const uint8_t term[] = {
+        [LC4K_PULL_PULLUP] = TERM_UP, [LC4K_PULL_PULLDOWN] = TERM_DOWN,
+        [LC4K_PULL_KEEPER] = TERM_KEEPER, [LC4K_PULL_FLOAT] = TERM_NONE
+    };
+    unsigned pull = chip->die->pull[selector(raw, sizeof(chip->die->pull))];
+    return term[selector((int)pull, sizeof(term))];
+}
+
 /* Macrocell names: "A_M3" (equations), as in the cell names of the
  * device's documentation. */
 static void mc_name(int cell, char *out, size_t size)
@@ -329,7 +346,7 @@ static void allocators(int glb, int *sum)
     for (int n = 0; n < LC4K_MCS; n++) {
         int cell = glb * LC4K_MCS + n;
         static const int offset[4] = { -2, 0, 1, -1 };
-        int target = n + offset[mcv(LC4K_MF_CLUSTER, cell)];
+        int target = n + offset[selector(mcv(LC4K_MF_CLUSTER, cell), 4)];
         if (target >= 0 && target < LC4K_MCS)
             direct[target] = gate(X_OR, direct[target], chip->mc[cell].cluster);
         wide[n] = mcv(LC4K_MF_WIDE, glb * LC4K_MCS + n) == 0;
@@ -386,9 +403,9 @@ static void macrocells(int glb)
         r->toggle = func == 2;
         r->data = lc4k_has_io(die, cell) && mcv(LC4K_MF_INPUT_REG, cell) == 0 ?
                   cell_pad(cell) : m->xor_out;
-        int clock;
-        switch (mcv(LC4K_MF_CLOCK, cell)) {
-        case 0: case 1: case 2: case 3: clock = chip->bclk[glb][mcv(LC4K_MF_CLOCK, cell)]; break;
+        int clock, clock_source = selector(mcv(LC4K_MF_CLOCK, cell), 8);
+        switch (clock_source) {
+        case 0: case 1: case 2: case 3: clock = chip->bclk[glb][clock_source]; break;
         case 4: clock = m->pt[1]; break;
         case 5: clock = invert(m->pt[1]); break;
         case 6: clock = shared_clock; break;
@@ -447,12 +464,14 @@ static void io_cells(void)
         if (!lc4k_has_io(die, cell)) continue;
         xio_t *io = &chip->io[cell];
         int glb = cell / LC4K_MCS, n = cell % LC4K_MCS;
-        int routed = glb * LC4K_MCS + (die->orp_base[n] + iov(LC4K_IF_ORP, cell)) % LC4K_MCS;
-        int mode = die->ze ? 2 : iov(LC4K_IF_ORP_MODE, cell);
+        int route = selector(iov(LC4K_IF_ORP, cell), 8);
+        int routed = glb * LC4K_MCS + (die->orp_base[n] + route) % LC4K_MCS;
+        int mode = die->ze ? 2 : selector(iov(LC4K_IF_ORP_MODE, cell), 4);
         io->source = mode == 2 ? routed : mode == 3 ? cell : -1;
         io->out = mode == 0 ? chip->mc[cell].cluster :
-                  mode == 1 ? invert(chip->mc[cell].cluster) : chip->mc[io->source].out;
-        int oe = iov(LC4K_IF_OE, cell);
+                  mode == 1 ? invert(chip->mc[cell].cluster) :
+                  mode == 2 ? chip->mc[routed].out : chip->mc[cell].out;
+        int oe = selector(iov(LC4K_IF_OE, cell), 8);
         io->oe = oe < 4 ? chip->goe[oe] : oe == 4 ? chip->mc[routed].pt4oe :
                  oe == 5 ? invert(chip->mc[routed].pt4oe) : oe == 6 ? 1 : 0;
         io->drain = iov(LC4K_IF_DRIVE, cell) == 0;
@@ -653,9 +672,7 @@ static void setup_pins(void)
 {
     const Lc4kDie *die = chip->die;
     const Lc4kPackage *p = chip->package;
-    int global_pull = die->ze ? -1 : die->pull[globalv(LC4K_XF_PULL)];
-    static const uint8_t term[] = { [LC4K_PULL_PULLUP] = TERM_UP, [LC4K_PULL_PULLDOWN] = TERM_DOWN,
-                                    [LC4K_PULL_KEEPER] = TERM_KEEPER, [LC4K_PULL_FLOAT] = TERM_NONE };
+    int global_term = die->ze ? TERM_NONE : termination(globalv(LC4K_XF_PULL));
     for (size_t pin = 0; pin < chip->slots; pin++) chip->pin_cell[pin] = chip->pin_sym[pin] = -1;
     for (int pin = 1; pin <= p->n_pins; pin++) {
         const Lc4kPin *q = &p->pins[pin - 1];
@@ -664,15 +681,13 @@ static void setup_pins(void)
             chip->pin_cell[pin] = q->index;
             if (!q->input_only) chip->cell_pin[q->index] = pin;
             else if (!chip->cell_pin[q->index]) chip->cell_pin[q->index] = pin;
-            int pull = die->ze ? die->pull[iov(LC4K_IF_PULL, q->index)] : global_pull;
-            chip->termination[pin] = term[pull];
+            chip->termination[pin] = die->ze ? termination(iov(LC4K_IF_PULL, q->index)) : global_term;
         } else if (q->kind == LC4K_PAD_CLK || q->kind == LC4K_PAD_IN) {
             int input = q->kind == LC4K_PAD_CLK ? q->index : 4 + q->index;
             chip->pad[pin] = node(X_PAD, pin, 0);
             chip->input_pin[input] = pin;
-            int pull = die->ze ? die->pull[lc4k_input_value(chip->fuses, die, LC4K_INF_PULL, input)] :
-                       global_pull;
-            chip->termination[pin] = term[pull];
+            chip->termination[pin] = die->ze ?
+                termination(lc4k_input_value(chip->fuses, die, LC4K_INF_PULL, input)) : global_term;
         }
     }
     /* what the logic reads of each pad; on the ZE through its hold */
