@@ -77,7 +77,8 @@ int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, 
     for (unsigned i = 0; i < g->nregs; i++) {
         const storage_t *r = &g->regs[i];
         if (!r->q) continue;
-        const char *reason = r->init ? "nonzero register initialization" :
+        const char *reason = r->dual ? "dual-edge storage" :
+                             r->init ? "nonzero register initialization" :
                              r->latch ? "transparent latch" :
                              r->clear && r->preset ? "simultaneous asynchronous controls" : NULL;
         if (reason) {

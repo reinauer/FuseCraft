@@ -2,6 +2,7 @@
 #include "../sim.h"
 #include "../classic.h"
 #include "../flash370.h"
+#include "../coolrunner2.h"
 #include "graph.h"
 #include <ctype.h>
 #include <stdlib.h>
@@ -101,6 +102,10 @@ void graph_from_equations(graph_t *g, const sim_equations_t *e)
                 classic_ball(s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
             else if (!strncmp(e->device, "cy7c37", 6))
                 flash370_ball(e->device, s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
+            else if (!strncmp(e->device, "xc2c", 4))
+                cr2_ball(e->device, s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
+            if (s->termination) g->pins[s->pin].termination = s->termination;
+            if (s->drain) g->pins[s->pin].drain = 1;
             g->pins[s->pin].named = s->named;
             g->pins[s->pin].label_low = s->low;
             if (input) g->nets[i+2] = (net_t){G_PAD, s->pin, 0};
@@ -128,6 +133,8 @@ void graph_from_equations(graph_t *g, const sim_equations_t *e)
             unsigned state = gate(g, G_STATE, q->signal, 0);
             g->nets[id] = (net_t){negative ? G_NOT : G_WIRE, state, 0};
             r->q = state;
+            r->dual = s->dual;
+            r->init = s->initial;
             r->data = v;
             r->toggle = !strcmp(x,"t");
             r->latch = !strcmp(x,"l");

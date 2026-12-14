@@ -114,6 +114,7 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/jedload.c
     src/sim/classic.c
     src/sim/flash370.c
+    src/sim/coolrunner2.c
     src/sim/matrix.c
     src/sim/jed150x.c
     src/sim/jed95.c
@@ -166,7 +167,14 @@ add_custom_command(OUTPUT "${FLASH370_HEADER}"
         "${FLASH370_DIR}/c373.map" "${FLASH370_DIR}/c374.map" "${FLASH370_DIR}/c375.map"
         "${FLASH370_DIR}/c374.pga" "${FLASH370_DIR}/c375.pga"
     VERBATIM)
-target_sources(cupl_phases PRIVATE "${FLASH370_HEADER}")
+set(CR2_DATABASE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/prjcombine/coolrunner2.txt")
+set(CR2_HEADER "${CMAKE_CURRENT_BINARY_DIR}/coolrunner2_data.h")
+add_custom_command(OUTPUT "${CR2_HEADER}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/coolrunner2.py"
+        "${CR2_DATABASE}" "${CR2_HEADER}"
+    DEPENDS tools/coolrunner2.py "${CR2_DATABASE}"
+    VERBATIM)
+target_sources(cupl_phases PRIVATE "${FLASH370_HEADER}" "${CR2_HEADER}")
 target_include_directories(cupl_phases PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 if(CMAKE_LIBRARY_ARCHITECTURE)
     set_property(SOURCE src/cupl/rtl_input.c APPEND PROPERTY COMPILE_DEFINITIONS
@@ -1741,6 +1749,8 @@ if(Python3_EXECUTABLE)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_pga.py" "$<TARGET_FILE:jedsim>" ${_replay_languages})
     add_test(NAME csim_matrix COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_matrix.py" "$<TARGET_FILE:csim>")
+    add_test(NAME jedsim_cr2 COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_cr2.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_flash370 COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_flash370.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_classic COMMAND "${Python3_EXECUTABLE}" -B

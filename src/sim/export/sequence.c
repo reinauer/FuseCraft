@@ -39,7 +39,9 @@ static level_t resolve(level_t select, level_t yes, level_t no)
 static level_t pad(const machine_t *m, unsigned pin)
 {
     const pad_t *p = &m->graph.pins[pin];
-    return resolve(m->value[p->enable], m->value[p->drive], SIM_SEQ_RELEASE);
+    level_t data = m->value[p->drive];
+    if (p->drain && data == 1) return SIM_SEQ_RELEASE;
+    return resolve(m->value[p->enable], data, SIM_SEQ_RELEASE);
 }
 
 static int settle(machine_t *m, const level_t *drive, unsigned flags)
@@ -57,7 +59,7 @@ static int settle(machine_t *m, const level_t *drive, unsigned flags)
                     x = pad(m, n.a);
                     if (x == SIM_SEQ_RELEASE)
                         x = (flags & SIM_SEQ_DRIVE_OUTPUTS) && !SIM_SEQ_UNDRIVEN_CODE(drive[n.a]) ?
-                            drive[n.a] : SIM_SEQ_X;
+                            drive[n.a] : g->pins[n.a].termination == 2 ? 1 : SIM_SEQ_X;
                 } else x = drive[n.a];
                 break;
             case G_NOT: x = invert(v[n.a]); break;
@@ -95,6 +97,8 @@ static int step(void *ctx, const level_t *state, level_t *next, const level_t *d
             const storage_t *r = &g->regs[m->index[i]];
             level_t clk = v[r->clock];
             level_t edge = r->latch ? clk : next[0] ? resolve(previous[i], 0, clk) : 0;
+            if (next[0] && r->dual)
+                edge = resolve(previous[i], invert(clk), clk);
             level_t data = v[r->data];
             if (r->toggle) data = resolve(data, invert(q[i]), q[i]);
             data = resolve(v[r->enable], data, q[i]);
@@ -204,6 +208,7 @@ sim_seq_model_t *graph_sequence(graph_t *g, char *error, size_t size)
         if (!g->regs[i].q) continue;
         m->index[m->count++] = i;
         net_t clk = g->nets[g->regs[i].clock];
+        if (clk.op == G_NOT) clk = g->nets[clk.a];
         if (clk.op == G_PAD) sim_seq_set_clock(model, clk.a);
         for (unsigned p = 1; p <= g->npins; p++)
             if (g->pins[p].output && g->pins[p].drive == g->regs[i].q) role[p] = SIM_PIN_REGISTER;

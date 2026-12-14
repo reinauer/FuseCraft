@@ -1,4 +1,4 @@
-# Project Combine XC9500XL and XC9500 databases in lincupl
+# Project Combine device databases in LinCUPL
 
 `tools/xc95_tables.py` generates the XC9500XL and XC9500 device tables
 `src/xc95fit/xc95_tables.c` from `xc9500xl.txt` and `xc9500.txt` in this
@@ -43,3 +43,13 @@ in their header.
 The generator rejects database items it does not know. The XC9500XV
 database (`xc9500xv.txt`) has the same form and would be added as further
 tables.
+
+## CoolRunner-II
+
+`coolrunner2.txt` is the unmodified database from the same
+[Project Combine commit](https://codeberg.org/prjunnamed/prjcombine/src/commit/57daaa0e381de7b306f54be8458adb44eab7394b/databases/coolrunner2.txt).
+SHA-256 is `0689cda6447bd8ffd9c2e8903a155e4c78b1ce85e7c1eb7fd7bc31d34955710c`.
+The same 0BSD licence applies. CMake runs `tools/coolrunner2.py` to
+generate the macrocell bonds, interconnect options, package positions
+and global pin assignments in the build directory. The record order
+follows the JEDEC layout in `public/coolrunner2` at that revision.

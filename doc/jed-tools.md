@@ -1682,6 +1682,33 @@ low-transparent input storage on 373. The i devices reserve the
 programming pin. These models have been tested with synthetic maps.
 Electrical characteristics and hardware operation remain unverified.
 
+### Xilinx CoolRunner-II readback
+
+Use the JEDEC `N DEVICE` note or supply a complete part and package.
+Choose the exact package even for devices with identical pin counts.
+
+```sh
+jedsim --devices | grep '^xc2c'
+jedsim -d xc2c32a --package vq44 --formats board.jed
+jedsim --equations --format=graph-json board.jed
+jedsim --equations --format=vhdl board.jed
+```
+
+The decoder covers XC2C32, 32A, 64, 64A, 128, 256, 384 and 512.
+For ball grids, use the `ball` values in graph JSON and the
+`BALL_` prefix in simulation. The P numbers for these packages are
+indices in package record order. DI numbers identify die pads.
+Use `jedsim` for packages larger than the 255 positions of `csim -f`.
+
+The model covers routed sums, XOR, buried and pin feedback, registers,
+dual-edge clocks, latches, open drain and tristate drivers. It refuses
+unknown interconnect patterns, unverified clock codes, divided clocks,
+active DataGATE inputs, voltage-reference inputs and unsupported global
+enables. Graph JSON reports input termination. Electrical behavior and
+bank voltage compatibility have not been qualified. Use portable HDL
+for simulation. These paths provide no ISE placement or programming
+file generation.
+
 ### Recovering a native CUPL project
 
 ```sh
