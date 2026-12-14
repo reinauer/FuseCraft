@@ -1898,6 +1898,52 @@ static int main_run_with_fewer_terms(const char *exe, int k, int probe)
     return runfit_spawn(progs, g_main_argv, NULL);
 }
 
+/* A shared foldback can tie outputs assigned to different blocks
+ * together. Try expanding these functions before changing any register
+ * polarity. As with the polarity search, keep the original failure report
+ * unless a probe of the complete fit succeeds. */
+static int main_retry_without_foldbacks(FitList *params)
+{
+    char exe[PATH_MAX];
+    const char *progs[2] = { exe, NULL };
+    char **args, *option;
+    size_t n = 0;
+    int r;
+
+    if (g_exit_code != FIT_EXIT_GROUPING || !g_opt.ifmt_edif
+        || g_opt.preassign != FIT_PREASSIGN_KEEP || !g_preassign || !g_preassign->count
+        || g_opt.foldback_off || (g_opt.global_fold && g_opt.global_fold->count)
+        || g_fit_probe || g_fit_fewer_terms || !g_main_argv)
+        return -1;
+    option = param_get(params, "foldback_logic");
+    if (option) {
+        free(option);
+        return -1;
+    }
+    if (!lincupl_get_exe_path(exe, sizeof(exe)))
+        return -1;
+    while (g_main_argv[n])
+        n++;
+    args = util_calloc(n + 3, sizeof(*args));
+    memcpy(args, g_main_argv, n * sizeof(*args));
+    args[n] = "-foldback_logic";
+    args[n + 1] = "OFF";
+    main_set_env(MAIN_PROBE_ENV, "1");
+    fflush(NULL);
+    r = runfit_spawn(progs, args, NULL);
+    main_set_env(MAIN_PROBE_ENV, NULL);
+    if (r == 0) {
+        fprintf(g_msg, " Retrying with fixed pins and foldback logic disabled ... \n");
+        fflush(NULL);
+        r = runfit_spawn(progs, args, NULL);
+        if (r < 0) r = FIT_EXIT_NO_FIT;
+    } else {
+        r = -1;
+    }
+    free(args);
+    return r;
+}
+
 /* The design does not fit with every register in the polarity of its
  * power-up level.  When some registers have a complement with fewer product
  * terms (g_fit_fewer_terms_candidates, fit_prep_register_polarities), the run
@@ -1993,6 +2039,8 @@ static void main_run_job(const char *command)
             g_exit_code = FIT_EXIT_NO_FIT;
         if (main_is_no_fit(g_exit_code)) {
             r = main_retry_without_xor_gate();
+            if (r < 0)
+                r = main_retry_without_foldbacks(params);
             if (r < 0)
                 r = main_retry_fewer_terms();
             if (r >= 0) {

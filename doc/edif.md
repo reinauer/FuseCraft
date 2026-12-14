@@ -56,6 +56,9 @@ using integers or strings such as `"43"` and `"P43"`.
 Assignments are checked for unknown names, duplicate pins and conflicting
 locations. Package legality and JTAG reservations are checked by the fitter.
 `-preassign KEEP`, `TRY` and `IGNORE` retain their usual meanings.
+If the fitter cannot group the logic into blocks with fixed pins under
+`-preassign KEEP`, it tries disabling automatic foldbacks while keeping
+the pins fixed. An explicit `-foldback_logic ON` or `OFF` takes precedence.
 
 For ATF1508BE, `-device CBGA132 -tech ATF1508BE` selects the 132-ball
 package. Pin files and port location properties accept case-insensitive
