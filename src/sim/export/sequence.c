@@ -77,6 +77,10 @@ static int settle(machine_t *m, const level_t *drive, unsigned flags)
     return 0;
 }
 
+/* Load physical Q without evaluating storage controls. Settle the
+ * wires once so the next vector observes the correct clock history. */
+void graph_preload_cycle(unsigned char *state) { state[0] = 2; }
+
 static int step(void *ctx, const level_t *state, level_t *next, const level_t *drive,
                 unsigned flags, level_t *outputs, level_t *status, char *error, size_t size)
 {
@@ -96,6 +100,10 @@ static int step(void *ctx, const level_t *state, level_t *next, const level_t *d
         for (unsigned i = 0; i < m->count; i++) {
             const storage_t *r = &g->regs[m->index[i]];
             level_t clk = v[r->clock];
+            if (next[0] == 2) {
+                previous[i] = clk;
+                continue;
+            }
             level_t edge = r->latch ? clk : next[0] ? resolve(previous[i], 0, clk) : 0;
             if (next[0] && r->dual)
                 edge = resolve(previous[i], invert(clk), clk);
@@ -164,7 +172,7 @@ static int read_q(const void *ctx, const level_t *state, unsigned index)
     return state[1+index] == SIM_SEQ_X ? SIM_SEQ_X : '0' + state[1+index];
 }
 
-sim_seq_model_t *graph_sequence(graph_t *g, char *error, size_t size)
+sim_seq_model_t *graph_sequence(graph_t *g, unsigned *binding, char *error, size_t size)
 {
     static const sim_seq_ops_t ops = {
         pins, bytes, initial, step, destroy, count, describe, preload, read_q
@@ -211,8 +219,25 @@ sim_seq_model_t *graph_sequence(graph_t *g, char *error, size_t size)
         net_t clk = g->nets[g->regs[i].clock];
         if (clk.op == G_NOT) clk = g->nets[clk.a];
         if (clk.op == G_PAD) sim_seq_set_clock(model, clk.a);
-        for (unsigned p = 1; p <= g->npins; p++)
-            if (g->pins[p].output && g->pins[p].drive == g->regs[i].q) role[p] = SIM_PIN_REGISTER;
+    }
+    for (unsigned p = 1; p <= g->npins; p++) {
+        if (binding) binding[p] = 0;
+        if (!g->pins[p].output) continue;
+        unsigned id = g->pins[p].drive;
+        /* Only cross buffers and polarity, never combinational logic
+         * with more than one source. Stop on a wire feedback loop. */
+        for (unsigned hops = 0; hops < g->count; hops++) {
+            net_t wire = g->nets[id];
+            if (wire.op != G_WIRE && wire.op != G_NOT) break;
+            id = wire.a;
+        }
+        if (g->nets[id].op != G_STATE) continue;
+        for (unsigned i = 0; i < m->count; i++) {
+            if (g->regs[m->index[i]].q != id) continue;
+            role[p] = SIM_PIN_REGISTER;
+            if (binding) binding[p] = i+1;
+            break;
+        }
     }
     sim_seq_set_combinational(model, !m->count && !feedback, m->count ? "storage" : "pad feedback");
     m->graph = *g;

@@ -33,7 +33,9 @@ typedef struct {
 } graph_t;
 
 void graph_init(graph_t *g, const char *device, unsigned nodes, unsigned pins, unsigned regs);
-sim_seq_model_t *graph_sequence(graph_t *g, char *error, size_t size);
+/* Optional one-based storage number per pin, zero for no direct Q. */
+void graph_preload_cycle(unsigned char *state);
+sim_seq_model_t *graph_sequence(graph_t *g, unsigned *binding, char *error, size_t size);
 int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, size_t size);
 void graph_free(graph_t *g);
 sim_equations_t *matrix_equations(void);

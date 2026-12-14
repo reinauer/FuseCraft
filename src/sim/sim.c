@@ -1153,7 +1153,7 @@ static int load_sequence(sim_equations_t *extra, graph_t *graph, int counted,
         if (extra->device[0]) {
             eq_finish(extra);
             graph_from_equations(graph, extra);
-            result = graph_sequence(graph, error, size);
+            result = graph_sequence(graph, NULL, error, size);
         } else if (jed150x_active()) result = jed150x_seq_copy(error, size);
         else if (jed95_active()) result = jed95_seq_copy(error, size);
         else if (jed4k_active()) result = jed4k_seq_copy(error, size);

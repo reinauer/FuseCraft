@@ -11,7 +11,8 @@ static struct {
     graph_t graph;
     sim_seq_model_t *model;
     sim_seq_view_t pins;
-    uint8_t *state, *next;
+    uint8_t *state, *next, *loaded;
+    unsigned *binding;
     uint8_t *input, *output, *drive, *outputs, *status;
 } matrix;
 
@@ -82,9 +83,11 @@ void matrix_open(void)
         matrix.output[p] = matrix.graph.pins[p].output;
         pads[p] = matrix.input[p] || matrix.output[p];
     }
-    matrix.model = graph_sequence(&matrix.graph, reason, sizeof(reason));
+    matrix.binding = alloc_tracked(slots * sizeof(*matrix.binding), "graph preload bindings");
+    matrix.model = graph_sequence(&matrix.graph, matrix.binding, reason, sizeof(reason));
     if (!matrix.model) fatal_error(ERR_JEDEC_DEVICE, reason);
     sim_seq_view(matrix.model, &matrix.pins);
+    matrix.loaded = alloc_tracked(sim_seq_storage_count(matrix.model) + 1, "graph preload values");
     size_t size = sim_seq_state_size(matrix.model);
     matrix.state = alloc_tracked(size, "graph state");
     matrix.next = alloc_tracked(size, "graph state");
@@ -132,7 +135,11 @@ void matrix_step(int pass)
     uint8_t *drive = matrix.drive, *outputs = matrix.outputs, *status = matrix.status;
     size_t slots = matrix.pins.npins + 1;
     char reason[256];
-    if (!pass) fatal_error(ERR_JEDEC_DEVICE, "csim preload needs a physical storage binding");
+    if (!pass) {
+        if (!sim_seq_storage_count(matrix.model))
+            fatal_error(ERR_JEDEC_DEVICE, "no storage to preload");
+        memset(matrix.loaded, 0xff, sim_seq_storage_count(matrix.model) + 1);
+    }
     memset(drive, SIM_SEQ_X, slots);
     memset(outputs, 0, slots);
     for (unsigned i = 0; i < matrix.pins.noutputs; i++)
@@ -141,6 +148,25 @@ void matrix_step(int pass)
         const order_t *o = &g_order[i];
         unsigned p = o->sym->pin;
         if (!p || p > matrix.pins.npins) continue;
+        if (!pass && matrix.output[p] &&
+            (o->value == T_VAL_0 || o->value == T_VAL_1 || o->value == T_VAL_X)) {
+            unsigned q = matrix.binding[p];
+            int raw = o->value == T_VAL_X ? SIM_SEQ_X : o->value == T_VAL_1;
+            if (!q) {
+                if (o->value == T_VAL_X) continue;
+                fatal_error(ERR_JEDEC_DEVICE, "preload output has no direct storage binding");
+            }
+            if (matrix.loaded[q] != 0xff && matrix.loaded[q] != raw)
+                fatal_error(ERR_JEDEC_DEVICE, "conflicting preload values for one register");
+            matrix.loaded[q] = (uint8_t)raw;
+            if (!sim_seq_set_storage(matrix.model, matrix.state, q-1, raw))
+                fatal_error(ERR_JEDEC_DEVICE, "invalid preload storage binding");
+            continue;
+        }
+        if (!pass && o->value == T_VAL_P) {
+            drive[p] = 0;
+            continue;
+        }
         int value;
         if (o->value == T_VAL_C || o->value == T_VAL_K)
             value = g_sig_value[o->sym_index];
@@ -149,6 +175,7 @@ void matrix_step(int pass)
         else continue;
         drive[p] = value == LV_HIGH ? 1 : value == LV_LOW ? 0 : SIM_SEQ_X;
     }
+    if (!pass) graph_preload_cycle(matrix.state);
     if (!sim_seq_step_n(matrix.model, matrix.state, matrix.next, drive,
                         SIM_SEQ_ALLOW_UNKNOWN | SIM_SEQ_DRIVE_OUTPUTS,
                         outputs, status, slots, reason, sizeof(reason)))
