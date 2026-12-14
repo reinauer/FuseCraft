@@ -51,23 +51,25 @@ QString MainWindow::designDevice(const QString &source) const {
 }
 
 bool MainWindow::configureVerilogProject(const QString &source) {
+    const bool vhdl = VerilogProject::isVhdl(source);
+    const QString title = vhdl ? QStringLiteral("VHDL Project") : QStringLiteral("Verilog Project");
     const QString configPath = VerilogProject::companion(source, QStringLiteral("rtl.json"));
     if (auto *editor = editorForPath(configPath); editor && editor->document()->isModified())
         if (!saveTab(m_tabWidget->indexOf(editor), false)) return false;
     VerilogProject project;
     QString error;
     if (!VerilogProject::load(source, &project, &error)) {
-        QMessageBox::warning(this, QStringLiteral("Verilog Project"), error);
+        QMessageBox::warning(this, title, error);
         openFile(configPath, true);
         return false;
     }
     if (project.device.isEmpty()) project.device = QStringLiteral("g22v10");
     QDialog dialog(this);
-    dialog.setWindowTitle(QStringLiteral("Verilog Project"));
+    dialog.setWindowTitle(title);
     dialog.resize(620, 590);
     auto *layout = new QVBoxLayout(&dialog);
-    auto *help = new QLabel(QStringLiteral("Choose the top module and target device. File and folder paths are relative to the design folder. Settings travel with the project in %1.")
-                               .arg(QFileInfo(configPath).fileName()), &dialog);
+    auto *help = new QLabel(QStringLiteral("Choose the top %1 and target device. Paths are relative to the design folder. Settings travel with the project in %2.")
+                               .arg(vhdl ? QStringLiteral("entity") : QStringLiteral("module"), QFileInfo(configPath).fileName()), &dialog);
     help->setWordWrap(true);
     layout->addWidget(help);
     auto *form = new QFormLayout;
@@ -84,17 +86,65 @@ bool MainWindow::configureVerilogProject(const QString &source) {
     for (auto it = project.defines.cbegin(); it != project.defines.cend(); ++it)
         definitions.append(it.key() + QLatin1Char('=') + it.value());
     auto *defines = new QPlainTextEdit(definitions.join(QLatin1Char('\n')), &dialog);
-    sources->setPlaceholderText(QStringLiteral("One .v or .sv source per line, including %1").arg(QFileInfo(source).fileName()));
+    sources->setPlaceholderText(QStringLiteral("One %1 source per line, including %2")
+        .arg(vhdl ? QStringLiteral(".vhd or .vhdl") : QStringLiteral(".v or .sv"), QFileInfo(source).fileName()));
     includes->setPlaceholderText(QStringLiteral("One include folder per line (optional)"));
     defines->setPlaceholderText(QStringLiteral("One NAME=value definition per line (optional)"));
     for (auto *field : {sources, includes, defines}) field->setMaximumHeight(100);
-    form->addRow(QStringLiteral("Top module"), top);
+    form->addRow(vhdl ? QStringLiteral("Top entity") : QStringLiteral("Top module"), top);
     form->addRow(QStringLiteral("Device"), device);
     form->addRow(QStringLiteral("Pin constraints"), pins);
-    form->addRow(QStringLiteral("Source files"), sources);
-    form->addRow(QStringLiteral("Include folders"), includes);
-    form->addRow(QStringLiteral("Definitions"), defines);
     layout->addLayout(form);
+    auto *tabs = new QTabWidget(&dialog);
+    auto *sourceTab = new QWidget(tabs);
+    auto *sourceForm = new QFormLayout(sourceTab);
+    sourceForm->addRow(QStringLiteral("Source files"), sources);
+    auto *libraryFiles = new QPlainTextEdit(sourceTab);
+    QStringList libraries;
+    for (const auto &entry : project.librarySources)
+        libraries.append(entry.library + QLatin1Char('=') + entry.path);
+    libraryFiles->setPlainText(libraries.join(QLatin1Char('\n')));
+    libraryFiles->setPlaceholderText(QStringLiteral("One library=path.vhd per line, in analysis order"));
+    libraryFiles->setMaximumHeight(100);
+    if (vhdl) {
+        sourceForm->addRow(QStringLiteral("Library sources"), libraryFiles);
+        auto *order = new QLabel(QStringLiteral("Library sources are analyzed first, then additional source files in the listed order, then the primary source."), sourceTab);
+        order->setWordWrap(true);
+        sourceForm->addRow(order);
+    } else libraryFiles->hide();
+    auto *synthesisTab = new QWidget(tabs);
+    auto *synthesisForm = new QFormLayout(synthesisTab);
+    auto *architecture = new QLineEdit(project.architecture, synthesisTab);
+    architecture->setPlaceholderText(QStringLiteral("Automatic (optional)"));
+    auto *standard = new QComboBox(synthesisTab);
+    standard->addItem(QStringLiteral("VHDL-2008"), QStringLiteral("08"));
+    standard->addItem(QStringLiteral("VHDL-1993"), QStringLiteral("93"));
+    standard->setCurrentIndex(standard->findData(project.vhdlStandard));
+    auto *workLibrary = new QLineEdit(project.workLibrary, synthesisTab);
+    QStringList genericValues;
+    for (auto it = project.generics.cbegin(); it != project.generics.cend(); ++it)
+        genericValues.append(it.key() + QLatin1Char('=') + it.value());
+    auto *generics = new QPlainTextEdit(genericValues.join(QLatin1Char('\n')), synthesisTab);
+    generics->setPlaceholderText(QStringLiteral("One NAME=value generic per line (optional)"));
+    generics->setMaximumHeight(100);
+    if (vhdl) {
+        synthesisForm->addRow(QStringLiteral("Architecture"), architecture);
+        synthesisForm->addRow(QStringLiteral("Language standard"), standard);
+        synthesisForm->addRow(QStringLiteral("Work library"), workLibrary);
+        synthesisForm->addRow(QStringLiteral("Generics"), generics);
+        includes->hide();
+        defines->hide();
+    } else {
+        synthesisForm->addRow(QStringLiteral("Include folders"), includes);
+        synthesisForm->addRow(QStringLiteral("Definitions"), defines);
+        architecture->hide();
+        standard->hide();
+        workLibrary->hide();
+        generics->hide();
+    }
+    tabs->addTab(sourceTab, QStringLiteral("Sources"));
+    tabs->addTab(synthesisTab, QStringLiteral("Synthesis"));
+    layout->addWidget(tabs);
     auto *errorLabel = new QLabel(&dialog);
     errorLabel->setWordWrap(true);
     layout->addWidget(errorLabel);
@@ -106,16 +156,32 @@ bool MainWindow::configureVerilogProject(const QString &source) {
         project.device = device->currentText().trimmed();
         project.pinFile = pins->text().trimmed();
         project.sources = nonemptyLines(sources->toPlainText());
-        project.includeDirectories = nonemptyLines(includes->toPlainText());
+        project.includeDirectories = vhdl ? QStringList() : nonemptyLines(includes->toPlainText());
         project.defines.clear();
-        for (const auto &line : nonemptyLines(defines->toPlainText())) {
+        project.generics.clear();
+        auto &values = vhdl ? project.generics : project.defines;
+        for (const auto &line : nonemptyLines(vhdl ? generics->toPlainText() : defines->toPlainText())) {
             const qsizetype separator = line.indexOf(QLatin1Char('='));
             const QString name = (separator < 0 ? line : line.left(separator)).trimmed();
-            if (project.defines.contains(name)) {
-                errorLabel->setText(QStringLiteral("Duplicate definition: %1").arg(name));
+            if (values.contains(name)) {
+                errorLabel->setText(QStringLiteral("Duplicate name: %1").arg(name));
                 return;
             }
-            project.defines.insert(name, separator < 0 ? QStringLiteral("1") : line.mid(separator + 1));
+            values.insert(name, separator < 0 ? (vhdl ? QString() : QStringLiteral("1")) : line.mid(separator + 1));
+        }
+        if (vhdl) {
+            project.architecture = architecture->text().trimmed();
+            project.vhdlStandard = standard->currentData().toString();
+            project.workLibrary = workLibrary->text().trimmed();
+            project.librarySources.clear();
+            for (const auto &line : nonemptyLines(libraryFiles->toPlainText())) {
+                const qsizetype separator = line.indexOf(QLatin1Char('='));
+                if (separator < 0) {
+                    errorLabel->setText(QStringLiteral("Use library=path.vhd for each library source."));
+                    return;
+                }
+                project.librarySources.append({line.left(separator).trimmed(), line.mid(separator + 1).trimmed()});
+            }
         }
         if (!project.validate(source, &error) || !project.save(source, &error)) {
             errorLabel->setText(error);
@@ -140,8 +206,8 @@ bool MainWindow::configureVerilogProject(const QString &source) {
 void MainWindow::actionVerilogSettings() {
     const QString source = activeDesignPldPath();
     if (!VerilogProject::isSource(source)) {
-        QMessageBox::information(this, QStringLiteral("Verilog Project"),
-                                 QStringLiteral("Open a .v or .sv design to edit its synthesis settings."));
+        QMessageBox::information(this, QStringLiteral("RTL Project"),
+                                 QStringLiteral("Open a Verilog or VHDL design to edit its synthesis settings."));
         return;
     }
     configureVerilogProject(source);
@@ -162,12 +228,12 @@ bool MainWindow::prepareVerilogProject(const QString &source, VerilogProject *pr
         !configureVerilogProject(source)) return false;
     QString error;
     if (!VerilogProject::load(source, project, &error)) {
-        QMessageBox::warning(this, QStringLiteral("Verilog Project"), error);
+        QMessageBox::warning(this, QStringLiteral("RTL Project"), error);
         return false;
     }
     for (const QString &path : project->inputFiles(source)) {
         if (!QFileInfo(path).isFile()) {
-            QMessageBox::warning(this, QStringLiteral("Verilog Project"),
+            QMessageBox::warning(this, QStringLiteral("RTL Project"),
                                  QStringLiteral("Project input does not exist:\n%1").arg(path));
             return false;
         }
@@ -176,22 +242,52 @@ bool MainWindow::prepareVerilogProject(const QString &source, VerilogProject *pr
 }
 
 void MainWindow::actionNewVerilogProject() {
-    QString path = QFileDialog::getSaveFileName(this, QStringLiteral("New Verilog Project"),
-        QDir(m_projectPld.isEmpty() ? QDir::currentPath() : QFileInfo(m_projectPld).absolutePath()).filePath(QStringLiteral("counter.v")),
-        QStringLiteral("Verilog source (*.v *.sv)"));
+    newRtlProject(false);
+}
+
+void MainWindow::actionNewVhdlProject() {
+    newRtlProject(true);
+}
+
+void MainWindow::newRtlProject(bool vhdl) {
+    const QString title = vhdl ? QStringLiteral("New VHDL Project") : QStringLiteral("New Verilog Project");
+    QString path = QFileDialog::getSaveFileName(this, title,
+        QDir(m_projectPld.isEmpty() ? QDir::currentPath() : QFileInfo(m_projectPld).absolutePath())
+            .filePath(vhdl ? QStringLiteral("counter.vhd") : QStringLiteral("counter.v")),
+        vhdl ? QStringLiteral("VHDL source (*.vhd *.vhdl)") : QStringLiteral("Verilog source (*.v *.sv)"));
     if (path.isEmpty()) return;
-    if (!VerilogProject::isSource(path)) path += QStringLiteral(".v");
+    if (vhdl ? !VerilogProject::isVhdl(path) :
+               (!VerilogProject::isSource(path) || VerilogProject::isVhdl(path)))
+        path += vhdl ? QStringLiteral(".vhd") : QStringLiteral(".v");
     ProjectAccess::selectedSaveFile(path);
     if (!ProjectAccess::ensureDirectory(QFileInfo(path).absolutePath(), this)) return;
     VerilogProject project = VerilogProject::defaults(path);
     project.top = QStringLiteral("counter");
     project.device = QStringLiteral("g22v10");
-    const QMap<QString, QByteArray> files = {
-        {path, "module counter(input clk, input reset, output reg [3:0] count);\n"
+    const QByteArray verilogSource = "module counter(input clk, input reset, output reg [3:0] count);\n"
                "    always @(posedge clk)\n"
                "        if (reset) count <= 4'b0000;\n"
                "        else count <= count + 1'b1;\n"
-               "endmodule\n"},
+               "endmodule\n";
+    const QByteArray vhdlSource = "library ieee;\nuse ieee.std_logic_1164.all;\nuse ieee.numeric_std.all;\n\n"
+        "entity counter is\n"
+        "    port (clk, reset : in std_logic; count : out std_logic_vector(3 downto 0));\n"
+        "end entity;\n\n"
+        "architecture rtl of counter is\n"
+        "    signal value : unsigned(3 downto 0);\n"
+        "begin\n"
+        "    count <= std_logic_vector(value);\n"
+        "    process (clk)\n"
+        "    begin\n"
+        "        if rising_edge(clk) then\n"
+        "            if reset = '1' then value <= (others => '0');\n"
+        "            else value <= value + 1;\n"
+        "            end if;\n"
+        "        end if;\n"
+        "    end process;\n"
+        "end architecture;\n";
+    const QMap<QString, QByteArray> files = {
+        {path, vhdl ? vhdlSource : verilogSource},
         {VerilogProject::companion(path, QStringLiteral("pins")),
             "clk : 1\nreset : 2\ncount[0] : 23\ncount[1] : 22\ncount[2] : 21\ncount[3] : 20\n"}
     };
@@ -199,7 +295,7 @@ void MainWindow::actionNewVerilogProject() {
     outputPaths.append(VerilogProject::companion(path, QStringLiteral("rtl.json")));
     for (const QString &file : outputPaths) {
         if (QFileInfo::exists(file)) {
-            QMessageBox::warning(this, QStringLiteral("New Verilog Project"),
+            QMessageBox::warning(this, title,
                 QStringLiteral("Choose a new project name. This file already exists:\n%1").arg(file));
             return;
         }
@@ -207,12 +303,12 @@ void MainWindow::actionNewVerilogProject() {
     QString error;
     for (auto it = files.cbegin(); it != files.cend(); ++it) {
         if (!ProjectAccess::writeFile(it.key(), it.value(), &error)) {
-            QMessageBox::warning(this, QStringLiteral("New Verilog Project"), error);
+            QMessageBox::warning(this, title, error);
             return;
         }
     }
     if (!project.save(path, &error)) {
-        QMessageBox::warning(this, QStringLiteral("New Verilog Project"), error);
+        QMessageBox::warning(this, title, error);
         return;
     }
     openProject(path);

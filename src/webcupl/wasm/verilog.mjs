@@ -3,7 +3,9 @@ import {
   readVerilogProject,
   designStem,
   synthesisScript,
+  isVhdl,
 } from "./verilog_project.mjs";
+import { preprocessVhdl } from "./vhdl.mjs";
 
 function tree(files) {
   const root = Object.create(null);
@@ -126,9 +128,21 @@ export async function runVerilog(job, dependencies = {}) {
   const prefix = source.slice(0, source.lastIndexOf("/") + 1);
   const edif = designStem(source) + ".edf";
   tree(files); // Validate all virtual paths before creating either tool instance.
-  const preprocessed = await (
-    dependencies.preprocessVerilog ?? preprocessVerilog
-  )(files, source, project, onOutput);
+  const vhdl = isVhdl(source);
+  const preprocessed = vhdl
+    ? await (dependencies.preprocessVhdl ?? preprocessVhdl)(
+        files,
+        source,
+        project,
+        onOutput,
+        dependencies.runGhdl,
+      )
+    : await (dependencies.preprocessVerilog ?? preprocessVerilog)(
+        files,
+        source,
+        project,
+        onOutput,
+      );
   if (preprocessed.status) return { ...preprocessed, files };
   // Keep project filenames out of Yosys's command tokenizer. The EDIF is
   // published under the original design name only after synthesis returns.
@@ -161,7 +175,12 @@ export async function runVerilog(job, dependencies = {}) {
     decoders[name] = () => emit(null);
     return emit;
   };
-  onOutput?.("stdout", "Loading Verilog synthesis tools…");
+  onOutput?.(
+    "stdout",
+    vhdl
+      ? "Mapping VHDL logic to the device…"
+      : "Loading Verilog synthesis tools…",
+  );
   const runYosys =
     dependencies.runYosys ?? (await import("./yosys/bundle.js")).runYosys;
   let result;
@@ -194,7 +213,9 @@ export async function runVerilog(job, dependencies = {}) {
   }
   const data = readTree(result, output);
   if (!(data instanceof Uint8Array))
-    throw new Error("Verilog synthesis produced no EDIF netlist");
+    throw new Error(
+      `${vhdl ? "VHDL" : "Verilog"} synthesis produced no EDIF netlist`,
+    );
   const compiled = await (
     dependencies.runTool ?? (await import("./run.mjs")).runTool
   )({

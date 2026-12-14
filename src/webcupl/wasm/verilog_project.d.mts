@@ -3,10 +3,17 @@ export interface VerilogProject {
   device: string;
   sources: string[];
   pinFile: string;
-  includeDirectories: string[];
-  defines: Record<string, string>;
+  includeDirectories?: string[];
+  defines?: Record<string, string>;
+  architecture?: string;
+  vhdlStandard?: "93" | "08";
+  workLibrary?: string;
+  generics?: Record<string, string>;
+  librarySources?: { library: string; path: string }[];
 }
 export function isVerilog(path: string): boolean;
+export function isVhdl(path: string): boolean;
+export function isRtl(path: string): boolean;
 export function designStem(path: string): string;
 export function projectConfigPath(path: string): string;
 export function normalizeVerilogProject(

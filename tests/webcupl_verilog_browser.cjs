@@ -61,39 +61,50 @@ async function main() {
   )();
   try {
     for (const kind of ["chromium", "firefox"]) {
-      const browser = await playwright[kind].launch({
-        headless: true,
-        ...(kind === "chromium" && process.env.PLAYWRIGHT_CHROMIUM_CHANNEL
-          ? { channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL }
-          : {}),
-      });
-      const page = await browser.newPage({
-        viewport: { width: 1500, height: 1100 },
-      });
-      const errors = [];
-      page.on("pageerror", (error) => errors.push(String(error)));
-      try {
-        const result = await check(page, url, true, async (stage) => {
-          await page.screenshot({
-            path: join(screenshots, `${kind}-${stage}.png`),
-            animations: "disabled",
-          });
-        }, kind === 'chromium');
-        assert.deepEqual(errors, []);
-        console.log(kind + ": " + JSON.stringify(result));
-      } catch (error) {
-        await page
-          .screenshot({ path: join(screenshots, `${kind}-failure.png`) })
-          .catch(() => {});
-        console.error(
+      for (const language of ["verilog", "vhdl"]) {
+        const browser = await playwright[kind].launch({
+          headless: true,
+          ...(kind === "chromium" && process.env.PLAYWRIGHT_CHROMIUM_CHANNEL
+            ? { channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL }
+            : {}),
+        });
+        const page = await browser.newPage({
+          viewport: { width: 1500, height: 1100 },
+        });
+        const errors = [];
+        page.on("pageerror", (error) => errors.push(String(error)));
+        try {
+          const result = await check(
+            page,
+            url,
+            true,
+            async (stage) => {
+              await page.screenshot({
+                path: join(screenshots, `${kind}-${language}-${stage}.png`),
+                animations: "disabled",
+              });
+            },
+            kind === "chromium",
+            language,
+          );
+          assert.deepEqual(errors, []);
+          console.log(kind + " " + language + ": " + JSON.stringify(result));
+        } catch (error) {
           await page
-            .locator("body")
-            .innerText()
-            .catch(() => "Page unavailable"),
-        );
-        throw error;
-      } finally {
-        await browser.close();
+            .screenshot({
+              path: join(screenshots, `${kind}-${language}-failure.png`),
+            })
+            .catch(() => {});
+          console.error(
+            await page
+              .locator("body")
+              .innerText()
+              .catch(() => "Page unavailable"),
+          );
+          throw error;
+        } finally {
+          await browser.close();
+        }
       }
     }
   } finally {

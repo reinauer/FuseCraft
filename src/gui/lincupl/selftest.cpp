@@ -29,6 +29,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLayout>
@@ -390,6 +392,99 @@ bool checkVerilogProject() {
         physical.resolvePhysicalPinNames(&error) && physical.allOrderedPins() == QStringList{QStringLiteral("n0"), QStringLiteral("n1")} &&
         physical.pinState(1, QStringLiteral("n1")) == QLatin1Char('H'),
         "Timing simulation resolves physical pins to synthesized port names", error);
+    return ok;
+}
+
+bool checkVhdlProject() {
+    QTemporaryDir directory;
+    if (!check(directory.isValid(), "Create VHDL project workspace")) return false;
+    const QString source = directory.filePath(QStringLiteral("counter.vhdl"));
+    VerilogProject project = VerilogProject::defaults(source);
+    project.top = QStringLiteral("counter_top");
+    project.device = QStringLiteral("g22v10");
+    project.sources << QStringLiteral("logic/helper.vhd");
+    project.architecture = QStringLiteral("rtl");
+    project.vhdlStandard = QStringLiteral("93");
+    project.workLibrary = QStringLiteral("design_work");
+    project.generics.insert(QStringLiteral("WIDTH"), QStringLiteral("4"));
+    project.generics.insert(QStringLiteral("LABEL"), QStringLiteral("\"four bits\""));
+    project.librarySources = {{QStringLiteral("common"), QStringLiteral("packages/types.vhd")},
+                              {QStringLiteral("logic_lib"), QStringLiteral("logic/leaf.vhdl")}};
+    QString error;
+    bool ok = check(project.save(source, &error), "Save portable VHDL synthesis settings", error);
+    VerilogProject loaded;
+    ok &= check(VerilogProject::load(source, &loaded, &error) && loaded.top == project.top &&
+        loaded.sources == project.sources && loaded.architecture == project.architecture &&
+        loaded.vhdlStandard == project.vhdlStandard && loaded.workLibrary == project.workLibrary &&
+        loaded.generics == project.generics && loaded.librarySources == project.librarySources,
+        "Read VHDL standard, architecture, generics and ordered libraries", error);
+    QFile settings(VerilogProject::companion(source, QStringLiteral("rtl.json")));
+    const bool readable = settings.open(QIODevice::ReadOnly);
+    const auto json = QJsonDocument::fromJson(settings.readAll()).object();
+    settings.close();
+    ok &= check(readable && !json.contains(QStringLiteral("defines")) && !json.contains(QStringLiteral("includeDirectories")),
+                "VHDL settings omit Verilog-only options");
+    const QStringList expected{QStringLiteral("--top"), QStringLiteral("counter_top"),
+        QStringLiteral("--pins"), QStringLiteral("counter.pins"),
+        QStringLiteral("--source"), QStringLiteral("logic/helper.vhd"),
+        QStringLiteral("--vhdl-standard"), QStringLiteral("93"),
+        QStringLiteral("--work-library"), QStringLiteral("design_work"),
+        QStringLiteral("--architecture"), QStringLiteral("rtl"),
+        QStringLiteral("--generic"), QStringLiteral("LABEL=\"four bits\""),
+        QStringLiteral("--generic"), QStringLiteral("WIDTH=4"),
+        QStringLiteral("--library-source"), QStringLiteral("common=packages/types.vhd"),
+        QStringLiteral("--library-source"), QStringLiteral("logic_lib=logic/leaf.vhdl")};
+    ok &= check(loaded.arguments(source) == expected &&
+        loaded.inputFiles(source).contains(directory.filePath(QStringLiteral("logic/leaf.vhdl"))),
+        "VHDL compiler arguments preserve ordered dependencies and literal generic values");
+    loaded.includeDirectories << QStringLiteral("headers");
+    ok &= check(!loaded.validate(source, &error), "Reject Verilog include options in VHDL projects");
+    loaded = project;
+    loaded.sources << QStringLiteral("mixed.v");
+    ok &= check(!loaded.validate(source, &error), "Reject mixed-language source lists");
+    loaded = project;
+    loaded.generics.insert(QStringLiteral("width"), QStringLiteral("8"));
+    ok &= check(!loaded.validate(source, &error), "VHDL generic names are case insensitive");
+    loaded = project;
+    loaded.librarySources[0].path = QStringLiteral("../outside.vhd");
+    ok &= check(!loaded.validate(source, &error), "Keep VHDL library sources inside the project");
+    loaded = project;
+    loaded.vhdlStandard = QStringLiteral("19");
+    ok &= check(!loaded.validate(source, &error), "Reject unsupported VHDL standards");
+    loaded = project;
+    loaded.architecture = QStringLiteral("invalid__name");
+    ok &= check(!loaded.validate(source, &error), "Validate VHDL architecture identifiers");
+    loaded = project;
+    loaded.generics[QStringLiteral("WIDTH")] = QStringLiteral("4\n8");
+    ok &= check(!loaded.validate(source, &error), "Reject multiline VHDL generic values");
+    const auto defaults = VerilogProject::defaults(source);
+    ok &= check(defaults.vhdlStandard == QStringLiteral("08") && defaults.workLibrary == QStringLiteral("work") &&
+        VerilogProject::isDesign(QStringLiteral("main.VHDL")) && VerilogProject::isVhdl(QStringLiteral("main.vhd")),
+        "VHDL projects default to 2008 and the work library");
+    ErrorCatalog catalog;
+    const auto diagnostics = catalog.parseToolOutput(QStringLiteral(
+        "logic/my entity.vhd:7:4: missing entity declaration\n"
+        "packages/types.vhdl:3:8:warning: declaration hides an earlier declaration\n"
+        "literal%20name.vhd:9:2:note: previous declaration\n"), source, QString());
+    ok &= check(diagnostics.size() == 3 && diagnostics[0].line == 7 && diagnostics[0].column == 4 &&
+        diagnostics[0].filePath == directory.filePath(QStringLiteral("logic/my entity.vhd")) &&
+        diagnostics[1].severity == QStringLiteral("Warning") && diagnostics[2].severity == QStringLiteral("Note") &&
+        diagnostics[2].filePath == directory.filePath(QStringLiteral("literal%20name.vhd")),
+        "GHDL diagnostics retain source paths, columns and severities");
+    ok &= check(CuplHighlighter::languageForFile(source) == CuplHighlighter::Language::Vhdl &&
+        CuplHighlighter::languageForFile(QStringLiteral("main.VHD")) == CuplHighlighter::Language::Vhdl,
+        "Select VHDL highlighting for both source extensions");
+    ok &= checkHighlighting("VHDL highlighting respects case, attributes, literals and comments", QStringLiteral(
+        "ENTITY counter IS -- process\n"
+        "if clk'event and clk = '1' then\n"
+        "report \"END \"\"if\"\"\"; value <= X\"FF\" + 16#F_F#;\n"
+        "/* process\n"
+        "entity */ END; \\entity\\ <= '0';\n"), CuplHighlighter::Language::Vhdl,
+        {{0, "ENTITY", 0, "keyword"}, {0, "counter", 0, "plain"}, {0, "process", 0, "comment"},
+         {1, "'event", 0, "extension"}, {1, "'1'", 0, "number"},
+         {2, "\"END \"\"if\"\"\"", 0, "string"}, {2, "X\"FF\"", 0, "number"}, {2, "16#F_F#", 0, "number"},
+         {3, "process", 0, "comment"}, {4, "entity", 0, "comment"}, {4, "END", 0, "keyword"},
+         {4, "\\entity\\", 0, "plain"}, {4, "'0'", 0, "number"}}, true);
     return ok;
 }
 
@@ -873,6 +968,7 @@ int run() {
     // 3. Verify Compiler & Simulator option flag generation
     allOk &= checkCompilerOptions();
     allOk &= checkVerilogProject();
+    allOk &= checkVhdlProject();
     allOk &= checkCommandLineTools();
 
     // 4. Verify New Design & New .SI Wizards
@@ -1763,6 +1859,68 @@ int run() {
                         located |= QFileInfo(diagnostic.filePath).fileName() == QStringLiteral("leaf module.v") && diagnostic.line == 1;
                     allOk &= check(!win.lastRunSucceeded() && located,
                         "Verilog diagnostics navigate to source paths containing spaces", win.buildLogText());
+                }
+                win.closeProject();
+            }
+        }
+
+        if (qEnvironmentVariable("LINCUPL_SELFTEST_VHDL") == QStringLiteral("1")) {
+            QTemporaryDir rtlDirectory;
+            const QString primary = rtlDirectory.filePath(QStringLiteral("gates.vhd"));
+            const QString leafPath = rtlDirectory.filePath(QStringLiteral("leaf entity.vhdl"));
+            QString error;
+            VerilogProject rtl = VerilogProject::defaults(primary);
+            rtl.device = QStringLiteral("g22v10");
+            rtl.architecture = QStringLiteral("rtl");
+            rtl.generics.insert(QStringLiteral("INVERT_OUTPUT"), QStringLiteral("false"));
+            rtl.sources << QFileInfo(leafPath).fileName();
+            rtl.librarySources.append({QStringLiteral("common"), QStringLiteral("logic types.vhd")});
+            const bool ready = rtlDirectory.isValid() && rtl.save(primary, &error) &&
+                ProjectAccess::writeFile(primary,
+                    "library ieee; use ieee.std_logic_1164.all;\n"
+                    "entity gates is generic(INVERT_OUTPUT : boolean := true); port(a,b: in std_logic; y: out std_logic); end;\n"
+                    "architecture rtl of gates is signal value : std_logic; begin\n"
+                    "u: entity work.leaf port map(a,b,value); y <= not value when INVERT_OUTPUT else value; end;\n", &error) &&
+                ProjectAccess::writeFile(leafPath,
+                    "library ieee; use ieee.std_logic_1164.all; library common; use common.logic_types.all;\n"
+                    "entity leaf is port(a,b: in std_logic; y: out std_logic); end;\n"
+                    "architecture rtl of leaf is signal pair : logic_pair; begin pair <= a & b; y <= pair(0) and pair(1); end;\n", &error) &&
+                ProjectAccess::writeFile(rtlDirectory.filePath(QStringLiteral("logic types.vhd")),
+                    "library ieee; use ieee.std_logic_1164.all; package logic_types is\n"
+                    "subtype logic_pair is std_logic_vector(1 downto 0); end package;\n", &error) &&
+                ProjectAccess::writeFile(rtlDirectory.filePath(QStringLiteral("gates.pins")), "a : 2\nb : 3\ny : 23\n", &error) &&
+                ProjectAccess::writeFile(rtlDirectory.filePath(QStringLiteral("gates.si")),
+                    "Name gates; Device g22v10; ORDER: P2, P3, P23; VECTORS:\n0 0 L\n0 1 L\n1 0 L\n1 1 H\n", &error);
+            allOk &= check(ready, "Create a native VHDL project with a dependency library and generic", error);
+            if (ready) {
+                win.openProject(primary);
+                win.openFile(leafPath, true);
+                win.startCompile();
+                win.waitForActiveProcess(60000);
+                allOk &= check(win.lastRunSucceeded() &&
+                    QFileInfo::exists(rtlDirectory.filePath(QStringLiteral("gates.jed"))) &&
+                    QFileInfo::exists(rtlDirectory.filePath(QStringLiteral("gates.abs"))),
+                    "Native Compile synthesizes the primary VHDL project from a dependency tab", win.buildLogText());
+                if (win.lastRunSucceeded()) {
+                    win.startSimulate();
+                    win.waitForActiveProcess(30000);
+                    allOk &= check(win.lastRunSucceeded(), "Native VHDL uses ABS simulation with the selected generic", win.buildLogText());
+                    auto *pin = win.findChild<QAbstractButton *>(QStringLiteral("SourcePin23"));
+                    allOk &= check(pin && pin->text() == QStringLiteral("y"),
+                        "Native chip diagram uses original VHDL port names");
+                    auto *leaf = win.editorForPath(leafPath);
+                    if (leaf) {
+                        leaf->setPlainText(QStringLiteral("entity leaf is\n invalid declaration;\nend;\n"));
+                        leaf->document()->setModified(true);
+                    }
+                    win.startCompile();
+                    win.waitForActiveProcess(30000);
+                    bool located = false;
+                    for (const auto &diagnostic : win.currentDiagnostics())
+                        located |= QFileInfo(diagnostic.filePath).fileName() == QFileInfo(leafPath).fileName() &&
+                                   diagnostic.line == 2 && diagnostic.column > 0;
+                    allOk &= check(!win.lastRunSucceeded() && located,
+                        "GHDL diagnostics navigate to original source paths containing spaces", win.buildLogText());
                 }
                 win.closeProject();
             }

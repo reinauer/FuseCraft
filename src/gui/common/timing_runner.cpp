@@ -207,8 +207,10 @@ bool TimingSimulationRunner::prepareProject(QString *errorOut) {
     const QFileInfo source(options_.sourcePath);
     const bool verilog = source.suffix().compare(QStringLiteral("v"), Qt::CaseInsensitive) == 0 ||
                          source.suffix().compare(QStringLiteral("sv"), Qt::CaseInsensitive) == 0;
-    if (!source.isFile() || (!verilog && source.suffix().compare(QStringLiteral("pld"), Qt::CaseInsensitive)))
-        return fail(errorOut, QStringLiteral("Timing simulation requires a saved CUPL or Verilog source."));
+    const bool vhdl = source.suffix().compare(QStringLiteral("vhd"), Qt::CaseInsensitive) == 0 ||
+                      source.suffix().compare(QStringLiteral("vhdl"), Qt::CaseInsensitive) == 0;
+    if (!source.isFile() || (!verilog && !vhdl && source.suffix().compare(QStringLiteral("pld"), Qt::CaseInsensitive)))
+        return fail(errorOut, QStringLiteral("Timing simulation requires a saved CUPL, Verilog or VHDL source."));
     // Copy the source and the include files it names, rather than recursively
     // copying a repository, build directory or unrelated user documents.
     QMap<QString, QByteArray> files;
@@ -217,12 +219,14 @@ bool TimingSimulationRunner::prepareProject(QString *errorOut) {
     QString root = options_.projectDirectory.isEmpty() ? project : QFileInfo(options_.projectDirectory).absoluteFilePath();
     if (!QFileInfo(root).isDir()) return fail(errorOut, QStringLiteral("The timing project directory does not exist."));
     QStringList includeDirectories{project};
-    if (verilog) {
+    if (verilog || vhdl) {
         for (int i = 0; i + 1 < options_.compilerArguments.size(); ++i) {
             const QString flag = options_.compilerArguments[i];
             if (flag != QStringLiteral("--source") && flag != QStringLiteral("--pins") &&
-                flag != QStringLiteral("--include")) continue;
-            const QString path = QDir(project).absoluteFilePath(options_.compilerArguments[++i]);
+                flag != QStringLiteral("--include") && flag != QStringLiteral("--library-source")) continue;
+            QString argument = options_.compilerArguments[++i];
+            if (flag == QStringLiteral("--library-source")) argument = argument.mid(argument.indexOf(QLatin1Char('=')) + 1);
+            const QString path = QDir(project).absoluteFilePath(argument);
             if (flag == QStringLiteral("--include")) includeDirectories.append(path);
             else queue.append(QFileInfo(path).absoluteFilePath());
         }
@@ -232,7 +236,8 @@ bool TimingSimulationRunner::prepareProject(QString *errorOut) {
                                              QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression verilogInclude(QStringLiteral(R"rx(^\s*`include\s+"([^"\r\n]+)")rx"),
                                                      QRegularExpression::MultilineOption);
-    const QRegularExpression &includePattern = verilog ? verilogInclude : include;
+    const QRegularExpression noIncludes(QStringLiteral("(?!)"));
+    const QRegularExpression &includePattern = vhdl ? noIncludes : verilog ? verilogInclude : include;
     while (!queue.isEmpty()) {
         const QString path = queue.takeFirst();
         if (files.contains(path)) continue;

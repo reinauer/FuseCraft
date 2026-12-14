@@ -55,7 +55,9 @@ export default function Editor(props: Props) {
             ? 'cupl'
             : ['v', 'sv', 'vh', 'svh', 'vo'].includes(extension(path))
               ? 'verilog'
-              : 'plaintext',
+              : ['vhd', 'vhdl'].includes(extension(path))
+                ? 'vhdl'
+                : 'plaintext',
         );
         models.current.set(path, model);
       }
@@ -99,6 +101,115 @@ export default function Editor(props: Props) {
     void import('monaco-editor/editor/editor.api.js').then((m) => {
       if (disposed || !host.current) return;
       library.current = m;
+      m.languages.register({ id: 'vhdl' });
+      m.languages.setMonarchTokensProvider('vhdl', {
+        ignoreCase: true,
+        keywords: [
+          'library',
+          'use',
+          'entity',
+          'architecture',
+          'is',
+          'of',
+          'begin',
+          'end',
+          'port',
+          'generic',
+          'map',
+          'in',
+          'out',
+          'inout',
+          'buffer',
+          'signal',
+          'constant',
+          'variable',
+          'type',
+          'subtype',
+          'array',
+          'record',
+          'range',
+          'to',
+          'downto',
+          'process',
+          'if',
+          'then',
+          'elsif',
+          'else',
+          'case',
+          'when',
+          'others',
+          'for',
+          'while',
+          'loop',
+          'generate',
+          'function',
+          'procedure',
+          'return',
+          'package',
+          'body',
+          'component',
+          'configuration',
+          'with',
+          'select',
+          'and',
+          'or',
+          'xor',
+          'xnor',
+          'nand',
+          'nor',
+          'not',
+          'mod',
+          'rem',
+          'sll',
+          'srl',
+          'sla',
+          'sra',
+          'rol',
+          'ror',
+          'abs',
+          'all',
+          'assert',
+          'report',
+          'severity',
+          'wait',
+          'until',
+        ],
+        types: [
+          'bit',
+          'bit_vector',
+          'boolean',
+          'integer',
+          'natural',
+          'positive',
+          'std_logic',
+          'std_ulogic',
+          'std_logic_vector',
+          'std_ulogic_vector',
+          'signed',
+          'unsigned',
+        ],
+        tokenizer: {
+          root: [
+            [/--.*/, 'comment'],
+            [/"(?:[^"]|"")*"/, 'string'],
+            [/'[^']'/, 'string'],
+            [/\b\d[\d_]*(?:#[\da-f_.]+#|(?:\.\d[\d_]*)?)(?:e[+-]?\d[\d_]*)?/i, 'number'],
+            [
+              /[a-z][\w]*/i,
+              { cases: { '@keywords': 'keyword', '@types': 'type', '@default': 'identifier' } },
+            ],
+            [/[<>=:+\-*/&]+/, 'operator'],
+          ],
+        },
+      });
+      m.languages.setLanguageConfiguration('vhdl', {
+        comments: { lineComment: '--' },
+        brackets: [['(', ')']],
+        autoClosingPairs: [
+          { open: '(', close: ')' },
+          { open: '"', close: '"' },
+        ],
+      });
       m.languages.register({ id: 'verilog' });
       m.languages.setMonarchTokensProvider('verilog', {
         keywords: [

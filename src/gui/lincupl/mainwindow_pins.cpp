@@ -105,7 +105,7 @@ MainWindow::PinPlacementPlan MainWindow::planPinPlacement(PinPlacement mode) con
         return plan;
     }
     if (VerilogProject::isSource(pld)) {
-        plan.error = QStringLiteral("Edit this Verilog project's .pins constraints to change its pin assignments.");
+        plan.error = QStringLiteral("Edit this RTL project's .pins constraints to change its pin assignments.");
         return plan;
     }
     const QFileInfo pldInfo(pld);

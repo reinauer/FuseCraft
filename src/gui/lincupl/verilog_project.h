@@ -2,17 +2,31 @@
 #pragma once
 
 #include <QMap>
+#include <QList>
 #include <QString>
 #include <QStringList>
 
 struct VerilogProject {
+    struct LibrarySource {
+        QString library;
+        QString path;
+        bool operator==(const LibrarySource &other) const {
+            return library == other.library && path == other.path;
+        }
+    };
     QString top;
     QString device;
     QStringList sources;
     QString pinFile;
     QStringList includeDirectories;
     QMap<QString, QString> defines;
+    QString architecture;
+    QString vhdlStandard = QStringLiteral("08");
+    QString workLibrary = QStringLiteral("work");
+    QMap<QString, QString> generics;
+    QList<LibrarySource> librarySources;
 
+    static bool isVhdl(const QString &path);
     static bool isSource(const QString &path);
     static bool isDesign(const QString &path);
     static QString companion(const QString &source, const QString &suffix);

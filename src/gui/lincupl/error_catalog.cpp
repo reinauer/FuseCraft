@@ -394,6 +394,9 @@ QList<DiagnosticItem> ErrorCatalog::parseToolOutput(const QString &toolOutput,
     static const QRegularExpression verilogLocation(
         QStringLiteral(R"(^(.+?)\.(v|sv|vh|svh):(\d+)(?:\.(\d+)(?:-\d+\.\d+)?)?:\s*(ERROR|Warning):\s*(.*)$)"),
         QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression vhdlLocation(
+        QStringLiteral(R"(^(.+\.(?:vhd|vhdl)):(\d+):(\d+):\s*(?:(warning|error|note):\s*)?(.*)$)"),
+        QRegularExpression::CaseInsensitiveOption);
 
     int lastSrcLine = 0;
     int lastCaretCol = 0;
@@ -401,6 +404,22 @@ QList<DiagnosticItem> ErrorCatalog::parseToolOutput(const QString &toolOutput,
     int lastVectorNum = 0;
 
     for (const QString &line : lines) {
+        const auto vhdl = vhdlLocation.match(line);
+        if (vhdl.hasMatch()) {
+            DiagnosticItem item;
+            item.code = QStringLiteral("rtl");
+            const QString severity = vhdl.captured(4).toLower();
+            item.severity = severity == QStringLiteral("warning") ? QStringLiteral("Warning") :
+                            severity == QStringLiteral("note") ? QStringLiteral("Note") : QStringLiteral("Error");
+            const QString path = vhdl.captured(1);
+            item.filePath = QFileInfo(QDir::isAbsolutePath(path) ? path
+                : QFileInfo(primarySourcePath).dir().filePath(path)).absoluteFilePath();
+            item.line = vhdl.captured(2).toInt();
+            item.column = vhdl.captured(3).toInt();
+            item.message = vhdl.captured(5);
+            items.append(item);
+            continue;
+        }
         const auto rtl = verilogLocation.match(line);
         if (rtl.hasMatch()) {
             DiagnosticItem item;

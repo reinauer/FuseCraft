@@ -1,7 +1,8 @@
 // Projects: File > New Project..., Open Project..., Close Project.
 //
-// A project is a CUPL or Verilog primary source. Verilog synthesis settings
-// travel with the source in a .rtl.json companion.  While a project is open, activeDesignPldPath() and
+// A project is a CUPL, Verilog or VHDL primary source. RTL synthesis settings
+// travel with the source in a .rtl.json companion. While a project is open,
+// activeDesignPldPath() and
 // activeDesignSiPath() return the project's design and its simulation
 // input, so Compile, Simulate, the sidebar and the output tabs follow the
 // project whichever tab is active.  The last project (project/last), the
@@ -249,7 +250,7 @@ void MainWindow::actionNewProject() {
         path = QFileDialog::getSaveFileName(
             this, QStringLiteral("Save New Project Design"),
             QDir(defDir).filePath(s.name + QStringLiteral(".pld")),
-            QStringLiteral("Logic Designs (*.pld *.PLD *.v *.sv);;All Files (*)"));
+            QStringLiteral("Logic Designs (*.pld *.PLD *.v *.sv *.vhd *.vhdl);;All Files (*)"));
         if (path.isEmpty()) {
             return;
         }
@@ -272,7 +273,7 @@ void MainWindow::actionOpenProject() {
     }
     const QString path = QFileDialog::getOpenFileName(
         this, QStringLiteral("Open Project"), startDir,
-        QStringLiteral("Logic Designs (*.pld *.PLD *.v *.sv);;All Files (*)"));
+        QStringLiteral("Logic Designs (*.pld *.PLD *.v *.sv *.vhd *.vhdl);;All Files (*)"));
     if (!path.isEmpty()) {
         openProject(path);
     }

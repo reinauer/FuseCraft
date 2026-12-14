@@ -150,6 +150,7 @@ CuplHighlighter::Language CuplHighlighter::languageForFile(const QString &filePa
     }
     const QString ext = QFileInfo(filePath).suffix().toLower();
     if (ext == "v" || ext == "sv" || ext == "vh" || ext == "svh") return Language::Verilog;
+    if (ext == "vhd" || ext == "vhdl") return Language::Vhdl;
     if (ext == QLatin1String("si")) {
         return Language::Si;
     }
@@ -443,6 +444,9 @@ void CuplHighlighter::highlightBlock(const QString &text) {
     case Language::Verilog:
         setCurrentBlockState(scanVerilog(text, state));
         break;
+    case Language::Vhdl:
+        setCurrentBlockState(scanVhdl(text, state));
+        break;
     case Language::Pld:
         setCurrentBlockState(scanSource(text, 0, state, false));
         break;
@@ -513,6 +517,83 @@ int CuplHighlighter::scanVerilog(const QString &text, int state) {
         } else {
             if (QStringLiteral("~!&|^+-*/%<>?:").contains(c)) setFormat(position, 1, m_logic);
             else if (c == QLatin1Char('=')) setFormat(position, 1, m_assign);
+            ++position;
+        }
+    }
+    return 0;
+}
+
+int CuplHighlighter::scanVhdl(const QString &text, int state) {
+    static const WordSet keywords = {
+        "abs", "access", "after", "alias", "all", "and", "architecture", "array",
+        "assert", "attribute", "begin", "block", "body", "buffer", "bus", "case",
+        "component", "configuration", "constant", "context", "default", "disconnect",
+        "downto", "else", "elsif", "end", "entity", "exit", "file", "for", "force",
+        "function", "generate", "generic", "group", "guarded", "if", "impure", "in",
+        "inertial", "inout", "is", "label", "library", "linkage", "literal", "loop",
+        "map", "mod", "nand", "new", "next", "nor", "not", "null", "of", "on",
+        "open", "or", "others", "out", "package", "parameter", "port", "postponed",
+        "procedure", "process", "protected", "pure", "range", "record", "register",
+        "reject", "release", "rem", "report", "return", "rol", "ror", "select",
+        "severity", "shared", "signal", "sla", "sll", "sra", "srl", "subtype",
+        "then", "to", "transport", "type", "unaffected", "units", "until", "use",
+        "variable", "wait", "when", "while", "with", "xnor", "xor"
+    };
+    static const WordSet bitPrefixes = {"b", "o", "x", "d", "ub", "uo", "ux", "sb", "so", "sx"};
+    static const QRegularExpression number(QStringLiteral(
+        "(?:[0-9][0-9_]*#[0-9A-Fa-f_.]+#|[0-9][0-9_]*(?:\\.[0-9_]+)?)(?:[eE][+-]?[0-9_]+)?"));
+    int position = 0;
+    if (state & kInComment) {
+        const int end = text.indexOf(QStringLiteral("*/"));
+        setFormat(0, end < 0 ? text.size() : end + 2, m_comment);
+        if (end < 0) return kInComment;
+        position = end + 2;
+    }
+    while (position < text.size()) {
+        const int start = position;
+        const QChar c = text[position];
+        if (text.mid(position, 2) == QStringLiteral("--")) {
+            setFormat(position, text.size() - position, m_comment);
+            return 0;
+        }
+        if (text.mid(position, 2) == QStringLiteral("/*")) {
+            const int end = text.indexOf(QStringLiteral("*/"), position + 2);
+            setFormat(position, end < 0 ? text.size() - position : end + 2 - position, m_comment);
+            if (end < 0) return kInComment;
+            position = end + 2;
+        } else if (c == QLatin1Char('"')) {
+            ++position;
+            while (position < text.size()) {
+                if (text[position++] != QLatin1Char('"')) continue;
+                if (position < text.size() && text[position] == QLatin1Char('"')) ++position;
+                else break;
+            }
+            setFormat(start, position - start, m_string);
+        } else if (c == QLatin1Char('\'') && position + 2 < text.size() && text[position + 2] == QLatin1Char('\'')) {
+            position += 3;
+            setFormat(start, 3, m_number);
+        } else if (c == QLatin1Char('\'')) {
+            position = wordEnd(text, position + 1);
+            setFormat(start, position - start, m_extension);
+        } else if (c == QLatin1Char('\\')) {
+            const int end = text.indexOf(QLatin1Char('\\'), position + 1);
+            position = end < 0 ? text.size() : end + 1;
+        } else if (isWordStart(c)) {
+            position = wordEnd(text, position + 1);
+            const QString word = text.mid(start, position - start).toLower();
+            if (position < text.size() && text[position] == QLatin1Char('"') && bitPrefixes.contains(word)) {
+                const int end = text.indexOf(QLatin1Char('"'), position + 1);
+                position = end < 0 ? text.size() : end + 1;
+                setFormat(start, position - start, m_number);
+            } else if (keywords.contains(word)) setFormat(start, position - start, m_keyword);
+        } else if (c.isDigit()) {
+            const auto match = number.match(text, position, QRegularExpression::NormalMatch,
+                                             QRegularExpression::AnchorAtOffsetMatchOption);
+            position = match.hasMatch() ? int(match.capturedEnd()) : position + 1;
+            setFormat(start, position - start, m_number);
+        } else {
+            if (QStringLiteral("&+-*/<>?").contains(c)) setFormat(position, 1, m_logic);
+            else if (c == QLatin1Char('=') || c == QLatin1Char(':')) setFormat(position, 1, m_assign);
             ++position;
         }
     }

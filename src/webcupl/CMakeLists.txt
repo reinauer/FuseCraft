@@ -72,6 +72,11 @@ if(LINCUPL_ICARUS_PREFIX AND LINCUPL_YOSYS_PREFIX)
         "${CMAKE_SOURCE_DIR}/tests/webcupl_verilog_api.py" "$<TARGET_FILE:webcupl>")
     set_tests_properties(webcupl_verilog_api PROPERTIES TIMEOUT 180)
 endif()
+if(LINCUPL_GHDL_PREFIX AND LINCUPL_YOSYS_PREFIX)
+    add_test(NAME webcupl_vhdl_api COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_SOURCE_DIR}/tests/webcupl_vhdl_api.py" "$<TARGET_FILE:webcupl>")
+    set_tests_properties(webcupl_vhdl_api PROPERTIES TIMEOUT 180)
+endif()
 add_test(NAME webcupl_process_tree COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_SOURCE_DIR}/tests/webcupl_process_tree.py" "$<TARGET_FILE:webcupl>"
     "$<TARGET_FILE:webcupl_process_fixture>")
@@ -106,8 +111,11 @@ add_test(NAME webcupl_offline COMMAND "${WEB_CUPL_NODE}"
     "${CMAKE_SOURCE_DIR}/tests/webcupl_offline.mjs")
 add_test(NAME webcupl_verilog COMMAND "${WEB_CUPL_NODE}"
     "${CMAKE_SOURCE_DIR}/tests/webcupl_verilog.mjs")
+add_test(NAME webcupl_vhdl COMMAND "${WEB_CUPL_NODE}"
+    "${CMAKE_SOURCE_DIR}/tests/webcupl_vhdl.mjs")
 set_tests_properties(webcupl_offline PROPERTIES TIMEOUT 60)
 set_tests_properties(webcupl_verilog PROPERTIES TIMEOUT 60)
+set_tests_properties(webcupl_vhdl PROPERTIES TIMEOUT 60)
 add_test(NAME webcupl_site COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_SOURCE_DIR}/tests/webcupl_site.py")
 add_test(NAME webcupl_vectors COMMAND "${WEB_CUPL_NODE}" --experimental-strip-types

@@ -6,7 +6,7 @@ import './project-dialogs.css';
 export interface ProjectDialogProps {
   kind: 'project' | 'file' | 'rename';
   name?: string;
-  onSubmit(name: string, language?: 'cupl' | 'verilog'): void | Promise<void>;
+  onSubmit(name: string, language?: 'cupl' | 'verilog' | 'vhdl'): void | Promise<void>;
   onClose(): void;
   error?: string;
   busy?: boolean;
@@ -29,7 +29,7 @@ const labels = {
     label: 'File name',
     placeholder: 'logic.pld',
     description: 'Add a design, simulation vectors, or a shared include.',
-    hint: '.pld · .v · .sv · .si · .pins · .json — folders such as logic/counter.pld work too.',
+    hint: '.pld · .v · .sv · .vhd · .vhdl · .si · .pins · .json — folders such as logic/counter.pld work too.',
     submit: 'Create file',
     icon: FilePlus2,
   },
@@ -56,7 +56,7 @@ export default function ProjectDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(name);
-  const [language, setLanguage] = useState<'cupl' | 'verilog'>('cupl');
+  const [language, setLanguage] = useState<'cupl' | 'verilog' | 'vhdl'>('cupl');
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState('');
   const id = useId();
@@ -128,11 +128,12 @@ export default function ProjectDialog({
             Design language
             <select
               value={language}
-              onChange={(event) => setLanguage(event.target.value as 'cupl' | 'verilog')}
+              onChange={(event) => setLanguage(event.target.value as 'cupl' | 'verilog' | 'vhdl')}
               disabled={pending}
             >
               <option value="cupl">CUPL equations</option>
               <option value="verilog">Verilog RTL</option>
+              <option value="vhdl">VHDL RTL</option>
             </select>
           </label>
         )}

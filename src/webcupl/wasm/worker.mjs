@@ -5,8 +5,12 @@ self.onmessage = async ({ data }) => {
   self.onmessage = null;
   const { id, ...job } = data;
   try {
-    const run = job.tool === "timing" ? (await import("./timing.mjs")).runTiming
-      : job.tool === "verilog" ? (await import("./verilog.mjs")).runVerilog : runTool;
+    const run =
+      job.tool === "timing"
+        ? (await import("./timing.mjs")).runTiming
+        : job.tool === "verilog" || job.tool === "vhdl"
+          ? (await import("./verilog.mjs")).runVerilog
+          : runTool;
     const result = await run({
       ...job,
       onOutput: (stream, line) => self.postMessage({ id, stream, line }),
