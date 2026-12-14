@@ -4176,14 +4176,31 @@ drivers and input termination. `jedsim_cr2` covers all packages and
 cross-block buried registers on each larger die.
 
 `src/sim/matrix.c` bridges the csim phase to the graph state machine.
-The phase retains its 255-position ceiling and rejects preloads
-without physical storage bindings. Use the counted interface for
-larger packages. `csim_matrix` checks the supported vector-file path.
+Generated pin sections have one record per position. Use their
+section count for wide packages. Hardware libraries can have multiple
+records per position, so they still use the header count. The graph
+bridge rejects preloads without physical storage bindings. Run
+`csim_matrix` and `csim_wide` for vector files.
+
+### XACT programming records
+
+`src/shared/xepld.c` describes populated addresses and the two
+container encodings measured from XACT 5.0 FITEQN, MAKEJED and
+MAKEPRG. A MAKEJED L field starts at a word address. XC73108 has two
+bytes per word, split at segment 1000h in the Intel HEX file. The
+other five models have one byte per word. The C field is the low
+16 bits of the sum of populated bytes minus a device-specific offset.
+The offset was constant across distinct fitted designs for each die.
+Other tool versions are unverified. Keep this policy explicit and
+separate from JESD3. `jedinspect_xepld` checks a synthetic XC7336
+pair, corrupt fields and a changed bit. The container reader provides
+no routing, equation or simulation model.
 
 ### PAL, GAL and MAPL compatibility
 
-`src/sim/pld` contains the compatibility parser, family modules and
-writers. The legacy command uses its original geometry and formatting
+`src/shared/jedread.c` handles the compatibility field policy and
+returns structured errors. `src/sim/pld` supplies geometry, device
+selection, label rules, diagnostic text, family modules and writers. The legacy command uses its original geometry and formatting
 rules, including programmer-specific files and checksum warnings. The
 GAL6001 and MAPL128/144 adapter in `model.c` passes the checked fuse
 array to the family modules and lowers input groups, page conditions

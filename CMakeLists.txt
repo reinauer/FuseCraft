@@ -221,6 +221,7 @@ set(LINCUPL_SHARED_SOURCES
     src/shared/devlib.c
     src/shared/edif.c
     src/shared/jedread.c
+    src/shared/xepld.c
     src/shared/jedsum.c
     src/shared/jedwrite.c
     src/shared/locate.c
@@ -1688,6 +1689,9 @@ if(Python3_EXECUTABLE)
     set_tests_properties(fit150x_edif fit150x_yosys fit150x_edif_extended
         fit150x_yosys_extended PROPERTIES TIMEOUT 300)
     set_tests_properties(fit150x_yosys fit150x_yosys_extended PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME jedinspect_xepld
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedinspect_xepld.py"
+                "$<TARGET_FILE:jedinspect>")
     add_test(NAME jedinspect
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedinspect.py" "$<TARGET_FILE:jedinspect>")
     add_test(NAME jededit

@@ -77,6 +77,29 @@ I/O error. Equality here describes the fuse data only.
 ispMACH 4000 map instead; see
 [ispMACH 4000 configurations](#ispmach-4000-configurations).
 
+### XACT 5.0 programming files
+
+```sh
+jedinspect --xepld xc7336pc44 design.jed
+jedinspect --xepld xc7336pc44 --diff design.prg design.jed
+```
+
+Use the explicit die and package for XACT MAKEJED files and MAKEPRG
+Intel HEX files. XC7318 and XC7336 share the same raw identifiers.
+The reader accepts XC7318 and XC7336 PC44, XC7354 PC44/68/84,
+XC7372 PC68/84, XC73108 PC84/PQ160/PG144/BG225 and XC7236A PC44.
+It rejects missing, duplicate or unexpected programming addresses,
+invalid checksums and mismatched identifiers. XACT 5.0 generated an
+invalid Intel HEX checksum for the BG225 package identifier in both
+test designs. Those raw images are rejected.
+
+The reported count and range offsets cover populated words in ascending
+address order, low bit first. `xepld_qf` in JSON preserves the nominal
+size separately. XACT uses word addresses in L records, with two byte
+planes for XC73108. The displayed checksum is the XACT C value for
+these words. Compare the two containers with `--diff`. This checks
+programming data only. XEPLD logic recovery is still unavailable.
+
 ## Editing a fuse map
 
 ```sh
