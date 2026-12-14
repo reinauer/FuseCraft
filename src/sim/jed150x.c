@@ -528,12 +528,45 @@ int jed150x_ball_pin(const char *name)
     return 0;
 }
 
+/* The programmer writes the package after the bare die name. The
+ * native fitter puts a series name here and a Device line below it.
+ * Only use a complete two-word part/package heading as pin evidence. */
+static const FitPackageDesc *programmer_package(const FitDeviceDesc *d,
+                                                const char *description)
+{
+    static const char prefix[] = "JEDEC file for: ATF";
+    const FitPackageDesc *found = NULL;
+    for (const char *line = description; line && *line; ) {
+        const char *s = line + strspn(line, " \t");
+        const char *end = s + strcspn(s, "\r\n");
+        line = end + strspn(end, "\r\n");
+        if (strncasecmp(s, prefix, sizeof(prefix) - 1)) continue;
+        s += sizeof(prefix) - 1;
+        if (end - s < 6 || (s[4] != ' ' && s[4] != '\t')) continue;
+        const char *pkg = s + 4 + strspn(s + 4, " \t");
+        size_t len = strcspn(pkg, " \t\r\n");
+        if (!len || pkg + len + strspn(pkg + len, " \t") != end) continue;
+        if (strncmp(s, d->jedec->part + 3, 4))
+            bad("ATF150x programmer heading disagrees with QF fuse count");
+        int i;
+        for (i = 0; i < d->n_packages; i++) {
+            const FitPackageDesc *p = &d->packages[i];
+            if (strlen(p->name) != len || strncasecmp(pkg, p->name, len)) continue;
+            if (found && found != p) bad("conflicting ATF150x programmer packages");
+            found = p;
+            break;
+        }
+        if (i == d->n_packages) bad("unknown ATF150x programmer package");
+    }
+    return found;
+}
+
 int jed150x_load(const uint8_t *fuses, unsigned nfuses, unsigned pins,
                 const char *name, const char *description)
 {
     const FitDeviceDesc *d = device_for_fuses(nfuses);
-    const FitPackageDesc *p = NULL;
     if (!d) return 0;
+    const FitPackageDesc *p = programmer_package(d, description);
     int be = nfuses != (unsigned)d->jedec->n_fuses;
     char be_name[16];
     snprintf(be_name, sizeof(be_name), "ATF%.4sBE", d->jedec->part + 3);
@@ -546,9 +579,11 @@ int jed150x_load(const uint8_t *fuses, unsigned nfuses, unsigned pins,
         if (!strstr(name, family)) bad("ATF150x device name disagrees with QF fuse count");
         if (!strncasecmp(name, "ATF", 3) && be != !strncasecmp(name+7, "BE", 2))
             bad("ATF150x series disagrees with QF fuse count");
-        p = package_for_name(d, name);
-        if (!p) bad("unknown ATF150x package; select an f1502/f1504/f1508 package mnemonic");
-    } else {
+        const FitPackageDesc *named = package_for_name(d, name);
+        if (!named) bad("unknown ATF150x package; select an f1502/f1504/f1508 package mnemonic");
+        if (p && named != p) bad("ATF150x package disagrees with programmer heading");
+        p = named;
+    } else if (!p) {
         int candidates = 0;
         for (int i = 0; i < d->n_packages; i++)
             if ((unsigned)d->packages[i].n_pins == pins) { p = &d->packages[i]; candidates++; }

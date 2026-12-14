@@ -380,9 +380,11 @@ Current proof scope:
 - ATF1502AS/1504AS/1508AS maps in the fitter's supported packages,
   including internal feedback, foldback, product-term cascades and output
   enables. Use `--sequential` for registers and for latches built from
-  logic. These use the built-in wiring tables. A package name such as
-  `f1504plcc44` is required when QP alone is ambiguous; the native fitters
-  write that name in the JEDEC heading. ATF1502BE, ATF1504BE and ATF1508BE
+  logic. These use the built-in wiring tables. The loader recognizes
+  both the native `Device f1504plcc44` heading and programmer headings
+  such as `JEDEC file for: ATF1504 PLCC44`. If the heading omits the
+  package and QP is ambiguous, supply `-d f1504plcc44` or the appropriate
+  device name. ATF1502BE, ATF1504BE and ATF1508BE
   maps use distinct built-in configuration layouts. A macrocell whose
   output-enable select picks product term 5 (S0-S2 all set, S17 clear)
   while that term stays in the sum (S14 clear) is rejected with its name
