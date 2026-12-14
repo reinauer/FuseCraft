@@ -5,6 +5,7 @@
 #include "../isplsi.h"
 #include "../xc7300.h"
 #include "../max9000.h"
+#include "../max5lab.h"
 #include "../max7000.h"
 #include "../coolrunner2.h"
 #include "graph.h"
@@ -104,6 +105,8 @@ void graph_from_equations(graph_t *g, const sim_equations_t *e)
             graph_pin(g, s->pin, s->name, input, !input);
             if (!strcmp(e->device, "ep1810pga"))
                 classic_ball(s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
+            else if (!strncmp(e->device, "epm5", 4))
+                max5lab_ball(e->device, s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
             else if (!strncmp(e->device, "epm7", 4))
                 max7_ball(e->device, s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
             else if (!strncmp(e->device, "epm9320", 7))
@@ -127,7 +130,7 @@ void graph_from_equations(graph_t *g, const sim_equations_t *e)
             }
         }
         g->regs[i].enable = 1;
-        g->regs[i].reset_first = strncmp(e->device, "epm50", 5) != 0;
+        g->regs[i].reset_first = strncmp(e->device, "epm5", 4) != 0;
     }
     for (unsigned i = 0; i < e->nequations; i++) {
         const sim_eq_equation_t *q = &e->equations[i];

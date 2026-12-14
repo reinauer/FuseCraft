@@ -7,6 +7,7 @@
 #include "classic.h"
 #include "pof.h"
 #include "max5000.h"
+#include "max5lab.h"
 #include "equations.h"
 #include <ctype.h>
 #include <stdlib.h>
@@ -302,6 +303,7 @@ static int unpack(const unsigned char *data, size_t length, jed_map_t *map)
 {
     if (length < 12 || memcmp(data, "POF\0", 4) || rd32(data+4) != 65536) return 0;
     unsigned packets = rd32(data+8);
+    if (packets >= 80) return max5lab_unpack(data, length, map);
     size_t at = 12;
     unsigned seen = 0, banks = 0;
     const unsigned char *matrix[7], *config = NULL;

@@ -117,6 +117,7 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/isplsi.c
     src/sim/xc7300.c
     src/sim/max5000.c
+    src/sim/max5lab.c
     src/sim/max9000.c
     src/sim/max7000.c
     src/sim/coolrunner2.c
@@ -1769,6 +1770,8 @@ if(Python3_EXECUTABLE)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_matrix.py" "$<TARGET_FILE:csim>")
     add_test(NAME jedsim_max5000 COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_max5000.py" "$<TARGET_FILE:jedsim>")
+    add_test(NAME jedsim_max5lab COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_max5lab.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_max7000 COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_max7000.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_max9000 COMMAND "${Python3_EXECUTABLE}" -B

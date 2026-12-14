@@ -1697,7 +1697,7 @@ uses the portable profile. Native placement is unavailable.
 These are functional readback paths. The reader does not recover all
 programming options.
 
-For Classic, single-array MAX 5000, MAX 7000, MAX 9000, GAL6001,
+For Classic, MAX 5000, MAX 7000, MAX 9000, GAL6001,
 MAPL, XEPLD, ispLSI 1000, FLASH370 and CoolRunner-II, `csim -fl DEVICE board`
 runs `board.si` against `board.jed` using the same graph as `jedsim`.
 List all required inputs in ORDER. Undriven input pins start unknown.
@@ -1803,7 +1803,26 @@ jedsim --equations --format=verilog board.pof
 These models handle shared expanders, pad feedback, XOR, registers,
 latches and global or local clocks. Latches start unknown. Simultaneous
 preset and clear produce an unknown value. Use portable source profiles.
-Native fitting and multi-array MAX 5000 readback are unavailable.
+Native fitting is unavailable.
+
+### Altera multi-array MAX 5000
+
+Use a MAX+PLUS II POF containing matrix packets for EPM5064 (J, L),
+EPM5128 (G, J, L), EPM5128A (L), EPM5130 (G, J, L, Q, W) or EPM5192
+(G, J, L). The package in the POF selects the pinout. For PGA parts,
+graph JSON reports physical balls. Vector positions use the equivalent
+L package numbers for EPM5128 and EPM5192, and Q numbers for EPM5130.
+
+```sh
+jedsim --formats example.pof
+jedsim --equations --format=verilog example.pof > example.v
+```
+
+These models cover dedicated inputs and bonded outputs across LABs,
+three-product sums, XOR, product clocks, local storage controls and
+output enable. Feedback, buried logic, expanders, global clock mode
+and programmed interconnect switches are rejected. Coverage comes from
+generated images. Vendor fits and hardware remain unverified.
 
 ### Lattice ispLSI 1000 readback
 
