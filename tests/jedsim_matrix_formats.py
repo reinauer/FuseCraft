@@ -24,7 +24,7 @@ def run(tool, *args, expected=0):
     return p.stdout
 
 
-def check(part, image, pins, exhaustive):
+def check(part, image, pins, exhaustive, registered):
     opts = ['--equations', '--labels']
     formats = run('jedsim', '--formats', image).decode().splitlines()
     supported = [line.split('\t')[0] for line in formats if '\tyes' in line]
@@ -43,7 +43,7 @@ def check(part, image, pins, exhaustive):
         assert source and source == run('jed2pld', '-s', '-o', '-', *args), (part, entry)
         if entry == 'plusasm --profile=portable':
             assert b'CHIP RECOVER XEPLD' in source
-            if image in ('xe.jed', 'm7.pof', 'lab.pof'):
+            if image in ('xe.jed', 'm7.pof', 'lab.pof') and not registered:
                 assert b'OUTPUTPIN ' in source and b' := ' not in source
             else:
                 assert b' := ' in source and b'.CLKF = ' in source
@@ -66,7 +66,7 @@ def matrix():
                          (jedsim_flash370, 'flash.jed'), (jedsim_cr2, 'cr.jed'),
                          (jedsim_max5000, 'max.jed'), (jedsim_max5000, 'max.pof')]:
         for i, (name, meta) in enumerate(module.images()):
-            check(name, file, meta['pins'].values(), i == 0)
+            check(name, file, meta['pins'].values(), i == 0, meta.get('registered'))
 
 
 if __name__ == '__main__':

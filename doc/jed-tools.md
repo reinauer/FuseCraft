@@ -1754,14 +1754,20 @@ EPM7032, 7064, 7128 and 7256 in S, AE and B variants, plus EPM7160S and
 FBGA vector positions count across each row from A1. Graph JSON gives
 the physical coordinate in `ball`.
 
-Logic recovery is limited to three measured input routes and three
-fixed output paths in the first logic array block (LAB A) per package.
-Each output can combine up to two product terms with optional output
-inversion. EPM7032SLC44, EPM7064SLC84 and EPM7128SLC84 also support a
-pair of input paths to LC16. Registers, feedback, expanders, other
-routing and unknown pad controls cause an error. Most fitted designs
-will exceed these limits. Use `jedinspect --pof` to check the stream
-in that case. Native fitting and electrical behavior are unavailable.
+The decoder follows pin inputs and macrocell feedback through the
+programmable interconnect array (PIA) across logic array blocks (LABs).
+All 39 packages have tests for combinational paths in the first and
+last LABs. AE and B support two-product sums with optional inversion.
+
+On S devices, supported configurations also include buried logic,
+XOR, shared and parallel expanders, D and toggle registers, global
+and product clocks, enable, clear, preset, tri-state and open-drain
+outputs. Fitted designs have been checked on EPM7032S, EPM7064S and
+EPM7128S. Coverage on the other dies comes from generated POFs.
+
+Unknown cell modes, conflicting selections and use of reserved JTAG
+pins can prevent recovery. Use `jedinspect --pof` to check the stream
+in that case. There is no native fitter or electrical simulation.
 
 ### Altera MAX 9000
 

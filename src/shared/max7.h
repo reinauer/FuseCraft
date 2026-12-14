@@ -4,14 +4,13 @@
 #include <stddef.h>
 
 typedef struct {
-    unsigned char pad[3], cell[3], output[3];
-    unsigned char select[3], input[3];
-} max7_paths_t;
+    unsigned short dedicated[4], pin[160];
+} max7_pads_t;
 
 typedef struct {
     const char *order, *name;
     unsigned cells, pins, bits;
-    const max7_paths_t *paths;
+    const max7_pads_t *pads;
 } max7_part_t;
 extern const max7_part_t max7_parts[];
 extern const size_t max7_count;
