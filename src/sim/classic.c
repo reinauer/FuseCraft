@@ -185,8 +185,12 @@ int classic_decode(sim_equations_t *e, const char *part, const char *hint,
 {
     const layout_t *d = lookup(*part ? part : hint);
     if (!d) return 0;
-    if (count != d->bits || (pins && pins != d->pins))
-        bad_classic("Classic device does not match fuse count or package");
+    if (count != d->bits || (pins && pins != d->pins)) {
+        char msg[192];
+        snprintf(msg, sizeof(msg), "%s Classic device does not match fuse count or package",
+                 *part ? part : hint);
+        bad_classic(msg);
+    }
     if (*part && *hint && lookup(hint) && lookup(hint) != d)
         bad_classic("Classic device and file header disagree");
     if (fuses[count-1] != fuses[count-2]) bad_classic("Classic turbo bits disagree");
