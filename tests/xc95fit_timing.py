@@ -316,6 +316,8 @@ def main():
             out = run(['xc95fit', '-timing', cfg + '.jed'], work)
             assert 'speed grade -10' in out, out
             checks += compare('-timing ' + cfg, parse(out), want)
+        out = run(['xc95fit', '-timing', 'export.jed', '-o', 'missing/report.txt'], work, expected_rc=2)
+        assert 'cannot write missing/report.txt' in out, out
         out = run(['xc95fit', '-timing', 'export.jed', '-str', 'tPD', '5'], work)
         d = SPEED[5]
         checks += compare('-timing -str tPD 5', parse(out),
