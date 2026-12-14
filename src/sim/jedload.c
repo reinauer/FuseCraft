@@ -29,6 +29,7 @@
 #include <ctype.h>
 #include "pld/model.h"
 #include "classic.h"
+#include "max5000.h"
 #include "flash370.h"
 #include "coolrunner2.h"
 #include "export/graph.h"
@@ -5613,6 +5614,8 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
         if (!matrix)
             matrix = cr2_decode(extra, device, *part ? part : design,
                                 g_jed.fuses, g_jed.nfuses, g_jed.qp);
+        if (!matrix)
+            matrix = max5_decode(extra, device, hint, g_jed.fuses, g_jed.nfuses, g_jed.qp);
         if (!matrix)
             matrix = classic_decode(extra, device, hint, g_jed.fuses, g_jed.nfuses, g_jed.qp);
         if (!matrix)
