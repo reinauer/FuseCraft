@@ -371,6 +371,10 @@ int export_labels(graph_t *g, sim_equations_t *e, char **notes, const char *pins
             if (q->signal == i && (!q->ext[0] || !strcmp(q->ext, "d") ||
                                   !strcmp(q->ext, "l") || !strcmp(q->ext, "t")))
                 q->negated ^= 1;
+            /* A reset of the signal in one polarity is a preset in the other. */
+            if (q->signal == i && q->ext[0] && q->ext[2] == 0 &&
+                (q->ext[0] == 'a' || q->ext[0] == 's') && (q->ext[1] == 'r' || q->ext[1] == 'p'))
+                q->ext[1] = q->ext[1] == 'r' ? 'p' : 'r';
             if (q->clock == (int)i) q->clock_falling ^= 1;
             for (unsigned h = 0; h < q->ngroups; h++)
                 for (unsigned t = 0; t < q->group[h].nterms; t++) {

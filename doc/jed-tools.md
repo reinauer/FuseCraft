@@ -1660,6 +1660,10 @@ Pin labels may contain up to 79 bytes. For names that are reserved,
 too long or otherwise invalid in CUPL, the equation writers use a
 unique identifier such as `JPin9_0`. The original spelling appears
 in the JSON signal's `label` field and in text and CUPL comments.
+A label whose polarity differs from the name the decoder gave the pin
+restates its equations in that polarity: the output or register input
+and every use of the pin are negated, and a reset of the signal is a
+preset (`.ar` and `.ap`, `.sr` and `.sp` change places).
 Comments escape asterisks, percent signs and nonprinting or non-ASCII
 bytes with a percent sign and two hex digits.
 
