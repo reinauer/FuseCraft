@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Build a relocatable GHDL analysis and synthesis runtime."""
 import argparse
+from itertools import chain
 import json
 import os
 from pathlib import Path
 import platform
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 
@@ -145,6 +147,29 @@ def verify_dependencies(prefix, metadata):
         verify_windows(prefix, metadata)
 
 
+def verify_permissions(prefix):
+    if os.name == 'nt':
+        return
+    for path in chain((prefix,), prefix.rglob('*')):
+        mode = path.stat().st_mode
+        executable = stat.S_ISDIR(mode) or (
+            path.parent == prefix / 'bin' and path.name in ('ghdl', 'ghdl.exe'))
+        required = 0o555 if executable else 0o444
+        if mode & required != required:
+            raise RuntimeError(f'GHDL runtime lacks public read'
+                               f'{"/execute" if executable else ""} permissions: '
+                               f'{path} (mode {stat.S_IMODE(mode):04o})')
+
+
+def publish_runtime(runtime, prefix):
+    prefix.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(runtime, prefix, dirs_exist_ok=True)
+    # copytree also copies its root's mode. TemporaryDirectory is private,
+    # but an installed runtime must be accessible after ownership changes.
+    prefix.chmod(0o755)
+    verify_permissions(prefix)
+
+
 def smoke_test(prefix):
     suffix = '.exe' if (prefix / 'bin/ghdl.exe').exists() else ''
     with tempfile.TemporaryDirectory(prefix='lincupl ghdl ') as temporary:
@@ -195,6 +220,7 @@ def main():
     args = parser.parse_args()
     if args.test_prefix:
         prefix = args.test_prefix.resolve()
+        verify_permissions(prefix)
         verify_dependencies(prefix, json.loads((prefix / 'lincupl-ghdl.json').read_text()))
         smoke_test(prefix)
         return
@@ -249,8 +275,7 @@ def main():
         verify_dependencies(runtime, metadata)
         if not args.windows_cross:
             smoke_test(runtime)
-        prefix.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(runtime, prefix, dirs_exist_ok=True)
+        publish_runtime(runtime, prefix)
     print(f'Built GHDL {VERSION}: {prefix}')
 
 
