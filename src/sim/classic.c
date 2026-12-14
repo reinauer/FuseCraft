@@ -5,6 +5,7 @@
  */
 #include "sim.h"
 #include "classic.h"
+#include "pof.h"
 #include "max5000.h"
 #include "equations.h"
 #include <ctype.h>
@@ -297,20 +298,6 @@ static unsigned lane(const layout_t *d, unsigned cell, unsigned *bank)
     return (quarter >= 2 ? 4 : 0) + (backwards ? 3-cell%4 : cell%4);
 }
 
-static unsigned crc16(const unsigned char *data, size_t size)
-{
-    unsigned crc = 65535;
-    while (size--) {
-        unsigned byte = *data++;
-        for (int mask = 1; mask != 256; mask <<= 1) {
-            unsigned feedback = (crc & 1) ^ !!(byte & mask);
-            crc >>= 1;
-            if (feedback) crc ^= 0x8408;
-        }
-    }
-    return crc ^ 65535;
-}
-
 static int unpack(const unsigned char *data, size_t length, jed_map_t *map)
 {
     if (length < 12 || memcmp(data, "POF\0", 4) || rd32(data+4) != 65536) return 0;
@@ -358,7 +345,7 @@ static int unpack(const unsigned char *data, size_t length, jed_map_t *map)
                 rd16(p+4) != d->bits-first || rd16(p+6) != 1) return 0;
             config = p+8;
         } else if (tag == 8) {
-            if (bytes != 2 || i+1 != packets || rd16(p) != crc16(data, at)) return 0;
+            if (bytes != 2 || i+1 != packets || rd16(p) != pof_crc16(data, at)) return 0;
         } else return 0;
         at += bytes;
     }
