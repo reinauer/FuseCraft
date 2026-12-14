@@ -254,7 +254,14 @@ def check_language():
     rows = catalog.records(catalog.entries(devcompile.compile_text(repeated))[0]['image'])
     assert rows[6][0] == rows[6][1] and rows[6][2] == rows[6][3]
     rejected(repeated.replace('role = input repeat', 'role = input high = 1 repeat'))
-    return len(pairs) + 1
+    # A mnemonic of hyphenated words is quoted; it has at most 16
+    # characters and no empty word.
+    quoted = EXAMPLE.replace('device demo :', 'device "demo-tq8" :')
+    assert [e['name'] for e in catalog.entries(devcompile.compile_text(quoted))] == ['demo-tq8']
+    for bad in ('"demo-tq8-padded-x"', '"demo--tq8"', '"demo-"', '"-demo"', '"demo tq8"'):
+        rejected(EXAMPLE.replace('device demo :', 'device %s :' % bad))
+    rejected(EXAMPLE.replace('device demo :', 'device demo-tq8 :'))
+    return len(pairs) + 7
 
 
 def check_manifest(archive, definition, text, root):
@@ -396,7 +403,7 @@ def main():
                 if name in EXTENDED:
                     assert last_node(item['image'], EXTENDED[name]) == pins + nodes, name
             entries[name] = item
-    assert len(entries) == 239 and added == 100 and extended == 877
+    assert len(entries) == 299 and added == 100 and extended == 877
     # Both packages have the same pins; the completed pin records of the
     # ATF1502 are those of the ATF1504 up to its last macrocell, node 76.
     assert (catalog.records(entries['f1502plcc44']['image'])[6] ==

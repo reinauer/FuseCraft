@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -41,7 +42,9 @@ def describe(name, image):
     # Bytes after text terminators are not retained, as in catalog
     # comparison. The round trip below rejects any other lost byte.
     sections, _ = catalog.canonical(image)
-    out = [f'device {name} {{', '    representation = library', '']
+    # A mnemonic that is not an identifier (lc4064ze-tq100) is quoted.
+    title = name if re.fullmatch(r'[0-9]*[A-Za-z_][A-Za-z_0-9]*', name) else json.dumps(name)
+    out = [f'device {title} {{', '    representation = library', '']
     attr = sections[3][0]
     for kind, fields in catalog.ATTRIBUTES.items():
         out.append(f'    {kind} {{')

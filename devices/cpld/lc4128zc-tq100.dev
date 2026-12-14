@@ -1,0 +1,516 @@
+# Device library interface; field values and record order are retained.
+# Compiler modes are ABI settings, not inferred hardware properties.
+format = 1
+
+device "lc4128zc-tq100" {
+    representation = library
+
+    package {
+        pins = 100
+        drawing_style = 1
+        internal_nodes = 128
+    }
+
+    power {
+        ground = 0
+        supply = 0
+    }
+
+    compatibility {
+        attribute_4 = 0
+        attribute_5 = 0
+        attribute_7 = 0
+        attribute_20 = 0
+    }
+
+    fuses {
+        count = 74000
+        default = 0
+    }
+
+    signature {
+        bits = 0
+        first_fuse = 0
+    }
+
+    compiler {
+        revision = 2
+        family = external_fitter
+        extra_nodes_a = 0
+        extra_nodes_b = 32
+        extra_nodes_c = 0
+        register_resources = 255
+        clocked_resources = 199
+        default_extension = none
+        product_rows = 5000
+        initial_term_capacity = 200
+        array_slots = 1
+        input_line_slots = 1
+        extra_symbols = 128
+        download = jedec
+    }
+
+    simulation {
+        output_enable_mode = 0
+        output_polarity_mode = 1
+        internal_polarity_mode = 0
+        power_up = low
+        preload_polarity = 0
+    }
+
+    sequence {
+        next_function = d
+        next_alternate = none
+        next_count = 1
+        input_function = d
+        input_alternate = none
+        input_count = 1
+    }
+
+    prom {
+        address_bits = 0
+        data_width = 199
+    }
+
+    fitter {
+        input_format = 10
+        name = "machfitr"
+        arguments = ""
+        pla_options = [alternate_keywords, jedec_keyword, omit_plus]
+        part = ""
+    }
+
+    fitter_extensions {
+        columns = [extension, alias]
+        rows = [
+            row("d", "REG"),
+            row("t", "T"),
+            row("l", "G"),
+            row("ck", "C"),
+            row("le", "C"),
+            row("ce", "CE"),
+            row("ar", "RE"),
+            row("ap", "PR"),
+            row("oe", "OE"),
+        ]
+    }
+
+    pin_functions {
+        defaults {
+            variant = default
+            true_column = 0
+            complement_column = 0
+            config_value = 0
+            config_bits = 0
+            config_first_fuse = 0
+        }
+        columns = [line, pin, function, compiler_type]
+        rows = [
+            row(0, 0, none, not_connected),
+            row(1, 1, none, ground),
+            row(2, 2, none, ground),
+            row(3, 3, none, combinational),
+            row(3, 3, none, registered),
+            row(3, 3, int, registered),
+            row(4, 4, none, combinational),
+            row(4, 4, none, registered),
+            row(4, 4, int, registered),
+            row(5, 5, none, combinational),
+            row(5, 5, none, registered),
+            row(5, 5, int, registered),
+            row(6, 6, none, combinational),
+            row(6, 6, none, registered),
+            row(6, 6, int, registered),
+            row(7, 7, none, ground),
+            row(8, 8, none, combinational),
+            row(8, 8, none, registered),
+            row(8, 8, int, registered),
+            row(9, 9, none, combinational),
+            row(9, 9, none, registered),
+            row(9, 9, int, registered),
+            row(10, 10, none, combinational),
+            row(10, 10, none, registered),
+            row(10, 10, int, registered),
+            row(11, 11, none, combinational),
+            row(11, 11, none, registered),
+            row(11, 11, int, registered),
+            row(12, 12, none, input),
+            row(13, 13, none, supply),
+            row(14, 14, none, combinational),
+            row(14, 14, none, registered),
+            row(14, 14, int, registered),
+            row(15, 15, none, combinational),
+            row(15, 15, none, registered),
+            row(15, 15, int, registered),
+            row(16, 16, none, combinational),
+            row(16, 16, none, registered),
+            row(16, 16, int, registered),
+            row(17, 17, none, combinational),
+            row(17, 17, none, registered),
+            row(17, 17, int, registered),
+            row(18, 18, none, ground),
+            row(19, 19, none, combinational),
+            row(19, 19, none, registered),
+            row(19, 19, int, registered),
+            row(20, 20, none, combinational),
+            row(20, 20, none, registered),
+            row(20, 20, int, registered),
+            row(21, 21, none, combinational),
+            row(21, 21, none, registered),
+            row(21, 21, int, registered),
+            row(22, 22, none, combinational),
+            row(22, 22, none, registered),
+            row(22, 22, int, registered),
+            row(23, 23, none, input),
+            row(24, 24, none, ground),
+            row(25, 25, none, supply),
+            row(26, 26, none, ground),
+            row(27, 27, none, input),
+            row(28, 28, none, combinational),
+            row(28, 28, none, registered),
+            row(28, 28, int, registered),
+            row(29, 29, none, combinational),
+            row(29, 29, none, registered),
+            row(29, 29, int, registered),
+            row(30, 30, none, combinational),
+            row(30, 30, none, registered),
+            row(30, 30, int, registered),
+            row(31, 31, none, combinational),
+            row(31, 31, none, registered),
+            row(31, 31, int, registered),
+            row(32, 32, none, ground),
+            row(33, 33, none, supply),
+            row(34, 34, none, combinational),
+            row(34, 34, none, registered),
+            row(34, 34, int, registered),
+            row(35, 35, none, combinational),
+            row(35, 35, none, registered),
+            row(35, 35, int, registered),
+            row(36, 36, none, combinational),
+            row(36, 36, none, registered),
+            row(36, 36, int, registered),
+            row(37, 37, none, combinational),
+            row(37, 37, none, registered),
+            row(37, 37, int, registered),
+            row(38, 38, none, input),
+            row(38, 38, none, clock_input),
+            row(39, 39, none, input),
+            row(39, 39, none, clock_input),
+            row(40, 40, none, supply),
+            row(41, 41, none, combinational),
+            row(41, 41, none, registered),
+            row(41, 41, int, registered),
+            row(42, 42, none, combinational),
+            row(42, 42, none, registered),
+            row(42, 42, int, registered),
+            row(43, 43, none, combinational),
+            row(43, 43, none, registered),
+            row(43, 43, int, registered),
+            row(44, 44, none, combinational),
+            row(44, 44, none, registered),
+            row(44, 44, int, registered),
+            row(45, 45, none, supply),
+            row(46, 46, none, ground),
+            row(47, 47, none, combinational),
+            row(47, 47, none, registered),
+            row(47, 47, int, registered),
+            row(48, 48, none, combinational),
+            row(48, 48, none, registered),
+            row(48, 48, int, registered),
+            row(49, 49, none, combinational),
+            row(49, 49, none, registered),
+            row(49, 49, int, registered),
+            row(50, 50, none, combinational),
+            row(50, 50, none, registered),
+            row(50, 50, int, registered),
+            row(51, 51, none, ground),
+            row(52, 52, none, ground),
+            row(53, 53, none, combinational),
+            row(53, 53, none, registered),
+            row(53, 53, int, registered),
+            row(54, 54, none, combinational),
+            row(54, 54, none, registered),
+            row(54, 54, int, registered),
+            row(55, 55, none, combinational),
+            row(55, 55, none, registered),
+            row(55, 55, int, registered),
+            row(56, 56, none, combinational),
+            row(56, 56, none, registered),
+            row(56, 56, int, registered),
+            row(57, 57, none, ground),
+            row(58, 58, none, combinational),
+            row(58, 58, none, registered),
+            row(58, 58, int, registered),
+            row(59, 59, none, combinational),
+            row(59, 59, none, registered),
+            row(59, 59, int, registered),
+            row(60, 60, none, combinational),
+            row(60, 60, none, registered),
+            row(60, 60, int, registered),
+            row(61, 61, none, combinational),
+            row(61, 61, none, registered),
+            row(61, 61, int, registered),
+            row(62, 62, none, input),
+            row(63, 63, none, supply),
+            row(64, 64, none, combinational),
+            row(64, 64, none, registered),
+            row(64, 64, int, registered),
+            row(65, 65, none, combinational),
+            row(65, 65, none, registered),
+            row(65, 65, int, registered),
+            row(66, 66, none, combinational),
+            row(66, 66, none, registered),
+            row(66, 66, int, registered),
+            row(67, 67, none, combinational),
+            row(67, 67, none, registered),
+            row(67, 67, int, registered),
+            row(68, 68, none, ground),
+            row(69, 69, none, combinational),
+            row(69, 69, none, registered),
+            row(69, 69, int, registered),
+            row(70, 70, none, combinational),
+            row(70, 70, none, registered),
+            row(70, 70, int, registered),
+            row(71, 71, none, combinational),
+            row(71, 71, none, registered),
+            row(71, 71, int, registered),
+            row(72, 72, none, combinational),
+            row(72, 72, none, registered),
+            row(72, 72, int, registered),
+            row(73, 73, none, input),
+            row(74, 74, none, ground),
+            row(75, 75, none, supply),
+            row(76, 76, none, ground),
+            row(77, 77, none, input),
+            row(78, 78, none, combinational),
+            row(78, 78, none, registered),
+            row(78, 78, int, registered),
+            row(79, 79, none, combinational),
+            row(79, 79, none, registered),
+            row(79, 79, int, registered),
+            row(80, 80, none, combinational),
+            row(80, 80, none, registered),
+            row(80, 80, int, registered),
+            row(81, 81, none, combinational),
+            row(81, 81, none, registered),
+            row(81, 81, int, registered),
+            row(82, 82, none, ground),
+            row(83, 83, none, supply),
+            row(84, 84, none, combinational),
+            row(84, 84, none, registered),
+            row(84, 84, int, registered),
+            row(85, 85, none, combinational),
+            row(85, 85, none, registered),
+            row(85, 85, int, registered),
+            row(86, 86, none, combinational),
+            row(86, 86, none, registered),
+            row(86, 86, int, registered),
+            row(87, 87, none, combinational),
+            row(87, 87, none, registered),
+            row(87, 87, int, registered),
+            row(88, 88, none, input),
+            row(88, 88, none, clock_input),
+            row(89, 89, none, input),
+            row(89, 89, none, clock_input),
+            row(90, 90, none, supply),
+            row(91, 91, none, combinational),
+            row(91, 91, none, registered),
+            row(91, 91, int, registered),
+            row(92, 92, none, combinational),
+            row(92, 92, none, registered),
+            row(92, 92, int, registered),
+            row(93, 93, none, combinational),
+            row(93, 93, none, registered),
+            row(93, 93, int, registered),
+            row(94, 94, none, combinational),
+            row(94, 94, none, registered),
+            row(94, 94, int, registered),
+            row(95, 95, none, supply),
+            row(96, 96, none, ground),
+            row(97, 97, none, combinational),
+            row(97, 97, none, registered),
+            row(97, 97, int, registered),
+            row(98, 98, none, combinational),
+            row(98, 98, none, registered),
+            row(98, 98, int, registered),
+            row(99, 99, none, combinational),
+            row(99, 99, none, registered),
+            row(99, 99, int, registered),
+            row(100, 100, none, combinational),
+            row(100, 100, none, registered),
+            row(100, 100, int, registered),
+            row(101, 101, none, register_feedback),
+            row(102, 102, none, register_feedback),
+            row(103, 103, none, register_feedback),
+            row(104, 104, none, register_feedback),
+            row(105, 105, none, register_feedback),
+            row(106, 106, none, register_feedback),
+            row(107, 107, none, register_feedback),
+            row(108, 108, none, register_feedback),
+            row(109, 109, none, register_feedback),
+            row(110, 110, none, register_feedback),
+            row(111, 111, none, register_feedback),
+            row(112, 112, none, register_feedback),
+            row(113, 113, none, register_feedback),
+            row(114, 114, none, register_feedback),
+            row(115, 115, none, register_feedback),
+            row(116, 116, none, register_feedback),
+            row(117, 117, none, register_feedback),
+            row(118, 118, none, register_feedback),
+            row(119, 119, none, register_feedback),
+            row(120, 120, none, register_feedback),
+            row(121, 121, none, register_feedback),
+            row(122, 122, none, register_feedback),
+            row(123, 123, none, register_feedback),
+            row(124, 124, none, register_feedback),
+            row(125, 125, none, register_feedback),
+            row(126, 126, none, register_feedback),
+            row(127, 127, none, register_feedback),
+            row(128, 128, none, register_feedback),
+            row(129, 129, none, register_feedback),
+            row(130, 130, none, register_feedback),
+            row(131, 131, none, register_feedback),
+            row(132, 132, none, register_feedback),
+            row(133, 133, none, register_feedback),
+            row(134, 134, none, register_feedback),
+            row(135, 135, none, register_feedback),
+            row(136, 136, none, register_feedback),
+            row(137, 137, none, register_feedback),
+            row(138, 138, none, register_feedback),
+            row(139, 139, none, register_feedback),
+            row(140, 140, none, register_feedback),
+            row(141, 141, none, register_feedback),
+            row(142, 142, none, register_feedback),
+            row(143, 143, none, register_feedback),
+            row(144, 144, none, register_feedback),
+            row(145, 145, none, register_feedback),
+            row(146, 146, none, register_feedback),
+            row(147, 147, none, register_feedback),
+            row(148, 148, none, register_feedback),
+            row(149, 149, none, register_feedback),
+            row(150, 150, none, register_feedback),
+            row(151, 151, none, register_feedback),
+            row(152, 152, none, register_feedback),
+            row(153, 153, none, register_feedback),
+            row(154, 154, none, register_feedback),
+            row(155, 155, none, register_feedback),
+            row(156, 156, none, register_feedback),
+            row(157, 157, none, register_feedback),
+            row(158, 158, none, register_feedback),
+            row(159, 159, none, register_feedback),
+            row(160, 160, none, register_feedback),
+            row(161, 161, none, register_feedback),
+            row(162, 162, none, register_feedback),
+            row(163, 163, none, register_feedback),
+            row(164, 164, none, register_feedback),
+            row(165, 165, none, register_feedback),
+            row(166, 166, none, register_feedback),
+            row(167, 167, none, register_feedback),
+            row(168, 168, none, register_feedback),
+            row(169, 169, none, register_feedback),
+            row(170, 170, none, register_feedback),
+            row(171, 171, none, register_feedback),
+            row(172, 172, none, register_feedback),
+            row(173, 173, none, register_feedback),
+            row(174, 174, none, register_feedback),
+            row(175, 175, none, register_feedback),
+            row(176, 176, none, register_feedback),
+            row(177, 177, none, register_feedback),
+            row(178, 178, none, register_feedback),
+            row(179, 179, none, register_feedback),
+            row(180, 180, none, register_feedback),
+            row(181, 181, none, register_feedback),
+            row(182, 182, none, register_feedback),
+            row(183, 183, none, register_feedback),
+            row(184, 184, none, register_feedback),
+            row(185, 185, none, register_feedback),
+            row(186, 186, none, register_feedback),
+            row(187, 187, none, register_feedback),
+            row(188, 188, none, register_feedback),
+            row(189, 189, none, register_feedback),
+            row(190, 190, none, register_feedback),
+            row(191, 191, none, register_feedback),
+            row(192, 192, none, register_feedback),
+            row(193, 193, none, register_feedback),
+            row(194, 194, none, register_feedback),
+            row(195, 195, none, register_feedback),
+            row(196, 196, none, register_feedback),
+            row(197, 197, none, register_feedback),
+            row(198, 198, none, register_feedback),
+            row(199, 199, none, register_feedback),
+            row(200, 200, none, register_feedback),
+            row(201, 201, none, register_feedback),
+            row(202, 202, none, register_feedback),
+            row(203, 203, none, register_feedback),
+            row(204, 204, none, register_feedback),
+            row(205, 205, none, register_feedback),
+            row(206, 206, none, register_feedback),
+            row(207, 207, none, register_feedback),
+            row(208, 208, none, register_feedback),
+            row(209, 209, none, register_feedback),
+            row(210, 210, none, register_feedback),
+            row(211, 211, none, register_feedback),
+            row(212, 212, none, register_feedback),
+            row(213, 213, none, register_feedback),
+            row(214, 214, none, register_feedback),
+            row(215, 215, none, register_feedback),
+            row(216, 216, none, register_feedback),
+            row(217, 217, none, register_feedback),
+            row(218, 218, none, register_feedback),
+            row(219, 219, none, register_feedback),
+            row(220, 220, none, register_feedback),
+            row(221, 221, none, register_feedback),
+            row(222, 222, none, register_feedback),
+            row(223, 223, none, register_feedback),
+            row(224, 224, none, register_feedback),
+            row(225, 225, none, register_feedback),
+            row(226, 226, none, register_feedback),
+            row(227, 227, none, register_feedback),
+            row(228, 228, none, register_feedback),
+        ]
+    }
+
+    node_functions {
+        defaults {
+            legacy_width = 0
+            array = 0
+            pin = 0
+            function = none
+            polarity = unspecified
+            invert = no
+            select_value = 0
+            config_value = 0
+            first_row_fuse = 0
+            first_or_fuse = 0
+            config_first_fuse = 131072
+            pair_first_fuse = 0
+            row_width = 0
+            or_width = 0
+            config_bits = 0
+            pair_bits = 0
+            max_terms = 0
+            split_terms = 0
+            default_rule = 0
+            has_default = no
+            sharing_mode = 0
+            active = no
+            alternate_step = 0
+        }
+        columns = []
+        rows = [
+            row(),
+        ]
+    }
+
+    fitter_arguments {
+        defaults {
+            text = ""
+        }
+        columns = [kind]
+        rows = [
+            row(pla_file),
+            row(none),
+        ]
+    }
+
+}

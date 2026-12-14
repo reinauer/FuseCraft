@@ -7,15 +7,15 @@
 | `devices/Atmel/*.dev` | 85 | Preserve the catalog's records and order |
 | `devices/cupl/*.dev` | 624 | Preserve the catalog's records, including both `p16l8` entries |
 | `devices/eprom/*.dev` | 6 | 27C64, 27C128 and 27C256 EPROM entries |
-| `devices/cpld/*.dev` | 16 | `f1504a`, `f1504aj`, `f1504at`, `f1504atj`, `mach211` and eleven XC9500XL entries |
+| `devices/cpld/*.dev` | 76 | `f1504a`, `f1504aj`, `f1504at`, `f1504atj`, `mach211`, eleven XC9500XL and sixty ispMACH 4000 entries |
 | `devices/pld/*.dev` | 10 | `p7c335`, `p20cg10lcc`, `p20p10` and seven active-high PALs |
-| `devices/manifest.json` | 692 selected | Atmel precedence; every entry has a family registration |
+| `devices/manifest.json` | 752 selected | Atmel precedence; every entry has a family registration |
 | `devices/families/*.dev` | 453 native/PROM interfaces | Hardware descriptions with the deliberate differences below |
-| `devices/fitters/*.dev` | 239 external-fitter interfaces | Compiler exchange contracts; archival images are exact except `f1502plcc44` and `f1504plcc44` |
+| `devices/fitters/*.dev` | 299 external-fitter interfaces | Compiler exchange contracts; archival images are exact except `f1502plcc44` and `f1504plcc44` |
 
 The normal build compiles and installs `lincupl.dl` from the two complete
 catalogs, the three supplementary catalogs and registered hardware and fitter
-families. The format-5 manifest requires all 692 entries to come from those
+families. The format-5 manifest requires all 752 entries to come from those
 family descriptions; missing registrations fail instead of falling back to archival device images.
 Catalogs retain lookup order, directory flags and reviewed compatibility
 metadata. Hardware models include the connection, feedback, startup and
@@ -83,7 +83,7 @@ in full and still compile independently.
 
 ## External-fitter family contracts
 
-All 239 external-fitter entries are supplied by 53 source families in
+All 299 external-fitter entries are supplied by 59 source families in
 `devices/fitters`. Reusable terminal capabilities produce the ordinary,
 registered, latched and bidirectional input views; explicit pin and internal
 node maps place those capabilities. Shared exchange settings retain extension
@@ -112,7 +112,7 @@ terminal views are explicit exact repeats; conflicting views are rejected.
 These retained mappings are compatibility data, not corrections to package
 pinouts. Archival descriptions remain unchanged.
 
-`devfitters` compares 222 complete images with their archival images,
+`devfitters` compares 282 complete images with their archival images,
 audits the 66 pin records added to `f1504plcc44`, the 34 added to
 `f1502plcc44` and the 877 node lines past 255, requires the archival
 image of each entry with corrected XC9500 pins or internal nodes once the
@@ -367,6 +367,86 @@ compiled equations, PLA files and fuse maps of a design do not.
 `xc95288hq208` (209–495) and 107 on `xc95108pc84` (85–191) with
 `cupl -jxt`, requires every node in the PLA file and the EDIF netlist,
 fits them with `xc95fit` and steps the fuse maps with `jedsim`.
+
+## ispMACH 4000 entries
+
+The Lattice ispMACH 4000 parts in TQFP packages have entries named by
+device and package in lower case: `lc4064ze-tq100` is the LC4064ZE in the
+100-pin TQFP, LC4064ZE-xTN100C, where x is the speed grade. One entry
+serves all speed grades, the commercial (C) and industrial (I) parts and
+the lead-free versions (TN); the LA automotive parts end in E.
+
+| Device | Entries | Parts |
+| --- | --- | --- |
+| LC4032V | `lc4032v-tq44`, `lc4032v-tq48` | LC4032V-xT44C, LC4032V-xT48C |
+| LC4032B | `lc4032b-tq44`, `lc4032b-tq48` | LC4032B-xT44C, LC4032B-xT48C |
+| LC4032C | `lc4032c-tq44`, `lc4032c-tq48` | LC4032C-xT44C, LC4032C-xT48C |
+| LC4032ZC | `lc4032zc-tq48` | LC4032ZC-xT48C |
+| LC4032ZE | `lc4032ze-tq48` | LC4032ZE-xTN48C |
+| LA4032V | `la4032v-tq44`, `la4032v-tq48` | LA4032V-xT44E, LA4032V-xT48E |
+| LA4032ZC | `la4032zc-tq48` | LA4032ZC-xT48E |
+| LC4064V | `lc4064v-tq44`, `lc4064v-tq48`, `lc4064v-tq100` | LC4064V-xT44C, LC4064V-xT48C, LC4064V-xT100C |
+| LC4064B | `lc4064b-tq44`, `lc4064b-tq48`, `lc4064b-tq100` | LC4064B-xT44C, LC4064B-xT48C, LC4064B-xT100C |
+| LC4064C | `lc4064c-tq44`, `lc4064c-tq48`, `lc4064c-tq100` | LC4064C-xT44C, LC4064C-xT48C, LC4064C-xT100C |
+| LC4064ZC | `lc4064zc-tq48`, `lc4064zc-tq100` | LC4064ZC-xT48C, LC4064ZC-xT100C |
+| LC4064ZE | `lc4064ze-tq48`, `lc4064ze-tq100` | LC4064ZE-xTN48C, LC4064ZE-xTN100C |
+| LA4064V | `la4064v-tq44`, `la4064v-tq48`, `la4064v-tq100` | LA4064V-xT44E, LA4064V-xT48E, LA4064V-xT100E |
+| LA4064ZC | `la4064zc-tq48`, `la4064zc-tq100` | LA4064ZC-xT48E, LA4064ZC-xT100E |
+| LC4128V | `lc4128v-tq100`, `lc4128v-tq128`, `lc4128v-tq144` | LC4128V-xT100C, LC4128V-xT128C, LC4128V-xT144C |
+| LC4128B | `lc4128b-tq100`, `lc4128b-tq128` | LC4128B-xT100C, LC4128B-xT128C |
+| LC4128C | `lc4128c-tq100`, `lc4128c-tq128` | LC4128C-xT100C, LC4128C-xT128C |
+| LC4128ZC | `lc4128zc-tq100` | LC4128ZC-xT100C |
+| LC4128ZE | `lc4128ze-tq100`, `lc4128ze-tq144` | LC4128ZE-xTN100C, LC4128ZE-xTN144C |
+| LA4128V | `la4128v-tq100`, `la4128v-tq128`, `la4128v-tq144` | LA4128V-xT100E, LA4128V-xT128E, LA4128V-xT144E |
+| LA4128ZC | `la4128zc-tq100` | LA4128ZC-xT100E |
+| LC4256V | `lc4256v-tq100`, `lc4256v-tq144`, `lc4256v-tq176` | LC4256V-xT100C, LC4256V-xT144C, LC4256V-xT176C |
+| LC4256B | `lc4256b-tq100`, `lc4256b-tq176` | LC4256B-xT100C, LC4256B-xT176C |
+| LC4256C | `lc4256c-tq100`, `lc4256c-tq176` | LC4256C-xT100C, LC4256C-xT176C |
+| LC4256ZC | `lc4256zc-tq100`, `lc4256zc-tq176` | LC4256ZC-xT100C, LC4256ZC-xT176C |
+| LC4256ZE | `lc4256ze-tq100`, `lc4256ze-tq144` | LC4256ZE-xTN100C, LC4256ZE-xTN144C |
+| LC4384V | `lc4384v-tq176` | LC4384V-xT176C |
+| LC4384B | `lc4384b-tq176` | LC4384B-xT176C |
+| LC4384C | `lc4384c-tq176` | LC4384C-xT176C |
+| LC4512V | `lc4512v-tq176` | LC4512V-xT176C |
+| LC4512B | `lc4512b-tq176` | LC4512B-xT176C |
+| LC4512C | `lc4512c-tq176` | LC4512C-xT176C |
+
+`fitters/lc4032.dev`, `lc4064.dev`, `lc4128.dev`, `lc4256.dev`,
+`lc4384.dev` and `lc4512.dev` describe them, one family per macrocell
+count. They name the fitting program `machfitr` and the fitter PLA of the
+MACH entries (`#AMD` keywords). The extensions reach the fitter as `.d`
+REG, `.t` T, `.l` G, `.ck` and `.le` C, `.ce` CE, `.ar` RE, `.ap` PR and
+`.oe` OE. Every I/O pin has the combinational, registered and
+buried-register views. The I/O pins that the LC4128 and LC4256 in the
+100-pin TQFP and the LC4256 in the 144-pin TQFP bond as inputs only, and
+the dedicated input pins of the LC4064 in the 100-pin TQFP, have the input
+view; the clock pins have the input and clock views. Ground, supply and
+the four JTAG pins have no logic views. Buried nodes are numbered from the
+pin after the last package pin, one per macrocell, and the header counts
+the macrocells as internal nodes. The fuse count is that of the die: the
+LC4064 in the 44- and 48-pin TQFP of the V, B and C series and the LA4064V
+has 32 I/O cells and 33,440 fuses, the other LC4064 parts 35,600.
+Ball-grid packages have no entries: CUPL pins are numbers.
+
+These entries have no archival images; the catalog descriptions are the
+compiled fitter images. `cupl -j` compiles a design, writes the PLA file
+and starts `machfitr`, which writes the fuse map (`.jed`) next to it; a
+design that does not fit, or that `machfitr` refuses, makes `cupl` report
+that the fitter could not fit it. `machfitr` fits the LC4032, LC4064 and
+LC4128 parts and refuses the LC4256, LC4384 and LC4512 parts for now. It
+does not take buried nodes (`NODE`, `PINNODE`) yet, nor a register on a
+pin declared active low; an active-low combinational output fits. The
+[JEDEC tools](jed-tools.md#ispmach-4000-fuse-maps) read, step and compare
+the fuse maps.
+
+`devlc4k_pins` holds every entry to the package tables of `src/lc4k`:
+the pins, the views of every pin, the nodes, the fuse count and the
+fitter. `machfitr_lc4k` fits designs through `cupl -j`: two of them
+`jedcompare --sequential` proves equal to fuse maps written by hand as
+configurations, and a counter with reset, preset, clock enable, a tristate
+output and a bidirectional pin is stepped with `jedsim` on four parts,
+including a ZE part, with the pins the design gives and with pins the
+fitter places.
 
 ## ATF1504 44-pin aliases
 
@@ -1285,7 +1365,7 @@ The `representation = interface` parser remains available for existing
 input files. Catalog-set formats 3 and 4 can still register those inputs;
 the format-5 default manifest uses only hardware and fitter families.
 
-External-fitter descriptions cover all 239 selected interfaces. They retain
+External-fitter descriptions cover all 299 selected interfaces. They retain
 ports, internal resource declarations, extension aliases, option lists,
 argument ordering and part names. The MACH110/120/130/210/215/220 entries also
 contain native product and connection graphs; those graphs remain intact.
@@ -1375,7 +1455,7 @@ by itself. Attribute resource limits are separate and remain intact.
 | --- | --- | --- |
 | Attributes (3) | 4 | Retained as `compatibility.attribute_4`; nonzero only in `f506`, `f506lcc` and `mapl144` |
 | Attributes (3) | 5, 7, 20 | Retained as `compatibility.attribute_5`, `attribute_7` and `attribute_20`; no circuit meaning established |
-| Attributes (3) | 6, 31–36, 50, 57–60 | Reserved zero regions; zero in all 741 entries, emitted as zero and compared |
+| Attributes (3) | 6, 31–36, 50, 57–60 | Reserved zero regions; zero in all 801 entries, emitted as zero and compared |
 | Pin functions (6) | 9 | Reserved zero byte; zero in every source record, emitted as zero and compared |
 | Node functions (7) | 26 | Retained as `legacy_width`; the historical field label is `width`, distinct from the next byte's `jwidth` |
 | Connections (10) | 4 | Reserved zero byte; zero in every source record, emitted as zero and compared |
@@ -2135,9 +2215,9 @@ and output polarities in ABS and JEDEC modes before any clock edge, including
 output-disable and re-enable transitions. The archival PLCC attribute remains
 unchanged.
 
-`devcatalog_sources` compiles all 741 descriptions and the combined 692-entry
+`devcatalog_sources` compiles all 801 descriptions and the combined 752-entry
 catalog without reference binaries. `devdecompile` decompiles the compiled
-catalogs and reproduces all 732 first-occurrence descriptions byte for byte.
+catalogs and reproduces all 800 first-occurrence descriptions byte for byte.
 Independent mutation checks cover all 19 formerly excluded byte offsets in
 both comparison directions, including compatibility differences and
 reserved-byte failures. `devcatalog_libraries` compares the entries of the two
@@ -2146,8 +2226,8 @@ byte and the native C reader, then checks clock-selection fuses and fitter input
 The combined archival catalog is also compared with a library built by the
 native merger. `devdefault` checks all 453 native/PROM descriptions against
 their family models and compatibility values against their catalogs. Fitter
-coverage compares all 239 contracts byte for byte. Complete registration,
-lookup order and default selection cover all 692 entries without archival
+coverage compares all 299 contracts byte for byte. Complete registration,
+lookup order and default selection cover all 752 entries without archival
 fallback. Tests reject missing or malformed registrations and verify that a
 family-source edit changes the default image. Native graph regressions audit
 all 99 complete images and compare compiler output through standalone,
@@ -2300,7 +2380,7 @@ Some simulator paths read a 16-bit quantity starting at attribute byte 8;
 the catalog retains both bytes 8 and 9. The profile does not reinterpret or
 repair that historical overlap.
 
-The next-state and input triples (51–53 and 54–56) agree in all 741 source
+The next-state and input triples (51–53 and 54–56) agree in all 801 source
 entries. They remain separate fields rather than treating that observation
 as a format requirement. For example, D-register entries normally specify
 `d, none, 1`, SR entries specify `s, r, 2`, and JK entries specify `j, k, 2`.

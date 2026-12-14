@@ -39,6 +39,10 @@ class Block:
 
 TOKEN = re.compile(r'\s+|\#[^\n]*|"(?:[^"\\\n]|\\[^\n])*"|[0-9]*[A-Za-z_][A-Za-z_0-9]*|[0-9]+|\.\.|[{}\[\](),.:=+*/-]')
 PRECEDENCE = {'+': 1, '-': 1, '*': 2, '/': 2}
+# Library mnemonics: an identifier (which may begin with digits, as
+# 27c256dip), or such words joined by hyphens (lc4064ze-tq100), which a
+# description quotes.
+MNEMONIC = re.compile(r'[0-9]*[A-Za-z_][A-Za-z_0-9]*(-[A-Za-z_0-9]+)*')
 
 
 class Parser:
@@ -81,6 +85,17 @@ class Parser:
         if not re.fullmatch(r'[0-9]*[A-Za-z_][A-Za-z_0-9]*', self.peek()):
             self.fail('expected identifier')
         return self.take()
+
+    def mnemonic(self):
+        # A quoted library mnemonic of at most 16 characters.
+        try:
+            name = json.loads(self.peek())
+        except ValueError:
+            self.fail('invalid quoted string')
+        if not isinstance(name, str) or not MNEMONIC.fullmatch(name) or len(name) > 16:
+            self.fail(f'invalid device mnemonic {name}')
+        self.take()
+        return name
 
     def expression(self, minimum=0, depth=0):
         if depth > 64:
@@ -156,7 +171,11 @@ class Parser:
                 block.fields[kind] = self.expression()
             else:
                 name = None
-                if self.peek() not in ('{', ':'):
+                if self.peek().startswith('"') and kind == 'device':
+                    # A library mnemonic that is not an identifier, such
+                    # as lc4064ze-tq100, is quoted.
+                    name = self.mnemonic()
+                elif self.peek() not in ('{', ':'):
                     name = int(self.take()) if self.peek().isdigit() else self.identifier()
                 parent = None
                 if self.peek() == ':':
