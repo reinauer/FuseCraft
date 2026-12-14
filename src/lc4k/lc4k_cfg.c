@@ -6,7 +6,8 @@
  * One statement per line; '#' followed by a blank or the end of the line
  * starts a comment:
  *
- *   device <part>                  LC4064ZE-TN100, lc4064ze-tq100, ...
+ *   device <part>                  LC4064ZE-TN100, lc4064ze-tq100,
+ *                                  LC4256V-5FT256AC, ...
  *   fill pt 0                      all product terms off (every fuse 0)
  *                                  before the pt lines; without it the
  *                                  map starts erased (every fuse 1)
@@ -21,6 +22,9 @@
  *   pt <A3> <k> <literal>...       term k (0-4) of macrocell A3
  *   pt <A> init|clock|oe <literal>...  the shared terms of GLB A
  *   fuse <n> 0|1                   a fuse the tables do not describe
+ *
+ * GLBs are A to P, then AX to PX on the LC4384 and LC4512 (AX3 is
+ * macrocell 3 of GLB AX).
  *
  * A setting is name=value or name=#<raw value> (the fuse of weight 1
  * first). A literal is i<n> or !i<n> for GLB input n, a source (A3.pin,

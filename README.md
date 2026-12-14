@@ -266,9 +266,9 @@ XC9500 programming of `jed2svf` follows its documentation.
 The ATF150x programming of `jed2svf` follows the documentation of Project
 Bureau, which is under the 0BSD license
 (`third_party/prjbureau/LICENSE-0BSD.txt`).
-The ispMACH 4000 device tables in `src/lc4k/lc4k_tables.c` are generated
-from the fuse maps of RE4k, which is under the MIT license
-(`third_party/re4k/LICENSE-MIT.txt`).
+The ispMACH 4000 device tables in `src/lc4k/lc4k_tables.c` are generated,
+for the LC4032, LC4064 and LC4128 dies, from the fuse maps of RE4k, which
+is under the MIT license (`third_party/re4k/LICENSE-MIT.txt`).
 The device libraries and example designs
 from the download are not covered by this license. They stay under their
 owner's terms.

@@ -24,7 +24,10 @@ enables (product term 4, the OE bus, a GOE pin with its polarity), open
 drain, the pull-up, pull-down, keeper and floating bus maintenance, and
 on the ZE the per-pin pull and the input power guard; the LC4064 with
 32 I/O cells, the LC4128 with its 19-way GLB inputs and a ball grid
-package.
+package; the LC4256 with I/O cells bonded as inputs and a GOE pin, the
+160-I/O LC4256 with its output routing, the LC4512 with a GLB of four
+I/O cells, the LC4384 with its GOE1 pin, the oscillator and timer
+outputs of the LC4256ZE, and the large parts by name, die and QP.
 
 Optional checks, each skipped without its environment variable:
 
@@ -33,7 +36,7 @@ Optional checks, each skipped without its environment variable:
   LC4K_CORPUS         a directory with index.tsv and fuse maps: every
                       map of a supported part decodes, and its
                       configuration round trip gives the same fuses
-  LC4K_TABLES_INPUTS  four paths, separated by the path separator: the
+  LC4K_TABLES_INPUTS  seven paths, separated by the path separator: the
                       inputs of tools/lc4k_tables.py, whose output must
                       equal src/lc4k/lc4k_tables.c
 
@@ -186,6 +189,66 @@ io H14 orp=0 oe=on
 '''
 
 
+# LC4256V-T100: D0 (pin 12), F14 (23), L0 (62) and N14 (73) are I/O
+# cells bonded as inputs; A2 (pin 91) is the GOE0 pin, here active low.
+L100 = '''device LC4256V-T100
+fill pt 0
+global goesrc0=pin goepol0=low
+mc P6 func=comb cluster=self invert=off
+pt P6 0 D0.pin F14.pin
+io P6 orp=0 oe=on
+mc A6 func=comb cluster=self invert=off
+pt A6 0 !L0.pin
+io A6 orp=0 oe=goe0
+mc O12 func=d cluster=self invert=off clock=bclk0
+pt O12 0 N14.pin
+io O12 orp=0 oe=on
+'''
+
+# The 160-I/O LC4256: each I/O cell has its own first macrocell for the
+# output routing; A1 (ball C8) starts at A2, P9 (B10) at P12, P14 (A11)
+# at P10. B0 is ball A4.
+B256 = '''device LC4256V-FT256B
+fill pt 0
+mc A2 func=comb cluster=self invert=off
+pt A2 0 B0.pin
+io A1 orp=0 mode=orm oe=on
+mc P12 func=comb cluster=self invert=off
+pt P12 0 !B0.pin
+io P9 orp=0 mode=orm oe=on
+mc P15 func=comb cluster=self invert=off
+pt P15 0 B0.pin A1.pin
+io P14 orp=5 mode=orm oe=on
+'''
+
+# LC4512V-F256: GLB DX has four I/O cells; DX4 is ball T11, D8 ball A4,
+# CLK0 ball B8.
+X512 = '''device LC4512V-F256
+fill pt 0
+mc DX4 func=t cluster=self invert=off clock=bclk0
+pt DX4 0 D8.pin
+io DX4 orp=0 oe=on
+'''
+
+# LC4384V-T176: HX2 (pin 151) is the GOE1 pin; HX4 is pin 150.
+X384 = '''device LC4384V-T176
+fill pt 0
+global goesrc1=pin
+mc A2 func=comb cluster=self invert=off
+pt A2 0 HX4.pin
+io A2 orp=0 oe=goe1
+'''
+
+# LC4256ZE: the oscillator output is fed back as C15, the timer as F15.
+ZE256 = '''device LC4256ZE-TN144
+fill pt 0
+global oscen=on {output}=on timerdiv=1024
+mc A2 func=comb cluster=self invert=off
+pt A2 0 {cell}
+io A2 orp=0 oe=on
+'''
+
+
 def main():
     bindir = Path(sys.argv[1]).resolve()
     suffix = '.exe' if os.name == 'nt' else ''
@@ -329,6 +392,66 @@ def main():
         assert '!P2  =>\n    P11' in run('jedsim', ['--equations', bga], root)
         expect(steps(bga, 'set BALL_B3=1; step; set BALL_B3=0; step'), [dict(P2='L'), dict(P2='H')])
 
+        # LC4256: input-only I/O cells, a GOE pin, a register
+        l100 = make('l100', L100)
+        equations = run('jedsim', ['--equations', l100], root)
+        for text in ('P86  =>\n    P12 & P23', '!P92  =>\n    P62', 'P92.oe  =>\n    !P91',
+                     'P78.d  =>\n    P73', 'P78.ck  =>\n    P89'):
+            assert text in equations, (text, equations)
+        expect(steps(l100, 'set P12=1 P23=1 P91=0; step; set P23=0 P91=1; step; '
+                           'set P73=1; clock P89; set P73=0; step; clock P89'),
+               [dict(P78='L', P86='H', P92='H'), dict(P78='L', P86='L', P92='Z'),
+                dict(P78='H'), dict(P78='H'), dict(P78='L')])
+        assert re.search(r'^io O12 .*# pin 78$', round_trip('l100'), re.M)
+
+        # The 160-I/O LC4256: output routing from each cell's first macrocell
+        b256 = make('b256', B256)
+        equations = run('jedsim', ['--equations', b256], root)
+        for text in ('P40  =>\n    P4', '!P26  =>\n    P4', 'P11  =>\n    P4 & P40.io'):
+            assert text in equations, (text, equations)
+        expect(steps(b256, 'set BALL_A4=1; step; set BALL_A4=0; step'),
+               [dict(P11='H', P26='L', P40='H'), dict(P11='L', P26='H', P40='L')])
+
+        # LC4512: a GLB with four I/O cells, a T register on CLK0
+        x512 = make('x512', X512)
+        equations = run('jedsim', ['--equations', x512], root)
+        for text in ('P251.t  =>\n    P4', 'P251.ck  =>\n    P24'):
+            assert text in equations, (text, equations)
+        expect(steps(x512, 'set BALL_A4=1; clock BALL_B8; clock BALL_B8; set BALL_A4=0; clock BALL_B8'),
+               [dict(P251='H'), dict(P251='L'), dict(P251='L')])
+        (root / 'bad.cfg').write_text('device LC4512V-F256\nio D2 oe=on\n')
+        out = run('jededit', ['--config', 'bad.cfg', '-o', 'bad.jed'], root, expected=2)
+        assert 'no I/O cell' in out, out
+
+        # LC4384: the GOE1 pin
+        x384 = make('x384', X384)
+        equations = run('jedsim', ['--equations', x384], root)
+        assert 'P159  =>\n    P150\n\nP159.oe  =>\n    P151' in equations, equations
+        expect(steps(x384, 'set P150=1 P151=1; step; set P151=0; step'), [dict(P159='H'), dict(P159='Z')])
+
+        # LC4256ZE: the oscillator and timer outputs are refused by the simulator
+        for output, cell in (('oscout', 'C15'), ('timerout', 'F15')):
+            jed = make(f'ze256_{output}', ZE256.format(output=output, cell=cell))
+            out = run('jedsim', ['--equations', jed], root, expected=2)
+            assert f'feedback of {cell[0]}_M{cell[1:]}' in out, out
+
+        # The large parts by name: package letters, die suffix, QP
+        for part, device in (('LC4256V-5FT256AC', 'LC4256V-FT256A'), ('lc4256v-ftbga256b', 'LC4256V-FT256B'),
+                             ('LC4512V-75F256I', 'LC4512V-F256'), ('LC4384C-5T176C', 'LC4384C-T176'),
+                             ('LC4256ZE-5MN144C', 'LC4256ZE-MN144')):
+            (root / 'part.cfg').write_text(f'device {part}\n')
+            run('jededit', ['--config', 'part.cfg', '-o', 'part.jed'], root)
+            assert f'device {device}\n' in run('jedinspect', ['--config', 'part.jed'], root), part
+        for jed, part, device in ((b256, b'LC4256V-FT256B', 'LC4256V-F256B'),
+                                  (x512, b'LC4512V-F256', 'LC4512V-F256')):
+            (root / 'plain.jed').write_bytes((root / jed).read_bytes().replace(part, part.split(b'-')[0]))
+            assert f'device {device}\n' in run('jedinspect', ['--config', 'plain.jed'], root), device
+        (root / 'x512t.cfg').write_text(X512.replace('LC4512V-F256', 'LC4512V-T176').replace('DX4', 'A4')
+                                        .replace('D8', 'A8'))
+        run('jededit', ['--config', 'x512t.cfg', '-o', 'x512t.jed'], root)
+        (root / 'plain.jed').write_bytes((root / 'x512t.jed').read_bytes().replace(b'LC4512V-T176', b'LC4512V'))
+        assert 'device LC4512V-T176\n' in run('jedinspect', ['--config', 'plain.jed'], root)
+
         # jedcompare: a copy is equivalent, one changed field is not
         out = run('jedcompare', [comb, 'comb.rt.jed'], root)
         assert 'Equivalent' in out, out
@@ -452,7 +575,7 @@ def corpus(run, root):
     count = 0
     with open(base / 'index.tsv', newline='', encoding='utf-8') as f:
         for row in csv.DictReader(f, delimiter='\t'):
-            if not re.match(r'L[CA]4(032|064|128)', row['device']):
+            if not re.match(r'L[CA]4(032|064|128|256|384|512)', row['device']):
                 continue
             jed = base / row['dir'] / row['jed path']
             out = run('jedsim', ['--equations', jed], root, expected=None)
@@ -473,7 +596,7 @@ def tables(root):
         print('SKIP: LC4K_TABLES_INPUTS is not set')
         return
     paths = inputs.split(os.pathsep)
-    assert len(paths) == 4, paths
+    assert len(paths) == 7, paths
     out = root / 'lc4k_tables.c'
     subprocess.run([sys.executable, '-I', str(ROOT.parent / 'tools/lc4k_tables.py'), *paths,
                     '-o', str(out)], check=True, timeout=300)

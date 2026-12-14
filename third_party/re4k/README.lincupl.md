@@ -4,7 +4,9 @@
 `src/lc4k/lc4k_tables.c` from the fuse maps of RE4k: the product term
 array, the GLB input multiplexers, the macrocell, I/O cell, GLB and device
 configuration fields and the pins of every package of the LC4032, LC4064
-and LC4128 dies. The JEDEC decoder of the simulator (`src/sim/jed4k.c`),
+and LC4128 dies. The LC4256, LC4384 and LC4512 dies come from other
+inputs of the generator, which must agree with RE4k on the small dies.
+The JEDEC decoder of the simulator (`src/sim/jed4k.c`),
 `jedinspect` and `jededit` use the tables. Nothing reads RE4k at run time,
 and no file of RE4k is copied into lincupl.
 
@@ -22,9 +24,11 @@ their header.
 
 ## Regenerating
 
-    python3 tools/lc4k_tables.py RE4K PARTS ARRAYS BSDLDIR -o src/lc4k/lc4k_tables.c
+    python3 tools/lc4k_tables.py RE4K PARTS ARRAYS BSDLDIR GRPDIR CFGDIR PINDIR \
+        -o src/lc4k/lc4k_tables.c
 
 with RE4K a checkout of that commit; the other inputs (the part list, the
-array sizes and JTAG IDs of the parts and their boundary-scan descriptions)
-are described at the top of the script. The generator rejects items it
+array sizes and JTAG IDs of the parts, their boundary-scan descriptions,
+the GLB input multiplexer and configuration fuse tables of every die and
+the pin files of the packages) are described at the top of the script. The generator rejects items it
 does not know and checks every package of a die against the others.

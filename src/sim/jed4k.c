@@ -27,8 +27,9 @@
  * term 2 the other one. The feedback into the GLB inputs is the
  * combinational output or the register.
  *
- * An I/O cell takes macrocell (n + k) % 16 of its block through the
- * output routing pool, macrocell n directly or the 5-term cluster of
+ * An I/O cell takes macrocell (b + k) % 16 of its block through the
+ * output routing pool, b being its own macrocell n except on the 160-I/O
+ * LC4256 (Lc4kDie.orp_base), macrocell n directly or the 5-term cluster of
  * macrocell n (true or inverted, not on the ZE); its output enable is a
  * global one, term 4 of the routed macrocell, on or off. The global
  * output enables are pins or lines of the OE bus, which the shared output
@@ -438,7 +439,7 @@ static void io_cells(void)
         if (!lc4k_has_io(die, cell)) continue;
         xio_t *io = &chip->io[cell];
         int glb = cell / LC4K_MCS, n = cell % LC4K_MCS;
-        int routed = glb * LC4K_MCS + (n + iov(LC4K_IF_ORP, cell)) % LC4K_MCS;
+        int routed = glb * LC4K_MCS + (die->orp_base[n] + iov(LC4K_IF_ORP, cell)) % LC4K_MCS;
         int mode = die->ze ? 2 : iov(LC4K_IF_ORP_MODE, cell);
         io->source = mode == 2 ? routed : mode == 3 ? cell : -1;
         io->out = mode == 0 ? chip->mc[cell].cluster :
@@ -571,7 +572,7 @@ static void device_view(void)
 int jed4k_name_matches(const char *name, unsigned nfuses, unsigned pins)
 {
     const Lc4kPackage *p = NULL;
-    const Lc4kDevice *d = name && *name ? lc4k_device_by_name(name, nfuses, &p) : NULL;
+    const Lc4kDevice *d = name && *name ? lc4k_device_by_part(name, nfuses, pins, &p) : NULL;
     return d && p && (!pins || pins == (unsigned)p->n_pins);
 }
 
@@ -606,16 +607,16 @@ static const Lc4kDevice *choose(unsigned nfuses, unsigned pins, const char *name
     char header[64];
     if (!n) return NULL;
     if (name && *name) {
-        d = lc4k_device_by_name(name, nfuses, package);
+        d = lc4k_device_by_part(name, nfuses, pins, package);
         if (!d) {
             if (lc4k_device_by_name(name, 0, package)) bad_family("device name disagrees with QF fuse count");
             bad_family("device name is not an ispMACH 4000 part of this fuse count; give it as "
                        "lc4064ze-tq100 or LC4064ZE-TN100");
         }
-    } else if ((note && *note && (d = lc4k_device_by_name(note, nfuses, package)) != NULL) ||
+    } else if ((note && *note && (d = lc4k_device_by_part(note, nfuses, pins, package)) != NULL) ||
                ((lc4k_named_part(note, header, sizeof(header)) ||
                  lc4k_named_part(design, header, sizeof(header))) &&
-                (d = lc4k_device_by_name(header, nfuses, package)) != NULL)) {
+                (d = lc4k_device_by_part(header, nfuses, pins, package)) != NULL)) {
         /* the part the fuse map names */
     } else {
         int candidates = 0;
