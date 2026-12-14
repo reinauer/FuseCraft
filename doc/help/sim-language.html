@@ -148,6 +148,17 @@ C 1 0 0 1  "2" L</pre>
 <tt>C</tt> vector, after the clock pulse.  The
 <a href="sim-directives.html">directives</a> between the vectors repeat
 vectors, print messages and control the run.</p>
+<p>On the MACH 1xx and 2xx devices a register without a clock equation
+(<tt>.ckmux</tt>, or <tt>.ck</tt> on the MACH215) is clocked by the
+device's default clock pin, as the fitter places it: pin 35 of the
+MACH110, MACH111, MACH210 and MACH211, pin 50 of the MACH120, MACH220 and
+MACH221, pin 65 of the MACH130, MACH131 and MACH231 and pin 13 of the
+MACH215.  It loads at the rising edge of that pin, which is the falling
+edge of the signal if the pin is declared active low
+(<tt>Pin 35 = !clk;</tt>).  A clock signal on another pin needs the
+clock equation.</p>
+<p class="note">The original's simulator found no clock for such a
+register, which never changed.</p>
 
 <h2 id="preload">Preload</h2>
 <p>A <tt>P</tt> in the clock column loads the registers directly, without

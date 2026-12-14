@@ -1092,6 +1092,40 @@ static unsigned unselected_clock_pin(int sym)
     return 0;
 }
 
+/* A MACH 1xx or 2xx device clocks a register whose design gives it no
+ * .ckmux (.ck on the MACH215) from its default clock pin, at the pin's
+ * rising edge; the fitter does the same. (The MACH 3xx and 4xx fitter
+ * refuses a design with a signal on that pin.) */
+static const struct {
+    const char *device;
+    unsigned pin;
+} k_mach_default_clocks[] = {
+    { "mach110", 35 }, { "mach111", 35 }, { "mach120", 50 }, { "mach130", 65 },
+    { "mach131", 65 }, { "mach210", 35 }, { "mach211", 35 }, { "mach215", 13 },
+    { "mach220", 50 }, { "mach221", 50 }, { "mach231", 65 },
+};
+
+/* The signal of the design on the default clock pin of a MACH device; an
+ * undeclared pin never clocks. The vectors give the signal, which is the
+ * complement of the pin's level for a pin declared active low. */
+static void default_clock_vsima(int *clock, int *polarity)
+{
+    for (size_t k = 0; k < sizeof(k_mach_default_clocks) / sizeof(k_mach_default_clocks[0]); k++) {
+        if (strcasecmp(g_device_name, k_mach_default_clocks[k].device) != 0) {
+            continue;
+        }
+        for (int i = 0; i < g_nsyms; i++) {
+            const sym_t *s = &g_syms[i];
+            if (s->pin == k_mach_default_clocks[k].pin && s->type[0] == '\0' &&
+                !(s->flags & 0x40)) {
+                *clock = i;
+                *polarity = s->declared_inverted ? ROLE_CLOCK_INV : ROLE_CLOCK;
+                return;
+            }
+        }
+    }
+}
+
 /* Clock from a product term node (type 0x2a) or the fixed connection. */
 static void bind_clock(int sym, int *clock, int *polarity)
 {
@@ -1101,6 +1135,8 @@ static void bind_clock(int sym, int *clock, int *polarity)
         *polarity = ROLE_CLOCK;
         if (g_vsima && *clock > 0) {
             trace_clock_vsima(clock, polarity);
+        } else if (g_vsima && *clock < 0) {
+            default_clock_vsima(clock, polarity);
         }
     } else {
         *clock = clock_from_term(sym, node, polarity);

@@ -1257,6 +1257,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_megapal.py"
                 "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(csim_megapal PROPERTIES TIMEOUT 600)
+    add_test(NAME csim_mach_default_clock
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_mach_default_clock.py"
+            "$<TARGET_FILE_DIR:cupl>")
+    set_tests_properties(csim_mach_default_clock PROPERTIES TIMEOUT 300)
     add_test(NAME devpal_fixed
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devpal_fixed.py"
             "$<TARGET_FILE_DIR:csim>")
