@@ -29,8 +29,10 @@
  * the meaning of the values is given with each field below.
  *
  * Macrocells (and the I/O cells that share their number) are numbered
- * glb * 16 + mc from 0. The ispMACH 4000 dies with up to 128 macrocells
- * are described; the tables leave room for the larger dies.
+ * glb * 16 + mc from 0; GLBs A to P are 0 to 15, AX to PX 16 to 31. All
+ * ispMACH 4000 dies are described: LC4032, LC4064, LC4128, LC4256 (the
+ * 128-I/O die, also as ZE, and the 160-I/O die), LC4384 and LC4512 (one
+ * die, bonded with 128 or 208 I/O cells).
  */
 #ifndef LC4K_DEV_H
 #define LC4K_DEV_H
@@ -71,7 +73,7 @@ enum Lc4kMcField {
 
 /* I/O cell fields. */
 enum Lc4kIoField {
-    LC4K_IF_ORP,                /* the output comes from macrocell (n + value) % 16 */
+    LC4K_IF_ORP,                /* the output comes from macrocell (orp_base[n] + value) % 16 */
     LC4K_IF_ORP_MODE,           /* 0 the 5-term path of n, 1 the same inverted, 2 the
                                  * output routing, 3 macrocell n directly (not on the ZE) */
     LC4K_IF_OE,                 /* 0-3 GOE0-3, 4 term 4 of the routed macrocell,
@@ -168,6 +170,7 @@ typedef struct Lc4kPin {
 typedef struct Lc4kPackage {
     const char *name;           /* "tq100", "cs56", "uc132" */
     const char *code;           /* part number letters: "T", "M", "UM" */
+    const char *suffix;         /* after the pin count: "A", "B" (the LC4256 dies) or "" */
     int n_pins;
     int balls;
     const Lc4kPin *pins;        /* in JEDEC pin order: by number, or balls by row and column */
@@ -179,7 +182,9 @@ typedef struct Lc4kDie {
     int gi_mux;                 /* sources per GLB input */
     int ze;
     int n_oe_bus;               /* OE bus lines */
-    uint16_t io_mask;           /* the macrocells of a GLB that have an I/O cell */
+    uint16_t io_mask[LC4K_MAX_GLBS];  /* per GLB: the macrocells that have an I/O cell */
+    uint8_t orp_base[LC4K_MCS]; /* the output routing of the I/O cell of macrocell n:
+                                 * macrocell (orp_base[n] + value) % 16 */
     const uint16_t *pt_col;     /* per GLB */
     const uint16_t *mc_col;     /* per macrocell */
     const Lc4kGiFuse *gi;       /* per GLB and input, gi_mux options each */
@@ -213,9 +218,15 @@ static inline long lc4k_n_fuses(const Lc4kDie *die) { return (long)die->rows * d
 /* A device by name: "LC4064ZE-7TN100C", "LC4064ZE-TN100", "lc4064ze-tq100",
  * "lc4064zetq100", "LC4064ZE_TQFP100" or "LC4064ZE". *package is the
  * package when the name gives one, else NULL. Parts with two dies (the
- * LC4064V, B and C) need the package or n_fuses (0: any) to tell them
- * apart. Returns NULL for an unknown name or an unknown package. */
+ * LC4064V, B and C, the LC4256V, B and C, the LC4512V, B and C) need the
+ * package or n_fuses (0: any) to tell them apart. Returns NULL for an
+ * unknown name or an unknown package. */
 const Lc4kDevice *lc4k_device_by_name(const char *name, unsigned long n_fuses,
+                                      const Lc4kPackage **package);
+/* The same; a name without a package selects among the dies of a part
+ * (LC4512V: 128 or 208 I/O cells) the one with a package of pins pins
+ * (0: any). */
+const Lc4kDevice *lc4k_device_by_part(const char *name, unsigned long n_fuses, unsigned pins,
                                       const Lc4kPackage **package);
 /* The part a fuse map of n_fuses names: name (given by the user) if not
  * NULL, else the first of a field "N DEVICE <part>" or "NOTE DEVICE NAME
@@ -258,7 +269,7 @@ int lc4k_io_bits(const Lc4kDie *die, int field, int cell);
 /* Whether a macrocell has an I/O cell. */
 static inline int lc4k_has_io(const Lc4kDie *die, int cell)
 {
-    return (die->io_mask >> (cell % LC4K_MCS)) & 1;
+    return (die->io_mask[cell / LC4K_MCS] >> (cell % LC4K_MCS)) & 1;
 }
 
 /* Raw values; -1 when the die has no such field. */

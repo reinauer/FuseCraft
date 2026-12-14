@@ -25,13 +25,22 @@ const Lc4kPackage *lc4k_package(const Lc4kDevice *device, const char *name)
 {
     for (int i = 0; i < device->n_packages; i++)
         if (equal(name, device->packages[i].name)) return &device->packages[i];
+    /* "ft256" for "ft256a": the package of the die with the letter */
+    for (int i = 0; i < device->n_packages; i++) {
+        const Lc4kPackage *p = &device->packages[i];
+        size_t n = strlen(p->name) - strlen(p->suffix);
+        if (*p->suffix && strlen(name) == n && prefix(p->name, name)) return p;
+    }
     return NULL;
 }
 
-/* "TQFP100", "csBGA56", "ucBGA132": the full package names */
+/* "TQFP100", "csBGA56", "ucBGA132", "ftBGA256": the full package names */
 static const Lc4kPackage *long_package(const Lc4kDevice *device, const char *name)
 {
-    static const char *const kinds[][2] = { {"TQFP", "tq"}, {"CSBGA", "cs"}, {"UCBGA", "uc"} };
+    static const char *const kinds[][2] = {
+        {"TQFP", "tq"}, {"CSBGA", "cs"}, {"UCBGA", "uc"}, {"CABGA", "ca"}, {"FPBGA", "fp"},
+        {"FTBGA", "ft"}
+    };
     for (size_t k = 0; k < sizeof(kinds) / sizeof(kinds[0]); k++) {
         size_t n = strlen(kinds[k][0]);
         if (!prefix(name, kinds[k][0]) || !isdigit((unsigned char)name[n])) continue;
@@ -43,33 +52,32 @@ static const Lc4kPackage *long_package(const Lc4kDevice *device, const char *nam
 }
 
 /* The package of a part number after the dash: speed grade (digits or
- * x, optional), package letters, N for lead-free, pin count and
- * temperature grade (optional): "7TN100C", "TN100", "35M56C", "xUMN132". */
+ * x, optional), package letters, N for lead-free, pin count, the letter
+ * of the LC4256 die in the 256-ball packages (A: 128 I/O, B: 160 I/O;
+ * optional) and temperature grade (optional): "7TN100C", "TN100",
+ * "35M56C", "xUMN132", "5FTN256AC". */
 static const Lc4kPackage *part_package(const Lc4kDevice *device, const char *s)
 {
+    static const char *const codes[] = { "UM", "FT", "T", "M", "F", "C" };
     while (isdigit((unsigned char)*s)) s++;
     if (*s == 'x' || *s == 'X') s++;
-    char code[4] = {0};
-    size_t n = 0;
-    if (prefix(s, "UM")) {
-        memcpy(code, "UM", 2);
-        n = 2;
-    } else if (*s == 'T' || *s == 't' || *s == 'M' || *s == 'm') {
-        code[0] = (char)toupper((unsigned char)*s);
-        n = 1;
-    } else {
-        return NULL;
-    }
-    s += n;
+    const char *code = NULL;
+    for (size_t i = 0; i < sizeof(codes) / sizeof(codes[0]) && !code; i++)
+        if (prefix(s, codes[i])) code = codes[i];
+    if (!code) return NULL;
+    s += strlen(code);
     if (*s == 'N' || *s == 'n') s++;
     if (!isdigit((unsigned char)*s)) return NULL;
     int pins = 0;
-    while (isdigit((unsigned char)*s)) pins = pins * 10 + (*s++ - '0');
+    while (isdigit((unsigned char)*s) && pins < 10000) pins = pins * 10 + (*s++ - '0');
+    char letter = 0;
+    if (*s && strchr("ABab", *s)) letter = (char)toupper((unsigned char)*s++);
     if (*s && strchr("CIEcie", *s)) s++;
     if (*s) return NULL;
     for (int i = 0; i < device->n_packages; i++) {
         const Lc4kPackage *p = &device->packages[i];
-        if (p->n_pins == pins && !strcmp(p->code, code)) return p;
+        if (p->n_pins == pins && !strcmp(p->code, code) && (!letter || p->suffix[0] == letter))
+            return p;
     }
     return NULL;
 }
@@ -94,6 +102,12 @@ static int package_of(const Lc4kDevice *device, const char *rest, const Lc4kPack
 const Lc4kDevice *lc4k_device_by_name(const char *name, unsigned long n_fuses,
                                       const Lc4kPackage **package)
 {
+    return lc4k_device_by_part(name, n_fuses, 0, package);
+}
+
+const Lc4kDevice *lc4k_device_by_part(const char *name, unsigned long n_fuses, unsigned pins,
+                                      const Lc4kPackage **package)
+{
     const Lc4kDevice *found = NULL;
     const Lc4kPackage *found_package = NULL;
     int matches = 0;
@@ -112,12 +126,18 @@ const Lc4kDevice *lc4k_device_by_name(const char *name, unsigned long n_fuses,
         const char *rest = text + strlen(d->name);
         /* "LC4064ZC" does not continue a name "LC4064Z..." */
         if (isalpha((unsigned char)*rest) && !prefix(rest, "tq") && !prefix(rest, "cs") &&
-            !prefix(rest, "uc"))
+            !prefix(rest, "uc") && !prefix(rest, "ca") && !prefix(rest, "fp") && !prefix(rest, "ft"))
             continue;
         const Lc4kPackage *p;
         int got = package_of(d, rest, &p);
         if (got < 0) continue;
         if (n_fuses && (unsigned long)lc4k_n_fuses(d->die) != n_fuses) continue;
+        if (!p && pins) {
+            /* a part named without its package: the die with a package of pins pins */
+            int k = 0;
+            while (k < d->n_packages && (unsigned)d->packages[k].n_pins != pins) k++;
+            if (k == d->n_packages) continue;
+        }
         found = d;
         found_package = p;
         matches++;
@@ -164,13 +184,13 @@ const Lc4kDevice *lc4k_device_for_map(unsigned long n_fuses, unsigned pins, cons
     const Lc4kDevice *d = NULL;
     *package = NULL;
     if (name) {
-        d = lc4k_device_by_name(name, n_fuses, package);
+        d = lc4k_device_by_part(name, n_fuses, pins, package);
     } else {
         for (size_t i = 0; i < n_fields && !d; i++)
             if (lc4k_named_part(fields[i], part, sizeof(part)))
-                d = lc4k_device_by_name(part, n_fuses, package);
+                d = lc4k_device_by_part(part, n_fuses, pins, package);
         if (!d && design && lc4k_named_part(design, part, sizeof(part)))
-            d = lc4k_device_by_name(part, n_fuses, package);
+            d = lc4k_device_by_part(part, n_fuses, pins, package);
     }
     for (int k = 0; d && !*package && pins && k < d->n_packages; k++)
         if ((unsigned)d->packages[k].n_pins == pins) *package = &d->packages[k];
@@ -198,8 +218,8 @@ void lc4k_part_name(const Lc4kDevice *device, const Lc4kPackage *package, char *
         snprintf(out, size, "%s", device->name);
         return;
     }
-    snprintf(out, size, "%s-%s%s%d", device->name, package->code,
-             device->series == LC4K_SERIES_ZE ? "N" : "", package->n_pins);
+    snprintf(out, size, "%s-%s%s%d%s", device->name, package->code,
+             device->series == LC4K_SERIES_ZE ? "N" : "", package->n_pins, package->suffix);
 }
 
 void lc4k_short_name(const Lc4kDevice *device, const Lc4kPackage *package, char *out, size_t size)

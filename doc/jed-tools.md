@@ -370,8 +370,8 @@ Current proof scope:
   maps (XC9536 to XC95288), described in
   [XC9500XL fuse maps](#xc9500xl-fuse-maps). Use `--sequential` for
   registers and for latches built from logic.
-- ispMACH 4000 maps (LC4032, LC4064 and LC4128 in their V, B, C, ZC and
-  ZE variants), described in
+- ispMACH 4000 maps (LC4032 to LC4512 in their V, B, C, ZC and ZE
+  variants), described in
   [ispMACH 4000 fuse maps](#ispmach-4000-fuse-maps). Use `--sequential`
   for registers, latches and the ZE input holds.
 - GAL24V10 maps in simple, complex or registered mode, including maps
@@ -1275,8 +1275,8 @@ vvp sim
 ## ispMACH 4000 fuse maps
 
 `jedsim`, `jedcompare` and `csim -f` read the JEDEC files of the Lattice
-ispMACH 4000 CPLDs with 32, 64 and 128 macrocells, in all their
-variants and packages:
+ispMACH 4000 CPLDs, LC4032 to LC4512, in all their variants and
+packages:
 
 | Family | Parts | Packages |
 |---|---|---|
@@ -1289,10 +1289,31 @@ variants and packages:
 | ZE | LC4032ZE | 48 TQFP, 64 csBGA |
 | | LC4064ZE | 48 and 100 TQFP, 64 csBGA, 64 ucBGA, 144 csBGA |
 | | LC4128ZE | 100 and 144 TQFP, 132 ucBGA, 144 csBGA |
+| 3.3/2.5/1.8 V | LC4256V/B/C | 100 and 176 TQFP (100 caBGA, 144 TQFP: V only), 256 fpBGA and ftBGA |
+| | LC4384V/B/C | 176 TQFP, 256 fpBGA and ftBGA |
+| | LC4512V/B/C | 176 TQFP, 256 fpBGA and ftBGA |
+| ZC | LC4256ZC | 100 and 176 TQFP, 132 csBGA |
+| ZE | LC4256ZE | 100 and 144 TQFP, 144 csBGA |
 
 The csBGA parts above are not offered in every variant; the table lists
-the packages the decoder knows. LC4256, LC4384 and LC4512 maps are not
-read yet.
+the packages the decoder knows.
+
+The LC4256 has two dies: one with 128 I/O cells, which every LC4256
+part uses but the 256-ball ones marked B, and one with 160, which gives
+each I/O cell its own place in the output routing. In the 256-ball
+packages the part number tells them apart: `LC4256V-5FT256AC` is the
+128-I/O die, `LC4256V-5FT256BC` the 160-I/O die; the names are
+`LC4256V-FT256A` and `LC4256V-FT256B` (`lc4256v-ftbga256b`). A map that
+names `LC4256V` without its package is told apart by its fuse count. The
+LC4512 has 208 I/O cells in the 256-ball packages and 128, eight in each
+of 16 GLBs, in the 176-pin TQFP. The GLBs after `P` are `AX` to `HX` on
+the LC4384 and `AX` to `PX` on the LC4512. Some packages bond
+I/O cells as inputs only (on the LC4256V in the 100-pin TQFP: pins 12,
+23, 27, 62, 73 and 77); they are read as inputs.
+
+The LC4384 and LC4512, and the 160-I/O LC4256, have not been checked
+against fuse maps of real designs; the LC4032, LC4064, LC4128 and the
+128-I/O LC4256 (V and ZE) have.
 
 The decoder rebuilds every generic logic block (GLB) from the fuses: the
 36 inputs each GLB selects from the switch matrix (macrocell feedback, I/O
@@ -1329,7 +1350,8 @@ refused. Timing, slew rate, input thresholds, the zero hold time setting
 and the security fuse are not simulated.
 
 `--equations` names a macrocell after the first pin that shows its
-output, and other macrocells `A_M3` (macrocell 3 of GLB A); an input
+output, and other macrocells `A_M3` (macrocell 3 of GLB A, `AX_M3` in
+GLB AX); an input
 that its block input enable holds is the latch `A_M3_PG` or `CLK0_PG`.
 An open-drain output is shown with the output enable `OE & !output`.
 `jedcompare --list-state` lists the same names, the registers before
@@ -1419,8 +1441,12 @@ inverts its output).
 
 `name=#<n>` gives the raw value of any field; the writer uses it for
 values that have no name, so a fuse map is written again fuse by fuse.
-The macrocells of a GLB are numbered 0 to 15 and the GLBs A to H; on the
-32-I/O LC4064 only even macrocells have an I/O cell.
+The macrocells of a GLB are numbered 0 to 15 and the GLBs A to P, then
+`AX` and on (`io AX3`). Only the macrocells that have an I/O cell take
+`io` settings: the even ones on the 32-I/O LC4064, the 128-I/O LC4256,
+the LC4384 and the LC4512 in the 176-pin TQFP; 0, 1, 2, 4, 6, 8, 9, 10,
+12 and 14 on the 160-I/O LC4256; on the 208-I/O LC4512 the even ones,
+but 0, 4, 8 and 12 in GLBs D, E, H, I, L and M and their `X` GLBs.
 
 ## Stepping a fuse map
 
