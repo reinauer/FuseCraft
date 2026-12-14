@@ -332,6 +332,7 @@ def verify(app):
         raise RuntimeError("Missing bundled VHDL synthesis runtime")
     for resource in ("LinCUPL.icns", "share/lincupl/lincupl.dl", "share/lincupl/help/index.html",
                      "share/lincupl/verilog/atf150x_cells.v", "share/lincupl/verilog/xc95xl_cells.v",
+                     "share/lincupl/verilog/lc4k_cells.v",
                      "share/lincupl/verilog/lincupl_timing_checks.v",
                      "licenses/Qt/SOURCE.md", "licenses/Qt/LICENSES/LGPL-3.0-only.txt",
                      "licenses/Qt/LICENSES/GPL-3.0-only.txt", "licenses/Qt/source/clang-acle.patch",

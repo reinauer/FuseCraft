@@ -24,8 +24,8 @@ family FITTER_LC4064 {
     exchange { format = 10 executable = "machfitr" options = [alternate_keywords, jedec_keyword, omit_plus] }
     extensions { names = [] functions = [] }
     aliases {
-        names = ["d", "t", "l", "ck", "le", "ce", "ar", "ap", "oe"]
-        values = ["REG", "T", "G", "C", "C", "CE", "RE", "PR", "OE"]
+        names = ["d", "t", "l", "ck", "le", "ce", "ar", "ap", "oe", "io", "reg"]
+        values = ["REG", "T", "G", "C", "C", "CE", "RE", "PR", "OE", "PIN", "FB"]
     }
     arguments { kinds = [pla_file, none] values = ["", ""] }
 

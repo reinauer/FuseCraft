@@ -41,12 +41,38 @@ with D flip-flops instead is proved equivalent from power-up (jedcompare
 machfitr refuses an output on a pin whose I/O cell drives no pad
 (lc4128v-tq100 pin 23) and cupl reports the failed fit.
 
+The pin and the macrocell of outputs with an output enable, on
+lc4032v-tq48 and lc4256v-tq100 with the pins the fitter places: a
+combinational output read at its pin (t.io) and by its bare name, which
+cupl then writes as its macrocell (t.reg), a register read the same way,
+the same on a pin declared active low, whose pin reads as the complement
+of its level, and a combinational output and a register read only at
+their pins. jedsim steps each map through 120 random clock cycles, each
+tristate pin enabled, disabled and left open, or disabled and driven from
+outside, and every output is compared with a model of the design. These
+fits write the report (design.fit) with the path delays at the fastest
+grade, and no netlist.
+
+The path delays: a design with a combinational output, a register with a
+reset of its own, a counter with a shared reset and an output with an
+enable, fitted to lc4032v-tq48 with PROPERTY lattice { tPD = 7.5;
+timing_netlist = on }, reports the delays the LC4032V-75 specifies, and
+cupl writes design.vo and design.sdo. With Icarus Verilog on PATH the
+netlist, annotated from its SDF file and compiled with the cell library
+staged in share/lincupl/verilog, shows the reported tPD, tCO, tR, tOE and
+tOD.
+
+A design for mach445 that reads a tristate combinational output and a
+tristate register at their pins and their macrocells (x.PIN, x.FB in the
+PLA) fits.
+
 Usage: machfitr_lc4k.py <bindir>
 """
 import os
 from pathlib import Path
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -468,6 +494,164 @@ def output_enables(work, jed):
     return enables, bus
 
 
+# ---- reads of the pin and the macrocell ----------------------------------
+# t and u combinational, e, f and g registers, all with an output enable;
+# f on a pin declared active low.  r, r4, r2, r3 and r5 read the pins, s,
+# s2 and s3 the macrocells (s = t, s2 = e and s3 = f are written as t.reg,
+# e.reg and f.reg, as t, e and f are also read at their pins).
+READS = '''PIN = a; PIN = b; PIN = d; PIN = en;
+PIN = t; PIN = r; PIN = s; PIN = u; PIN = r4;
+PIN = e; PIN = r2; PIN = s2; PIN = !f; PIN = r3; PIN = s3; PIN = g; PIN = r5;
+t = a; t.oe = b; r = t.io; s = t;
+u = !a; u.oe = b; r4 = u.io;
+e.d = d; f.d = d $ a; g.d = !d;
+[e, f, g].ck = clk;
+[e, f, g].oe = en;
+r2 = e.io; s2 = e;
+r3 = f.io; s3 = f;
+r5 = g.io;
+'''
+READ_PINS = ['a', 'b', 'd', 'en', 't', 'r', 's', 'u', 'r4', 'e', 'r2', 's2', 'f', 'r3', 's3', 'g', 'r5']
+# part: clock pin, the speed grade the report takes without tPD
+READ_PARTS = {'lc4032v-tq48': (43, '-25'), 'lc4256v-tq100': (89, '-3')}
+
+
+def step_reads(work, jed, pins, seed):
+    """jedsim through random cycles; every output against the model"""
+    rng = random.Random(seed)
+    commands, expect = [], []
+    level = {0: 'L', 1: 'H'}
+
+    def drive(levels):
+        commands.append('set ' + ' '.join('P%d=%s' % (pins[k], v) for k, v in levels.items()))
+
+    # Power-up: the registers are low, also f on its active-low pin.
+    drive(dict(clk=0, a=0, b=0, d=0, en=0, t='*', u='*', e='*', f='*', g='*'))
+    commands.append('step')
+    expect.append(('power-up', dict(s2='L', s3='L', t='Z', u='Z', e='Z', f='Z', g='Z')))
+    for n in range(120):
+        a, b, d, en = (int(rng.random() < 0.5) for _ in range(4))
+        qe, qf, qg = d, d ^ a, 1 - d
+        # The level the device drives on each tristate pin, None when off;
+        # f drives the complement of its register.
+        out = dict(t=a if b else None, u=1 - a if b else None, e=qe if en else None,
+                   f=1 - qf if en else None, g=qg if en else None)
+        levels = dict(a=a, b=b, d=d, en=en)
+        pad = {}
+        for name, value in out.items():
+            if value is not None or rng.random() < 0.3:
+                levels[name] = '*'
+                pad[name] = value
+            else:
+                levels[name] = pad[name] = int(rng.random() < 0.5)
+        drive(levels)
+        commands.append('clock P%d' % pins['clk'])
+        want = {name: 'Z' if value is None else level[value] for name, value in out.items()}
+        want.update(s=level[a], s2=level[qe], s3=level[qf])
+        # A pin left open is not checked; f.io is the complement of its pin.
+        for reader, name, flip in (('r', 't', 0), ('r4', 'u', 0), ('r2', 'e', 0), ('r3', 'f', 1),
+                                   ('r5', 'g', 0)):
+            if pad[name] is not None:
+                want[reader] = level[pad[name] ^ flip]
+        expect.append(('cycle %d a=%d b=%d d=%d en=%d %s' % (
+            n, a, b, d, en, ' '.join('%s=%s' % (k, levels[k]) for k in out)), want))
+    shows = simulate(work, jed, commands)
+    assert len(shows) == len(expect), (len(shows), len(expect))
+    for got, (what, want) in zip(shows, expect):
+        for signal, value in want.items():
+            assert got.get(pins[signal]) == value, '%s: %s: %s (pin %d) is %s, want %s\n%s' % (
+                jed, what, signal, pins[signal], got.get(pins[signal]), value, got)
+    return len(expect)
+
+
+# ---- path delays ---------------------------------------------------------
+# y = a & b; q a register with a reset of its own; c and e a counter with a
+# shared reset; z = a enabled by g.  The LC4032V-75 specifies tPD 8.0 ns
+# through a macrocell and the output routing pool, tS 4.5, tH 0.0, tCO 4.5
+# from a register driving the I/O cell of its own number directly, tR 9.0
+# through the pool and fMAX 168 MHz; tORP is 0.05 ns.
+TIMED = '''property lattice { tPD = 7.5; timing_netlist = on };
+PIN 43 = clk; PIN = a; PIN = b; PIN = d; PIN = r1; PIN = r2; PIN = g;
+PIN = y; PIN = q; PIN = c; PIN = e; PIN = z;
+y = a & b;
+q.d = d; q.ck = clk; q.ar = r1;
+c.d = !c; e.d = c;
+[c, e].ck = clk; [c, e].ar = r2;
+z = a; z.oe = g;
+'''
+TIMED_TB = '''`timescale 1ns/1ps
+module tb;
+    reg a = 0, b = 1, d = 0, clk = 0, r1 = 0, r2 = 1, g = 0;
+    wire y, q, c, e, z;
+    timed dut (.a(a), .b(b), .d(d), .clk(clk), .r1(r1), .r2(r2), .g(g), .y(y), .q(q), .c(c), .e(e), .z(z));
+    realtime t0;
+    initial begin
+        #100 t0 = $realtime; a = 1; @(y) $display("tPD %0.2f", $realtime - t0);
+        #100 d = 1; #100 t0 = $realtime; clk = 1; @(q) $display("tCO %0.2f", $realtime - t0);
+        #100 clk = 0; #100 t0 = $realtime; r1 = 1; @(q) $display("tR %0.2f", $realtime - t0);
+        #100 t0 = $realtime; g = 1; @(z) $display("tOE %0.2f", $realtime - t0);
+        #100 t0 = $realtime; g = 0; @(z) $display("tOD %0.2f", $realtime - t0);
+        #100 $finish;
+    end
+endmodule
+'''
+
+
+def delay_table(report, title):
+    """The rows of a table of the path delays, by their second column."""
+    lines = report.split('** Path Delays **')[1].split('\n' + title + '\n')[1].split('\n\n')[0].splitlines()
+    return {line.split()[1]: line.split() for line in lines[1:]}
+
+
+def check_timed(work, cells):
+    """the report of the fit at grade -75, and the netlist against it"""
+    fitted(work, 'timed', 'lc4032v-tq48', TIMED)
+    report = (work / 'timed.fit').read_text()
+    assert 'speed grade -75 ' in report, report
+    assert (work / 'timed.vo').is_file() and (work / 'timed.sdo').is_file(), sorted(os.listdir(work))
+    outputs, registers = delay_table(report, 'Outputs'), delay_table(report, 'Registers')
+
+    def ns(text, row=None, pool=0):
+        """a delay rounded to 0.1 ns; tORP (0.05 ns) added (pool 1) when
+        the output does not use the pool, taken off (pool -1) when it does"""
+        value = float(text)
+        if row is not None and (row[4] == 'ORP') == (pool < 0):
+            value += pool * 0.05
+        return round(value + 1e-9, 1)
+
+    y, q = outputs['y'], outputs['q']
+    assert ns(y[5], y, 1) == 8.0, ('tPD', y)
+    for name in ('q', 'c', 'e'):
+        assert ns(outputs[name][7], outputs[name], -1) == 4.5, ('tCO', outputs[name])
+    assert q[10] == 'r1' and ns(q[9], q, 1) == 9.0, ('tR', q)
+    reg = registers['q']
+    assert reg[3] == 'clk' and reg[4] == 'block' and ns(reg[5]) == 4.5 and ns(reg[6]) == 0.0, reg
+    clock = re.search(r'^clk \(block, 3 registers\): register to register \S+ ns \(c to [ce]\), '
+                      r'fMAX (\S+) MHz$', report, re.M)
+    assert clock and abs(float(clock.group(1)) - 168) <= 1, report
+    if shutil.which('iverilog') is None or shutil.which('vvp') is None:
+        print('iverilog is not installed: the timing simulation is skipped')
+        return 1
+    (work / 'tb.v').write_text(TIMED_TB)
+    build = subprocess.run(['iverilog', '-g2012', '-gspecify', '-DLINCUPL_SDF_ANNOTATE', '-o', 'sim', 'tb.v',
+                            'timed.vo', str(cells)], cwd=work, capture_output=True, text=True, timeout=300)
+    assert build.returncode == 0, build.stdout + build.stderr
+    sim = subprocess.run(['vvp', '-n', 'sim'], cwd=work, capture_output=True, text=True, timeout=300)
+    got = dict(re.findall(r'^(t\w+) (\S+)$', sim.stdout, re.M))
+    z = outputs['z']
+    want = {'tPD': y[5], 'tCO': q[7], 'tR': q[9], 'tOE': z[11], 'tOD': z[12]}
+    assert got == want, ('simulated', got, 'reported', want, sim.stdout + sim.stderr)
+    return 2
+
+
+# ---- MACH 4: reads of the pin and the macrocell ---------------------------
+MACH_READS = '''PIN 13 = clk; PIN = a; PIN = b; PIN = d; PIN = en;
+PIN = t; PIN = r; PIN = s; PIN = e; PIN = r2; PIN = s2;
+t = a; t.oe = b; r = t.io; s = t;
+e.d = d; e.ck = clk; e.oe = en; r2 = e.io; s2 = e;
+'''
+
+
 with tempfile.TemporaryDirectory(prefix='machfitr_lc4k ') as tmp:
     work = Path(tmp)
     checks = 0
@@ -558,5 +742,29 @@ with tempfile.TemporaryDirectory(prefix='machfitr_lc4k ') as tmp:
     assert p.returncode != 0 and 'pin 23 is an input only' in output, output
     assert 'Fitter could not fit design' in output and not jed.exists(), output
 
+    # The pin and the macrocell of outputs with an output enable.
+    for seed, (device, (clock, grade)) in enumerate(READ_PARTS.items()):
+        name = 'reads%d' % seed
+        jed = fitted(work, name, device, 'PIN %d = clk;\n' % clock + READS)
+        ilb = re.search(r'^\.ilb (.*)$', (work / (name + '.pla')).read_text(), re.M).group(1).split()
+        assert {'t.PIN', 't.FB', 'u.PIN', 'e.PIN', 'e.FB', 'f.PIN', 'f.FB', 'g.PIN'} <= set(ilb), (device, ilb)
+        pins = note_pins(jed)
+        assert set(pins) == {'clk', *READ_PINS}, (device, pins)
+        # The report, at the fastest grade, and no netlist without the property.
+        report = (work / (name + '.fit')).read_text()
+        assert 'speed grade %s ' % grade in report, (device, report)
+        assert not (work / (name + '.vo')).exists(), device
+        checks += step_reads(work, jed, pins, seed)
+
+    # The path delays and the timing simulation netlist.
+    checks += check_timed(work, bindir.parent / 'share/lincupl/verilog/lc4k_cells.v')
+
+    # MACH 4: x.PIN and x.FB in the PLA.
+    fitted(work, 'mach', 'mach445', MACH_READS)
+    ilb = re.search(r'^\.ilb (.*)$', (work / 'mach.pla').read_text(), re.M).group(1).split()
+    assert {'t.PIN', 't.FB', 'e.PIN', 'e.FB'} <= set(ilb), ilb
+    checks += 1
+
 print(f'PASS: {len(maps)} hand-written maps proved equal, {len(PARTS)} parts fitted and stepped, '
-      f'D and T counters equivalent on 2 parts ({checks} checks)')
+      f'D and T counters equivalent on 2 parts, pin and macrocell reads on {len(READ_PARTS)} parts, '
+      f'path delays and netlist ({checks} checks)')

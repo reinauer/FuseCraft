@@ -542,19 +542,24 @@ if(NOT EMSCRIPTEN)
             ${_device_install_depends})
 endif()
 
-# Cell libraries of the Verilog netlists the ATF150x fitters and xc95fit
-# write (-str Verilog_sim): staged beside the device library, where the
-# tests and the macOS bundle take them from, and installed to
-# share/lincupl/verilog.
+# Cell libraries of the Verilog netlists the ATF150x fitters, xc95fit and
+# machfitr (ispMACH 4000) write (-str Verilog_sim): staged beside the device
+# library, where the tests and the macOS bundle take them from, and
+# installed to share/lincupl/verilog.
 set(LINCUPL_FIT150X_CELLS "${CMAKE_CURRENT_SOURCE_DIR}/src/fit150x/atf150x_cells.v")
 set(LINCUPL_XC95FIT_CELLS "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit/xc95xl_cells.v")
 set(LINCUPL_TIMING_CHECKS "${CMAKE_CURRENT_SOURCE_DIR}/src/shared/lincupl_timing_checks.v")
 configure_file("${LINCUPL_FIT150X_CELLS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/atf150x_cells.v" COPYONLY)
 configure_file("${LINCUPL_XC95FIT_CELLS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/xc95xl_cells.v" COPYONLY)
 configure_file("${LINCUPL_TIMING_CHECKS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/lincupl_timing_checks.v" COPYONLY)
+set(_verilog_cells "${LINCUPL_FIT150X_CELLS}" "${LINCUPL_XC95FIT_CELLS}" "${LINCUPL_TIMING_CHECKS}")
+if(LINCUPL_BUILD_MACHFITR)
+    # OpenMACHXL names its cell library MACHXL_LC4K_CELLS.
+    configure_file("${MACHXL_LC4K_CELLS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/lc4k_cells.v" COPYONLY)
+    list(APPEND _verilog_cells "${MACHXL_LC4K_CELLS}")
+endif()
 if(NOT EMSCRIPTEN)
-    install(FILES "${LINCUPL_FIT150X_CELLS}" "${LINCUPL_XC95FIT_CELLS}" "${LINCUPL_TIMING_CHECKS}"
-            DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/verilog")
+    install(FILES ${_verilog_cells} DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/verilog")
 endif()
 
 # Help pages of the GUI programs (doc/help): staged into

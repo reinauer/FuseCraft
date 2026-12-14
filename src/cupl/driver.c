@@ -436,6 +436,121 @@ static int cuplk_fitter_args(char *text, char **argv, int capacity)
     return count;
 }
 
+/* -------------------------------------------------------------------------
+ * ispMACH 4000 fits
+ *
+ * machfitr takes the timing options of an ispMACH 4000 fit on its command
+ * line (-str NAME VALUE) and writes the fit report into the directory that
+ * --fitter-reports names, as <stem>.rpt.  A design gives the options in a
+ * PROPERTY lattice statement, which fusemap copies into the PLA as
+ * "#$ PROPERTY lattice NAME = VALUE" lines; the timing options among them
+ * become -str options.  The
+ * report goes to a temporary directory of the kernel and is then moved
+ * beside the PLA as <stem>.fit, where the other fitters write theirs.
+ * ------------------------------------------------------------------------- */
+
+#define LC4K_REPORT_LETTER 'R'
+
+static const char *const k_lc4k_options[] = { "timing_report", "tPD", "Verilog_sim", "timing_netlist" };
+#define LC4K_OPTIONS (int)(sizeof(k_lc4k_options) / sizeof(k_lc4k_options[0]))
+
+typedef struct {
+    char value[LC4K_OPTIONS][64]; /* "" not given */
+    char report_dir[32];          /* temporary directory of the report */
+    char report[PATH_MAX];        /* <report_dir>/<stem>.rpt */
+    char fit[PATH_MAX];           /* <pla dir>/<stem>.fit */
+} lc4k_fit_t;
+
+static int lc4k_device(const char *fitter, const char *device)
+{
+    return strcasecmp(fitter, "machfitr") == 0 &&
+           (strncasecmp(device, "lc4", 3) == 0 || strncasecmp(device, "la4", 3) == 0);
+}
+
+/* the options of the PROPERTY lattice lines of the PLA */
+static void lc4k_read_options(lc4k_fit_t *fit, const char *pla)
+{
+    char line[512];
+    FILE *fp = fopen(pla, "rt");
+    if (fp == NULL) {
+        return;
+    }
+    int size;
+    while ((size = cuplk_read_line(fp, line, sizeof(line))) != -1) {
+        char klass[32], name[64], value[64];
+        int used = 0;
+        if (size < 0 || sscanf(line, "#$ PROPERTY %31s %63[^ =] = %n", klass, name, &used) != 2 || used == 0 ||
+            strcasecmp(klass, "lattice") != 0) {
+            continue;
+        }
+        lincupl_strcpy_trunc(value, sizeof(value), line + used);
+        size_t n = strlen(value);
+        while (n > 0 && (value[n - 1] == ';' || isspace((unsigned char)value[n - 1]))) {
+            value[--n] = '\0';
+        }
+        int i = 0;
+        while (i < LC4K_OPTIONS && strcasecmp(name, k_lc4k_options[i]) != 0) {
+            i++;
+        }
+        /* other names, such as TIMER_DIV, are not options of the fit */
+        if (i == LC4K_OPTIONS || n == 0) {
+            continue;
+        }
+        lincupl_strcpy_trunc(fit->value[i], sizeof(fit->value[i]), value);
+    }
+    fclose(fp);
+}
+
+/* Adds the options and the report directory to argv; argv must have room
+ * for 3 * LC4K_OPTIONS + 2 more arguments. */
+static int lc4k_prepare(lc4k_fit_t *fit, const char *pla, char **argv, int argc)
+{
+    char dir[PATH_MAX], stem[PATH_MAX];
+    memset(fit, 0, sizeof(*fit));
+    lincupl_split_path(pla, dir, sizeof(dir), stem, sizeof(stem), NULL, 0);
+    lc4k_read_options(fit, pla);
+    for (int i = 0; i < LC4K_OPTIONS; i++) {
+        if (fit->value[i][0] != '\0') {
+            argv[argc++] = (char *)"-str";
+            argv[argc++] = (char *)k_lc4k_options[i];
+            argv[argc++] = fit->value[i];
+        }
+    }
+    snprintf(fit->report_dir, sizeof(fit->report_dir), "C%c%s", LC4K_REPORT_LETTER, g_pid_buf + 1);
+    snprintf(fit->report, sizeof(fit->report), "%s/%s.rpt", fit->report_dir, stem);
+    snprintf(fit->fit, sizeof(fit->fit), "%s%s.fit", dir, stem);
+    argv[argc++] = (char *)"--fitter-reports";
+    argv[argc++] = fit->report_dir;
+    /* a fit that fails leaves no report of an earlier one */
+    unlink(fit->report);
+    unlink(fit->fit);
+    return argc;
+}
+
+/* moves the report beside the PLA as <stem>.fit */
+static void lc4k_finish(const lc4k_fit_t *fit)
+{
+    FILE *in = fopen(fit->report, "rb");
+    if (in != NULL) {
+        FILE *out = fopen(fit->fit, "wb");
+        if (out != NULL) {
+            char buf[8192];
+            size_t n;
+            while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
+                fwrite(buf, 1, n, out);
+            }
+            fclose(out);
+        }
+        fclose(in);
+        unlink(fit->report);
+    }
+#ifdef _WIN32
+    _rmdir(fit->report_dir);
+#else
+    rmdir(fit->report_dir);
+#endif
+}
+
 /* run the fitter named in runfit.$$$ (see above) and wait for it; sets
  * *phase_ret to 1 if the program cannot be found or started.  *no_fit is
  * set instead of an error when the design does not fit with the XOR form,
@@ -481,7 +596,8 @@ static int cuplk_run_fitter(int *phase_ret, int *no_fit, int quiet)
 
     char program[PATH_MAX];
     char wine_cmd[PATH_MAX];
-    char *argv[CUPLK_FITTER_MAX_ARGS + 8];
+    char *argv[CUPLK_FITTER_MAX_ARGS + 8 + 3 * LC4K_OPTIONS + 2];
+    static lc4k_fit_t lc4k;
     int argc = 0;
 
     int kind = runfit_find_fitter(fitter, g_na[2], program, sizeof(program));
@@ -511,7 +627,11 @@ static int cuplk_run_fitter(int *phase_ret, int *no_fit, int quiet)
         *phase_ret = 1;
         return 0;
     }
+    int lc4k_fit = count > 0 && lc4k_device(fitter, device);
     argc += count;
+    if (lc4k_fit) {
+        argc = lc4k_prepare(&lc4k, argv[argc - count], argv, argc);
+    }
     argv[argc] = NULL;
 
     print_flushed("%s\n", fitter);
@@ -530,6 +650,9 @@ static int cuplk_run_fitter(int *phase_ret, int *no_fit, int quiet)
     }
     const char *progs[] = { argv[0], NULL };
     int rc = runfit_spawn(progs, argv, fitter_dir_env);
+    if (lc4k_fit) {
+        lc4k_finish(&lc4k);
+    }
     /* exit status 127 counts as a failure to start, as from a shell that
      * did not find the program */
     if (rc == RUNFIT_NOT_STARTED || rc == 127) {

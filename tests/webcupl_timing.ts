@@ -49,6 +49,36 @@ test("ATF report retains endpoints, zero hold, estimate markers and clock limits
   );
   assert.ok(!report.notes.some((note) => note.includes("Creating pla")));
 });
+test("ispMACH 4000 reports keep the Path column out of the delays", () => {
+  const report = parseTimingReport(
+    "t.fit",
+    `Design t fitted to lc4032v-tq48 (LC4032V-T48)
+
+** Path Delays **
+
+Timing model : LC4032V, speed grade -5 (5 ns)
+
+Outputs
+Pin   Output          Type Slew Path      tPD from               tCO clock               tR from               tOE    tOD OE
+3     q               D    fast direct      - -                 3.35 clk                  - -                    -      - on
+44    t               C    fast ORP      5.45 a                    - -                    - -                 9.00   9.00 global
+
+Registers
+MC    Register        Type Clock           Kind       tSU    tH data             tSU CE  tH CE
+A6    q               D    clk             block     3.00  0.00 d                     -      -
+`,
+  );
+  assert.equal(report.device, "LC4032V");
+  assert.equal(report.grade, "-5");
+  assert.ok(!report.notes.some((note) => note.includes("Unrecognized")));
+  const delays = report.paths.map((path) => [path.kind, path.from, path.to, path.delay.value]);
+  assert.deepEqual(delays.slice(0, 2), [
+    ["tCO", "clk", "q", 3.35],
+    ["tPD", "a", "t", 5.45],
+  ]);
+  assert.equal(report.registers.length, 1);
+  assert.equal(report.registers[0].setup.value, 3);
+});
 test("unavailable timing data has no fabricated limits", () => {
   const report = parseTimingReport(
     "missing.fit",

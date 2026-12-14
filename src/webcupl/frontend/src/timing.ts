@@ -83,6 +83,8 @@ export function parseTimingReport(path: string, text: string): TimingReport {
     report.format = 'atf150x';
     let section = '';
     let note = '';
+    // machfitr's ispMACH 4000 reports have a Path column after Slew.
+    let pathColumn = false;
     const flush = () => {
       if (note) report.notes.push(note);
       note = '';
@@ -120,7 +122,11 @@ export function parseTimingReport(path: string, text: string): TimingReport {
       }
       const fields = line.split(/\s+/);
       if (section === 'Outputs') {
-        if (fields[0] === 'Pin') continue;
+        if (fields[0] === 'Pin') {
+          pathColumn = fields[4] === 'Path';
+          continue;
+        }
+        if (pathColumn) fields.splice(4, 1);
         if (fields.length < 13 || !/^(?:\d+|[A-Z]+\d+)$/.test(fields[0])) {
           report.notes.push('Unrecognized output timing row: ' + line);
           continue;
@@ -150,7 +156,7 @@ export function parseTimingReport(path: string, text: string): TimingReport {
       }
       if (section === 'Registers') {
         if (fields[0] === 'MC') continue;
-        if (![8, 10].includes(fields.length) || !/^(?:\d+|FB\d+_\d+)$/.test(fields[0])) {
+        if (![8, 10].includes(fields.length) || !/^(?:\d+|FB\d+_\d+|[A-Z]+\d+)$/.test(fields[0])) {
           report.notes.push('Unrecognized register timing row: ' + line);
           continue;
         }

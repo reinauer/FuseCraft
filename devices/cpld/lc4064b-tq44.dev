@@ -92,6 +92,8 @@ device "lc4064b-tq44" {
             row("ar", "RE"),
             row("ap", "PR"),
             row("oe", "OE"),
+            row("io", "PIN"),
+            row("reg", "FB"),
         ]
     }
 
