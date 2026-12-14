@@ -40,7 +40,7 @@
 #include <ctype.h>
 #include "../xc95fit/xc95_dev.h"
 
-enum { X_MAX_NODES = 200000, X_MAX_DEPTH = 4096, X_MAX_EVENTS = 256, X_PINS = 256,
+enum { X_MAX_NODES = 200000, X_MAX_DEPTH = 4096, X_MAX_EVENTS = 256,
        X_MAX_MCS = XC95_MAX_FBS * XC95_MCS, X_MAX_HOLDS = XC95_MAX_FBS * XC95_MAX_IMUX + 4 };
 /* X_HOLD: a source of the logic read through a hold (see above) */
 enum { X_CONST, X_WIRE, X_NOT, X_AND, X_OR, X_XOR, X_PAD, X_STATE, X_INVALID, X_HOLD };
@@ -654,7 +654,7 @@ int jed95_load(const uint8_t *fuses, unsigned nfuses, unsigned pins,
     }
     find_loops();
     snprintf(g_device_name, sizeof(g_device_name), "%s%s", d->name, p->name);
-    if (!jed95_wide()) jed_device_view(p->n_pins, chip->pad, chip->sequential);
+    jed_device_view(p->n_pins, chip->pad, chip->sequential);
     return 1;
 }
 
@@ -893,9 +893,9 @@ static int transition(const uint8_t *drive, int pass, uint8_t *pins, uint8_t *no
 
 void jed95_step(int pass)
 {
-    uint8_t pins[X_PINS + 1] = {0}, nodes[X_PINS + 1] = {0}, drive[X_PINS + 1];
     if (!chip) return;
-    memset(drive, LV_HIGHZ, sizeof(drive));
+    uint8_t *pins = chip->levels, *nodes = chip->internal, *drive = chip->stimulus;
+    memset(drive, LV_HIGHZ, chip->slots);
     for (int i = 0; i < g_value_count; i++) {
         const order_t *o = &g_order[i];
         int p = o->sym->pin;

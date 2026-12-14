@@ -289,7 +289,7 @@ static struct {
     const devdecode_pal_v_t *pal_v_decoder;
     uint16_t row_mask[512];    /* selected sum-term rows, indexed by array */
     uint8_t gated_clock[512];  /* AND the product clock with the global pin */
-    jpin_t pins[MAX_PINS + 1];  /* by pin number */
+    jpin_t *pins;              /* by pin number */
     column_t columns[MAX_COLUMNS];
     int ncolumns;
     int16_t unknown_sym;        /* the input of unknown columns, -1 none */
@@ -2529,7 +2529,11 @@ static void prepare_m16(void)
 static void collect_pins(void)
 {
     int count = dev_section_count(DEV_SEC_PINS);
-    g_jed.npins = dev_header()[HDR_PINS];
+    /* Only the synthesized device views have one record per position.
+     * Real libraries also carry separate feedback records and aliases. */
+    g_jed.npins = (matrix_active() || jed95_active()) ? count : dev_header()[HDR_PINS];
+    int limit = g_jed.npins > MAX_PINS ? g_jed.npins : MAX_PINS;
+    g_jed.pins = alloc_tracked((limit + 1) * sizeof(*g_jed.pins), "JEDEC pin records");
     g_jed.nsignals = g_jed.npins;
     g_jed.atf = atf_family();
     g_jed.hd = v8_latched();
@@ -2537,7 +2541,7 @@ static void collect_pins(void)
     g_jed.peel = g_jed.feedback_decoder != NULL;
     memset(g_jed.row_mask, 0xff, sizeof(g_jed.row_mask));
     g_jed.ncolumns = 0;
-    for (int p = 0; p <= MAX_PINS; p++) {
+    for (int p = 0; p <= limit; p++) {
         jpin_t *pin = &g_jed.pins[p];
         memset(pin, 0, sizeof(*pin));
         pin->in_rec = pin->reg_rec = pin->column = pin->node = pin->array = pin->off_enable = -1;
@@ -2630,8 +2634,7 @@ static void collect_pins(void)
             pin->column = (int16_t)g_jed.ncolumns++;
         }
     }
-    /* g_jed.pins holds pin numbers up to MAX_PINS */
-    if (g_jed.nsignals < 0 || g_jed.nsignals > MAX_PINS) {
+    if (g_jed.nsignals < 0 || g_jed.nsignals > limit) {
         fatal_error(ERR_BAD_LIBRARY, g_args[2]);
     }
     if (g_jed.v8) {
@@ -3776,7 +3779,7 @@ static int add_symbol(const char *name, const char *type, int pin, int kind, int
  * the outputs of a term (the registers of a common reset) in this order. */
 static void build_symbols(void)
 {
-    int order[MAX_PINS + 1];
+    int *order = alloc_tracked((g_jed.nsignals + 1) * sizeof(*order), "pin order");
     g_syms = alloc_tracked(((size_t)g_jed.nsignals * 9 + 3) * sizeof(sym_t), "symbol table");
     g_nsyms = 0;
     add_symbol("", "", 0, KIND_CONST0, 0, -1, -1);
@@ -5453,7 +5456,7 @@ sym_t *jedec_pin_symbol(const char *name, int *inverted, int *node_level)
     int numbered = (name[0] == 'P' || name[0] == 'p') && name[1] >= '1' && name[1] <= '9';
     if (numbered) {
         for (const char *p = name + 1; *p != '\0'; p++) {
-            if (*p < '0' || *p > '9' || number > MAX_PINS)
+            if (*p < '0' || *p > '9' || number > g_jed.nsignals)
                 return NULL;
             number = number * 10 + (*p - '0');
         }
@@ -5621,17 +5624,22 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
         if (!matrix)
             matrix = pld_equations(extra, device, g_jed.qp, g_jed.fuses, g_jed.nfuses);
         if (matrix < 0) fatal_error(ERR_JEDEC_DEVICE, "invalid GAL6001 or MAPL geometry or mode");
-        if (matrix && !interactive) return;
+        if (matrix && !interactive) {
+            if (!(flags & JLOAD_COUNTED) && extra->npins >= SIM_TRUTH_PINS)
+                fatal_error(ERR_JEDEC_DEVICE, "package requires the counted simulator interface");
+            return;
+        }
         if (matrix) matrix_open();
     }
     int graph = matrix_active() ||
                 jed150x_load(g_jed.fuses, g_jed.nfuses, g_jed.qp, device, design);
-    if (!graph && jed95_load(g_jed.fuses, g_jed.nfuses, g_jed.qp, device, part, flags & JLOAD_COUNTED)) {
+    if (!graph && jed95_load(g_jed.fuses, g_jed.nfuses, g_jed.qp, device, part,
+                             interactive || (flags & JLOAD_COUNTED))) {
         graph = 1;
         g_pld.use_names = jed95_same_package(g_pld.device);
         /* The legacy .dl image has a one-byte package size. The counted
          * interface uses the family package directly instead. */
-        if (jed95_wide()) return;
+        if (jed95_wide() && !interactive) return;
     } else if (!graph && jed4k_load(g_jed.fuses, g_jed.nfuses, g_jed.qp, device, part, design,
                                     flags & JLOAD_COUNTED)) {
         graph = 1;

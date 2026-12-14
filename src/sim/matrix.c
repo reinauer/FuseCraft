@@ -12,7 +12,7 @@ static struct {
     sim_seq_model_t *model;
     sim_seq_view_t pins;
     uint8_t *state, *next;
-    uint8_t input[SIM_TRUTH_PINS], output[SIM_TRUTH_PINS];
+    uint8_t *input, *output, *drive, *outputs, *status;
 } matrix;
 
 sim_equations_t *matrix_equations(void) { return &matrix.equations; }
@@ -35,7 +35,9 @@ void jed_device_view(int count, const int *pads, int sequential)
     wr16(record + DEV_SEC_HEADER * DL_SECTION_HEADER_SIZE + 4, 1);
     wr32(record + DEV_SEC_PINS * DL_SECTION_HEADER_SIZE + 8, (uint32_t)pins);
     wr16(record + DEV_SEC_PINS * DL_SECTION_HEADER_SIZE + 4, (uint16_t)count);
-    record[header + 8] = (uint8_t)count;
+    /* The synthetic record has one entry per package position.
+     * Leave the legacy byte empty when the count only fits the section. */
+    if (count <= UINT8_MAX) record[header + 8] = (uint8_t)count;
     wr16(record + header + 0x19, sequential ? 1 : 0);
     for (int p = 1; p <= count; p++) {
         uint8_t *pin = record + pins + (p - 1) * DEV_PIN_REC_SIZE;
@@ -64,11 +66,17 @@ void matrix_open(void)
 {
     char reason[256];
     sim_equations_t *e = &matrix.equations;
-    if (!e->npins || e->npins >= SIM_TRUTH_PINS || e->npins > UINT8_MAX)
+    if (!e->npins || e->npins > INT16_MAX - 2)
         fatal_error(ERR_JEDEC_DEVICE, "package exceeds csim pin capacity");
     eq_finish(e);
     graph_from_equations(&matrix.graph, e);
-    int pads[SIM_TRUTH_PINS] = {0};
+    size_t slots = e->npins + 1;
+    int *pads = alloc_tracked(slots * sizeof(*pads), "package positions");
+    matrix.input = alloc_tracked(slots, "graph inputs");
+    matrix.output = alloc_tracked(slots, "graph outputs");
+    matrix.drive = alloc_tracked(slots, "graph stimulus");
+    matrix.outputs = alloc_tracked(slots, "graph response");
+    matrix.status = alloc_tracked(slots, "graph pin state");
     for (unsigned p = 1; p <= e->npins; p++) {
         matrix.input[p] = matrix.graph.pins[p].input;
         matrix.output[p] = matrix.graph.pins[p].output;
@@ -121,11 +129,12 @@ static int level(int value)
 
 void matrix_step(int pass)
 {
-    uint8_t drive[SIM_TRUTH_PINS], outputs[SIM_TRUTH_PINS] = {0};
-    uint8_t status[SIM_TRUTH_PINS];
+    uint8_t *drive = matrix.drive, *outputs = matrix.outputs, *status = matrix.status;
+    size_t slots = matrix.pins.npins + 1;
     char reason[256];
     if (!pass) fatal_error(ERR_JEDEC_DEVICE, "csim preload needs a physical storage binding");
-    memset(drive, SIM_SEQ_X, sizeof(drive));
+    memset(drive, SIM_SEQ_X, slots);
+    memset(outputs, 0, slots);
     for (unsigned i = 0; i < matrix.pins.noutputs; i++)
         drive[matrix.pins.outputs[i]] = SIM_SEQ_RELEASE;
     for (int i = 0; i < g_value_count; i++) {
@@ -142,7 +151,7 @@ void matrix_step(int pass)
     }
     if (!sim_seq_step_n(matrix.model, matrix.state, matrix.next, drive,
                         SIM_SEQ_ALLOW_UNKNOWN | SIM_SEQ_DRIVE_OUTPUTS,
-                        outputs, status, matrix.pins.npins+1, reason, sizeof(reason)))
+                        outputs, status, slots, reason, sizeof(reason)))
         fatal_error(ERR_JEDEC_DEVICE, reason);
     uint8_t *old = matrix.state;
     matrix.state = matrix.next;

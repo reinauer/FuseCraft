@@ -203,6 +203,9 @@ static void write_pin_list(void)
  * write the P field. */
 void jedec_begin(void)
 {
+    if ((matrix_active() || jed95_active()) &&
+        dev_section_count(DEV_SEC_PINS) > JEDEC_MAX_PINS)
+        fatal_error(ERR_JEDEC_DEVICE, "package exceeds JEDEC vector writer capacity");
     jedec_find_power_pins();
     open_jedec_files();
     copy_fuse_data();
