@@ -5,7 +5,7 @@
 #include "graph.h"
 #include <string.h>
 
-enum language { OPAL, ALT, ABEL, AHDL };
+enum language { OPAL, ALT, ABEL, AHDL, PLUSASM };
 
 static const struct syntax {
     const char *low, *high, *inv, *product, *sum, *exclusive, *end;
@@ -13,12 +13,14 @@ static const struct syntax {
     {"gnd", "vcc", "/", "*", "+", ":+:", ""},
     {"gnd", "vcc", "!", "&", "#", "$", ""},
     {"0", "1", "!", "&", "#", "$", ";"},
-    {"GND", "VCC", "!", "&", "#", "$", ";"}
+    {"GND", "VCC", "!", "&", "#", "$", ";"},
+    {"GND", "VCC", "/", "*", "+", ":+:", ";"}
 };
 
 static void declarations(FILE *out, const graph_t *g, enum language lang)
 {
-    if (lang == AHDL) fputs("SUBDESIGN recovered\n(\n", out);
+    if (lang == PLUSASM) fputs("TITLE RECOVER\nCHIP RECOVER XEPLD\n", out);
+    else if (lang == AHDL) fputs("SUBDESIGN recovered\n(\n", out);
     else if (lang == ABEL) fputs("MODULE recovered\n", out);
     else fprintf(out, "chip recovered %s\n\n", g->device);
     for (unsigned i = 1; i <= g->npins; i++) {
@@ -26,15 +28,17 @@ static void declarations(FILE *out, const graph_t *g, enum language lang)
         if (!p->input && !p->output) continue;
         if (lang == AHDL)
             fprintf(out, "  %s : %s;\n", p->name, p->output ? "OUTPUT" : "INPUT");
+        else if (lang == PLUSASM) fprintf(out, "%s %s\n", p->output ? "OUTPUTPIN" : "INPUTPIN", p->name);
         else if (lang == ABEL) fprintf(out, "  %s pin %u;\n", p->name, i);
         else fprintf(out, "%s=%u\n", p->name, i);
     }
     if (lang == AHDL) fputs(")\nVARIABLE\n", out);
-    if (lang == AHDL || lang == ABEL) {
+    if (lang == AHDL || lang == ABEL || lang == PLUSASM) {
         for (unsigned i = 0; i < g->count; i++) {
             if (!g->nets[i].op) continue;
             int reg = g->nets[i].op == G_STATE;
             if (lang == AHDL) fprintf(out, "  n%u : %s;\n", i, reg ? "DFF" : "NODE");
+            else if (lang == PLUSASM) fprintf(out, "NODE n%u\n", i);
             else fprintf(out, "  n%u node istype '%s';\n", i, reg ? "reg" : "com");
         }
     }
@@ -51,18 +55,21 @@ static void storage(FILE *out, const storage_t *r, enum language lang)
 {
     const struct syntax *s = &syntax[lang];
     unsigned q = r->q;
-    fprintf(out, "  n%u.d = ", q);
+    fprintf(out, lang == PLUSASM ? "  n%u := " : "  n%u.d = ", q);
     if (r->sync_set) fprintf(out, "n%u %s ", r->sync_set, s->sum);
     if (r->enable != 1) fprintf(out, "(n%u %s ", r->enable, s->product);
     if (r->toggle) fprintf(out, "(n%u %s n%u)", q, s->exclusive, r->data);
     else fprintf(out, "n%u", r->data);
     if (r->enable != 1)
         fprintf(out, ") %s (%sn%u %s n%u)", s->sum, s->inv, r->enable, s->product, q);
-    fprintf(out, "%s\n  n%u.%s = n%u%s\n", s->end, q, lang <= ALT ? "c" : "clk",
+    fprintf(out, "%s\n  n%u.%s = n%u%s\n", s->end, q, lang <= ALT ? "c" : lang == PLUSASM ? "CLKF" : "clk",
             r->clock, s->end);
     if (lang == AHDL) {
         if (r->clear) fprintf(out, "  n%u.clrn = !n%u;\n", q, r->clear);
         if (r->preset) fprintf(out, "  n%u.prn = !n%u;\n", q, r->preset);
+    } else if (lang == PLUSASM) {
+        if (r->clear) fprintf(out, "  n%u.RSTF = n%u;\n", q, r->clear);
+        if (r->preset) fprintf(out, "  n%u.SETF = n%u;\n", q, r->preset);
     } else {
         if (r->clear) fprintf(out, "  n%u.%s = n%u%s\n", q, lang == ABEL ? "ar" : "re", r->clear, s->end);
         if (r->preset) fprintf(out, "  n%u.%s = n%u%s\n", q, lang == ABEL ? "ap" : "pr", r->preset, s->end);
@@ -71,7 +78,8 @@ static void storage(FILE *out, const storage_t *r, enum language lang)
 
 int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, size_t size)
 {
-    enum language lang = !strcmp(format, "ahdl") ? AHDL : !strcmp(format, "abel") ? ABEL :
+    enum language lang = !strcmp(format, "plusasm") ? PLUSASM :
+                         !strcmp(format, "ahdl") ? AHDL : !strcmp(format, "abel") ? ABEL :
                          !strcmp(format, "opal-alt") ? ALT : OPAL;
     const struct syntax *s = &syntax[lang];
     for (unsigned i = 0; i < g->nregs; i++) {
@@ -88,6 +96,14 @@ int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, 
     }
     for (unsigned i = 1; i <= g->npins; i++) {
         const pad_t *p = &g->pins[i];
+        if (lang == PLUSASM && p->output && (p->drain || p->enable != 1)) {
+            snprintf(error, size, "%s P%u: PLUSASM tristate control is unverified", g->device, i);
+            return 0;
+        }
+        if (lang == PLUSASM && (p->input || p->output) && strlen(p->name) > 31) {
+            snprintf(error, size, "%s P%u: PLUSASM identifier exceeds 31 characters", g->device, i);
+            return 0;
+        }
         if (p->input && p->output) {
             snprintf(error, size, "%s P%u: %s cannot preserve pad readback", g->device, i, format);
             return 0;

@@ -90,7 +90,7 @@ def boolean():
     f.write_bytes(gzip.decompress(stem.with_suffix('.jed.gz').read_bytes()))
     meta = json.loads(stem.with_suffix('.json').read_text())
     for fmt, args in [('opal', []), ('opal', ['-a']), ('abel', ['--profile=portable']),
-                      ('ahdl', ['--profile=portable'])]:
+                      ('ahdl', ['--profile=portable']), ('plusasm', ['--profile=portable'])]:
         opts = ['--format=' + fmt, *args]
         source = run('jedsim', '--equations', *opts, f)
         assert source == run('jed2pld', '-s', '-o', '-', *opts, f)
@@ -115,7 +115,7 @@ def boolean():
 
             actual = ''.join('LH'[evaluate('P%d' % meta['pins'][k])] for k in meta['outputs'])
             assert actual == expected, (opts, step, actual, expected)
-    for fmt in ('ahdl', 'abel'):
+    for fmt in ('ahdl', 'abel', 'plusasm'):
         run('jedsim', '--equations', '--format=' + fmt, f, expected=2)
     source = run('jedsim', '--equations', '--pld', '--profile=portable', f)
     assert re.search(r'Device\s+virtual;', source, re.I)

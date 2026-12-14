@@ -102,7 +102,8 @@ def test(tool):
         assert ''.join(x.split(f'P{out}=')[1][0] for x in result.splitlines()) == 'LHL', result
         fmt = run('--formats')
         for form in ('json', 'graph-json', 'verilog', 'vhdl', 'opal',
-                     'abel --profile=portable', 'ahdl --profile=portable', 'cupl --profile=portable'):
+                     'abel --profile=portable', 'ahdl --profile=portable',
+                     'plusasm --profile=portable', 'cupl --profile=portable'):
             assert form + '\tyes' in fmt, (name, fmt)
         assert 'cupl\tno' in fmt and 'galette\tno' in fmt
     assert len(names) == 27

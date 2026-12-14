@@ -157,7 +157,7 @@ def test(tool):
             assert run('-e', f'set BALL_{ball}=1;step;clock {c};set {d}=0;clock {c}') == out
         fmt = run('--formats')
         for kind in ['json', 'graph-json', 'verilog', 'vhdl', 'abel --profile=portable',
-                     'ahdl --profile=portable', 'opal']:
+                     'ahdl --profile=portable', 'plusasm --profile=portable', 'opal']:
             assert kind+'\tyes' in fmt, (name, fmt)
         assert 'cupl\tno' in fmt and 'galette\tno' in fmt
     for name, meta in special_images():

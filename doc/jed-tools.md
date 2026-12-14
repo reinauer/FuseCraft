@@ -1593,6 +1593,7 @@ jedsim --equations --format=opal -a board.jed > recovered.eqn
 jedsim --equations --format=graph-json board.jed > recovered.json
 jedsim --equations --format=abel --profile=portable board.jed > recovered.abl
 jedsim --equations --format=ahdl --profile=portable board.jed > recovered.tdf
+jedsim --equations --format=plusasm --profile=portable board.jed > RECOVER.PLD
 ```
 
 `--devices` lists decoder bindings with package sizes and fuse counts.
@@ -1610,6 +1611,14 @@ Use `jed2pld -o FILE` when replacing an existing source file.
 | `opal` | Boolean equations. `-a` selects `!`, `&`, `#` and `$` operators |
 | `galette`, `galasm` | GALasm syntax for representable DIP GAL16V8, GAL20V8, GAL22V10 and GAL20RA10 designs |
 | `abel`, `ahdl` | Experimental Boolean source requiring `--profile=portable`. The generic Boolean writers reject pad readback, transparent latches, nonzero initialization and combined asynchronous controls. Vendor compilation is unverified |
+| `plusasm` | Portable XEPLD equations for XACT 5.0 FITEQN. Requires `--profile=portable`. Save as `RECOVER.PLD`. Pin identifiers record source positions. The fitter assigns new positions. No VMF or partition constraints are generated |
+
+The PLUSASM writer supports Boolean nodes and edge-triggered D storage.
+It rejects tristate or open-drain drivers, pad readback, latches, dual-edge
+clocks, nonzero initialization and simultaneous asynchronous controls.
+Four example designs compiled in XACT 5.0 with
+`FITEQN -e RECOVER -p 73108-12PC84`. Review the resulting pin and
+fit reports and verify the behavior before using a new target.
 
 Portable CUPL retains used package positions 1 through 200. For a
 larger package it assigns higher positions in order to free virtual
