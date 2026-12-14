@@ -276,6 +276,22 @@ def main():
                 text = run('jedcompare', ['test.jed', 'test.jed'], work, 2)
                 assert 'package is ambiguous' in text, text
                 run('jedcompare', ['-d', device, 'test.jed', 'test.jed'], work)
+                image = work / 'test.jed'
+                template = image.read_text()
+                heading = f'JEDEC file for: ATF{part} PLCC44'
+                image.write_text(template.replace('unnamed map', 'Version 4.45\n' + heading))
+                run('jedcompare', ['test.jed', str(maps[part, 'AND2'])], work)
+                text = run('jedcompare', ['-d', f'f{part}tqfp44', 'test.jed', 'test.jed'], work, 2)
+                assert 'disagrees with programmer heading' in text, text
+                for title, error in [
+                    ('Comment ' + heading, 'package is ambiguous'),
+                    (heading + ' extra', 'package is ambiguous'),
+                    (heading + 'x', 'unknown ATF150x programmer package'),
+                    (heading.replace(str(part), '1508'), 'QF fuse count'),
+                    (heading + '\n' + heading.replace('PLCC', 'TQFP'), 'conflicting ATF150x'),
+                ]:
+                    image.write_text(template.replace('unnamed map', title))
+                    assert error in run('jedcompare', ['test.jed', 'test.jed'], work, 2)
             write_map(work, original, device, pins)
             text = (work / 'test.jed').read_text().replace('Device ', f'ATF{part}BE\nDevice ')
             (work / 'test.jed').write_text(text)
