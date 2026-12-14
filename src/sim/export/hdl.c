@@ -482,6 +482,11 @@ static int write_equations(FILE *out, const char *path, const char *library, con
         snprintf(error, size, "%s: native CUPL catalog cannot encode %u positions", e.device, e.npins);
         ok = 0;
     }
+    if (ok && format == SIM_EQ_PLD &&
+        (!strncmp(e.device, "xc73", 4) || !strncmp(e.device, "xc7236a", 7))) {
+        snprintf(error, size, "%s needs an XEPLD fitter, use --profile=portable", e.device);
+        ok = 0;
+    }
     if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "isplsi", 6)) {
         snprintf(error, size, "%s needs an ispLSI fitter, use --profile=portable", e.device);
         ok = 0;

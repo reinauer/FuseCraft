@@ -8,6 +8,7 @@ import sys
 import tempfile
 
 import jedsim_isplsi
+import jedsim_xepld
 import jedsim_cr2
 import jedsim_flash370
 import jedsim_max5000
@@ -39,7 +40,10 @@ def check(part, image, pins, exhaustive):
         assert source and source == run('jed2pld', '-s', '-o', '-', *args), (part, entry)
         if entry == 'plusasm --profile=portable':
             assert b'CHIP RECOVER XEPLD' in source
-            assert b' := ' in source and b'.CLKF = ' in source
+            if image == 'xe.jed':
+                assert b'OUTPUTPIN ' in source and b' := ' not in source
+            else:
+                assert b' := ' in source and b'.CLKF = ' in source
         if entry == 'cupl --profile=portable':
             pairs = re.findall(rb'^Pin (\d+) = [^;]+;(?:  /\* package P(\d+) \*/)?', source, re.M)
             assert {int(orig or pin) for pin, orig in pairs} == set(pins), (part, pairs)
@@ -54,7 +58,7 @@ def check(part, image, pins, exhaustive):
 
 
 def matrix():
-    for module, file in [(jedsim_isplsi, 'lsi.jed'),
+    for module, file in [(jedsim_xepld, 'xe.jed'), (jedsim_isplsi, 'lsi.jed'),
                          (jedsim_flash370, 'flash.jed'), (jedsim_cr2, 'cr.jed'),
                          (jedsim_max5000, 'max.jed'), (jedsim_max5000, 'max.pof')]:
         for i, (name, meta) in enumerate(module.images()):

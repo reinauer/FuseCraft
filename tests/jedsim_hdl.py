@@ -2,6 +2,7 @@
 """Simulate exported models against the independent design vectors."""
 from jedsim_equations import Runner
 from jedsim_packages import images
+from jedsim_xepld import images as xe_images
 from jedsim_isplsi import images as lsi_images
 from jedsim_flash370 import images as flash_images
 from jedsim_max5000 import images as max5_images
@@ -171,6 +172,8 @@ def main():
                 replay(tool, 'cr.jed', meta, sys.argv[2])
             for name, meta in cr2_images():
                 replay(tool, 'cr.jed', meta, sys.argv[2])
+            for name, meta in xe_images():
+                replay(tool, 'xe.jed', meta, sys.argv[2])
             for name, meta in lsi_images():
                 replay(tool, 'lsi.jed', meta, sys.argv[2])
             for name, meta in flash_images():

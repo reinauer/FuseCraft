@@ -192,6 +192,12 @@ static int makejed(image_t *im, const char *text, size_t len)
  * then low bit first. QF includes holes and is not a bit index bound. */
 int jed_read_xepld(FILE *fp, const char *device, jed_map_t *map, char *err, size_t size)
 {
+    return jed_xepld_words(fp, device, map, NULL, err, size);
+}
+
+int jed_xepld_words(FILE *fp, const char *device, jed_map_t *map, int *words,
+                    char *err, size_t size)
+{
     memset(map, 0, sizeof(*map));
     const target_t *target = NULL;
     char name[32];
@@ -235,6 +241,10 @@ int jed_read_xepld(FILE *fp, const char *device, jed_map_t *map, char *err, size
     if (!map->design || !map->fuses) goto fail;
     strcpy(map->design, name);
     for (unsigned a = 0; a < PLANE; a++) {
+        if (words) {
+            words[a] = im->bytes[a] == EMPTY ? -1 : im->bytes[a];
+            if (words[a] >= 0 && planes == 2) words[a] |= im->bytes[a + PLANE] << 8;
+        }
         if (im->bytes[a] == EMPTY) continue;
         for (unsigned k = 0; k < planes; k++)
             for (unsigned b = 0; b < 8; b++)

@@ -98,7 +98,7 @@ address order, low bit first. `xepld_qf` in JSON preserves the nominal
 size separately. XACT uses word addresses in L records, with two byte
 planes for XC73108. The displayed checksum is the XACT C value for
 these words. Compare the two containers with `--diff`. This checks
-programming data only. XEPLD logic recovery is still unavailable.
+programming data only. See [XEPLD readback](#xepld-readback) for logic recovery.
 
 ## Editing a fuse map
 
@@ -1682,7 +1682,7 @@ uses the portable profile. Native placement is unavailable.
 These are functional readback paths. The reader does not recover all
 programming options.
 
-For Classic, single-array MAX 5000, GAL6001, MAPL, ispLSI 1000, FLASH370 and
+For Classic, single-array MAX 5000, GAL6001, MAPL, XEPLD, ispLSI 1000, FLASH370 and
 CoolRunner-II, `csim -fl DEVICE board`
 runs `board.si` against `board.jed` using the same graph as `jedsim`.
 List all required inputs in ORDER. Undriven input pins start unknown.
@@ -1692,6 +1692,38 @@ register output to load raw Q. This skips clock and asynchronous
 updates for the preload vector. A path through buffers or inversion
 is accepted. A numeric preload on a combinational output is rejected.
 Use `jedsim` storage names to reach buried registers.
+
+### XEPLD readback
+
+```sh
+jedsim --formats design.jed
+jedsim --equations --format=verilog design.jed > design.v
+jedsim -d xc7336pc44 --equations --format=graph-json design.prg
+jed2pld -o RECOVER.PLD --format=plusasm --profile=portable design.jed
+```
+
+XACT 5.0 MAKEJED headings select the die and package. Give the full
+device with `-d` for MAKEPRG Intel HEX. Use `jedinspect --xepld` to
+check the container even if a design uses unsupported logic.
+
+Readback covers combinational equations in one fast function block
+with fixed enables, up to four data products per output and a subset
+of direct pad routes through the universal interconnect matrix.
+
+| Device | Package | Supported function block |
+| --- | --- | --- |
+| XC7318 | PC44 | FB2 |
+| XC7336 | PC44 | FB3 |
+| XC7354 | PC44, PC68, PC84 | FB1 |
+| XC7372 | PC68, PC84 | FB1 |
+| XC73108 | PC84, PQ160, PG144, BG225 | FB1 |
+| XC7236A | PC44 | FB2 |
+
+The PG144 and BG225 vector numbers follow XACT's bonded pin list.
+Use `ball` in graph JSON for the physical labels. Other blocks,
+feedback, registers, shared products, dynamic enables and unknown
+routes are rejected. Portable exports omit placement, timing and the
+programmer signature. There is no native XEPLD fitter in LinCUPL.
 
 ### Altera single-array MAX 5000
 
