@@ -46,8 +46,9 @@ def check(folder):
 
     for part, n, pins in [('EPM7032SLC44', 15033, 44), ('EPM7032STC44', 15033, 44),
                           ('EPM7064SLC44', 30609, 44), ('EPM7128SLC84', 62703, 84),
-                          ('EPM7128STC100', 62703, 100), ('EPM9320LC84', 201551, 84)]:
-        r = run(image(part, n, 3 if n == 201551 else 0), '--fuses', '0:9')
+                          ('EPM7128STC100', 62703, 100), ('EPM7160SLC84', 78963, 84),
+                          ('EPM7256SQC208', 131505, 208), ('EPM9320LC84', 201551, 84)]:
+        r = run(image(part, n, n >> 16), '--fuses', '0:9')
         assert r['range']['bits'] == '011000010' and r['ones'] == 4
         assert r['design'] == part and r['fuses'] == n and r['pins'] == pins
         assert r['pof_security'] == 0 and r['checksum'] == '0087'
@@ -59,6 +60,7 @@ def check(folder):
     good = image()
     for bad in [good[:-1], good+b'!', good[:80]+bytes([good[80]^1])+good[81:],
                 good[:14]+b'\xff'*4+good[18:], image(prefix=1), image(selector=3),
+                image('EPM7256SQC208', 131505, 1),
                 image(name='EPM7032LC44'), image(name='EPM7032SLC44-7x'), image(flag=2),
                 image(title=b'a\0b\0'), image(duplicate=True), image(count=15034),
                 image(n=15041, count=15033), image(n=15025), bytes(65536)]:

@@ -78,7 +78,7 @@ static const char *unpack(const unsigned char *data, size_t len, jed_map_t *map,
                 name = (const char *)p;
                 const max7_part_t *m = max7_part(name);
                 if (m && !strncmp(name, m->order, strlen(m->order))) {
-                    max7 = (part_t){m->order, m->pins, 0, m->bits};
+                    max7 = (part_t){m->order, m->pins, m->bits >> 16, m->bits};
                     part = &max7;
                 } else {
                     part = identify(name);

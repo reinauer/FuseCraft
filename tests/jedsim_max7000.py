@@ -99,7 +99,7 @@ def pof(die, pkg, bits):
     data += packet(1, b'test\0')+packet(2, ('EPM'+die+pkg+'-10\0').encode())
     data += packet(3, b'\0')+packet(5, b'\0\0')
     raw = int(''.join(reversed(bits)), 2).to_bytes((len(bits)+7)//8, 'little')
-    data += packet(17, struct.pack('<IHIH', 0, 0, len(bits), 1)+raw)+struct.pack('<HI', 8, 2)
+    data += packet(17, struct.pack('<IHIH', 0, len(bits) >> 16, len(bits), 1)+raw)+struct.pack('<HI', 8, 2)
     return data+struct.pack('<H', crc(data))
 
 
@@ -178,6 +178,32 @@ def last_lab(die, pkg):
                       expect=['L', 'L', 'H', 'L'])
 
 
+def single_product(die, pkg):
+    # Move the final LAB's product to the direct data path. Use a
+    # register on the largest die, with the local line as its data.
+    bits, meta = last_lab(die, pkg)
+    n = DIES[die][0]
+    cell = n-16 + (2 if n == 128 and pkg == 'LC84' else 0)
+    start = 440*cell
+    width = dict(S=13, A=14, B=15)[die[4]]
+    cfg = 440*n+width*cell
+    product = bits[start:start+88]
+    mode = 0x14bf
+    if n == 256:
+        mode = 0x108f
+        product = list('1'*88)
+        product[2*25] = '0'
+        pins = meta['pins']
+        meta.update(pins=dict(data=pins['b'], clk=pins['a'], y=pins['y']),
+                    inputs=['data', 'clk'], registered=True,
+                    steps=['00', '10', '11', '01', '00', '01'], expect=list('LLHHHL'))
+    bits[cfg:cfg+13] = f'{mode:013b}'[::-1]
+    bits[start:start+440] = list('1'*88)+product+list('1'*264)
+    if n == 256:
+        bits[start+176:start+264] = '0'*88  # inactive clear
+    return bits, meta
+
+
 def registered():
     # Route pin 2 through buried LC4 in LAB A into a flip-flop in
     # LAB B (LC17). Pin 43 clocks the data onto pin 41.
@@ -201,6 +227,9 @@ def images():
         Path('m7.pof').write_bytes(pof(die, pkg, design(die, pkg)))
         yield name, vectors(die, pkg)
         bits, meta = last_lab(die, pkg)
+        Path('m7.pof').write_bytes(pof(die, pkg, bits))
+        yield name, meta
+        bits, meta = single_product(die, pkg)
         Path('m7.pof').write_bytes(pof(die, pkg, bits))
         yield name, meta
         if (die, pkg) == ('7032S', 'LC44'):
@@ -232,7 +261,20 @@ def check(tool):
         last, meta = last_lab(die, pkg)
         g = run(pof(die, pkg, last))
         assert {p['pin'] for p in g['ports']} == set(meta['pins'].values()), (name, g['ports'])
+        direct, meta = single_product(die, pkg)
+        g = run(pof(die, pkg, direct))
+        assert {p['pin'] for p in g['ports']} == set(meta['pins'].values())
+        assert len(g['storage']) == int(DIES[die][0] == 256)
         if (die, pkg) == ('7032S', 'LC44'):
+            # A reserved pad on an idle cell must not become an output.
+            cfg = 32*440+3*13
+            direct[cfg:cfg+13] = f'{0x102f:013b}'[::-1]
+            pos = len(direct)-27-6*(32-3)
+            direct[pos:pos+6] = '111011'
+            direct[-17] = '1'
+            assert run(pof(die, pkg, direct)) == g
+            direct[-17] = '0'
+            run(pof(die, pkg, direct), error='enable')
             reg, meta = registered()
             g = run(pof(die, pkg, reg))
             assert len(g['storage']) == 1 and not g['storage'][0]['initial']
