@@ -5,6 +5,7 @@ from jedsim_packages import images
 from jedsim_xepld import images as xe_images
 from jedsim_isplsi import images as lsi_images
 from jedsim_flash370 import images as flash_images
+from jedsim_max5lab import images as lab_images
 from jedsim_max7000 import images as max7_images
 from jedsim_max9000 import images as max9_images
 from jedsim_max5000 import images as max5_images
@@ -168,6 +169,8 @@ def main():
                         expect=['LZHL', 'LHHL', 'LHHH', 'LHHH', 'LHLL',
                                 'HHLL', 'HHLH', 'HZHL'])
             atf(tool, sys.argv[2])
+            for name, meta in lab_images():
+                replay(tool, 'lab.pof', meta, sys.argv[2])
             for name, meta in max7_images():
                 replay(tool, 'm7.pof', meta, sys.argv[2])
             for name, meta in max9_images():

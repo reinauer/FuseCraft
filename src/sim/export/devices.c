@@ -3,6 +3,7 @@
 #include "../pld/model.h"
 #include "../classic.h"
 #include "../max5000.h"
+#include "../max5lab.h"
 #include "../max9000.h"
 #include "../max7000.h"
 #include "../flash370.h"
@@ -58,6 +59,7 @@ void sim_export_devices(FILE *out)
     pld_devices(out);
     classic_devices(out);
     max5_devices(out);
+    max5lab_devices(out);
     max7_devices(out);
     max9_devices(out);
     flash370_devices(out);

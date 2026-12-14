@@ -4162,6 +4162,22 @@ were checked on all seven package models. Tests in
 register enable, XOR, clear, preset and global clock vectors.
 The other six packages have synthetic coverage only.
 
+### Multi-array MAX 5000
+
+The tag-7 POF reader checks each column group, row slice, mask and
+reserved bit. A word holds the same product position from four, eight
+or twelve arrays. EPM5192 uses little-endian 16-bit words. Matrix
+rows restart at multiples of 64. The decoder concatenates their
+populated regions into 128 positions per product, or 152 on EPM5130.
+The 100-pin EPM5130 and 84-pin packages differ in bonded columns.
+
+Dedicated input probes selected one polarity at a time. Enabling each
+pad independently identified the output slots and grid positions.
+The test generator in `tests/jedsim_max5lab.py` exercises multiple LABs
+in the same image and mutates individual fields with recalculated CRCs.
+The reported bit count covers the normalized ten products per cell.
+The POF has no corresponding JEDEC fuse numbering.
+
 ### Single-array MAX 5000
 
 The Altera container reader checks the CRC and packet boundaries

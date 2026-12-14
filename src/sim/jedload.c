@@ -30,6 +30,7 @@
 #include "pld/model.h"
 #include "classic.h"
 #include "max5000.h"
+#include "max5lab.h"
 #include "max9000.h"
 #include "max7000.h"
 #include "pof.h"
@@ -5641,6 +5642,9 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
             matrix = !strncmp(design, "EPM7", 4) ?
                      max7_decode(extra, forced, design, g_jed.fuses, g_jed.nfuses) :
                      max9_decode(extra, forced, design, g_jed.fuses, g_jed.nfuses);
+        } else if (pof && got == sizeof(magic) && rd32(magic+8) >= 80) {
+            const char *forced = *g_args[4] == '&' ? "" : g_args[4];
+            matrix = max5lab_decode(extra, forced, design, g_jed.fuses, g_jed.nfuses);
         } else if (xepld) {
             matrix = xc73_decode(extra, xepld, words);
         } else {
