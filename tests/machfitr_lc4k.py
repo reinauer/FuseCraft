@@ -16,10 +16,13 @@ register reading two of them; a register and a latch with only a
 preset, which power up low; three groups of outputs sharing an enable:
 an input, the complement of an input and a product term. jedsim checks
 the power-up levels of the active-low pins (high) and of the preset
-registers (low). The groups that share an enable must each use one
-global output enable: the inputs their GOE pins, the term a line of the
-OE bus that one GLB drives (the hand-written map gives every output its
-own term 4).
+registers (low). csim checks one set of vectors on D registers with
+reset and preset on pins declared active low, a tristate one read back
+and a buried node, against the equations of the design (signal values)
+and against the fitted map (pin levels). The groups that share an
+enable must each use one global output enable: the inputs their GOE
+pins, the term a line of the OE bus that one GLB drives (the
+hand-written map gives every output its own term 4).
 
 A counter design on lc4032b-tq44, la4064zc-tq48, lc4064ze-tq100 (its
 enable on the dedicated input pin 12), lc4256v-tq100 (inputs on the
@@ -304,6 +307,38 @@ z0 = c; z1 = !c; z2 = a & c;
 '''
 GOE_GROUPS = {'en': (2, 3, 4, 7), 'en2': (8, 9), 'term': (14, 15, 16)}
 
+# ---- csim on active-low registers --------------------------------------
+# D registers on pins declared active low, with reset, with preset and a
+# tristate one whose pin r reads; u reads two of them, w a buried node
+# declared active low. The vectors give signal values: csim checks them
+# on the equations of the design and, with the active-low columns turned
+# into pin levels, on the fitted map.
+CSIM = '''PIN 43 = clk; PIN 45 = d; PIN 46 = rst; PIN 47 = pre; PIN 48 = oe;
+PIN 3 = !q; PIN 4 = !p; PIN 8 = !e; PIN 9 = r; PIN 14 = u; PIN 15 = !w;
+NODE !n;
+q.d = d; q.ck = clk; q.ar = rst;
+p.d = d; p.ck = clk; p.ap = pre;
+e.d = d; e.ck = clk; e.ap = pre; e.oe = oe;
+r = e;
+u.d = !q & p; u.ck = clk;
+n.d = d; n.ck = clk; n.ar = rst;
+w = n;
+'''
+CSIM_COLUMNS = [('clk', 43), ('d', 45), ('rst', 46), ('pre', 47), ('oe', 48),
+                ('q', 3), ('p', 4), ('e', 8), ('r', 9), ('u', 14), ('w', 15)]
+CSIM_LOW = {'q', 'p', 'e', 'w'}
+# clk d rst pre oe, then q p e r u w
+CSIM_VECTORS = '''0 0 0 0 1  LLLLLL
+C 1 0 0 1  HHHHLH
+0 1 1 0 1  LHHHLL
+C 0 0 0 1  LLLLHL
+0 0 0 1 1  LHHHHL
+C 0 0 0 1  LLLLHL
+C 1 0 0 0  HHZNLH
+C 1 1 0 1  LHHHHL
+C 0 0 1 1  LHHHHL
+'''
+
 # ---- the counter -------------------------------------------------------
 SIGNALS = ['en', 'rst', 'set', 'oe', 'dir', 'a', 'b',
            'q0', 'q1', 'q2', 'q3', 'tc', 'p', 'e', 't', 'r']
@@ -458,6 +493,32 @@ with tempfile.TemporaryDirectory(prefix='machfitr_lc4k ') as tmp:
     assert all(shows[0][pin] == 'H' for pin in (3, 4, 7)), shows
     shows = simulate(work, jeds['pre'], ['step', 'set P46=1', 'step', 'set P46=0', 'clock P43'])
     assert [(s[3], s[4]) for s in shows] == [('L', 'L'), ('H', 'H'), ('L', 'L')], shows
+    checks += 2
+
+    # csim on active-low registers: the same signal values from the
+    # equations and from the fitted map.
+    p, output, jed = fit(work, 'csim', 'lc4032v-tq48', CSIM)
+    assert p.returncode == 0 and jed.is_file(), output
+    run('cupl', ['-a', 'csim.pld'], work)
+    names = [name for name, _ in CSIM_COLUMNS]
+    order = '%s, %%2, %s;\n' % (', '.join(names[:5]), ', '.join(names[5:]))
+    (work / 'csim.si').write_text(HEADER.format(name='csim', device='lc4032v-tq48') +
+                                  'ORDER: ' + order + 'VECTORS:\n' + CSIM_VECTORS)
+    p = run('csim', ['-l', 'csim'], work, ok=False)
+    assert p.returncode == 0, p.stdout + (work / 'csim.so').read_text()
+    flip = str.maketrans('HL', 'LH')
+    levels = ''
+    for line in CSIM_VECTORS.splitlines():
+        given, values = line[:9], line[11:]
+        levels += given + '  ' + ''.join(v.translate(flip) if n in CSIM_LOW else v
+                                         for n, v in zip(names[5:], values)) + '\n'
+    pins = ['P%d' % pin for _, pin in CSIM_COLUMNS]
+    (work / 'map').mkdir()
+    (work / 'map' / 'csim.jed').write_bytes(jed.read_bytes())
+    (work / 'map' / 'csim.si').write_text('ORDER: %s, %%2, %s;\nVECTORS:\n%s' % (
+        ', '.join(pins[:5]), ', '.join(pins[5:]), levels))
+    p = run('csim', ['-fl', '-u', str(library), 'csim'], work / 'map', ok=False)
+    assert p.returncode == 0, p.stdout + (work / 'map' / 'csim.so').read_text()
     checks += 2
 
     # Each group of outputs that share an enable shares a global output

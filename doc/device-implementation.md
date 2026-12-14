@@ -437,7 +437,11 @@ LC4032 to the LC4512. Buried nodes (`NODE`, `PINNODE`) take macrocells
 that the fitter chooses. A register or latch on a pin declared active low
 shows the complement of its signal at the pin: a reset sets the signal
 low and the pin high, and the pin is high at power-up. Every other
-register and latch powers up low, also one with only a preset. The four
+register and latch powers up low, also one with only a preset. csim
+simulates the equations of a design the same way: the vectors give
+signal values, a register on a pin declared active low powers up and
+resets with its signal low and presets with it high, and a preload sets
+the values given. The four
 global output enables go to the enables that the most outputs share: an
 enable that is one input takes a GOE pin where it can, any other enable
 a line of the OE bus. `machfitr` refuses an input that names its

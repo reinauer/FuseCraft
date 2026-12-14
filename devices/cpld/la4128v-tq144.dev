@@ -52,10 +52,10 @@ device "la4128v-tq144" {
 
     simulation {
         output_enable_mode = 0
-        output_polarity_mode = 1
-        internal_polarity_mode = 0
+        output_polarity_mode = 0
+        internal_polarity_mode = 1
         power_up = low
-        preload_polarity = 0
+        preload_polarity = 1
     }
 
     sequence {
