@@ -864,6 +864,9 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devxc95_pins.py"
             "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(devxc95_pins PROPERTIES TIMEOUT 120)
+    add_test(NAME devlc4k_pins
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devlc4k_pins.py")
+    set_tests_properties(devlc4k_pins PROPERTIES TIMEOUT 120)
     add_test(NAME devcatalog_complete
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devcatalog_complete.py")
     set_tests_properties(devcatalog_complete PROPERTIES TIMEOUT 120)
@@ -1671,6 +1674,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/machfitr.py"
             "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(machfitr PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+    add_test(NAME machfitr_lc4k
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/machfitr_lc4k.py"
+            "$<TARGET_FILE_DIR:cupl>")
+    set_tests_properties(machfitr_lc4k PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
     add_test(NAME fit150x_edif
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fit150x_edif.py"
             "$<TARGET_FILE_DIR:cupl>")

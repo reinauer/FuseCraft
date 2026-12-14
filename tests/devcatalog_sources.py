@@ -16,7 +16,7 @@ from devlang.audit import RESERVED_ZERO_RANGES
 def main():
     names = set()
     expected = {}
-    for name, count in [('Atmel', 85), ('cupl', 624), ('eprom', 6), ('cpld', 16), ('pld', 10)]:
+    for name, count in [('Atmel', 85), ('cupl', 624), ('eprom', 6), ('cpld', 76), ('pld', 10)]:
         source = ROOT / 'devices' / name
         manifest = json.loads((source / 'manifest.json').read_text(encoding='utf-8'))
         declared = manifest['entries']
@@ -45,7 +45,7 @@ def main():
             {'p16l8': 2} if name == 'cupl' else {})
         names.update(occurrences)
         print(f'{name}: {count} checked-in descriptions compiled', flush=True)
-    assert len(names) == 692
+    assert len(names) == 752
     merged = catalog.entries(devcompile.compile_directory(ROOT / 'devices', hardware=False))
     assert [e['name'] for e in merged] == list(expected)
     for entry in merged:
@@ -63,7 +63,7 @@ def main():
     assert [attrs[b] for b in (4, 5, 7, 20)] == [0, 1, 1, 1]
     nodes = catalog.records(expected['p10l8']['image'])[7]
     assert {(n[26], n[27]) for n in nodes} == {(32, 20), (0, 0)}
-    print('PASS: all 741 descriptions compile without reference libraries; 692 distinct mnemonics')
+    print('PASS: all 801 descriptions compile without reference libraries; 752 distinct mnemonics')
 
 
 if __name__ == '__main__':

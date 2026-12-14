@@ -943,6 +943,96 @@
         "xc95288xltq144",
         "xc95288xlpq208"
       ]
+    },
+    {
+      "file": "fitters/lc4032.dev",
+      "devices": [
+        "lc4032v-tq44",
+        "lc4032v-tq48",
+        "lc4032b-tq44",
+        "lc4032b-tq48",
+        "lc4032c-tq44",
+        "lc4032c-tq48",
+        "lc4032zc-tq48",
+        "lc4032ze-tq48",
+        "la4032v-tq44",
+        "la4032v-tq48",
+        "la4032zc-tq48"
+      ]
+    },
+    {
+      "file": "fitters/lc4064.dev",
+      "devices": [
+        "lc4064v-tq44",
+        "lc4064v-tq48",
+        "lc4064v-tq100",
+        "lc4064b-tq44",
+        "lc4064b-tq48",
+        "lc4064b-tq100",
+        "lc4064c-tq44",
+        "lc4064c-tq48",
+        "lc4064c-tq100",
+        "lc4064zc-tq48",
+        "lc4064zc-tq100",
+        "lc4064ze-tq48",
+        "lc4064ze-tq100",
+        "la4064v-tq44",
+        "la4064v-tq48",
+        "la4064v-tq100",
+        "la4064zc-tq48",
+        "la4064zc-tq100"
+      ]
+    },
+    {
+      "file": "fitters/lc4128.dev",
+      "devices": [
+        "lc4128v-tq100",
+        "lc4128v-tq128",
+        "lc4128v-tq144",
+        "lc4128b-tq100",
+        "lc4128b-tq128",
+        "lc4128c-tq100",
+        "lc4128c-tq128",
+        "lc4128zc-tq100",
+        "lc4128ze-tq100",
+        "lc4128ze-tq144",
+        "la4128v-tq100",
+        "la4128v-tq128",
+        "la4128v-tq144",
+        "la4128zc-tq100"
+      ]
+    },
+    {
+      "file": "fitters/lc4256.dev",
+      "devices": [
+        "lc4256v-tq100",
+        "lc4256v-tq144",
+        "lc4256v-tq176",
+        "lc4256b-tq100",
+        "lc4256b-tq176",
+        "lc4256c-tq100",
+        "lc4256c-tq176",
+        "lc4256zc-tq100",
+        "lc4256zc-tq176",
+        "lc4256ze-tq100",
+        "lc4256ze-tq144"
+      ]
+    },
+    {
+      "file": "fitters/lc4384.dev",
+      "devices": [
+        "lc4384v-tq176",
+        "lc4384b-tq176",
+        "lc4384c-tq176"
+      ]
+    },
+    {
+      "file": "fitters/lc4512.dev",
+      "devices": [
+        "lc4512v-tq176",
+        "lc4512b-tq176",
+        "lc4512c-tq176"
+      ]
     }
   ]
 }

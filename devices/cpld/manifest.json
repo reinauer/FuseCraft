@@ -96,6 +96,366 @@
       "occurrence": 1,
       "file": "xc95288xlpq208.dev",
       "flags": 1
+    },
+    {
+      "name": "lc4032v-tq44",
+      "occurrence": 1,
+      "file": "lc4032v-tq44.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4032v-tq48",
+      "occurrence": 1,
+      "file": "lc4032v-tq48.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4032b-tq44",
+      "occurrence": 1,
+      "file": "lc4032b-tq44.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4032b-tq48",
+      "occurrence": 1,
+      "file": "lc4032b-tq48.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4032c-tq44",
+      "occurrence": 1,
+      "file": "lc4032c-tq44.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4032c-tq48",
+      "occurrence": 1,
+      "file": "lc4032c-tq48.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4032zc-tq48",
+      "occurrence": 1,
+      "file": "lc4032zc-tq48.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4032ze-tq48",
+      "occurrence": 1,
+      "file": "lc4032ze-tq48.dev",
+      "flags": 1
+    },
+    {
+      "name": "la4032v-tq44",
+      "occurrence": 1,
+      "file": "la4032v-tq44.dev",
+      "flags": 1
+    },
+    {
+      "name": "la4032v-tq48",
+      "occurrence": 1,
+      "file": "la4032v-tq48.dev",
+      "flags": 1
+    },
+    {
+      "name": "la4032zc-tq48",
+      "occurrence": 1,
+      "file": "la4032zc-tq48.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4064v-tq44",
+      "occurrence": 1,
+      "file": "lc4064v-tq44.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4064v-tq48",
+      "occurrence": 1,
+      "file": "lc4064v-tq48.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4064v-tq100",
+      "occurrence": 1,
+      "file": "lc4064v-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4064b-tq44",
+      "occurrence": 1,
+      "file": "lc4064b-tq44.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4064b-tq48",
+      "occurrence": 1,
+      "file": "lc4064b-tq48.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4064b-tq100",
+      "occurrence": 1,
+      "file": "lc4064b-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4064c-tq44",
+      "occurrence": 1,
+      "file": "lc4064c-tq44.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4064c-tq48",
+      "occurrence": 1,
+      "file": "lc4064c-tq48.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4064c-tq100",
+      "occurrence": 1,
+      "file": "lc4064c-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4064zc-tq48",
+      "occurrence": 1,
+      "file": "lc4064zc-tq48.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4064zc-tq100",
+      "occurrence": 1,
+      "file": "lc4064zc-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4064ze-tq48",
+      "occurrence": 1,
+      "file": "lc4064ze-tq48.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4064ze-tq100",
+      "occurrence": 1,
+      "file": "lc4064ze-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "la4064v-tq44",
+      "occurrence": 1,
+      "file": "la4064v-tq44.dev",
+      "flags": 1
+    },
+    {
+      "name": "la4064v-tq48",
+      "occurrence": 1,
+      "file": "la4064v-tq48.dev",
+      "flags": 1
+    },
+    {
+      "name": "la4064v-tq100",
+      "occurrence": 1,
+      "file": "la4064v-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "la4064zc-tq48",
+      "occurrence": 1,
+      "file": "la4064zc-tq48.dev",
+      "flags": 1
+    },
+    {
+      "name": "la4064zc-tq100",
+      "occurrence": 1,
+      "file": "la4064zc-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4128v-tq100",
+      "occurrence": 1,
+      "file": "lc4128v-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4128v-tq128",
+      "occurrence": 1,
+      "file": "lc4128v-tq128.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4128v-tq144",
+      "occurrence": 1,
+      "file": "lc4128v-tq144.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4128b-tq100",
+      "occurrence": 1,
+      "file": "lc4128b-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4128b-tq128",
+      "occurrence": 1,
+      "file": "lc4128b-tq128.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4128c-tq100",
+      "occurrence": 1,
+      "file": "lc4128c-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4128c-tq128",
+      "occurrence": 1,
+      "file": "lc4128c-tq128.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4128zc-tq100",
+      "occurrence": 1,
+      "file": "lc4128zc-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4128ze-tq100",
+      "occurrence": 1,
+      "file": "lc4128ze-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4128ze-tq144",
+      "occurrence": 1,
+      "file": "lc4128ze-tq144.dev",
+      "flags": 1
+    },
+    {
+      "name": "la4128v-tq100",
+      "occurrence": 1,
+      "file": "la4128v-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "la4128v-tq128",
+      "occurrence": 1,
+      "file": "la4128v-tq128.dev",
+      "flags": 1
+    },
+    {
+      "name": "la4128v-tq144",
+      "occurrence": 1,
+      "file": "la4128v-tq144.dev",
+      "flags": 1
+    },
+    {
+      "name": "la4128zc-tq100",
+      "occurrence": 1,
+      "file": "la4128zc-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4256v-tq100",
+      "occurrence": 1,
+      "file": "lc4256v-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4256v-tq144",
+      "occurrence": 1,
+      "file": "lc4256v-tq144.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4256v-tq176",
+      "occurrence": 1,
+      "file": "lc4256v-tq176.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4256b-tq100",
+      "occurrence": 1,
+      "file": "lc4256b-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4256b-tq176",
+      "occurrence": 1,
+      "file": "lc4256b-tq176.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4256c-tq100",
+      "occurrence": 1,
+      "file": "lc4256c-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4256c-tq176",
+      "occurrence": 1,
+      "file": "lc4256c-tq176.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4256zc-tq100",
+      "occurrence": 1,
+      "file": "lc4256zc-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4256zc-tq176",
+      "occurrence": 1,
+      "file": "lc4256zc-tq176.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4256ze-tq100",
+      "occurrence": 1,
+      "file": "lc4256ze-tq100.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4256ze-tq144",
+      "occurrence": 1,
+      "file": "lc4256ze-tq144.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4384v-tq176",
+      "occurrence": 1,
+      "file": "lc4384v-tq176.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4384b-tq176",
+      "occurrence": 1,
+      "file": "lc4384b-tq176.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4384c-tq176",
+      "occurrence": 1,
+      "file": "lc4384c-tq176.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4512v-tq176",
+      "occurrence": 1,
+      "file": "lc4512v-tq176.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4512b-tq176",
+      "occurrence": 1,
+      "file": "lc4512b-tq176.dev",
+      "flags": 1
+    },
+    {
+      "name": "lc4512c-tq176",
+      "occurrence": 1,
+      "file": "lc4512c-tq176.dev",
+      "flags": 1
     }
   ]
 }

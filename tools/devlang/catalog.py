@@ -7,13 +7,12 @@ Field layouts follow the native readers in src/cupl, src/sim and src/shared.
 """
 from dataclasses import dataclass, field
 import hashlib
-import re
 import struct
 
 from . import binary
 from .audit import validate_coverage
 from .compare import records
-from .syntax import Error, Expr, evaluate, parse, symbol
+from .syntax import MNEMONIC, Error, Expr, evaluate, parse, symbol
 
 
 def require(condition, message):
@@ -173,7 +172,7 @@ def entries(data):
             continue
         require(b'\0' in name, 'unterminated device mnemonic')
         name = name.split(b'\0', 1)[0].decode('ascii')
-        require(re.fullmatch(r'[0-9]*[A-Za-z_][A-Za-z_0-9]*', name), 'invalid device mnemonic')
+        require(MNEMONIC.fullmatch(name), 'invalid device mnemonic')
         require(offset >= binary.DATA_START and size >= 260 and offset + size <= len(data),
                 f'{name}: image outside library')
         result.append(dict(name=name, index=i, flags=flags, image=data[offset:offset + size]))

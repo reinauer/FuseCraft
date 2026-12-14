@@ -150,7 +150,7 @@ program. `devices/fitters/*.dev` share capabilities, package mappings and
 exchange settings across package, speed and programming options. These
 sources compile independently and are selected by the `fitters` list in
 catalog-set formats 4 and 5. The default format-5 manifest registers all
-239 fitter contracts alongside 453 native/PROM hardware descriptions.
+299 fitter contracts alongside 453 native/PROM hardware descriptions.
 These contracts retain the input expected by fitting programs; they do not
 implement additional fitters or establish physical fuse maps.
 
@@ -231,6 +231,10 @@ symbolic names, expressions, or lists. Strings use JSON escaping. Arithmetic
 supports parentheses, unary minus, `+`, `-`, `*` and `/`; division must produce
 an integer. `[1..4, 8]` expands to `[1, 2, 3, 4, 8]`. Expressions are interpreted
 by the parser and cannot execute Python code.
+
+A device mnemonic is a name of letters, digits and underscores that may
+begin with digits (`27c256dip`). Mnemonics of words joined by hyphens, at
+most 16 characters, are quoted: `device "lc4064ze-tq100" : FITTER_LC4064 { }`.
 
 ## Interleaved programmable AND/OR arrays
 
@@ -890,7 +894,7 @@ duplicating the hardware topology.
 
 The default `devices/manifest.json` uses `lincupl-device-catalog-set-5`.
 It lists the `Atmel`, `cupl`, `eprom`, `cpld` and `pld` catalogs in precedence
-order, then registers 453 native/PROM descriptions under `hardware` and 239
+order, then registers 453 native/PROM descriptions under `hardware` and 299
 external-fitter contracts under `fitters`. Every selected catalog mnemonic must have exactly
 one family registration. Missing descriptions are errors; there is no
 archival-image fallback or `interfaces` field in this format. Catalogs still

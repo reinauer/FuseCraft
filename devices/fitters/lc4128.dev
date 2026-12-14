@@ -1,0 +1,899 @@
+# SPDX-License-Identifier: BSD-2-Clause
+format = 1
+
+family FITTER_LC4128 {
+    architecture = external_fitter
+
+    package { pins = 100 drawing_style = 1 internal_nodes = 128 }
+    fuses { count = 74000 }
+    compiler {
+        revision = 2
+        extra_nodes_b = 32
+        register_resources = 255
+        clocked_resources = 199
+        product_rows = 5000
+        initial_term_capacity = 200
+        array_slots = auto
+        input_line_slots = 1
+        extra_symbols = 128
+        download = jedec
+    }
+    simulation { output_polarity_mode = 1 power_up = low }
+    sequence { next_function = d next_count = 1 input_function = d input_count = 1 }
+    prom { data_width = 199 }
+    exchange { format = 10 executable = "machfitr" options = [alternate_keywords, jedec_keyword, omit_plus] }
+    extensions { names = [] functions = [] }
+    aliases {
+        names = ["d", "t", "l", "ck", "le", "ce", "ar", "ap", "oe"]
+        values = ["REG", "T", "G", "C", "C", "CE", "RE", "PR", "OE"]
+    }
+    arguments { kinds = [pla_file, none] values = ["", ""] }
+
+    capability not_connected {
+        view view1 { role = not_connected }
+    }
+
+    capability io {
+        view view1 { role = combinational }
+        view view2 { role = registered }
+        view view3 { function = int role = registered }
+    }
+
+    capability input {
+        view view1 { role = input }
+    }
+
+    capability clock {
+        view view1 { role = input }
+        view view2 { role = clock_input }
+    }
+
+    capability ground {
+        view view1 { role = ground }
+    }
+
+    capability supply {
+        view view1 { role = supply }
+    }
+
+    capability register_feedback {
+        view view1 { role = register_feedback }
+    }
+
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : ground { pins = [1, 2] }
+        ports group3 : io { pins = [3..6] }
+        ports group4 : ground { pins = [7] }
+        ports group5 : io { pins = [8..11] }
+        ports group6 : input { pins = [12] }
+        ports group7 : supply { pins = [13] }
+        ports group8 : io { pins = [14..17] }
+        ports group9 : ground { pins = [18] }
+        ports group10 : io { pins = [19..22] }
+        ports group11 : input { pins = [23] }
+        ports group12 : ground { pins = [24] }
+        ports group13 : supply { pins = [25] }
+        ports group14 : ground { pins = [26] }
+        ports group15 : input { pins = [27] }
+        ports group16 : io { pins = [28..31] }
+        ports group17 : ground { pins = [32] }
+        ports group18 : supply { pins = [33] }
+        ports group19 : io { pins = [34..37] }
+        ports group20 : clock { pins = [38, 39] }
+        ports group21 : supply { pins = [40] }
+        ports group22 : io { pins = [41..44] }
+        ports group23 : supply { pins = [45] }
+        ports group24 : ground { pins = [46] }
+        ports group25 : io { pins = [47..50] }
+        ports group26 : ground { pins = [51, 52] }
+        ports group27 : io { pins = [53..56] }
+        ports group28 : ground { pins = [57] }
+        ports group29 : io { pins = [58..61] }
+        ports group30 : input { pins = [62] }
+        ports group31 : supply { pins = [63] }
+        ports group32 : io { pins = [64..67] }
+        ports group33 : ground { pins = [68] }
+        ports group34 : io { pins = [69..72] }
+        ports group35 : input { pins = [73] }
+        ports group36 : ground { pins = [74] }
+        ports group37 : supply { pins = [75] }
+        ports group38 : ground { pins = [76] }
+        ports group39 : input { pins = [77] }
+        ports group40 : io { pins = [78..81] }
+        ports group41 : ground { pins = [82] }
+        ports group42 : supply { pins = [83] }
+        ports group43 : io { pins = [84..87] }
+        ports group44 : clock { pins = [88, 89] }
+        ports group45 : supply { pins = [90] }
+        ports group46 : io { pins = [91..94] }
+        ports group47 : supply { pins = [95] }
+        ports group48 : ground { pins = [96] }
+        ports group49 : io { pins = [97..100] }
+        ports group50 : register_feedback { pins = [101..228] }
+    }
+    logic {
+        reserved { selector = unused17 }
+    }
+}
+
+device "lc4128v-tq100" : FITTER_LC4128 {
+}
+
+device "lc4128v-tq128" : FITTER_LC4128 {
+    package { pins = 128 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : ground { pins = [1, 2] }
+        ports group3 : supply { pins = [3] }
+        ports group4 : io { pins = [4..9] }
+        ports group5 : ground { pins = [10] }
+        ports group6 : io { pins = [11..16] }
+        ports group7 : supply { pins = [17] }
+        ports group8 : io { pins = [18..23] }
+        ports group9 : ground { pins = [24] }
+        ports group10 : io { pins = [25..29] }
+        ports group11 : supply { pins = [30] }
+        ports group12 : ground { pins = [31] }
+        ports group13 : supply { pins = [32] }
+        ports group14 : ground { pins = [33] }
+        ports group15 : io { pins = [34..39] }
+        ports group16 : ground { pins = [40] }
+        ports group17 : supply { pins = [41] }
+        ports group18 : io { pins = [42..47] }
+        ports group19 : clock { pins = [48] }
+        ports group20 : ground { pins = [49] }
+        ports group21 : clock { pins = [50] }
+        ports group22 : supply { pins = [51] }
+        ports group23 : io { pins = [52..57] }
+        ports group24 : supply { pins = [58] }
+        ports group25 : ground { pins = [59] }
+        ports group26 : io { pins = [60..64] }
+        ports group27 : ground { pins = [65, 66] }
+        ports group28 : supply { pins = [67] }
+        ports group29 : io { pins = [68..73] }
+        ports group30 : ground { pins = [74] }
+        ports group31 : io { pins = [75..80] }
+        ports group32 : supply { pins = [81] }
+        ports group33 : io { pins = [82..87] }
+        ports group34 : ground { pins = [88] }
+        ports group35 : io { pins = [89..93] }
+        ports group36 : supply { pins = [94] }
+        ports group37 : ground { pins = [95] }
+        ports group38 : supply { pins = [96] }
+        ports group39 : ground { pins = [97] }
+        ports group40 : io { pins = [98..103] }
+        ports group41 : ground { pins = [104] }
+        ports group42 : supply { pins = [105] }
+        ports group43 : io { pins = [106..111] }
+        ports group44 : clock { pins = [112] }
+        ports group45 : ground { pins = [113] }
+        ports group46 : clock { pins = [114] }
+        ports group47 : supply { pins = [115] }
+        ports group48 : io { pins = [116..121] }
+        ports group49 : supply { pins = [122] }
+        ports group50 : ground { pins = [123] }
+        ports group51 : io { pins = [124..128] }
+        ports group52 : register_feedback { pins = [129..256] }
+    }
+}
+
+device "lc4128v-tq144" : FITTER_LC4128 {
+    package { pins = 144 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : ground { pins = [1, 2] }
+        ports group3 : supply { pins = [3] }
+        ports group4 : io { pins = [4..9] }
+        ports group5 : ground { pins = [10] }
+        ports group6 : io { pins = [11..16] }
+        ports group7 : not_connected { pins = [17] }
+        ports group8 : ground { pins = [18] }
+        ports group9 : supply { pins = [19] }
+        ports group10 : not_connected { pins = [20] }
+        ports group11 : io { pins = [21..26] }
+        ports group12 : ground { pins = [27] }
+        ports group13 : io { pins = [28..33] }
+        ports group14 : supply { pins = [34] }
+        ports group15 : ground { pins = [35] }
+        ports group16 : supply { pins = [36] }
+        ports group17 : ground { pins = [37] }
+        ports group18 : not_connected { pins = [38] }
+        ports group19 : io { pins = [39..44] }
+        ports group20 : not_connected { pins = [45] }
+        ports group21 : ground { pins = [46] }
+        ports group22 : supply { pins = [47] }
+        ports group23 : io { pins = [48..53] }
+        ports group24 : clock { pins = [54] }
+        ports group25 : ground { pins = [55] }
+        ports group26 : clock { pins = [56] }
+        ports group27 : supply { pins = [57] }
+        ports group28 : io { pins = [58..63] }
+        ports group29 : supply { pins = [64] }
+        ports group30 : ground { pins = [65] }
+        ports group31 : io { pins = [66..71] }
+        ports group32 : not_connected { pins = [72] }
+        ports group33 : ground { pins = [73, 74] }
+        ports group34 : supply { pins = [75] }
+        ports group35 : io { pins = [76..81] }
+        ports group36 : ground { pins = [82] }
+        ports group37 : io { pins = [83..88] }
+        ports group38 : not_connected { pins = [89] }
+        ports group39 : ground { pins = [90] }
+        ports group40 : supply { pins = [91] }
+        ports group41 : not_connected { pins = [92] }
+        ports group42 : io { pins = [93..98] }
+        ports group43 : ground { pins = [99] }
+        ports group44 : io { pins = [100..105] }
+        ports group45 : supply { pins = [106] }
+        ports group46 : ground { pins = [107] }
+        ports group47 : supply { pins = [108] }
+        ports group48 : ground { pins = [109] }
+        ports group49 : not_connected { pins = [110] }
+        ports group50 : io { pins = [111..116] }
+        ports group51 : not_connected { pins = [117] }
+        ports group52 : ground { pins = [118] }
+        ports group53 : supply { pins = [119] }
+        ports group54 : io { pins = [120..125] }
+        ports group55 : clock { pins = [126] }
+        ports group56 : ground { pins = [127] }
+        ports group57 : clock { pins = [128] }
+        ports group58 : supply { pins = [129] }
+        ports group59 : io { pins = [130..135] }
+        ports group60 : supply { pins = [136] }
+        ports group61 : ground { pins = [137] }
+        ports group62 : io { pins = [138..143] }
+        ports group63 : not_connected { pins = [144] }
+        ports group64 : register_feedback { pins = [145..272] }
+    }
+}
+
+device "lc4128b-tq100" : FITTER_LC4128 {
+    package { pins = 100 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : ground { pins = [1, 2] }
+        ports group3 : io { pins = [3..6] }
+        ports group4 : ground { pins = [7] }
+        ports group5 : io { pins = [8..11] }
+        ports group6 : input { pins = [12] }
+        ports group7 : supply { pins = [13] }
+        ports group8 : io { pins = [14..17] }
+        ports group9 : ground { pins = [18] }
+        ports group10 : io { pins = [19..22] }
+        ports group11 : input { pins = [23] }
+        ports group12 : ground { pins = [24] }
+        ports group13 : supply { pins = [25] }
+        ports group14 : ground { pins = [26] }
+        ports group15 : input { pins = [27] }
+        ports group16 : io { pins = [28..31] }
+        ports group17 : ground { pins = [32] }
+        ports group18 : supply { pins = [33] }
+        ports group19 : io { pins = [34..37] }
+        ports group20 : clock { pins = [38, 39] }
+        ports group21 : supply { pins = [40] }
+        ports group22 : io { pins = [41..44] }
+        ports group23 : supply { pins = [45] }
+        ports group24 : ground { pins = [46] }
+        ports group25 : io { pins = [47..50] }
+        ports group26 : ground { pins = [51, 52] }
+        ports group27 : io { pins = [53..56] }
+        ports group28 : ground { pins = [57] }
+        ports group29 : io { pins = [58..61] }
+        ports group30 : input { pins = [62] }
+        ports group31 : supply { pins = [63] }
+        ports group32 : io { pins = [64..67] }
+        ports group33 : ground { pins = [68] }
+        ports group34 : io { pins = [69..72] }
+        ports group35 : input { pins = [73] }
+        ports group36 : ground { pins = [74] }
+        ports group37 : supply { pins = [75] }
+        ports group38 : ground { pins = [76] }
+        ports group39 : input { pins = [77] }
+        ports group40 : io { pins = [78..81] }
+        ports group41 : ground { pins = [82] }
+        ports group42 : supply { pins = [83] }
+        ports group43 : io { pins = [84..87] }
+        ports group44 : clock { pins = [88, 89] }
+        ports group45 : supply { pins = [90] }
+        ports group46 : io { pins = [91..94] }
+        ports group47 : supply { pins = [95] }
+        ports group48 : ground { pins = [96] }
+        ports group49 : io { pins = [97..100] }
+        ports group50 : register_feedback { pins = [101..228] }
+    }
+}
+
+device "lc4128b-tq128" : FITTER_LC4128 {
+    package { pins = 128 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : ground { pins = [1, 2] }
+        ports group3 : supply { pins = [3] }
+        ports group4 : io { pins = [4..9] }
+        ports group5 : ground { pins = [10] }
+        ports group6 : io { pins = [11..16] }
+        ports group7 : supply { pins = [17] }
+        ports group8 : io { pins = [18..23] }
+        ports group9 : ground { pins = [24] }
+        ports group10 : io { pins = [25..29] }
+        ports group11 : supply { pins = [30] }
+        ports group12 : ground { pins = [31] }
+        ports group13 : supply { pins = [32] }
+        ports group14 : ground { pins = [33] }
+        ports group15 : io { pins = [34..39] }
+        ports group16 : ground { pins = [40] }
+        ports group17 : supply { pins = [41] }
+        ports group18 : io { pins = [42..47] }
+        ports group19 : clock { pins = [48] }
+        ports group20 : ground { pins = [49] }
+        ports group21 : clock { pins = [50] }
+        ports group22 : supply { pins = [51] }
+        ports group23 : io { pins = [52..57] }
+        ports group24 : supply { pins = [58] }
+        ports group25 : ground { pins = [59] }
+        ports group26 : io { pins = [60..64] }
+        ports group27 : ground { pins = [65, 66] }
+        ports group28 : supply { pins = [67] }
+        ports group29 : io { pins = [68..73] }
+        ports group30 : ground { pins = [74] }
+        ports group31 : io { pins = [75..80] }
+        ports group32 : supply { pins = [81] }
+        ports group33 : io { pins = [82..87] }
+        ports group34 : ground { pins = [88] }
+        ports group35 : io { pins = [89..93] }
+        ports group36 : supply { pins = [94] }
+        ports group37 : ground { pins = [95] }
+        ports group38 : supply { pins = [96] }
+        ports group39 : ground { pins = [97] }
+        ports group40 : io { pins = [98..103] }
+        ports group41 : ground { pins = [104] }
+        ports group42 : supply { pins = [105] }
+        ports group43 : io { pins = [106..111] }
+        ports group44 : clock { pins = [112] }
+        ports group45 : ground { pins = [113] }
+        ports group46 : clock { pins = [114] }
+        ports group47 : supply { pins = [115] }
+        ports group48 : io { pins = [116..121] }
+        ports group49 : supply { pins = [122] }
+        ports group50 : ground { pins = [123] }
+        ports group51 : io { pins = [124..128] }
+        ports group52 : register_feedback { pins = [129..256] }
+    }
+}
+
+device "lc4128c-tq100" : FITTER_LC4128 {
+    package { pins = 100 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : ground { pins = [1, 2] }
+        ports group3 : io { pins = [3..6] }
+        ports group4 : ground { pins = [7] }
+        ports group5 : io { pins = [8..11] }
+        ports group6 : input { pins = [12] }
+        ports group7 : supply { pins = [13] }
+        ports group8 : io { pins = [14..17] }
+        ports group9 : ground { pins = [18] }
+        ports group10 : io { pins = [19..22] }
+        ports group11 : input { pins = [23] }
+        ports group12 : ground { pins = [24] }
+        ports group13 : supply { pins = [25] }
+        ports group14 : ground { pins = [26] }
+        ports group15 : input { pins = [27] }
+        ports group16 : io { pins = [28..31] }
+        ports group17 : ground { pins = [32] }
+        ports group18 : supply { pins = [33] }
+        ports group19 : io { pins = [34..37] }
+        ports group20 : clock { pins = [38, 39] }
+        ports group21 : supply { pins = [40] }
+        ports group22 : io { pins = [41..44] }
+        ports group23 : supply { pins = [45] }
+        ports group24 : ground { pins = [46] }
+        ports group25 : io { pins = [47..50] }
+        ports group26 : ground { pins = [51, 52] }
+        ports group27 : io { pins = [53..56] }
+        ports group28 : ground { pins = [57] }
+        ports group29 : io { pins = [58..61] }
+        ports group30 : input { pins = [62] }
+        ports group31 : supply { pins = [63] }
+        ports group32 : io { pins = [64..67] }
+        ports group33 : ground { pins = [68] }
+        ports group34 : io { pins = [69..72] }
+        ports group35 : input { pins = [73] }
+        ports group36 : ground { pins = [74] }
+        ports group37 : supply { pins = [75] }
+        ports group38 : ground { pins = [76] }
+        ports group39 : input { pins = [77] }
+        ports group40 : io { pins = [78..81] }
+        ports group41 : ground { pins = [82] }
+        ports group42 : supply { pins = [83] }
+        ports group43 : io { pins = [84..87] }
+        ports group44 : clock { pins = [88, 89] }
+        ports group45 : supply { pins = [90] }
+        ports group46 : io { pins = [91..94] }
+        ports group47 : supply { pins = [95] }
+        ports group48 : ground { pins = [96] }
+        ports group49 : io { pins = [97..100] }
+        ports group50 : register_feedback { pins = [101..228] }
+    }
+}
+
+device "lc4128c-tq128" : FITTER_LC4128 {
+    package { pins = 128 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : ground { pins = [1, 2] }
+        ports group3 : supply { pins = [3] }
+        ports group4 : io { pins = [4..9] }
+        ports group5 : ground { pins = [10] }
+        ports group6 : io { pins = [11..16] }
+        ports group7 : supply { pins = [17] }
+        ports group8 : io { pins = [18..23] }
+        ports group9 : ground { pins = [24] }
+        ports group10 : io { pins = [25..29] }
+        ports group11 : supply { pins = [30] }
+        ports group12 : ground { pins = [31] }
+        ports group13 : supply { pins = [32] }
+        ports group14 : ground { pins = [33] }
+        ports group15 : io { pins = [34..39] }
+        ports group16 : ground { pins = [40] }
+        ports group17 : supply { pins = [41] }
+        ports group18 : io { pins = [42..47] }
+        ports group19 : clock { pins = [48] }
+        ports group20 : ground { pins = [49] }
+        ports group21 : clock { pins = [50] }
+        ports group22 : supply { pins = [51] }
+        ports group23 : io { pins = [52..57] }
+        ports group24 : supply { pins = [58] }
+        ports group25 : ground { pins = [59] }
+        ports group26 : io { pins = [60..64] }
+        ports group27 : ground { pins = [65, 66] }
+        ports group28 : supply { pins = [67] }
+        ports group29 : io { pins = [68..73] }
+        ports group30 : ground { pins = [74] }
+        ports group31 : io { pins = [75..80] }
+        ports group32 : supply { pins = [81] }
+        ports group33 : io { pins = [82..87] }
+        ports group34 : ground { pins = [88] }
+        ports group35 : io { pins = [89..93] }
+        ports group36 : supply { pins = [94] }
+        ports group37 : ground { pins = [95] }
+        ports group38 : supply { pins = [96] }
+        ports group39 : ground { pins = [97] }
+        ports group40 : io { pins = [98..103] }
+        ports group41 : ground { pins = [104] }
+        ports group42 : supply { pins = [105] }
+        ports group43 : io { pins = [106..111] }
+        ports group44 : clock { pins = [112] }
+        ports group45 : ground { pins = [113] }
+        ports group46 : clock { pins = [114] }
+        ports group47 : supply { pins = [115] }
+        ports group48 : io { pins = [116..121] }
+        ports group49 : supply { pins = [122] }
+        ports group50 : ground { pins = [123] }
+        ports group51 : io { pins = [124..128] }
+        ports group52 : register_feedback { pins = [129..256] }
+    }
+}
+
+device "lc4128zc-tq100" : FITTER_LC4128 {
+    package { pins = 100 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : ground { pins = [1, 2] }
+        ports group3 : io { pins = [3..6] }
+        ports group4 : ground { pins = [7] }
+        ports group5 : io { pins = [8..11] }
+        ports group6 : input { pins = [12] }
+        ports group7 : supply { pins = [13] }
+        ports group8 : io { pins = [14..17] }
+        ports group9 : ground { pins = [18] }
+        ports group10 : io { pins = [19..22] }
+        ports group11 : input { pins = [23] }
+        ports group12 : ground { pins = [24] }
+        ports group13 : supply { pins = [25] }
+        ports group14 : ground { pins = [26] }
+        ports group15 : input { pins = [27] }
+        ports group16 : io { pins = [28..31] }
+        ports group17 : ground { pins = [32] }
+        ports group18 : supply { pins = [33] }
+        ports group19 : io { pins = [34..37] }
+        ports group20 : clock { pins = [38, 39] }
+        ports group21 : supply { pins = [40] }
+        ports group22 : io { pins = [41..44] }
+        ports group23 : supply { pins = [45] }
+        ports group24 : ground { pins = [46] }
+        ports group25 : io { pins = [47..50] }
+        ports group26 : ground { pins = [51, 52] }
+        ports group27 : io { pins = [53..56] }
+        ports group28 : ground { pins = [57] }
+        ports group29 : io { pins = [58..61] }
+        ports group30 : input { pins = [62] }
+        ports group31 : supply { pins = [63] }
+        ports group32 : io { pins = [64..67] }
+        ports group33 : ground { pins = [68] }
+        ports group34 : io { pins = [69..72] }
+        ports group35 : input { pins = [73] }
+        ports group36 : ground { pins = [74] }
+        ports group37 : supply { pins = [75] }
+        ports group38 : ground { pins = [76] }
+        ports group39 : input { pins = [77] }
+        ports group40 : io { pins = [78..81] }
+        ports group41 : ground { pins = [82] }
+        ports group42 : supply { pins = [83] }
+        ports group43 : io { pins = [84..87] }
+        ports group44 : clock { pins = [88, 89] }
+        ports group45 : supply { pins = [90] }
+        ports group46 : io { pins = [91..94] }
+        ports group47 : supply { pins = [95] }
+        ports group48 : ground { pins = [96] }
+        ports group49 : io { pins = [97..100] }
+        ports group50 : register_feedback { pins = [101..228] }
+    }
+}
+
+device "lc4128ze-tq100" : FITTER_LC4128 {
+    package { pins = 100 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : ground { pins = [1, 2] }
+        ports group3 : io { pins = [3..6] }
+        ports group4 : ground { pins = [7] }
+        ports group5 : io { pins = [8..11] }
+        ports group6 : input { pins = [12] }
+        ports group7 : supply { pins = [13] }
+        ports group8 : io { pins = [14..17] }
+        ports group9 : ground { pins = [18] }
+        ports group10 : io { pins = [19..22] }
+        ports group11 : input { pins = [23] }
+        ports group12 : ground { pins = [24] }
+        ports group13 : supply { pins = [25] }
+        ports group14 : ground { pins = [26] }
+        ports group15 : input { pins = [27] }
+        ports group16 : io { pins = [28..31] }
+        ports group17 : ground { pins = [32] }
+        ports group18 : supply { pins = [33] }
+        ports group19 : io { pins = [34..37] }
+        ports group20 : clock { pins = [38, 39] }
+        ports group21 : supply { pins = [40] }
+        ports group22 : io { pins = [41..44] }
+        ports group23 : supply { pins = [45] }
+        ports group24 : ground { pins = [46] }
+        ports group25 : io { pins = [47..50] }
+        ports group26 : ground { pins = [51, 52] }
+        ports group27 : io { pins = [53..56] }
+        ports group28 : ground { pins = [57] }
+        ports group29 : io { pins = [58..61] }
+        ports group30 : input { pins = [62] }
+        ports group31 : supply { pins = [63] }
+        ports group32 : io { pins = [64..67] }
+        ports group33 : ground { pins = [68] }
+        ports group34 : io { pins = [69..72] }
+        ports group35 : input { pins = [73] }
+        ports group36 : ground { pins = [74] }
+        ports group37 : supply { pins = [75] }
+        ports group38 : ground { pins = [76] }
+        ports group39 : input { pins = [77] }
+        ports group40 : io { pins = [78..81] }
+        ports group41 : ground { pins = [82] }
+        ports group42 : supply { pins = [83] }
+        ports group43 : io { pins = [84..87] }
+        ports group44 : clock { pins = [88, 89] }
+        ports group45 : supply { pins = [90] }
+        ports group46 : io { pins = [91..94] }
+        ports group47 : supply { pins = [95] }
+        ports group48 : ground { pins = [96] }
+        ports group49 : io { pins = [97..100] }
+        ports group50 : register_feedback { pins = [101..228] }
+    }
+}
+
+device "lc4128ze-tq144" : FITTER_LC4128 {
+    package { pins = 144 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : ground { pins = [1, 2] }
+        ports group3 : supply { pins = [3] }
+        ports group4 : io { pins = [4..9] }
+        ports group5 : ground { pins = [10] }
+        ports group6 : io { pins = [11..16] }
+        ports group7 : not_connected { pins = [17] }
+        ports group8 : ground { pins = [18] }
+        ports group9 : supply { pins = [19] }
+        ports group10 : not_connected { pins = [20] }
+        ports group11 : io { pins = [21..26] }
+        ports group12 : ground { pins = [27] }
+        ports group13 : io { pins = [28..33] }
+        ports group14 : supply { pins = [34] }
+        ports group15 : ground { pins = [35] }
+        ports group16 : supply { pins = [36] }
+        ports group17 : ground { pins = [37] }
+        ports group18 : not_connected { pins = [38] }
+        ports group19 : io { pins = [39..44] }
+        ports group20 : not_connected { pins = [45] }
+        ports group21 : ground { pins = [46] }
+        ports group22 : supply { pins = [47] }
+        ports group23 : io { pins = [48..53] }
+        ports group24 : clock { pins = [54] }
+        ports group25 : ground { pins = [55] }
+        ports group26 : clock { pins = [56] }
+        ports group27 : supply { pins = [57] }
+        ports group28 : io { pins = [58..63] }
+        ports group29 : supply { pins = [64] }
+        ports group30 : ground { pins = [65] }
+        ports group31 : io { pins = [66..71] }
+        ports group32 : not_connected { pins = [72] }
+        ports group33 : ground { pins = [73, 74] }
+        ports group34 : supply { pins = [75] }
+        ports group35 : io { pins = [76..81] }
+        ports group36 : ground { pins = [82] }
+        ports group37 : io { pins = [83..88] }
+        ports group38 : not_connected { pins = [89] }
+        ports group39 : ground { pins = [90] }
+        ports group40 : supply { pins = [91] }
+        ports group41 : not_connected { pins = [92] }
+        ports group42 : io { pins = [93..98] }
+        ports group43 : ground { pins = [99] }
+        ports group44 : io { pins = [100..105] }
+        ports group45 : supply { pins = [106] }
+        ports group46 : ground { pins = [107] }
+        ports group47 : supply { pins = [108] }
+        ports group48 : ground { pins = [109] }
+        ports group49 : not_connected { pins = [110] }
+        ports group50 : io { pins = [111..116] }
+        ports group51 : not_connected { pins = [117] }
+        ports group52 : ground { pins = [118] }
+        ports group53 : supply { pins = [119] }
+        ports group54 : io { pins = [120..125] }
+        ports group55 : clock { pins = [126] }
+        ports group56 : ground { pins = [127] }
+        ports group57 : clock { pins = [128] }
+        ports group58 : supply { pins = [129] }
+        ports group59 : io { pins = [130..135] }
+        ports group60 : supply { pins = [136] }
+        ports group61 : ground { pins = [137] }
+        ports group62 : io { pins = [138..143] }
+        ports group63 : not_connected { pins = [144] }
+        ports group64 : register_feedback { pins = [145..272] }
+    }
+}
+
+device "la4128v-tq100" : FITTER_LC4128 {
+    package { pins = 100 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : ground { pins = [1, 2] }
+        ports group3 : io { pins = [3..6] }
+        ports group4 : ground { pins = [7] }
+        ports group5 : io { pins = [8..11] }
+        ports group6 : input { pins = [12] }
+        ports group7 : supply { pins = [13] }
+        ports group8 : io { pins = [14..17] }
+        ports group9 : ground { pins = [18] }
+        ports group10 : io { pins = [19..22] }
+        ports group11 : input { pins = [23] }
+        ports group12 : ground { pins = [24] }
+        ports group13 : supply { pins = [25] }
+        ports group14 : ground { pins = [26] }
+        ports group15 : input { pins = [27] }
+        ports group16 : io { pins = [28..31] }
+        ports group17 : ground { pins = [32] }
+        ports group18 : supply { pins = [33] }
+        ports group19 : io { pins = [34..37] }
+        ports group20 : clock { pins = [38, 39] }
+        ports group21 : supply { pins = [40] }
+        ports group22 : io { pins = [41..44] }
+        ports group23 : supply { pins = [45] }
+        ports group24 : ground { pins = [46] }
+        ports group25 : io { pins = [47..50] }
+        ports group26 : ground { pins = [51, 52] }
+        ports group27 : io { pins = [53..56] }
+        ports group28 : ground { pins = [57] }
+        ports group29 : io { pins = [58..61] }
+        ports group30 : input { pins = [62] }
+        ports group31 : supply { pins = [63] }
+        ports group32 : io { pins = [64..67] }
+        ports group33 : ground { pins = [68] }
+        ports group34 : io { pins = [69..72] }
+        ports group35 : input { pins = [73] }
+        ports group36 : ground { pins = [74] }
+        ports group37 : supply { pins = [75] }
+        ports group38 : ground { pins = [76] }
+        ports group39 : input { pins = [77] }
+        ports group40 : io { pins = [78..81] }
+        ports group41 : ground { pins = [82] }
+        ports group42 : supply { pins = [83] }
+        ports group43 : io { pins = [84..87] }
+        ports group44 : clock { pins = [88, 89] }
+        ports group45 : supply { pins = [90] }
+        ports group46 : io { pins = [91..94] }
+        ports group47 : supply { pins = [95] }
+        ports group48 : ground { pins = [96] }
+        ports group49 : io { pins = [97..100] }
+        ports group50 : register_feedback { pins = [101..228] }
+    }
+}
+
+device "la4128v-tq128" : FITTER_LC4128 {
+    package { pins = 128 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : ground { pins = [1, 2] }
+        ports group3 : supply { pins = [3] }
+        ports group4 : io { pins = [4..9] }
+        ports group5 : ground { pins = [10] }
+        ports group6 : io { pins = [11..16] }
+        ports group7 : supply { pins = [17] }
+        ports group8 : io { pins = [18..23] }
+        ports group9 : ground { pins = [24] }
+        ports group10 : io { pins = [25..29] }
+        ports group11 : supply { pins = [30] }
+        ports group12 : ground { pins = [31] }
+        ports group13 : supply { pins = [32] }
+        ports group14 : ground { pins = [33] }
+        ports group15 : io { pins = [34..39] }
+        ports group16 : ground { pins = [40] }
+        ports group17 : supply { pins = [41] }
+        ports group18 : io { pins = [42..47] }
+        ports group19 : clock { pins = [48] }
+        ports group20 : ground { pins = [49] }
+        ports group21 : clock { pins = [50] }
+        ports group22 : supply { pins = [51] }
+        ports group23 : io { pins = [52..57] }
+        ports group24 : supply { pins = [58] }
+        ports group25 : ground { pins = [59] }
+        ports group26 : io { pins = [60..64] }
+        ports group27 : ground { pins = [65, 66] }
+        ports group28 : supply { pins = [67] }
+        ports group29 : io { pins = [68..73] }
+        ports group30 : ground { pins = [74] }
+        ports group31 : io { pins = [75..80] }
+        ports group32 : supply { pins = [81] }
+        ports group33 : io { pins = [82..87] }
+        ports group34 : ground { pins = [88] }
+        ports group35 : io { pins = [89..93] }
+        ports group36 : supply { pins = [94] }
+        ports group37 : ground { pins = [95] }
+        ports group38 : supply { pins = [96] }
+        ports group39 : ground { pins = [97] }
+        ports group40 : io { pins = [98..103] }
+        ports group41 : ground { pins = [104] }
+        ports group42 : supply { pins = [105] }
+        ports group43 : io { pins = [106..111] }
+        ports group44 : clock { pins = [112] }
+        ports group45 : ground { pins = [113] }
+        ports group46 : clock { pins = [114] }
+        ports group47 : supply { pins = [115] }
+        ports group48 : io { pins = [116..121] }
+        ports group49 : supply { pins = [122] }
+        ports group50 : ground { pins = [123] }
+        ports group51 : io { pins = [124..128] }
+        ports group52 : register_feedback { pins = [129..256] }
+    }
+}
+
+device "la4128v-tq144" : FITTER_LC4128 {
+    package { pins = 144 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : ground { pins = [1, 2] }
+        ports group3 : supply { pins = [3] }
+        ports group4 : io { pins = [4..9] }
+        ports group5 : ground { pins = [10] }
+        ports group6 : io { pins = [11..16] }
+        ports group7 : not_connected { pins = [17] }
+        ports group8 : ground { pins = [18] }
+        ports group9 : supply { pins = [19] }
+        ports group10 : not_connected { pins = [20] }
+        ports group11 : io { pins = [21..26] }
+        ports group12 : ground { pins = [27] }
+        ports group13 : io { pins = [28..33] }
+        ports group14 : supply { pins = [34] }
+        ports group15 : ground { pins = [35] }
+        ports group16 : supply { pins = [36] }
+        ports group17 : ground { pins = [37] }
+        ports group18 : not_connected { pins = [38] }
+        ports group19 : io { pins = [39..44] }
+        ports group20 : not_connected { pins = [45] }
+        ports group21 : ground { pins = [46] }
+        ports group22 : supply { pins = [47] }
+        ports group23 : io { pins = [48..53] }
+        ports group24 : clock { pins = [54] }
+        ports group25 : ground { pins = [55] }
+        ports group26 : clock { pins = [56] }
+        ports group27 : supply { pins = [57] }
+        ports group28 : io { pins = [58..63] }
+        ports group29 : supply { pins = [64] }
+        ports group30 : ground { pins = [65] }
+        ports group31 : io { pins = [66..71] }
+        ports group32 : not_connected { pins = [72] }
+        ports group33 : ground { pins = [73, 74] }
+        ports group34 : supply { pins = [75] }
+        ports group35 : io { pins = [76..81] }
+        ports group36 : ground { pins = [82] }
+        ports group37 : io { pins = [83..88] }
+        ports group38 : not_connected { pins = [89] }
+        ports group39 : ground { pins = [90] }
+        ports group40 : supply { pins = [91] }
+        ports group41 : not_connected { pins = [92] }
+        ports group42 : io { pins = [93..98] }
+        ports group43 : ground { pins = [99] }
+        ports group44 : io { pins = [100..105] }
+        ports group45 : supply { pins = [106] }
+        ports group46 : ground { pins = [107] }
+        ports group47 : supply { pins = [108] }
+        ports group48 : ground { pins = [109] }
+        ports group49 : not_connected { pins = [110] }
+        ports group50 : io { pins = [111..116] }
+        ports group51 : not_connected { pins = [117] }
+        ports group52 : ground { pins = [118] }
+        ports group53 : supply { pins = [119] }
+        ports group54 : io { pins = [120..125] }
+        ports group55 : clock { pins = [126] }
+        ports group56 : ground { pins = [127] }
+        ports group57 : clock { pins = [128] }
+        ports group58 : supply { pins = [129] }
+        ports group59 : io { pins = [130..135] }
+        ports group60 : supply { pins = [136] }
+        ports group61 : ground { pins = [137] }
+        ports group62 : io { pins = [138..143] }
+        ports group63 : not_connected { pins = [144] }
+        ports group64 : register_feedback { pins = [145..272] }
+    }
+}
+
+device "la4128zc-tq100" : FITTER_LC4128 {
+    package { pins = 100 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : ground { pins = [1, 2] }
+        ports group3 : io { pins = [3..6] }
+        ports group4 : ground { pins = [7] }
+        ports group5 : io { pins = [8..11] }
+        ports group6 : input { pins = [12] }
+        ports group7 : supply { pins = [13] }
+        ports group8 : io { pins = [14..17] }
+        ports group9 : ground { pins = [18] }
+        ports group10 : io { pins = [19..22] }
+        ports group11 : input { pins = [23] }
+        ports group12 : ground { pins = [24] }
+        ports group13 : supply { pins = [25] }
+        ports group14 : ground { pins = [26] }
+        ports group15 : input { pins = [27] }
+        ports group16 : io { pins = [28..31] }
+        ports group17 : ground { pins = [32] }
+        ports group18 : supply { pins = [33] }
+        ports group19 : io { pins = [34..37] }
+        ports group20 : clock { pins = [38, 39] }
+        ports group21 : supply { pins = [40] }
+        ports group22 : io { pins = [41..44] }
+        ports group23 : supply { pins = [45] }
+        ports group24 : ground { pins = [46] }
+        ports group25 : io { pins = [47..50] }
+        ports group26 : ground { pins = [51, 52] }
+        ports group27 : io { pins = [53..56] }
+        ports group28 : ground { pins = [57] }
+        ports group29 : io { pins = [58..61] }
+        ports group30 : input { pins = [62] }
+        ports group31 : supply { pins = [63] }
+        ports group32 : io { pins = [64..67] }
+        ports group33 : ground { pins = [68] }
+        ports group34 : io { pins = [69..72] }
+        ports group35 : input { pins = [73] }
+        ports group36 : ground { pins = [74] }
+        ports group37 : supply { pins = [75] }
+        ports group38 : ground { pins = [76] }
+        ports group39 : input { pins = [77] }
+        ports group40 : io { pins = [78..81] }
+        ports group41 : ground { pins = [82] }
+        ports group42 : supply { pins = [83] }
+        ports group43 : io { pins = [84..87] }
+        ports group44 : clock { pins = [88, 89] }
+        ports group45 : supply { pins = [90] }
+        ports group46 : io { pins = [91..94] }
+        ports group47 : supply { pins = [95] }
+        ports group48 : ground { pins = [96] }
+        ports group49 : io { pins = [97..100] }
+        ports group50 : register_feedback { pins = [101..228] }
+    }
+}
