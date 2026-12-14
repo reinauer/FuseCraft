@@ -798,13 +798,13 @@ names (`xc95144xltq100`) and part names with or without the speed grade
 XC95144XL map is ambiguous (TQ144 or CS144) and is refused. In a
 ball-grid package the pins are numbered in ball order, A1 first, then A2
 and so on row by row. Use `BALL_AC18` in jedsim commands to distinguish
-a ball from a numeric position. `jedsim` also accepts XC95216 and XC95288
+a ball from a numeric position. Both `jedsim` and `csim -f` accept XC95216 and XC95288
 BG352 and XC95288XL BG256, FG256 and CS280 maps. BG256 uses 272 vector
 positions in the package model. Use `jedcompare --sequential` or
 `jedcompare --list-state` for these larger maps. The ignore list takes
-numeric positions in the same order as the simulator. The fixed-size
-interfaces for `csim -f` and exhaustive combinational truth tables
-remain limited to 255 positions.
+numeric positions in the same order as the simulator. Exhaustive combinational
+truth tables still allow up to 255 positions. The `csim -j` JEDEC vector
+writer refuses these packages before opening the output file.
 
 Timing, slew rate, power mode, the user code and the protection bits are
 not simulated. The device catalog has entries for the packages with
@@ -1642,7 +1642,8 @@ uses the portable profile. Native placement is unavailable.
 These are functional readback paths. The reader does not recover all
 programming options.
 
-For Classic, GAL6001, MAPL and FLASH370, `csim -fl DEVICE board`
+For Classic, single-array MAX 5000, GAL6001, MAPL, FLASH370 and
+CoolRunner-II, `csim -fl DEVICE board`
 runs `board.si` against `board.jed` using the same graph as `jedsim`.
 List all required inputs in ORDER. Undriven input pins start unknown.
 Use physical P numbers or `BALL_` coordinates for a grid package.
@@ -1714,7 +1715,7 @@ The decoder covers XC2C32, 32A, 64, 64A, 128, 256, 384 and 512.
 For ball grids, use the `ball` values in graph JSON and the
 `BALL_` prefix in simulation. The P numbers for these packages are
 indices in package record order. DI numbers identify die pads.
-Use `jedsim` for packages larger than the 255 positions of `csim -f`.
+Both `csim -f` and `jedsim` accept positions above 255.
 
 The model covers routed sums, XOR, buried and pin feedback, registers,
 dual-edge clocks, latches, open drain and tristate drivers. It refuses

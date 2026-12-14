@@ -26,7 +26,7 @@ def vectors(order, steps, device=None, fail=False):
     cmd.append('flash')
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
     output = p.stdout + p.stderr
-    assert p.returncode == int(fail), (cmd, output[:700])
+    assert p.returncode == int(fail), (cmd, output[-1200:])
     if fail:
         assert 'user expected' in output, output
     else:
@@ -43,11 +43,7 @@ def check():
     vectors([59, 19, 143], ['00L', '1CL'], fail=True)
     for name, meta in cr2_images():
         path.write_bytes(Path('cr.jed').read_bytes())
-        count = int(name[-3:]) if name[-3:].isdigit() else int(name[-2:])
-        if count > 255:
-            p = subprocess.run([tool, '-fl', 'flash'], capture_output=True, text=True)
-            assert p.returncode and 'capacity' in p.stdout + p.stderr
-        else:
+        if not wide_package(name):
             vectors(meta['pins'].values(), steps)
     for part, meta in max5_images():
         path.write_bytes(Path('max.jed').read_bytes())
@@ -73,12 +69,59 @@ def check():
             vectors([5, 6, 1, d.output], ['010L', '01CH'], d.name)
 
 
+def wide_package(name):
+    return name[-3:].isdigit() and int(name[-3:]) > 255
+
+
+def wide():
+    from jedsim_packages import images as xc95_images
+    path = Path('flash.jed')
+    high = False
+    for name, meta in cr2_images():
+        if not wide_package(name):
+            continue
+        path.write_bytes(Path('cr.jed').read_bytes())
+        steps = ['00L', '10L', '1CH', '00H', '0CL']
+        vectors(meta['pins'].values(), steps)
+        if all(meta['balls'].values()):
+            vectors(['BALL_' + ball for ball in meta['balls'].values()], steps)
+        high |= max(meta['pins'].values()) > 255
+        check_write_guard(path)
+    assert high
+    for jed, count, meta in xc95_images():
+        if count <= 255:
+            continue
+        path.write_bytes(jed.read_bytes())
+        order = [meta['pins'][p] for p in meta['inputs'] + meta['outputs']]
+        n = len(meta['inputs'])
+        steps = []
+        for step, expect in zip(meta['steps'], meta['expect']):
+            # oe.v drives IO while EN is high. Some older reference
+            # vectors also list an external drive at that point.
+            driven = {} if step[meta['inputs'].index('en')] == '1' else dict(zip(meta['bidir'], step[n:]))
+            outs = ''.join(driven[p] if driven.get(p, '-') != '-' else level
+                           for p, level in zip(meta['outputs'], expect))
+            steps.append(step[:n] + outs)
+        vectors(order, steps)
+        check_write_guard(path)
+
+
+def check_write_guard(path):
+    original = path.read_bytes()
+    p = subprocess.run([tool, '-flj', 'flash'], capture_output=True, text=True, timeout=30)
+    assert p.returncode and 'writer capacity' in p.stdout + p.stderr, p
+    assert path.read_bytes() == original
+
+
 if __name__ == '__main__':
     tool = Path(sys.argv[1]).resolve()
     with tempfile.TemporaryDirectory() as directory:
         prev = os.getcwd()
         try:
             os.chdir(directory)
-            check()
+            if '--wide' in sys.argv:
+                wide()
+            else:
+                check()
         finally:
             os.chdir(prev)

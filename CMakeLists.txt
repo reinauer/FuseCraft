@@ -1748,6 +1748,8 @@ if(Python3_EXECUTABLE)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_packages.py" "$<TARGET_FILE_DIR:jedsim>")
     add_test(NAME jedsim_pga COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_pga.py" "$<TARGET_FILE:jedsim>" ${_replay_languages})
+    add_test(NAME csim_wide COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_matrix.py" "$<TARGET_FILE:csim>" --wide)
     add_test(NAME csim_matrix COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_matrix.py" "$<TARGET_FILE:csim>")
     add_test(NAME jedsim_max5000 COMMAND "${Python3_EXECUTABLE}" -B
