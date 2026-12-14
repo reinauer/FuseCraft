@@ -101,6 +101,9 @@ int jed_read(FILE *fp, jed_map_t *map, char *err, size_t err_size);
  * whitespace may also separate it from ETX. Returns 1 on success or 0
  * with a diagnostic in err. This does not change the fuse map. */
 int jed_check_transmission(const jed_map_t *map, char *err, size_t err_size);
+/* XACT 5.0 MAKEJED or MAKEPRG. Requires an explicit die and package.
+ * Fuses are the populated words in address order, LSB first. */
+int jed_read_xepld(FILE *fp, const char *device, jed_map_t *map, char *err, size_t size);
 void jed_free(jed_map_t *map);
 
 /* The compatibility reader accepts DOS programmer syntax and reports
