@@ -148,6 +148,35 @@ class SigningTests(unittest.TestCase):
                              f"org.lincupl.LinCUPL.synthesis.{name}")
         self.assertIsNone(package.helper_identifier(contents,
                           contents / "Helpers/yosys/share/yosys/simlib.v", "org.lincupl.LinCUPL"))
+        self.assertEqual(package.helper_identifier(contents,
+                         contents / "Helpers/ghdl/bin/ghdl", "org.lincupl.LinCUPL"),
+                         "org.lincupl.LinCUPL.synthesis.ghdl")
+
+    def test_ghdl_libraries_follow_a_renamed_bundle(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            prefix = root / "prefix"
+            contents = root / "Original.app/Contents"
+            runtime = contents / "Resources/share/lincupl/ghdl"
+            (prefix / "bin").mkdir(parents=True)
+            (prefix / "bin/ghdl").write_bytes(bytes.fromhex("cafebabe") + b"ghdl")
+            library = prefix / "lib/ghdl/ieee/v08"
+            library.mkdir(parents=True)
+            (library / "ieee-obj08.cf").write_text("compiled library\n")
+            (prefix / "lincupl-ghdl.json").write_text('{"target":"Darwin"}\n')
+            package.copy_ghdl_runtime(prefix, runtime, contents / "Helpers")
+            self.assertFalse(list(package.macho_files(runtime)))
+            self.assertEqual(len(list(package.macho_files(contents / "Helpers"))), 1)
+            moved = root / "Renamed VHDL app.app"
+            contents.parent.rename(moved)
+            runtime = moved / "Contents/Resources/share/lincupl/ghdl"
+            real_binary = (runtime / "bin/ghdl").resolve()
+            self.assertEqual(real_binary.parent,
+                             (moved / "Contents/Helpers/ghdl/bin").resolve())
+            self.assertEqual((real_binary.parent / "../lib/ghdl/ieee/v08/ieee-obj08.cf").read_text(),
+                             "compiled library\n")
+            self.assertFalse(Path((runtime / "bin/ghdl").readlink()).is_absolute())
+            self.assertFalse(Path((real_binary.parent / "../lib").readlink()).is_absolute())
 
     def test_yosys_runtime_does_not_require_unused_abc(self):
         with tempfile.TemporaryDirectory() as temporary:

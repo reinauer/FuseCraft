@@ -36,15 +36,20 @@ external fitter required by a selected device.
 
 ## Workspace behavior
 
-- Open `.pld`, `.si`, `.inc` and `.dev` source files in Monaco. Generated
+- Open CUPL (`.pld`), Verilog (`.v`/`.sv`), VHDL (`.vhd`/`.vhdl`),
+  vector (`.si`), include and device source files in Monaco. Generated
   text artifacts are read-only. Each open file keeps its own undo history.
 - Create source files and rename them from the explorer and editor tabs.
   New files never overwrite an existing path; renaming checks the saved
   revision and preserves the original bytes. Update includes and companion
   file names when renaming a design.
 - Build saves edited buffers and defaults to `cupl -jalxn -m4`. Simulate builds
-  first, then invokes `csim -lnw` on success. The active `.pld` tab selects
+  first, then invokes `csim -lnw` on success. The active design tab selects
   the build target; opening its vectors or artifacts keeps that target.
+- **Verilog settings** and **VHDL settings** select the top module or
+  entity, device, source files and pin constraints. VHDL also supports
+  architecture selection, libraries and generics. See [Verilog](verilog.md)
+  and [VHDL](vhdl.md) for the supported designs and project format.
 - **Compiler and JEDEC tools** controls minimization, state encoding,
   polarity, product-term sharing, security fuses and optional EDIF, PLA
   and fuse-plot output. Compiler settings are remembered in this browser.
@@ -170,22 +175,28 @@ build. Qt and the local HTTP service are not needed for these modules.
 Install and activate Emscripten **7.0.4** using
 [emsdk](https://emscripten.org/docs/getting_started/downloads.html), then
 source its `emsdk_env.sh`. Python, CMake and a build tool are also needed;
-Node.js runs the parity test. From the repository root:
+Node.js runs the parity test. The GHDL browser runtime has a separate Ada
+toolchain; the command below builds it in Docker. Start Docker first.
+From the repository root:
 
 ```sh
 cmake -S . -B build/native -DLINCUPL_BUILD_GUI=OFF
 cmake --build build/native --target cupl csim jedcompare machfitr fit1502 fit1504 fit1508 -j
 
+python3 tools/build_ghdl_wasm.py --docker --work build/ghdl-wasm \
+  --output build/ghdl-wasm/dist --jobs 4
 emcmake cmake -S . -B build/wasm -DCMAKE_BUILD_TYPE=Release \
-  -DLINCUPL_NATIVE_BIN_DIR="$PWD/build/native/bin"
+  -DLINCUPL_NATIVE_BIN_DIR="$PWD/build/native/bin" \
+  -DLINCUPL_GHDL_WASM_DIR="$PWD/build/ghdl-wasm/dist"
 cmake --build build/wasm --target webcupl_wasm -j
 ctest --test-dir build/wasm --output-on-failure
 ```
 
 `build/wasm/bin` contains `cupl.mjs`, `cupl.wasm`, `csim.mjs`, `csim.wasm`,
 `fit150x.mjs`, `fit150x.wasm`, `lincupl.dl`, `run.mjs`, `worker.mjs`
-plus `jedcompare` and `machfitr` module/wasm pairs, `fitters.mjs` and license
-notices. Initialize submodules with `git submodule update --init --recursive`
+plus `jedcompare` and `machfitr` module/wasm pairs, the `yosys` and `ghdl`
+runtime directories, `fitters.mjs` and license notices. Initialize submodules
+with `git submodule update --init --recursive`
 before configuring. Keep these files together. The
 Emscripten modules are factories; importing them does not run the tools.
 `cmake --install build/wasm --prefix /path/to/install` installs the bundle

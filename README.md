@@ -8,11 +8,13 @@ and other SPLDs, the ATF750 and ATF2500, and the ATF1502/1504/1508 CPLDs. It als
 simulates them against test vectors (`.si`). It comes with an IDE and a
 waveform editor.
 
-Verilog and SystemVerilog projects are supported through Yosys, including
+Verilog, SystemVerilog and VHDL projects use the same device mapper, including
 small GAL16V8, GAL20V8 and GAL22V10 designs, ATF150x and XC9500XL CPLDs.
 Choose the device and assign the ports to package pins; the same editors,
 fitters and simulation tools handle the resulting design. See
-[Verilog projects](doc/verilog.md) for supported hardware and examples.
+[Verilog projects](doc/verilog.md) and [VHDL projects](doc/vhdl.md) for
+supported hardware and examples. Yosys synthesizes Verilog; VHDL uses GHDL
+followed by Yosys.
 
 ## Screenshots
 
@@ -37,7 +39,7 @@ and [static hosting setup](doc/webcupl-hosting.md).
 
 | Program | Purpose |
 |---|---|
-| `cupl` | Compiles CUPL (`.pld`) or synthesizable Verilog (`.v`/`.sv`) to `.jed`, `.abs`, `.doc`, `.lst`, `.pla`, … |
+| `cupl` | Compiles CUPL (`.pld`), Verilog (`.v`/`.sv`) or VHDL (`.vhd`/`.vhdl`) to `.jed`, `.abs`, `.doc`, `.lst`, `.pla`, … |
 | `csim` | The simulator: runs the vectors of a `.si` file against the compiled design, or against the fuse map of a `.jed` file |
 | `jedinspect` | Inspects JEDEC fuse maps, prints fuse ranges and compares fuse states; supports JSON output |
 | `jededit` | Sets, clears or toggles fuses and rewrites JEDEC files in canonical form with fresh checksums |

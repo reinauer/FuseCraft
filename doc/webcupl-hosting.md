@@ -10,8 +10,8 @@ The website is a single static document root:
 
 No server-side compiler, project upload endpoint, database or account
 service is required. The compiler, simulator, equivalence checker, and
-ATF150x and MACH fitters run in
-browser workers. All fonts, editor files and tool assets are bundled.
+ATF150x and MACH fitters run in browser workers. HDL synthesis also runs
+locally, using Yosys and GHDL. All fonts, editor files and tool assets are bundled.
 The native `webcupl /path/to/project` launcher remains available separately.
 
 The browser bundle includes all fitter engines built from this repository
@@ -99,6 +99,11 @@ the previous cache intact. Updates wait until the user saves and reloads;
 other open workspace tabs must be closed before activating an update.
 Browser storage eviction can still remove a cached application or saved
 browser project. Download backups or use a connected local folder.
+
+Large synthesis runtimes are downloaded and verified on first use. Compile
+a Verilog project before relying on Verilog synthesis offline, and a VHDL
+project before relying on VHDL synthesis offline. Their source archives
+and license materials are served by the same static site.
 
 Avoid embedding WebCUPL in an iframe: a top-level page provides the browser
 permissions and storage behavior needed for local folder access. File

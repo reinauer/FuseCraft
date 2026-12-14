@@ -55,7 +55,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y qt6-base-dev qt6-tools-dev qt6-tools-dev-tools autoconf bison flex gperf ninja-build
+          sudo apt-get install -y qt6-base-dev qt6-tools-dev qt6-tools-dev-tools autoconf bison flex gnat gperf ninja-build
 
       # The macOS archive links Homebrew's Qt, which is built for the runner's
       # system. It stays a per-commit artifact; releases ship the DMG instead,
@@ -94,6 +94,21 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then options+=(--macos-architectures arm64); fi
           python3 tools/build_yosys_native.py --jobs 3 "${options[@]}"
 
+      - name: Cache native VHDL synthesis tools
+        id: ghdl
+        uses: actions/cache@v5
+        with:
+          path: build/ghdl-native/install
+          key: ghdl-${{ runner.os }}-${{ matrix.architecture }}-${{ hashFiles('tools/ghdl_source.py', 'tools/build_ghdl_native.py', 'packaging/ghdl/**') }}
+
+      - name: Build native VHDL synthesis tools
+        if: steps.ghdl.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          options=()
+          if [[ "$RUNNER_OS" == macOS ]]; then options+=(--macos-architectures arm64); fi
+          python3 tools/build_ghdl_native.py --jobs 3 "${options[@]}"
+
       - name: Configure
         run: >-
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -102,6 +117,7 @@ jobs:
           -DLINCUPL_BUILD_GUI=ON
           -DLINCUPL_ICARUS_PREFIX=${{ github.workspace }}/build/icarus-native/install
           -DLINCUPL_YOSYS_PREFIX=${{ github.workspace }}/build/yosys-native/install
+          -DLINCUPL_GHDL_PREFIX=${{ github.workspace }}/build/ghdl-native/install
 
       - name: Build
         run: cmake --build build --parallel 3
@@ -136,6 +152,11 @@ jobs:
           cp third_party/espresso/COPYRIGHT "package/$package/licenses/espresso-COPYRIGHT"
           cp third_party/openmachxl/LICENSE "package/$package/licenses/openmachxl-LICENSE"
           cp third_party/prjcombine/LICENSE-0BSD.txt "package/$package/licenses/prjcombine-LICENSE"
+          python3 tools/build_ghdl_native.py --test-prefix "package/$package/share/lincupl/ghdl"
+          python3 tests/vhdl_input.py --bin "package/$package/bin" \
+            --library "package/$package/share/lincupl/lincupl.dl" \
+            --ghdl "$PWD/package/$package/share/lincupl/ghdl/bin/ghdl" \
+            --yosys "$PWD/package/$package/share/lincupl/yosys/bin/yosys"
           tar -C package -czf "dist/$package.tar.gz" "$package"
           tar -tzf "dist/$package.tar.gz"
 
@@ -293,10 +314,46 @@ jobs:
           path: build/yosys-native/install
           if-no-files-found: error
 
+  ghdl-windows:
+    name: Bundled Windows VHDL synthesis tools
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up build Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install native Windows Ada cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnat gnat-mingw-w64-x86-64 gcc-mingw-w64-x86-64 make patch
+
+      - name: Cache Windows VHDL synthesis tools
+        id: ghdl
+        uses: actions/cache@v5
+        with:
+          path: build/ghdl-native/install
+          key: ghdl-windows-x86_64-${{ hashFiles('tools/ghdl_source.py', 'tools/build_ghdl_native.py', 'packaging/ghdl/**') }}
+
+      - name: Build standalone Windows VHDL synthesis tools
+        if: steps.ghdl.outputs.cache-hit != 'true'
+        run: python3 tools/build_ghdl_native.py --windows-cross --jobs 3
+
+      - name: Upload VHDL synthesis tools and sources
+        uses: actions/upload-artifact@v7
+        with:
+          name: ghdl-windows-x86_64
+          path: build/ghdl-native/install
+          if-no-files-found: error
+
   windows:
     name: windows-x86_64 (MSVC)
     runs-on: windows-2022
-    needs: [icarus-windows, yosys-windows]
+    needs: [icarus-windows, yosys-windows, ghdl-windows]
     timeout-minutes: 90
     defaults:
       run:
@@ -337,6 +394,15 @@ jobs:
       - name: Test bundled synthesis tools on Windows
         run: python tools/build_yosys_native.py --test-prefix build/yosys-native/install
 
+      - name: Download bundled VHDL synthesis tools
+        uses: actions/download-artifact@v8
+        with:
+          name: ghdl-windows-x86_64
+          path: build/ghdl-native/install
+
+      - name: Test bundled VHDL synthesis tools on Windows
+        run: python tools/build_ghdl_native.py --test-prefix build/ghdl-native/install
+
       - name: Install Qt for MSVC
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -354,12 +420,22 @@ jobs:
           -DLINCUPL_BUILD_WEB=ON
           -DLINCUPL_ICARUS_PREFIX="$PWD/build/icarus-native/install"
           -DLINCUPL_YOSYS_PREFIX="$PWD/build/yosys-native/install"
+          -DLINCUPL_GHDL_PREFIX="$PWD/build/ghdl-native/install"
 
       - name: Build
         run: cmake --build build --config Release --parallel 3
 
       - name: Stage installation before downloading device data
         run: cmake --install build --config Release --prefix "$PWD/package/stage"
+
+      - name: Test staged VHDL synthesis workflow
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python tools/build_ghdl_native.py --test-prefix package/stage/share/lincupl/ghdl
+          python tests/vhdl_input.py --bin package/stage/bin `
+            --library package/stage/share/lincupl/lincupl.dl `
+            --ghdl "$PWD/package/stage/share/lincupl/ghdl/bin/ghdl.exe" `
+            --yosys "$PWD/package/stage/share/lincupl/yosys/bin/yosys.exe"
 
       - name: Check timing and packaging workflows
         run: >-
@@ -443,6 +519,17 @@ jobs:
       - name: Build synthesis tools for macOS 13
         if: steps.yosys.outputs.cache-hit != 'true'
         run: python3 tools/build_yosys_native.py --jobs 3
+
+      - name: Cache universal VHDL synthesis tools
+        id: ghdl
+        uses: actions/cache@v5
+        with:
+          path: build/ghdl-native/install
+          key: ghdl-macos-universal-${{ steps.sdk.outputs.version }}-${{ hashFiles('tools/ghdl_source.py', 'tools/build_ghdl_native.py', 'packaging/ghdl/**') }}
+
+      - name: Build VHDL synthesis tools for macOS 13
+        if: steps.ghdl.outputs.cache-hit != 'true'
+        run: python3 tools/build_ghdl_native.py --jobs 3
 
       - name: Cache private Qt runtime and sources
         id: qt
@@ -550,8 +637,20 @@ jobs:
             -DLINCUPL_USE_QTHELP=OFF \
             -DLINCUPL_ICARUS_PREFIX="$PWD/build/icarus-native/install" \
             -DLINCUPL_YOSYS_PREFIX="$PWD/build/yosys-native/install" \
+            -DLINCUPL_GHDL_PREFIX="$PWD/build/ghdl-native/install" \
             -DLINCUPL_SPARKLE_FRAMEWORK="$LINCUPL_SPARKLE_FRAMEWORK"
           cmake --build build/macos --parallel 3
+
+      - name: Test universal RTL workflows
+        env:
+          QT_QPA_PLATFORM: offscreen
+          LINCUPL_SELFTEST_VERILOG: '1'
+          LINCUPL_SELFTEST_VHDL: '1'
+          LINCUPL_GHDL: ${{ github.workspace }}/build/ghdl-native/install/bin/ghdl
+        run: |
+          ctest --test-dir build/macos -R '^(ghdl_native|vhdl_input)$' --output-on-failure --no-tests=error
+          build/macos/bin/lincupl --self-test
+          build/macos/bin/linsim --self-test
 
       - name: Assemble and verify application
         run: |
@@ -559,6 +658,7 @@ jobs:
           python3 tests/macos_package.py build/package/LinCUPL.app
           python3 tools/build_icarus_native.py --test-prefix build/package/LinCUPL.app/Contents/Resources/iverilog
           python3 tools/build_yosys_native.py --test-prefix build/package/LinCUPL.app/Contents/Resources/share/lincupl/yosys
+          python3 tools/build_ghdl_native.py --test-prefix build/package/LinCUPL.app/Contents/Resources/share/lincupl/ghdl
 
       - name: Create disk image
         run: |
@@ -568,6 +668,7 @@ jobs:
           ditto -c -k --keepParent build/package/LinCUPL.app/Contents/Resources/licenses/Qt/source dist/Qt-rebuild.zip
           cp build/package/LinCUPL.app/Contents/Resources/licenses/Icarus/iverilog-v13_0-sources.tar.gz dist/
           cp build/package/LinCUPL.app/Contents/Resources/licenses/Yosys/yosys-0.71.tar.gz dist/yosys-0.71-sources.tar.gz
+          cp build/package/LinCUPL.app/Contents/Resources/share/lincupl/ghdl/sources/ghdl-6.1.0-sources.tar.gz dist/
 
       # The update feed of a release: the app reads appcast.xml from the
       # latest release and installs only DMGs signed with this key.
@@ -614,6 +715,11 @@ jobs:
           cp doc/help/examples/gates.pld "$work/"
           (cd "$work" && zsh -l -c 'cupl -j gates.pld')
           test -s "$work/Gates.jed"
+          python3 tools/build_ghdl_native.py --test-prefix /usr/local/lincupl/share/lincupl/ghdl
+          python3 tests/vhdl_input.py --bin /usr/local/lincupl/bin \
+            --library /usr/local/lincupl/share/lincupl/lincupl.dl \
+            --ghdl /usr/local/lincupl/share/lincupl/ghdl/bin/ghdl \
+            --yosys /usr/local/lincupl/share/lincupl/yosys/bin/yosys
 
       - name: Upload native application disk image
         uses: actions/upload-artifact@v7
@@ -627,6 +733,7 @@ jobs:
             dist/Qt-rebuild.zip
             dist/iverilog-v13_0-sources.tar.gz
             dist/yosys-0.71-sources.tar.gz
+            dist/ghdl-6.1.0-sources.tar.gz
           if-no-files-found: error
 
       - name: Build and verify sandbox packaging
@@ -673,6 +780,7 @@ jobs:
           `Qt-rebuild.zip` contains the compatibility patch and build recipe.
           `iverilog-v13_0-sources.tar.gz` contains complete timing simulator sources and build recipes.
           `yosys-0.71-sources.tar.gz` contains the unmodified synthesis tool sources and bundled dependency notices.
+          `ghdl-6.1.0-sources.tar.gz` contains complete VHDL synthesis sources, adapters and build recipes.
           NOTICES
             if [[ -n "$previous" ]]; then
               echo
@@ -709,7 +817,8 @@ jobs:
           test -s dist/appcast.xml
           test -s dist/iverilog-v13_0-sources.tar.gz
           test -s dist/yosys-0.71-sources.tar.gz
-          (cd dist && sha256sum lincupl-*.tar.gz lincupl-*.zip lincupl-*.dmg lincupl-*.pkg appcast.xml Qt-source.md Qt-rebuild.zip iverilog-v13_0-sources.tar.gz yosys-0.71-sources.tar.gz > SHA256SUMS)
+          test -s dist/ghdl-6.1.0-sources.tar.gz
+          (cd dist && sha256sum lincupl-*.tar.gz lincupl-*.zip lincupl-*.dmg lincupl-*.pkg appcast.xml Qt-source.md Qt-rebuild.zip iverilog-v13_0-sources.tar.gz yosys-0.71-sources.tar.gz ghdl-6.1.0-sources.tar.gz > SHA256SUMS)
 
       - name: Publish release
         uses: softprops/action-gh-release@v3
@@ -724,6 +833,7 @@ jobs:
             dist/Qt-rebuild.zip
             dist/iverilog-v13_0-sources.tar.gz
             dist/yosys-0.71-sources.tar.gz
+            dist/ghdl-6.1.0-sources.tar.gz
             dist/SHA256SUMS
           # Only the Qt notes and the comparison link: the summary of a
           # release is written by hand on its page once it is published.

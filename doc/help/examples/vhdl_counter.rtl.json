@@ -1,0 +1,13 @@
+{
+  "top": "vhdl_counter",
+  "device": "g22v10",
+  "sources": [
+    "vhdl_counter.vhd"
+  ],
+  "pinFile": "vhdl_counter.pins",
+  "vhdlStandard": "08",
+  "workLibrary": "work",
+  "architecture": "rtl",
+  "generics": {},
+  "librarySources": []
+}

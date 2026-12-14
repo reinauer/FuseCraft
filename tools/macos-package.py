@@ -207,6 +207,8 @@ def helper_identifier(contents, path, bundle_id):
         return f"{bundle_id}.icarus.{path.name.removeprefix('icarus-')}"
     if path.parent == contents / "Helpers/yosys/bin" and path.name in ("yosys", "yosys-abc"):
         return f"{bundle_id}.synthesis.{path.name}"
+    if path == contents / "Helpers/ghdl/bin/ghdl":
+        return f"{bundle_id}.synthesis.ghdl"
     return None
 
 
@@ -295,6 +297,8 @@ def verify(app):
     for tool in ("bin/iverilog", "bin/vvp", "lib/ivl/ivl", "lib/ivl/ivlpp"):
         if not os.access(contents / "Resources/iverilog" / tool, os.X_OK):
             raise RuntimeError(f"Missing bundled timing simulator: {tool}")
+    if not os.access(contents / "Resources/share/lincupl/ghdl/bin/ghdl", os.X_OK):
+        raise RuntimeError("Missing bundled VHDL synthesis runtime")
     for resource in ("LinCUPL.icns", "share/lincupl/lincupl.dl", "share/lincupl/help/index.html",
                      "share/lincupl/verilog/atf150x_cells.v", "share/lincupl/verilog/xc95xl_cells.v",
                      "share/lincupl/verilog/lincupl_timing_checks.v",
@@ -303,6 +307,8 @@ def verify(app):
                      "licenses/Qt/source/tools/macos-build-qt.py", "licenses/Qt/source/cmake/macos-qt.json",
                      "licenses/Qt/source/cmake/qt-notices.py",
                      "licenses/Icarus/iverilog-v13_0-sources.tar.gz",
+                     "share/lincupl/ghdl/lincupl-ghdl.json",
+                     "licenses/GHDL/ghdl-6.1.0-sources.tar.gz", "licenses/GHDL/LICENSES.txt",
                      "licenses/Icarus/source-manifest.json", "licenses/Icarus/licenses/COPYING"):
         if not (contents / "Resources" / resource).is_file():
             raise RuntimeError(f"Missing resource: {resource}")
@@ -397,6 +403,23 @@ def copy_yosys_runtime(prefix, destination, helpers):
     shutil.copy2(prefix / "lincupl-yosys.json", destination)
 
 
+def copy_ghdl_runtime(prefix, destination, helpers):
+    """Keep the analysis libraries relative to both executable entry paths."""
+    binaries = helpers / "ghdl/bin"
+    binaries.mkdir(parents=True, exist_ok=True)
+    (destination / "bin").mkdir(parents=True, exist_ok=True)
+    target = binaries / "ghdl"
+    shutil.copy2(prefix / "bin/ghdl", target)
+    link = destination / "bin/ghdl"
+    link.symlink_to(os.path.relpath(target, link.parent))
+    libraries = destination / "lib"
+    shutil.copytree(prefix / "lib", libraries)
+    # GHDL can resolve the program symlink before locating its libraries.
+    search = binaries.parent / "lib"
+    search.symlink_to(os.path.relpath(libraries, search.parent), target_is_directory=True)
+    shutil.copy2(prefix / "lincupl-ghdl.json", destination)
+
+
 def bundle(args):
     build, prefix, destination = args.build.resolve(), args.qt.resolve(), args.output.resolve()
     args.version = build_version(build, args.version)
@@ -416,7 +439,7 @@ def bundle(args):
         shutil.copy2(build / "bin" / name, binaries / name)
     shared = build / "share/lincupl"
     shutil.copytree(shared, resources / "share/lincupl",
-                    ignore=lambda directory, names: ["iverilog", "yosys"]
+                    ignore=lambda directory, names: ["iverilog", "yosys", "ghdl"]
                     if Path(directory) == shared else [])
     icarus = args.icarus.resolve()
     icarus_metadata = json.loads((icarus / "lincupl-icarus.json").read_text())
@@ -439,6 +462,17 @@ def bundle(args):
     notices = resources / "licenses/Yosys"
     shutil.copytree(yosys / "sources", notices)
     (synthesis / "sources").symlink_to(os.path.relpath(notices, synthesis), target_is_directory=True)
+    ghdl = args.ghdl.resolve()
+    ghdl_metadata = json.loads((ghdl / "lincupl-ghdl.json").read_text())
+    if (ghdl_metadata.get("target") != "Darwin" or
+            version_tuple(ghdl_metadata.get("macos_deployment_target", "99")) >
+            version_tuple(CONFIG["deployment_target"])):
+        raise RuntimeError("Rebuild the bundled VHDL runtime for the macOS release baseline")
+    vhdl_runtime = resources / "share/lincupl/ghdl"
+    copy_ghdl_runtime(ghdl, vhdl_runtime, contents / "Helpers")
+    vhdl_notices = resources / "licenses/GHDL"
+    shutil.copytree(ghdl / "sources", vhdl_notices)
+    (vhdl_runtime / "sources").symlink_to(os.path.relpath(vhdl_notices, vhdl_runtime), target_is_directory=True)
     shutil.copy2(ROOT / "packaging/macos/LinCUPL.icns", resources)
     shutil.copy2(ROOT / "LICENSE", resources / "LICENSE")
     shutil.copy2(ROOT / "third_party/espresso/COPYRIGHT", resources / "espresso-COPYRIGHT")
@@ -520,9 +554,16 @@ def bundle(args):
         **({"ITSAppUsesNonExemptEncryption": False} if args.distribution == "app-store" else {}),
         **({"SUFeedURL": args.update_feed,
             "SUPublicEDKey": SPARKLE_PUBLIC_KEY.read_text().strip()} if sparkle else {}),
-        "CFBundleDocumentTypes": [{"CFBundleTypeName": "CUPL source",
-            "CFBundleTypeRole": "Editor", "LSHandlerRank": "Alternate",
-            "CFBundleTypeExtensions": ["pld", "si", "dev", "jed", "abs", "wo"]}],
+        "CFBundleDocumentTypes": [
+            {"CFBundleTypeName": "CUPL source",
+             "CFBundleTypeRole": "Editor", "LSHandlerRank": "Alternate",
+             "CFBundleTypeExtensions": ["pld", "si", "dev", "jed", "abs", "wo"]},
+            {"CFBundleTypeName": "Verilog source",
+             "CFBundleTypeRole": "Editor", "LSHandlerRank": "Alternate",
+             "CFBundleTypeExtensions": ["v", "sv"]},
+            {"CFBundleTypeName": "VHDL source",
+             "CFBundleTypeRole": "Editor", "LSHandlerRank": "Alternate",
+             "CFBundleTypeExtensions": ["vhd", "vhdl"]}],
     }
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
     if args.profile:
@@ -567,6 +608,7 @@ def main():
     parser.add_argument("--qt", type=Path, default=ROOT / "build/macos-qt/install")
     parser.add_argument("--icarus", type=Path, default=ROOT / "build/icarus-native/install")
     parser.add_argument("--yosys", type=Path, default=ROOT / "build/yosys-native/install")
+    parser.add_argument("--ghdl", type=Path, default=ROOT / "build/ghdl-native/install")
     parser.add_argument("--output", type=Path, default=ROOT / "build/package")
     parser.add_argument("--version", help="Release version; must match the configured build (the default)")
     parser.add_argument("--build-number", help="CFBundleVersion, increment for each uploaded build")
