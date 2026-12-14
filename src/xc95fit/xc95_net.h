@@ -129,6 +129,8 @@ typedef struct {
     int xc9500;             /* no clock enable, and clocks and output enables are
                              * inverted on the global nets only, not per macrocell */
     int interconnect;       /* XC9500: wired ANDs and gated nodes on the interconnect */
+    int wired_reads;        /* ... and terms that read several macrocell outputs
+                             * read their wired AND (xc95_wired_reads()) */
 } XMapOptions;
 
 typedef struct {
@@ -145,6 +147,7 @@ typedef struct {
     int wired;              /* wired ANDs that replace a node */
     int wired_mcs, wired_pts;   /* the macrocells and product terms they save */
     int gated;              /* nodes whose output enable gates the interconnect */
+    int wired_reads;        /* wired ANDs that terms read in place of macrocell outputs */
     char message[300];      /* see XMapOptions.quiet */
 } XMapStats;
 
@@ -155,6 +158,9 @@ typedef struct {
 XBdd xc95_node_value(const XNode *n);
 void xc95_ungate(XNode *n);
 int xc95_wired_and(XNet *net, XMapStats *st);
+/* Terms that read the same macrocell outputs, which nothing else reads,
+ * read their wired AND on one block input instead (the number made). */
+int xc95_wired_reads(XNet *net, XMapStats *st);
 
 void xc95_map_defaults(XMapOptions *opt);
 int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *stats);

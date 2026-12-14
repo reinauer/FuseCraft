@@ -377,6 +377,9 @@ void xc95_place_report(FILE *fp, const XNet *net, const XMapStats *st, const XPl
                 st->wired_pts == 1 ? "" : "s");
     if (st->gated)
         fprintf(fp, "Nodes whose output enable gates the interconnect: %d\n", st->gated);
+    if (st->wired_reads)
+        fprintf(fp, "Wired ANDs read in place of macrocell outputs (too many inputs for the blocks): %d\n",
+                st->wired_reads);
     fprintf(fp, "\nGlobal nets\n\n");
     for (int k = 0; k < 3; k++)
         if (pl->gck_sig[k] >= 0)
@@ -398,7 +401,7 @@ void xc95_place_report(FILE *fp, const XNet *net, const XMapStats *st, const XPl
                         net->sig[pl->gts_sig[pl->foe_goe[j]]].name, pl->foe_goe[j] + 1);
     }
 
-    if (st->wired || st->gated) {
+    if (st->wired || st->gated || st->wired_reads) {
         /* XC9500: what the interconnect carries besides single outputs */
         fprintf(fp, "\nInterconnect\n\n");
         for (int fb = 0; fb < d->n_fbs; fb++)
