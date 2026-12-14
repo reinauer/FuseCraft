@@ -1434,7 +1434,12 @@ static void bind_latch_enable(int sym, int node_type, int *enable, int *polarity
         *enable = find_related(sym, ROLE_CLOCK);
         *polarity = ROLE_CLOCK;
     } else if (g_vsima) {
-        *polarity = (g_syms[*enable].flags & 0x10) ? ROLE_LATCH_INV : ROLE_LATCH;
+        /* The .le equation itself, whose terms give its value: a latch
+         * is open while it is 1, as the device's is. The declared
+         * polarity of the output pin is that of the data, not of the
+         * enable; the original opened the latch of an active-low pin
+         * while .le was 0. */
+        *polarity = ROLE_LATCH;
     } else {
         *polarity = fixed_polarity(*enable, ROLE_LATCH, ROLE_LATCH_INV);
     }
