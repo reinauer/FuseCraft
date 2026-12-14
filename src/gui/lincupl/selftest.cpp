@@ -55,6 +55,7 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <cstdio>
+#include <utility>
 
 namespace SelfTest {
 
@@ -320,7 +321,7 @@ bool checkVerilogProject() {
     loaded = project;
     loaded.defines.insert(QStringLiteral("INVALID$MACRO"), QStringLiteral("1"));
     ok &= check(!loaded.validate(source, &error), "Macro names use preprocessor identifier rules");
-    loaded = project;
+    loaded = std::move(project);
     loaded.top = QStringLiteral("counter; exit");
     ok &= check(!loaded.validate(source, &error), "Reject invalid Verilog top module names");
     ErrorCatalog catalog;
@@ -454,7 +455,7 @@ bool checkVhdlProject() {
     loaded = project;
     loaded.architecture = QStringLiteral("invalid__name");
     ok &= check(!loaded.validate(source, &error), "Validate VHDL architecture identifiers");
-    loaded = project;
+    loaded = std::move(project);
     loaded.generics[QStringLiteral("WIDTH")] = QStringLiteral("4\n8");
     ok &= check(!loaded.validate(source, &error), "Reject multiline VHDL generic values");
     const auto defaults = VerilogProject::defaults(source);
