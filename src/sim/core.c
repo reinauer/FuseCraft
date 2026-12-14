@@ -145,6 +145,17 @@ int cell_kind(int sym_index)
     return g_cells[sym_index].kind;
 }
 
+/* The XC9500 and XC9500XL macrocells have no latch: the fitter builds a
+ * latch from logic that holds its value through its own feedback, and
+ * such a loop has no defined level at power-up. In the equations of these
+ * entries a latch therefore starts unknown, as in the fuse map (csim -f),
+ * until .le opens it or a reset or preset sets it. */
+static int latch_powers_up_unknown(int sym)
+{
+    return g_cells[sym].node_type == 0x1c && !(g_options & OPT_FUSEMAP) &&
+           strncasecmp(g_device_name, "xc95", 4) == 0;
+}
+
 /* Power-up state of registers and outputs. */
 static void init_levels(void)
 {
@@ -171,6 +182,9 @@ static void init_levels(void)
             } else {
                 g_reg_state[i] = (uint8_t)level;
                 *prev++ = (uint8_t)level;   /* deliberately not indexed by the symbol */
+            }
+            if (latch_powers_up_unknown(i)) {
+                g_reg_state[i] = LV_UNKNOWN;
             }
         }
         if (design_has_registers()) {
@@ -210,7 +224,7 @@ static void init_levels(void)
     for (int i = 0; i < g_nsyms; i++) {
         switch (g_cells[i].node_type) {
         case 1: case 0x15: case 0x16: case 0x1b: case 8: case 9: case 10: case 11: case 0x1c:
-            g_reg_before[i] = (uint8_t)level;
+            g_reg_before[i] = latch_powers_up_unknown(i) ? LV_UNKNOWN : (uint8_t)level;
             break;
         default:
             g_reg_before[i] = 0;
