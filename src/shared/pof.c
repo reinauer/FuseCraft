@@ -35,7 +35,10 @@ static const part_t *identify(const char *name)
     static const part_t parts[] = {
         {"EPM7032SLC44", 44, 0, 15033}, {"EPM7032STC44", 44, 0, 15033},
         {"EPM7064SLC44", 44, 0, 30609}, {"EPM7128SLC84", 84, 0, 62703},
-        {"EPM7128STC100", 100, 0, 62703}, {"EPM9320LC84", 84, 3, 201551}
+        {"EPM7128STC100", 100, 0, 62703}, {"EPM9320LC84", 84, 3, 201551},
+        {"EPM9320RC208", 208, 3, 201551}, {"EPM9320GC280", 280, 3, 201551},
+        {"EPM9320BC356", 356, 3, 201551}, {"EPM9320ALC84", 84, 3, 201567},
+        {"EPM9320ARC208", 208, 3, 201567}, {"EPM9320ABC356", 356, 3, 201567}
     };
     for (size_t i = 0; i < sizeof(parts)/sizeof(parts[0]); i++) {
         size_t len = strlen(parts[i].name);

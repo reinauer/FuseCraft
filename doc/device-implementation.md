@@ -4127,6 +4127,21 @@ with the Altera Classic EPLD Family Data Sheet, Table 32, p. 785.
 and registered outputs across the four quadrants. The package mapping
 does not qualify placement or nonfunctional programming settings.
 
+### MAX 9000
+
+The tag-17 stream maps five 114-bit products per cell followed by
+24 control and switch bits per cell. Each group of sixteen cells
+shares dedicated inputs and local feedback. The row bus, LAB input,
+cell driver and pad must all agree. Every active switch must belong
+to an admitted path. EPM9320A adds a 16-bit user field.
+
+The LC84 layout was checked against two fitted delay chains and
+a three-register design. Controlled product, switch and pad changes
+were checked on all seven package models. Tests in
+`tests/jedsim_max9000.py` build independent images and replay
+register enable, XOR, clear, preset and global clock vectors.
+The other six packages have synthetic coverage only.
+
 ### Single-array MAX 5000
 
 The Altera container reader checks the CRC and packet boundaries
