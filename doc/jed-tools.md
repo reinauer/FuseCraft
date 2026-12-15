@@ -1957,8 +1957,9 @@ jedsim --equations --format=verilog board.jed
 jedsim --equations --format=abel --profile=portable board.jed
 ```
 
-Drive the active-low reset high during normal operation. On the 1016
-this requires Y1 configured as RESET. For PGA parts use the ball names
+Drive the active-low reset high during normal operation. The 1016 and
+1016E can use Y1 as a clock instead of the reset; such a map has no
+reset pin. For PGA parts use the ball names
 in graph JSON. Numeric vector positions follow the equivalent PLCC84 or
 PQFP128 pinout.
 

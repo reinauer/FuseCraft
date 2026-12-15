@@ -161,6 +161,7 @@ typedef struct {
     const unsigned char *bits;
     unsigned blocks, width, height, edge;
     int enhanced, dense;
+    unsigned reset;         /* the global reset pin, 0 when Y1 is a clock */
     unsigned pending[192], count, cell[192], source[48][16], stored[96], storage[96], nstorage;
 } array_t;
 
@@ -261,13 +262,14 @@ static void routing(array_t *a)
 /* The global clock lines are CLK0 to CLK2 and IOCLK0, IOCLK1, numbered
  * 0 to 2, 4 and 5. CLK0 is the Y0 pin. The original 1032 gives the
  * pads in the second half of the die their own IOCLK0 and IOCLK1,
- * numbered 6 and 7. Each other line selects a Y pin or an output of
- * the clock GLB with up to three fuses on an edge row of the clock GLB
- * or its neighbours. The code string, indexed by the fuse values with
- * the first fuse as the high bit, names the source: a Y pin by number,
- * a GLB output as a to d, '-' for a line without source, 'u' for a
- * source not yet seen in a fit, 'm' for two sources and '?' for an
- * unknown combination. */
+ * numbered 6 and 7 and coded like 4 and 5 with other fuses. Each other
+ * line selects a Y pin or an output of the clock GLB with up to three
+ * fuses on an edge row of the clock GLB or its neighbours. The code
+ * string, indexed by the fuse values with the first fuse as the high
+ * bit, names the source: a Y pin by number, a GLB output as a to d, '-'
+ * for a line without source, 'u' for a source not yet seen in a fit,
+ * 'm' for two sources and '?' for an unknown combination. Y1 is a
+ * source on the 1016 only when it is not the reset pin. */
 static int diverted(const array_t *a, unsigned g, unsigned t);
 static unsigned column(const array_t *a, unsigned t);
 static void product(array_t *a, unsigned g, unsigned t, sim_eq_equation_t *q, int group);
@@ -278,30 +280,29 @@ typedef struct {
 } clock_mux_t;
 
 static const clock_mux_t clock_1016[] = {
-    {1, 2, {1, 1}, {10, 19}, "?au-"},  {2, 2, {0, 0}, {0, 9}, "mb2-"},
-    {4, 2, {-1, -1}, {19, 10}, "mcu-"}, {5, 2, {-1, -1}, {0, 9}, "md2-"},
+    {1, 2, {1, 1}, {10, 19}, "?a1-"},  {2, 2, {0, 0}, {0, 9}, "mb2-"},
+    {4, 2, {-1, -1}, {19, 10}, "mc1-"}, {5, 2, {-1, -1}, {0, 9}, "md2-"},
     {-1, 0, {0}, {0}, NULL}};
 static const clock_mux_t clock_original[] = {
-    {1, 2, {1, 1}, {10, 19}, "?u1-"}, {2, 2, {0, 0}, {0, 9}, "mb2-"},
+    {1, 2, {1, 1}, {10, 19}, "?a1-"}, {2, 2, {0, 0}, {0, 9}, "mb2-"},
     {4, 2, {-2, -1}, {19, 0}, "2-c3"}, {5, 2, {-2, -2}, {9, 10}, "d32-"},
     {-1, 0, {0}, {0}, NULL}};
 static const clock_mux_t clock_1032[] = {
-    {1, 2, {1, 1}, {10, 19}, "?u1-"}, {2, 2, {0, 0}, {0, 9}, "mb2-"},
+    {1, 2, {1, 1}, {10, 19}, "?a1-"}, {2, 2, {0, 0}, {0, 9}, "mb2-"},
     {4, 2, {-2, -1}, {19, 0}, "2-c3"}, {5, 2, {-2, -2}, {9, 10}, "d32-"},
-    {6, 2, {-1, 0}, {19, 10}, "c2u-"}, {7, 2, {-1, -1}, {9, 10}, "3-du"},
+    {6, 2, {-1, -1}, {9, 10}, "2-c3"}, {7, 2, {-1, 0}, {19, 10}, "d3u-"},
     {-1, 0, {0}, {0}, NULL}};
 static const clock_mux_t clock_1016e[] = {
-    {1, 1, {-1}, {5}, "a-"}, {2, 2, {-1, -1}, {18, 19}, "m2b-"},
-    {4, 1, {0}, {18}, "c-"}, {5, 2, {0, 0}, {5, 19}, "md2-"},
+    {1, 1, {-1}, {5}, "a1"}, {2, 2, {-1, -1}, {18, 19}, "m2b-"},
+    {4, 1, {0}, {18}, "c1"}, {5, 2, {0, 0}, {5, 19}, "md2-"},
     {-1, 0, {0}, {0}, NULL}};
-/* The 1048E follows the 1016E and adds the Y pins it lacks. Its sources
- * from the clock GLB have not been seen in a fit. */
+/* The 1048E follows the 1016E and adds the Y pins it lacks. */
 static const clock_mux_t clock_1048e[] = {
-    {1, 2, {-1, -1}, {5, 0}, "mu1-"}, {2, 2, {-1, -1}, {18, 19}, "m2u-"},
-    {4, 2, {0, 0}, {18, 14}, "mu3-"}, {5, 2, {0, 0}, {5, 19}, "mu2-"},
+    {1, 2, {-1, -1}, {5, 0}, "ma1-"}, {2, 2, {-1, -1}, {18, 19}, "m2b-"},
+    {4, 2, {0, 0}, {18, 14}, "m23c"}, {5, 2, {0, 0}, {5, 19}, "m32d"},
     {-1, 0, {0}, {0}, NULL}};
 static const clock_mux_t clock_1032e[] = {
-    {1, 1, {0}, {0}, "1-"},
+    {1, 2, {0, 0}, {0, 5}, "m1a-"},
     {2, 2, {0, 0}, {2, 1}, "m2b-"},
     {4, 3, {0, 0, 0}, {19, 14, 18}, "mmmcm23-"},
     {5, 3, {-1, -1, -1}, {19, 14, 18}, "mmmdm23-"},
@@ -328,11 +329,12 @@ static void clock_line(array_t *a, sim_eq_equation_t *q, unsigned line)
     char source = m->code[index];
     if (source == 'm') bad("multiple ispLSI clock line sources");
     if (source == 'u') bad("unverified ispLSI clock source");
-    if (source >= 'a' && source <= 'd' && a->enhanced) {
-        /* The E die takes the first product of the output's bank. */
-        unsigned bank = 3 - (source - 'a'), first = bank == 3 ? 13 : 4 * bank;
-        if (!diverted(a, g, first) || bit(a, g, a->edge - 37, column(a, first)))
-            bad("missing ispLSI clock GLB product");
+    if (source == '1' && a->blocks == 16 && a->reset) bad("ispLSI Y1 is the reset pin");
+    unsigned bank = 3 - (source - 'a'), first = bank == 3 ? 13 : 4 * bank;
+    if (source >= 'a' && source <= 'd' && a->enhanced && diverted(a, g, first)) {
+        /* The E die takes the first product of the output's bank when
+         * it is diverted, otherwise the output. */
+        if (bit(a, g, a->edge - 37, column(a, first))) bad("missing ispLSI clock GLB product");
         product(a, g, first, q, 0);
     } else if (source >= 'a' && source <= 'd')
         single(a, q, cell(a, 4 * g + source - 'a'), 0);
@@ -391,7 +393,7 @@ static void storage(array_t *a, unsigned entry)
     /* The original 1032 has separate lines for each half of the pads. */
     unsigned half = !a->enhanced && a->blocks == 32 && io >= a->blocks;
     clock_line(a, q, 4 + 2 * half + (entry >> 10 & 1));
-    single(a, eq_equation(a->e, node, "ar"), pin(a, a->package->reset, 0), 1);
+    if (a->reset) single(a, eq_equation(a->e, node, "ar"), pin(a, a->reset, 0), 1);
 }
 
 static unsigned input(array_t *a, unsigned g, unsigned k)
@@ -537,8 +539,9 @@ static void control(array_t *a, unsigned g, unsigned id)
     else
         bad("unsupported ispLSI register clock");
 
+    if (reset == 3 && !a->reset) return;
     q = eq_equation(a->e, id, "ar");
-    single(a, q, pin(a, a->package->reset, 0), 1);
+    if (a->reset) single(a, q, pin(a, a->reset, 0), 1);
     if (reset == 3) return;
     unsigned t = reset == 2 ? 12 : 19;
     if (!reset || !diverted(a, g, t) || bit(a, g, a->edge - 37, column(a, t)) ||
@@ -722,8 +725,9 @@ int lsi_decode(sim_equations_t *e, const char *device, const char *description,
     if (count != a.width * a.height || (pins && pins != a.package->count))
         bad("ispLSI fuse count or package mismatch");
     if (protected_map) bad("unsupported ispLSI security or signature field");
-    if (a.blocks == 16 && !bit(&a, 15, a.enhanced ? 3 : 0, a.enhanced ? 0 : 120))
-        bad("ispLSI Y1 must be configured as reset");
+    /* The 1016 can take Y1 as a clock; it then has no global reset. */
+    a.reset = a.package->reset;
+    if (a.blocks == 16 && !bit(&a, 15, a.enhanced ? 3 : 0, a.enhanced ? 0 : 120)) a.reset = 0;
     snprintf(e->device, sizeof(e->device), "%s", d->name);
     e->npins = a.package->count;
     routing(&a);
