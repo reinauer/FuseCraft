@@ -538,6 +538,32 @@ fitter names these in the build log and the <tt>.fit</tt> report:</p>
 preset that is active at start-up.  Unused pins are inputs.  <tt>jed2svf</tt> does not write
 SVF files for the MAX 7000S; <a href="utilities.html#jed2atf">jed2atf</a>
 converts a POF for the pin-compatible ATF150x.</p>
+<p>The <tt>.fit</tt> report ends with the delays of the fit, after the
+timing model of the MAX 7000 data sheet and the internal timing parameters
+it gives for each speed grade: the worst tPD (input to output pin through
+combinational cells), tSU and tCO (against the clock pin of each register,
+a global clock or an array clock), tPZX (an output enable turning its pin
+on) and fMAX for the registers of each clock pin, with the signals each
+path starts and ends at.  A path takes the input delay, the PIA delay for
+every signal that reaches a LAB (on the EPM7064S-5, -6 and EPM7128S-6,
+0.1&nbsp;ns more for each further LAB that reads it), the logic array delay
+per cell, the shared expander delay where a term reads an expander, the
+parallel expander delay for each cell a borrowed term passes, and the
+output delay of the pin's slew rate.  The paths are for the speed grade of
+<tt>-p</tt> (the slowest if it names none); a table gives tPD, tSU, tCO and
+fMAX at every grade of the part.  Clear and preset paths are left out.</p>
+<pre class="output">Timing (the MAX 7000 data sheet model) at speed grade -15
+
+tPD      15.0 ns   a -> y
+tSU      11.0 ns   en -> q0 (clock clk)
+tCO       8.0 ns   clk -> q0
+fMAX     76.9 MHz  clock clk: q0 -> q1,    13.0 ns
+
+Grade   tPD/ns  tSU/ns  tCO/ns  fMAX/MHz
+-6        6.0     3.4     4.0    147.1
+-7        7.5     6.0     4.5    125.0
+-10      10.0     7.0     5.0    100.0
+-15      15.0    11.0     8.0     76.9</pre>
 
 <h2 id="command">Running a fitter by hand</h2>
 <pre class="shell">fit1502 -i cpld.tt2 -CUPL -dev P1502C44 -JTAG ON

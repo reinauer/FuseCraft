@@ -582,7 +582,8 @@ internal nodes.
 These entries have no archival images; the catalog descriptions are the
 compiled fitter images. `cupl -j` compiles a design, writes the PLA file
 and starts `max7fit`, which writes the programming file (`.pof`) and the
-fit report next to it (see the help page of the fitters). The bare name
+fit report next to it, with the path delays of the data sheet's timing
+model (see the help page of the fitters). The bare name
 of a combinational output with an output enable reads its pin, as on the
 ATF150x; `x.io` reads the pin of any output.
 

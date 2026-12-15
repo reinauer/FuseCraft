@@ -65,6 +65,7 @@
 #include <string.h>
 
 #include "max7000.h"
+#include "max7_timing.h"
 #include "sim_equations.h"
 #include "xc95_min.h"
 
@@ -2451,4 +2452,5 @@ void max7_fit_report(FILE *fp, const XNet *net, const M7Fit *fit, const M7Config
     for (int s = 0; s < net->n_sig; s++)
         if (net->sig[s].kind == XS_PAD_IN)
             fprintf(fp, "%-32s %4d  input\n", net->sig[s].name, fit->sig_pin[s]);
+    max7_timing_report(fp, net, fit, cfg);
 }
