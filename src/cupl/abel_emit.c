@@ -1040,6 +1040,13 @@ static int push_not(emitter *e, int node)
  * and pin. Signals of several sections share one column; a column a
  * section leaves out keeps its last input level, is an unknown input
  * before it has one, or is not checked. */
+static int in_inputs(const abel_vectors *t, int s)
+{
+    for (int i = 0; i < t->nin; i++)
+        if (t->sig[i] == s) return 1;
+    return 0;
+}
+
 static void write_vectors(emitter *e, FILE *si, const char *dev, const char *design_name)
 {
     abel_design *d = e->d;
@@ -1056,7 +1063,7 @@ static void write_vectors(emitter *e, FILE *si, const char *dev, const char *des
         abel_vectors *t = &d->vecs[v];
         for (int i = 0; i < t->nin + t->nout; i++) {
             int s = t->sig[i];
-            if (column[s] >= 0) continue;
+            if (s < 0 || column[s] != -1) continue;
             if (d->sigs[s].is_node) {
                 abel_warning(e->diag, t->file, t->line,
                              "%s is a node; the test vectors check pins only", d->sigs[s].name);
@@ -1068,6 +1075,13 @@ static void write_vectors(emitter *e, FILE *si, const char *dev, const char *des
         }
     }
     if (!ncols) goto done;
+    /* inputs no vector names are held at 0, as a .X. input is */
+    for (int s = 0; s < d->nsigs; s++)
+        if (column[s] == -1 && !d->sigs[s].is_node && d->sigs[s].pin &&
+            e->info[s].role == ROLE_INPUT) {
+            column[s] = ncols;
+            order[ncols++] = s;
+        }
     fprintf(si, "/* Generated from the ABEL-HDL module %s; edit the .abl source instead. */\n",
             d->module ? d->module : "?");
     fprintf(si, "Name     %s;\nPartNo   00;\nRevision 01;\nDate     ;\nDesigner ;\n"
@@ -1096,10 +1110,19 @@ static void write_vectors(emitter *e, FILE *si, const char *dev, const char *des
             /* columns left out keep their last input level, or are
              * not checked */
             for (int c = 0; c < ncols; c++)
-                buf[c] = last[c] ? last[c] : e->info[order[c]].role == ROLE_INPUT ? 'X' : 'N';
+                buf[c] = last[c] ? last[c] : e->info[order[c]].role == ROLE_INPUT ? '0' : 'N';
+            /* .P. on an input preloads the registers given as inputs;
+             * the other registers keep their state, and nothing is
+             * checked */
+            int preload = memchr(row, 'P', (size_t)t->nin) != NULL;
+            if (preload)
+                for (int c = 0; c < ncols; c++) {
+                    int role = e->info[order[c]].role;
+                    if (role != ROLE_INPUT) buf[c] = role == ROLE_REG ? 'N' : 'X';
+                }
             for (int i = 0; i < width; i++) {
                 int s = t->sig[i];
-                int c = column[s];
+                int c = s < 0 ? -1 : column[s];
                 if (c < 0) continue;
                 const abel_signal *sg = &d->sigs[s];
                 char ch = row[i];
@@ -1107,6 +1130,13 @@ static void write_vectors(emitter *e, FILE *si, const char *dev, const char *des
                     /* the variable of an input pin has the value of the
                      * ABEL-HDL signal */
                     int flip = t->neg[i];
+                    if (preload && e->info[s].role == ROLE_REG) {
+                        /* a preload value is the complement of the variable */
+                        int v = (ch - '0') ^ t->neg[i] ^ sg->active_low ^ e->info[s].p ^ 1;
+                        buf[c] = ch == '0' || ch == '1' ? (char)('0' + v) : 'X';
+                        last[c] = 0;
+                        continue;
+                    }
                     if (ch == 'X') ch = '0';      /* a don't care input is 0 */
                     switch (ch) {
                     case '0': case '1': ch = (char)(flip ? '0' + '1' - ch : ch); break;
@@ -1114,11 +1144,20 @@ static void write_vectors(emitter *e, FILE *si, const char *dev, const char *des
                     case 'K': ch = flip ? 'C' : 'K'; break;
                     case 'U': ch = flip ? '0' : '1'; break;
                     case 'D': ch = flip ? '1' : '0'; break;
-                    default: ch = 'X'; break;    /* .Z. .F. .P. */
+                    case 'P': ch = 'P'; break;
+                    default: ch = 'X'; break;    /* .Z. .F. */
+                    }
+                    /* only inputs and combinational outputs with an output
+                     * enable can be driven */
+                    if (e->info[s].role != ROLE_INPUT &&
+                        !(e->info[s].role == ROLE_COM && e->info[s].nonconst_oe)) {
+                        buf[c] = 'N';
+                        last[c] = 0;
+                        continue;
                     }
                     buf[c] = ch;
                     last[c] = ch == 'C' ? '0' : ch == 'K' ? '1' : ch;
-                } else {
+                } else if (!preload) {
                     int flip = t->neg[i] ^ sg->active_low ^ e->info[s].p;
                     switch (ch) {
                     case '0': ch = flip ? 'H' : 'L'; break;
@@ -1126,6 +1165,9 @@ static void write_vectors(emitter *e, FILE *si, const char *dev, const char *des
                     case 'Z': ch = 'Z'; break;
                     default: ch = 'N'; break;    /* .X.: not checked */
                     }
+                    /* a signal that is also an input of the section keeps
+                     * its input level where it is not checked */
+                    if (ch == 'N' && in_inputs(t, s)) continue;
                     buf[c] = ch;
                     last[c] = 0;
                 }

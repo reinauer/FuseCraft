@@ -1431,6 +1431,12 @@ static int vector_signals(parser *p, abel_val v, int **sig, int **neg, const cha
     for (int i = 0; i < v.n; i++) {
         const abel_node *x = abel_net_node(p->c->net, v.bits[i]);
         int inv = 0;
+        if (x->op == AN_DC) {
+            /* a .X. in the header: a column that is not used */
+            (*sig)[i] = -1;
+            (*neg)[i] = 0;
+            continue;
+        }
         if (x->op == AN_NOT) {
             inv = 1;
             x = abel_net_node(p->c->net, x->a);
@@ -1528,12 +1534,6 @@ static void test_vectors(parser *p)
         t.neg[i] = ineg[i];
     }
     for (int i = 0; i < t.nout; i++) {
-        for (int j = 0; j < t.nin; j++)
-            if (isig[j] == osig[i]) {
-                abel_error(p->diag, file, line, "%s is both an input and an output of the test vectors",
-                           p->d->sigs[osig[i]].name);
-                ok = 0;
-            }
         t.sig[t.nin + i] = osig[i];
         t.neg[t.nin + i] = oneg[i];
     }
