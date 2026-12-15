@@ -24,12 +24,12 @@ def run(tool, *args, expected=0):
     return p.stdout
 
 
-def check(part, image, pins, exhaustive, registered):
+def check(part, image, pins, exhaustive, registered, tristate=False):
     opts = ['--equations', '--labels']
     formats = run('jedsim', '--formats', image).decode().splitlines()
     supported = [line.split('\t')[0] for line in formats if '\tyes' in line]
     assert {'graph-json', 'verilog', 'vhdl', 'cupl --profile=portable'} <= set(supported), part
-    if image.startswith('max.'):
+    if image.startswith('max.') or tristate:
         assert any(row.startswith('plusasm --profile=portable\tno\t') and
                    'tristate' in row for row in formats), formats
         run('jedsim', *opts, '--format=plusasm', '--profile=portable', image, expected=2)
@@ -66,7 +66,8 @@ def matrix():
                          (jedsim_flash370, 'flash.jed'), (jedsim_cr2, 'cr.jed'),
                          (jedsim_max5000, 'max.jed'), (jedsim_max5000, 'max.pof')]:
         for i, (name, meta) in enumerate(module.images()):
-            check(name, file, meta['pins'].values(), i == 0, meta.get('registered'))
+            check(name, file, meta['pins'].values(), i == 0, meta.get('registered'),
+                  'Z' in ''.join(meta['expect']))
 
 
 if __name__ == '__main__':

@@ -4442,16 +4442,20 @@ of 198 options. Side-pad and column-pad input switches have five
 unknown entries. The decoder refuses these, as well as any mode
 outside the verified list.
 
-Output enables, open drain and I/O cell registers use pad bits 2 to
-26 and further global bits. Those have been located but are not yet
-decoded. `tests/jedsim_max9000.py` builds independent images. They
+An output pad with bit 0 set and bit 1 clear is tri-stated by an output
+enable line, selected by one of bits 2 to 26. With bit 2, dedicated
+input 3 enables the buffer through global bits 67 and 84; the decoder
+requires both. Output enables driven by cells through row channel 89,
+open drain and I/O cell registers use the other bits 2 to 26 and
+further global bits. Those have been located but are not yet decoded.
+`tests/jedsim_max9000.py` builds independent images. They
 cover the direct paths and a routed design that exercises the
 following:
 
 - pad and column inputs;
 - the column-to-row and extra-channel switches;
 - expanders, XOR, inversion, T flip-flops and product clocks;
-- the global clear.
+- the global clear and the dedicated output enable.
 
 The tests replay both designs on all seven package models.
 
