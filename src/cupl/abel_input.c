@@ -1,0 +1,96 @@
+/* SPDX-License-Identifier: BSD-2-Clause
+ * ABEL-HDL input: translate the module into CUPL equations (<base>.synth)
+ * that the compiler phases read in place of a .pld source.
+ */
+#include "platform.h"
+#include "cupl_phases.h"
+#include "abel_input.h"
+#include "abel.h"
+#include "locate.h"
+
+#include <ctype.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int cupl_is_abel_source(const char *path)
+{
+    const char *dot = strrchr(path, '.');
+    const char *slash = strrchr(path, '/');
+    if (slash && dot && dot < slash) return 0;
+    return dot && !strcasecmp(dot, ".abl");
+}
+
+static int absolute_path(const char *path, char *out, size_t size)
+{
+    char norm[PATH_MAX], cwd[PATH_MAX];
+    if (!path || strlen(path) >= sizeof(norm)) return 0;
+    lincupl_normalize_slashes(path, norm, sizeof(norm));
+    int absolute = norm[0] == '/' || (isalpha((unsigned char)norm[0]) && norm[1] == ':');
+    if (absolute) return snprintf(out, size, "%s", norm) < (int)size;
+    if (!getcwd(cwd, sizeof(cwd))) return 0;
+    lincupl_normalize_slashes(cwd, cwd, sizeof(cwd));
+    return snprintf(out, size, "%s/%s", cwd, norm) < (int)size;
+}
+
+int cupl_prepare_abel(const struct cupl_options *opt, char *input, size_t size, char *device,
+                      size_t device_size)
+{
+    char stem[PATH_MAX], temp[PATH_MAX + 8];
+    input[0] = '\0';
+    device[0] = '\0';
+    if (!absolute_path(opt->source, stem, sizeof(stem))) {
+        fprintf(stderr, "ABEL-HDL: the design path is too long.\n");
+        return 1;
+    }
+    char *dot = strrchr(stem, '.');
+    if (dot) *dot = '\0';
+    const char *name = strrchr(stem, '/');
+    name = name ? name + 1 : stem;
+    if (!name[0] || strlen(name) >= 64) {
+        fprintf(stderr, "ABEL-HDL: the design basename must contain 1 to 63 characters.\n");
+        return 1;
+    }
+    if (snprintf(input, size, "%s.synth", stem) >= (int)size ||
+        snprintf(temp, sizeof(temp), "%s.synth~", stem) >= (int)sizeof(temp)) {
+        fprintf(stderr, "ABEL-HDL: the design path is too long.\n");
+        input[0] = '\0';
+        return 1;
+    }
+
+    abel_diag diag = {stderr, 0, 0};
+    abel_design design;
+    int failed = abel_parse(opt->source, NULL, &design, &diag);
+    FILE *out = NULL;
+    if (!failed) {
+        out = fopen(temp, "w");
+        if (!out) {
+            fprintf(stderr, "ABEL-HDL: cannot write %s.\n", temp);
+            failed = 1;
+        }
+    }
+    if (!failed) {
+        failed = abel_emit(&design, opt->library, opt->device, name, out, &diag, device,
+                           device_size);
+        if (fclose(out)) failed = 1;
+        if (failed) {
+            remove(temp);
+        } else {
+            remove(input);
+            if (rename(temp, input)) {
+                fprintf(stderr, "ABEL-HDL: cannot write %s.\n", input);
+                remove(temp);
+                failed = 1;
+            }
+        }
+    }
+    abel_design_free(&design);
+    if (failed) {
+        fprintf(stderr, "ABEL-HDL: %d error%s.\n", diag.errors ? diag.errors : 1,
+                diag.errors == 1 || !diag.errors ? "" : "s");
+        input[0] = '\0';
+        return 1;
+    }
+    return 0;
+}

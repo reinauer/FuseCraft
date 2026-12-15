@@ -1,0 +1,159 @@
+# ABEL-HDL designs
+
+LinCUPL compiles ABEL-HDL modules (`.abl`) for the same devices and
+outputs as CUPL designs. The front end reads the module, evaluates its
+sets, constants and operators, and writes the equations as CUPL source
+(`<name>.synth`). The CUPL compiler phases then minimize the design and
+write the fuse map, the documentation file and, for CPLDs, run the
+fitter. Simulation, the timing outputs and the JEDEC tools work on the
+result exactly as they do for a `.pld`.
+
+```sh
+cupl -j -u lincupl.dl g22v10 counter.abl
+```
+
+The device on the command line wins. Without one, the module's `device`
+statement selects it (see [Devices](#devices)).
+
+Messages about the ABEL-HDL source name its file and line:
+
+```text
+counter.abl:12: error: cnt2 is not declared
+```
+
+Messages of the later phases name CUPL signals; their line numbers refer
+to `counter.synth`.
+
+## Supported language
+
+This release covers the core of the language:
+
+| Element | Support |
+|---|---|
+| `module` ... `end`, `title`, `declarations` | yes; the first module of a file is compiled |
+| `device 'P22V10';` and `chip device 'P22V10';` | yes |
+| `pin`, `node` with numbers, ranges (`a0..a7 pin 2..9`) and `!` (active low) | yes |
+| `istype` | `'com'`, `'reg'`, `'reg_d'`, `'reg_t'`, `'reg_jk'`, `'reg_sr'`, `'buffer'`, `'invert'`; others are accepted and do not change the logic |
+| constants (`X = .X.;`, `cnt = [q3..q0];`, `K = ^b1010;`) | yes; constants hold expressions, not text |
+| sets, ranges, indexing (`A[3..2]`, element 0 is the rightmost) | yes |
+| numbers `^b ^o ^d ^h`, strings as numbers, `@radix` | yes |
+| operators `! & # $ !$ == != < <= > >= + - * / % << >>` and unary `-` | yes; `* / % << >>` on numbers only |
+| `@alternate` / `@standard` (`/ * + :+: :*:`) | yes |
+| `=`, `:=`, `?=`, `?:=` | yes (see [Don't cares](#dont-cares)) |
+| `when` ... `then` ... `else`, blocks `{ }`, `enable` | yes |
+| dot extensions | see [Dot extensions](#dot-extensions) |
+| `test_vectors`, `trace` | skipped with a warning |
+| `truth_table`, `state_diagram`, `macro`, `@if`/`@repeat` and the other text directives, `fuses`, `xor_factors`, `library`, `interface`, `functional_block`, symbolic states | not supported yet; reported as errors (`library`, `property` and `options` are ignored with a warning) |
+
+## Devices
+
+| Family | CUPL devices | ABEL-HDL device names |
+|---|---|---|
+| GAL16V8 | `g16v8` and its mode variants | `P16V8`, `P16V8R/C/S/AS/MA/MS`, `GAL16V8`, `ATF16V8B` |
+| GAL20V8 | `g20v8`, `g20v8lcc` and the mode variants | `P20V8`, `P20V8R/C/S/AS/MA/MS`, `GAL20V8`, `ATF20V8B` |
+| GAL22V10 | `g22v10`, `g22v10lcc`, `p22v10`, `p22v10lcc` | `P22V10`, `P22V10G`, `GAL22V10`, `ATF22V10C`; `P22V10GC` and `P22V10LCC` for PLCC |
+| ATF1502/1504/1508 | `f1502...`, `f1504...`, `f1508...` | name the CUPL device, for example `device 'f1504plcc44';` |
+
+A `device` string that is a CUPL device name is used as it is.
+
+On the PLDs every pin needs a number. On the ATF150x a pin without a
+number is placed by the fitter, and a registered `node` becomes a buried
+macrocell (`PINNODE`).
+
+## Polarity
+
+ABEL-HDL describes outputs at the pin, CUPL describes them at the
+macrocell. The front end declares each CUPL output so that the CUPL
+variable is the register (or the sum term of a combinational output);
+where the device inverts between macrocell and pin, the CUPL pin is
+declared active low. With
+
+* *P*: an inverter between register and pin, and
+* *al*: the signal is declared active low (`!q pin 19`),
+
+the equations translate as follows:
+
+| ABEL-HDL | Meaning |
+|---|---|
+| `y = e;` | sum term = e ⊕ al ⊕ P |
+| `q := e;` | next register value = e ⊕ al ⊕ P |
+| `q.D = e;` (also `.T`, `.J`/`.K`, `.S`/`.R`) | the register input itself; *al* does not apply |
+| `q.Q` | register ⊕ al |
+| `q.FB`, `q` | register ⊕ P ⊕ al: the value at the pin |
+| `q.PIN` | pin ⊕ al, through the pin's own feedback path |
+
+*P* depends on the device and the attributes:
+
+| Device | Registered outputs | Combinational outputs |
+|---|---|---|
+| GAL22V10 | `'invert'`: inverted; otherwise not inverted | `'invert'` or `'buffer'` if given, else inverted when declared active low |
+| GAL16V8, GAL20V8 | always inverted (`'buffer'` cannot change this) | as on the GAL22V10 |
+| ATF150x | not inverted | not inverted |
+
+The choice matters where it is visible: a register resets to 0, so after
+power-up, `.AR` and `.SP` the pin shows *P*.
+
+`.ACLR`, `.ASET`, `.CLR` and `.SET` describe the pin: they reset or
+preset whichever of the register's controls gives that pin level. On a
+GAL22V10, `!q pin 19 istype 'reg,buffer'` with `q.ACLR` needs an
+asynchronous preset, which the device does not have; the front end
+reports it. `.CLR` and `.SET` without a synchronous reset or preset in
+the macrocell (ATF150x; synchronous reset on the GAL22V10) go into the
+register's data input.
+
+## Dot extensions
+
+| Extension | GAL16V8/20V8 | GAL22V10 | ATF150x |
+|---|---|---|---|
+| `.D`, `:=` | yes | yes | yes |
+| `.T` | as a D flip-flop | as a D flip-flop | yes |
+| `.J`/`.K`, `.S`/`.R` | as a D flip-flop | as a D flip-flop | as a D flip-flop |
+| `.CLK` (`.C`) | must be pin 1 (pin 2 on the 20V8 PLCC) | must be pin 1 (2 on PLCC) | any signal |
+| `.OE` | combinational outputs; registered outputs only `!` pin 11 (13, 16 on PLCC) | yes | yes |
+| `.AR`, `.RE` | no | yes (shared) | yes |
+| `.AP`, `.PR` | no | no | yes |
+| `.SP` | no | yes (shared) | into `.D` |
+| `.SR` | into `.D` | into `.D` | into `.D` |
+| `.ACLR`, `.ASET`, `.CLR`, `.SET` | see [Polarity](#polarity) | | |
+| `.CE` | no | no | yes |
+| `.LE`, `.LH` (latch enable, active low/high) | no | no | yes |
+| `.FB`, `.Q`, `.PIN`, `.COM` | yes | `.PIN` not for registered outputs | yes |
+| `.FC`, `.LD` | no | no | no |
+
+`.COM` and `.D` on the right side of an equation stand for the
+expression assigned to that output.
+
+A signal read without an extension is its pin feedback when it has an
+output enable other than 1 and the device has a pin feedback path for
+it; otherwise it is the register feedback (`.FB`). A combinational
+output is always read at its pin.
+
+## Equations
+
+An output may have several equations; they are ORed. Equations with `!`
+on the left are ORed and then complemented; an output cannot mix both
+forms. `when` conditions are ANDed with the equations they control, so
+an output that no condition assigns is 0 (a register is cleared).
+
+Sets assigned to sets need the same number of elements. A number is
+truncated or padded with zeros on the left to the width of the set; a
+single signal is repeated.
+
+## Don't cares
+
+`?=` and `?:=` describe a don't-care set. Without `@dcset` or `'dc'`
+they are ignored, as in the language definition. With them, the
+don't-care set is still not used for minimization yet: the outputs are
+0 where the don't-care set would have allowed either value.
+
+## Differences
+
+* Only the first module of a file is compiled; module arguments are not
+  supported.
+* Identifiers may contain `~`; in the CUPL source it becomes `_`. Names
+  that are CUPL keywords get a trailing `_`.
+* A combinational output and a registered output are distinct: `q = e;`
+  for a signal declared `'reg'` is an error.
+* `'xor'`, `'keep'`, `'collapse'`, `'retain'`, `'pos'`, `'neg'` and
+  `'dc'` do not change the logic; the CUPL minimizer chooses the
+  implementation.

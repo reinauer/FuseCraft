@@ -54,6 +54,12 @@ file. The command-line compiler receives them as options. Each project
 uses one source language. Synthesizable logic is supported; arbitrary HDL
 testbenches and mixed Verilog/VHDL hierarchies are not.</p>
 
+<h2 id="abel">ABEL-HDL sources</h2>
+<p>A <tt>.abl</tt> source is an ABEL-HDL module.  The device comes from the
+command line or from the module's <tt>device</tt> statement; pins are
+declared in the module.  See <a href="abel.html">ABEL-HDL designs</a>.</p>
+<pre class="shell">cupl -j g22v10 counter.abl</pre>
+
 <h2 id="output">Output files</h2>
 <table>
 <tr><th>Flag</th><th>Effect</th></tr>

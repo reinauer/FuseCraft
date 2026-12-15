@@ -17,6 +17,7 @@
 #include "devlib.h"
 #include "phase.h"
 #include "rtl_input.h"
+#include "abel_input.h"
 
 #ifndef _WIN32
 #include <dirent.h>
@@ -1126,6 +1127,10 @@ int cupl_driver_run(const struct cupl_options *opt)
 {
     g_rtl_input[0] = '\0';
     if (cupl_prepare_rtl(opt, g_rtl_input, sizeof(g_rtl_input))) return 1;
+    char abel_device[sizeof(opt->device)] = "";
+    if (!g_rtl_input[0] && cupl_is_abel_source(opt->source) &&
+        cupl_prepare_abel(opt, g_rtl_input, sizeof(g_rtl_input), abel_device, sizeof(abel_device)))
+        return 1;
     struct cupl_options rtl_options;
     if (g_rtl_input[0]) {
         /* Legacy phases strip .pld when deriving artifact paths. Give them
@@ -1140,6 +1145,8 @@ int cupl_driver_run(const struct cupl_options *opt)
         strcpy(dot, ".pld");
         add_flag(&rtl_options, 'n', 0);
         rtl_options.flag_n = 1;
+        if (abel_device[0])
+            snprintf(rtl_options.device, sizeof(rtl_options.device), "%s", abel_device);
         opt = &rtl_options;
     }
     char local_arg_buf[1024];

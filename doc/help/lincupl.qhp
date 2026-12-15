@@ -39,6 +39,10 @@
                         <section title="When a design does not fit" ref="minimization.html#hints"/>
                     </section>
                     <section title="Device independent design" ref="virtual.html"/>
+                    <section title="ABEL-HDL designs" ref="abel.html">
+                        <section title="Supported language" ref="abel.html#language"/>
+                        <section title="Pins and registers" ref="abel.html#polarity"/>
+                    </section>
                     <section title="Devices and libraries" ref="devices.html">
                         <section title="Device names" ref="devices.html#names"/>
                         <section title="Device libraries" ref="devices.html#libraries"/>
@@ -143,6 +147,8 @@
             <keyword name="FLD" ref="lang-expressions.html#field"/>
             <keyword name="APPEND" ref="lang-equations.html#append"/>
             <keyword name="TABLE" ref="lang-table.html"/>
+            <keyword name="ABEL-HDL" ref="abel.html"/>
+            <keyword name=".abl" ref="abel.html"/>
             <keyword name="SEQUENCE" ref="lang-sequence.html#sequence"/>
             <keyword name="SEQUENCED" ref="lang-sequence.html#sequenced"/>
             <keyword name="SEQUENCEJK" ref="lang-sequence.html#sequencejk"/>

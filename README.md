@@ -16,6 +16,9 @@ fitters and simulation tools handle the resulting design. See
 supported hardware and examples. Yosys synthesizes Verilog; VHDL uses GHDL
 followed by Yosys.
 
+ABEL-HDL modules (`.abl`) compile for the GAL16V8, GAL20V8, GAL22V10 and
+ATF150x through the same compiler; see [ABEL-HDL designs](doc/abel.md).
+
 ## Screenshots
 
 `lincupl` editing a GAL22V10 counter, with its source pin assignments in the
@@ -39,7 +42,7 @@ and [static hosting setup](doc/webcupl-hosting.md).
 
 | Program | Purpose |
 |---|---|
-| `cupl` | Compiles CUPL (`.pld`), Verilog (`.v`/`.sv`) or VHDL (`.vhd`/`.vhdl`) to `.jed`, `.abs`, `.doc`, `.lst`, `.pla`, … |
+| `cupl` | Compiles CUPL (`.pld`), ABEL-HDL (`.abl`), Verilog (`.v`/`.sv`) or VHDL (`.vhd`/`.vhdl`) to `.jed`, `.abs`, `.doc`, `.lst`, `.pla`, … |
 | `csim` | The simulator: runs the vectors of a `.si` file against the compiled design, or against the fuse map of a `.jed` file |
 | `jedinspect` | Inspects JEDEC fuse maps, prints fuse ranges and compares fuse states; supports JSON output |
 | `jededit` | Sets, clears or toggles fuses and rewrites JEDEC files in canonical form with fresh checksums |

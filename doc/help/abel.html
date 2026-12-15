@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ABEL-HDL designs</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Help</a></p>
+<h1>ABEL-HDL designs</h1>
+
+<p>cupl also compiles ABEL-HDL modules in <tt>.abl</tt> files, for the
+GAL16V8, GAL20V8, GAL22V10 and ATF1502/1504/1508.  The front end evaluates
+the module's sets, constants and operators and writes its equations as
+CUPL source in <tt><i>name</i>.synth</tt>; the compiler phases, the
+fitters and the simulator then treat the design like a <tt>.pld</tt>.</p>
+
+<pre class="syntax">cupl -j g22v10 counter.abl</pre>
+
+<p>A device on the command line wins over the module's <tt>device</tt>
+statement.  <tt>device 'P16V8'</tt>, <tt>'P20V8'</tt>, <tt>'P22V10'</tt>
+and the GAL and ATF names of these devices select <tt>g16v8</tt>,
+<tt>g20v8</tt> and <tt>g22v10</tt>; any CUPL device name may be given as
+it is, for example <tt>device 'f1504plcc44';</tt>.</p>
+
+<pre>module counter
+title '4-bit counter'
+clk, rst, up   pin 1, 2, 3;
+q3..q0         pin 17..14 istype 'reg';
+cnt = [q3..q0];
+equations
+cnt.clk = clk;
+when rst then cnt := 0;
+else when up then cnt := cnt + 1;
+else cnt := cnt - 1;
+end counter</pre>
+
+<h2 id="language">Supported language</h2>
+<p>Modules, <tt>title</tt>, <tt>declarations</tt>, <tt>device</tt>,
+<tt>pin</tt> and <tt>node</tt> declarations with numbers, ranges and
+active-low names, <tt>istype</tt>, constants, sets, ranges and indexing,
+numbers in all bases and <tt>@radix</tt>, all operators,
+<tt>@alternate</tt>, the assignments <tt>=</tt>, <tt>:=</tt>, <tt>?=</tt>
+and <tt>?:=</tt>, <tt>when</tt>-<tt>then</tt>-<tt>else</tt>, blocks,
+<tt>enable</tt> and the dot extensions.  Test vectors are skipped with a
+warning.  Truth tables, state diagrams, macros, the text directives,
+<tt>fuses</tt>, <tt>xor_factors</tt>, interfaces and functional blocks
+are reported as not supported.</p>
+
+<p>Messages about the ABEL-HDL source give its file and line.  Messages
+of the later phases name the CUPL signals; their line numbers refer to
+the <tt>.synth</tt> file.</p>
+
+<h2 id="polarity">Pins and registers</h2>
+<p>ABEL-HDL equations describe the pins; the front end works out the
+macrocell from the device and the attributes.  A signal declared active
+low (<tt>!q pin 19</tt>) has its equations and its feedback inverted at
+the pin.  <tt>:=</tt> describes the next value at the pin; <tt>.D</tt>,
+<tt>.T</tt>, <tt>.J</tt>/<tt>.K</tt> and <tt>.S</tt>/<tt>.R</tt> describe
+the register input.  On the GAL22V10 a registered output has no inverter
+unless it is <tt>'invert'</tt>; on the GAL16V8 and GAL20V8 registered
+outputs are always inverted, and on the ATF150x never.  A register
+resets to 0, so the pin then shows whether the output is inverted.</p>
+
+<p><tt>.ACLR</tt>, <tt>.ASET</tt>, <tt>.CLR</tt> and <tt>.SET</tt> set the
+pin level and use whichever reset or preset of the register gives it.
+<tt>.AR</tt>, <tt>.AP</tt>, <tt>.SR</tt> and <tt>.SP</tt> act on the
+register itself.  T, JK and SR flip-flops become D flip-flops where the
+device has none, and a synchronous reset or preset the macrocell lacks
+goes into the data input.</p>
+
+<p>A signal read without an extension is the register feedback, or its
+pin when the signal has an output enable and the device has pin feedback
+for it.  <tt>.FB</tt> is the register as seen at the pin, <tt>.Q</tt> the
+register itself and <tt>.PIN</tt> the pin.</p>
+
+<p>The full description, with the device table and the differences from
+other ABEL-HDL compilers, is in <tt>doc/abel.md</tt> of the LinCUPL
+sources.</p>
+</body>
+</html>

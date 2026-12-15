@@ -1,0 +1,980 @@
+/* SPDX-License-Identifier: BSD-2-Clause
+ * ABEL-HDL front end: write the parsed module as CUPL source.
+ *
+ * Every output is declared so that its CUPL variable is the value of its
+ * register (or of its sum term, for a combinational output): when the
+ * device puts an inverter between the macrocell and the pin, the CUPL
+ * pin is declared active-low. ABEL-HDL's active-low declarations,
+ * pin-to-pin equations and feedback are resolved here, against that
+ * polarity:
+ *
+ *   P   inverter between register and pin (fixed by the device, or
+ *       chosen with 'invert'/'buffer')
+ *   al  the signal is declared active-low (!name)
+ *
+ *   x  = e     sum term  = e ^ al ^ P
+ *   x := e     next Q    = e ^ al ^ P
+ *   x.D = e    next Q    = e
+ *   x.Q        Q ^ al
+ *   x.FB       Q ^ P ^ al       (the signal as seen at its pin)
+ *   x.PIN      pin ^ al
+ */
+#include "platform.h"
+#include "abel.h"
+#include "devlib.h"
+#include "le.h"
+
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* CUPL leaves: a signal's variable, its pin feedback */
+enum { CX_VAR = AX_COUNT + 1, CX_IO };
+
+/* CUPL extensions of an output */
+enum {
+    CE_EQ,      /* the variable itself: combinational */
+    CE_D, CE_T, CE_J, CE_K, CE_S, CE_R, CE_CK, CE_OE, CE_AR, CE_AP, CE_SR, CE_SP,
+    CE_CE, CE_L, CE_LE,
+    CE_COUNT
+};
+
+static const char *const k_cupl_ext[CE_COUNT] = {
+    "", ".d", ".t", ".j", ".k", ".s", ".r", ".ck", ".oe", ".ar", ".ap", ".sr", ".sp",
+    ".ce", ".l", ".le",
+};
+
+enum { FAM_G16V8, FAM_G20V8, FAM_G22V10, FAM_F150X };
+
+typedef struct {
+    int family;
+    int fitter;                 /* pins may be left to the fitter, nodes exist */
+    unsigned exts;              /* CE_* bits the macrocell offers */
+    int has_io;                 /* registered outputs have pin feedback (.io) */
+    int clock_pin;              /* dedicated clock pin of a PAL-type device */
+    int oe_pin;                 /* dedicated output enable of registered outputs */
+} dev_traits;
+
+enum { ROLE_UNUSED, ROLE_INPUT, ROLE_COM, ROLE_REG, ROLE_LATCH, ROLE_INTERMEDIATE };
+
+typedef struct {
+    int role;
+    int p;                      /* inverter between macrocell and pin */
+    int ff;                     /* CE_D, CE_T, CE_J (JK), CE_S (SR) */
+    int nonconst_oe;
+    int val[ATG_COUNT];         /* combined ABEL equation per target, -1 none */
+    const char *file;           /* first equation, for messages */
+    int line;
+    int busy;                   /* inlining in progress */
+} sig_info;
+
+typedef struct {
+    abel_design *d;
+    abel_net *net;
+    abel_diag *diag;
+    dev_traits dev;
+    sig_info *info;
+    int *memo;                  /* ABEL node -> CUPL node */
+    int memo_cap;
+    /* output */
+    FILE *out;
+    int col;
+    int *refs;                  /* CUPL node -> number of uses */
+    int *tmp;                   /* CUPL node -> intermediate number, 0 none */
+    int ntmp;
+    int count_cap;
+    char tmp_prefix[16];
+} emitter;
+
+/* ------------------------------------------------------------- devices */
+
+static const struct {
+    const char *abel;
+    const char *cupl;
+} k_device_names[] = {
+    {"P16V8", "g16v8"}, {"P16V8R", "g16v8"}, {"P16V8C", "g16v8"}, {"P16V8S", "g16v8"},
+    {"P16V8AS", "g16v8"}, {"P16V8MA", "g16v8"}, {"P16V8MS", "g16v8"}, {"GAL16V8", "g16v8"},
+    {"GAL16V8A", "g16v8"}, {"GAL16V8B", "g16v8"}, {"GAL16V8D", "g16v8"}, {"GAL16V8Z", "g16v8"},
+    {"ATF16V8", "g16v8"}, {"ATF16V8B", "g16v8"}, {"ATF16V8BQL", "g16v8"}, {"ATF16V8C", "g16v8"},
+    {"P20V8", "g20v8"}, {"P20V8R", "g20v8"}, {"P20V8C", "g20v8"}, {"P20V8S", "g20v8"},
+    {"P20V8AS", "g20v8"}, {"P20V8MA", "g20v8"}, {"P20V8MS", "g20v8"}, {"GAL20V8", "g20v8"},
+    {"GAL20V8A", "g20v8"}, {"GAL20V8B", "g20v8"}, {"ATF20V8", "g20v8"}, {"ATF20V8B", "g20v8"},
+    {"P20V8LCC", "g20v8lcc"}, {"P20V8C_LCC", "g20v8lcc"},
+    {"P22V10", "g22v10"}, {"P22V10G", "g22v10"}, {"GAL22V10", "g22v10"},
+    {"GAL22V10B", "g22v10"}, {"GAL22V10D", "g22v10"}, {"ATF22V10", "g22v10"},
+    {"ATF22V10B", "g22v10"}, {"ATF22V10C", "g22v10"}, {"ATF22V10CQZ", "g22v10"},
+    {"P22V10GC", "g22v10lcc"}, {"P22V10LCC", "g22v10lcc"}, {"P22V10C", "g22v10lcc"},
+};
+
+static int device_traits(const char *dev, dev_traits *t)
+{
+    memset(t, 0, sizeof(*t));
+    int lcc = strstr(dev, "lcc") != NULL;
+    if (!strncmp(dev, "g16v8", 5) && !strstr(dev, "z8")) {
+        t->family = FAM_G16V8;
+        t->exts = 1u << CE_D | 1u << CE_OE;
+        t->clock_pin = 1;
+        t->oe_pin = 11;
+        return 1;
+    }
+    if (!strncmp(dev, "g20v8", 5)) {
+        t->family = FAM_G20V8;
+        t->exts = 1u << CE_D | 1u << CE_OE;
+        t->clock_pin = lcc ? 2 : 1;
+        t->oe_pin = lcc ? 16 : 13;
+        return 1;
+    }
+    if (!strcmp(dev, "g22v10") || !strcmp(dev, "g22v10lcc") || !strcmp(dev, "p22v10") ||
+        !strcmp(dev, "p22v10lcc") || !strcmp(dev, "g22v10cp") || !strcmp(dev, "g22v10cplcc")) {
+        t->family = FAM_G22V10;
+        t->exts = 1u << CE_D | 1u << CE_OE | 1u << CE_AR | 1u << CE_SP;
+        t->clock_pin = lcc ? 2 : 1;
+        return 1;
+    }
+    if (!strncmp(dev, "f1502", 5) || !strncmp(dev, "f1504", 5) || !strncmp(dev, "f1508", 5)) {
+        t->family = FAM_F150X;
+        t->fitter = 1;
+        t->has_io = 1;
+        t->exts = 1u << CE_D | 1u << CE_T | 1u << CE_CK | 1u << CE_OE | 1u << CE_AR |
+                  1u << CE_AP | 1u << CE_CE | 1u << CE_L | 1u << CE_LE;
+        return 1;
+    }
+    return 0;
+}
+
+/* is the device in the library? */
+static int library_has(const char *library, const char *dev)
+{
+    FILE *fp = fopen(library, "rb");
+    uint8_t header[DL_HEADER_SIZE], entry[DL_ENTRY_SIZE];
+    if (!fp) return -1;
+    int found = dl_read_header(fp, header) == DL_OK &&
+                dl_find_device(fp, dev, DL_IGNORE_CASE, entry);
+    fclose(fp);
+    return found;
+}
+
+static int choose_device(emitter *e, const char *library, const char *cmdline, char *out,
+                         size_t size)
+{
+    abel_design *d = e->d;
+    if (cmdline && cmdline[0]) {
+        snprintf(out, size, "%s", cmdline);
+    } else if (d->device) {
+        out[0] = '\0';
+        for (size_t i = 0; i < sizeof(k_device_names) / sizeof(k_device_names[0]); i++)
+            if (!strcasecmp(d->device, k_device_names[i].abel))
+                snprintf(out, size, "%s", k_device_names[i].cupl);
+        if (!out[0]) {
+            snprintf(out, size, "%s", d->device);
+            for (char *c = out; *c; c++) *c = (char)tolower((unsigned char)*c);
+            if (library_has(library, out) != 1) {
+                abel_error(e->diag, d->device_file, d->device_line,
+                           "unknown device '%s'; select one on the command line", d->device);
+                return 0;
+            }
+        }
+    } else {
+        abel_error(e->diag, abel_lex_main_file(d->lexer), 0,
+                   "no device: add a device statement or select one on the command line");
+        return 0;
+    }
+    if (!device_traits(out, &e->dev)) {
+        abel_error(e->diag, d->device_file ? d->device_file : abel_lex_main_file(d->lexer),
+                   d->device_line,
+                   "ABEL-HDL input supports the GAL16V8, GAL20V8, GAL22V10 and ATF1502/1504/1508 "
+                   "families; %s is not one of them", out);
+        return 0;
+    }
+    return 1;
+}
+
+/* ------------------------------------------------------------- names */
+
+static const char *const k_cupl_keywords[] = {
+    "APPEND", "ASSEMBLY", "ASSY", "COMPANY", "CONDITION", "DATE", "DECLARE", "DEFAULT",
+    "DEMORGAN", "DESIGNER", "DEVICE", "EXIT", "EXTERN", "FIELD", "FLD", "FORMAT", "FUNCTION",
+    "GLOBAL", "GROUP", "GRP", "IF", "INIT_TO", "LOC", "LOCATION", "MIN", "MSG", "NAME",
+    "NEXT", "NODE", "OUT", "PARTNO", "PIN", "PINNODE", "PRESENT", "PROPERTY",
+    "REGISTER_SELECT", "REV", "REVISION", "SEQUENCE", "SEQUENCED", "SEQUENCEJK",
+    "SEQUENCERS", "SEQUENCET", "TABLE", "TROFF", "TRON",
+};
+
+static int cupl_keyword(const char *name)
+{
+    for (size_t i = 0; i < sizeof(k_cupl_keywords) / sizeof(k_cupl_keywords[0]); i++)
+        if (!strcasecmp(name, k_cupl_keywords[i])) return 1;
+    return 0;
+}
+
+static int name_taken(const abel_design *d, int upto, const char *name)
+{
+    for (int i = 0; i < upto; i++)
+        if (d->sigs[i].cname && !strcmp(d->sigs[i].cname, name)) return 1;
+    return 0;
+}
+
+static void make_names(emitter *e)
+{
+    abel_design *d = e->d;
+    for (int i = 0; i < d->nsigs; i++) {
+        char buf[ABEL_NAME_MAX + 16];
+        size_t n = 0;
+        for (const char *s = d->sigs[i].name; *s && n + 1 < ABEL_NAME_MAX; s++)
+            buf[n++] = *s == '~' ? '_' : *s;
+        buf[n] = '\0';
+        if (cupl_keyword(buf)) {
+            buf[n++] = '_';
+            buf[n] = '\0';
+        }
+        char base[ABEL_NAME_MAX + 16];
+        snprintf(base, sizeof(base), "%s", buf);
+        for (int k = 2;; k++) {
+            /* free unless an earlier signal has it, or another signal is
+             * called that in the source */
+            int other = abel_find_signal(d, buf);
+            if (!name_taken(d, i, buf) && (other < 0 || other == i)) break;
+            snprintf(buf, sizeof(buf), "%s_%d", base, k);
+        }
+        d->sigs[i].cname = abel_arena_strdup(d->ctx.arena, buf);
+    }
+    /* intermediate variables: a prefix no signal starts with */
+    for (int k = 0;; k++) {
+        snprintf(e->tmp_prefix, sizeof(e->tmp_prefix), k ? "_t%d_" : "_t", k);
+        size_t len = strlen(e->tmp_prefix);
+        int clash = 0;
+        for (int i = 0; i < d->nsigs && !clash; i++)
+            if (!strncmp(d->sigs[i].cname, e->tmp_prefix, len)) clash = 1;
+        if (!clash) break;
+    }
+}
+
+/* ------------------------------------------------------- classification */
+
+static int is_register_target(int t)
+{
+    switch (t) {
+    case ATG_PIN_REG: case AX_D: case AX_T: case AX_J: case AX_K: case AX_S: case AX_R:
+    case AX_CLK: case AX_AR: case AX_AP: case AX_SR: case AX_SP: case AX_ACLR: case AX_ASET:
+    case AX_CLR: case AX_SET: case AX_CE: case AX_PR: case AX_RE:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+/* combine the equations of each signal and target */
+static int combine(emitter *e)
+{
+    abel_design *d = e->d;
+    abel_net *n = e->net;
+    int *pos = malloc(sizeof(int) * (size_t)d->nsigs * ATG_COUNT);
+    int *neg = malloc(sizeof(int) * (size_t)d->nsigs * ATG_COUNT);
+    if (!pos || !neg) {
+        free(pos);
+        free(neg);
+        return 0;
+    }
+    for (int i = 0; i < d->nsigs * ATG_COUNT; i++) pos[i] = neg[i] = -1;
+    for (int i = 0; i < d->neqns; i++) {
+        abel_eqn *q = &d->eqns[i];
+        sig_info *s = &e->info[q->sig];
+        if (!s->file) {
+            s->file = q->file;
+            s->line = q->line;
+        }
+        if (q->dc) continue;    /* a don't care set only widens the choice */
+        int term = abel_n_and(n, q->cond, q->rhs);
+        int *slot = (q->negate ? neg : pos) + q->sig * ATG_COUNT + q->target;
+        *slot = *slot < 0 ? term : abel_n_or(n, *slot, term);
+    }
+    for (int s = 0; s < d->nsigs; s++) {
+        for (int t = 0; t < ATG_COUNT; t++) {
+            int p = pos[s * ATG_COUNT + t], q = neg[s * ATG_COUNT + t];
+            int v = -1;
+            if (p >= 0 && q >= 0) {
+                abel_error(e->diag, e->info[s].file, e->info[s].line,
+                           "%s%s%s is assigned both with and without '!'", d->sigs[s].name,
+                           t < AX_COUNT && t != AX_NONE ? "." : "",
+                           t < AX_COUNT && t != AX_NONE ? abel_ext_name(t) : "");
+                v = p;
+            } else if (p >= 0) {
+                v = p;
+            } else if (q >= 0) {
+                v = abel_n_not(n, q);
+            }
+            e->info[s].val[t] = v;
+        }
+    }
+    free(pos);
+    free(neg);
+    return 1;
+}
+
+static void classify(emitter *e)
+{
+    abel_design *d = e->d;
+    for (int s = 0; s < d->nsigs; s++) {
+        sig_info *in = &e->info[s];
+        abel_signal *sg = &d->sigs[s];
+        int any = 0, reg = 0, latch = 0, com = in->val[ATG_PIN_COM] >= 0;
+        for (int t = 0; t < ATG_COUNT; t++) {
+            if (in->val[t] < 0) continue;
+            any = 1;
+            if (is_register_target(t)) reg = 1;
+            if (t == AX_LE || t == AX_LH) latch = 1;
+        }
+        /* an output only declared by its attributes and dc equations */
+        if (!any) {
+            for (int i = 0; i < d->neqns; i++)
+                if (d->eqns[i].sig == s) any = 1;
+        }
+        if (!any) {
+            in->role = sg->is_node ? ROLE_UNUSED : ROLE_INPUT;
+            in->p = sg->active_low;
+            continue;
+        }
+        if (in->val[AX_OE] >= 0 && in->val[AX_OE] != 1) in->nonconst_oe = 1;
+        if ((sg->attrs & AA_REG) && !latch) reg = 1;
+        if (latch) {
+            in->role = ROLE_LATCH;
+            if (com) {
+                abel_error(e->diag, in->file, in->line,
+                           "the latch %s takes its data with := or .D, not =", sg->name);
+            }
+        } else if (reg) {
+            in->role = ROLE_REG;
+            if (com) {
+                abel_error(e->diag, in->file, in->line,
+                           "%s is registered: use := or a dot extension such as .D, not =",
+                           sg->name);
+            }
+        } else if (sg->is_node && !sg->pin) {
+            in->role = ROLE_INTERMEDIATE;
+        } else {
+            in->role = ROLE_COM;
+        }
+        /* flip-flop type */
+        in->ff = CE_D;
+        if (in->val[AX_T] >= 0 || (sg->attrs & AA_REG_T)) in->ff = CE_T;
+        if (in->val[AX_J] >= 0 || in->val[AX_K] >= 0 || (sg->attrs & AA_REG_JK)) in->ff = CE_J;
+        if (in->val[AX_S] >= 0 || in->val[AX_R] >= 0 || (sg->attrs & AA_REG_SR)) in->ff = CE_S;
+        int kinds = (in->val[AX_D] >= 0 || in->val[ATG_PIN_REG] >= 0) + (in->val[AX_T] >= 0) +
+                    (in->val[AX_J] >= 0 || in->val[AX_K] >= 0) +
+                    (in->val[AX_S] >= 0 || in->val[AX_R] >= 0);
+        if (kinds > 1)
+            abel_error(e->diag, in->file, in->line,
+                       "%s mixes the inputs of different flip-flop types", sg->name);
+        if (in->val[ATG_PIN_REG] >= 0 && in->ff != CE_D) {
+            abel_error(e->diag, in->file, in->line,
+                       "%s: := describes the pin; use .T, .J/.K or .S/.R for this flip-flop",
+                       sg->name);
+        }
+        /* polarity */
+        int programmable = 1;
+        if (e->dev.family == FAM_F150X) {
+            programmable = 0;
+            in->p = 0;
+        } else if ((e->dev.family == FAM_G16V8 || e->dev.family == FAM_G20V8) &&
+                   in->role != ROLE_COM && in->role != ROLE_INTERMEDIATE) {
+            programmable = 0;
+            in->p = 1;
+        }
+        if (in->role == ROLE_INTERMEDIATE) {
+            in->p = sg->active_low;
+        } else if (programmable) {
+            if (sg->attrs & AA_INVERT) in->p = 1;
+            else if (sg->attrs & AA_BUFFER) in->p = 0;
+            else in->p = in->role == ROLE_COM ? sg->active_low : 0;
+        }
+    }
+}
+
+/* -------------------------------------------------------- substitution */
+
+static int cupl_of(emitter *e, int node);
+
+static int leaf(emitter *e, int sig, int kind, int invert)
+{
+    int r = abel_n_ref(e->net, sig, kind);
+    return invert ? abel_n_not(e->net, r) : r;
+}
+
+/* the next state of a register as a function of Q (CUPL nodes) */
+static int next_state(emitter *e, int s)
+{
+    sig_info *in = &e->info[s];
+    abel_signal *sg = &e->d->sigs[s];
+    abel_net *n = e->net;
+    int q = leaf(e, s, CX_VAR, 0);
+    switch (in->ff) {
+    case CE_T:
+        return abel_n_xor(n, in->val[AX_T] >= 0 ? cupl_of(e, in->val[AX_T]) : 0, q);
+    case CE_J: {
+        int j = in->val[AX_J] >= 0 ? cupl_of(e, in->val[AX_J]) : 0;
+        int k = in->val[AX_K] >= 0 ? cupl_of(e, in->val[AX_K]) : 0;
+        return abel_n_or(n, abel_n_and(n, j, abel_n_not(n, q)), abel_n_and(n, abel_n_not(n, k), q));
+    }
+    case CE_S: {
+        int set = in->val[AX_S] >= 0 ? cupl_of(e, in->val[AX_S]) : 0;
+        int rst = in->val[AX_R] >= 0 ? cupl_of(e, in->val[AX_R]) : 0;
+        return abel_n_or(n, set, abel_n_and(n, abel_n_not(n, rst), q));
+    }
+    default:
+        if (in->val[AX_D] >= 0) return cupl_of(e, in->val[AX_D]);
+        if (in->val[ATG_PIN_REG] >= 0)
+            return abel_n_xor(n, cupl_of(e, in->val[ATG_PIN_REG]), sg->active_low ^ in->p);
+        return 0;
+    }
+}
+
+static int inline_value(emitter *e, int s, int ext)
+{
+    sig_info *in = &e->info[s];
+    abel_signal *sg = &e->d->sigs[s];
+    int r;
+    if (in->busy) {
+        abel_error(e->diag, in->file, in->line, "%s.%s depends on itself", sg->name,
+                   abel_ext_name(ext));
+        return 0;
+    }
+    in->busy = 1;
+    if (in->role == ROLE_REG || in->role == ROLE_LATCH) {
+        r = next_state(e, s);
+        /* .COM is the next value at the pin */
+        if (ext == AX_COM) r = abel_n_xor(e->net, r, in->p ^ sg->active_low);
+    } else {
+        r = in->val[ATG_PIN_COM] >= 0 ? cupl_of(e, in->val[ATG_PIN_COM]) : 0;
+    }
+    in->busy = 0;
+    return r;
+}
+
+static int ref_of(emitter *e, int s, int ext)
+{
+    sig_info *in = &e->info[s];
+    abel_signal *sg = &e->d->sigs[s];
+    int al = sg->active_low;
+    const char *where_file = e->d->ctx.file;
+    int where_line = e->d->ctx.line;
+    switch (in->role) {
+    case ROLE_UNUSED:
+        abel_error(e->diag, sg->file, sg->line, "the node %s is used but never assigned", sg->name);
+        return 0;
+    case ROLE_INPUT:
+        if (ext == AX_NONE || ext == AX_PIN) return leaf(e, s, CX_VAR, 0);
+        abel_error(e->diag, where_file, where_line, "%s is an input; it has no .%s", sg->name,
+                   abel_ext_name(ext));
+        return 0;
+    case ROLE_INTERMEDIATE:
+        if (ext == AX_NONE || ext == AX_FB || ext == AX_COM || ext == AX_D)
+            return leaf(e, s, CX_VAR, 0);
+        abel_error(e->diag, where_file, where_line, "the node %s has no .%s", sg->name,
+                   abel_ext_name(ext));
+        return 0;
+    case ROLE_COM:
+        if (ext == AX_NONE || ext == AX_FB || ext == AX_PIN) return leaf(e, s, CX_VAR, in->p ^ al);
+        if (ext == AX_COM || ext == AX_D) return inline_value(e, s, ext);
+        abel_error(e->diag, where_file, where_line, "%s is combinational; it has no .%s",
+                   sg->name, abel_ext_name(ext));
+        return 0;
+    default:    /* register or latch */
+        switch (ext) {
+        case AX_Q:
+            return leaf(e, s, CX_VAR, al);
+        case AX_FB:
+            return leaf(e, s, CX_VAR, in->p ^ al);
+        case AX_NONE:
+            if (in->nonconst_oe && e->dev.has_io && sg->pin && !sg->is_node)
+                return leaf(e, s, CX_IO, in->p ^ al);
+            return leaf(e, s, CX_VAR, in->p ^ al);
+        case AX_PIN:
+            if (e->dev.has_io && !sg->is_node) return leaf(e, s, CX_IO, in->p ^ al);
+            abel_error(e->diag, where_file, where_line,
+                       "%s.pin: this device has no pin feedback for registered outputs", sg->name);
+            return 0;
+        case AX_D:
+        case AX_COM:
+            return inline_value(e, s, ext);
+        default:
+            abel_error(e->diag, where_file, where_line, "%s.%s cannot be read", sg->name,
+                       abel_ext_name(ext));
+            return 0;
+        }
+    }
+}
+
+static int cupl_of(emitter *e, int node)
+{
+    if (node < e->memo_cap && e->memo[node] >= 0) return e->memo[node];
+    const abel_node x = *abel_net_node(e->net, node);
+    int r;
+    switch (x.op) {
+    case AN_ZERO: case AN_DC: r = 0; break;
+    case AN_ONE: r = 1; break;
+    case AN_REF: r = ref_of(e, x.a, x.b); break;
+    case AN_NOT: r = abel_n_not(e->net, cupl_of(e, x.a)); break;
+    case AN_AND: r = abel_n_and(e->net, cupl_of(e, x.a), cupl_of(e, x.b)); break;
+    case AN_OR: r = abel_n_or(e->net, cupl_of(e, x.a), cupl_of(e, x.b)); break;
+    default: r = abel_n_xor(e->net, cupl_of(e, x.a), cupl_of(e, x.b)); break;
+    }
+    if (node >= e->memo_cap) {
+        int cap = e->memo_cap ? e->memo_cap : 1024;
+        while (cap <= node) cap *= 2;
+        int *grown = realloc(e->memo, sizeof(int) * (size_t)cap);
+        if (!grown) {
+            fprintf(stderr, "ABEL-HDL: out of memory\n");
+            exit(1);
+        }
+        for (int i = e->memo_cap; i < cap; i++) grown[i] = -1;
+        e->memo = grown;
+        e->memo_cap = cap;
+    }
+    e->memo[node] = r;
+    return r;
+}
+
+/* ------------------------------------------------------- CUPL equations */
+
+typedef struct {
+    int sig;
+    int ext;                    /* CE_* */
+    int node;                   /* CUPL node */
+} out_eqn;
+
+typedef struct {
+    out_eqn *v;
+    int n, cap;
+} out_list;
+
+static void push_eqn(out_list *l, int sig, int ext, int node)
+{
+    if (l->n == l->cap) {
+        l->cap = l->cap ? l->cap * 2 : 64;
+        out_eqn *grown = realloc(l->v, sizeof(out_eqn) * (size_t)l->cap);
+        if (!grown) {
+            fprintf(stderr, "ABEL-HDL: out of memory\n");
+            exit(1);
+        }
+        l->v = grown;
+    }
+    l->v[l->n].sig = sig;
+    l->v[l->n].ext = ext;
+    l->v[l->n].node = node;
+    l->n++;
+}
+
+/* add an equation, ORed into one already there for the same extension */
+static void add_out(emitter *e, out_list *l, int sig, int ext, int node)
+{
+    for (int i = 0; i < l->n; i++) {
+        if (l->v[i].sig == sig && l->v[i].ext == ext) {
+            l->v[i].node = abel_n_or(e->net, l->v[i].node, node);
+            return;
+        }
+    }
+    push_eqn(l, sig, ext, node);
+}
+
+static int need_ext(emitter *e, int s, int ext, const char *what)
+{
+    if (e->dev.exts & (1u << ext)) return 1;
+    abel_error(e->diag, e->info[s].file, e->info[s].line, "%s: this device has no %s",
+               e->d->sigs[s].name, what);
+    return 0;
+}
+
+/* is node the signal at a dedicated pin, uninverted at the pin? */
+static int is_pin_signal(emitter *e, int node, int pin, int inverted)
+{
+    const abel_node *x = abel_net_node(e->net, node);
+    int neg = 0;
+    if (x->op == AN_NOT) {
+        neg = 1;
+        x = abel_net_node(e->net, x->a);
+    }
+    if (x->op != AN_REF || (x->b != AX_NONE && x->b != AX_PIN)) return 0;
+    abel_signal *sg = &e->d->sigs[x->a];
+    if (sg->is_node || sg->pin != pin || e->info[x->a].role != ROLE_INPUT) return 0;
+    /* the value at the pin is name ^ active_low */
+    return (neg ^ sg->active_low) == inverted;
+}
+
+static void register_outputs(emitter *e, out_list *l, int s)
+{
+    sig_info *in = &e->info[s];
+    abel_signal *sg = &e->d->sigs[s];
+    abel_net *n = e->net;
+    int al = sg->active_low, qinv = al ^ in->p;
+    int sync_reset = 0, sync_set = 0, has_sync = 0;
+
+    /* data inputs */
+    if (in->role == ROLE_LATCH) {
+        if (need_ext(e, s, CE_L, "latches")) {
+            add_out(e, l, s, CE_L, next_state(e, s));
+            int le = in->val[AX_LH] >= 0 ? cupl_of(e, in->val[AX_LH]) : 0;
+            if (in->val[AX_LE] >= 0)
+                le = abel_n_or(n, le, abel_n_not(n, cupl_of(e, in->val[AX_LE])));
+            add_out(e, l, s, CE_LE, le);
+        }
+    } else {
+        /* synchronous reset and preset: in the macrocell or in the data */
+        int sr = in->val[AX_SR] >= 0 ? cupl_of(e, in->val[AX_SR]) : 0;
+        int sp = in->val[AX_SP] >= 0 ? cupl_of(e, in->val[AX_SP]) : 0;
+        if (in->val[AX_CLR] >= 0) {
+            int v = cupl_of(e, in->val[AX_CLR]);
+            if (qinv) sp = abel_n_or(n, sp, v);
+            else sr = abel_n_or(n, sr, v);
+        }
+        if (in->val[AX_SET] >= 0) {
+            int v = cupl_of(e, in->val[AX_SET]);
+            if (qinv) sr = abel_n_or(n, sr, v);
+            else sp = abel_n_or(n, sp, v);
+        }
+        if (sr && !(e->dev.exts & (1u << CE_SR))) {
+            sync_reset = sr;
+            has_sync = 1;
+            sr = 0;
+        }
+        if (sp && !(e->dev.exts & (1u << CE_SP))) {
+            sync_set = sp;
+            has_sync = 1;
+            sp = 0;
+        }
+        if (sr) add_out(e, l, s, CE_SR, sr);
+        if (sp) add_out(e, l, s, CE_SP, sp);
+
+        int ff = in->ff;
+        if (ff == CE_J || ff == CE_S || has_sync || !(e->dev.exts & (1u << ff))) ff = CE_D;
+        if (ff == CE_D) {
+            int next = next_state(e, s);
+            if (has_sync)
+                next = abel_n_and(n, abel_n_not(n, sync_reset), abel_n_or(n, sync_set, next));
+            add_out(e, l, s, CE_D, next);
+        } else {
+            add_out(e, l, s, CE_T, in->val[AX_T] >= 0 ? cupl_of(e, in->val[AX_T]) : 0);
+        }
+    }
+
+    /* clock */
+    if (in->val[AX_CLK] >= 0) {
+        if (e->dev.exts & (1u << CE_CK)) {
+            add_out(e, l, s, CE_CK, cupl_of(e, in->val[AX_CLK]));
+        } else if (!is_pin_signal(e, in->val[AX_CLK], e->dev.clock_pin, 0)) {
+            abel_error(e->diag, in->file, in->line,
+                       "%s.clk: the registers of this device are clocked by pin %d", sg->name,
+                       e->dev.clock_pin);
+        }
+    } else if (e->dev.fitter && in->role == ROLE_REG) {
+        abel_error(e->diag, in->file, in->line, "the register %s has no clock (.clk)", sg->name);
+    }
+    if (in->val[AX_CE] >= 0 && need_ext(e, s, CE_CE, "clock enable (.ce)"))
+        add_out(e, l, s, CE_CE, cupl_of(e, in->val[AX_CE]));
+
+    /* asynchronous reset and preset act on Q */
+    int ar = 0, ap = 0;
+    if (in->val[AX_AR] >= 0) ar = abel_n_or(n, ar, cupl_of(e, in->val[AX_AR]));
+    if (in->val[AX_RE] >= 0) ar = abel_n_or(n, ar, cupl_of(e, in->val[AX_RE]));
+    if (in->val[AX_AP] >= 0) ap = abel_n_or(n, ap, cupl_of(e, in->val[AX_AP]));
+    if (in->val[AX_PR] >= 0) ap = abel_n_or(n, ap, cupl_of(e, in->val[AX_PR]));
+    if (in->val[AX_ACLR] >= 0) {
+        int v = cupl_of(e, in->val[AX_ACLR]);
+        if (qinv) ap = abel_n_or(n, ap, v);
+        else ar = abel_n_or(n, ar, v);
+    }
+    if (in->val[AX_ASET] >= 0) {
+        int v = cupl_of(e, in->val[AX_ASET]);
+        if (qinv) ar = abel_n_or(n, ar, v);
+        else ap = abel_n_or(n, ap, v);
+    }
+    if (ar && need_ext(e, s, CE_AR, "asynchronous reset of the register")) add_out(e, l, s, CE_AR, ar);
+    if (ap && need_ext(e, s, CE_AP, "asynchronous preset of the register")) add_out(e, l, s, CE_AP, ap);
+}
+
+static void output_enable(emitter *e, out_list *l, int s)
+{
+    sig_info *in = &e->info[s];
+    abel_signal *sg = &e->d->sigs[s];
+    if (in->val[AX_OE] < 0) return;
+    if (sg->is_node) {
+        abel_error(e->diag, in->file, in->line, "the node %s has no output enable", sg->name);
+        return;
+    }
+    if (e->dev.oe_pin && in->role != ROLE_COM) {
+        /* registered outputs of these devices are enabled by a pin */
+        if (!is_pin_signal(e, in->val[AX_OE], e->dev.oe_pin, 1))
+            abel_error(e->diag, in->file, in->line,
+                       "%s.oe: registered outputs of this device are enabled by pin %d (low)",
+                       sg->name, e->dev.oe_pin);
+        return;
+    }
+    int oe = cupl_of(e, in->val[AX_OE]);
+    if (oe != 1) add_out(e, l, s, CE_OE, oe);
+}
+
+static void build_outputs(emitter *e, out_list *l)
+{
+    abel_design *d = e->d;
+    for (int s = 0; s < d->nsigs; s++) {
+        sig_info *in = &e->info[s];
+        abel_signal *sg = &d->sigs[s];
+        d->ctx.file = in->file;
+        d->ctx.line = in->line;
+        switch (in->role) {
+        case ROLE_COM:
+        case ROLE_INTERMEDIATE: {
+            int v = in->val[ATG_PIN_COM] >= 0 ? cupl_of(e, in->val[ATG_PIN_COM]) : 0;
+            if (in->val[ATG_PIN_COM] >= 0 || in->role == ROLE_COM)
+                add_out(e, l, s, CE_EQ, abel_n_xor(e->net, v, sg->active_low ^ in->p));
+            for (int t = 0; t < AX_COUNT; t++) {
+                if (t == AX_OE || in->val[t] < 0) continue;
+                abel_error(e->diag, in->file, in->line,
+                           "%s is combinational; .%s does not apply", sg->name, abel_ext_name(t));
+            }
+            if (in->role == ROLE_COM) output_enable(e, l, s);
+            break;
+        }
+        case ROLE_REG:
+        case ROLE_LATCH:
+            if (sg->is_node && !e->dev.fitter) {
+                abel_error(e->diag, sg->file, sg->line,
+                           "%s: this device has no buried registers", sg->name);
+                break;
+            }
+            register_outputs(e, l, s);
+            output_enable(e, l, s);
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+/* ------------------------------------------------------------- writing */
+
+static void grow_counts(emitter *e)
+{
+    int need = abel_net_count(e->net);
+    if (need <= e->count_cap) return;
+    int cap = need + 1024;
+    int *refs = realloc(e->refs, sizeof(int) * (size_t)cap);
+    if (refs) e->refs = refs;
+    int *tmp = realloc(e->tmp, sizeof(int) * (size_t)cap);
+    if (tmp) e->tmp = tmp;
+    if (!refs || !tmp) {
+        fprintf(stderr, "ABEL-HDL: out of memory\n");
+        exit(1);
+    }
+    for (int i = e->count_cap; i < cap; i++) e->refs[i] = e->tmp[i] = 0;
+    e->count_cap = cap;
+}
+
+static int compound(const abel_node *x)
+{
+    return x->op == AN_AND || x->op == AN_OR || x->op == AN_XOR;
+}
+
+/* count the uses of each node reachable from node */
+static void count_refs(emitter *e, int node)
+{
+    const abel_node *x = abel_net_node(e->net, node);
+    /* an inversion is written in place: its operand counts each use */
+    if (x->op == AN_NOT) {
+        count_refs(e, x->a);
+        return;
+    }
+    if (e->refs[node]++) return;
+    if (compound(x)) {
+        count_refs(e, x->a);
+        count_refs(e, x->b);
+    }
+}
+
+static void put(emitter *e, const char *text)
+{
+    size_t len = strlen(text);
+    if (e->col + (int)len > 96 && e->col > 8) {
+        fputs("\n        ", e->out);
+        e->col = 8;
+    }
+    fputs(text, e->out);
+    e->col += (int)len;
+}
+
+static void write_node(emitter *e, int node, int parent_op, int top);
+
+static void write_leaf(emitter *e, int node)
+{
+    const abel_node *x = abel_net_node(e->net, node);
+    char buf[ABEL_NAME_MAX + 32];
+    if (e->tmp[node]) {
+        snprintf(buf, sizeof(buf), "%s%d", e->tmp_prefix, e->tmp[node]);
+    } else if (x->op == AN_REF) {
+        snprintf(buf, sizeof(buf), "%s%s", e->d->sigs[x->a].cname, x->b == CX_IO ? ".io" : "");
+    } else {
+        snprintf(buf, sizeof(buf), "%s", x->op == AN_ONE ? "'b'1" : "'b'0");
+    }
+    put(e, buf);
+}
+
+static void write_node(emitter *e, int node, int parent_op, int top)
+{
+    const abel_node *x = abel_net_node(e->net, node);
+    if ((e->tmp[node] && !top) || x->op == AN_REF || x->op == AN_ZERO || x->op == AN_ONE ||
+        x->op == AN_DC) {
+        write_leaf(e, node);
+        return;
+    }
+    if (x->op == AN_NOT) {
+        put(e, "!");
+        write_node(e, x->a, AN_NOT, 0);
+        return;
+    }
+    /* chains of one operator need no parentheses */
+    int paren = parent_op != -1 && parent_op != x->op;
+    if (paren) put(e, "(");
+    const char *op = x->op == AN_AND ? " & " : x->op == AN_OR ? " # " : " $ ";
+    write_node(e, x->a, x->op, 0);
+    put(e, op);
+    write_node(e, x->b, x->op, 0);
+    if (paren) put(e, ")");
+}
+
+/* intermediate variables for shared parts, in an order that defines each
+ * before its use */
+static void write_temps(emitter *e, int node)
+{
+    const abel_node *x = abel_net_node(e->net, node);
+    if (x->op == AN_NOT) {
+        write_temps(e, x->a);
+        return;
+    }
+    if (!compound(x) || e->tmp[node] < 0) return;
+    if (e->tmp[node] > 0) return;
+    e->tmp[node] = -1;      /* visiting */
+    write_temps(e, x->a);
+    write_temps(e, x->b);
+    if (e->refs[node] > 1) {
+        e->tmp[node] = 0;
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%s%d = ", e->tmp_prefix, ++e->ntmp);
+        e->col = 0;
+        put(e, buf);
+        write_node(e, node, -1, 1);
+        fputs(";\n", e->out);
+        e->tmp[node] = e->ntmp;
+    } else {
+        e->tmp[node] = 0;
+    }
+}
+
+static void write_header(emitter *e, const char *dev, const char *design_name)
+{
+    abel_design *d = e->d;
+    fprintf(e->out, "/* Generated from the ABEL-HDL module %s; edit the .abl source instead. */\n",
+            d->module ? d->module : "?");
+    fprintf(e->out, "Name     %s;\nPartNo   00;\nRevision 01;\nDate     ;\nDesigner ;\n"
+                    "Company  ;\nAssembly ;\nLocation ;\nDevice   %s;\n\n",
+            design_name, dev);
+}
+
+static int write_pins(emitter *e)
+{
+    abel_design *d = e->d;
+    int ok = 1;
+    for (int s = 0; s < d->nsigs; s++) {
+        abel_signal *sg = &d->sigs[s];
+        sig_info *in = &e->info[s];
+        if (in->role == ROLE_INTERMEDIATE || in->role == ROLE_UNUSED) continue;
+        const char *inv = in->p ? "!" : "";
+        if (sg->is_node) {
+            if (!e->dev.fitter) continue;   /* reported with the outputs */
+            if (sg->pin) fprintf(e->out, "PINNODE %d = %s%s;\n", sg->pin, inv, sg->cname);
+            else fprintf(e->out, "PINNODE = %s%s;\n", inv, sg->cname);
+        } else if (sg->pin) {
+            fprintf(e->out, "PIN %d = %s%s;\n", sg->pin, inv, sg->cname);
+        } else if (e->dev.fitter) {
+            fprintf(e->out, "PIN = %s%s;\n", inv, sg->cname);
+        } else {
+            abel_error(e->diag, sg->file, sg->line, "%s needs a pin number on this device",
+                       sg->name);
+            ok = 0;
+        }
+    }
+    return ok;
+}
+
+/* A complemented sum or product on the right side of a register input
+ * would be taken as an output polarity choice, which changes the level
+ * the register resets to at the pin. Move the complement inside. */
+static int push_not(emitter *e, int node)
+{
+    abel_net *n = e->net;
+    const abel_node *x = abel_net_node(n, node);
+    if (x->op != AN_NOT) return node;
+    const abel_node c = *abel_net_node(n, x->a);
+    switch (c.op) {
+    case AN_AND:
+        return abel_n_or(n, abel_n_not(n, c.a), abel_n_not(n, c.b));
+    case AN_OR:
+        return abel_n_and(n, abel_n_not(n, c.a), abel_n_not(n, c.b));
+    case AN_XOR:
+        return abel_n_or(n, abel_n_and(n, c.a, c.b),
+                         abel_n_and(n, abel_n_not(n, c.a), abel_n_not(n, c.b)));
+    default:
+        return node;
+    }
+}
+
+int abel_emit(abel_design *d, const char *library, const char *device, const char *design_name,
+              FILE *out, abel_diag *diag, char *chosen, size_t chosen_size)
+{
+    emitter e;
+    char dev[64];
+    out_list l = {0};
+    memset(&e, 0, sizeof(e));
+    e.d = d;
+    e.net = d->ctx.net;
+    e.diag = diag;
+    e.out = out;
+    if (!choose_device(&e, library, device, dev, sizeof(dev))) return 1;
+    snprintf(chosen, chosen_size, "%s", dev);
+    e.info = calloc((size_t)(d->nsigs ? d->nsigs : 1), sizeof(sig_info));
+    if (!e.info) return 1;
+    make_names(&e);
+    if (!combine(&e)) {
+        free(e.info);
+        return 1;
+    }
+    classify(&e);
+    build_outputs(&e, &l);
+    for (int i = 0; i < l.n; i++)
+        if (l.v[i].ext == CE_D || l.v[i].ext == CE_T || l.v[i].ext == CE_L)
+            l.v[i].node = push_not(&e, l.v[i].node);
+    if (diag->errors) goto done;
+
+    write_header(&e, dev, design_name);
+    if (!write_pins(&e)) goto done;
+    fputc('\n', out);
+    grow_counts(&e);
+    for (int i = 0; i < l.n; i++) count_refs(&e, l.v[i].node);
+    for (int i = 0; i < l.n; i++) write_temps(&e, l.v[i].node);
+    if (e.ntmp) fputc('\n', out);
+    for (int i = 0; i < l.n; i++) {
+        char buf[ABEL_NAME_MAX + 16];
+        snprintf(buf, sizeof(buf), "%s%s = ", d->sigs[l.v[i].sig].cname, k_cupl_ext[l.v[i].ext]);
+        e.col = 0;
+        put(&e, buf);
+        /* a shared root is written by its name */
+        write_node(&e, l.v[i].node, -1, 0);
+        fputs(";\n", out);
+    }
+    if (ferror(out)) abel_error(diag, NULL, 0, "cannot write the CUPL equations");
+done:
+    free(l.v);
+    free(e.info);
+    free(e.memo);
+    free(e.refs);
+    free(e.tmp);
+    return diag->errors ? 1 : 0;
+}
