@@ -121,6 +121,8 @@ async function fixture(extraFiles: BrowserFile[] = []) {
           return new Response("// timing cells");
         if (input.href === "https://webcupl.test/wasm/xc95xl_cells.v")
           return new Response("// XC9500XL timing cells");
+        if (input.href === "https://webcupl.test/wasm/lc4k_cells.v")
+          return new Response("// ispMACH 4000 timing cells");
         if (input.href === "https://webcupl.test/wasm/lincupl_timing_checks.v")
           return new Response("// timing checks");
         throw new Error(`Unexpected asset request: ${input}`);
@@ -710,6 +712,74 @@ test("XC9500XL timing uses its fitter and cell library", async () => {
     assert.equal(
       new TextDecoder().decode(cells!.data),
       "// XC9500XL timing cells",
+    );
+    f.workers[2].complete(
+      [{ path: "nested/part.timing.vcd", data: encode("recording") }],
+      0,
+      ["LINCUPL_TIMING_COMPLETE"],
+    );
+    await until(
+      async () => !(await f.backend.tools.status()).running,
+      "Simulation did not finish",
+    );
+    assert.equal(
+      (await f.backend.tools.status()).waveform,
+      "nested/part.timing.vcd",
+    );
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("ispMACH 4000 timing refits the PLA with its options and uses the lc4k cells", async () => {
+  const f = await fixture();
+  try {
+    await f.backend.tools.run(sourcePath, "timing");
+    await until(() => f.workers.length === 1, "Compiler did not start");
+    const compiled = [
+      ...f.workers[0].request.files,
+      {
+        path: "nested/part.fit",
+        data: encode("Design part fitted to lc4032v-tq44 (LC4032V-T44)\n"),
+      },
+      {
+        path: "nested/part.pla",
+        data: encode(
+          "#$ PROPERTY lattice tPD = 7.5;\n#$ PROPERTY lattice TIMER_DIV = 128;\n" +
+            "#$ PROPERTY lattice timing_netlist = off;\n.i 1\n",
+        ),
+      },
+    ];
+    f.workers[0].complete(compiled);
+    await until(() => f.workers.length === 2, "machfitr did not start");
+    assert.equal(f.workers[1].request.tool, "machfitr");
+    assert.deepEqual(f.workers[1].request.args, [
+      "part.pla",
+      "-str",
+      "tPD",
+      "7.5",
+      "-str",
+      "Verilog_sim",
+      "sdf",
+      "-str",
+      "timing_report",
+      "ON",
+    ]);
+    f.workers[1].complete([
+      ...compiled,
+      {
+        path: "nested/part.vo",
+        data: encode("module part(a,q); input a; output q; endmodule"),
+      },
+      { path: "nested/part.sdo", data: encode("SDF") },
+    ]);
+    await until(() => f.workers.length === 3, "ispMACH 4000 simulator did not start");
+    const cells = f.workers[2].request.files.find((file) =>
+      file.path.endsWith("timing_cells.v"),
+    );
+    assert.equal(
+      new TextDecoder().decode(cells!.data),
+      "// ispMACH 4000 timing cells",
     );
     f.workers[2].complete(
       [{ path: "nested/part.timing.vcd", data: encode("recording") }],

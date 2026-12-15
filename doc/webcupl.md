@@ -78,8 +78,10 @@ external fitter required by a selected device.
   setup/hold requirements and derived clocks. Selecting a path highlights
   its pins and corresponding waveform signals. Missing timing values remain
   visibly unavailable; structural switch-matrix counts are not times.
-- **Run Timing Simulation** rebuilds ATF150x and XC9500XL designs with their
-  fitted netlist and SDF, then opens a VCD recording. The vector period defaults
+- **Run Timing Simulation** rebuilds ATF150x, XC9500XL and ispMACH 4000
+  designs with their fitted netlist and SDF, then opens a VCD recording. An
+  ispMACH 4000 design keeps the timing options of its `PROPERTY lattice`
+  statement, such as the speed grade `tPD`. The vector period defaults
   to 100 ns; C/K pulses switch at one quarter and three quarters of the period.
   Modeled data, toggle and clock-enable setup/hold violations appear under
   **Problems**, with the time, cell instance, required and observed interval.

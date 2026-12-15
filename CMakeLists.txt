@@ -733,7 +733,8 @@ if(TARGET Qt6::Widgets)
     target_compile_features(timing_simulation_test PRIVATE cxx_std_17)
     set_target_properties(timing_simulation_test PROPERTIES AUTOMOC ON)
     if(LINCUPL_ICARUS_PREFIX)
-        add_dependencies(timing_simulation_test cupl csim fit1502 xc95fit lincupl_data lincupl_icarus)
+        add_dependencies(timing_simulation_test cupl csim fit1502 xc95fit lincupl_data lincupl_icarus
+            ${LINCUPL_MACHFITR_PROGRAMS})
         add_test(NAME timing_simulation COMMAND timing_simulation_test
             "${CMAKE_SOURCE_DIR}" "$<TARGET_FILE_DIR:cupl>" "${LINCUPL_ICARUS_PREFIX}")
         set_tests_properties(timing_simulation PROPERTIES TIMEOUT 180)

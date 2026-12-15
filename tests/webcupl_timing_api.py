@@ -116,7 +116,20 @@ with tempfile.TemporaryDirectory(prefix='webcupl-timing-') as temporary:
             assert b'$enddefinitions' in (project / 'xctimed.timing.vcd').read_bytes()
             assert (project / 'xctimed.pld').read_text() == xc_source
             assert (project / 'xctimed.si').read_text() == vectors
-        print('PASS: local timing API, both fitters, preload, violations, cancellation and preserved artifacts')
+        # ispMACH 4000: machfitr fits the PLA again for its netlist and SDF.
+        lc_source = ('Name lctimed; Device lc4032v-tq44;\n'
+                     'Pin 39=clk; Pin 2=a; Pin 3=b; Pin 14=y; Pin 15=q; y=a&b; q.d=a; q.ck=clk;\n')
+        lc_vectors = 'ORDER: clk,a,b,y,q; VECTORS:\n001**\n011**\nC11**\n'
+        (project / 'lctimed.pld').write_text(lc_source)
+        (project / 'lctimed.si').write_text(lc_vectors)
+        assert request('/api/run', {'source': 'nested project/lctimed.pld', 'action': 'timing',
+                                    'options': {'vectorPeriodPs': 100000}})[0] == 200
+        job = wait_job()
+        assert job['exitCode'] == 0 and job['waveform'] == 'nested project/lctimed.timing.vcd', job
+        assert 'LINCUPL_TIMING_COMPLETE' in job['output'] and 'machfitr' in job['output'], job
+        assert b'$enddefinitions' in (project / 'lctimed.timing.vcd').read_bytes()
+        assert not (project / 'lctimed.jed').exists() and not (project / 'lctimed.vo').exists()
+        print('PASS: local timing API, all three fitters, preload, violations, cancellation and preserved artifacts')
     finally:
         proc.terminate()
         try:

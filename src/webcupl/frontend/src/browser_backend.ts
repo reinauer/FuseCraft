@@ -261,9 +261,14 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     const report = files.find((file) => file.path.toLowerCase() === (stem + '.fit').toLowerCase());
     if (!report)
       throw new Error(
-        'No fitter timing report was produced. Timing simulation currently requires an ATF150x, XC9500XL or XC9500 design.',
+        'No fitter timing report was produced. Timing simulation currently requires an ATF150x, XC9500XL, XC9500 or ispMACH 4000 design.',
       );
-    const invocation = timingFitterCommand(decode(files, report.path));
+    // An ispMACH 4000 fit is run again from its PLA, which keeps the timing options.
+    const plaPath = report.path.replace(/\.fit$/i, '.pla');
+    const invocation = timingFitterCommand(decode(files, report.path), {
+      path: plaPath.slice(prefix.length),
+      text: decode(files, plaPath),
+    });
     const fitted = await phase(invocation.tool, invocation.args, 'fit timing netlist');
     files = fitted.files;
     const netlistPath = report.path.replace(/\.fit$/i, '.vo');
@@ -283,7 +288,12 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
       recordingPath.slice(slash + 1),
     );
     active.output += stimulus.notes.join('\n') + '\n';
-    const cellLibrary = invocation.tool === 'xc95fit' ? 'xc95xl_cells.v' : 'atf150x_cells.v';
+    const cellLibrary =
+      invocation.tool === 'xc95fit'
+        ? 'xc95xl_cells.v'
+        : invocation.tool === 'machfitr'
+          ? 'lc4k_cells.v'
+          : 'atf150x_cells.v';
     const [cellResponse, checksResponse] = await Promise.all([
       fetch(assetUrl('wasm/' + cellLibrary)),
       fetch(assetUrl('wasm/lincupl_timing_checks.v')),

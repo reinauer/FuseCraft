@@ -15,10 +15,14 @@ def fitter_models(entries):
         sections = catalog.records(entry['image'])
         tool = bytes(sections[3][0][67:80]).split(b'\0')[0]
         name = entry['name']
-        if tool not in (b'find1502', b'find1504', b'find1508', b'xc95fit'):
+        if tool not in (b'find1502', b'find1504', b'find1508', b'xc95fit', b'machfitr'):
             continue
         if tool == b'xc95fit' and not name.startswith(
                 ('xc9536xl', 'xc9572xl', 'xc95144xl', 'xc95288xl')):
+            continue
+        # machfitr also fits the MACH devices; only the ispMACH 4000 parts
+        # have reviewed contracts.
+        if tool == b'machfitr' and not name.startswith(('lc4', 'la4')):
             continue
         result.append(dict(name=name, architecture='rtl_fitter',
                            variants={name: ()}, sections=sections))
