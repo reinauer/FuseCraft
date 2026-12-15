@@ -217,7 +217,12 @@ static int best_form(Map *m, XBdd target, int own, int max, Form *best)
             int quick = limit + 2 + limit / 4;
             int qa = xbdd_isop(h, quick, &tmp), qb = xbdd_isop(xbdd_not(h), quick, &tmp);
             if (qa < 0 && qb < 0) continue;
-            int k = plain_terms(h, limit, &inv, &tmp);
+            int k;
+            if (m->opt->xor_plain) {
+                inv = 0;
+                k = xc95_min_cover(h, limit, &tmp);
+            } else
+                k = plain_terms(h, limit, &inv, &tmp);
             if (k >= 0)
                 *best = (Form){ k + 1, reg, inv, inv ? xbdd_not(h) : h, cube };
         }
@@ -555,7 +560,8 @@ static void control(Map *m, int i, int k)
         c->inv = neg;
         return;
     }
-    if (single_term(f, (k == XC_CLK || k == XC_OE) && !m->opt->xc9500, &c->pt, &inv)) {
+    if (single_term(f, (k == XC_CLK || k == XC_OE) && !m->opt->xc9500, &c->pt, &inv) &&
+        !(k == XC_OE && m->opt->oe_literal && c->pt.start[1] - c->pt.start[0] > 1)) {
         c->kind = XCT_PT;
         c->inv = inv;
         return;
@@ -2048,6 +2054,8 @@ void xc95_map_defaults(XMapOptions *opt)
     opt->wired_reads = 0;
     opt->extract = 0;
     opt->quiet = 0;
+    opt->xor_plain = 0;
+    opt->oe_literal = 0;
 }
 
 int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)
