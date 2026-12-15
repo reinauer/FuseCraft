@@ -2,6 +2,7 @@
 """Compare csim vector files to the shared graph fixtures."""
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -51,10 +52,13 @@ def check():
         path.write_bytes(Path('cr.jed').read_bytes())
         if not wide_package(name):
             vectors(meta['pins'].values(), steps + preload)
+            check_jedec_vectors(path, list(meta['pins'].values()), steps + preload, wide=False)
+    xc95_vectors(wide=False)
     for part, meta in xe_images():
         path.write_bytes(Path('xe.jed').read_bytes())
         rows = [a+b for a, b in zip(meta['steps'], meta['expect'])]
         vectors(meta['pins'].values(), rows)
+        check_container_refused(path)
         if part.endswith(('pg144', 'bg225')):
             vectors(['BALL_F3', 'BALL_E1', 'BALL_P4'], rows, part)
     for part, meta in lsi_images():
@@ -66,6 +70,7 @@ def check():
     for part, meta in max7_images():
         path.write_bytes(Path('m7.pof').read_bytes())
         vectors(meta['pins'].values(), [a+b for a, b in zip(meta['steps'], meta['expect'])])
+        check_container_refused(path)
     for part, meta in max9_images():
         path.write_bytes(Path('m9.pof').read_bytes())
         rows = [a+b for a, b in zip(meta['steps'], meta['expect'])]
@@ -103,7 +108,6 @@ def wide_package(name):
 
 
 def wide():
-    from jedsim_packages import images as xc95_images
     path = Path('flash.jed')
     high = False
     for name, meta in cr2_images():
@@ -115,10 +119,16 @@ def wide():
         if all(meta['balls'].values()):
             vectors(['BALL_' + ball for ball in meta['balls'].values()], steps)
         high |= max(meta['pins'].values()) > 255
-        check_write_guard(path)
+        check_jedec_vectors(path, list(meta['pins'].values()), steps)
     assert high
+    xc95_vectors(wide=True)
+
+
+def xc95_vectors(wide):
+    from jedsim_packages import images as xc95_images
+    path = Path('flash.jed')
     for jed, count, meta in xc95_images():
-        if count <= 255:
+        if (count > 255) != wide:
             continue
         path.write_bytes(jed.read_bytes())
         order = [meta['pins'][p] for p in meta['inputs'] + meta['outputs']]
@@ -127,19 +137,54 @@ def wide():
         for step, expect in zip(meta['steps'], meta['expect']):
             # oe.v drives IO while EN is high. Some older reference
             # vectors also list an external drive at that point.
-            driven = {} if step[meta['inputs'].index('en')] == '1' else dict(zip(meta['bidir'], step[n:]))
+            enabled = 'en' in meta['inputs'] and step[meta['inputs'].index('en')] == '1'
+            driven = {} if enabled else dict(zip(meta['bidir'], step[n:]))
             outs = ''.join(driven[p] if driven.get(p, '-') != '-' else level
                            for p, level in zip(meta['outputs'], expect))
             steps.append(step[:n] + outs)
         vectors(order, steps)
-        check_write_guard(path)
+        check_jedec_vectors(path, order, steps, count, wide)
 
 
-def check_write_guard(path):
+def check_container_refused(path):
+    """POF and XEPLD images have no JEDEC text to append vectors to."""
     original = path.read_bytes()
     p = subprocess.run([tool, '-flj', 'flash'], capture_output=True, text=True, timeout=30)
-    assert p.returncode and 'writer capacity' in p.stdout + p.stderr, p
+    assert p.returncode and 'JEDEC text file' in p.stdout + p.stderr, p
     assert path.read_bytes() == original
+
+
+def fuse_records(data):
+    return re.findall(rb'\*\s*(L[0-9]+[\s01]*)', data)
+
+
+def check_jedec_vectors(path, order, steps, count=None, wide=True):
+    """Write the vectors of flash.si into a wide map and read them back."""
+    original = path.read_bytes()
+    p = subprocess.run([tool, '-flj', 'flash'], capture_output=True, text=True, timeout=30)
+    assert p.returncode == 0, (p.stdout + p.stderr)[-1200:]
+    data = path.read_bytes()
+    assert fuse_records(data) == fuse_records(original), path
+    columns = [int(x) for x in re.search(rb'\*\s*P([ 0-9]+)', data).group(1).split()]
+    width = len(columns)
+    assert columns == list(range(1, width + 1)), columns[:8]
+    assert width > 255 or not wide, width
+    assert width >= max(order), (width, max(order))
+    if count is not None:
+        assert width == count, (width, count)
+    count_field = re.search(rb'QV([0-9]+)', data)
+    # The writer puts QV in front of a G field, which ISE maps lack.
+    assert count_field is None or int(count_field.group(1)) == len(steps)
+    fields = re.findall(rb'\*\s*V([0-9]{4}) ?([^*\r\n]*)', data)
+    assert [int(n) for n, _ in fields] == list(range(1, len(steps) + 1)), fields[:2]
+    for (_, row), step in zip(fields, steps):
+        assert len(row) == width, (len(row), width)
+        for pin, want in zip(order, step):
+            if want in '01LHCZ':
+                assert chr(row[pin - 1]) == want, (pin, want, row[pin - 1:pin])
+    start, end = data.index(b'\2'), data.index(b'\3')
+    total = sum(b & 0x7f for b in data[start:end + 1]) & 0xffff
+    assert data[end + 1:end + 5] == b'%04X' % total, data[end:end + 6]
 
 
 if __name__ == '__main__':
