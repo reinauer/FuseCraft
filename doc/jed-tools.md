@@ -1846,16 +1846,20 @@ the physical coordinate in `ball`.
 The decoder follows pin inputs and macrocell feedback through the
 programmable interconnect array (PIA) across logic array blocks (LABs).
 The S, AE and B families support direct products, sums, inversion,
-XOR, buried logic, shared expanders and selected D and toggle register
-modes with global clock, enable and asynchronous clear. Tri-state
-outputs on AE and B currently require the first global enable.
-S devices also support selected parallel expanders, product clocks,
-preset and open-drain outputs. A cell whose turbo bit is off runs at low
-power; its logic reads as with the bit on.
+XOR, buried logic, shared and parallel expanders, D and toggle
+registers on either global clock (the second one is GCLK2 or GCLK1
+inverted) or a product clock, clock enable, global or product clear,
+product preset, all six global output enables, open-drain and slow-slew
+outputs, and JTAG pins used as I/O. On AE and B a register can power up
+high. A cell whose turbo bit is off runs at low power; its logic reads
+as with the bit on. Each family accepts only the cell settings seen in
+fitted images of that family: the S list is the longest, and AE and B
+accept the settings MAX+PLUS II fits of both have shown.
 
 Unknown cell modes, conflicting selections and use of reserved JTAG
 pins can prevent recovery. Use `jedinspect --pof` to check the stream
-in that case. There is no native fitter or electrical simulation.
+in that case. `max7fit` fits the 32-, 64- and 128-cell parts of all
+three families; there is no electrical simulation.
 `jed2atf` converts EPM7032, EPM7064 and EPM7128 designs for the
 ATF150x; see [Converting MAX 7000 programming files](#converting-max-7000-programming-files).
 

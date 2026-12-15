@@ -41,6 +41,8 @@ static unsigned field(const unsigned char *s, unsigned width)
     return value;
 }
 
+static unsigned reverse3(unsigned v) { return (v & 2) | (v >> 2 & 1) | (v << 2 & 4); }
+
 static void layout(array_t *a)
 {
     const max7_part_t *d = a->d;
@@ -96,7 +98,7 @@ static int mux_source(const max7_part_t *d, unsigned line, unsigned pos)
 typedef struct {
     int source[16][36];
     unsigned node[256], expander[256], mode[256], out[256];
-    unsigned char reserved[257], driven[257], enable[256];
+    unsigned char reserved[257], driven[257], enable[256], high[256];
     int oe[6], inverted[6];
 } matrix_t;
 
@@ -106,7 +108,7 @@ typedef struct {
 static const short enable32[6][4] = {{-10, 163, 2, 18}, {-19, 161, 27, 11}, {-17, -1, 28, 12},
                                      {-22, -6, 31, 15}, {-24, -8, 29, 13},  {-14, -30, 7, 23}};
 static const short enable64[6][8] = {
-    {-11, -30, -46, 163, 2, 24, 40, 50},  {-51, -49, -21, -3, -1, 46, 19, 13},
+    {-11, -30, -46, 163, 3, 24, 40, 50},  {-51, -49, -21, -3, -1, 46, 19, 13},
     {-52, -40, -24, -4, 161, 57, 19, 13}, {-53, -35, -19, -5, 64, 41, 25, 16},
     {-36, -33, -20, -17, 63, 41, 25, 14}, {-25, -41, -62, 5, 17, 19, 35, 53}};
 static const short select128[36][13] = {
@@ -416,9 +418,9 @@ static void switches(array_t *a, matrix_t *m)
         unsigned pick = n >= 128 && !a->bits[a->pia + i * step + width] ? partner(n, i) : i;
         m->source[i / 36][i % 36] = buffer[pick];
     }
-    /* Each global enable has its own selector and polarity. Only
-     * the first selector has been established for the wider B array. */
-    for (unsigned i = 0; i < (d->order[7] == 'B' ? 1u : 6u); i++) {
+    /* Each global enable has its own selector and polarity. B dies
+     * follow each with two more bits, which every fit leaves erased. */
+    for (unsigned i = 0; i < 6; i++) {
         for (unsigned j = 0; j < width; j++, pos++) {
             if (a->bits[pos]) continue;
             int v = resolve(d, n == 32    ? enable32[i][j]
@@ -432,6 +434,8 @@ static void switches(array_t *a, matrix_t *m)
         }
         m->inverted[i] = a->bits[pos++];
         if (!m->oe[i] && !m->inverted[i]) bad("incomplete MAX 7000 global route");
+        if (d->order[7] == 'B' && !(a->bits[pos++] && a->bits[pos++]))
+            bad("unsupported MAX 7000 global route");
     }
     if (pos > a->first_pad || memchr(a->bits + pos, 0, a->first_pad - pos))
         bad("unsupported MAX 7000 global route");
@@ -455,10 +459,7 @@ static unsigned matrix_input(array_t *a, matrix_t *m, int source)
 
 /* A direct product uses the XOR input alone. The other use of
  * bit 7 passes products to the next cell in the LAB. */
-static int direct_product(unsigned mode)
-{
-    return mode == 0x14bf || mode == 0x109f || mode == 0x108f || mode == 0x108b;
-}
+static int direct_product(unsigned mode) { return (mode & 0x182) == 0x82; }
 
 static int donor(unsigned mode) { return (mode & 0x182) == 0x80; }
 
@@ -513,6 +514,7 @@ static void logic(array_t *a, matrix_t *m, unsigned i)
     unsigned id = m->node[i] - 1;
     int reg = !(mode & 0x400) && !donor(mode);
     sim_eq_equation_t *q = eq_equation(e, id, reg ? (mode & 0x100 ? "t" : "d") : "");
+    if (reg && m->high[i]) e->signals[id].initial = 1;
     if (direct_product(mode)) {
         matrix_term(a, m, i, 1, q);
     } else if (mode & 0x80) {
@@ -532,19 +534,19 @@ static void logic(array_t *a, matrix_t *m, unsigned i)
     if (reg) {
         const unsigned short *ded = a->d->pads->dedicated;
         int second = !(mode & 0x1000);
-        int alternate = second && !a->bits[a->d->bits - 26];
+        int alternate = second && !a->bits[a->d->bits - (a->cell_width == 13 ? 26 : 35)];
         if (mode & 0x20)
             matrix_term(a, m, i, 3, eq_equation(e, id, "ck"));
         else {
-            /* The 256-cell die numbers the dedicated clock inputs
-             * in the opposite order from the smaller dies. */
+            /* The 256-cell die numbers the dedicated inputs in the
+             * opposite order from the smaller dies. */
             unsigned clock = (a->d->cells == 256) != alternate ? 0 : 3;
             single(e, id, "ck", matrix_input(a, m, ded[clock]), second && !alternate);
             if (mode & 8) matrix_term(a, m, i, 3, eq_equation(e, id, "ce"));
         }
         if (mode & 0x10) matrix_term(a, m, i, 4, eq_equation(e, id, "ap"));
         if (mode & 0x40)
-            single(e, id, "ar", matrix_input(a, m, ded[1]), 1);
+            single(e, id, "ar", matrix_input(a, m, ded[a->d->cells == 256 ? 2 : 1]), 1);
         else if (mode & 4)
             matrix_term(a, m, i, 2, eq_equation(e, id, "ar"));
     }
@@ -557,45 +559,48 @@ static void logic(array_t *a, matrix_t *m, unsigned i)
     }
 }
 
-/* Check combinations before decoding the individual controls.
- * Additional modes below the switch are specific to S devices. */
-static int supported_mode(unsigned mode, int s)
+/* Check combinations before decoding the individual controls. Accept
+ * only the settings that fitted images have shown on the die family
+ * ('S', 'A' for AE, or 'B'); bit 11, the turbo bit, is already clear. */
+static int listed(const unsigned short *list, size_t n, unsigned mode)
 {
-    switch (mode) {
-    case 0x102f:
-    case 0x108f:
-    case 0x109f:
-    case 0x111d:
-    case 0x1439:
-    case 0x14bf:
-    case 0x1620:
-    case 0x163b:
-    case 0x163d:
-        return 1;
-    }
-    if (!s) return 0;
-
-    static const unsigned short verified[] = {
-        0x0000, 0x0009, 0x000d, 0x002d, 0x0041, 0x0049, 0x004d, 0x0068, 0x006d, 0x0100,
-        0x0109, 0x010d, 0x0129, 0x012d, 0x0141, 0x0168, 0x0169, 0x016d, 0x018f, 0x01af,
-        0x0201, 0x0202, 0x0203, 0x020d, 0x0228, 0x026d, 0x0300, 0x0301, 0x0309, 0x030d,
-        0x032d, 0x1000, 0x1001, 0x1005, 0x1009, 0x100d, 0x1010, 0x101d, 0x104d, 0x108b,
-        0x10a0, 0x10a1, 0x10a9, 0x10ad, 0x1100, 0x1101, 0x1105, 0x1109, 0x110d, 0x1140,
-        0x118f, 0x1200, 0x1201, 0x1204, 0x1207, 0x1208, 0x120b, 0x120d, 0x1210, 0x1212,
-        0x121d, 0x1301, 0x130d, 0x1420, 0x1421, 0x1429, 0x142d, 0x1621, 0x1622, 0x1623,
-        0x1629, 0x162b, 0x162d};
-    for (size_t i = 0; i < sizeof(verified) / sizeof(*verified); i++)
-        if (verified[i] == mode) return 1;
+    for (size_t i = 0; i < n; i++)
+        if (list[i] == mode) return 1;
     return 0;
 }
 
-int max7_known_mode(unsigned mode, int s) { return supported_mode(mode, s); }
+static int supported_mode(unsigned mode, int family)
+{
+    /* Seen on all three families. */
+    static const unsigned short shared[] = {
+        0x008b, 0x009f, 0x021b, 0x025b, 0x1000, 0x1001, 0x102f, 0x108b, 0x108f, 0x109b, 0x109f,
+        0x10ab, 0x10bf, 0x10cb, 0x10df, 0x1119, 0x111d, 0x113d, 0x115d, 0x1217, 0x121b, 0x121d,
+        0x125b, 0x131d, 0x1420, 0x1439, 0x14bf, 0x1620, 0x163b, 0x163d, 0x16a0, 0x16b1};
+    /* Seen on one family only so far. */
+    static const unsigned short s_only[] = {
+        0x0000, 0x0009, 0x000d, 0x002d, 0x0041, 0x0049, 0x004d, 0x0068, 0x006d, 0x0100, 0x0109,
+        0x010d, 0x0129, 0x012d, 0x0141, 0x0168, 0x0169, 0x016d, 0x018f, 0x01af, 0x0201, 0x0202,
+        0x0203, 0x020d, 0x0228, 0x026d, 0x0300, 0x0301, 0x0309, 0x030d, 0x032d, 0x1005, 0x1009,
+        0x100d, 0x1010, 0x101d, 0x104d, 0x10a0, 0x10a1, 0x10a9, 0x10ad, 0x1100, 0x1101, 0x1105,
+        0x1109, 0x110d, 0x1140, 0x118f, 0x1200, 0x1201, 0x1204, 0x1207, 0x1208, 0x120b, 0x120d,
+        0x1210, 0x1212, 0x1301, 0x130d, 0x1421, 0x1429, 0x142d, 0x1621, 0x1622, 0x1623, 0x1629,
+        0x162b, 0x162d};
+    static const unsigned short ae_only[] = {0xffff}; /* none yet */
+    static const unsigned short b_only[] = {0xffff}; /* none yet */
+#define LISTED(a) listed(a, sizeof(a) / sizeof(*(a)), mode)
+    if (LISTED(shared)) return 1;
+    return family == 'S' ? LISTED(s_only) : family == 'B' ? LISTED(b_only) : LISTED(ae_only);
+#undef LISTED
+}
+
+int max7_known_mode(unsigned mode, int family) { return supported_mode(mode, family); }
 
 /* Unallocated products can be either erased or tied low. In
  * register modes rows 2 through 4 can instead carry controls. */
 static int valid_products(unsigned mode, const unsigned char *row)
 {
-    switch (mode) {
+    /* The clock select and the global clear leave the rows alone. */
+    switch ((mode | 0x1000) & ~0x40u) {
     case 0x14bf:
     case 0x163d:
         return !memchr(row + 176, 0, 264);
@@ -617,7 +622,7 @@ static void routed(array_t *a)
 {
     const max7_part_t *d = a->d;
     int s = d->order[7] == 'S', jtag = a->bits[d->bits - (s ? 17 : 33)];
-    unsigned input = s ? 4 : 1;
+    unsigned input = 4;
     matrix_t m = {0};
     unsigned outputs = 0;
     switches(a, &m);
@@ -651,22 +656,31 @@ static void routed(array_t *a)
                 unused = field(padbits, 6) == 63;
                 drain = !padbits[5];
             } else if (d->order[7] == 'B') {
-                pad = field(padbits + 3, 3);
+                /* Bit 0 selects the slow slew rate, a clear bit 1 an
+                 * open drain. The enable field is in reverse order. */
+                pad = reverse3(field(padbits + 3, 3));
                 unsigned opts = field(padbits, 12) & ~(7u << 3);
                 unused = opts == 0xfc3 && pad == 7;
-                if (!unused && opts != 0xfc7 && opts != (pad == input ? 0x7c6u : 0xfc6u))
+                drain = !(opts & 2);
+                if (!unused && (pad == input ? opts != 0x7c6 && opts != 0xfc7 : (opts | 3) != 0xfc7))
                     bad("unsupported MAX 7000 pad mode");
             } else {
-                pad = field(padbits + 4, 3);
+                /* Bit 0 selects the slow slew rate, a clear bit 2 an
+                 * open drain. The enable field is in reverse order. */
+                pad = reverse3(field(padbits + 4, 3));
                 unsigned opts = field(padbits, 4);
                 unused = opts == 7 && pad == 7;
-                if (!unused && opts != 14 && opts != 15) bad("unsupported MAX 7000 pad mode");
+                drain = !(opts & 4);
+                if (!unused && (opts | 5) != 15) bad("unsupported MAX 7000 pad mode");
+                if (drain && pad == input) bad("unsupported MAX 7000 pad mode");
             }
             if (jtag) {
                 for (unsigned k = 0; k < 4; k++)
                     if (slot == test_pads[family][k]) reserved = 1;
                 if (reserved && pin) m.reserved[pin] = 1;
-                if (s && slot == test_pads[family][3] && pad == 7) pad = input;
+                /* A reserved pad never carries the cell's output; the
+                 * fitter may still place buried logic in the cell. */
+                if (reserved && pad == 7) pad = input;
             }
             if (pin && !reserved && pad == input) tristate_unused = 1;
             slot++;
@@ -674,11 +688,17 @@ static void routed(array_t *a)
         const unsigned char *row = a->bits + i * 440;
         const unsigned char *cfg = a->bits + d->cells * 440 + a->cell_width * i;
         unsigned mode = field(cfg, 13);
-        /* On S devices bit 11 turns the cell's turbo bit off: the cell
-         * runs at low power and the same logic. An idle cell has it set. */
-        if (s && !(mode == 0x182f && !memchr(row, 0, 440))) mode &= ~0x800u;
+        /* Bit 11 turns the cell's turbo bit off: the cell runs at low
+         * power and the same logic. An idle cell has it set. */
+        if (!(mode == 0x182f && !memchr(row, 0, 440))) mode &= ~0x800u;
         m.mode[i] = mode;
-        if (memchr(cfg + 13, 0, a->cell_width - 13)) bad("unsupported MAX 7000 storage option");
+        /* On AE and B a clear bit 13 makes the register power up high.
+         * The last bit on B stays erased. */
+        if (a->cell_width > 13) {
+            m.high[i] = !cfg[13];
+            if (memchr(cfg + 14, 0, a->cell_width - 14) || (m.high[i] && (mode & 0x400)))
+                bad("unsupported MAX 7000 storage option");
+        }
         /* An idle cell may still supply its shared expander. */
         if (mode == 0x102f) {
             if (memchr(row + 88, 0, 352)) bad("unsupported MAX 7000 product allocation");
@@ -699,7 +719,7 @@ static void routed(array_t *a)
         unsigned base = mode & ~0x200u;
         if (base == 0x43c) {
             if (memchr(row + 176, 1, 264)) bad("unsupported MAX 7000 product allocation");
-        } else if (supported_mode(mode, s)) {
+        } else if (supported_mode(mode, d->order[7])) {
             if (!valid_products(mode, row)) bad("unsupported MAX 7000 product allocation");
             if (mode & 1) {
                 snprintf(name, sizeof(name), "EXP%u", i + 1);
@@ -713,7 +733,7 @@ static void routed(array_t *a)
         }
         if (pad == input) continue;
         if (unused && (!pin || ((mode & 0x180) == 0x80))) continue;
-        if (pad != 7 && (s || pad == 5)) {
+        if (pad != 7) {
             unsigned index = pad >= 5 ? pad - 5 : pad + 2;
             if (!m.oe[index]) bad("invalid MAX 7000 output enable");
             m.enable[i] = 1 + index;
@@ -749,7 +769,9 @@ int max7_decode(sim_equations_t *e, const char *part, const char *header, const 
     layout(&a);
     int s = d->order[7] == 'S';
     for (unsigned j = 1; j <= a.tail; j++) {
-        if (s ? (j == 26 || j == 17) : j == 33) continue;
+        /* JTAG, the second global clock (GCLK2 or inverted GCLK1) and,
+         * on S, the 16-bit user code in the last 16 bits. */
+        if (s ? (j == 26 || j == 17 || j <= 16) : (j == 35 || j == 33)) continue;
         unsigned expected = j != (s ? 27u : 36u);
         if (bits[count - j] != expected) bad("unsupported MAX 7000 global or JTAG setting");
     }

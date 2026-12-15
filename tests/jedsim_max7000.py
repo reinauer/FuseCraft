@@ -243,7 +243,13 @@ def modes():
                   expect=list('LHHLLLLLLHHHHL'))),
             (0x1623, (term(0), unused, term(1), unused),
              dict(pins=dict(a=2, b=29, y=41), steps=['00', '01', '10', '11'],
-                  expect=list('LHHL')))]:
+                  expect=list('LHHL'))),
+            # Direct data with the global clear from GCLRn (pin 1), as
+            # MAX+PLUS II fits a register cleared from a dedicated pin.
+            (0x10df, (term(0), unused, '1'*88, unused),
+             dict(pins=dict(a=2, clk=43, nclr=1, y=41), registered=True,
+                  steps='001 101 111 011 010 011 001 101 111 110'.split(),
+                  expect=list('LLHHLLLLHL')))]:
         bits, _ = registered()
         bits[pia+(36+1)*4+2] = bits[pia+(36+4)*4+2] = '0'
         cfg = 440*32+13*16
@@ -252,6 +258,126 @@ def modes():
         names = list(meta['pins'])
         meta.update(inputs=names[:-1], outputs=names[-1:], bidir=[])
         yield mode, bits, meta
+
+
+def control(die, pkg, mode=0x008b, second=True, high=False):
+    """LC17 of a 32-cell AE or B die as a register with direct data from
+    the dedicated pin of PIA line 9. The second global clock is GCLK2
+    (the other dedicated pin of line 0) or, without second, GCLK1
+    inverted, as MAX+PLUS II fits them. high makes it power up high."""
+    bits, meta = last_lab(die, pkg)
+    width = dict(A=14, B=15)[die[4]]
+    cfg = 440*32+width*16
+    bits[cfg:cfg+width] = f'{mode:013b}'[::-1]+('0' if high else '1')+'1'*(width-14)
+    bits[440*16:440*17] = '1'*88+term(9)+'1'*264
+    bits[-35] = '0' if second else '1'
+    pins = meta['pins']
+    clk = pins['a'] if second else dict(LC44=43, TC44=37)[pkg]
+    steps = ['00', '10', '11', '01', '00', '01'] if second else ['01', '11', '10', '00', '01', '00']
+    meta.update(pins=dict(data=pins['b'], clk=clk, y=pins['y']), inputs=['data', 'clk'],
+                registered=True, steps=steps, expect=list('HHHHHL' if high else 'LLHHHL'))
+    if high:
+        meta['portable'] = False
+    return bits, meta
+
+
+def enabled(die, pkg):
+    """The last-LAB output of a 32-cell AE or B die enabled by the
+    second global enable, which selects the pin of input a."""
+    bits, meta = last_lab(die, pkg)
+    kind = die[4]
+    b = 2*(kind == 'B')
+    oe = 32*(440+dict(A=14, B=15)[kind])+72*(4+b)
+    bits[oe+5+b+1] = '0'                   # second selector, position 1 (pin a)
+    bits[oe+5+b+4] = '0'                   # not inverted
+    field = len(bits)-dict(A=39, B=55)[kind]-dict(A=7, B=12)[kind]*15
+    bits[field:field+3] = '110'            # the second enable, in reverse order
+    meta.update(expect=['Z', 'Z', 'H', 'L'], portable=False)
+    return bits, meta
+
+
+def drained(die, pkg):
+    """The last-LAB output of a 32-cell AE or B die as an open drain."""
+    bits, meta = last_lab(die, pkg)
+    kind = die[4]
+    field = len(bits)-dict(A=39, B=55)[kind]-dict(A=7, B=12)[kind]*15
+    bits[field-2] = '0'                    # pad bit 2 on AE, bit 1 on B
+    meta.update(expect=['L', 'L', 'Z', 'L'], portable=False)
+    return bits, meta
+
+
+def enabled64():
+    """The last-LAB output of an EPM7064SLC44 enabled by the first
+    global enable, whose fifth position selects pin 11, as in MAX+PLUS II
+    fits; the reader took that position for a pad no 44-pin package
+    bonds."""
+    bits, meta = last_lab('7064S', 'LC44')
+    oe = 64*(440+13)+4*36*8
+    bits[oe+4] = bits[oe+8] = '0'          # position 4, not inverted
+    field = len(bits)-33-6*(64-1-48)        # the pad of the first cell of LAB D
+    bits[field:field+3] = '101'            # the first enable
+    pins = meta['pins']
+    meta.update(pins=dict(a=pins['a'], b=pins['b'], e=11, y=pins['y']), inputs=['a', 'b', 'e'],
+                steps=['100', '101', '111', '001'], expect=['Z', 'H', 'L', 'L'], portable=False)
+    two = bits.copy()
+    two[oe+5] = '0'                        # a second position of the same selector
+    return bits, meta, [(two, 'global route')]
+
+
+def cleared256(die='7256AE', pkg='TC144'):
+    """A register of the last LAB of a 256-cell die cleared from GCLRn,
+    which is pin 127 of the TQFP144, the third dedicated input in the
+    order of the smaller dies' fourth to first."""
+    bits, meta = single_product(die, pkg)
+    width = dict(S=13, A=14, B=15)[die[4]]
+    cfg = 440*256+width*240
+    bits[cfg:cfg+13] = f'{0x10df:013b}'[::-1]   # GCLK1, global clear, direct data
+    bits[440*240+352:440*241] = '0'*88          # inactive preset
+    pins = meta['pins']
+    meta.update(pins=dict(data=pins['data'], clk=pins['clk'], nclr=127, y=pins['y']),
+                inputs=['data', 'clk', 'nclr'],
+                steps='001 101 111 011 010 011 111 101 111'.split(), expect=list('LLHHLLLLH'))
+    other = bits.copy()
+    other[cfg:cfg+13] = f'{0x10df ^ 0x80:013b}'[::-1]
+    return bits, meta, [(other, 'mode')]
+
+
+def fitted():
+    """Controls from MAX+PLUS II fits, each with a refused neighbour:
+    (die, package, image, metadata, refusals)."""
+    yield ('7064S', 'LC44', *enabled64())
+    yield ('7256AE', 'TC144', *cleared256())
+    for die, pkg in (('7032AE', 'LC44'), ('7032B', 'TC44')):
+        width = dict(A=14, B=15)[die[4]]
+        cfg = 440*32+width*16
+        bits, meta = control(die, pkg)
+        # A setting no fit has produced.
+        other = bits.copy()
+        other[cfg:cfg+13] = f'{0x008b ^ 0x80:013b}'[::-1]
+        yield die, pkg, bits, meta, [(other, 'mode')]
+        bits, meta = control(die, pkg, second=False)
+        yield die, pkg, bits, meta, []
+        bits, meta = control(die, pkg, high=True)
+        # A combinational cell cannot power up high, and the last bit
+        # of a B cell stays erased.
+        comb = bits.copy()
+        comb[cfg:cfg+13] = f'{0x14bf:013b}'[::-1]
+        refused = [(comb, 'storage')]
+        if width == 15:
+            last = control(die, pkg)[0]
+            last[cfg+14] = '0'
+            refused.append((last, 'storage'))
+        yield die, pkg, bits, meta, refused
+        bits, meta = enabled(die, pkg)
+        refused = []
+        if die[4] == 'B':
+            # The two bits after a B enable selector stay erased.
+            extra = bits.copy()
+            extra[32*(440+15)+72*6+7+5] = '0'
+            refused.append((extra, 'global'))
+        yield die, pkg, bits, meta, refused
+        bits, meta = drained(die, pkg)
+        yield die, pkg, bits, meta, []
 
 
 def images():
@@ -271,6 +397,12 @@ def images():
             for _, bits, meta in modes():
                 Path('m7.pof').write_bytes(pof(die, pkg, bits))
                 yield name, meta
+    # Without the enables, the open drain and the high power-up, which
+    # some portable exports cannot keep; check() simulates those.
+    for die, pkg, bits, meta, _ in fitted():
+        if meta.get('portable', True):
+            Path('m7.pof').write_bytes(pof(die, pkg, bits))
+            yield 'epm'+die.lower()+dict(L='plcc', T='tqfp')[pkg[0]]+pkg[2:], meta
 
 
 def check(tool):
@@ -333,6 +465,22 @@ def check(tool):
                 cell[cfg:cfg+13] = f'{mode ^ 0x80:013b}'[::-1]
                 run(pof(die, pkg, cell), error='mode')
         run(image, '-d', 'epm9320lc84', error='mismatch')
+        if (die, pkg) == ('7032S', 'LC44'):
+            for die2, pkg2, ok, meta, refused in fitted():
+                g = run(pof(die2, pkg2, ok))
+                pins = meta['pins']
+                y = next(n for n in pins if n not in meta['inputs'])
+                script = ';'.join('set '+' '.join(f'P{pins[n]}={v}' for n, v in zip(meta['inputs'], step))+';step'
+                                  for step in meta['steps'])
+                out = subprocess.run([tool, '-e', script, 'm7.pof'], capture_output=True, text=True).stdout
+                got = [line.split(f'P{pins[y]}=')[1][0] for line in out.splitlines() if 'out:' in line]
+                assert got == meta['expect'], (die2, got, meta['expect'])
+                assert {p['pin'] for p in g['ports']} == set(meta['pins'].values()), (die2, g['ports'])
+                if meta.get('registered'):
+                    assert len(g['storage']) == 1, (die2, g['storage'])
+                    assert bool(g['storage'][0]['initial']) == (meta['expect'][0] == 'H')
+                for bad, msg in refused:
+                    run(pof(die2, pkg2, bad), error=msg)
         if pkg != DIES[die][2].split()[0]:
             continue
         n = DIES[die][0]
@@ -341,12 +489,18 @@ def check(tool):
         pia = (440+width)*n
         pad = len(bits)-dict(S=33, A=39, B=55)[kind]
         cell = ROUTES[n, pkg][3][0]
-        for pos, msg in [(-1, 'global'), (440*n+cell*width, 'mode'),
+        # A device bit with no known use (on S the last 16 hold the user code).
+        for pos, msg in [(-20, 'global'), (440*n+cell*width, 'mode'),
                          (440*cell+176, 'product'), (440*cell+72, 'expander'),
                          (pia, 'PIA'), (pad, 'enable')]:
             mutated = bits.copy()
             mutated[pos] = '0' if mutated[pos] == '1' else '1'
             run(pof(die, pkg, mutated), error=msg)
+        if kind == 'S':
+            # the user code (A5C3) does not change the logic
+            coded = bits.copy()
+            coded[-16:] = f'{0xa5c3:016b}'[::-1]
+            assert run(pof(die, pkg, coded)) == run(pof(die, pkg, bits))
 
 
 if __name__ == '__main__':

@@ -13,8 +13,8 @@ void max7_ball(const char *device, unsigned pin, char *ball, size_t size);
 unsigned max7_route_width(const max7_part_t *d);
 int max7_route(const max7_part_t *d, unsigned line, unsigned pos);
 int max7_enable_route(const max7_part_t *d, unsigned k, unsigned pos);
-/* A cell setting (13 bits) the reader decodes; s for the S family. */
-int max7_known_mode(unsigned mode, int s);
+/* A cell setting (13 bits) the reader decodes for a family: 'S', 'A' (AE) or 'B'. */
+int max7_known_mode(unsigned mode, int family);
 int max7_decode(sim_equations_t *e, const char *part, const char *header, const unsigned char *bits,
                 unsigned count);
 #endif
