@@ -1896,8 +1896,9 @@ PQFP128 pinout.
 
 Readback covers direct input pads, logic feedback, product banks,
 XOR, combinational and registered outputs, Y0 and product clocks,
-and selected internally generated clocks on the 1016. Output enable
-must be fixed. Input storage, unverified dedicated routes, security
+and selected internally generated clocks on the 1016. Outputs can be
+always on or enabled by a product term, with either polarity. The C and
+E parts can also use their global output enable pins. Input storage, unverified dedicated routes, security
 or signature fields and other unsupported control modes cause an
 error. The model omits electrical options such as pull-ups and slew.
 Use portable source profiles. The external fitter and placement

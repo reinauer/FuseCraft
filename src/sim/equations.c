@@ -310,7 +310,8 @@ static int is_constant(const sim_eq_equation_t *eq, int value)
     const sim_eq_sum_t *s = &eq->group[0];
     if (eq->ngroups != 1) return 0;
     int one = s->nterms == 1 && !s->terms[0].nliterals;
-    return eq->negated ^ (value ? one : !s->nterms);
+    if (!one && s->nterms) return 0;
+    return (one ^ eq->negated) == value;
 }
 
 static int is_main(const char *ext)

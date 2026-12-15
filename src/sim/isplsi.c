@@ -12,19 +12,21 @@ typedef struct {
     unsigned count, clock, reset, span;
     unsigned first[8];
     const char *balls;
+    unsigned goe[2];
 } package_t;
 
 /* PGA vector positions follow the equivalent leaded package. Store
- * clock, reset and then the I/O pads in order around the die. */
+ * clock, reset, the I/O pads in order around the die and then the
+ * global output enables of the C and E dies (0 where absent). */
 static const package_t packages[] = {
-    {44, 11, 35, 8, {15, 25, 37, 3}, NULL},
-    {44, 5, 29, 8, {9, 19, 31, 41}, NULL},
-    {68, 16, 20, 12, {22, 37, 56, 3}, NULL},
-    {100, 9, 17, 0, {19, 28, 42, 53, 69, 78, 92, 3}, NULL},
-    {84, 20, 24, 16, {26, 45, 68, 3}, NULL},
-    {100, 11, 15, 0, {17, 28, 40, 53, 67, 78, 90, 3}, NULL},
-    {120, 14, 18, 24, {20, 49, 80, 109}, NULL},
-    {128, 15, 19, 12, {21, 34, 52, 66, 85, 98, 117, 2}, NULL},
+    {44, 11, 35, 8, {15, 25, 37, 3}, NULL, {2, 0}},
+    {44, 5, 29, 8, {9, 19, 31, 41}, NULL, {40, 0}},
+    {68, 16, 20, 12, {22, 37, 56, 3}, NULL, {0, 0}},
+    {100, 9, 17, 0, {19, 28, 42, 53, 69, 78, 92, 3}, NULL, {0, 0}},
+    {84, 20, 24, 16, {26, 45, 68, 3}, NULL, {67, 84}},
+    {100, 11, 15, 0, {17, 28, 40, 53, 67, 78, 90, 3}, NULL, {66, 87}},
+    {120, 14, 18, 24, {20, 49, 80, 109}, NULL, {0, 0}},
+    {128, 15, 19, 12, {21, 34, 52, 66, 85, 98, 117, 2}, NULL, {64, 114}},
     {84,
      20,
      24,
@@ -33,7 +35,8 @@ static const package_t packages[] = {
      "E1 G1 F1 H1 H2 J1 K1 J2 L1 K2 K3 L2 L3 K4 L4 J5 K5 L5 "
      "L7 K7 L6 L8 K8 L9 L10 K9 L11 K10 J10 K11 J11 H10 H11 F10 "
      "E9 D11 D10 C11 B11 C10 A11 B10 B9 A10 A9 B8 A8 B6 B7 A7 "
-     "A5 B5 C5 A4 B4 A3 A2 B3 A1 B2 C2 B1 C1 D2 D1 E3"},
+     "A5 B5 C5 A4 B4 A3 A2 B3 A1 B2 C2 B1 C1 D2 D1 E3",
+     {0, 0}},
     {133,
      15,
      19,
@@ -46,7 +49,8 @@ static const package_t packages[] = {
      "F13 F12 E14 D14 E13 C14 D13 E12 B14 C13 D12 A14 C12 A13 B12 C11 A12 B11 "
      "A11 C10 B10 A10 C9 B9 "
      "B6 C6 A5 A4 B5 A3 B4 C5 A2 B3 C4 A1 C3 B1 C2 D3 C1 D2 D1 E3 E2 E1 F3 "
-     "F2"}};
+     "F2 N13 B7",
+     {64, 114}}};
 
 typedef struct {
     const char *name;
@@ -119,9 +123,13 @@ void lsi_ball(const char *name, unsigned pin, char *ball, size_t size)
     const package_t *p = packages + d->package;
     const char *s = p->balls;
     if (!s) return;
-    for (unsigned k = 0; k < 2 * d->blocks + 2; k++) {
+    for (unsigned k = 0; k < 2 * d->blocks + 4 && *s; k++) {
         size_t n = strcspn(s, " ");
-        if (pin == (k == 0 ? p->clock : k == 1 ? p->reset : pad(p, k - 2))) {
+        unsigned at = k == 0 ? p->clock
+                      : k == 1 ? p->reset
+                      : k < 2 * d->blocks + 2 ? pad(p, k - 2)
+                                              : p->goe[k - 2 - 2 * d->blocks];
+        if (pin == at) {
             snprintf(ball, size, "%.*s", (int)n, s);
             return;
         }
@@ -213,7 +221,7 @@ static void routing(array_t *a)
         else if (bank < m / 2)
             base = 2 * m + m / 2 - 1 - bank;
         else if (bank >= 5 * m / 2)
-            base = 5 * m - 1 - bank;
+            base = 5 * m + m / 2 - 1 - bank;
         else
             base = (bank < 3 * m / 2 ? 3 * m / 2 : 7 * m / 2) - 1 - bank;
         for (unsigned row = 0; row < depth; row++) {
@@ -456,26 +464,78 @@ static void logic(array_t *a, unsigned index)
     if (reg) control(a, g, id);
 }
 
+/* Product 19 of a GLB can drive an output enable line instead of the
+ * register clear. */
+static int enable_product(const array_t *a, unsigned g)
+{
+    return diverted(a, g, 19) && !bit(a, g, a->edge - 37, column(a, 19)) &&
+           !bit(a, g, 2, a->enhanced ? 9 : 16);
+}
+
+static void global_enable(array_t *a, sim_eq_equation_t *q, unsigned line)
+{
+    unsigned p = a->package->goe[line];
+    if (!p) bad("unsupported ispLSI global output enable");
+    single(a, q, pin(a, p, 0), 0);
+}
+
+/* The original die has two enable lines in each megablock, one from
+ * each half. The E die shares eight lines across the device: the
+ * global enable pins, then counting down from the last, product 19 of
+ * GLB 6 in each megablock. */
+static unsigned enable_source(const array_t *a, unsigned g, unsigned line)
+{
+    unsigned found = 0;
+    if (a->enhanced) {
+        unsigned mb = 7 - line;
+        if (mb >= a->blocks / 8 || !enable_product(a, 8 * mb + 6))
+            bad("unsupported ispLSI E output enable");
+        return 8 * mb + 6;
+    }
+    unsigned first = (g & ~7u) + 4 * line;
+    for (unsigned j = first; j < first + 4; j++) {
+        if (!enable_product(a, j)) continue;
+        if (found) bad("multiple ispLSI products drive one output enable");
+        found = 1 + j;
+    }
+    if (!found) bad("missing ispLSI output enable product");
+    return found - 1;
+}
+
 static void outputs(array_t *a)
 {
     for (unsigned io = 0; io < 2 * a->blocks; io++) {
-        unsigned g = io / 2, x = lane(a, io), mb = g & ~7u, source = 0;
-        int enabled, invert;
+        unsigned g = io / 2, x = lane(a, io), mb = g & ~7u, source = 0, line = 8;
+        int enabled, invert, polarity, global = 0;
         if (a->enhanced) {
-            unsigned start = 10 * x;
-            if (field(a, g, 1, start, 8) != 255 || !bit(a, g, 2, start))
-                bad("unsupported ispLSI E output enable");
-            enabled = !bit(a, g, 1, start + 8);
+            unsigned start = 10 * x, select = field(a, g, 1, start, 8);
+            if (!bit(a, g, 2, start)) bad("unsupported ispLSI E output enable");
+            for (unsigned j = 0; j < 8; j++) {
+                if (select & (128 >> j)) continue;
+                if (line != 8) bad("multiple ispLSI E output enable lines");
+                line = j;
+            }
+            polarity = bit(a, g, 1, start + 8);
             invert = bit(a, g, 0, start + 5);
+            global = line < 2;
         } else {
-            if (!bit(a, g, 0, x ? 17 : 2) || bit(a, g, 1, x ? 18 : 1) ||
-                (a->dense && bit(a, g, 1, 19 * x)))
+            if (bit(a, g, 1, x ? 18 : 1) && bit(a, g, 0, x ? 17 : 2))
                 bad("unsupported ispLSI output enable");
-            enabled = !bit(a, g, 0, x ? 18 : 1);
+            if (!bit(a, g, 0, x ? 17 : 2)) line = bit(a, g, 1, x ? 18 : 1);
+            /* The C die sets a second fuse for the upper product line;
+             * without it the line is a global enable pin. */
+            if (a->dense && bit(a, g, 1, 19 * x)) {
+                if (line != 1) bad("unsupported ispLSI output enable");
+            } else if (a->dense && line != 8)
+                global = 1;
+            polarity = bit(a, g, 0, x ? 18 : 1);
             invert = !bit(a, g, a->blocks == 32 ? 0 : 2, a->blocks == 32 ? 6 + x : x ? 11 : 8);
             if (bit(a, g, 2, x ? 10 : 9) || (a->blocks == 32 && !bit(a, g, 2, x ? 11 : 8)))
                 bad("unsupported ispLSI output mode");
         }
+        /* A fixed enable is on when its fuse is programmed. A product
+         * enable is inverted when it is programmed. */
+        enabled = line != 8 || !polarity;
         for (unsigned j = 0; j < 8; j++) {
             unsigned fuse =
                 a->enhanced ? bit(a, g, 2, 10 * x + 1 + j) : bit(a, mb + j, 1, 17 - io % 16);
@@ -487,6 +547,13 @@ static void outputs(array_t *a)
         if (!enabled) continue;
         unsigned id = pin(a, pad(a->package, io), 1);
         single(a, eq_equation(a->e, id, ""), cell(a, source - 1), invert);
+        if (line == 8) continue;
+        sim_eq_equation_t *q = eq_equation(a->e, id, "oe");
+        q->negated = !polarity;
+        if (global)
+            global_enable(a, q, line);
+        else
+            product(a, enable_source(a, g, line), 19, q, 0);
     }
 }
 

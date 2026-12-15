@@ -88,6 +88,31 @@ def register(part, all_pads=False):
     return bits
 
 
+def enable(part, line):
+    """Give the A0 pad a product term output enable on the given line."""
+    bits = register(part)
+    width = 10*int(part[2:4])
+
+    def set_bit(row, col, value):
+        start = row*width + (width//2 if col % 2 else 0)
+        bits[start + (width-1-col)//2] = value
+
+    if 'E' in part:
+        # The E die selects line 6 or 7; product 19 of A6 drives line 7.
+        set_bit(1, line, 48)
+        for row, col in ((6, 19), (2, 9)):
+            set_bit(row, 120+col, 48)
+    else:
+        # Line 0 comes from the lower half of the megablock. Product 19
+        # of A0 reads input 15, which the register map already routes.
+        set_bit(0, 2, 48)
+        if line:
+            set_bit(1, 1, 49)
+        for row, col in ((5, 19), (2, 16), (10, 19)):
+            set_bit(row, col, 48)
+    return bits
+
+
 def image(part, bits):
     return (f'\x02PART NAME : ispLSI{part}\n*QF{len(bits)}*G0*L0 '.encode()
             + bits + b'*\x030000')
@@ -142,6 +167,31 @@ def check(tool):
     graph(image(part, bits), error='route and enable')
     graph(image(part, bits[:-1]), error='fuse count')
     graph(image('1016-60XX44', bits), error='unknown ispLSI')
+
+    def text(part, bits):
+        Path('lsi.jed').write_bytes(image(part, bits))
+        return subprocess.check_output([tool, '--equations', 'lsi.jed'], text=True, timeout=20)
+
+    # The last switch bank of the E die reads the second half of the pads.
+    bits = register('1016E-80LJ44')
+    for row, value in ((43, 49), (63, 48)):
+        start = row*160 + 80
+        bits[start + (159-17)//2] = value
+    model = graph(image('1016E-80LJ44', bits))
+    assert {p['pin'] for p in model['ports'] if p['read']} == {10, 11, 35}
+
+    # The programmed polarity fuse inverts a product term enable.
+    assert '!P15.oe  =>\n    P32\n' in text(part, enable(part, 0))
+    assert '!P15.oe  =>\n    1\n' in text('1016E-80LJ44', enable('1016E-80LJ44', 7))
+    graph(image(part, enable(part, 1)), error='missing ispLSI output enable product')
+    # The C and E dies can use a global enable pin instead.
+    assert '!P15.oe  =>\n    P2\n' in text('1016E-80LJ44', enable('1016E-80LJ44', 0))
+    bits = register('1048C-50LQ128')
+    bits[(479-2)//2] = 48
+    assert '!P21.oe  =>\n    P64\n' in text('1048C-50LQ128', bits)
+    model = graph(image('1048C-50LG133/883', bits))
+    assert {p['ball'] for p in model['ports'] if p['read']} == {'G1', 'H1', 'M4', 'N13'}
+    graph(image('1016E-80LJ44', enable('1016E-80LJ44', 5)), error='E output enable')
 
 
 if __name__ == '__main__':
