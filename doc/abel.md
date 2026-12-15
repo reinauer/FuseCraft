@@ -267,7 +267,9 @@ inputs.
 
 Sets assigned to sets need the same number of elements. A number is
 truncated or padded with zeros on the left to the width of the set; a
-single signal is repeated.
+single signal is repeated. A set of one number, such as the truth table
+row `[5]`, is that number; a number among other set elements is one
+bit.
 
 ## Truth tables
 

@@ -605,7 +605,8 @@ static abel_val parse_set(parser *p)
 {
     int *elems = NULL, n = 0, cap = 0, failed = 0;
     int collect = p->collect_items, nitems = 0, capitems = 0;
-    abel_val *items = NULL;
+    int elements = 0, lone_number = 0;
+    abel_val *items = NULL, lone = abel_v_error();
     p->collect_items = 0;
     next(p);    /* [ */
     if (!is_op(&p->tok, AO_RBRACK)) {
@@ -671,10 +672,15 @@ static abel_val parse_set(parser *p)
                 } else if (abel_v_is_error(v)) {
                     failed = 1;
                 } else {
+                    if (!elements && v.kind == AV_NUM) {
+                        lone = v;
+                        lone_number = 1;
+                    }
                     append_elems(p, &elems, &n, &cap, v);
                     if (collect) keep_item(p, items, &nitems, &capitems, v, &items);
                 }
             }
+            elements++;
             if (!accept_op(p, AO_COMMA)) break;
         }
     }
@@ -684,6 +690,9 @@ static abel_val parse_set(parser *p)
         p->items = items;
         p->nitems = nitems;
     }
+    /* [5] is the number 5, as in the truth table row [5] -> [...]; a
+     * number among other elements is one bit */
+    if (elements == 1 && lone_number) return lone;
     abel_val r = abel_v_set(p->c, n);
     if (n) memcpy(r.bits, elems, sizeof(int) * (size_t)n);
     return r;
