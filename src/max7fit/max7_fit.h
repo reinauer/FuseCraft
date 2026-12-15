@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026, LinCUPL team
  *
- * max7_fit.h - fit a mapped netlist into a MAX 7000S device.
+ * max7_fit.h - fit a mapped netlist into a MAX 7000S, AE or B device.
  *
  * The netlist comes from the mapping of xc95fit (xc95_map.c), run with the
  * limits of the MAX 7000: a clock enable of one product term, no inverted

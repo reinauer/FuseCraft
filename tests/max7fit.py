@@ -37,12 +37,17 @@ and takes the rest from one more cell.
 max7fit refuses a pin of the JTAG port while the port is on, and takes
 it with PROPERTY ALTERA { jtag = off; }; a design larger than the part
 does not fit (cupl reports it); a register on a pin declared active low
-powers up low at the pin, with a warning. A register with a
+powers up low at the pin, with a warning, and on an AE part high, as it
+should. A register with a
 product-term clock and a preset, which no cell setting takes, holds its
 complement with a clear, and starts at 1, also with a warning. An output named in
 PROPERTY ALTERA { open_drain = ... } leaves its pin to the circuit while
 it is high (jedsim), and the speed grade of max7fit -p is the one the
 POF names.
+
+The PLA of each design of tests/xc95fit, fitted again for an EPM7032AE,
+EPM7064AE and EPM7064B in the package of the S part (max7fit -p), is
+also proven equivalent to the ATF150x fit with the pins chosen there.
 
 Usage: max7fit.py <bindir>
 """
@@ -57,6 +62,10 @@ ROOT = Path(__file__).resolve().parents[1]
 PARTS = [('epm7032splcc44', 'f1502plcc44'), ('epm7064stqfp100', 'f1504tqfp100'),
          ('epm7128splcc84', 'f1508plcc84')]
 DESIGNS = ['fit_count', 'fit_bidir', 'fit_wide', 'fit_gsrgts', 'fit_xc95']
+# AE and B parts with the pins of an S part above: S part, part, ATF150x
+ALT = [('epm7032splcc44', 'epm7032aeplcc44', 'f1502plcc44'),
+       ('epm7064stqfp100', 'epm7064aetqfp100', 'f1504tqfp100'),
+       ('epm7064stqfp100', 'epm7064btqfp100', 'f1504tqfp100')]
 
 checks = 0
 
@@ -104,6 +113,24 @@ def lock(text, pins):
             out.append(f'pin {pins[bare]} = {n};' if bare in pins else f'pin = {n};')
         return ' '.join(out)
     return re.sub(r'(?im)^\s*pin\s*=\s*([^;]*);', one, text)
+
+
+def again(bindir, work, name, epm, alt, atf, text):
+    """fit the PLA cupl wrote for epm with max7fit -p alt, the AE or B
+    part in the same package, and prove it equivalent to the ATF150x fit
+    with the pins max7fit chose"""
+    global checks
+    mw, aw = work / f'{name}-{epm}', work / f'{name}-{alt}'
+    aw.mkdir()
+    run(bindir, ['max7fit', f'{name}.pla', '-p', alt, '-o', aw / f'{name}.pof'], mw)
+    fit = (aw / f'{name}.fit').read_text()
+    assert alt.upper()[:9] in fit.upper(), fit
+    (aw / f'{name}.pld').write_text(device(lock(text, report_pins(fit)), atf))
+    run(bindir, ['cupl', '-jx', f'{name}.pld'], aw)
+    out = run(bindir, ['jedcompare', '--registers', aw / f'{name}.pof', aw / f'{name}.jed'], work)
+    assert 'Equivalent from power-up' in out, (name, alt, out)
+    checks += 1
+    return fit
 
 
 def prove(bindir, work, name, text, epm, atf):
@@ -232,6 +259,11 @@ def main():
             for epm, atf in PARTS:
                 prove(bindir, work, name, text, epm, atf)
         print(f'{len(DESIGNS)} designs on {len(PARTS)} parts proven equal to the ATF150x fits')
+        for name in DESIGNS:
+            text = (ROOT / 'tests/xc95fit' / f'{name}.pld').read_text()
+            for epm, alt, atf in ALT:
+                again(bindir, work, name, epm, alt, atf, text)
+        print(f'{len(DESIGNS)} designs on {len(ALT)} AE and B parts proven equal to the ATF150x fits')
 
         fit, out = prove(bindir, work, 'locked', LOCKED, 'epm7128splcc84', 'f1508plcc84')
         assert 'GCLK1 used, second clock GCLK1 inverted' in fit, fit
@@ -309,7 +341,12 @@ def main():
         out = run(bindir, ['cupl', '-jx', 'low.pld'], aw)
         assert 'warning: q powers up at 1, not 0' in out, out
         assert 'Power-up at 1, not 0 q' in (aw / 'low.fit').read_text()
-        checks += 1
+        # an AE register powers up high instead
+        out = run(bindir, ['max7fit', 'low.pla', '-p', 'epm7032aeplcc44', '-o', 'ae.pof'], aw)
+        assert 'powers up' not in out, out
+        out = run(bindir, ['jedsim', '-e', 'set P43=0 P4=0;step;set P43=1;step', 'ae.pof'], aw)
+        assert re.search(r'#1 .*out: P5=H', out), out
+        checks += 2
         # a register with a term clock and a preset holds its complement
         # with a clear, and so starts at 1
         uw = work / 'unfold'

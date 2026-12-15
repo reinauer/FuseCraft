@@ -499,7 +499,15 @@ written.  Its options are set with a PROPERTY statement of class
 </table>
 <p>Run by hand, <tt>max7fit design.pla -jtag off -slew slow</tt> does the
 same and wins over the property; <tt>-p EPM7128SLC84-15</tt> names the part
-(with a speed grade, which goes into the POF), <tt>-o</tt> the POF.</p>
+(with a speed grade, which goes into the POF), <tt>-o</tt> the POF.
+<tt>-p</tt> also names the MAX 7000AE and 7000B parts of 32, 64 and 128 cells
+(<tt>epm7032aeplcc44</tt>, <tt>epm7064btqfp100</tt>, <tt>EPM7128AETC144-5</tt>
+and the other packages of the jedsim reader), for which cupl has no device:
+compile the design for the S part of the same package and fit its PLA
+again with <tt>-p</tt>.  On these parts the fitter uses only the cell
+settings that MAX+PLUS&nbsp;II fits of the family have shown, fewer than on
+the S parts, so a design that needs another one does not fit; a register
+that has to start at 1 powers up high.</p>
 <p>A MAX 7000 cell has five product terms; a wider sum takes all five terms
 of up to three cells below it in its LAB, which then do nothing else.  An
 output whose neighbours cannot lend it terms gets the terms its cell cannot
@@ -527,7 +535,7 @@ term uses the product term of the cell next to a global clock; any other
 clock enable, or one on a register clocked by a product term, is built into
 the register's data.  The MAX 7000 has no latch, which becomes logic that
 holds its value through its own feedback.</p>
-<p>The registers power up low.  A register whose signal has to start at 0
+<p>The registers of the S parts power up low.  A register whose signal has to start at 0
 but whose cell holds its complement starts at 1: a register on a pin
 declared active low, and a register with a preset that no cell setting
 takes (a product-term clock with a preset, for example), which the fitter

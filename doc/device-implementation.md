@@ -4372,9 +4372,28 @@ first dedicated input in the pad map. Smaller dies use the fourth.
 
 S, AE and B pads occupy six, seven and twelve bits respectively.
 The three-bit enable field starts at bit zero, four or three within
-the pad. Decode JTAG reservations by die and package, including the
-separate 208-pin layout for 256 cells. Check the remaining options
-before admitting a pad or a product allocation.
+the pad; on AE and B its bits are in reverse order. The other pad bits
+hold slow slew (bit 3 on S, bit 0 on AE and B) and open drain (bit 5
+clear on S, bit 2 on AE, bit 1 on B). Decode JTAG reservations by die and package,
+including the separate 208-pin layout for 256 cells. A reserved pad
+whose enable field reads always-on is the JTAG port: its cell, if
+used, is buried. Check the remaining options before admitting a pad
+or a product allocation.
+
+The six global enable selectors are a selector of the selector width
+and an inversion bit; on B two more bits follow each, which every fit
+leaves erased. The second global clock is GCLK2 or GCLK1 inverted for
+the whole device, chosen by bit 26 from the end on S and bit 35 on AE
+and B. On AE and B a clear cell bit 13 makes the register power up
+high; the last bit of a B cell stays erased. The cell settings have the
+same meaning on all three families, but each family accepts only the
+settings seen in fits of that family, so AE and B accept fewer than S.
+MAX+PLUS II 10.2 fits of control probes (both global clocks, inverted
+and product clocks, clock enable, global and product clear, product
+preset, toggle registers, the six global enables, parallel expanders,
+cross-LAB feedback, open drain, slow slew, the turbo bit and JTAG pins
+as I/O) on S, AE and B parts of 32 to 256 cells supplied these
+settings; they are replayed outside this repository.
 
 `tests/jedsim_max7000.py` exercises both ends of the array on every
 package, including paired switches on larger dies, direct products
@@ -4382,7 +4401,12 @@ and registered paths on 256-cell devices. An EPM7032SLC44 test feeds
 a registered output in LAB B from buried logic in LAB A. The same
 cell also uses three modes from a fitted EPM7064SLC44 image: a D
 register with product clock and clear, an inverted toggle register,
-and an XOR output.
+and an XOR output. EPM7032AE and EPM7032B images from the same fits
+use the second global clock as GCLK2 and as GCLK1 inverted, power up
+high, enable the last-LAB output through the second global enable and
+drive it as an open drain; an EPM7064SLC44 image enables it through
+the fifth position of the first enable selector, pin 11. Each comes
+with a neighbouring encoding that is refused.
 Fitted traces cover EPM7032S LC44 and TC44, EPM7064S LC44 and
 EPM7128S LC84 and TC100. These comparisons check logic levels,
 including high impedance, without qualifying timing or placement.

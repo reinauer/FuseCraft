@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026, LinCUPL team
  *
- * max7_cfg.h - the configuration of a MAX 7000S device and its POF.
+ * max7_cfg.h - the configuration of a MAX 7000S, AE or B device and its POF.
  *
  * A configuration says, for every cell, its setting (the 13-bit mode the
  * MAX 7000 reader of jedsim decodes) and its five product terms; for every
@@ -11,7 +11,10 @@
  * turns it into the programming bits in the order of the POF data stream,
  * max7_pof_write writes the POF.
  *
- * Only the S family (EPM7032S, EPM7064S, EPM7128S, ...) is written.
+ * The S, AE and B families are written. AE and B cells have one more
+ * bit (and B one more still) after the 13-bit setting, AE and B pads have
+ * seven and twelve bits, and on B every PIA selector and global output
+ * enable has two more bits, which stay erased.
  */
 #ifndef MAX7_CFG_H
 #define MAX7_CFG_H
@@ -37,6 +40,7 @@ typedef struct {
 
 typedef struct {
     unsigned mode;                  /* M7_IDLE: an idle cell, all rows erased */
+    unsigned char high;             /* the register powers up high (AE and B only) */
     M7Row row[M7_ROWS];
 } M7Cell;
 

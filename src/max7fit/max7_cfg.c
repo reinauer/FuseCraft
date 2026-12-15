@@ -1,18 +1,21 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026, LinCUPL team
  *
- * max7_cfg.c - encode a MAX 7000S configuration and write its POF.
+ * max7_cfg.c - encode a MAX 7000S, AE or B configuration and write its POF.
  *
  * The data stream holds, in this order: five product terms of 88 bits
  * per cell (two bits per PIA line, 01 the line, 10 its complement, 11
  * neither; then one bit per shared expander of the LAB, 0 where the term
  * reads it; a term erased to all 0 is absent), the 13-bit setting of
- * every cell, the PIA (per LAB and line one selector bit per source, 0
- * selecting it, and on the larger dies a switch bit, 1 keeping the line's
- * own selection), the six global output enables (selector bits and an
- * inversion bit), the six bits of every pad (output enable, slew rate,
- * drain) and 27 device bits. This is the layout the MAX 7000 reader of
- * jedsim decodes (src/sim/max7000.c), which also holds the routes.
+ * every cell (S; AE adds a bit whose 0 makes the register power up high,
+ * B that bit and one more), the PIA (per LAB and line one selector bit
+ * per source, 0 selecting it, and on the larger dies a switch bit, 1
+ * keeping the line's own selection; B adds two bits), the six global
+ * output enables (selector bits and an inversion bit; B adds two bits),
+ * the bits of every pad (output enable, slew rate, drain: 6 on S, 7 on
+ * AE, 12 on B) and 27, 36 or 46 device bits. This is the layout the MAX
+ * 7000 reader of jedsim decodes (src/sim/max7000.c), which also holds
+ * the routes.
  */
 #include "max7_cfg.h"
 
@@ -22,7 +25,46 @@
 #include "max7000.h"
 #include "pof.h"
 
-enum { ROW_BITS = 88, CELL_BITS = 5 * ROW_BITS, MODE_BITS = 13, PAD_BITS = 6, TAIL_BITS = 27 };
+enum { ROW_BITS = 88, CELL_BITS = 5 * ROW_BITS, MODE_BITS = 13 };
+
+/* The widths of a cell setting, a pad and the device bits, and the two
+ * more bits after every B selector. */
+static unsigned cell_width(const max7_part_t *p) { return p->order[7] == 'S' ? 13 : p->order[7] == 'B' ? 15 : 14; }
+static unsigned pad_width(const max7_part_t *p) { return p->order[7] == 'S' ? 6 : p->order[7] == 'B' ? 12 : 7; }
+static unsigned tail_bits(const max7_part_t *p) { return p->order[7] == 'S' ? 27 : p->order[7] == 'B' ? 46 : 36; }
+static unsigned b_extra(const max7_part_t *p) { return p->order[7] == 'B' ? 2 : 0; }
+
+static unsigned reverse3(unsigned v) { return (v & 2) | (v >> 2 & 1) | (v << 2 & 4); }
+
+/* The pad bits: S as the reader of S pads takes them; on AE and B as
+ * the vendor fits write them, with the enable field in reverse order. */
+static unsigned pad_field(const max7_part_t *p, const M7Pad *d)
+{
+    unsigned en = d->oe == M7_PAD_ON ? 7 : d->oe < 2 ? 5 + (unsigned)d->oe : (unsigned)d->oe - 2;
+    switch (p->order[7]) {
+    case 'S':
+        switch (d->oe) {
+        case M7_PAD_INPUT: return 0x3c;
+        case M7_PAD_JTAG_IN: return 0x34;
+        case M7_PAD_JTAG_OUT: return 0x37;
+        }
+        return en | (d->slow ? 8u : 0u) | 0x10u | (d->drain ? 0u : 0x20u);
+    case 'B':
+        switch (d->oe) {
+        case M7_PAD_INPUT: return 0x7ce;
+        case M7_PAD_JTAG_IN:
+        case M7_PAD_JTAG_OUT: return 0xffe;
+        }
+        return (d->slow ? 1u : 0u) | (d->drain ? 0u : 2u) | 4u | reverse3(en) << 3 | 0xfc0u;
+    default:
+        switch (d->oe) {
+        case M7_PAD_INPUT: return 0x1e;
+        case M7_PAD_JTAG_IN:
+        case M7_PAD_JTAG_OUT: return 0x7e;
+        }
+        return (d->slow ? 1u : 0u) | 2u | (d->drain ? 0u : 4u) | 8u | reverse3(en) << 4;
+    }
+}
 
 static unsigned pad_count(const max7_part_t *p)
 {
@@ -137,21 +179,24 @@ static int unused_high(unsigned mode, int r)
 int max7_cfg_encode(const M7Config *cfg, unsigned char *bits, char *err, size_t size)
 {
     const max7_part_t *p = cfg->part;
-    if (p->order[7] != 'S') {
-        snprintf(err, size, "%s: only the S family is written", p->order);
-        return 0;
-    }
-    unsigned n = p->cells, width = max7_route_width(p), step = width + (n >= 128);
-    unsigned pads = pad_count(p);
+    unsigned n = p->cells, width = max7_route_width(p), step = width + (n >= 128) + b_extra(p);
+    unsigned pads = pad_count(p), cw = cell_width(p);
     memset(bits, 1, p->bits);
     for (unsigned i = 0; i < n; i++) {
         const M7Cell *c = &cfg->cell[i];
-        put(bits, n * CELL_BITS + MODE_BITS * i, MODE_BITS, c->mode);
+        put(bits, n * CELL_BITS + cw * i, MODE_BITS, c->mode);
+        if (c->high) {
+            if (cw == 13 || (c->mode & 0x400)) {
+                snprintf(err, size, "cell %u cannot power up high", i + 1);
+                return 0;
+            }
+            bits[n * CELL_BITS + cw * i + 13] = 0;
+        }
         if (c->mode == M7_IDLE) continue;
         for (int r = 0; r < M7_ROWS; r++)
             put_row(bits, i * CELL_BITS + r * ROW_BITS, &c->row[r], unused_high(c->mode, r));
     }
-    unsigned pos = n * (CELL_BITS + MODE_BITS);
+    unsigned pos = n * (CELL_BITS + cw);
     for (unsigned l = 0; l < n / 16; l++)
         for (unsigned j = 0; j < M7_LINES; j++, pos += step) {
             int sel = cfg->line[l][j];
@@ -176,31 +221,28 @@ int max7_cfg_encode(const M7Config *cfg, unsigned char *bits, char *err, size_t 
         }
         if (sel >= 0) bits[pos + sel] = 0;
         bits[pos + width] = sel < 0 ? 1 : cfg->oe_inv[k];
-        pos += width + 1;
+        pos += width + 1 + b_extra(p);
     }
-    unsigned first_pad = p->bits - TAIL_BITS - PAD_BITS * pads;
+    unsigned pw = pad_width(p), first_pad = p->bits - tail_bits(p) - pw * pads;
     for (unsigned s = 0; s < pads; s++) {
         const M7Pad *d = &cfg->pad[s];
-        unsigned at = first_pad + PAD_BITS * s, field;
-        switch (d->oe) {
-        case M7_PAD_INPUT: field = 0x3c; break;
-        case M7_PAD_JTAG_IN: field = 0x34; break;
-        case M7_PAD_JTAG_OUT: field = 0x37; break;
-        default:
-            field = d->oe == M7_PAD_ON ? 7 : d->oe < 2 ? 5 + (unsigned)d->oe : (unsigned)d->oe - 2;
-            field |= (d->slow ? 8u : 0u) | 0x10u | (d->drain ? 0u : 0x20u);
-            if (d->oe >= M7_OES || (d->oe >= 0 && cfg->oe[d->oe] < 0)) {
-                snprintf(err, size, "pad %u uses global output enable %d, which has no source", s,
-                         d->oe + 1);
-                return 0;
-            }
+        if (d->oe >= M7_OES || (d->oe >= 0 && cfg->oe[d->oe] < 0)) {
+            snprintf(err, size, "pad %u uses global output enable %d, which has no source", s,
+                     d->oe + 1);
+            return 0;
         }
-        put(bits, at, PAD_BITS, field);
+        put(bits, first_pad + pw * s, pw, pad_field(p, d));
     }
     unsigned count = p->bits;
-    bits[count - 27] = 0;
-    bits[count - 26] = cfg->second_inverted;
-    bits[count - 17] = cfg->jtag;
+    if (p->order[7] == 'S') {
+        bits[count - 27] = 0;
+        bits[count - 26] = cfg->second_inverted;
+        bits[count - 17] = cfg->jtag;
+    } else {
+        bits[count - 36] = 0;
+        bits[count - 35] = cfg->second_inverted;
+        bits[count - 33] = cfg->jtag;
+    }
     return 1;
 }
 

@@ -1,14 +1,16 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026, LinCUPL team
  *
- * max7_fit.c - fit a mapped netlist into a MAX 7000S device.
+ * max7_fit.c - fit a mapped netlist into a MAX 7000S, AE or B device.
  *
  * 1. Every live node gets its cell setting: the D or T register or
  *    combinational cell, the clock (the first global clock GCLK1, the
  *    second one, which is GCLK2 or GCLK1 inverted for the whole device,
  *    or a product term), the clear (the global clear GCLRn or a product
  *    term), the preset (a product term), the XOR term and the inversion.
- *    Only the settings the MAX 7000 reader of jedsim decodes are used. A
+ *    Only the settings the MAX 7000 reader of jedsim decodes for the
+ *    family are used (on AE and B fewer than on S), and on AE and B a
+ *    register that starts at 1 powers up high. A
  *    setting gives the sum some of the five product terms of the cell
  *    (the others carry controls: a clock enable takes the term of a
  *    product-term clock, so it needs a global clock); a sum with more
@@ -72,7 +74,7 @@
 
 enum { CK_NONE, CK_G1, CK_G2, CK_PT };
 enum { AR_NONE, AR_GCLR, AR_PT };
-enum { MAX_DONORS = 3, DONOR_MODE = 0x10a0, EXP_MODE = 0x102f, REPAIR_STEPS = 30000, REPAIR_ROUNDS = 10, FILL_FROM = 28, REPAIR_CLOSE = 3 };
+enum { MAX_DONORS = 3, EXP_MODE = 0x102f, REPAIR_STEPS = 30000, REPAIR_ROUNDS = 10, FILL_FROM = 28, REPAIR_CLOSE = 3 };
 
 /* ---- cell settings ---- */
 
@@ -87,13 +89,18 @@ typedef struct {
 } Profile;
 
 static Profile g_prof[256];
-static int g_nprof;
+static int g_nprof, g_family;
 
-static void profiles(void)
+/* The cell settings the reader decodes for the family ('S', 'A' for AE
+ * or 'B') of a part. */
+static void profiles(const max7_part_t *part)
 {
-    if (g_nprof) return;
+    int family = part->order[7];
+    if (g_nprof && g_family == family) return;
+    g_nprof = 0;
+    g_family = family;
     for (unsigned mode = 0; mode < 0x2000 && g_nprof < 256; mode++) {
-        if (!max7_known_mode(mode, 1) || mode == 0x102f) continue;
+        if (!max7_known_mode(mode, family) || mode == 0x102f) continue;
         if ((mode & 0x182) == 0x80) continue;           /* lends its terms */
         if (mode & 0x80) continue;                       /* direct or empty */
         if ((mode & ~0x200u) == 0x43c) continue;
@@ -117,6 +124,19 @@ static void profiles(void)
     }
 }
 
+/* The setting of a cell that lends its terms (all five, or rows 1-4
+ * when row 0 holds a shared expander) to the cell above: the first one
+ * of MAX+PLUS II's fits of the family (0x10a0 on S, 0x16a0 on AE and
+ * B, which differ only in bits a lending cell does not use); 0 for
+ * none. */
+static unsigned donor_mode(const max7_part_t *part, int host)
+{
+    static const unsigned modes[] = {0x10a0, 0x16a0};
+    for (size_t i = 0; i < sizeof(modes) / sizeof(*modes); i++)
+        if (max7_known_mode(modes[i] | (unsigned)host, part->order[7])) return modes[i] | (unsigned)host;
+    return 0;
+}
+
 /* the dedicated input (0..3) that control f, a pin or its complement
  * (*neg), may come from: its pin's, or any for a pin yet free; -1 for
  * none, -2 for any */
@@ -133,7 +153,7 @@ static int ctl_input(const max7_part_t *part, const XNet *net, XBdd f, int *neg)
 
 int max7_cell_rows(const void *part, const XNet *net, const XNode *n, int reg, int inv, int xor_term)
 {
-    profiles();
+    profiles(part);
     int g1 = 0, g2 = 0, ar = AR_NONE, ap = 0, ce = 0, best = 0;
     if (reg) {
         XBdd r = n->ctl[XC_AR], p = n->ctl[XC_AP], e = n->ctl[XC_CE];
@@ -607,9 +627,10 @@ static int settings(F *f, int i)
     ni->xor = n->has_xor;
     ni->k = n->sum.n;
     ni->oe_sig = -1;
-    if (n->reg && n->init) {
-        /* it powers up low all the same; the signal of a register that
-         * holds the complement of a node is that node's */
+    if (n->reg && n->init && f->part->order[7] == 'S') {
+        /* S registers power up low all the same (AE and B registers
+         * power up high); the signal of a register that holds the
+         * complement of a node is that node's */
         char name[300];
         size_t len = strlen(sig_name(f, n->sig)), have = strlen(f->fit->init_names);
         snprintf(name, sizeof(name), "%s", sig_name(f, n->sig));
@@ -1788,6 +1809,7 @@ static int configure(F *f, M7Config *cfg)
         M7Cell *mc = &cfg->cell[cell];
         const Profile *pr = f->host_of[cell] >= 0 ? ni->ph : ni->p;
         mc->mode = pr->mode;
+        mc->high = n->reg && n->init && f->part->order[7] != 'S';
         memset(mc->row, 0, sizeof(mc->row));
         /* the sum: the cell's own rows, then the lenders' (row 0 of a
          * lender that holds a shared expander excepted) */
@@ -1798,7 +1820,10 @@ static int configure(F *f, M7Config *cfg)
         for (int d = 1; d <= ni->donors; d++) {
             M7Cell *lc = &cfg->cell[cell - d];
             int host = f->host_of[cell - d] >= 0;
-            lc->mode = DONOR_MODE | (unsigned)host;
+            lc->mode = donor_mode(f->part, host);
+            if (!lc->mode)
+                return msg(f, "%s: a cell that holds a shared expander cannot lend product terms on this die",
+                           sig_name(f, n->sig), 0);
             memset(lc->row, 0, sizeof(lc->row));
             for (int r = host; r < 5 && cube < n->sum.n; r++)
                 if (!put_cube(f, lab, &n->sum, cube++, &lc->row[r])) return 0;
@@ -1851,14 +1876,15 @@ int max7_fit(XNet *net, const XMapStats *st, const max7_part_t *part, const M7Op
              M7Config *cfg, M7Fit *fit)
 {
     (void)st;
-    profiles();
     memset(fit, 0, sizeof(*fit));
     fit->split = fit->oe_buffer = fit->unfold = fit->no_exp = -1;
     fit->split_keep = 0;
-    if (part->order[7] != 'S') {
-        snprintf(fit->message, sizeof(fit->message), "%s: only the S family can be fitted", part->order);
+    if (!strchr("SAB", part->order[7])) {
+        snprintf(fit->message, sizeof(fit->message), "%s: only the S, AE and B families can be fitted",
+                 part->order);
         return -1;
     }
+    profiles(part);
     F f;
     memset(&f, 0, sizeof(f));
     f.net = net;
