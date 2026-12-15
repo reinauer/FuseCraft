@@ -87,6 +87,7 @@ recompile, rather than editing the generated equations.
 | PAL10L8/H8, PAL12L6/H6, PAL14L4/H4, PAL16L2/H2 and the corresponding selectable-polarity PAL interfaces | Combinational equations only. |
 | ATF1502, ATF1504 and ATF1508 package interfaces | Existing ATF fitter, local clock/reset/preset controls and buried registers. |
 | XC9536XL, XC9572XL, XC95144XL and XC95288XL package interfaces | Existing XC9500XL fitter, local clock/reset/preset controls and buried registers. |
+| ispMACH 4000 (LC4032 to LC4512 and LA4032 to LA4128) package interfaces | machfitr, local clock/reset/preset controls and buried registers. |
 
 Other architectures, including ATF750C and ATF2500, currently report that
 they have no supported RTL mapping. A matching JEDEC decoder or CUPL

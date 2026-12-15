@@ -331,6 +331,45 @@ int main(int argc, char **argv) {
                   !QFileInfo::exists(abel.filePath(QStringLiteral("timed.synth"))),
               "ABEL-HDL timing leaves the project without build artifacts");
     }
+    // ispMACH 4000: machfitr fits the PLA again with the options of the
+    // design's PROPERTY lattice statement; tPD = 7.5 selects the -75 grade,
+    // whose 7.5 ns 5-PT path the recording shows instead of the 2.5 ns of -25.
+    if (QFileInfo(tools.filePath(QStringLiteral("machfitr"))).isFile() ||
+        QFileInfo(tools.filePath(QStringLiteral("machfitr.exe"))).isFile()) {
+        TimingSimulationOptions lc = options;
+        lc.sourcePath = dir.filePath(QStringLiteral("lctiming.pld"));
+        lc.simulationPath = dir.filePath(QStringLiteral("lctiming.si"));
+        lc.outputPath = dir.filePath(QStringLiteral("lctiming.vcd"));
+        put(lc.sourcePath, QByteArray("Name lctiming; Device lc4032v-tq44;\n"
+            "PROPERTY lattice { tPD = 7.5 };\n"
+            "pin 43 = clk; pin 2 = a; pin 3 = b; pin 4 = en;\npin 14 = y; pin 15 = q; pin 16 = z;\n"
+            "y = a & b; q.d = a; q.ck = clk; z = a; z.oe = en;\n"));
+        const QString lcVectors = QStringLiteral("Name lctiming; ORDER: clk,a,b,en,y,q,z;\nVECTORS:\n"
+            "0 0 1 1 X X X\n0 1 1 1 X X X\nC 1 1 1 X X X\n0 1 1 0 X X Z\n0 1 1 1 X X X\n");
+        put(lc.simulationPath, lcVectors.toUtf8());
+        SimDocument lcDoc;
+        check(lcDoc.loadSiText(lcVectors, lc.simulationPath, &error), "load ispMACH 4000 vectors", error);
+        const bool lcRun = run(runner, lc, lcDoc, 0, &error);
+        check(lcRun && runner.violations().isEmpty() &&
+                  !QFileInfo::exists(dir.filePath(QStringLiteral("lctiming.jed"))),
+              "ispMACH 4000 compilation and fitted SDF simulation", error + runner.log());
+        VcdDocument lcRecording;
+        if (lcRun && lcRecording.loadFile(lc.outputPath, &error)) {
+            const auto y = lcRecording.matchingSignals({QStringLiteral("y")});
+            const auto q = lcRecording.matchingSignals({QStringLiteral("q")});
+            const auto z = lcRecording.matchingSignals({QStringLiteral("z")});
+            check(!y.isEmpty() && lcRecording.valueAt(y[0], 100000) == QStringLiteral("0") &&
+                      lcRecording.valueAt(y[0], 107000) == QStringLiteral("0") &&
+                      lcRecording.valueAt(y[0], 108000) == QStringLiteral("1"),
+                  "ispMACH 4000 timing keeps the speed grade of PROPERTY lattice");
+            check(!q.isEmpty() && lcRecording.valueAt(q[0], 225000) != QStringLiteral("1") &&
+                      lcRecording.valueAt(q[0], 250000) == QStringLiteral("1"),
+                  "the C clock drives the ispMACH 4000 register after its tCO");
+            check(!z.isEmpty() && lcRecording.valueAt(z[0], 325000) == QStringLiteral("z") &&
+                      lcRecording.valueAt(z[0], 425000) == QStringLiteral("1"),
+                  "ispMACH 4000 output enables release and drive the pin");
+        } else check(false, "ispMACH 4000 recording published", error);
+    }
     TimingSimulationOptions xc = options;
     xc.sourcePath = dir.filePath(QStringLiteral("xctiming.pld"));
     xc.simulationPath = dir.filePath(QStringLiteral("xctiming.si"));

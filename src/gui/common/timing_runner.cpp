@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QMap>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
@@ -409,12 +410,38 @@ bool TimingSimulationRunner::prepareFitter(QString *errorOut) {
     const QString reportPath = uniqueFile(workingDirectory_, QStringLiteral(".fit"));
     QByteArray report;
     if (reportPath.isEmpty() || !readFile(reportPath, &report, errorOut))
-        return fail(errorOut, QStringLiteral("No single fitter report was produced. Timing simulation requires an ATF150x, XC9500XL or XC9500 design."));
+        return fail(errorOut, QStringLiteral("No single fitter report was produced. Timing simulation requires an ATF150x, XC9500XL, XC9500 or ispMACH 4000 design."));
     QString reportText = QString::fromLocal8Bit(report);
     reportText.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
     QString input, fitterName;
     QStringList arguments;
-    if (reportText.startsWith(QStringLiteral("xc95fit fit report"))) {
+    static const QRegularExpression lc4kReport(QStringLiteral("^Design .+ fitted to (l[ac]4[0-9]+[a-z]*-[a-z0-9]+)"),
+                                               QRegularExpression::CaseInsensitiveOption);
+    if (lc4kReport.match(reportText).hasMatch()) {
+        // cupl names the report of an ispMACH 4000 fit after the PLA that
+        // machfitr fitted, and passes the timing options of the design's
+        // PROPERTY lattice statement, which the PLA keeps, on the command line.
+        const QString file = QFileInfo(reportPath).completeBaseName() + QStringLiteral(".pla");
+        input = QDir(workingDirectory_).filePath(file);
+        QByteArray pla;
+        if (!QFileInfo(input).isFile() || !readFile(input, &pla, errorOut))
+            return fail(errorOut, QStringLiteral("The machfitr input is missing."));
+        fitterName = QStringLiteral("machfitr");
+        arguments = {QStringLiteral("./") + file};
+        static const QStringList passed = {QStringLiteral("tPD"), QStringLiteral("tpd_target"), QStringLiteral("tco_target"),
+            QStringLiteral("tsu_target"), QStringLiteral("fmax_target"), QStringLiteral("timing_driven")};
+        static const QRegularExpression property(QStringLiteral("^#\\$ PROPERTY\\s+lattice\\s+([^\\s=]+)\\s*=\\s*(.*?)[;\\s]*$"),
+                                                 QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
+        QMap<QString, QString> options;
+        for (auto it = property.globalMatch(QString::fromLatin1(pla).remove(QLatin1Char('\r'))); it.hasNext();) {
+            const auto match = it.next();
+            for (const QString &name : passed)
+                if (!match.captured(2).isEmpty() && match.captured(1).compare(name, Qt::CaseInsensitive) == 0)
+                    options.insert(name, match.captured(2));
+        }
+        for (auto it = options.cbegin(); it != options.cend(); ++it)
+            arguments << QStringLiteral("-str") << it.key() << it.value();
+    } else if (reportText.startsWith(QStringLiteral("xc95fit fit report"))) {
         const auto flags = QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption;
         const auto design = QRegularExpression(QStringLiteral("^Design:\\s+([^\\r\\n]+)$"), flags).match(reportText);
         const auto device = QRegularExpression(QStringLiteral("^Device:\\s+(xc95[0-9]+(?:xl)?[-a-z0-9]*)\\s*$"), flags).match(reportText);
@@ -434,7 +461,7 @@ bool TimingSimulationRunner::prepareFitter(QString *errorOut) {
                                                  QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
         const auto match = command.match(reportText);
         if (input.isEmpty() || !match.hasMatch())
-            return fail(errorOut, QStringLiteral("Timing simulation requires an ATF150x, XC9500XL or XC9500 fitted netlist."));
+            return fail(errorOut, QStringLiteral("Timing simulation requires an ATF150x, XC9500XL, XC9500 or ispMACH 4000 fitted netlist."));
         fitterName = QStringLiteral("fit") + match.captured(1);
         arguments = QProcess::splitCommand(match.captured(0));
         arguments.removeFirst();
@@ -481,12 +508,14 @@ bool TimingSimulationRunner::prepareSimulation(QString *errorOut) {
         return fail(errorOut, QStringLiteral("The delay file does not contain SDF path delays."));
     const QString netlistText = QString::fromUtf8(netlist);
     const bool xc95 = QRegularExpression(QStringLiteral("^[ \\t]*xc95xl_[a-zA-Z0-9_]+\\s"), QRegularExpression::MultilineOption).match(netlistText).hasMatch();
-    const QString cellName = xc95 ? QStringLiteral("xc95xl_cells.v") : QStringLiteral("atf150x_cells.v");
+    const bool lc4k = QRegularExpression(QStringLiteral("^[ \\t]*lc4k_[a-zA-Z0-9_]+\\s"), QRegularExpression::MultilineOption).match(netlistText).hasMatch();
+    const QString cellName = xc95 ? QStringLiteral("xc95xl_cells.v")
+                             : lc4k ? QStringLiteral("lc4k_cells.v") : QStringLiteral("atf150x_cells.v");
     const QDir app(QCoreApplication::applicationDirPath());
     QStringList candidates;
     if (!options_.cellsPath.isEmpty()) {
         candidates << QFileInfo(options_.cellsPath).dir().filePath(cellName);
-        if (!xc95) candidates << options_.cellsPath;
+        if (!xc95 && !lc4k) candidates << options_.cellsPath;
     }
     if (!options_.libraryPath.isEmpty())
         candidates << QFileInfo(options_.libraryPath).dir().filePath(QStringLiteral("verilog/") + cellName);

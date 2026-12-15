@@ -165,7 +165,8 @@ endmodule
                       for reset, value in traces])
         for device, clock, reset_pin, output_pin in (
                 ('f1502ispplcc44', 43, 1, 16), ('f1504ispplcc44', 43, 1, 16),
-                ('f1508ispplcc84', 83, 1, 16), ('xc9536xlpc44', 5, 2, 19)):
+                ('f1508ispplcc84', 83, 1, 16), ('xc9536xlpc44', 5, 2, 19),
+                ('lc4032v-tq44', 39, 2, 14)):
             path = compile_design(device, device, internal,
                                   {'clk': clock, 'reset': reset_pin, 'y': output_pin})
             simulate(path, device, [clock, reset_pin, output_pin],

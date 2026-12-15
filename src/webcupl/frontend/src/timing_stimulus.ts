@@ -255,8 +255,45 @@ export function makeTimingStimulus(
     ],
   };
 }
-/** Recover the fresh fitter invocation, preserving its package and strategies. */
-export function timingFitterCommand(report: string): { tool: string; args: string[] } {
+/* The PROPERTY lattice options that cupl passes to machfitr and that shape the fit. */
+const lc4kOptions = [
+  'tPD',
+  'tpd_target',
+  'tco_target',
+  'tsu_target',
+  'fmax_target',
+  'timing_driven',
+];
+/** Recover the fresh fitter invocation, preserving its package and strategies.
+ * An ispMACH 4000 report names no command; machfitr fits its PLA again. */
+export function timingFitterCommand(
+  report: string,
+  pla?: { path: string; text: string },
+): { tool: string; args: string[] } {
+  if (/^Design .+ fitted to l[ac]4[0-9]+[a-z]*-[a-z0-9]+/i.test(report)) {
+    if (!pla || !/\.pla$/i.test(pla.path) || /[\x00-\x1f]/.test(pla.path) || !pla.text)
+      throw new Error('The machfitr input of the ispMACH 4000 fit is missing');
+    const options = new Map<string, string>();
+    for (const line of pla.text.split(/\r?\n/)) {
+      const match = /^#\$ PROPERTY\s+lattice\s+([^\s=]+)\s*=\s*(.*?)[;\s]*$/i.exec(line);
+      const name =
+        match && lc4kOptions.find((option) => option.toLowerCase() === match[1].toLowerCase());
+      if (match && name && match[2]) options.set(name, match[2]);
+    }
+    return {
+      tool: 'machfitr',
+      args: [
+        pla.path.startsWith('-') ? './' + pla.path : pla.path,
+        ...[...options].flatMap(([name, value]) => ['-str', name, value]),
+        '-str',
+        'Verilog_sim',
+        'sdf',
+        '-str',
+        'timing_report',
+        'ON',
+      ],
+    };
+  }
   if (/^xc95fit fit report\s*$/m.test(report)) {
     const design = report.match(/^Design:\s+(.+?)\s*$/m)?.[1];
     const device = report.match(/^Device:\s+(\S+)\s*$/m)?.[1];
@@ -286,7 +323,7 @@ export function timingFitterCommand(report: string): { tool: string; args: strin
   const command = report.split(/\r?\n/).find((line) => /^fit150[248]\s/i.test(line));
   if (!command)
     throw new Error(
-      'Timing simulation requires an ATF150x, XC9500XL or XC9500 fitted netlist and SDF report',
+      'Timing simulation requires an ATF150x, XC9500XL, XC9500 or ispMACH 4000 fitted netlist and SDF report',
     );
   const words: string[] = [];
   let word = '',

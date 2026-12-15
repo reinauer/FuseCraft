@@ -133,6 +133,42 @@ test("XC9500XL and XC9500 rerun retains the report package and forces SDF over a
   );
 });
 
+test("ispMACH 4000 rerun fits the PLA with the timing options cupl passes", () => {
+  const report = "Design two fitted to la4064v-tq100 (LA4064V-T100)\n\nMacrocells 1 of 64\n";
+  assert.deepEqual(
+    timingFitterCommand(report, {
+      path: "-two.pla",
+      text:
+        "#$ PROPERTY lattice TPD = 5;\r\n#$ PROPERTY lattice fmax_target = 200 ;\r\n" +
+        "#$ PROPERTY lattice TIMER_DIV = 128;\r\n#$ PROPERTY lattice Verilog_sim = off;\r\n" +
+        "#$ PROPERTY atmel tPD = 9;\r\n.i 2\r\n",
+    }),
+    {
+      tool: "machfitr",
+      args: [
+        "./-two.pla",
+        "-str",
+        "tPD",
+        "5",
+        "-str",
+        "fmax_target",
+        "200",
+        "-str",
+        "Verilog_sim",
+        "sdf",
+        "-str",
+        "timing_report",
+        "ON",
+      ],
+    },
+  );
+  assert.throws(() => timingFitterCommand(report));
+  assert.throws(() => timingFitterCommand(report, { path: "two.tt2", text: ".i 2" }));
+  assert.throws(() =>
+    timingFitterCommand("Design two fitted to mach445-12jc", { path: "two.pla", text: ".i 2" }),
+  );
+});
+
 test("P vectors load mapped raw Q, release register pads and suppress clocks", () => {
   const fitted = parseTimingNetlist(
     "// LINCUPL_PRELOAD 19 q\nmodule gate(a,clk,q); input a; input clk; inout q; endmodule",

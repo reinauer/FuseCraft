@@ -211,7 +211,8 @@ def main():
                 ('f1502ispplcc44', 43, 4, 1, 16),
                 ('f1504ispplcc44', 43, 4, 1, 16),
                 ('f1508ispplcc84', 83, 4, 1, 16),
-                ('xc9536xlpc44', 5, 1, 2, 19)]:
+                ('xc9536xlpc44', 5, 1, 2, 19),
+                ('lc4032v-tq44', 39, 2, 3, 14)]:
             ports = [('clk', 'INPUT', clock), ('d', 'INPUT', data),
                      ('rst', 'INPUT', reset), ('q', 'OUTPUT', output)]
             source, mapping = run(ports, [

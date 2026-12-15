@@ -33,6 +33,14 @@ foreach(_file IN ITEMS icarus-ivlpp.mjs icarus-ivlpp.wasm icarus-ivl.mjs icarus-
         icarus-vvp.mjs icarus-vvp.wasm iverilog-v13_0-sources.tar.gz)
     list(APPEND _icarus_files "${_icarus_dir}/${_file}")
 endforeach()
+# machfitr writes ispMACH 4000 netlists of the cells of lc4k_cells.v.
+set(_lc4k_cell_copy)
+set(_lc4k_cell_install)
+if(TARGET machfitr AND MACHXL_LC4K_CELLS)
+    set(_lc4k_cell_copy COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${MACHXL_LC4K_CELLS}"
+        "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/lc4k_cells.v")
+    set(_lc4k_cell_install "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/lc4k_cells.v")
+endif()
 add_custom_target(icarus_wasm_stage
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_icarus_files}
         "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
@@ -48,6 +56,7 @@ add_custom_target(icarus_wasm_stage
         "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/xc95xl_cells.v"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${LINCUPL_TIMING_CHECKS}"
         "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/lincupl_timing_checks.v"
+    ${_lc4k_cell_copy}
     DEPENDS icarus_wasm
     VERBATIM)
 install(FILES ${_icarus_files}
@@ -57,5 +66,6 @@ install(FILES ${_icarus_files}
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/atf150x_cells.v"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/xc95xl_cells.v"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/lincupl_timing_checks.v"
+    ${_lc4k_cell_install}
     "${CMAKE_SOURCE_DIR}/src/webcupl/wasm/timing.mjs"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/wasm")

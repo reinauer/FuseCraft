@@ -210,7 +210,7 @@ export default function ToolDialog({
           >
             <p>
               {tab === 'timing'
-                ? 'Rebuild an ATF150x, XC9500XL or XC9500 design with its fitted netlist and SDF, drive the companion .si vectors, and open a timestamped waveform recording.'
+                ? 'Rebuild an ATF150x, XC9500XL, XC9500 or ispMACH 4000 design with its fitted netlist and SDF, drive the companion .si vectors, and open a timestamped waveform recording.'
                 : tab === 'jedec'
                   ? 'Simulate the programmed fuse map using its matching .si vector file. This does not rebuild the source.'
                   : 'Compare physical pin behavior, including output enables. A limit reached is inconclusive, never a successful proof.'}
