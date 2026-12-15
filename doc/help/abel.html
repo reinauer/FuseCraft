@@ -45,11 +45,13 @@ numbers in all bases and <tt>@radix</tt>, all operators,
 <tt>@alternate</tt>, the assignments <tt>=</tt>, <tt>:=</tt>, <tt>?=</tt>
 and <tt>?:=</tt>, <tt>when</tt>-<tt>then</tt>-<tt>else</tt>, blocks,
 <tt>enable</tt>, the dot extensions, truth tables and state diagrams.
-Test vectors become simulation input (see below).  Macros, the text
-directives,
-symbolic states,
-<tt>fuses</tt>, <tt>xor_factors</tt>, interfaces and functional blocks
-are reported as not supported.</p>
+Test vectors become simulation input (see below).  Macros and the text
+directives (<tt>@const</tt>, <tt>@if</tt>, <tt>@ifdef</tt>,
+<tt>@ifndef</tt>, <tt>@ifb</tt>, <tt>@ifnb</tt>, <tt>@ifiden</tt>,
+<tt>@ifniden</tt>, <tt>@include</tt>, <tt>@repeat</tt>, <tt>@irp</tt>,
+<tt>@irpc</tt>, <tt>@expr</tt>) are expanded as text before the source
+is read. Symbolic states, <tt>fuses</tt>, <tt>xor_factors</tt>,
+interfaces and functional blocks are reported as not supported.</p>
 
 <h2 id="tables">Truth tables and state diagrams</h2>
 <p><tt>truth_table</tt> (with <tt>-&gt;</tt> for combinational and

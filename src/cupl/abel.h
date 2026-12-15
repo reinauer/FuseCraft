@@ -106,6 +106,10 @@ int abel_lex_alternate(const abel_lexer *lx);
 int abel_lex_dcset(const abel_lexer *lx);   /* @dcset (1), @onset (0) */
 int abel_lex_errors(const abel_lexer *lx);
 const char *abel_lex_main_file(const abel_lexer *lx);
+/* constants the module declares, for the expressions of directives:
+ * returns 1 and the value if name is a numeric constant */
+void abel_lex_set_constants(abel_lexer *lx, int (*fn)(void *ctx, const char *name, long *value),
+                            void *ctx);
 
 /* -------------------------------------------------------------- messages */
 

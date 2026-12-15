@@ -46,7 +46,41 @@ This release covers the core of the language:
 | `trace` | ignored |
 | `truth_table` with `->` and `:>` | yes (see [Truth tables](#truth-tables)) |
 | `state_diagram` with `state`, `goto`, `if`-`then`-`else`, `case`-`endcase`, `with`, state outputs and `-> state_out` | yes (see [State diagrams](#state-diagrams)) |
-| `macro`, `@if`/`@repeat` and the other text directives, `fuses`, `xor_factors`, `library`, `interface`, `functional_block`, symbolic states (`state_register`, `async_reset`, `sync_reset`) | not supported yet; reported as errors (`library`, `property` and `options` are ignored with a warning) |
+| `macro`, `@const`, `@if`, `@ifdef`, `@ifndef`, `@ifb`, `@ifnb`, `@ifiden`, `@ifniden`, `@include`, `@repeat`, `@irp`, `@irpc`, `@expr` | yes (see [Macros and directives](#macros-and-directives)) |
+| `@setsize`, `fuses`, `xor_factors`, `library`, `interface`, `functional_block`, symbolic states (`state_register`, `async_reset`, `sync_reset`) | not supported yet; reported as errors (`library`, `property` and `options` are ignored with a warning) |
+
+## Macros and directives
+
+Macros and the text directives work on the text of the source before it
+is read, as in the language reference:
+
+```text
+@const WIDTH = 4;
+both macro (x, y) { (?x & ?y) };
+@if WIDTH == 4 { y = both(a, b); }
+@irp s (y1, y2) { ?s = a $ c; }
+@repeat 2 { @const K = K + 1; }
+@include 'defs.inc'
+```
+
+* A macro is expanded where its name appears; `?x` in its body stands
+  for the argument written for the dummy argument `x`.
+* `@const` names a number that later text reads as that number, also in
+  equations; it may be defined again.
+* `@expr {text} expression;` writes the text and then the value of the
+  expression in the current radix: `@expr {digit} i;` reads as `digit3`
+  when `i` is 3.
+* The expressions of directives take numbers, `@const` names and the
+  numeric constants the module has declared before (`k = 24;`).
+* `@if` takes such an expression; `@ifdef` and
+  `@ifndef` test whether a macro or a `@const` name is defined; `@ifb`,
+  `@ifnb`, `@ifiden` and `@ifniden` compare argument texts.
+* `@include` reads a file relative to the file that names it.
+* `@repeat n { }` reads its block n times, `@irp x (a, b) { }` once for
+  each argument and `@irpc x (abc) { }` once for each character.
+
+Messages about text from a macro or block give the line where it was
+expanded.
 
 ## Devices
 
