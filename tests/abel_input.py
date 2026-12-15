@@ -244,6 +244,35 @@ PIN = clk; PIN = a; PIN = b; PIN = q1; PIN = q0; PIN = t0; PIN = y;
 q1.d = q0; q0.d = a; q1.ck = clk; q0.ck = clk; t0.ck = clk; t0.t = a & b; q1.ar = b & !a;
 y = q1 $ t0; y.oe = a;
 '''),
+    # macros and the text directives
+    ('macros', 'g22v10', r'''
+module macros
+@const N = 3;
+M = 2;
+clk, a, b, c pin 1, 2, 3, 4;
+q0..q2 pin 23, 22, 21 istype 'reg';
+y0..y2 pin 20, 19, 18 istype 'com';
+Q = [q2..q0];
+both macro (x, y) { (?x & ?y) };
+equations
+Q.clk = clk;
+@if N == 3 { Q := Q + 1; }
+@if N == 4 { Q := 0; }
+@ifdef both { y0 = both(a, b); }
+@ifndef both { y0 = 0; }
+@irp s (y1) { ?s = a $ c; }
+@expr {y} N - 1; = a $ c;
+@const K = 0;
+@repeat M { @const K = K + 1; }
+@if K == 2 { y2.oe = b; }
+end
+''', r'''
+PIN 1 = clk; PIN 2 = a; PIN 3 = b; PIN 4 = c;
+PIN 23 = q0; PIN 22 = q1; PIN 21 = q2;
+PIN 20 = y0; PIN 19 = y1; PIN 18 = y2;
+q0.d = !q0; q1.d = q1 $ q0; q2.d = q2 $ (q1 & q0);
+y0 = a & b; y1 = a $ c; y2 = a $ c; y2.oe = b;
+'''),
     # an active-low output takes its unlisted rows as 0 at the pin
     ('tables', 'g22v10', r'''
 module tables

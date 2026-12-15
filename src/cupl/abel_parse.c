@@ -501,7 +501,7 @@ static abel_val parse_primary(parser *p)
         next(p);
         if (is_op(&p->tok, AO_LPAREN)) {
             abel_error(p->diag, p->c->file, p->c->line,
-                       "%s(...): macros and functional blocks are not supported", name);
+                       "%s(...) is not a macro; functional blocks are not supported", name);
             return abel_v_error();
         }
         return postfix(p, signal_value(p, name));
@@ -745,6 +745,16 @@ static void declare_constants(parser *p, decl_name *names, int count)
         y->kind = SYM_CONST;
         y->val = vals[i];
     }
+}
+
+/* a numeric constant for the expressions of directives */
+static int directive_constant(void *ctx, const char *name, long *value)
+{
+    parser *p = ctx;
+    int s = sym_find(p, name);
+    if (s < 0 || p->syms[s].kind != SYM_CONST || p->syms[s].val.kind != AV_NUM) return 0;
+    *value = (long)abel_num_small(p->syms[s].val.num);
+    return 1;
 }
 
 static void skip_braces(parser *p)
@@ -1674,6 +1684,7 @@ int abel_parse(const char *path, const char *module, abel_design *d, abel_diag *
         diag->errors++;
         return 1;
     }
+    abel_lex_set_constants(p.lx, directive_constant, &p);
     next(&p);
     int found = 0;
     while (p.tok.type != AT_EOF) {

@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * ABEL-HDL lexer: comments, numbers in any radix, strings, special
  * constants, keywords and operators, and the directives that change how
- * the following text is read (@alternate, @radix, @dcset, ...).
+ * the following text is read (@alternate, @radix, @dcset, ...). Macros and
+ * the text directives (@const, @if..., @include, @repeat, @irp, @irpc)
+ * are expanded here, as text.
  */
 #include "platform.h"
 #include "abel.h"
@@ -19,13 +21,36 @@ typedef struct abel_input {
     struct abel_input *next;
 } abel_input;
 
+typedef struct {
+    char *name;
+    int nargs;
+    char **args;                /* dummy arguments, without the '?' */
+    char *body;
+    char *file;                 /* where the body starts */
+    int line;
+} abel_macro;
+
+typedef struct {
+    char *name;
+    long value;
+} abel_pconst;
+
 struct abel_lexer {
     abel_input *in;
+    abel_macro *macros;
+    int nmacros, capmacros;
+    abel_pconst *consts;        /* @const */
+    int nconsts, capconsts;
+    int expansions;             /* macro and block expansions, against loops */
+    abel_tok pending;           /* one token pushed back by a directive */
+    int have_pending;
     abel_input *retired;        /* finished inputs: their names stay valid */
     FILE *msg;
     char *main_file;
     char *str;                  /* the last string token */
     int radix;
+    int (*constant)(void *ctx, const char *name, long *value);
+    void *constant_ctx;
     int alternate;
     int dcset;
     int errors;
@@ -127,6 +152,17 @@ abel_lexer *abel_lex_open(const char *path, FILE *msg)
 void abel_lex_close(abel_lexer *lx)
 {
     if (!lx) return;
+    for (int i = 0; i < lx->nmacros; i++) {
+        abel_macro *m = &lx->macros[i];
+        for (int j = 0; j < m->nargs; j++) free(m->args[j]);
+        free(m->args);
+        free(m->name);
+        free(m->body);
+        free(m->file);
+    }
+    free(lx->macros);
+    for (int i = 0; i < lx->nconsts; i++) free(lx->consts[i].name);
+    free(lx->consts);
     while (lx->in) pop_input(lx);
     while (lx->retired) {
         abel_input *in = lx->retired;
@@ -142,6 +178,13 @@ void abel_lex_close(abel_lexer *lx)
 int abel_lex_alternate(const abel_lexer *lx) { return lx->alternate; }
 int abel_lex_dcset(const abel_lexer *lx) { return lx->dcset; }
 int abel_lex_errors(const abel_lexer *lx) { return lx->errors; }
+void abel_lex_set_constants(abel_lexer *lx, int (*fn)(void *ctx, const char *name, long *value),
+                            void *ctx)
+{
+    lx->constant = fn;
+    lx->constant_ctx = ctx;
+}
+
 const char *abel_lex_main_file(const abel_lexer *lx) { return lx->main_file; }
 
 static int peekc(abel_lexer *lx, size_t ahead)
@@ -263,6 +306,7 @@ static int special_constant(abel_lexer *lx)
 }
 
 static void directive(abel_lexer *lx, abel_tok *tok);
+static int text_directive(abel_lexer *lx, const char *word);
 
 static void set_op(abel_tok *tok, int id, const char *text)
 {
@@ -271,8 +315,17 @@ static void set_op(abel_tok *tok, int id, const char *text)
     snprintf(tok->text, sizeof(tok->text), "%s", text);
 }
 
+static int macro_call(abel_lexer *lx, const char *name);
+static int macro_definition(abel_lexer *lx, const char *name);
+static abel_pconst *find_const(abel_lexer *lx, const char *name);
+
 void abel_lex_next(abel_lexer *lx, abel_tok *tok)
 {
+    if (lx->have_pending) {
+        *tok = lx->pending;
+        lx->have_pending = 0;
+        return;
+    }
     memset(tok, 0, sizeof(*tok));
     for (;;) {
         skip_space(lx);
@@ -306,6 +359,15 @@ void abel_lex_next(abel_lexer *lx, abel_tok *tok)
                 if (n + 1 < sizeof(tok->text)) tok->text[n++] = (char)ch;
             }
             tok->text[n] = '\0';
+            if (macro_call(lx, tok->text) || macro_definition(lx, tok->text)) continue;
+            abel_pconst *pc = find_const(lx, tok->text);
+            if (pc) {
+                /* a constant of @const */
+                tok->type = AT_NUMBER;
+                tok->num = abel_num_from((uint64_t)pc->value);
+                snprintf(tok->text, sizeof(tok->text), "number");
+                return;
+            }
             if (n > 31) lex_error(lx, "the name '%s' is longer than 31 characters", tok->text);
             int k = keyword_id(tok->text);
             if (k >= 0) {
@@ -469,6 +531,555 @@ const char *abel_tok_text(const abel_tok *tok, char *buf, size_t size)
     return buf;
 }
 
+/* ------------------------------------------------------- text expansion */
+
+#define MAX_EXPANSIONS 100000
+
+static char *dup_range(const char *a, size_t n)
+{
+    char *s = malloc(n + 1);
+    if (!s) return NULL;
+    memcpy(s, a, n);
+    s[n] = '\0';
+    return s;
+}
+
+static char *trim(char *s)
+{
+    while (isspace((unsigned char)*s)) s++;
+    size_t n = strlen(s);
+    while (n && isspace((unsigned char)s[n - 1])) s[--n] = '\0';
+    return s;
+}
+
+/* push a copy of text as input that starts at file:line */
+static int push_copy(abel_lexer *lx, const char *text, const char *file, int line)
+{
+    if (++lx->expansions > MAX_EXPANSIONS) {
+        lex_error(lx, "too many macro or block expansions (a loop?)");
+        return 0;
+    }
+    char *copy = strdup(text);
+    if (!copy) return 0;
+    return push_text(lx, copy, strlen(copy), file, line);
+}
+
+/* skip a comment or string inside a block or argument list while copying */
+static void copy_quoted(abel_lexer *lx, int quote)
+{
+    getc_in(lx);
+    for (;;) {
+        int c = peekc(lx, 0);
+        if (c == EOF) return;
+        if (quote == '"' && (c == '\n' || c == '\v' || c == '\f')) return;
+        getc_in(lx);
+        if (c == quote || (quote == '`' && c == '\'')) return;
+    }
+}
+
+/* the text of a {block}, after its '{'; returns NULL at an error */
+static char *block_body(abel_lexer *lx, int *line)
+{
+    abel_input *in = lx->in;
+    if (!in) return NULL;
+    *line = in->line;
+    size_t start = in->pos;
+    int depth = 1;
+    for (;;) {
+        int c = peekc(lx, 0);
+        if (c == EOF) {
+            lex_error(lx, "the block has no '}'");
+            return NULL;
+        }
+        /* comments may hold braces; quotes are not looked at, since
+         * the text of a block may be prose (@if (0) { ... }) */
+        if (c == '"') {
+            copy_quoted(lx, c);
+            continue;
+        }
+        if (c == '/' && peekc(lx, 1) == '/') {
+            while ((c = peekc(lx, 0)) != EOF && c != '\n') getc_in(lx);
+            continue;
+        }
+        if (c == '{') depth++;
+        if (c == '}' && --depth == 0) {
+            char *text = dup_range(in->text + start, in->pos - start);
+            getc_in(lx);
+            return text;
+        }
+        getc_in(lx);
+    }
+}
+
+/* a {block} at the input */
+static char *block(abel_lexer *lx, int *line)
+{
+    skip_space(lx);
+    if (peekc(lx, 0) != '{') {
+        lex_error(lx, "'{' expected");
+        return NULL;
+    }
+    getc_in(lx);
+    return block_body(lx, line);
+}
+
+/* (arg, arg, ...) at the input: the texts of the arguments, split at commas
+ * outside parentheses and brackets; *n is -1 without a '(' */
+static char **arguments(abel_lexer *lx, int *n)
+{
+    *n = -1;
+    skip_space(lx);
+    if (peekc(lx, 0) != '(') return NULL;
+    getc_in(lx);
+    abel_input *in = lx->in;
+    char **args = NULL;
+    int count = 0, depth = 0;
+    size_t start = in->pos;
+    for (;;) {
+        int c = peekc(lx, 0);
+        if (c == EOF) {
+            lex_error(lx, "the argument list has no ')'");
+            break;
+        }
+        if (c == '\'' || c == '`') {
+            copy_quoted(lx, c);
+            continue;
+        }
+        if ((c == ',' || c == ')') && depth == 0) {
+            char *arg = dup_range(in->text + start, in->pos - start);
+            char **grown = realloc(args, sizeof(char *) * (size_t)(count + 1));
+            if (!arg || !grown) {
+                free(arg);
+                break;
+            }
+            args = grown;
+            char *t = trim(arg);
+            memmove(arg, t, strlen(t) + 1);
+            args[count++] = arg;
+            getc_in(lx);
+            if (c == ')') break;
+            start = in->pos;
+            continue;
+        }
+        if (c == '(' || c == '[') depth++;
+        if (c == ')' || c == ']') depth--;
+        getc_in(lx);
+    }
+    /* () is no argument */
+    if (count == 1 && !args[0][0]) {
+        free(args[0]);
+        count = 0;
+    }
+    *n = count;
+    return args;
+}
+
+static void free_args(char **args, int n)
+{
+    for (int i = 0; i < n; i++) free(args[i]);
+    free(args);
+}
+
+/* body with ?dummy replaced by the actual arguments */
+static char *substitute(const char *body, char **dummies, int ndummies, char **actuals, int nactuals)
+{
+    size_t cap = strlen(body) + 64, n = 0;
+    char *out = malloc(cap);
+    if (!out) return NULL;
+    for (const char *c = body; *c;) {
+        const char *rep = NULL;
+        size_t skip = 1;
+        if (*c == '?' && ident_char((unsigned char)c[1], 1)) {
+            size_t len = 1;
+            while (ident_char((unsigned char)c[len + 1], 0)) len++;
+            for (int i = 0; i < ndummies; i++)
+                if (strlen(dummies[i]) == len && !strncmp(dummies[i], c + 1, len)) {
+                    rep = i < nactuals ? actuals[i] : "";
+                    skip = len + 1;
+                }
+        }
+        size_t add = rep ? strlen(rep) : 1;
+        if (n + add + 1 > cap) {
+            cap = (n + add + 1) * 2;
+            char *grown = realloc(out, cap);
+            if (!grown) {
+                free(out);
+                return NULL;
+            }
+            out = grown;
+        }
+        if (rep) memcpy(out + n, rep, add);
+        else out[n] = *c;
+        n += add;
+        c += skip;
+    }
+    out[n] = '\0';
+    return out;
+}
+
+static abel_macro *find_macro(abel_lexer *lx, const char *name)
+{
+    for (int i = 0; i < lx->nmacros; i++)
+        if (!strcmp(lx->macros[i].name, name)) return &lx->macros[i];
+    return NULL;
+}
+
+static abel_pconst *find_const(abel_lexer *lx, const char *name)
+{
+    for (int i = 0; i < lx->nconsts; i++)
+        if (!strcmp(lx->consts[i].name, name)) return &lx->consts[i];
+    return NULL;
+}
+
+/* name(args): expand a macro */
+static int macro_call(abel_lexer *lx, const char *name)
+{
+    abel_macro *m = find_macro(lx, name);
+    if (!m) return 0;
+    const char *file = lx->in->file;
+    int line = lx->in->line, n = 0;
+    char **args = m->nargs ? arguments(lx, &n) : NULL;
+    if (m->nargs && n < 0) n = 0;
+    char *text = substitute(m->body, m->args, m->nargs, args, n);
+    free_args(args, n);
+    if (text) {
+        push_copy(lx, text, file, line);
+        free(text);
+    }
+    return 1;
+}
+
+/* name MACRO [(dummies)] {body} [;] */
+static int macro_definition(abel_lexer *lx, const char *name)
+{
+    abel_input *in = lx->in;
+    size_t pos = in->pos;
+    int line = in->line;
+    skip_space(lx);
+    char word[8];
+    size_t n = 0;
+    while (n < 6 && ident_char(peekc(lx, n), n == 0)) {
+        word[n] = (char)tolower(peekc(lx, n));
+        n++;
+    }
+    word[n] = '\0';
+    if (lx->in != in || n != 5 || strcmp(word, "macro") || ident_char(peekc(lx, n), 0)) {
+        in->pos = pos;
+        in->line = line;
+        return 1 == 0;
+    }
+    for (size_t i = 0; i < n; i++) getc_in(lx);
+    int nargs = 0, bline = 0;
+    char **args = arguments(lx, &nargs);
+    if (nargs < 0) nargs = 0;
+    for (int i = 0; i < nargs; i++)
+        if (args[i][0] == '?') memmove(args[i], args[i] + 1, strlen(args[i]));
+    char *body = block(lx, &bline);
+    skip_space(lx);
+    if (peekc(lx, 0) == ';') getc_in(lx);
+    if (!body) {
+        free_args(args, nargs);
+        return 1;
+    }
+    if (find_macro(lx, name)) lex_error(lx, "the macro %s is already defined", name);
+    if (lx->nmacros == lx->capmacros) {
+        int cap = lx->capmacros ? lx->capmacros * 2 : 8;
+        abel_macro *grown = realloc(lx->macros, sizeof(*grown) * (size_t)cap);
+        if (!grown) {
+            free(body);
+            free_args(args, nargs);
+            return 1;
+        }
+        lx->macros = grown;
+        lx->capmacros = cap;
+    }
+    abel_macro *m = &lx->macros[lx->nmacros++];
+    m->name = strdup(name);
+    m->nargs = nargs;
+    m->args = args;
+    m->body = body;
+    m->file = strdup(in->file);
+    m->line = bline;
+    return 1;
+}
+
+/* ------------------------------------------------- constant expressions */
+
+static void ctok(abel_lexer *lx, abel_tok *t) { abel_lex_next(lx, t); }
+
+static long cexpr(abel_lexer *lx, abel_tok *t, int level);
+
+static long cprimary(abel_lexer *lx, abel_tok *t)
+{
+    long v = 0;
+    if (t->type == AT_NUMBER || t->type == AT_STRING) {
+        v = (long)t->num.lo;
+        ctok(lx, t);
+    } else if (t->type == AT_IDENT) {
+        abel_pconst *k = find_const(lx, t->text);
+        if (k) v = k->value;
+        else if (!lx->constant || !lx->constant(lx->constant_ctx, t->text, &v))
+            lex_error(lx, "%s is not a numeric constant", t->text);
+        ctok(lx, t);
+    } else if (t->type == AT_OP && t->id == AO_LPAREN) {
+        ctok(lx, t);
+        v = cexpr(lx, t, 0);
+        if (t->type == AT_OP && t->id == AO_RPAREN) ctok(lx, t);
+        else lex_error(lx, "')' expected");
+    } else if (t->type == AT_OP && (t->id == AO_MINUS || t->id == AO_NOT)) {
+        int id = t->id;
+        ctok(lx, t);
+        v = cprimary(lx, t);
+        v = id == AO_MINUS ? -v : ~v;
+    } else {
+        lex_error(lx, "a constant expression expected");
+        ctok(lx, t);
+    }
+    return v;
+}
+
+/* levels as in the language: relational, then # $ !$ + -, then & * / % << >> */
+static long cexpr(abel_lexer *lx, abel_tok *t, int level)
+{
+    if (level == 3) return cprimary(lx, t);
+    long v = cexpr(lx, t, level + 1);
+    for (;;) {
+        if (t->type != AT_OP) return v;
+        int id = t->id, ok = 0;
+        if (level == 0) ok = id == AO_EQ || id == AO_NE || id == AO_LT || id == AO_LE ||
+                             id == AO_GT || id == AO_GE;
+        if (level == 1) ok = id == AO_OR || id == AO_XOR || id == AO_XNOR || id == AO_PLUS ||
+                             id == AO_MINUS;
+        if (level == 2) ok = id == AO_AND || id == AO_MUL || id == AO_DIV || id == AO_MOD ||
+                             id == AO_SHL || id == AO_SHR;
+        if (!ok) return v;
+        ctok(lx, t);
+        long r = cexpr(lx, t, level + 1);
+        switch (id) {
+        case AO_EQ: v = v == r; break;
+        case AO_NE: v = v != r; break;
+        case AO_LT: v = v < r; break;
+        case AO_LE: v = v <= r; break;
+        case AO_GT: v = v > r; break;
+        case AO_GE: v = v >= r; break;
+        case AO_OR: v |= r; break;
+        case AO_XOR: v ^= r; break;
+        case AO_XNOR: v = ~(v ^ r); break;
+        case AO_PLUS: v += r; break;
+        case AO_MINUS: v -= r; break;
+        case AO_AND: v &= r; break;
+        case AO_MUL: v *= r; break;
+        case AO_DIV: v = r ? v / r : 0; break;
+        case AO_MOD: v = r ? v % r : 0; break;
+        case AO_SHL: v <<= r; break;
+        case AO_SHR: v >>= r; break;
+        }
+    }
+}
+
+/* an expression up to the token that ends it, which is left in *t */
+static long constant_expression(abel_lexer *lx, abel_tok *t)
+{
+    ctok(lx, t);
+    return cexpr(lx, t, 0);
+}
+
+/* the {block} after an expression: *t is its '{' */
+static char *block_after(abel_lexer *lx, abel_tok *t, int *line)
+{
+    if (!(t->type == AT_OP && t->id == AO_LBRACE)) {
+        lex_error(lx, "'{' expected");
+        return NULL;
+    }
+    return block_body(lx, line);
+}
+
+static void push_block(abel_lexer *lx, char *text, const char *file, int line, int keep)
+{
+    if (text && keep) push_copy(lx, text, file, line);
+    free(text);
+}
+
+static int text_directive(abel_lexer *lx, const char *word)
+{
+    const char *file = lx->in ? lx->in->file : lx->main_file;
+    abel_tok t;
+    int line = 0;
+    if (!strcmp(word, "const")) {
+        /* the name as text: a constant already defined reads as its value */
+        char name[ABEL_NAME_MAX];
+        size_t n = 0;
+        skip_space(lx);
+        while (ident_char(peekc(lx, 0), n == 0)) {
+            int ch = getc_in(lx);
+            if (n + 1 < sizeof(name)) name[n++] = (char)ch;
+        }
+        name[n] = '\0';
+        if (!n) {
+            lex_error(lx, "@const needs a name");
+            return 1;
+        }
+        ctok(lx, &t);
+        if (!(t.type == AT_OP && t.id == AO_ASSIGN)) {
+            lex_error(lx, "'=' expected after @const %s", name);
+            return 1;
+        }
+        long v = constant_expression(lx, &t);
+        if (!(t.type == AT_OP && t.id == AO_SEMI)) {
+            lex_error(lx, "';' expected after @const");
+            lx->pending = t;
+            lx->have_pending = 1;
+        }
+        abel_pconst *k = find_const(lx, name);
+        if (!k) {
+            if (lx->nconsts == lx->capconsts) {
+                int cap = lx->capconsts ? lx->capconsts * 2 : 8;
+                abel_pconst *grown = realloc(lx->consts, sizeof(*grown) * (size_t)cap);
+                if (!grown) return 1;
+                lx->consts = grown;
+                lx->capconsts = cap;
+            }
+            k = &lx->consts[lx->nconsts++];
+            k->name = strdup(name);
+        }
+        k->value = v;
+        return 1;
+    }
+    if (!strcmp(word, "if")) {
+        long v = constant_expression(lx, &t);
+        push_block(lx, block_after(lx, &t, &line), file, line, v != 0);
+        return 1;
+    }
+    if (!strcmp(word, "ifdef") || !strcmp(word, "ifndef")) {
+        /* the name as text, so that a macro is not expanded */
+        char name[ABEL_NAME_MAX];
+        size_t n = 0;
+        skip_space(lx);
+        while (ident_char(peekc(lx, 0), n == 0)) {
+            int ch = getc_in(lx);
+            if (n + 1 < sizeof(name)) name[n++] = (char)ch;
+        }
+        name[n] = '\0';
+        int defined = n && (find_macro(lx, name) || find_const(lx, name));
+        if (!n) lex_error(lx, "@%s needs a name", word);
+        push_block(lx, block(lx, &line), file, line, defined == !strcmp(word, "ifdef"));
+        return 1;
+    }
+    if (!strcmp(word, "ifb") || !strcmp(word, "ifnb") || !strcmp(word, "ifiden") ||
+        !strcmp(word, "ifniden")) {
+        int n = 0;
+        char **args = arguments(lx, &n);
+        int test = 0;
+        if (!strcmp(word, "ifb") || !strcmp(word, "ifnb"))
+            test = n <= 0 || (n == 1 && !args[0][0]);
+        else if (n == 2)
+            test = !strcmp(args[0], args[1]);
+        else
+            lex_error(lx, "@%s needs two arguments", word);
+        free_args(args, n);
+        if (word[2] == 'n') test = !test;
+        push_block(lx, block(lx, &line), file, line, test);
+        return 1;
+    }
+    if (!strcmp(word, "include")) {
+        ctok(lx, &t);
+        if (t.type != AT_STRING) {
+            lex_error(lx, "@include needs a file name in quotes");
+            return 1;
+        }
+        char path[4096];
+        const char *slash = strrchr(file, '/');
+        if (t.str[0] != '/' && slash)
+            snprintf(path, sizeof(path), "%.*s/%s", (int)(slash - file), file, t.str);
+        else
+            snprintf(path, sizeof(path), "%s", t.str);
+        size_t len = 0;
+        char *text = read_file(path, &len);
+        if (!text) text = read_file(t.str, &len);
+        if (!text) {
+            lex_error(lx, "cannot read the file %s", t.str);
+            return 1;
+        }
+        if (++lx->expansions > MAX_EXPANSIONS) {
+            free(text);
+            lex_error(lx, "too many expansions (an @include loop?)");
+            return 1;
+        }
+        push_text(lx, text, len, path, 1);
+        return 1;
+    }
+    if (!strcmp(word, "expr")) {
+        /* the block, then the value in digits of the current radix */
+        char *prefix = NULL;
+        skip_space(lx);
+        if (peekc(lx, 0) == '{') prefix = block(lx, &line);
+        long v = constant_expression(lx, &t);
+        if (!(t.type == AT_OP && t.id == AO_SEMI)) {
+            lex_error(lx, "';' expected after @expr");
+            lx->pending = t;
+            lx->have_pending = 1;
+        }
+        char digits[80], *d = digits + sizeof(digits);
+        unsigned long u = v < 0 ? 0UL - (unsigned long)v : (unsigned long)v;
+        *--d = '\0';
+        do {
+            *--d = "0123456789ABCDEF"[u % (unsigned long)lx->radix];
+            u /= (unsigned long)lx->radix;
+        } while (u);
+        if (!prefix && isalpha((unsigned char)*d)) *--d = '0';
+        if (v < 0) *--d = '-';
+        size_t len = (prefix ? strlen(prefix) : 0) + strlen(d) + 3;
+        char *text = malloc(len);
+        if (text) {
+            snprintf(text, len, " %s%s ", prefix ? prefix : "", d);
+            push_copy(lx, text, file, line ? line : (lx->in ? lx->in->line : 0));
+        }
+        free(text);
+        free(prefix);
+        return 1;
+    }
+    if (!strcmp(word, "repeat")) {
+        long v = constant_expression(lx, &t);
+        char *text = block_after(lx, &t, &line);
+        if (text && v > 0 && v <= MAX_EXPANSIONS)
+            for (long i = 0; i < v; i++) push_copy(lx, text, file, line);
+        free(text);
+        return 1;
+    }
+    if (!strcmp(word, "irp") || !strcmp(word, "irpc")) {
+        ctok(lx, &t);
+        char dummy[ABEL_NAME_MAX];
+        snprintf(dummy, sizeof(dummy), "%s", t.text[0] == '?' ? t.text + 1 : t.text);
+        if (t.type != AT_IDENT) lex_error(lx, "@%s needs a dummy argument", word);
+        int n = 0;
+        char **args = arguments(lx, &n);
+        char *text = block(lx, &line);
+        char *dummies[1] = {dummy};
+        if (text && n > 0) {
+            if (!strcmp(word, "irp")) {
+                /* pushed last first, so that they are read in order */
+                for (int i = n - 1; i >= 0; i--) {
+                    char *one = substitute(text, dummies, 1, &args[i], 1);
+                    if (one) push_copy(lx, one, file, line);
+                    free(one);
+                }
+            } else {
+                for (size_t i = strlen(args[0]); i-- > 0;) {
+                    char ch[2] = {args[0][i], '\0'};
+                    char *chp = ch;
+                    char *one = substitute(text, dummies, 1, &chp, 1);
+                    if (one) push_copy(lx, one, file, line);
+                    free(one);
+                }
+            }
+        }
+        free(text);
+        free_args(args, n);
+        return 1;
+    }
+    return 0;
+}
+
 /* ------------------------------------------------------------ directives */
 
 /* rest of a directive's operand: a number in the current radix (or with a
@@ -529,6 +1140,7 @@ static void directive(abel_lexer *lx, abel_tok *tok)
         while (lx->in) pop_input(lx);
         return;
     }
+    if (text_directive(lx, word)) return;
     if (!n) lex_error(lx, "a directive name must follow '@'");
     else lex_error(lx, "the directive @%s is not supported", word);
 }
