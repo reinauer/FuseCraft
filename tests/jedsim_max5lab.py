@@ -58,10 +58,31 @@ def matrices(part):
                 yield x, 256+64*i, 8, height, full
 
 
-def design(part, register=False, all_pads=False, extra=None):
+def column(part, col):
+    """Matrix row coordinate of a LAB array column."""
+    sizes = [32, 40, 32, 48] if part.startswith('5130') else [48, 32, 48]
+    for i, size in enumerate(sizes):
+        if col < size:
+            return 64*i+col
+        col -= size
+    raise ValueError(col)
+
+
+# PIA switch row of cell 0 in LAB 0, measured per die, and the LABs that
+# hold outputs 1 and 2 of design().
+SOURCE = {'5064': 14, '5128': 14, '5130': 15, '5192': 15}
+LABS = {'5064': (1, 2), '5128': (3, 4), '5130': (1, 2), '5192': (5, 6)}
+
+
+def design(part, register=False, all_pads=False, extra=None, route=False, pia=()):
+    """route: output 1 reads output 0 through PIA line 0, output 2 reads
+    expander 0 of its own cell; register='global' clocks every register
+    from the global clock pin; pia adds (line, row, bit) switches."""
     n, _, _ = geometry(part)
     base = 64 if part.startswith('5130') else 32
+    large = part.startswith('5130')
     programs = {}
+    switches = set(pia)
     for x, y, cols, rows, mask in matrices(part):
         if x >= 256 or y or x % 16+cols != 10:
             continue
@@ -77,7 +98,13 @@ def design(part, register=False, all_pads=False, extra=None):
                          [base+2*k+1, base+2*((k+1) % 4)], [base+2*((k+2) % 4)+1],
                          None, [], None, None]
                 if register:
-                    terms[4:7] = [[base+1], [], []]
+                    terms[4:7] = [None if register == 'global' else [base+1], [], []]
+                if route and k == 1:
+                    terms[1] = [column(part, (104 if large else 80)+1)]
+                    switches.add((0, SOURCE[part[:4]], n-1-bit))
+                if route and k == 2:
+                    terms[2] = [column(part, (72 if large else 48)+30)]
+                    terms.append([base+1])
                 programs[(x//16, bit)] = terms
     name = 'EPM'+part.upper()+'C'+('-12' if part == '5128al' else '')
     packets = [packet(1, b'probe\0'), packet(2, name.encode()+b'\0'),
@@ -88,11 +115,20 @@ def design(part, register=False, all_pads=False, extra=None):
             block, slot = divmod(i, 16)
             for j in range(y, y+rows):
                 word = (1 << n)-1
-                if slot < 7 and block < 16:
+                if slot < 8 and block < 16:
                     for k in range(n):
                         terms = programs.get((block, k))
-                        if terms and (terms[slot] is None or j in terms[slot]):
+                        if terms and slot < len(terms) and (terms[slot] is None or
+                                                            j in terms[slot]):
                             word ^= 1 << k
+                if x == 322 and register == 'global':
+                    word = 0
+                if x >= 448:
+                    for line, row, bit in switches:
+                        if line == 8*((x-448)//16)+i-x and row == (j-y)+sum(
+                                h for xx, yy, _, h, _ in matrices(part)
+                                if xx == x and yy < y):
+                            word ^= 1 << bit
                 if (i, j) == extra:
                     word ^= 1
                 payload.extend(word.to_bytes(1+(n == 12), 'little'))
@@ -102,14 +138,17 @@ def design(part, register=False, all_pads=False, extra=None):
     return data+struct.pack('<H', crc(data))
 
 
-def vectors(part):
+def vectors(part, route=False):
     _, ins, outs = geometry(part)
     steps = [f'{i:04b}' for i in range(16)]
     expected = []
     for step in steps:
         v = list(map(int, step))*2
-        expected.append(''.join('LH'[bool((v[i] and not v[i+1]) or v[i+2]) ^
-                                     bool(v[i+3])] for i in range(4)))
+        out = [bool((v[i] and not v[i+1]) or v[i+2]) ^ bool(v[i+3]) for i in range(4)]
+        if route:
+            out[1] = (out[0] or bool(v[3])) ^ bool(v[0])
+            out[2] = bool((v[2] and not v[3]) or not v[0]) ^ bool(v[1])
+        expected.append(''.join('LH'[o] for o in out))
     return dict(pins=dict(zip('abcdwxyz', ins+outs)), inputs=list('abcd'), outputs=list('wxyz'),
                 steps=steps, expect=expected, bidir=[])
 
@@ -118,6 +157,8 @@ def images():
     for part in PARTS:
         Path('lab.pof').write_bytes(design(part))
         yield 'epm'+part, vectors(part)
+        Path('lab.pof').write_bytes(design(part, route=True))
+        yield 'epm'+part, vectors(part, route=True)
 
 
 def check(tool, path):
@@ -144,6 +185,14 @@ def check(tool, path):
         read(image[:-1]+bytes([image[-1] ^ 1]), fail=True)
         for pos in [(1, 0), (448, 256), (322, 0), (7, 0)]:
             read(design(part, extra=pos), fail=True)
+        g = read(design(part, route=True))
+        assert {p['pin'] for p in g['ports']} == set(vectors(part)['pins'].values()), part
+        assert len(read(design(part, register='global'))['storage']) == 4
+        row, labs = SOURCE[part[:4]], LABS[part[:4]]
+        n = geometry(part)[0]
+        # Two sources on one line, and a line from an unused cell.
+        read(design(part, route=True, pia=[(0, row+1, n-1-labs[0])]), fail=True)
+        read(design(part, pia=[(5, row-1, n-1-labs[0])]), fail=True)
 
 
 if __name__ == '__main__':
