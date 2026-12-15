@@ -31,7 +31,7 @@ def run(args):
     return p.stdout
 
 
-def replay(tool, jed, meta, language):
+def replay(tool, jed, meta, language, profile=None):
     def port(name):
         return 'P' + str(meta['pins'][name])
 
@@ -49,8 +49,15 @@ def replay(tool, jed, meta, language):
     assert set(outputs) <= set(ports), set(outputs) - set(ports)
     steps = [s.replace('-', 'z') for s in meta['steps']]
     Path('inputs').write_text('\n'.join(steps) + '\n')
-    model = run([*args, '--format=' + language])
+    model = run([*args, '--format=' + language] + ([f'--profile={profile}'] if profile else []))
     ni = len(inputs)
+    if profile == 'native' and language == 'verilog':
+        # posedge also fires on the time-zero X to 1 change of an
+        # inverted clock, which hardware never sees. VHDL rising_edge()
+        # does not, so only the VHDL model replays the vectors here.
+        Path('native.v').write_text(model)
+        run(['iverilog', '-g2001', '-o', 'native.vvp', 'native.v'])
+        return 0
     if language == 'verilog':
         wires = ', '.join(ports)
         connect = ', '.join(f'.{p}({p})' for p in ports)
@@ -189,6 +196,7 @@ def main():
                 replay(tool, 'flash.jed', meta, sys.argv[2])
             for path, count, meta in images():
                 replay(tool, path, meta, sys.argv[2])
+                replay(tool, path, meta, sys.argv[2], 'native')
             replay(tool, 'eq22.jed', data, sys.argv[2])
         finally:
             os.chdir(prev)
@@ -200,7 +208,10 @@ def main():
                 os.chdir(tmp)
                 jed = path.stem + '.jed'
                 Path(jed).write_bytes(gzip.decompress(path.with_suffix('.jed.gz').read_bytes()))
-                total += replay(tool, jed, json.loads(path.read_text()), sys.argv[2])
+                meta = json.loads(path.read_text())
+                total += replay(tool, jed, meta, sys.argv[2])
+                # The synthesizable ISE model must give the same pin levels.
+                total += replay(tool, jed, meta, sys.argv[2], 'native')
                 print(path.stem, total, flush=True)
             finally:
                 os.chdir(prev)
