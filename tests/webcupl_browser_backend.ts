@@ -878,3 +878,72 @@ for (const [extension, language] of [
       await f.cleanup();
     }
   });
+
+test("ABEL-HDL builds compile their module and read pins from its CUPL translation", async () => {
+  const { translatedDiagnostics } =
+    await import("../src/webcupl/frontend/src/browser_backend.ts");
+  const { designStem } = await import("../src/webcupl/wasm/verilog_project.mjs");
+  assert.equal(designStem("nested/gates.abl"), "nested/gates");
+  assert.equal(designStem("nested/gates.PDS"), "nested/gates");
+  const module =
+    "module gates\ngates device 'P16V8';\na, b pin 2, 3;\ny pin 19 istype 'com';\nequations\ny = a & b;\nend\n";
+  const f = await fixture([{ path: "nested/gates.abl", data: encode(module) }]);
+  try {
+    await f.backend.tools.run("nested/gates.abl", "build");
+    await until(() => f.workers.length === 1, "ABEL-HDL build did not start");
+    assert.equal(f.workers[0].request.tool, "cupl");
+    assert.ok(f.workers[0].request.args.includes("gates.abl"));
+    f.workers[0].complete([
+      ...f.workers[0].request.files,
+      {
+        path: "nested/gates.synth",
+        data: encode("Name gates;\nDevice g16v8;\nPIN 2 = a;\nPIN 3 = b;\nPIN 19 = y;\ny = a & b;\n"),
+      },
+      { path: "nested/gates.jed", data: encode("fuses") },
+    ]);
+    await until(
+      async () => !(await f.backend.tools.status()).running,
+      "ABEL-HDL build did not complete",
+    );
+    assert.equal((await f.backend.tools.status()).exitCode, 0);
+    const design = await f.backend.tools.design("nested/gates.abl");
+    assert.deepEqual(
+      design.assignments.map((pin) => [pin.number, pin.name]),
+      [
+        [2, "a"],
+        [3, "b"],
+        [19, "y"],
+      ],
+    );
+
+    await f.backend.tools.run("nested/gates.abl", "build");
+    await until(() => f.workers.length === 2, "second ABEL-HDL build did not start");
+    f.workers[1].complete(f.workers[1].request.files, 1, [
+      "gates.abl:6: error: c is not declared",
+      "ABEL-HDL: 1 error.",
+    ]);
+    await until(
+      async () => !(await f.backend.tools.status()).running,
+      "failed ABEL-HDL build did not complete",
+    );
+    const failed = await f.backend.tools.status();
+    assert.equal(failed.exitCode, 1);
+    assert.deepEqual(
+      failed.diagnostics.map((d) => [d.file, d.line, d.severity, d.message]),
+      [["nested/gates.abl", 6, "Error", "c is not declared"]],
+    );
+  } finally {
+    await f.cleanup();
+  }
+  const palasm = translatedDiagnostics(
+    "decoder.pds:12:5: error: 'C' is not declared\n/project/logic/decoder.pds:20: warning: not translated\n",
+    "logic/decoder.pds",
+  );
+  assert.deepEqual(
+    palasm.map((d) => [d.file, d.line, d.column, d.severity, d.code]),
+    [
+      ["logic/decoder.pds", 12, 5, "Error", "palasm"],
+      ["logic/decoder.pds", 20, 1, "Warning", "palasm"],
+    ],
+  );
+});

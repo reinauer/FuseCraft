@@ -148,8 +148,36 @@ with tempfile.TemporaryDirectory(prefix='webcupl-api-') as temporary:
         assert job['exitCode'] != 0 and job['phase'] == 'compile' and not job['waveform'], job
         assert any(d['line'] > 0 and d['file'] == 'counter.pld' for d in job['diagnostics']), job
         assert request('/api/run', 'POST', {'source': 'counter.pld', 'action': 'shell'})[0] == 400
+        # ABEL-HDL and PALASM sources build through their front ends; the
+        # design view reads the CUPL text they become.
+        module = ("module abl\nabl device 'P16V8';\na, b pin 2, 3;\ny pin 19 istype 'com';\n"
+                  "equations\ny = a & b;\ntest_vectors ([a, b] -> y)\n[1, 1] -> 1;\n[0, 1] -> 0;\nend\n")
+        status, created = request('/api/file', 'POST', {'path': 'abl.abl', 'text': module})
+        assert status == 200 and created['editable'], created
+        job = run('simulate', 'abl.abl')
+        assert job['exitCode'] == 0 and job['waveform'] == 'abl.wo', job
+        assert (root / 'abl.jed').is_file() and (root / 'abl.synth').is_file()
+        assert request('/api/file?path=abl.synth')[1]['editable'] is False
+        design = request('/api/design?path=abl.abl')[1]
+        assert design['device'] == 'g16v8' and any(
+            p['number'] == 19 and p['output'] for p in design['assignments']), design
+        (root / 'abl.abl').write_text(module.replace('y = a & b;', 'y = a & c;'))
+        job = run('build', 'abl.abl')
+        assert job['exitCode'] != 0 and any(
+            d['file'] == 'abl.abl' and d['line'] == 6 and d['severity'] == 'Error'
+            for d in job['diagnostics']), job
+        pds = ('TITLE gate\nPATTERN p\nREVISION 1\nAUTHOR a\nCOMPANY c\nDATE d\n'
+               'CHIP gate PAL16L8\nA B NC NC NC NC NC NC NC GND\n'
+               'NC Y NC NC NC NC NC NC NC VCC\nEQUATIONS\n/Y = A * B\n')
+        assert request('/api/file', 'POST', {'path': 'gate2.pds', 'text': pds})[0] == 200
+        job = run('build', 'gate2.pds')
+        assert job['exitCode'] == 0 and (root / 'gate2.cupl').is_file(), job
+        design = request('/api/design?path=gate2.pds')[1]
+        assert design['device'] == 'p16l8' and any(
+            p['number'] == 12 and p['output'] for p in design['assignments']), design
         assert request('/api/stop', 'POST', {})[0] == 200
-        print('PASS: workspace, access checks, conflict-safe saves, encoding, real build, simulation, waveforms and diagnostics')
+        print('PASS: workspace, access checks, conflict-safe saves, encoding, real build, simulation, waveforms, '
+              'diagnostics, ABEL-HDL and PALASM sources')
     finally:
         proc.terminate()
         try:

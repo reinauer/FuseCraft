@@ -422,7 +422,7 @@ void MainWindow::buildMenusAndToolbars() {
             m_projectPld.isEmpty() ? QString() : QFileInfo(m_projectPld).absolutePath());
         if (folder.isEmpty()) return;
         const QString design = QFileDialog::getOpenFileName(this, QStringLiteral("Open Project"),
-            folder, QStringLiteral("Logic Designs (*.pld *.PLD *.pds *.PDS *.v *.sv *.vhd *.vhdl);;All Files (*)"));
+            folder, QStringLiteral("Logic Designs (*.pld *.PLD *.pds *.PDS *.abl *.ABL *.v *.sv *.vhd *.vhdl);;All Files (*)"));
         if (!design.isEmpty()) openProject(design);
     });
     fileMenu->addAction(QStringLiteral("Allow Include Folder..."), this, [this] {
@@ -703,6 +703,12 @@ bool MainWindow::isCompanionOutputExtension(const QString &filePath) {
 }
 
 // A file is shown as binary when it holds a NUL byte in its first 8 KiB.
+// The CUPL text the last build wrote for a PALASM or ABEL-HDL source.
+static QString translationText(const QString &source) {
+    QFile file(VerilogProject::cuplText(source));
+    return file.open(QIODevice::ReadOnly) ? QString::fromLatin1(file.readAll()) : QString();
+}
+
 static bool looksBinary(const QByteArray &bytes) {
     return bytes.left(8192).contains('\0');
 }
@@ -988,7 +994,7 @@ bool MainWindow::saveTab(int tabIndex, bool saveAs) {
                                         : targetPath;
         targetPath = QFileDialog::getSaveFileName(
             this, QStringLiteral("Save CUPL File"), defaultName,
-            QStringLiteral("Logic Sources (*.pld *.PLD *.pds *.PDS *.v *.sv *.vhd *.vhdl *.vh *.svh *.pins *.json *.si *.SI *.m *.mac);;All Files (*)"));
+            QStringLiteral("Logic Sources (*.pld *.PLD *.pds *.PDS *.abl *.ABL *.v *.sv *.vhd *.vhdl *.vh *.svh *.pins *.json *.si *.SI *.m *.mac);;All Files (*)"));
         if (targetPath.isEmpty()) {
             return false;
         }
@@ -1119,12 +1125,13 @@ void MainWindow::actionNewSimulationWizard() {
     }
 
     QHash<QString, QString> signalLabels;
-    if (VerilogProject::isPalasm(pldPath)) {
-        // The pins of a PALASM design are those of its CUPL translation.
-        QFile generated(VerilogProject::companion(pldPath, QStringLiteral("cupl")));
+    if (VerilogProject::isTranslated(pldPath)) {
+        // The pins of a PALASM or ABEL-HDL design are those of its CUPL translation.
+        QFile generated(VerilogProject::cuplText(pldPath));
         if (!generated.open(QIODevice::ReadOnly)) {
             QMessageBox::information(this, QStringLiteral("New Simulation"),
-                QStringLiteral("Compile the PALASM design first to create its simulation signal names."));
+                QStringLiteral("Compile the %1 design first to create its simulation signal names.")
+                    .arg(VerilogProject::isAbel(pldPath) ? QStringLiteral("ABEL-HDL") : QStringLiteral("PALASM")));
             return;
         }
         pldText = QString::fromLatin1(generated.readAll());
@@ -1377,6 +1384,7 @@ bool MainWindow::updateActivePldDevice(const QString &mnemonic) {
         updateWindowTitleAndStatus();
         return true;
     }
+    if (VerilogProject::isTranslated(design)) return false;
     CodeEditor *targetEd = nullptr;
     if (CodeEditor *cur = currentEditor()) {
         if (!cur->isReadOnly() &&
@@ -1414,11 +1422,16 @@ bool MainWindow::updateActivePldDevice(const QString &mnemonic) {
 }
 
 void MainWindow::actionSelectDevice() {
-    const bool verilog = VerilogProject::isSource(activeDesignPldPath());
-    QString initialDev = verilog ? designDevice(activeDesignPldPath()) : m_deviceOverride;
+    const QString design = activeDesignPldPath();
+    const bool verilog = VerilogProject::isSource(design);
+    // A PALASM or ABEL-HDL source names its device in its own syntax; the
+    // device chosen here is passed to the compiler, which then wins.
+    const bool translated = VerilogProject::isTranslated(design);
+    QString initialDev = verilog ? designDevice(design) : m_deviceOverride;
+    if (translated && initialDev.isEmpty()) initialDev = designDevice(design);
     bool hasEditablePld = false;
     if (CodeEditor *ed = currentEditor()) {
-        if (!ed->isReadOnly() && !verilog) {
+        if (!ed->isReadOnly() && !verilog && !translated) {
             hasEditablePld = true;
             const QString inFile = extractPldDeviceMnemonic(ed->toPlainText());
             if (!inFile.isEmpty()) {
@@ -1496,7 +1509,7 @@ QString MainWindow::activeDesignPldPath() const {
             if (VerilogProject::isDesign(cur->filePath())) {
                 return cur->filePath();
             }
-            for (const QString &ext : {QStringLiteral("pld"), QStringLiteral("pds"), QStringLiteral("v"), QStringLiteral("sv"), QStringLiteral("vhd"), QStringLiteral("vhdl")}) {
+            for (const QString &ext : {QStringLiteral("pld"), QStringLiteral("pds"), QStringLiteral("abl"), QStringLiteral("v"), QStringLiteral("sv"), QStringLiteral("vhd"), QStringLiteral("vhdl")}) {
                 const QString sibling = findCompanionFile(cur->filePath(), ext);
                 if (!sibling.isEmpty()) return sibling;
             }
@@ -1551,7 +1564,8 @@ QString MainWindow::findCompanionFile(const QString &baseSourcePath, const QStri
     candidateStems.append(fi.completeBaseName());
 
     // Also check Header "Name <design>;" because CUPL names .jed after Header Name unless -n is passed
-    if (CodeEditor *ed = editorForPath(baseSourcePath); ed && !VerilogProject::isSource(baseSourcePath)) {
+    if (CodeEditor *ed = editorForPath(baseSourcePath);
+        ed && !VerilogProject::isSource(baseSourcePath) && !VerilogProject::isTranslated(baseSourcePath)) {
         const QString hdrName = extractPldHeaderName(ed->toPlainText());
         if (!hdrName.isEmpty() && !candidateStems.contains(hdrName, Qt::CaseInsensitive)) {
             candidateStems.append(hdrName);
@@ -1850,8 +1864,10 @@ void MainWindow::onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus
     }
 
     QString diagnosticSource = m_activeJobSourcePath;
-    if (VerilogProject::isSource(diagnosticSource)) {
-        diagnosticSource = VerilogProject::companion(diagnosticSource, QStringLiteral("synth"));
+    // The later phases report lines of the CUPL text cupl wrote for an RTL,
+    // ABEL-HDL or PALASM source; front-end messages name the source itself.
+    if (VerilogProject::isSource(diagnosticSource) || VerilogProject::isTranslated(diagnosticSource)) {
+        diagnosticSource = VerilogProject::cuplText(diagnosticSource);
         QFile synthesized(diagnosticSource);
         sourceText = synthesized.open(QIODevice::ReadOnly)
             ? QString::fromUtf8(synthesized.readAll()) : QString();
@@ -1991,7 +2007,7 @@ void MainWindow::refreshCompanionTabs(const QString &designSourcePath, bool auto
         }
     }
     updateCompanionSidebar();
-    if (VerilogProject::isSource(designSourcePath)) {
+    if (VerilogProject::isSource(designSourcePath) || VerilogProject::isTranslated(designSourcePath)) {
         m_inspectorRevision = -1;
         updateWindowTitleAndStatus();
     }
@@ -2020,12 +2036,14 @@ void MainWindow::updateCompanionSidebar() {
     const QList<CompanionRole> specs = {
         {QStringLiteral("pld"), QStringLiteral("CUPL source")},
         {QStringLiteral("pds"), QStringLiteral("PALASM source")},
+        {QStringLiteral("abl"), QStringLiteral("ABEL-HDL source")},
         {QStringLiteral("cupl"), QStringLiteral("CUPL source translated from PALASM")},
         {QStringLiteral("v"), QStringLiteral("Verilog source")},
         {QStringLiteral("sv"), QStringLiteral("SystemVerilog source")},
         {QStringLiteral("vhd"), QStringLiteral("VHDL source")},
         {QStringLiteral("vhdl"), QStringLiteral("VHDL source")},
-        {QStringLiteral("synth"), QStringLiteral("Synthesized equations")},
+        {QStringLiteral("synth"), VerilogProject::isAbel(base)
+            ? QStringLiteral("CUPL source translated from ABEL-HDL") : QStringLiteral("Synthesized equations")},
         {QStringLiteral("rtlmap"), QStringLiteral("RTL signal map")},
         {QStringLiteral("si"),  QStringLiteral("Simulation vectors")},
         {QStringLiteral("doc"), QStringLiteral("Equations and documentation")},
@@ -2378,9 +2396,10 @@ void MainWindow::updateWindowTitleAndStatus() {
     CodeEditor *source = editorForPath(activeDesignPldPath());
     if (!source && ed && !ed->isCompanionOutput()) source = ed;
     if (!source) m_sourceDeviceMnemonic.clear();
-    else if (VerilogProject::isSource(source->filePath()) || source != m_inspectorEditor ||
-             source->document()->revision() != m_inspectorRevision)
-        m_sourceDeviceMnemonic = VerilogProject::isSource(source->filePath())
+    else if (VerilogProject::isSource(source->filePath()) || VerilogProject::isTranslated(source->filePath()) ||
+             source != m_inspectorEditor || source->document()->revision() != m_inspectorRevision)
+        m_sourceDeviceMnemonic = VerilogProject::isSource(source->filePath()) ||
+                                         VerilogProject::isTranslated(source->filePath())
             ? designDevice(source->filePath()) : extractPldDeviceMnemonic(source->toPlainText());
     if (activeDev.isEmpty()) activeDev = m_sourceDeviceMnemonic;
 
@@ -2523,11 +2542,14 @@ void MainWindow::updateDeviceInspector(const QString &mnemonic, CodeEditor *sour
     const QString sourcePath = source ? source->filePath() : QString();
     const int revision = source ? source->document()->revision() : -1;
     const QString library = m_deviceLib.libraryPath();
-    if (!VerilogProject::isSource(sourcePath) &&
+    // A translated source shows the CUPL text of its last build, which changes on disk.
+    const bool translated = VerilogProject::isTranslated(sourcePath);
+    if (!VerilogProject::isSource(sourcePath) && !translated &&
         m_inspectorEditor == source && m_inspectorRevision == revision &&
         m_inspectorPath == sourcePath && m_inspectorMnemonic == mnemonic &&
         m_inspectorLibrary == library && !m_deviceSummary->text().isEmpty()) return;
-    const QString sourceText = source ? source->toPlainText() : QString();
+    const QString sourceText = translated ? translationText(sourcePath)
+                               : source ? source->toPlainText() : QString();
     m_inspectorEditor = source;
     m_inspectorRevision = revision;
     m_inspectorPath = sourcePath;
@@ -2570,11 +2592,20 @@ void MainWindow::updateDeviceInspector(const QString &mnemonic, CodeEditor *sour
         line += QStringView(clean).mid(previous, pin.capturedStart() - previous).count(QLatin1Char('\n'));
         previous = pin.capturedStart();
         const QString number = pin.captured(2).simplified();
-        html += QStringLiteral("<p><b>%1 %2</b><br><a href='line:%3'>%4</a></p>")
-            .arg(pin.captured(1).toUpper().toHtmlEscaped(), number.isEmpty() ? QStringLiteral("—") : number.toHtmlEscaped())
-            .arg(line).arg(pin.captured(3).simplified().toHtmlEscaped());
+        const QString kind = pin.captured(1).toUpper().toHtmlEscaped();
+        const QString shown = number.isEmpty() ? QStringLiteral("—") : number.toHtmlEscaped();
+        const QString declared = pin.captured(3).simplified().toHtmlEscaped();
+        // Lines of a translation are not lines of the source in the editor.
+        html += translated ? QStringLiteral("<p><b>%1 %2</b><br>%3</p>").arg(kind, shown, declared)
+                           : QStringLiteral("<p><b>%1 %2</b><br><a href='line:%3'>%4</a></p>")
+                                 .arg(kind, shown).arg(line).arg(declared);
     }
-    if (html.isEmpty()) html = QStringLiteral("<p>No pin declarations in the current design.</p>");
+    if (html.isEmpty() && translated)
+        html = QStringLiteral("<p>Build the design to list the pins of its CUPL translation.</p>");
+    else if (html.isEmpty()) html = QStringLiteral("<p>No pin declarations in the current design.</p>");
+    else if (translated)
+        html += QStringLiteral("<p>Declarations from %1, the CUPL translation of the last build.</p>")
+            .arg(QFileInfo(VerilogProject::cuplText(sourcePath)).fileName().toHtmlEscaped());
     else html += QStringLiteral("<p>Declarations from source. Build the design to resolve includes, macros and conditional definitions.</p>");
     m_pinBrowser->setHtml(html);
 }

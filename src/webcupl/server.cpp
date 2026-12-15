@@ -46,8 +46,8 @@ void requestQuit(int) {
 
 constexpr qint64 maxFile = 4 * 1024 * 1024;
 constexpr qint64 maxBody = 8 * maxFile;
-const QStringList sourceTypes{"pld", "pds", "si", "inc", "dev", "v", "sv", "vhd", "vhdl", "vh", "svh", "pins", "json"};
-const QStringList textTypes{"pld", "pds", "cupl", "si", "inc", "dev", "v", "sv", "vhd", "vhdl", "vh", "svh", "pins", "json", "synth", "rtlmap", "jed", "doc",
+const QStringList sourceTypes{"pld", "pds", "abl", "si", "inc", "dev", "v", "sv", "vhd", "vhdl", "vh", "svh", "pins", "json"};
+const QStringList textTypes{"pld", "pds", "abl", "cupl", "si", "inc", "dev", "v", "sv", "vhd", "vhdl", "vh", "svh", "pins", "json", "synth", "rtlmap", "jed", "doc",
                             "lst", "so", "wo", "vcd", "vo", "sdo", "sim", "fit", "tal", "txt", "edf", "pla"};
 
 qint64 fileReadLimit(const QString &path) {
@@ -299,8 +299,9 @@ class Workspace : public QObject {
         QString primary = phase == "simulate" || phase == "jedec"
                               ? info.path() + '/' + info.completeBaseName() + ".si"
                               : info.filePath();
-        const QString generated = VerilogProject::companion(info.filePath(), "synth");
-        if (phase == "compile" && VerilogProject::isSource(info.filePath()) && QFileInfo::exists(generated))
+        // Later phases report lines of the CUPL text written for RTL, ABEL-HDL and PALASM sources.
+        const QString generated = VerilogProject::cuplText(info.filePath());
+        if (phase == "compile" && generated != info.filePath() && QFileInfo::exists(generated))
             primary = generated;
         const auto list =
             catalog.parseToolOutput(output.mid(phaseOffset), primary, readText(readFile(primary)));
@@ -550,8 +551,9 @@ class Workspace : public QObject {
                 return error(socket, 400, "Unknown job action");
             const bool jed = next == "jedec" || next == "compare";
             if (selected.isEmpty() || (jed ? QFileInfo(selected).suffix().toLower() != "jed" : !VerilogProject::isDesign(selected)))
-                return error(socket, 400, jed ? "Select a JEDEC file" : "Select a CUPL, PALASM, Verilog or VHDL source file to build");
-            if ((next == "simulate" || next == "jedec") &&
+                return error(socket, 400, jed ? "Select a JEDEC file" : "Select a CUPL, ABEL-HDL, PALASM, Verilog or VHDL source file to build");
+            // An ABEL-HDL build writes the .si from the test vectors of the module.
+            if ((next == "jedec" || (next == "simulate" && !VerilogProject::isAbel(selected))) &&
                 !QFileInfo::exists(QFileInfo(selected).path() + '/' +
                                    QFileInfo(selected).completeBaseName() + ".si"))
                 return error(socket, 400, "This design needs a matching .si vector file");
@@ -700,8 +702,7 @@ class Workspace : public QObject {
                                     ".sim");
             const bool compiled =
                 simInfo.exists() && simInfo.lastModified() >= sourceInfo.lastModified();
-            const QString metadata = VerilogProject::isSource(file)
-                ? VerilogProject::companion(file, "synth") : file;
+            const QString metadata = VerilogProject::cuplText(file);
             if (compiled)
                 document.loadCompanionMetadata(metadata);
             QString sourceText = readText(readFile(metadata));

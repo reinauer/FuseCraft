@@ -302,6 +302,35 @@ int main(int argc, char **argv) {
         check(!run(runner, options, stimulus, false, &error) && get(options.outputPath) == saved,
               "compiler failure preserves the previous recording", error);
     }
+    {
+        // An ABEL-HDL module reads @include files relative to the file that names them.
+        const QDir abel(dir.filePath(QStringLiteral("abel")));
+        check(QDir().mkpath(abel.filePath(QStringLiteral("inc"))), "create ABEL-HDL include folder");
+        TimingSimulationOptions abelOptions = options;
+        abelOptions.projectDirectory = abel.absolutePath();
+        abelOptions.sourcePath = abel.filePath(QStringLiteral("timed.abl"));
+        abelOptions.simulationPath = abel.filePath(QStringLiteral("timed.si"));
+        abelOptions.outputPath = abel.filePath(QStringLiteral("timed.timing.vcd"));
+        abelOptions.compilerArguments << QStringLiteral("f1502plcc44");
+        check(put(abelOptions.sourcePath, "module timed\nclk pin 43;\n@include 'inc/pins.inc'\n"
+                  "q pin 17 istype 'reg';\nequations\ny = a & b;\nq.clk = clk;\nq := a;\nz = a;\nz.oe = en;\nend\n") &&
+                  put(abel.filePath(QStringLiteral("inc/pins.inc")), "a, b, en pin 4, 5, 6;\n@include 'outputs.inc'\n") &&
+                  put(abel.filePath(QStringLiteral("inc/outputs.inc")), "y pin 16 istype 'com';\nz pin 18 istype 'com';\n") &&
+                  put(abelOptions.simulationPath, si.toUtf8()),
+              "write ABEL-HDL timing project");
+        const bool abelRun = run(runner, abelOptions, stimulus, false, &error);
+        check(abelRun, "ABEL-HDL timing compiles a snapshot with its nested includes", error + runner.log());
+        VcdDocument abelRecording;
+        if (abelRun && abelRecording.loadFile(abelOptions.outputPath, &error)) {
+            const auto y = abelRecording.matchingSignals({QStringLiteral("y")});
+            check(!y.isEmpty() && abelRecording.valueAt(y[0], 100000) == QStringLiteral("0") &&
+                      abelRecording.valueAt(y[0], 125000) == QStringLiteral("1"),
+                  "ABEL-HDL fit shows the SDF propagation delay");
+        }
+        check(!QFileInfo::exists(abel.filePath(QStringLiteral("timed.jed"))) &&
+                  !QFileInfo::exists(abel.filePath(QStringLiteral("timed.synth"))),
+              "ABEL-HDL timing leaves the project without build artifacts");
+    }
     TimingSimulationOptions xc = options;
     xc.sourcePath = dir.filePath(QStringLiteral("xctiming.pld"));
     xc.simulationPath = dir.filePath(QStringLiteral("xctiming.si"));

@@ -62,7 +62,8 @@
 
 namespace {
 QString companionDesign(const QString &base) {
-    for (const auto &extension : {QStringLiteral(".pld"), QStringLiteral(".v"), QStringLiteral(".sv"), QStringLiteral(".vhd"), QStringLiteral(".vhdl")}) {
+    for (const auto &extension : {QStringLiteral(".pld"), QStringLiteral(".pds"), QStringLiteral(".abl"),
+                                  QStringLiteral(".v"), QStringLiteral(".sv"), QStringLiteral(".vhd"), QStringLiteral(".vhdl")}) {
         const QString source = SimDocument::findCompanionFile(base, extension);
         if (!source.isEmpty()) return source;
     }
@@ -1543,8 +1544,10 @@ void MainWindow::refreshTimingReport() {
         timingDeviceLibrary_.loadLibrary(libraryPath);
     const DeviceInfo device = timingDeviceLibrary_.findDevice(doc_.header.device);
     QString source;
-    if (!pldPath.isEmpty() && ProjectAccess::ensureFile(pldPath, this, nullptr, false)) {
-        QFile file(pldPath);
+    // PALASM and ABEL-HDL pins are read from the CUPL text of the last build.
+    const QString cuplPath = VerilogProject::isTranslated(pldPath) ? VerilogProject::cuplText(pldPath) : pldPath;
+    if (!pldPath.isEmpty() && ProjectAccess::ensureFile(cuplPath, this, nullptr, false)) {
+        QFile file(cuplPath);
         if (file.open(QIODevice::ReadOnly)) source = QString::fromLatin1(file.readAll());
     }
     if (VerilogProject::isSource(pldPath)) {
@@ -1898,7 +1901,7 @@ bool MainWindow::runTimingSimulation(quint64 vectorPeriodPs, bool interactive, Q
     if (source.isEmpty() && !doc_.header.name.isEmpty())
         source = companionDesign(QFileInfo(doc_.filePath).dir().filePath(doc_.header.name));
     if (source.isEmpty()) {
-        if (errorOut) *errorOut = QStringLiteral("No companion CUPL, Verilog or VHDL source was found for these vectors.");
+        if (errorOut) *errorOut = QStringLiteral("No companion CUPL, PALASM, ABEL-HDL, Verilog or VHDL source was found for these vectors.");
         return false;
     }
     if (!ProjectAccess::ensureDirectory(QFileInfo(source).absolutePath(), this, errorOut, interactive)) return false;

@@ -29,7 +29,7 @@ const labels = {
     label: 'File name',
     placeholder: 'logic.pld',
     description: 'Add a design, simulation vectors, or a shared include.',
-    hint: '.pld · .v · .sv · .vhd · .vhdl · .si · .pins · .json — folders such as logic/counter.pld work too.',
+    hint: '.pld · .abl · .pds · .v · .sv · .vhd · .vhdl · .si · .pins · .json — folders such as logic/counter.pld work too.',
     submit: 'Create file',
     icon: FilePlus2,
   },

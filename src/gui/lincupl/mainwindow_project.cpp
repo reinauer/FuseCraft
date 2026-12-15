@@ -106,7 +106,8 @@ bool MainWindow::closeProject() {
     for (const QString &ext : {QStringLiteral("si"), QStringLiteral("doc"), QStringLiteral("jed"),
                                QStringLiteral("lst"), QStringLiteral("abs"), QStringLiteral("sim"),
                                QStringLiteral("pla"), QStringLiteral("so"), QStringLiteral("fit"),
-                               QStringLiteral("pin"), QStringLiteral("io"), QStringLiteral("cupl")}) {
+                               QStringLiteral("pin"), QStringLiteral("io"), QStringLiteral("cupl"),
+                               QStringLiteral("synth")}) {
         const QString f = findCompanionFile(m_projectPld, ext);
         if (!f.isEmpty()) {
             projectFiles << f;
@@ -250,7 +251,7 @@ void MainWindow::actionNewProject() {
         path = QFileDialog::getSaveFileName(
             this, QStringLiteral("Save New Project Design"),
             QDir(defDir).filePath(s.name + QStringLiteral(".pld")),
-            QStringLiteral("Logic Designs (*.pld *.PLD *.pds *.PDS *.v *.sv *.vhd *.vhdl);;All Files (*)"));
+            QStringLiteral("Logic Designs (*.pld *.PLD *.pds *.PDS *.abl *.ABL *.v *.sv *.vhd *.vhdl);;All Files (*)"));
         if (path.isEmpty()) {
             return;
         }
@@ -273,7 +274,7 @@ void MainWindow::actionOpenProject() {
     }
     const QString path = QFileDialog::getOpenFileName(
         this, QStringLiteral("Open Project"), startDir,
-        QStringLiteral("Logic Designs (*.pld *.PLD *.pds *.PDS *.v *.sv *.vhd *.vhdl);;All Files (*)"));
+        QStringLiteral("Logic Designs (*.pld *.PLD *.pds *.PDS *.abl *.ABL *.v *.sv *.vhd *.vhdl);;All Files (*)"));
     if (!path.isEmpty()) {
         openProject(path);
     }

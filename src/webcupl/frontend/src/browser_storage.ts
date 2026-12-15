@@ -31,6 +31,7 @@ export interface BrowserPersistence {
 const sourceTypes = new Set([
   'pld',
   'pds',
+  'abl',
   'si',
   'inc',
   'dev',
@@ -109,7 +110,7 @@ function checkedSourcePath(path: string): string {
   checkedPath(path);
   if (!sourceTypes.has(suffix(path)))
     throw new Error(
-      'Choose a CUPL, PALASM, Verilog, VHDL, vector, include, device, pins or JSON source file',
+      'Choose a CUPL, ABEL-HDL, PALASM, Verilog, VHDL, vector, include, device, pins or JSON source file',
     );
   const directories = path.split('/').slice(0, -1);
   if (

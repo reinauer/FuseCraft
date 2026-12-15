@@ -46,6 +46,10 @@ QString MainWindow::designDevice(const QString &source) const {
         VerilogProject project;
         return VerilogProject::load(source, &project) ? project.device : QString();
     }
+    // The device statement of a PALASM or ABEL-HDL source is in its own
+    // syntax; its CUPL translation names the device the last build used.
+    if (VerilogProject::isTranslated(source))
+        return extractPldDeviceMnemonic(readText(VerilogProject::cuplText(source)));
     if (auto *editor = editorForPath(source)) return extractPldDeviceMnemonic(editor->toPlainText());
     return extractPldDeviceMnemonic(readText(source));
 }

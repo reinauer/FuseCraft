@@ -108,6 +108,11 @@ MainWindow::PinPlacementPlan MainWindow::planPinPlacement(PinPlacement mode) con
         plan.error = QStringLiteral("Edit this RTL project's .pins constraints to change its pin assignments.");
         return plan;
     }
+    if (VerilogProject::isTranslated(pld)) {
+        plan.error = QStringLiteral("Edit the pin declarations of this %1 source to change its pin assignments.")
+            .arg(VerilogProject::isAbel(pld) ? QStringLiteral("ABEL-HDL") : QStringLiteral("PALASM"));
+        return plan;
+    }
     const QFileInfo pldInfo(pld);
 
     QString text;
