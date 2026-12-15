@@ -62,6 +62,15 @@ declaration says <tt>REGISTERED</tt> (or <tt>REG</tt>);
 the last pin of the package in a pin list, and <tt>NODE n name</tt>
 declarations, name buried nodes of the device.  A pin that no equation
 names is left out of the CUPL source as a comment.</p>
+<p>A declaration may name several pins at once, as a vector.  The pin
+numbers and the indices are lists of numbers and ranges, in either
+direction, and a slash makes every bit active low:</p>
+<pre>PIN 2..9      D[7..0]           ; pin 2 is D[7], pin 9 is D[0]
+PIN 17,16,14  S[2..0]
+PIN 19..12    /Q[0..7]  REGISTERED
+PIN 3         A[4]              ; one bit of a vector</pre>
+<p>A bit <tt>D[7]</tt> is <tt>D7</tt> in the CUPL source (<tt>D7_</tt>
+when another signal is already called <tt>D7</tt>).</p>
 <p>Names are not case sensitive.  A name that is a CUPL keyword
 (<tt>NAME</tt>, <tt>DATE</tt>, <tt>NODE</tt>, ...) gets a trailing
 underscore in the CUPL source, with a warning.</p>
@@ -122,6 +131,16 @@ describe what the device does anyway and are left out of the CUPL
 source.  A <tt>.TRST</tt> equation for an output without an enable term
 is left out with a warning.</p>
 
+<h3 id="vectors">Vectors</h3>
+<p>Wherever an equation names a signal it may name bits of a vector:
+<tt>D[3..0]</tt>, <tt>D[7,5,1]</tt>, <tt>D[2]</tt>.  Operators work bit
+by bit; a single signal or a number goes with a vector of any width.  A
+number's bits are taken from the right, so <tt>D[3..0] = #b0101</tt> puts
+1 on <tt>D[2]</tt> and <tt>D[0]</tt>.  An equation for a vector is one
+equation per bit:</p>
+<pre>Q[3..0]      := D[3..0] :+: Q[3..0]
+Q[3..0].TRST  = OE</pre>
+
 <h2 id="devices">Devices</h2>
 <p>The <tt>CHIP</tt> line names the device by its CUPL name
 (<tt>g22v10</tt>) or by a part number: <tt>PAL16R4</tt>,
@@ -165,9 +184,8 @@ a <tt>.si</tt> file that cupl wrote before is removed.</p>
 
 <h2 id="unsupported">Not supported</h2>
 <p><tt>STRING</tt>, <tt>GROUP</tt>, <tt>CASE</tt>, <tt>IF</tt>,
-<tt>STATE</tt> segments, vectors (<tt>D[0..7]</tt>), pins without a
-number (<tt>PIN ?</tt>) and other functional equations stop the
-translation with an error.  A <tt>SIGNATURE</tt> is not written to the
+<tt>STATE</tt> segments, pins without a number (<tt>PIN ?</tt>) and
+other functional equations stop the translation with an error.  A <tt>SIGNATURE</tt> is not written to the
 JEDEC file (warning).  Designs in the older format without keywords (no
 <tt>CHIP</tt> and <tt>EQUATIONS</tt>) are not read.</p>
 

@@ -75,6 +75,20 @@ that no equation names is left out of the CUPL source as a comment, so
 that it does not keep the compiler from a device mode without that
 input.
 
+A declaration may name several pins at once, as a vector. The pin numbers
+and the indices are lists of numbers and ranges, in either direction,
+and a slash makes every bit active low:
+
+```text
+PIN 2..9      D[7..0]           ; pin 2 is D[7], pin 9 is D[0]
+PIN 17,16,14  S[2..0]
+PIN 19..12    /Q[0..7]  REGISTERED
+PIN 3         A[4]              ; one bit of a vector
+```
+
+A bit `D[7]` is `D7` in the CUPL source (`D7_` when another signal is
+already called `D7`).
+
 Names are not case sensitive. A name that is a CUPL keyword (`NAME`,
 `DATE`, `NODE`, ...) gets a trailing underscore in the CUPL source, with
 a warning.
@@ -133,11 +147,18 @@ An output that is always registered (the PAL16R8 outputs) or that has a
 `.CLKF` equation is registered also when its equation is written with
 `=`.
 
-A `.CLKF` equation that names the dedicated clock pin of the device and a
-`.TRST` equation of a registered output that names its dedicated enable
-pin (pin 11 of a PAL16R8 or GAL16V8, pin 13 of a PAL20R8) describe what
-the device does anyway and are left out of the CUPL source. A `.TRST`
-equation for an output without an enable term is left out with a warning.
+### Vectors
+
+Wherever an equation names a signal it may name bits of a vector:
+`D[3..0]`, `D[7,5,1]`, `D[2]`. Operators work bit by bit; a single signal
+or a number goes with a vector of any width. A number's bits are taken
+from the right, so `D[3..0] = #b0101` puts 1 on `D[2]` and `D[0]`. An
+equation for a vector is one equation per bit:
+
+```text
+Q[3..0]      := D[3..0] :+: Q[3..0]
+Q[3..0].TRST  = OE
+```
 
 ## Devices
 
@@ -191,10 +212,10 @@ unchanged.
 
 ## Not supported
 
-`STRING`, `GROUP`, `CASE`, `IF`, `STATE` segments, vectors (`D[0..7]`),
-pins without a number (`PIN ?`) and functional equations other than the
-ones above stop the translation with an error. A `SIGNATURE` is not
-written to the JEDEC file (warning).
+`STRING`, `GROUP`, `CASE`, `IF`, `STATE` segments, pins without a
+number (`PIN ?`) and functional equations other than the ones above
+stop the translation with an error. A `SIGNATURE` is not written to the
+JEDEC file (warning).
 
 Designs in the older format without keywords (a device line, a pattern
 line and the pin list, no `CHIP` and `EQUATIONS`) are not read.

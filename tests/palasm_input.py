@@ -159,6 +159,24 @@ Y = A * IN15 + B * /C
 PIN 1 = A; PIN 2 = B; PIN 3 = C; PIN 15 = IN15; PIN 19 = Y;
 Y = A & IN15 # B & !C;
 ''', False),
+    ('vector', HEADER.format(title='Vectors') + '''
+CHIP VEC PALCE16V8
+PIN 1 CLK
+PIN 2..4 D[2..0]                        ; pin 2 is D[2]
+PIN 7 D2                                ; D[2] is D2_ in the CUPL source
+PIN 11 /OE
+PIN 19..17 Q[2..0] REGISTERED
+PIN 16 /Y
+EQUATIONS
+Q[2..0] := D[2..0] :+: Q[2..0]
+Q[2..0].TRST = OE
+Y = /D[1] * D[0] + D2
+''', '''Name vector; Device g16v8;
+PIN 1 = CLK; PIN 2 = D2_; PIN 3 = D1; PIN 4 = D0; PIN 7 = D2;
+PIN 11 = !OE; PIN 19 = Q2; PIN 18 = Q1; PIN 17 = Q0; PIN 16 = !Y;
+Q2.d = D2_ $ Q2; Q1.d = D1 $ Q1; Q0.d = D0 $ Q0;
+Y = !D1 & D0 # D2;
+''', 'R17=a,R18=b,R19=c'),
 ]
 
 SIMULATION = HEADER.format(title='Simulation') + '''
@@ -241,6 +259,19 @@ EQUATIONS
 Y = A
 /Y = A
 ''', "'Y' already has an equation (line 11)"),
+    ('width', HEADER.format(title='x') + '''CHIP X PAL16L8
+PIN 2..4 D[2..0]
+PIN 5,6 S[1..0]
+PIN 17..19 Y[2..0]
+EQUATIONS
+Y[2..0] = D[2..0] * S[1..0]
+''', 'a vector of 3 bits and one of 2 bits'),
+    ('bits', HEADER.format(title='x') + '''CHIP X PAL16L8
+PIN 2..4 D[1..0]
+PIN 19 Y
+EQUATIONS
+Y = D[0]
+''', '3 pin numbers for 2 bits of D'),
     ('device', HEADER.format(title='x') + '''CHIP X PAL99Z9
 PIN 2 A
 PIN 19 Y
