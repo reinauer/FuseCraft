@@ -926,8 +926,118 @@ static int push_not(emitter *e, int node)
     }
 }
 
+/* ------------------------------------------------------------ vectors */
+
+/* The test vectors as simulation input. Its values are those of the CUPL
+ * variables: the ABEL-HDL value of a column, inverted for !x in the
+ * header, for an active-low signal and for an inverter between macrocell
+ * and pin. Signals of several sections share one column; a column a
+ * section leaves out keeps its last input level, is an unknown input
+ * before it has one, or is not checked. */
+static void write_vectors(emitter *e, FILE *si, const char *dev, const char *design_name)
+{
+    abel_design *d = e->d;
+    int *column = malloc(sizeof(int) * (size_t)(d->nsigs ? d->nsigs : 1));
+    int *order = malloc(sizeof(int) * (size_t)(d->nsigs ? d->nsigs : 1));
+    char *last = malloc((size_t)(d->nsigs ? d->nsigs : 1) + 1);
+    if (!column || !order || !last) {
+        abel_error(e->diag, NULL, 0, "out of memory");
+        goto done;
+    }
+    int ncols = 0;
+    for (int s = 0; s < d->nsigs; s++) column[s] = -1;
+    for (int v = 0; v < d->nvecs; v++) {
+        abel_vectors *t = &d->vecs[v];
+        for (int i = 0; i < t->nin + t->nout; i++) {
+            int s = t->sig[i];
+            if (column[s] >= 0) continue;
+            if (d->sigs[s].is_node) {
+                abel_warning(e->diag, t->file, t->line,
+                             "%s is a node; the test vectors check pins only", d->sigs[s].name);
+                column[s] = -2;
+                continue;
+            }
+            column[s] = ncols;
+            order[ncols++] = s;
+        }
+    }
+    if (!ncols) goto done;
+    fprintf(si, "/* Generated from the ABEL-HDL module %s; edit the .abl source instead. */\n",
+            d->module ? d->module : "?");
+    fprintf(si, "Name     %s;\nPartNo   00;\nRevision 01;\nDate     ;\nDesigner ;\n"
+                "Company  ;\nAssembly ;\nLocation ;\nDevice   %s;\n\nORDER:",
+            design_name, dev);
+    int col = 6;
+    for (int c = 0; c < ncols; c++) {
+        const char *name = d->sigs[order[c]].cname;
+        if (col + (int)strlen(name) > 76) {
+            fputs("\n      ", si);
+            col = 6;
+        }
+        fprintf(si, " %s%s", name, c + 1 < ncols ? "," : ";");
+        col += (int)strlen(name) + 2;
+    }
+    fputs("\n\nVECTORS:\n", si);
+    memset(last, 0, (size_t)ncols);     /* 0: no input level yet */
+    for (int v = 0; v < d->nvecs; v++) {
+        abel_vectors *t = &d->vecs[v];
+        int width = t->nin + t->nout;
+        for (int r = 0; r < t->nrows; r++) {
+            const char *row = t->vals + (size_t)r * (size_t)width;
+            char line[1024 + 1];
+            char *buf = ncols < 1024 ? line : malloc((size_t)ncols + 1);
+            if (!buf) break;
+            /* columns left out keep their last input level, or are
+             * not checked */
+            for (int c = 0; c < ncols; c++)
+                buf[c] = last[c] ? last[c] : e->info[order[c]].role == ROLE_INPUT ? 'X' : 'N';
+            for (int i = 0; i < width; i++) {
+                int s = t->sig[i];
+                int c = column[s];
+                if (c < 0) continue;
+                const abel_signal *sg = &d->sigs[s];
+                char ch = row[i];
+                if (i < t->nin) {
+                    /* the variable of an input pin has the value of the
+                     * ABEL-HDL signal */
+                    int flip = t->neg[i];
+                    if (ch == 'X') ch = '0';      /* a don't care input is 0 */
+                    switch (ch) {
+                    case '0': case '1': ch = (char)(flip ? '0' + '1' - ch : ch); break;
+                    case 'C': ch = flip ? 'K' : 'C'; break;
+                    case 'K': ch = flip ? 'C' : 'K'; break;
+                    case 'U': ch = flip ? '0' : '1'; break;
+                    case 'D': ch = flip ? '1' : '0'; break;
+                    default: ch = 'X'; break;    /* .Z. .F. .P. */
+                    }
+                    buf[c] = ch;
+                    last[c] = ch == 'C' ? '0' : ch == 'K' ? '1' : ch;
+                } else {
+                    int flip = t->neg[i] ^ sg->active_low ^ e->info[s].p;
+                    switch (ch) {
+                    case '0': ch = flip ? 'H' : 'L'; break;
+                    case '1': ch = flip ? 'L' : 'H'; break;
+                    case 'Z': ch = 'Z'; break;
+                    default: ch = 'N'; break;    /* .X.: not checked */
+                    }
+                    buf[c] = ch;
+                    last[c] = 0;
+                }
+            }
+            buf[ncols] = '\0';
+            fprintf(si, "%s\n", buf);
+            if (buf != line) free(buf);
+        }
+    }
+    if (ferror(si)) abel_error(e->diag, NULL, 0, "cannot write the test vectors");
+done:
+    free(column);
+    free(order);
+    free(last);
+}
+
 int abel_emit(abel_design *d, const char *library, const char *device, const char *design_name,
-              FILE *out, abel_diag *diag, char *chosen, size_t chosen_size)
+              FILE *out, FILE *si, abel_diag *diag, char *chosen, size_t chosen_size)
 {
     emitter e;
     char dev[64];
@@ -970,6 +1080,7 @@ int abel_emit(abel_design *d, const char *library, const char *device, const cha
         fputs(";\n", out);
     }
     if (ferror(out)) abel_error(diag, NULL, 0, "cannot write the CUPL equations");
+    if (si && d->nvecs && !diag->errors) write_vectors(&e, si, dev, design_name);
 done:
     free(l.v);
     free(e.info);

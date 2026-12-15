@@ -42,7 +42,8 @@ This release covers the core of the language:
 | `=`, `:=`, `?=`, `?:=` | yes (see [Don't cares](#dont-cares)) |
 | `when` ... `then` ... `else`, blocks `{ }`, `enable` | yes |
 | dot extensions | see [Dot extensions](#dot-extensions) |
-| `test_vectors`, `trace` | skipped with a warning |
+| `test_vectors` | yes; written as simulation input (see [Test vectors](#test-vectors)) |
+| `trace` | ignored |
 | `truth_table` with `->` and `:>` | yes (see [Truth tables](#truth-tables)) |
 | `state_diagram` with `state`, `goto`, `if`-`then`-`else`, `case`-`endcase`, `with`, state outputs and `-> state_out` | yes (see [State diagrams](#state-diagrams)) |
 | `macro`, `@if`/`@repeat` and the other text directives, `fuses`, `xor_factors`, `library`, `interface`, `functional_block`, symbolic states (`state_register`, `async_reset`, `sync_reset`) | not supported yet; reported as errors (`library`, `property` and `options` are ignored with a warning) |
@@ -187,6 +188,44 @@ applies, the pins of D registers go to 0, whatever the inversion of the
 output or its active-low name; T, JK and SR registers (`'reg_t'`,
 `'reg_jk'`, `'reg_sr'`) keep their value. With `-> state_out` the next
 state goes to the combinational outputs `state_out` instead.
+
+## Test vectors
+
+The `test_vectors` of a module are written to `<name>.si`, which `-s`
+simulates with csim and, with `-j`, adds to the JEDEC file:
+
+```sh
+cupl -j -s -u lincupl.dl g22v10 counter.abl
+```
+
+```text
+test_vectors ([clk, rst] -> [q1, q0])
+  [.C., 1] -> 0;
+  [.C., 0] -> 1;
+```
+
+| ABEL-HDL value | input | output |
+|---|---|---|
+| `0`, `1` | drives the signal | expects the signal |
+| `.X.` | 0 | not checked |
+| `.Z.` | not driven | expects high impedance |
+| `.C.`, `.K.` | pulse 0-1-0, 1-0-1 | |
+| `.U.`, `.D.` | goes to 1, to 0 | |
+| `.F.` | not driven | |
+
+Values are those of the signals, so an active-low output (`!y pin`)
+expected at 1 is a low pin. A set in the header takes one value for
+the whole set: with `Q = [q1, q0]`, the header `[clk, Q]` takes
+`[.C., 2]`. Several `test_vectors` sections are written
+one after the other, in one set of columns; a signal a section leaves
+out keeps its last input level (unknown before it has one) or is not
+checked. Test vectors check
+pins; nodes in them are skipped with a warning, and `.P.` (preload) is
+not supported.
+
+A `<name>.si` that was not written from ABEL-HDL is never overwritten:
+the compiler warns and simulates that file. A generated one is removed
+when the module no longer has test vectors.
 
 ## Don't cares
 

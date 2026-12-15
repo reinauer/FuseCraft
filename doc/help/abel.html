@@ -43,7 +43,8 @@ numbers in all bases and <tt>@radix</tt>, all operators,
 <tt>@alternate</tt>, the assignments <tt>=</tt>, <tt>:=</tt>, <tt>?=</tt>
 and <tt>?:=</tt>, <tt>when</tt>-<tt>then</tt>-<tt>else</tt>, blocks,
 <tt>enable</tt>, the dot extensions, truth tables and state diagrams.
-Test vectors are skipped with a warning.  Macros, the text directives,
+Test vectors become simulation input (see below).  Macros, the text
+directives,
 symbolic states,
 <tt>fuses</tt>, <tt>xor_factors</tt>, interfaces and functional blocks
 are reported as not supported.</p>
@@ -57,6 +58,18 @@ or transition that leaves an output unspecified makes its pin 0: an
 active-low output is then 1, and a D register's pin goes to 0 when no
 transition applies.  T, JK and SR registers keep their state instead.
 Where several <tt>case</tt> items apply, the first is taken.</p>
+
+<h2 id="vectors">Test vectors</h2>
+<p>The <tt>test_vectors</tt> sections are written to
+<tt>&lt;name&gt;.si</tt>; <tt>cupl -s</tt> simulates them with
+<a href="sim-overview.html">csim</a> and, with <tt>-j</tt>, adds them to
+the JEDEC file.  Values are those of the signals: an active-low output
+expected at 1 is a low pin.  <tt>.X.</tt> drives an input at 0 and
+leaves an output unchecked,
+<tt>.Z.</tt> expects high impedance, <tt>.C.</tt> and <tt>.K.</tt> pulse
+a clock, <tt>.U.</tt> and <tt>.D.</tt> set it to 1 or 0.  A
+<tt>.si</tt> file that was not written from ABEL-HDL is never
+overwritten.</p>
 
 <p>Messages about the ABEL-HDL source give its file and line.  Messages
 of the later phases name the CUPL signals; their line numbers refer to
