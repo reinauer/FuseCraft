@@ -12,7 +12,7 @@ from jedsim_isplsi import images as lsi_images
 from jedsim_flash370 import images
 from jedsim_max5lab import images as lab_images
 from jedsim_max7000 import images as max7_images
-from jedsim_max9000 import images as max9_images, BALLS
+from jedsim_max9000 import images as max9_images
 from jedsim_max5000 import images as max5_images
 from jedsim_cr2 import images as cr2_images
 from jedsim_classic import image
@@ -75,8 +75,8 @@ def check():
         path.write_bytes(Path('m9.pof').read_bytes())
         rows = [a+b for a, b in zip(meta['steps'], meta['expect'])]
         vectors(meta['pins'].values(), rows)
-        if part[-5:] in BALLS:
-            vectors(['BALL_' + b for b in BALLS[part[-5:]].split()], rows)
+        if meta['balls']:
+            vectors(['BALL_' + b for b in meta['balls']], rows)
     for part, meta in max5_images():
         path.write_bytes(Path('max.jed').read_bytes())
         vectors(meta['pins'].values(), ['000Z', '101L', '1C1H', '000Z', '0C1L',
