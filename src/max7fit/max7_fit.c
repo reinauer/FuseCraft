@@ -43,13 +43,21 @@
  *    selection, so the two LABs are matched together. Where that falls
  *    short, buried nodes move to other cells and LABs and open pins to
  *    other pads: a random search that now and then takes a worse
- *    placement (annealing), in more rounds while it gets closer. The
- *    caller can help a fit that fails: a node behind a pin may get its
- *    sum, or the terms its cell cannot hold, from another cell
- *    (max7_split), an
- *    enable from a cell that repeats it (max7_oe_buffer), and a register
- *    with a preset no setting takes may hold its complement with a
- *    clear (max7_unfold).
+ *    placement (annealing), in more rounds while it gets closer. Where
+ *    that falls short too, the search starts again from the first
+ *    placement, after three steps. Nodes leave a LAB that reads more
+ *    than 36 signals, and the source of an enable that no global enable
+ *    reaches goes to a cell one reaches. Which cell of its LAB a node
+ *    takes decides the lines its signal can use, so the nodes move within
+ *    their LABs, and open pins to other pads: the best single move while
+ *    one gives more signals a line, then the search with moves within the
+ *    LABs only. The search with all moves follows where signals are
+ *    still without a line, and the better of the two placements stays.
+ *    The caller can help a fit that fails: a node behind a pin may get
+ *    its sum, or the terms its cell cannot hold, from another cell
+ *    (max7_split), an enable from a cell that repeats it
+ *    (max7_oe_buffer), and a register with a preset no setting takes may
+ *    hold its complement with a clear (max7_unfold).
  * 5. The configuration: settings, terms (each literal on the line that
  *    carries its signal), lines, enables and pads.
  *
@@ -212,6 +220,7 @@ typedef struct {
     int second;                 /* the second clock: 0 unused, 1 GCLK2, 2 GCLK1 inverted */
     int lab_miss[M7_CELLS / 16];/* repair(): the signals of a LAB (or pair) without a line */
     int fill_order[M7_CELLS / 16];
+    int in_lab;                 /* repair(): nodes move within their LAB only */
     /* routing */
     int *src_line;              /* per LAB line: the signal on it, -1 */
     int oe_sig[M7_OES], oe_neg[M7_OES], n_oe;
@@ -1464,13 +1473,12 @@ static int repair_cost(F *f, int *miss, unsigned dirty)
     return cost;
 }
 
-/* a random move: node i to another cell, swapped with the node there if
- * that has the same lenders; 1 if made (*undo_* to take it back) */
-static int move_node(F *f, int i, int *undo_other, int *undo_cell)
+/* node i to cell c, swapped with the node there if that has the same
+ * lenders; 1 if made (*undo_* to take it back) */
+static int move_node_to(F *f, int i, int c, int *undo_other, int *undo_cell)
 {
     NI *ni = &f->ni[i];
-    int old = ni->cell, lab = ni->lab;
-    int c = rnd(f) % 2 ? lab * 16 + (int)(rnd(f) % 16) : (int)(rnd(f) % f->part->cells);
+    int old = ni->cell;
     if (c == old) return 0;
     int other = f->cell_node[c];
     if (other >= 0 && (!movable_node(f, other) || f->ni[other].donors != ni->donors)) return 0;
@@ -1490,6 +1498,13 @@ static int move_node(F *f, int i, int *undo_other, int *undo_cell)
     return 0;
 }
 
+/* a random move: node i to another cell of its LAB or of the device */
+static int move_node(F *f, int i, int *undo_other, int *undo_cell)
+{
+    int c = f->in_lab || rnd(f) % 2 ? f->ni[i].lab * 16 + (int)(rnd(f) % 16) : (int)(rnd(f) % f->part->cells);
+    return move_node_to(f, i, c, undo_other, undo_cell);
+}
+
 static void unmove_node(F *f, int i, int other, int old)
 {
     int c = f->ni[i].cell;
@@ -1499,12 +1514,12 @@ static void unmove_node(F *f, int i, int other, int old)
     if (other >= 0) put_node(f, other, c);
 }
 
-/* an open input to another free pad; 1 if moved (old pin in *undo) */
-static int move_input(F *f, int s, int *undo)
+/* an open input to the free pad of cell c; 1 if moved (old pin in *undo) */
+static int move_input_to(F *f, int s, int c, int *undo)
 {
     int old_pin = f->sig_pin[s];
     int old_slot = max7_pad_slot(f->part, max7_pin_cell(f->part, old_pin));
-    int c = (int)(rnd(f) % f->part->cells), slot = max7_pad_slot(f->part, c);
+    int slot = max7_pad_slot(f->part, c);
     if (slot < 0 || !max7_slot_pin(f->part, slot) || is_jtag_slot(f, slot) || f->slot_in[slot] >= 0 ||
         f->cell_out[c] >= 0)
         return 0;
@@ -1515,12 +1530,200 @@ static int move_input(F *f, int s, int *undo)
     return 1;
 }
 
+/* an open input to another free pad, at random */
+static int move_input(F *f, int s, int *undo)
+{
+    return move_input_to(f, s, (int)(rnd(f) % f->part->cells), undo);
+}
+
 static void unmove_input(F *f, int s, int old_pin)
 {
     int slot = max7_pad_slot(f->part, max7_pin_cell(f->part, f->sig_pin[s]));
     f->slot_in[slot] = -1;
     f->slot_in[max7_pad_slot(f->part, max7_pin_cell(f->part, old_pin))] = s;
     f->sig_pin[s] = old_pin;
+}
+
+/* an input the design leaves open, on an I/O pad: it can move to another */
+static int open_input(F *f, int s)
+{
+    const XSig *x = &f->net->sig[s];
+    return x->kind == XS_PAD_IN && !x->pin && f->sig_pin[s] && max7_pin_dedicated(f->part, f->sig_pin[s]) < 0;
+}
+
+/* what pack_labs() minimizes: the output enables no global enable
+ * reaches (each weighs as much as 16 signals: other nodes can leave a
+ * LAB, but few cells reach an enable), the signals beyond the 36 lines
+ * of a LAB and the shared expanders no cell of their LAB holds (in
+ * *over), then the signals LABs read near their lines */
+static int pack_cost(F *f, int *over)
+{
+    int near = 0;
+    *over = route_oe(f) * 16;
+    for (int lab = 0; lab < f->labs; lab++) {
+        if (f->lab_in[lab] > M7_LINES) *over += f->lab_in[lab] - M7_LINES;
+        *over += host_deficit(f, lab);
+        if (f->lab_in[lab] > M7_LINES - 4) near += f->lab_in[lab] - (M7_LINES - 4);
+    }
+    return *over * 256 + near;
+}
+
+/* A LAB that reads more signals than it has lines, or holds more shared
+ * expanders than its cells can, gives nodes to other LABs, and a node
+ * that is the source of an output enable no global enable reaches goes
+ * to a cell one reaches: each step makes the move of such a node to a
+ * free cell (of another LAB, for the first), or its swap with the node
+ * there, that leaves the fewest signals without a line, until no move
+ * takes one off. */
+static void pack_labs(F *f)
+{
+    int over, cost = pack_cost(f, &over);
+    char *enable = xalloc((size_t)f->net->n_sig);
+    for (int v = 0; v < f->n_oe; v++)
+        for (int a = 0; a < f->n_alt[v]; a++) enable[f->oe_alt[v][a]] = 1;
+    while (over > 0) {
+        int best_i = -1, best_c = -1, best_cost = cost, oe = route_oe(f);
+        for (int i = 0; i < f->net->n_node; i++) {
+            if (!movable_node(f, i) || f->ni[i].cell < 0) continue;
+            int lab = f->ni[i].lab, en = oe && enable[f->net->node[i].sig];
+            if (f->lab_in[lab] <= M7_LINES && !host_deficit(f, lab) && !en) continue;
+            for (int c = 0; c < (int)f->part->cells; c++) {
+                int a, b, o;
+                if ((lab_of(c) == lab && !en) || !move_node_to(f, i, c, &a, &b)) continue;
+                int now = pack_cost(f, &o);
+                unmove_node(f, i, a, b);
+                if (now < best_cost) {
+                    best_cost = now;
+                    best_i = i;
+                    best_c = c;
+                }
+            }
+        }
+        if (best_i < 0) break;
+        int a, b;
+        move_node_to(f, best_i, best_c, &a, &b);
+        cost = pack_cost(f, &over);
+    }
+    free(enable);
+}
+
+/* the LABs that read signal s */
+static unsigned reading_labs(F *f, int s)
+{
+    unsigned m = 0;
+    for (int lab = 0; lab < f->labs; lab++)
+        if (f->lab_cnt[lab * f->net->n_sig + s]) m |= 1u << lab;
+    return m;
+}
+
+/* The LABs keep their nodes; which cell of its LAB a node takes, and
+ * which pad an open input, decides on which PIA lines its signal can be
+ * selected. Each step makes the best move of a node to another cell of
+ * its LAB (swapped with the node there), or of an open input to another
+ * pad, among the signals the LABs read that miss a line (on the
+ * EPM7128S: the two LABs of a pair of partner LABs, whose lines are
+ * matched together), until no move gives more signals a line. */
+static void route_cells(F *f)
+{
+    int n_sig = f->net->n_sig, saved[M7_CELLS / 16];
+    int miss, cost = repair_cost(f, &miss, ~0u);
+    char *cand = xalloc((size_t)n_sig);
+    while (miss > 0) {
+        memset(cand, 0, (size_t)n_sig);
+        for (int lab = 0; lab < f->labs; lab++) {
+            if (!f->lab_miss[lab]) continue;
+            unsigned labs = 1u << lab | (partners(f) ? 1u << partner_lab(f, lab) : 0);
+            for (int l = 0; l < f->labs; l++)
+                for (int s = 0; (labs >> l & 1) && s < n_sig; s++)
+                    if (f->lab_cnt[l * n_sig + s]) cand[s] = 1;
+        }
+        int best_s = -1, best_c = -1, best_cost = cost;
+        for (int s = 0; s < n_sig; s++) {
+            if (!cand[s]) continue;
+            const XSig *x = &f->net->sig[s];
+            int i = x->kind == XS_NODE ? x->node : -1;
+            int node = i >= 0 && movable_node(f, i) && f->ni[i].cell >= 0;
+            if (!node && !open_input(f, s)) continue;
+            int from = node ? f->ni[i].lab * 16 : 0, to = node ? from + 16 : (int)f->part->cells;
+            for (int c = from; c < to; c++) {
+                int a = -1, b = -1, m;
+                unsigned dirty = node ? touched_labs(f, i) : reading_labs(f, s);
+                memcpy(saved, f->lab_miss, sizeof(saved));
+                if (node ? !move_node_to(f, i, c, &a, &b) : !move_input_to(f, s, c, &a)) continue;
+                if (node) dirty |= touched_labs(f, a);
+                int now = repair_cost(f, &m, dirty);
+                if (node) unmove_node(f, i, a, b);
+                else unmove_input(f, s, a);
+                memcpy(f->lab_miss, saved, sizeof(saved));
+                if (now < best_cost) {
+                    best_cost = now;
+                    best_s = s;
+                    best_c = c;
+                }
+            }
+        }
+        if (best_s < 0) break;
+        int i = f->net->sig[best_s].kind == XS_NODE ? f->net->sig[best_s].node : -1, a, b;
+        if (i >= 0 && movable_node(f, i)) move_node_to(f, i, best_c, &a, &b);
+        else move_input_to(f, best_s, best_c, &a);
+        cost = repair_cost(f, &miss, ~0u);
+    }
+    free(cand);
+}
+
+/* the inputs without a pin of their own on an I/O pad, which repair()
+ * moves: their number */
+static int open_ins(F *f, int *open_in)
+{
+    int n = 0;
+    for (int s = 0; s < f->net->n_sig; s++)
+        if (f->net->sig[s].kind == XS_PAD_IN && !f->net->sig[s].pin &&
+            max7_pin_dedicated(f->part, f->sig_pin[s]) < 0)
+            open_in[n++] = s;
+    return n;
+}
+
+/* the cells of the nodes and the pins of the inputs */
+typedef struct {
+    int *cell, *pin;
+} Placement;
+
+static void save_placement(F *f, Placement *p)
+{
+    if (!p->cell) p->cell = xalloc((size_t)(f->net->n_node + 1) * sizeof(int));
+    if (!p->pin) p->pin = xalloc((size_t)(f->net->n_sig + 1) * sizeof(int));
+    for (int i = 0; i < f->net->n_node; i++) p->cell[i] = f->ni[i].cell;
+    for (int s = 0; s < f->net->n_sig; s++) p->pin[s] = f->sig_pin[s];
+}
+
+/* back to placement p of the nodes and open inputs that repair() moves */
+static void load_placement(F *f, const Placement *p)
+{
+    XNet *net = f->net;
+    int *open_in = xalloc((size_t)net->n_sig * sizeof(int)), n_open = open_ins(f, open_in);
+    int *mov = xalloc((size_t)net->n_node * sizeof(int)), n_mov = 0;
+    for (int i = 0; i < net->n_node; i++)
+        if (movable_node(f, i)) mov[n_mov++] = i;
+    for (int k = 0; k < n_mov; k++)
+        if (f->ni[mov[k]].cell >= 0) take_node(f, mov[k]);
+    for (int k = 0; k < n_open; k++) {
+        int s = open_in[k];
+        f->slot_in[max7_pad_slot(f->part, max7_pin_cell(f->part, f->sig_pin[s]))] = -1;
+    }
+    for (int k = 0; k < n_open; k++) {
+        int s = open_in[k];
+        f->sig_pin[s] = p->pin[s];
+        f->slot_in[max7_pad_slot(f->part, max7_pin_cell(f->part, p->pin[s]))] = s;
+    }
+    for (int k = 0; k < n_mov; k++) put_node(f, mov[k], p->cell[mov[k]]);
+    free(open_in);
+    free(mov);
+}
+
+static void free_placement(Placement *p)
+{
+    free(p->cell);
+    free(p->pin);
 }
 
 /* Nodes not behind a pin, and inputs without a pin of their own, move
@@ -1533,18 +1736,12 @@ static int repair(F *f)
     XNet *net = f->net;
     int miss, cost = repair_cost(f, &miss, ~0u), best = miss, best_cost = cost;
     int saved[M7_CELLS / 16];
-    int *open_in = xalloc((size_t)net->n_sig * sizeof(int)), n_open = 0;
-    for (int s = 0; s < net->n_sig; s++)
-        if (net->sig[s].kind == XS_PAD_IN && !net->sig[s].pin &&
-            max7_pin_dedicated(f->part, f->sig_pin[s]) < 0)
-            open_in[n_open++] = s;
+    int *open_in = xalloc((size_t)net->n_sig * sizeof(int)), n_open = open_ins(f, open_in);
     int *mov = xalloc((size_t)net->n_node * sizeof(int)), n_mov = 0;
     for (int i = 0; i < net->n_node; i++)
         if (movable_node(f, i)) mov[n_mov++] = i;
-    int *best_cell = xalloc((size_t)(net->n_node + 1) * sizeof(int));
-    int *best_pin = xalloc((size_t)(net->n_sig + 1) * sizeof(int));
-    for (int i = 0; i < net->n_node; i++) best_cell[i] = f->ni[i].cell;
-    for (int s = 0; s < net->n_sig; s++) best_pin[s] = f->sig_pin[s];
+    Placement kept = {0};
+    save_placement(f, &kept);
     /* a first round cooling from 32 to 1/2; while only a few signals
      * miss a line, or the last round got closer, more rounds from 8 */
     int round_start = best;
@@ -1577,8 +1774,8 @@ static int repair(F *f)
             if (now_miss < best || (now_miss == best && now < best_cost)) {
                 best = now_miss;
                 best_cost = now;
-                for (int k = 0; k < n_mov; k++) best_cell[mov[k]] = f->ni[mov[k]].cell;
-                for (int k = 0; k < n_open; k++) best_pin[open_in[k]] = f->sig_pin[open_in[k]];
+                for (int k = 0; k < n_mov; k++) kept.cell[mov[k]] = f->ni[mov[k]].cell;
+                for (int k = 0; k < n_open; k++) kept.pin[open_in[k]] = f->sig_pin[open_in[k]];
             }
             continue;
         }
@@ -1587,21 +1784,9 @@ static int repair(F *f)
         memcpy(f->lab_miss, saved, sizeof(saved));
     }
     /* back to the best placement */
-    for (int k = 0; k < n_mov; k++)
-        if (f->ni[mov[k]].cell >= 0) take_node(f, mov[k]);
-    for (int k = 0; k < n_open; k++) {
-        int s = open_in[k];
-        f->slot_in[max7_pad_slot(f->part, max7_pin_cell(f->part, f->sig_pin[s]))] = -1;
-    }
-    for (int k = 0; k < n_open; k++) {
-        int s = open_in[k];
-        f->sig_pin[s] = best_pin[s];
-        f->slot_in[max7_pad_slot(f->part, max7_pin_cell(f->part, best_pin[s]))] = s;
-    }
-    for (int k = 0; k < n_mov; k++) put_node(f, mov[k], best_cell[mov[k]]);
+    load_placement(f, &kept);
     best = unrouted(f);
-    free(best_cell);
-    free(best_pin);
+    free_placement(&kept);
     free(open_in);
     free(mov);
     return best;
@@ -1973,7 +2158,28 @@ int max7_fit(XNet *net, const XMapStats *st, const max7_part_t *part, const M7Op
         }
     }
     if (!place_labs(&f) || !open_inputs(&f)) goto done;
-    if (repair(&f) > 0) {
+    /* the search from the first placement; where it falls short (and
+     * the search is not cut short), the search again after packing the
+     * LABs and routing the cells within them, which keeps the better of
+     * the two */
+    Placement placed = {0}, searched = {0};
+    save_placement(&f, &placed);
+    int rep = repair(&f);
+    if (rep > 0 && !opt->quick) {
+        save_placement(&f, &searched);
+        load_placement(&f, &placed);
+        pack_labs(&f);
+        route_cells(&f);
+        f.in_lab = 1;
+        int again = repair(&f);
+        f.in_lab = 0;
+        if (again) again = repair(&f);
+        if (again > rep) load_placement(&f, &searched);
+        rep = unrouted(&f);
+    }
+    free_placement(&placed);
+    free_placement(&searched);
+    if (rep > 0) {
         /* an enable whose pin reaches no free global enable may come
          * from a cell that repeats it */
         if (route_oe(&f))
