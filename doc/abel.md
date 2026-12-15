@@ -138,6 +138,9 @@ on the left are ORed and then complemented; an output cannot mix both
 forms. `when` conditions are ANDed with the equations they control, so
 an output that no condition assigns is 0 (a register is cleared).
 
+`=` on a signal declared registered (`istype 'reg'`) without any `:=`
+equation is taken as `:=`, with a warning.
+
 `:=` on a T, JK or SR register (`'reg_t'`, `'reg_jk'`, `'reg_sr'`) gives
 its next value at the pin; the front end works out the flip-flop
 inputs.

@@ -150,6 +150,21 @@ y2 = sel & !a2 # !sel & (a2 $ (a1 & a0));
 y1 = sel & a1 # !sel & (a1 $ a0);
 y0 = sel & a0 # !sel & !a0;
 '''),
+    # = on a signal declared registered is its next state
+    ('regeq', 'g22v10', r'''
+module regeq
+clk, a, b pin 1, 2, 3;
+q1, q2 pin 23, 22 istype 'reg';
+equations
+[q1, q2].clk = clk;
+q1 = a & b;
+q2 = a # q2;
+end
+''', r'''
+PIN 1 = clk; PIN 2 = a; PIN 3 = b; PIN 23 = q1; PIN 22 = q2;
+q1.d = a & b;
+q2.d = a # q2;
+'''),
     # an active-low output takes its unlisted rows as 0 at the pin
     ('tables', 'g22v10', r'''
 module tables
