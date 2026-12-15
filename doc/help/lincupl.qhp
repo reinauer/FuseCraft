@@ -65,6 +65,7 @@
                         <section title="backpin" ref="utilities.html#backpin"/>
                         <section title="cbld" ref="utilities.html#cbld"/>
                         <section title="jed2svf" ref="utilities.html#jed2svf"/>
+                        <section title="jed2atf" ref="utilities.html#jed2atf"/>
                     </section>
                     <section title="Error messages" ref="errors.html"/>
                 </section>
@@ -321,6 +322,9 @@
             <keyword name="jed2svf" ref="utilities.html#jed2svf"/>
             <keyword name="SVF" ref="utilities.html#jed2svf"/>
             <keyword name="XSVF" ref="utilities.html#jed2svf"/>
+            <keyword name="jed2atf" ref="utilities.html#jed2atf"/>
+            <keyword name="EPM7128" ref="utilities.html#jed2atf"/>
+            <keyword name="MAX 7000" ref="utilities.html#jed2atf"/>
             <keyword name="Float All Pins and Nodes" ref="utilities.html#pin-menu"/>
             <keyword name="Assign Pins and Pinnodes" ref="utilities.html#pin-menu"/>
             <keyword name="error messages" ref="errors.html"/>

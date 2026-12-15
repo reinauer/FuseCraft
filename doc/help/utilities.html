@@ -123,6 +123,37 @@ of the devices without <tt>isp</tt> in their name) can be programmed over
 JTAG once; jed2svf programs that setting last and says so.  See
 <tt>doc/jed-tools.md</tt> for the details.</p>
 
+<h2 id="jed2atf">jed2atf: EPM7000 designs in an ATF150x</h2>
+<pre class="syntax">jed2atf [-o out.jed] [--jtag auto|on|off] [--keeper on|off] [--slew fast|slow]
+        [--power-reset on|off] [--security on|off] [--cascade on|off] [--place auto|same|free]
+        [--unused float|ground] [--tech ATF15xxAS|ATF15xxASV] [--keep dir] design.pof</pre>
+<p>The ATF1502, ATF1504 and ATF1508 fit the sockets of the EPM7032,
+EPM7064 and EPM7128 in the same package, but their fuse maps differ.
+<tt>jed2atf</tt> reads the programming file of such an EPM part (S or AE)
+and writes the fuse map for the ATF150x: every pin keeps its number, every
+buried macrocell its number, and the ATF150x fitter builds the products.
+It then proves the new map equivalent to the programming file, from
+power-up on, with the register matching of <tt>jedcompare --registers</tt>,
+and writes nothing it cannot prove.  A cell mode the MAX 7000 reader does
+not know stops it with a message.</p>
+<table>
+<tr><th>Option</th><th>Default</th><th>Meaning</th></tr>
+<tr><td><tt>--jtag</tt></td><td>auto</td><td>Keep the JTAG port unless the design uses its pins.</td></tr>
+<tr><td><tt>--keeper</tt></td><td>on</td><td>Bus keepers on the I/O pins, so that unused pins do not float.</td></tr>
+<tr><td><tt>--slew</tt></td><td>fast</td><td>Output slew rate.</td></tr>
+<tr><td><tt>--power-reset</tt></td><td>on</td><td>Power-on reset of the registers, which start at 0 as in the EPM part.</td></tr>
+<tr><td><tt>--security</tt></td><td>off</td><td>Program the security fuse.</td></tr>
+<tr><td><tt>--cascade</tt></td><td>on</td><td>Cascaded product terms for wide sums; without the option, a design that does not fit or is not proven with them is fitted again without.</td></tr>
+<tr><td><tt>--place</tt></td><td>auto</td><td>Macrocells as in the input (<tt>same</tt>), the fitter's choice (<tt>free</tt>), or the first that fits.</td></tr>
+<tr><td><tt>--unused</tt></td><td>float</td><td>Pins the input drives low only because they are unused: undriven, or driven low (<tt>ground</tt>).</td></tr>
+<tr><td><tt>--tech</tt></td><td>by part</td><td>The ATF150x version: AS for the 5&nbsp;V S parts, ASV for the 3.3&nbsp;V AE parts.</td></tr>
+</table>
+<pre class="shell">jed2atf -o board.jed board.pof            # EPM7128SLC84 -&gt; ATF1508AS PLCC84
+jed2svf board.jed                         # board.svf for a JTAG player</pre>
+<p>Timing, the bus keepers and pull-ups of the AE parts and the security
+setting of the programming file are not carried over.  See
+<tt>doc/jed-tools.md</tt> for the details and an example with OpenOCD.</p>
+
 <h2 id="tools">User tools</h2>
 <p>Other programs, such as a device programmer, can be added to the
 <b>Tools</b> menu of LinCUPL; see

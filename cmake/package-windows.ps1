@@ -11,7 +11,7 @@ $package = Join-Path $PWD "package/$name"
 Move-Item package/stage $package
 
 $tools = 'cupl', 'csim', 'cbld', 'backpin', 'cfitr', 'jedinspect',
-         'jededit', 'jedcompare', 'jedsim', 'jed2pld', 'jed2svf', 'fit1502', 'fit1504', 'fit1508', 'xc95fit', 'machfitr',
+         'jededit', 'jedcompare', 'jedsim', 'jed2atf', 'jed2pld', 'jed2svf', 'fit1502', 'fit1504', 'fit1508', 'xc95fit', 'machfitr',
          'lincupl', 'linsim', 'webcupl'
 foreach ($tool in $tools) {
     if (!(Test-Path "$package/bin/$tool.exe")) {

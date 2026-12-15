@@ -276,6 +276,11 @@ target_include_directories(jedcompare PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/x
 target_link_libraries(jedcompare PRIVATE cupl_phases)
 target_compile_options(jedcompare PRIVATE ${_cli_warn_flags})
 
+add_executable(jed2atf src/tools/jed2atf.c ${LINCUPL_JEDEQUIV_SOURCES})
+target_include_directories(jed2atf PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit")
+target_link_libraries(jed2atf PRIVATE cupl_phases)
+target_compile_options(jed2atf PRIVATE ${_cli_warn_flags})
+
 add_executable(jed2pld src/tools/jed2pld.c)
 target_link_libraries(jed2pld PRIVATE cupl_phases)
 target_compile_options(jed2pld PRIVATE ${_cli_warn_flags})
@@ -474,7 +479,7 @@ if(LINCUPL_APP_STORE)
         message(FATAL_ERROR "LINCUPL_APP_STORE requires both Qt GUI applications")
     endif()
     foreach(_sandbox_tool IN ITEMS cupl csim cbld backpin cfitr jedinspect jededit
-            jedcompare jedsim jed2pld jed2svf ${LINCUPL_FIT150X_PROGRAMS} xc95fit ${LINCUPL_MACHFITR_PROGRAMS})
+            jedcompare jedsim jed2atf jed2pld jed2svf ${LINCUPL_FIT150X_PROGRAMS} xc95fit ${LINCUPL_MACHFITR_PROGRAMS})
         lincupl_sandbox_helper(${_sandbox_tool})
     endforeach()
 endif()
@@ -538,7 +543,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
 endif()
 add_dependencies(lincupl_shared lincupl_dl)
 add_dependencies(lincupl_data lincupl_dl)
-foreach(_tgt IN ITEMS cupl csim cbld backpin cfitr jedcompare jedsim jed2pld ${LINCUPL_FIT150X_PROGRAMS} xc95fit lincupl linsim)
+foreach(_tgt IN ITEMS cupl csim cbld backpin cfitr jedcompare jedsim jed2atf jed2pld ${LINCUPL_FIT150X_PROGRAMS} xc95fit lincupl linsim)
     if(TARGET ${_tgt})
         add_dependencies(${_tgt} lincupl_data)
     endif()
@@ -1779,6 +1784,9 @@ if(Python3_EXECUTABLE)
     add_test(NAME jedcompare_registers
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_registers.py" "$<TARGET_FILE_DIR:jedcompare>")
     set_tests_properties(jedcompare_registers PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
+    add_test(NAME jed2atf
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jed2atf.py" "$<TARGET_FILE_DIR:jed2atf>")
+    set_tests_properties(jed2atf PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
     add_test(NAME jedcompare_generic
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_generic.py" "$<TARGET_FILE_DIR:jedcompare>")
     set_tests_properties(jedcompare_generic PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
@@ -2246,7 +2254,7 @@ if(MSVC)
     set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION "${CMAKE_INSTALL_BINDIR}")
     include(InstallRequiredSystemLibraries)
 endif()
-set(_install_targets cupl csim cbld backpin cfitr jedinspect jededit jedcompare jedsim jed2pld jed2svf
+set(_install_targets cupl csim cbld backpin cfitr jedinspect jededit jedcompare jedsim jed2atf jed2pld jed2svf
     ${LINCUPL_FIT150X_PROGRAMS}
     xc95fit ${LINCUPL_MACHFITR_PROGRAMS})
 if(TARGET lincupl)
