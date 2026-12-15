@@ -4580,12 +4580,23 @@ a Y pin or an output of the clock GLB, the first GLB of the second
 half. Their selectors sit on edge rows next to the clock GLB, and the
 decoder keeps one table per die. On the 1024, 1032, 1048 and 1048C
 two fuses code each I/O clock line; an unused line has its own code,
-so a line without a source is refused. The original 1032 gives the
-second half of its pads their own pair of lines with differently
-placed fuses. The 1016 and the CLK lines use one fuse per source. So
-does the E die, on the fourth row, where an internal clock is the
-first product of the clock GLB output's bank. A code or source that no
-fit has exercised is refused rather than guessed.
+so a line without a source is refused. CLK1 takes Y1 or output 0 of
+the clock GLB. The original 1032 gives the second half of its pads
+their own pair of lines, coded like IOCLK0 and IOCLK1 with other
+fuses: a stored pad with its line fuse intact takes the pair that
+holds Y2, the clock GLB's output 2 and, with both fuses intact, Y3.
+The E die selects on the fourth row; on the 1032E and 1048E a second
+fuse selects the clock GLB for CLK1. There, as on the second half of
+the 1032, the code that unused lines show can itself select a source:
+Y1 for CLK1 and IOCLK0 on the 1016E, and the clock GLB for the I/O
+clocks of the 1048E. An internal clock on the
+E die is the first product of the clock GLB output's bank when that
+product is diverted, otherwise the output itself. The 1016 and 1016E
+take Y1 as a clock, on CLK1 or IOCLK0, only when the fuse that makes
+Y1 the reset pin is programmed; the device then has no reset, and the
+decoder leaves out the clears of the global reset. A code or source
+that no fit has exercised is refused rather than guessed: the fitter
+never put Y2 on the second-half IOCLK1 of the 1032.
 
 Electrical options do not change the decoded logic, and the decoder
 ignores them. The fitter's global pull-up option sets a few global
@@ -4597,8 +4608,10 @@ Package and reset references are the pin descriptions in the
 [1996 Lattice Data Book](https://bitsavers.trailing-edge.com/components/latticeSemiconductor/_dataBooks/1996_Lattice_Data_Book.pdf).
 The register fixtures in tests/jedsim_isplsi.py exercise the routing
 pool, direct clock, asynchronous clear, product term enables, pad
-mapping, input registers and latches and the I/O clock selectors of
-the 1016, 1032 and 1032E. Additional
+mapping, input registers and latches, the I/O clock selectors of
+the 1016, 1032 and 1032E, both halves of the 1032, CLK1 from the clock
+GLB on the 1024, 1032, 1048, 1032E and 1048E, and Y1 as a clock on the
+1016 and 1016E. Additional
 all-pad probes exercise every bonded output and both PGA grids.
 The register vectors are a functional test of the selected paths.
 They do not qualify every possible switch or electrical mode.

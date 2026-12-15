@@ -262,12 +262,15 @@ def check(tool):
     bits = stored(part, 'reg')
     setter(part, bits)(7, 0, 0, 0)
     graph(image(part, bits), error='multiple ispLSI clock line sources')
-    # The pin source of IOCLK0 has not been seen in a fit.
+    # The pin source of IOCLK0 is Y1, which then is no reset pin.
     bits = stored(part, 'latch', line=0)
     set_bit = setter(part, bits)
     set_bit(7, 0, 19, 1)
     set_bit(7, 0, 10, 0)
-    graph(image(part, bits), error='unverified ispLSI clock source')
+    graph(image(part, bits), error='ispLSI Y1 is the reset pin')
+    set_bit(15, 0, 120, 0)
+    out = text(part, bits)
+    assert '!IOC15.le  =>\n    P35\n' in out and '.ar' not in out, out
 
     # On the larger original dies two fuses code each I/O clock line:
     # IOCLK0 takes Y3 when both are intact, IOCLK1 Y2 when only the
@@ -290,6 +293,64 @@ def check(tool):
     # The codes for an unused line are refused.
     graph(image(part, stored32(0, [(14, 19)])), error='unknown ispLSI global clock source')
     graph(image(part, stored32(1, [])), error='unknown ispLSI global clock source')
+
+    # The second half of the 1032 pads has its own lines: a stored pad
+    # selects the first line, coded like IOCLK0, with its select fuse
+    # intact, otherwise the second, coded like IOCLK1. Pad 38 reaches
+    # input 6 of A0, which the register map's product now reads.
+    def half(line, fuses):
+        bits = register(part)
+        set_bit = setter(part, bits)
+        set_bit(0, 10, 15, 1)
+        set_bit(0, 35, 15, 0)
+        set_bit(0, 55, 8, 0)
+        for row, x, value in ((2, 17, 1), (0, 15, 1), (0, 16, line), (2, 12, 1)):
+            set_bit(19, row, x, value)
+        for g, x in fuses:
+            set_bit(g, 0, x, 0)
+        return bits
+    out = text(part, half(0, []))
+    assert 'GLBA0Q0.d  =>\n    IOC38\n' in out, out
+    assert 'IOC38.d  =>\n    P74\n' in out and 'IOC38.ck  =>\n    P62\n' in out, out
+    out = text(part, half(0, [(15, 9), (15, 10)]))
+    assert 'IOC38.ck  =>\n    P63\n' in out, out
+    out = text(part, half(1, [(15, 19)]))
+    assert 'IOC38.ck  =>\n    P62\n' in out, out
+    out = text(part, half(1, [(15, 19), (16, 10)]))
+    assert 'IOC38.ck  =>\n    GLBC0Q3\n' in out, out
+    graph(image(part, half(1, [])), error='unknown ispLSI global clock source')
+
+    # CLK1 of the larger original dies can come from output 0 of the
+    # clock GLB.
+    for part in ('1024-60LJ68', '1032-60LJ84', '1048-50LQ120'):
+        n = int(part[2:4])
+        bits = register(part)
+        set_bit = setter(part, bits)
+        for x in (4, 5):
+            set_bit(0, 3, x, 1)
+        set_bit(n//2 + 1, 0, 10, 0)
+        out = text(part, bits)
+        clock = 'GLB%s%uQ0' % ('ABCDEF'[n//16], n//2 % 8)
+        assert 'GLBA0Q0.ck  =>\n    %s\n' % clock in out, (part, out)
+
+    # On the 1016E, CLK1 takes Y1 with its fuse intact, which requires
+    # Y1 to be a clock rather than the reset. The 1032E and 1048E code
+    # CLK1 with two fuses: Y1, or output 0 of the clock GLB, here a
+    # diverted product without inputs.
+    for part, fuses, clock in (('1016E-80LJ44', [], 'P35'),
+                               ('1032E-70LJ84', [(16, 3, 5), (16, 6, 13)], '1'),
+                               ('1048E-50LQ128', [(23, 3, 5), (24, 6, 13)], '1')):
+        bits = register(part)
+        set_bit = setter(part, bits)
+        set_bit(0, 3, 10, 0)
+        set_bit(0, 3, 11, 1)
+        for g, row, x in fuses:
+            set_bit(g, row, x, 0)
+        if part.startswith('1016'):
+            graph(image(part, bits), error='ispLSI Y1 is the reset pin')
+            set_bit(15, 3, 0, 0)
+        out = text(part, bits)
+        assert 'GLBA0Q0.ck  =>\n    %s\n' % clock in out, (part, out)
 
     # On the E die the second bank keeps the high bit of its XOR select
     # in fuse 5 of row 4; fuse 6 belongs to the first bank. Drive pad 2
