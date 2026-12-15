@@ -55,6 +55,8 @@
                     <section title="Device independent design" ref="virtual.html"/>
                     <section title="ABEL-HDL designs" ref="abel.html">
                         <section title="Supported language" ref="abel.html#language"/>
+                        <section title="Functional blocks" ref="abel.html#hierarchy"/>
+                        <section title="Symbolic states, fuses and XOR factors" ref="abel.html#symbolic"/>
                         <section title="Truth tables and state diagrams" ref="abel.html#tables"/>
                         <section title="Test vectors" ref="abel.html#vectors"/>
                         <section title="Pins and registers" ref="abel.html#polarity"/>

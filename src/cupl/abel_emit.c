@@ -297,7 +297,7 @@ static void make_names(emitter *e)
         char buf[ABEL_NAME_MAX + 16];
         size_t n = 0;
         for (const char *s = d->sigs[i].name; *s && n + 1 < ABEL_NAME_MAX; s++)
-            buf[n++] = *s == '~' ? '_' : *s;
+            buf[n++] = *s == '~' || *s == '/' ? '_' : *s;
         buf[n] = '\0';
         if (cupl_keyword(buf)) {
             buf[n++] = '_';
@@ -543,7 +543,13 @@ static int ref_of(emitter *e, int s, int ext)
     int where_line = e->d->ctx.line;
     switch (in->role) {
     case ROLE_UNUSED:
-        abel_error(e->diag, sg->file, sg->line, "the node %s is used but never assigned", sg->name);
+        if (sg->port)
+            abel_error(e->diag, sg->file, sg->line,
+                       "%s, a pin of a functional block, is used but nothing drives it",
+                       sg->name);
+        else
+            abel_error(e->diag, sg->file, sg->line, "the node %s is used but never assigned",
+                       sg->name);
         return 0;
     case ROLE_INPUT:
         if (ext == AX_NONE || ext == AX_PIN) return leaf(e, s, CX_VAR, 0);
@@ -1211,9 +1217,23 @@ int abel_emit(abel_design *d, const char *library, const char *device, const cha
             l.v[i].node = push_not(&e, l.v[i].node);
     if (diag->errors) goto done;
 
+    if (d->nfuses && e.dev.fitter) {
+        abel_error(diag, d->fuses_file, d->fuses_line,
+                   "the fitter writes the fuse map of %s; a fuses section is not supported", dev);
+        goto done;
+    }
+    if (d->nfuses > 299) {
+        abel_error(diag, d->fuses_file, d->fuses_line,
+                   "the fuses section sets %d fuses; at most 299 are supported", d->nfuses);
+        goto done;
+    }
     write_header(&e, dev, design_name);
     if (!write_pins(&e)) goto done;
     fputc('\n', out);
+    /* the fuses section, set in the fuse map after the equations */
+    for (int i = 0; i < d->nfuses; i++)
+        fprintf(out, "FUSE(%ld, %d);\n", d->fuse_num[i], d->fuse_val[i]);
+    if (d->nfuses) fputc('\n', out);
     grow_counts(&e);
     for (int i = 0; i < l.n; i++) count_refs(&e, l.v[i].node);
     for (int i = 0; i < l.n; i++) write_temps(&e, l.v[i].node);

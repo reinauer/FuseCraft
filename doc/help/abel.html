@@ -53,8 +53,26 @@ directives (<tt>@const</tt>, <tt>@if</tt>, <tt>@ifdef</tt>,
 <tt>@ifndef</tt>, <tt>@ifb</tt>, <tt>@ifnb</tt>, <tt>@ifiden</tt>,
 <tt>@ifniden</tt>, <tt>@include</tt>, <tt>@repeat</tt>, <tt>@irp</tt>,
 <tt>@irpc</tt>, <tt>@expr</tt>) are expanded as text before the source
-is read. Symbolic states, <tt>fuses</tt>, <tt>xor_factors</tt>,
-interfaces and functional blocks are reported as not supported.</p>
+is read, and <tt>@setsize</tt> gives the number of elements of a set.</p>
+
+<h2 id="hierarchy">Functional blocks</h2>
+<p><tt>name interface (inputs -&gt; outputs);</tt> declares a module and
+<tt>instance functional_block name;</tt> uses it.  The module is read
+from the same file, from <tt>name.abl</tt> beside it, or from another
+<tt>.abl</tt> file beside it.  <tt>instance.signal</tt> and
+<tt>instance.[a, b]</tt> name its pins and nodes.  Inputs that nothing
+drives take the defaults of the interface statements
+(<tt>en=1</tt>).  The design is flattened: an output that drives a pin
+of the top module becomes that pin, with its registers and attributes;
+other registers of a block are buried nodes (devices with a fitter).</p>
+
+<h2 id="symbolic">Symbolic states, fuses and XOR factors</h2>
+<p>A <tt>state_register</tt> and its <tt>state</tt> names describe a state
+machine without values: the first state is 0, the others follow in
+order, and the register becomes buried nodes.  <tt>async_reset</tt> and
+<tt>sync_reset</tt> name the state a condition resets to.  A
+<tt>fuses</tt> section sets fuses of the JEDEC map (not on devices with a
+fitter).  <tt>xor_factors</tt> are read and do not change the logic.</p>
 
 <h2 id="tables">Truth tables and state diagrams</h2>
 <p><tt>truth_table</tt> (with <tt>-&gt;</tt> for combinational and
