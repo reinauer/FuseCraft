@@ -43,7 +43,9 @@ This release covers the core of the language:
 | `when` ... `then` ... `else`, blocks `{ }`, `enable` | yes |
 | dot extensions | see [Dot extensions](#dot-extensions) |
 | `test_vectors`, `trace` | skipped with a warning |
-| `truth_table`, `state_diagram`, `macro`, `@if`/`@repeat` and the other text directives, `fuses`, `xor_factors`, `library`, `interface`, `functional_block`, symbolic states | not supported yet; reported as errors (`library`, `property` and `options` are ignored with a warning) |
+| `truth_table` with `->` and `:>` | yes (see [Truth tables](#truth-tables)) |
+| `state_diagram` with `state`, `goto`, `if`-`then`-`else`, `case`-`endcase`, `with`, state outputs and `-> state_out` | yes (see [State diagrams](#state-diagrams)) |
+| `macro`, `@if`/`@repeat` and the other text directives, `fuses`, `xor_factors`, `library`, `interface`, `functional_block`, symbolic states (`state_register`, `async_reset`, `sync_reset`) | not supported yet; reported as errors (`library`, `property` and `options` are ignored with a warning) |
 
 ## Devices
 
@@ -135,9 +137,56 @@ on the left are ORed and then complemented; an output cannot mix both
 forms. `when` conditions are ANDed with the equations they control, so
 an output that no condition assigns is 0 (a register is cleared).
 
+`:=` on a T, JK or SR register (`'reg_t'`, `'reg_jk'`, `'reg_sr'`) gives
+its next value at the pin; the front end works out the flip-flop
+inputs.
+
 Sets assigned to sets need the same number of elements. A number is
 truncated or padded with zeros on the left to the width of the set; a
 single signal is repeated.
+
+## Truth tables
+
+```text
+truth_table ([a, b, c] :> [q1, q0] -> y)
+  [0, .X., 0] :> [0, 1] -> 1;
+  [1, 1, 1]   :> 2      -> .X.;
+```
+
+Each output is 1 for the rows that give it 1. A `.X.` in the inputs
+matches either value; a `.X.` output is a don't care, used as 0. `:>`
+outputs are registered (`:=`), `->` outputs combinational (`=`).
+
+The table describes the pins. A row that leaves an output out, or a row
+the table does not list, makes the pin 0: for an active-low output
+(`!y pin`) that is the value 1. `'pos'`, `'neg'` and `'dc'` do not change
+this. A header may name `!y`: the values in the table are then those of
+`!y`, but a row that leaves it out still makes the pin 0. The same holds
+for the state register of a state diagram (`state_diagram [!q1, q0]`).
+
+## State diagrams
+
+```text
+state_diagram [s1, s0]
+  state 0: y = a; if a then 1 else 0;
+  state 1: case b: 2; c: 3; endcase;
+  state 2: goto 3 with z := 1;
+  state 3: if c then 0;
+```
+
+The state register is a set of registered signals, read at their pins;
+state values are numbers or constants. Equations in a state are ANDed
+with being in that state, `with` equations with the transition as well.
+`if` chains and nested blocks work as in the language reference; a `;`
+before `else` and a missing `endwith` are accepted as well. `case`
+items should exclude each other; where several apply, the first is
+taken.
+
+Like truth tables, state diagrams describe the pins. When no transition
+applies, the pins of D registers go to 0, whatever the inversion of the
+output or its active-low name; T, JK and SR registers (`'reg_t'`,
+`'reg_jk'`, `'reg_sr'`) keep their value. With `-> state_out` the next
+state goes to the combinational outputs `state_out` instead.
 
 ## Don't cares
 

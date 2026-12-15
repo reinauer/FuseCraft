@@ -150,6 +150,105 @@ y2 = sel & !a2 # !sel & (a2 $ (a1 & a0));
 y1 = sel & a1 # !sel & (a1 $ a0);
 y0 = sel & a0 # !sel & !a0;
 '''),
+    # an active-low output takes its unlisted rows as 0 at the pin
+    ('tables', 'g22v10', r'''
+module tables
+clk, a, b, c pin 1, 2, 3, 4;
+y1 pin 23 istype 'com';
+!y2 pin 22 istype 'com';
+q1, q0 pin 21, 20 istype 'reg';
+X = .X.;
+equations
+[q1, q0].clk = clk;
+truth_table ([a, b] -> [y1, y2])
+  [0, 0] -> [1, 1];
+  [1, 1] -> [0, 0];
+  [1, 0] -> [X, 1];
+truth_table ([a, b, c] :> [q1, q0])
+  [0, X, 0] :> [0, 1];
+  [1, 0, X] :> 3;
+  [1, 1, 1] :> 2;
+end tables
+''', r'''
+PIN 1 = clk; PIN 2 = a; PIN 3 = b; PIN 4 = c;
+PIN 23 = y1; PIN 22 = y2; PIN 21 = q1; PIN 20 = q0;
+y1 = !a & !b;
+y2 = a & b;
+q1.d = a & !b # a & b & c;
+q0.d = !a & !c # a & !b;
+'''),
+    # unmet transitions clear the pins of D registers and keep JK
+    # registers; case items are taken in order
+    ('diagram', 'g22v10', r'''
+module diagram
+clk, a, b, c pin 1, 2, 3, 4;
+s1, s0 pin 23, 22 istype 'reg,invert';
+!j1, j0 pin 21, 20 istype 'reg_jk,buffer';
+y pin 19 istype 'com';
+z pin 18 istype 'reg';
+S = [s1, s0]; J = [j1, j0];
+equations
+[s1, s0, j1, j0, z].clk = clk;
+state_diagram S
+  state 0: y = a; if a then 1;
+  state 1: if b then 2 with z := 1;
+  state 2: goto 3;
+  state 3: if c then 0;
+state_diagram J
+  state 0: if a then 1;
+  state 1: case b: 2; c: 3; endcase;
+  state 2: goto 3;
+  state 3: if c then 0;
+end diagram
+''', r'''
+PIN 1 = clk; PIN 2 = a; PIN 3 = b; PIN 4 = c;
+PIN 23 = !qs1; PIN 22 = !qs0; PIN 21 = pj1; PIN 20 = pj0;
+PIN 19 = y; PIN 18 = z;
+qs1.d = qs1 & qs0 # !qs1 & !qs0 # qs1 & !qs0 & !b;
+qs0.d = !qs0 # qs1 & !a;
+y = qs1 & qs0 & a;
+z.d = qs1 & !qs0 & b;
+pj1.d = pj1 & !pj0 # pj1 & pj0 & !b & !c # !pj1 & pj0 & c;
+pj0.d = pj1 & !pj0 & a # pj1 & pj0 & !b # !pj1 & !pj0 # !pj1 & pj0 & !c;
+'''),
+    # a header may name !s: its values are those of !s
+    ('negated', 'g22v10', r'''
+module negated
+clk, a, b pin 1, 2, 3;
+!r pin 23 istype 'reg';
+s pin 22 istype 'reg';
+!t1, t0 pin 21, 20 istype 'reg';
+!y pin 19 istype 'com';
+z pin 18 istype 'com';
+equations
+[r, s, t1, t0].clk = clk;
+state_diagram !r
+  state 1: if a then 0;
+  state 0: if b then 1 else 0;
+state_diagram !s
+  state 1: if a then 0 else 1;
+  state 0: goto 1;
+state_diagram [!t1, t0]
+  state 0: if a then 1;
+  state 1: if b then 2 else 3;
+  state 2: goto 0;
+  state 3: if a & b then 0;
+truth_table ([a, b] -> [!y, !z])
+  [0, 0] -> [1, 0];
+  [0, 1] -> [0, 1];
+  [1, 1] -> [1, 1];
+end
+''', r'''
+PIN 1 = clk; PIN 2 = a; PIN 3 = b;
+PIN 23 = r; PIN 22 = s; PIN 21 = t1; PIN 20 = t0;
+PIN 19 = y; PIN 18 = z;
+r.d = !r & b;
+s.d = !s & a;
+t1.d = !t1 & t0;
+t0.d = !t1 & !t0 & a # !t1 & t0 & !b;
+y = !a & !b # a & b;
+z = !a & !b;
+'''),
 ]
 
 # (ABEL-HDL source, device or None, expected message)
@@ -168,6 +267,9 @@ ERRORS = [
      'error: q: this device has no asynchronous preset of the register'),
     ('module e\nclk, a pin 1, 2;\nq pin 23 istype \'reg\';\nequations\nq := a;\nq.clk = a;\nend\n',
      'g22v10', 'error: q.clk: the registers of this device are clocked by pin 1'),
+    ('module e\nclk, a pin 1, 2;\nq1, q0 pin 23, 22 istype \'reg\';\nequations\n'
+     '[q1, q0].clk = clk;\nstate_diagram [q1, q0]\nstate 0: goto [1, 0, 1];\nend\n', 'g22v10',
+     'e.abl:7: error: 2 outputs, but a value of 3 elements'),
     ('module e\ndevice \'P22V10\';\na pin 2;\ny pin 23;\nequations\ny = a\nend\n', None,
      "e.abl:7: error: ';' expected, found 'end'"),
 ]

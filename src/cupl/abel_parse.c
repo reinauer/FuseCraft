@@ -1040,13 +1040,319 @@ static void statement(parser *p)
     recover(p);
 }
 
-/* ---------------------------------------------------------------- module */
+/* ------------------------------------------------- tables and diagrams */
 
 static void skip_section(parser *p)
 {
     next(p);
     while (!section_start(&p->tok)) next(p);
 }
+
+
+/* The outputs of a truth table or state diagram, one per bit. Their
+ * on-sets are collected at the pin: a value of 1 for an active-low
+ * signal is a 0 at its pin, and rows or transitions that leave a bit
+ * unspecified give 0 at the pin. */
+typedef struct {
+    int n;
+    int *sig, *target;
+    int *flip;                  /* the pin is the complement of the value */
+    int *low;                   /* the pin is the complement of the signal */
+    int *acc;                   /* on-set at the pin */
+    int *cur;                   /* the value at the pin now */
+    int *hold;                  /* keep the value when nothing applies */
+} outputs;
+
+static int outputs_of(parser *p, abel_val v, int assign, outputs *o, const char *file, int line)
+{
+    memset(o, 0, sizeof(*o));
+    if (abel_v_is_error(v)) return 0;
+    if (v.kind == AV_NUM || v.special) {
+        abel_error(p->diag, file, line, "the outputs must be signals");
+        return 0;
+    }
+    o->n = v.n;
+    size_t size = sizeof(int) * (size_t)v.n;
+    o->sig = abel_arena_alloc(p->c->arena, size);
+    o->target = abel_arena_alloc(p->c->arena, size);
+    o->flip = abel_arena_alloc(p->c->arena, size);
+    o->low = abel_arena_alloc(p->c->arena, size);
+    o->acc = abel_arena_alloc(p->c->arena, size);
+    o->cur = abel_arena_alloc(p->c->arena, size);
+    o->hold = abel_arena_alloc(p->c->arena, size);
+    for (int i = 0; i < v.n; i++) {
+        const abel_node *x = abel_net_node(p->c->net, v.bits[i]);
+        int neg = 0;
+        if (x->op == AN_NOT) {
+            neg = 1;
+            x = abel_net_node(p->c->net, x->a);
+        }
+        if (x->op != AN_REF) {
+            abel_error(p->diag, file, line, "the outputs must be signals");
+            return 0;
+        }
+        p->c->file = file;
+        p->c->line = line;
+        if (!lhs_target(p, x->b, assign, &o->target[i])) return 0;
+        o->sig[i] = x->a;
+        const abel_signal *sg = &p->d->sigs[x->a];
+        int pin_level = o->target[i] == ATG_PIN_COM || o->target[i] == ATG_PIN_REG;
+        /* the header may name !s: its values are those of !s */
+        o->low[i] = pin_level && sg->active_low;
+        o->flip[i] = neg ^ o->low[i];
+        int now = abel_n_ref(p->c->net, x->a, AX_NONE);
+        o->cur[i] = o->low[i] ? abel_n_not(p->c->net, now) : now;
+        o->hold[i] = (sg->attrs & (AA_REG_T | AA_REG_JK | AA_REG_SR)) != 0;
+    }
+    return 1;
+}
+
+/* rows or transitions selected by cond give the outputs value v */
+static void outputs_add(parser *p, outputs *o, int cond, abel_val v, const char *file, int line)
+{
+    if (!o->n || abel_v_is_error(v)) return;
+    int *bits = abel_arena_alloc(p->c->arena, sizeof(int) * (size_t)o->n);
+    p->c->file = file;
+    p->c->line = line;
+    if (v.kind == AV_SET && v.n != o->n) {
+        abel_error(p->diag, file, line, "%d outputs, but a value of %d elements", o->n, v.n);
+        return;
+    }
+    if (!abel_v_widen(p->c, v, o->n, bits)) return;
+    for (int i = 0; i < o->n; i++) {
+        if (bits[i] == abel_n_dc(p->c->net)) continue;
+        int pin = o->flip[i] ? abel_n_not(p->c->net, bits[i]) : bits[i];
+        o->acc[i] = abel_n_or(p->c->net, o->acc[i], abel_n_and(p->c->net, cond, pin));
+    }
+}
+
+static void outputs_finish(parser *p, outputs *o, const char *file, int line)
+{
+    for (int i = 0; i < o->n; i++)
+        add_eqn(p, o->sig[i], o->target[i], o->low[i], 0, o->acc[i], file, line);
+}
+
+/* TRUTH_TABLE (inputs [:> registered outputs] [-> outputs]) rows */
+static void truth_table(parser *p)
+{
+    const char *file = p->tok.file;
+    int line = p->tok.line;
+    outputs reg = {0}, com = {0};
+    int ok = 1;
+    next(p);
+    if (!expect_op(p, AO_LPAREN, "(")) {
+        skip_section(p);
+        return;
+    }
+    abel_val in = parse_expr(p);
+    if (accept_op(p, AO_REGARROW))
+        ok &= outputs_of(p, parse_expr(p), AO_REGASSIGN, &reg, file, line);
+    if (accept_op(p, AO_ARROW))
+        ok &= outputs_of(p, parse_expr(p), AO_ASSIGN, &com, file, line);
+    if (!reg.n && !com.n && ok) error_at(p, "'->' or ':>' expected");
+    if (!expect_op(p, AO_RPAREN, ")") || abel_v_is_error(in) || !ok) {
+        while (!section_start(&p->tok)) next(p);
+        return;
+    }
+    accept_op(p, AO_SEMI);
+    while (!section_start(&p->tok)) {
+        const char *rfile = p->tok.file;
+        int rline = p->tok.line;
+        abel_val row = parse_expr(p), rv = abel_v_error(), cv = abel_v_error();
+        if (reg.n && expect_op(p, AO_REGARROW, ":>")) rv = parse_expr(p);
+        if (com.n && expect_op(p, AO_ARROW, "->")) cv = parse_expr(p);
+        if (!expect_op(p, AO_SEMI, ";")) {
+            recover(p);
+            continue;
+        }
+        if (abel_v_is_error(row)) continue;
+        p->c->file = rfile;
+        p->c->line = rline;
+        abel_val match = abel_v_binary(p->c, AO_EQ, in, row);
+        if (abel_v_is_error(match)) continue;
+        int m = abel_v_to_cond(p->c, match);
+        if (reg.n) outputs_add(p, &reg, m, rv, rfile, rline);
+        if (com.n) outputs_add(p, &com, m, cv, rfile, rline);
+    }
+    outputs_finish(p, &reg, file, line);
+    outputs_finish(p, &com, file, line);
+}
+
+typedef struct {
+    abel_val state;             /* the state register, read */
+    outputs next;               /* its next state */
+    int moved;                  /* some transition applies */
+} diagram;
+
+static void state_statement(parser *p, diagram *g, int cond);
+
+/* another equation of a WITH clause: a name followed by an assignment
+ * or a dot extension (a case item has a ':' instead) */
+static int with_equation_follows(parser *p)
+{
+    if (is_kw(&p->tok, AK_ENDWITH)) return 0;
+    if (p->tok.type != AT_IDENT) return 0;
+    const abel_tok *t = peek(p);
+    return t->type == AT_OP && (t->id == AO_ASSIGN || t->id == AO_REGASSIGN ||
+                                t->id == AO_DCASSIGN || t->id == AO_DCREGASSIGN ||
+                                t->id == AO_DOT);
+}
+
+/* a next state, optionally followed by WITH equations */
+static void next_state(parser *p, diagram *g, int cond)
+{
+    const char *file = p->tok.file;
+    int line = p->tok.line;
+    abel_val v = parse_expr(p);
+    outputs_add(p, &g->next, cond, v, file, line);
+    g->moved = abel_n_or(p->c->net, g->moved, cond);
+    if (is_kw(&p->tok, AK_WITH)) {
+        next(p);
+        int outer = p->cond;
+        p->cond = cond;
+        if (accept_op(p, AO_LBRACE)) {
+            while (!is_op(&p->tok, AO_RBRACE) && !section_start(&p->tok)) statement(p);
+            expect_op(p, AO_RBRACE, "}");
+        } else {
+            /* equations up to ENDWITH, which older sources leave out */
+            statement(p);
+            while (with_equation_follows(p)) statement(p);
+        }
+        p->cond = outer;
+        if (is_kw(&p->tok, AK_ENDWITH)) {
+            next(p);
+            accept_op(p, AO_SEMI);
+        }
+    }
+}
+
+static int transition_start(const abel_tok *t)
+{
+    return is_kw(t, AK_IF) || is_kw(t, AK_CASE) || is_kw(t, AK_GOTO) || is_op(t, AO_LBRACE);
+}
+
+static void transition_body(parser *p, diagram *g, int cond)
+{
+    if (transition_start(&p->tok)) state_statement(p, g, cond);
+    else next_state(p, g, cond);
+}
+
+static int condition(parser *p)
+{
+    abel_val v = parse_expr(p);
+    return abel_v_is_error(v) ? 0 : abel_v_to_cond(p->c, v);
+}
+
+static void state_statement(parser *p, diagram *g, int cond)
+{
+    abel_net *n = p->c->net;
+    if (is_kw(&p->tok, AK_GOTO)) {
+        next(p);
+        next_state(p, g, cond);
+        accept_op(p, AO_SEMI);
+    } else if (is_kw(&p->tok, AK_IF)) {
+        next(p);
+        int c = condition(p);
+        if (!is_kw(&p->tok, AK_THEN)) {
+            error_at(p, "then expected");
+            recover(p);
+            return;
+        }
+        next(p);
+        transition_body(p, g, abel_n_and(n, cond, c));
+        /* older sources end the THEN part with ';' before ELSE */
+        if (is_op(&p->tok, AO_SEMI) && is_kw(peek(p), AK_ELSE)) next(p);
+        if (is_kw(&p->tok, AK_ELSE)) {
+            next(p);
+            transition_body(p, g, abel_n_and(n, cond, abel_n_not(n, c)));
+        }
+        accept_op(p, AO_SEMI);
+    } else if (is_kw(&p->tok, AK_CASE)) {
+        next(p);
+        /* the items should exclude each other; where they do not, the
+         * first that applies is taken */
+        int rest = cond;
+        while (!is_kw(&p->tok, AK_ENDCASE) && !section_start(&p->tok) &&
+               !is_kw(&p->tok, AK_STATE)) {
+            int c = condition(p);
+            if (!expect_op(p, AO_COLON, ":")) {
+                recover(p);
+                continue;
+            }
+            transition_body(p, g, abel_n_and(n, rest, c));
+            rest = abel_n_and(n, rest, abel_n_not(n, c));
+            accept_op(p, AO_SEMI);
+        }
+        if (is_kw(&p->tok, AK_ENDCASE)) next(p);
+        else error_at(p, "endcase expected");
+        accept_op(p, AO_SEMI);
+    } else if (accept_op(p, AO_LBRACE)) {
+        while (!is_op(&p->tok, AO_RBRACE) && !section_start(&p->tok) && !is_kw(&p->tok, AK_STATE))
+            state_statement(p, g, cond);
+        expect_op(p, AO_RBRACE, "}");
+    } else {
+        /* an output equation of the state */
+        int outer = p->cond;
+        p->cond = cond;
+        statement(p);
+        p->cond = outer;
+    }
+}
+
+/* STATE_DIAGRAM state_register [-> state_outputs] states */
+static void state_diagram(parser *p)
+{
+    const char *file = p->tok.file;
+    int line = p->tok.line;
+    diagram g;
+    memset(&g, 0, sizeof(g));
+    next(p);
+    g.state = parse_expr(p);
+    abel_val out = g.state;
+    int assign = AO_REGASSIGN;
+    if (accept_op(p, AO_ARROW)) {
+        out = parse_expr(p);
+        assign = AO_ASSIGN;
+    }
+    accept_op(p, AO_SEMI);
+    if (abel_v_is_error(g.state) || !outputs_of(p, out, assign, &g.next, file, line)) {
+        while (!section_start(&p->tok)) next(p);
+        return;
+    }
+    if (assign == AO_ASSIGN)
+        for (int i = 0; i < g.next.n; i++) g.next.hold[i] = 0;
+    while (!section_start(&p->tok)) {
+        if (!is_kw(&p->tok, AK_STATE)) {
+            error_at(p, "state expected");
+            recover(p);
+            continue;
+        }
+        next(p);
+        const char *sfile = p->tok.file;
+        int sline = p->tok.line;
+        abel_val sv = parse_expr(p);
+        if (!expect_op(p, AO_COLON, ":")) {
+            recover(p);
+            continue;
+        }
+        p->c->file = sfile;
+        p->c->line = sline;
+        abel_val in = abel_v_binary(p->c, AO_EQ, g.state, sv);
+        int here = abel_v_is_error(in) ? 0 : abel_v_to_cond(p->c, in);
+        while (!is_kw(&p->tok, AK_STATE) && !section_start(&p->tok))
+            state_statement(p, &g, here);
+    }
+    /* T, JK and SR registers keep their state when no transition applies;
+     * D registers are cleared */
+    abel_net *n = p->c->net;
+    for (int i = 0; i < g.next.n; i++)
+        if (g.next.hold[i])
+            g.next.acc[i] = abel_n_or(n, g.next.acc[i],
+                                      abel_n_and(n, abel_n_not(n, g.moved), g.next.cur[i]));
+    outputs_finish(p, &g.next, file, line);
+}
+
+/* ---------------------------------------------------------------- module */
 
 static void module_body(parser *p)
 {
@@ -1074,7 +1380,13 @@ static void module_body(parser *p)
                 in_equations = 0;
                 continue;
             case AK_TRUTH_TABLE:
+                truth_table(p);
+                in_equations = 0;
+                continue;
             case AK_STATE_DIAGRAM:
+                state_diagram(p);
+                in_equations = 0;
+                continue;
             case AK_FUSES:
             case AK_XOR_FACTORS:
             case AK_ASYNC_RESET:
