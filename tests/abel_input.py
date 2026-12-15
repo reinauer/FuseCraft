@@ -484,6 +484,25 @@ PIN [23..20] = [y3..y0]; PIN 19 = z;
 [y3..y0] = [a7..a4];
 z = a0 $ a1;
 '''),
+    # a row [5] is the number 5 over the whole input set, not one bit
+    ('lone', 'g22v10', r'''
+module lone
+d3, d2, d1, d0 pin 2, 3, 4, 5;
+y2..y0 pin 23, 22, 21 istype 'com';
+D = [d3..d0];
+truth_table ([D] -> [y2..y0])
+  [ 0] -> [0, 0, 1];
+  [ 5] -> [1, 0, 0];
+  [ 6] -> [0, 1, 0];
+  [12] -> [1, 1, 1];
+end
+''', r'''
+PIN 2 = d3; PIN 3 = d2; PIN 4 = d1; PIN 5 = d0;
+PIN 23 = y2; PIN 22 = y1; PIN 21 = y0;
+y2 = !d3 & d2 & !d1 & d0 # d3 & d2 & !d1 & !d0;
+y1 = !d3 & d2 & d1 & !d0 # d3 & d2 & !d1 & !d0;
+y0 = !d3 & !d2 & !d1 & !d0 # d3 & d2 & !d1 & !d0;
+'''),
 ]
 
 # (ABEL-HDL source, device or None, expected message)
