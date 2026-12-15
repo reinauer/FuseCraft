@@ -24,4 +24,13 @@ int cupl_prepare_palasm(const struct cupl_options *options,
 int palasm_to_cupl(const char *source, const char *library, const char *device,
                    const char *name, const char *output, const char *vectors, FILE *err);
 
+/* Translate the PALASM source of `options` again, with the combinational
+ * outputs among `names` (CUPL names, separated by spaces) written as the
+ * complement of their equations: "!Y = f'" with f' the complement of f,
+ * the same function, which an output with programmable polarity may fit
+ * with fewer product terms. `done` receives the outputs complemented
+ * ("Y, Z"). Returns their number, or -1 on an error. */
+int cupl_palasm_complement(const struct cupl_options *options, const char *names, char *done,
+                           size_t done_size);
+
 #endif

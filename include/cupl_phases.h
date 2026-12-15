@@ -78,6 +78,9 @@ int minimize_run(int argc, char **argv);
  * stronger minimization pass. Explicit minimization never takes this path. */
 enum { CUPL_RETRY_MINIMIZATION = 2 };
 int fusemap_run(int argc, char **argv, int retry_minimize);
+/* The outputs without an extension that had more product terms than the
+ * device gives them in the last fusemap_run, separated by spaces. */
+const char *fusemap_capacity_names(void);
 
 /* The XOR form of the fitter PLA (doc/pla-xor.md).  expand_run sets
  * cupl_xor_form_written when it keeps an XOR for the fitter; with

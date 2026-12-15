@@ -137,6 +137,9 @@ typedef struct {
     int start_state, start_line;
     struct pal_string { char name[PAL_NAME_MAX]; char *text; int line; } *strings;
     int nstrings, strings_cap;
+    const char *complement;         /* outputs to write complemented, or NULL */
+    int complemented;
+    char complemented_names[1024];  /* "Y, Z" */
 } pal_t;
 
 static const char *const k_header_keys[6] = {
@@ -1836,8 +1839,8 @@ static void output_signals(pal_t *p, pal_expr_t *e, int *list, int *count, int l
 }
 
 /* The complement of e with the NOT moved to the signals (DeMorgan): the
- * compiler takes "!Q.d = !(f)" for "Q.d = f", but keeps "!Q.d = f'" with
- * f' the complement of f written out. */
+ * compiler takes "!Y = !(f)" for "Y = f", but minimizes "!Y = f'" with
+ * f' the complement of f written out, for registers and outputs alike. */
 static pal_expr_t *complement(pal_t *p, pal_expr_t *e, int negate)
 {
     switch (e->op) {
@@ -2326,6 +2329,19 @@ static void write_header(const pal_t *p, FILE *out, const char *name)
     write_header_field(out, "Device", p->device.name);
 }
 
+/* one for a name in a list of names separated by spaces */
+static int in_list(const char *list, const char *name)
+{
+    size_t length = strlen(name);
+    for (const char *c = list; c && *c; ) {
+        while (*c == ' ') c++;
+        size_t word = strcspn(c, " ");
+        if (word == length && strncasecmp(c, name, length) == 0) return 1;
+        c += word;
+    }
+    return 0;
+}
+
 static void write_cupl(pal_t *p, const char *source, const char *name, const char *output)
 {
     FILE *out = fopen(output, "w");
@@ -2374,6 +2390,17 @@ static void write_cupl(pal_t *p, const char *source, const char *name, const cha
             continue;
         }
         if (implied_control(p, eq)) continue;
+        if (eq->kind == EQ_COMB && in_list(p->complement, s->cupl)) {
+            /* the same function, minimized from the other side */
+            fprintf(out, "/* %s is written as the complement of its equation, to fit the "
+                    "product terms of the output */\n", s->cupl);
+            snprintf(lhs, sizeof(lhs), "%s%s", eq->inverted ? "" : "!", s->cupl);
+            write_assignment(p, out, lhs, complement(p, eq->expr, 1));
+            size_t used = strlen(p->complemented_names);
+            snprintf(p->complemented_names + used, sizeof(p->complemented_names) - used, "%s%s",
+                     p->complemented++ ? ", " : "", s->cupl);
+            continue;
+        }
         if (eq->kind == EQ_COMB) snprintf(lhs, sizeof(lhs), "%s%s", eq->inverted ? "!" : "", s->cupl);
         else if (eq->kind == EQ_REG) snprintf(lhs, sizeof(lhs), "%s%s.d", eq->inverted ? "!" : "", s->cupl);
         else snprintf(lhs, sizeof(lhs), "%s.%s", s->cupl, control_extension(p, eq));
@@ -2702,8 +2729,9 @@ static void write_vectors(pal_t *p, const char *source, const char *name, const 
     }
 }
 
-int palasm_to_cupl(const char *source, const char *library, const char *device,
-                   const char *name, const char *output, const char *vectors, FILE *err)
+static int translate(const char *source, const char *library, const char *device,
+                     const char *name, const char *output, const char *vectors,
+                     const char *complement, char *done, size_t done_size, FILE *err)
 {
     pal_t *volatile p = calloc(1, sizeof(pal_t));
     if (!p) {
@@ -2712,6 +2740,7 @@ int palasm_to_cupl(const char *source, const char *library, const char *device,
     }
     p->path = source;
     p->err = err;
+    p->complement = complement;
     p->selected = device && *device ? device : NULL;
     int result = 1;
     if (setjmp(p->fail) == 0) {
@@ -2746,7 +2775,10 @@ int palasm_to_cupl(const char *source, const char *library, const char *device,
         assign_cupl_names(p);
         write_cupl(p, source, name, output);
         if (vectors) write_vectors(p, source, name, vectors);
-        result = 0;
+        result = complement ? p->complemented : 0;
+        if (done) lincupl_strcpy_trunc(done, done_size, p->complemented_names);
+    } else if (complement) {
+        result = -1;
     }
     free(p->signals);
     free(p->equations);
@@ -2755,6 +2787,12 @@ int palasm_to_cupl(const char *source, const char *library, const char *device,
     free(p->blocks);
     free(p);
     return result;
+}
+
+int palasm_to_cupl(const char *source, const char *library, const char *device,
+                   const char *name, const char *output, const char *vectors, FILE *err)
+{
+    return translate(source, library, device, name, output, vectors, NULL, NULL, 0, err);
 }
 
 int cupl_is_palasm_source(const char *path)
@@ -2786,22 +2824,35 @@ static int derived_path(const char *source, const char *suffix, char *out, size_
     return 1;
 }
 
-int cupl_prepare_palasm(const struct cupl_options *opt, char *input, size_t size)
+/* The paths of the CUPL source and the test vectors of a PALASM design,
+ * and the Name of the generated design */
+static int palasm_paths(const struct cupl_options *opt, char *input, size_t size,
+                        char *vectors, size_t vectors_size, char *name, size_t name_size)
 {
-    char stem[PATH_MAX], vectors[PATH_MAX];
-    input[0] = '\0';
-    if (!cupl_is_palasm_source(opt->source)) return 0;
+    char stem[PATH_MAX];
     if (!derived_path(opt->source, ".cupl", input, size) ||
         !derived_path(opt->source, "", stem, sizeof(stem)) ||
-        !derived_path(opt->source, ".si", vectors, sizeof(vectors))) {
+        !derived_path(opt->source, ".si", vectors, vectors_size)) {
         fprintf(stderr, "PALASM: the design path is too long.\n");
-        input[0] = '\0';
-        return 1;
+        return 0;
     }
-    const char *name = strrchr(stem, '/');
-    name = name ? name + 1 : stem;
-    if (!name[0] || strlen(name) >= 64) {
-        fprintf(stderr, "PALASM: the design basename must contain 1 to 63 characters.\n");
+    const char *base = strrchr(stem, '/');
+    base = base ? base + 1 : stem;
+    if (!base[0] || strlen(base) >= name_size) {
+        fprintf(stderr, "PALASM: the design basename must contain 1 to %d characters.\n",
+                (int)name_size - 1);
+        return 0;
+    }
+    strcpy(name, base);
+    return 1;
+}
+
+int cupl_prepare_palasm(const struct cupl_options *opt, char *input, size_t size)
+{
+    char vectors[PATH_MAX], name[64];
+    input[0] = '\0';
+    if (!cupl_is_palasm_source(opt->source)) return 0;
+    if (!palasm_paths(opt, input, size, vectors, sizeof(vectors), name, sizeof(name))) {
         input[0] = '\0';
         return 1;
     }
@@ -2813,4 +2864,14 @@ int cupl_prepare_palasm(const struct cupl_options *opt, char *input, size_t size
         return 1;
     }
     return 0;
+}
+
+int cupl_palasm_complement(const struct cupl_options *opt, const char *names, char *done,
+                           size_t done_size)
+{
+    char input[PATH_MAX], vectors[PATH_MAX], name[64];
+    if (!palasm_paths(opt, input, sizeof(input), vectors, sizeof(vectors), name, sizeof(name)))
+        return -1;
+    return translate(opt->source, opt->library, opt->device[0] ? opt->device : NULL,
+                     name, input, NULL, names, done, done_size, stderr);
 }

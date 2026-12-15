@@ -334,7 +334,23 @@ line and the pin list, no `CHIP` and `EQUATIONS`) are not read.
   is ignored for PALASM designs, with a message.
 - The minimization is the compiler's: the fuse map has the function of the
   design, but its product terms can differ from another compiler's.
-- Outputs of devices with programmable polarity keep the polarity the
-  design gives. When an equation needs more product terms than the output
-  has, writing it complemented (`/Y = ...` for `Y`, or the other way
-  round) can make it fit.
+
+## Outputs that need too many product terms
+
+When a combinational output needs more product terms than the device
+gives it (after the retry with Espresso, `-m4`, unless `-m` is given),
+cupl translates the design again with the equation of that output
+complemented on both sides: `Y = /A + /B + ... + /I` becomes
+`!Y = A & B & ... & I` in the CUPL source, with a comment, and the
+design is compiled once more. The function is the same; on an output
+with programmable polarity (22V10, GAL16V8) the complement is minimized
+instead, here a single product term. The message
+
+```text
+Product terms exceed device capacity; retrying with the complement of Y.
+```
+
+says which outputs were complemented. If the outputs still do not fit,
+the errors name them. Registered outputs are not complemented: the
+register would hold the complement, and reset, preset and power-up would
+give the other level at the pin.

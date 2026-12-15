@@ -291,10 +291,22 @@ option is ignored for PALASM designs, with a message.</li>
 <li>The minimization is cupl's: the fuse map has the function of the
 design, but its product terms can differ from those of another
 compiler.</li>
-<li>Outputs with programmable polarity keep the polarity the design
-gives.  When an equation needs more product terms than the output has,
-writing it complemented (<tt>/Y = ...</tt> for <tt>Y</tt>, or the other
-way round) can make it fit.</li>
 </ul>
+
+<h2 id="complement">Outputs that need too many product terms</h2>
+<p>When a combinational output needs more product terms than the device
+gives it (after the retry with Espresso, <tt>-m4</tt>, unless <tt>-m</tt> is given), cupl
+translates the design again with the equation of that output
+complemented on both sides: <tt>Y = /A + /B + ... + /I</tt> becomes
+<tt>!Y = A &amp; B &amp; ... &amp; I</tt> in the CUPL source, with a
+comment, and the design is compiled once more.  The function is the
+same; on an output with programmable polarity (22V10, GAL16V8) the
+complement is minimized instead, here a single product term.  The
+message</p>
+<pre>Product terms exceed device capacity; retrying with the complement of Y.</pre>
+<p>says which outputs were complemented.  If the outputs still do not
+fit, the errors name them.  Registered outputs are not complemented: the
+register would hold the complement, and reset, preset and power-up would
+give the other level at the pin.</p>
 </body>
 </html>

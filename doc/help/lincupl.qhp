@@ -44,6 +44,7 @@
                         <section title="Devices" ref="palasm.html#devices"/>
                         <section title="SIMULATION" ref="palasm.html#simulation"/>
                         <section title="Not supported" ref="palasm.html#unsupported"/>
+                        <section title="Outputs that need too many product terms" ref="palasm.html#complement"/>
                     </section>
                     <section title="Minimization and DeMorgan" ref="minimization.html">
                         <section title="Minimization levels" ref="minimization.html#levels"/>
