@@ -342,6 +342,35 @@ static int resolve(const max7_part_t *d, int value)
     return value > 160 ? d->pads->dedicated[value - 161] : d->pads->pin[value - 1];
 }
 
+unsigned max7_route_width(const max7_part_t *d)
+{
+    unsigned n = d->cells;
+    return n == 32 ? 4 : n == 64 ? 8 : n == 128 ? 13 : n == 160 ? 15 : n == 192 ? 18 : 24;
+}
+
+int max7_route(const max7_part_t *d, unsigned line, unsigned pos)
+{
+    unsigned n = d->cells;
+    if (line >= 36 || pos >= max7_route_width(d)) return 0;
+    if (n <= 64) return mux_source(d, line, pos);
+    return resolve(d, n == 128   ? select128[line][pos]
+                      : n == 160 ? select160[line][pos]
+                      : n == 192 ? select192[line][pos]
+                                 : select256[line][pos]);
+}
+
+int max7_enable_route(const max7_part_t *d, unsigned k, unsigned pos)
+{
+    unsigned n = d->cells;
+    if (k >= 6 || pos >= max7_route_width(d)) return 0;
+    return resolve(d, n == 32    ? enable32[k][pos]
+                      : n == 64  ? enable64[k][pos]
+                      : n == 128 ? enable128[k][pos]
+                      : n == 160 ? enable160[k][pos]
+                      : n == 192 ? enable192[k][pos]
+                                 : enable256[k][pos]);
+}
+
 /* Select the other end of the two-by-two switch. LABs in opposing
  * halves are paired. The 256-cell die preserves the low two LAB bits.
  * The second bank of line switches is the inverse of the first. */
@@ -559,6 +588,8 @@ static int supported_mode(unsigned mode, int s)
         if (verified[i] == mode) return 1;
     return 0;
 }
+
+int max7_known_mode(unsigned mode, int s) { return supported_mode(mode, s); }
 
 /* Unallocated products can be either erased or tied low. In
  * register modes rows 2 through 4 can instead carry controls. */
