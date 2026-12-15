@@ -150,13 +150,14 @@ static void add_word(Words *w, const char *s, size_t n)
 }
 
 /* "#$ PROPERTY xilinx name = value;" and "{ a = b; c = d }": the options
- * of class xilinx; the other classes are for other fitters */
+ * of class xilinx (or net->prop_class); the other classes are for other
+ * fitters */
 static void property(XNet *net, const Words *w)
 {
-    const char *cls = w->v[1];
-    if (strlen(cls) != 6) return;
-    for (int i = 0; i < 6; i++)
-        if (tolower((unsigned char)cls[i]) != "xilinx"[i]) return;
+    const char *cls = w->v[1], *want = net->prop_class ? net->prop_class : "xilinx";
+    if (strlen(cls) != strlen(want)) return;
+    for (size_t i = 0; want[i]; i++)
+        if (tolower((unsigned char)cls[i]) != want[i]) return;
     size_t n = 1;
     for (int i = 2; i < w->n; i++) n += strlen(w->v[i]) + 1;
     char *text = malloc(n), *s = text;

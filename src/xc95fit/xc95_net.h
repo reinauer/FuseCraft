@@ -98,6 +98,7 @@ typedef struct {
     char *source;           /* file name, for messages */
     char **prop;            /* fitter options of the design: name, value, ... */
     int n_prop;
+    const char *prop_class; /* the PROPERTY class read, lower case; NULL: xilinx */
 } XNet;
 
 void xnet_init(XNet *net);
@@ -131,6 +132,9 @@ typedef struct {
     int interconnect;       /* XC9500: wired ANDs and gated nodes on the interconnect */
     int wired_reads;        /* ... and terms that read several macrocell outputs
                              * read their wired AND (xc95_wired_reads()) */
+    int xor_plain;          /* a sum XORed with a term is never inverted (MAX 7000) */
+    int oe_literal;         /* an output enable that is not a single literal gets a
+                             * node of its own (MAX 7000) */
 } XMapOptions;
 
 typedef struct {
