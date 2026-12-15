@@ -290,6 +290,7 @@ add_library(jed2svf_core STATIC
     src/jed2svf/device.c
     src/jed2svf/jtag.c
     src/jed2svf/lc4k.c
+    src/jed2svf/max7.c
     src/jed2svf/play.c
     src/jed2svf/svf.c
     src/jed2svf/xc95.c
@@ -1760,6 +1761,9 @@ if(Python3_EXECUTABLE)
     add_test(NAME jed2svf
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jed2svf.py" "$<TARGET_FILE_DIR:jed2svf>")
     set_tests_properties(jed2svf PROPERTIES TIMEOUT 300)
+    add_test(NAME jed2svf_max7
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jed2svf_max7.py" "$<TARGET_FILE_DIR:jed2svf>")
+    set_tests_properties(jed2svf_max7 PROPERTIES TIMEOUT 300)
     add_test(NAME jedcompare_seq
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_seq.py" "$<TARGET_FILE_DIR:jedcompare>")
     set_tests_properties(jedcompare_seq PROPERTIES TIMEOUT 180)

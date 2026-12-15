@@ -3,7 +3,7 @@
  *
  * target.h - the devices jed2svf programs.
  *
- * Each family (atf150x.c, xc95.c, lc4k.c) writes the commands of a programming
+ * Each family (atf150x.c, xc95.c, lc4k.c, max7.c) writes the commands of a programming
  * file from a fuse map (generate) and models the device's TAP and
  * in-system programming logic so that a file can be played back into a
  * fuse map (model_new, model_fuses).
@@ -112,5 +112,18 @@ int lc4k_by_map(unsigned long nfuses, unsigned pins, const char *design, char *c
                 size_t nfields, j2s_target *t);
 int lc4k_by_idcode(uint32_t idcode, uint32_t mask, j2s_target *t);
 void lc4k_list(FILE *fp);
+
+/* max7.c: the EPM7032S, EPM7064S and EPM7128S, programmed from their POF */
+extern const j2s_family max7_family;
+int max7_by_name(const char *name, j2s_target *t);
+int max7_by_fuses(unsigned long nfuses, j2s_target *t);
+/* by the length of the address register a programming file shifts */
+int max7_by_address_length(unsigned long len, j2s_target *t);
+void max7_list(FILE *fp);
+/* 1 if every bit of the POF has a known place in the device (or holds
+ * the value it holds in every published file), the security bit is off
+ * and no global output enable of an unconfirmed place is used; else 0
+ * after a message */
+int max7_check(const j2s_target *t, const uint8_t *fuses, int security);
 
 #endif /* JED2SVF_TARGET_H */

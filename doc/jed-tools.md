@@ -2108,7 +2108,9 @@ count. Devices (`--list-devices`):
   name the device with `-d`;
 - the ispMACH 4000 parts (LC4032 to LC4512 in the V, B, C, ZC and ZE
   versions, and the LA parts) in all packages. The fuse count tells
-  only the die, not the part, so the map or `-d` must name it.
+  only the die, not the part, so the map or `-d` must name it;
+- the EPM7032S, EPM7064S and EPM7128S, from their POF (see [MAX 7000S
+  files](#max-7000s-files)). The POF names the device.
 
 | Option | Meaning |
 |---|---|
@@ -2223,6 +2225,65 @@ accepts an erase as short as 100 ms and a discharge as short as 10 ms.
 The fuse map it writes names the part in an `N DEVICE` note and has a
 `UH` field for a programmed USERCODE and `G1` when the file sets the
 read protection. These files have not yet been tried on hardware.
+
+### MAX 7000S files
+
+```sh
+jed2svf design.pof                        # design.svf: erase, program, verify
+jed2svf --mode verify -o check.svf design.pof
+jed2svf --to-jed -d EPM7128SLC84 -o back.pof design.svf
+```
+
+For the EPM7032S, EPM7064S and EPM7128S jed2svf reads the POF (as
+`max7fit` writes it, or from another source) and writes an SVF file
+in the form of the SVF and Jam files published for these devices: for
+the POF of each such file, jed2svf writes the same commands. **These
+files have not been tried on hardware.**
+
+The instruction register has 10 bits. The file enters programming mode,
+checks the silicon ID (the device answers "ALTERA" and its density in
+two read registers; the IDCODE is not used), erases the whole device
+(100 ms), then programs the rows one after the other (30 ms each): 127
+rows on the EPM7032S, 143 on the EPM7064S and 163 on the EPM7128S. A row
+is an address, 237 to 273 bits with one or two bits set, and two data
+words of 40 bits per logic array block. The first 88 rows hold the
+product terms, five bits per macrocell; the others the macrocell
+settings, the pads, the interconnect selections and the global output
+enables, one bit per macrocell. The verify reads each row back, one
+fifth of a word at a time (five reads for a product-term row, one for
+the others), and leaves programming mode. An erase and a program end
+with a one-bit shift that stays in Pause-DR for 50 clocks.
+
+Some bits of the POF have no known place in the rows. They hold the
+same value in every published file; a POF that sets them otherwise is
+refused, as are:
+
+- a POF with the security bit set, and `--protect`;
+- a POF that uses a global output enable whose place in the rows no
+  published file confirms: any of the six on the EPM7064S, the sixth
+  on the EPM7128S;
+- `--mode blank` and `--no-erase`: no published file checks that the
+  device is erased, or programs it without the bulk erase;
+- XSVF output: the file waits in Pause-DR and Pause-IR, which XSVF
+  cannot express.
+
+An EPM7128S on a board, with OpenOCD and an FT232H adapter (the TAP
+answers IDCODE 071280DD, read here by OpenOCD, not by the file):
+
+```sh
+jed2svf -o board.svf board.pof
+openocd -f interface/ftdi/um232h.cfg \
+        -c 'transport select jtag; adapter speed 1000' \
+        -c 'jtag newtap epm7128s tap -irlen 10 -expected-id 0x071280dd' \
+        -c 'init; svf -tap epm7128s.tap -progress board.svf; shutdown'
+```
+
+`--to-jed` plays an SVF file of these devices (from jed2svf or from
+other tools; the device is the one whose address register the file
+shifts) and writes the bits it programs. With `-o` ending in `.pof` and
+`-d` naming the part with its package (`EPM7128SLC84`), the output is a
+POF, which `jedsim` reads; otherwise a fuse map with the POF's bit
+numbering.
 
 ### Playing a file back
 

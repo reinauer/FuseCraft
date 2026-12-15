@@ -9,12 +9,12 @@ int j2s_by_name(const char *name, unsigned long nfuses, j2s_target *t)
 {
     int r = atf150x_by_name(name, t);     /* -1: a version that is refused */
     if (r) return r;
-    return xc95_by_name(name, t) || lc4k_by_name(name, nfuses, t);
+    return xc95_by_name(name, t) || lc4k_by_name(name, nfuses, t) || max7_by_name(name, t);
 }
 
 int j2s_by_fuses(unsigned long nfuses, j2s_target *t)
 {
-    return atf150x_by_fuses(nfuses, t) || xc95_by_fuses(nfuses, t);
+    return atf150x_by_fuses(nfuses, t) || xc95_by_fuses(nfuses, t) || max7_by_fuses(nfuses, t);
 }
 
 int j2s_by_idcode(unsigned ir_len, uint32_t ir_idcode, uint32_t idcode, uint32_t mask, j2s_target *t)
@@ -35,5 +35,7 @@ void j2s_list_devices(FILE *fp)
     xc95_list(fp, 0);
     fputs("\nispMACH 4000:", fp);
     lc4k_list(fp);
+    fputs("\nMAX 7000S (from a POF):", fp);
+    max7_list(fp);
     fputc('\n', fp);
 }
