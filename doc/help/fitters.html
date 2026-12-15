@@ -543,8 +543,8 @@ turns into a register with a clear that holds the complement.  The
 fitter names these in the build log and the <tt>.fit</tt> report:</p>
 <pre class="output">max7fit: design.pla: warning: q powers up at 1, not 0: MAX 7000 registers power up low</pre>
 <p>Where the level after power-up matters, give such a register a reset or
-preset that is active at start-up.  Unused pins are inputs.  <tt>jed2svf</tt> does not write
-SVF files for the MAX 7000S; <a href="utilities.html#jed2atf">jed2atf</a>
+preset that is active at start-up.  Unused pins are inputs.  <tt>jed2svf</tt> writes SVF files
+for the EPM7032S, EPM7064S and EPM7128S; <a href="utilities.html#jed2atf">jed2atf</a>
 converts a POF for the pin-compatible ATF150x.</p>
 <p>The <tt>.fit</tt> report ends with the delays of the fit, after the
 timing model of the MAX 7000 data sheet and the internal timing parameters
