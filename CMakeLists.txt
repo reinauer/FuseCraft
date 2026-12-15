@@ -373,8 +373,9 @@ target_compile_options(xc95fit PRIVATE ${_cli_warn_flags})
 # EPM7032S, EPM7064S or EPM7128S and writes the POF, which it reads back
 # with the MAX 7000 reader of jedsim.
 add_executable(max7fit src/max7fit/main.c src/max7fit/max7_cfg.c src/max7fit/max7_fit.c
-    src/xc95fit/xc95_bdd.c src/xc95fit/xc95_esp.c src/xc95fit/xc95_exact.c src/xc95fit/xc95_map.c
-    src/xc95fit/xc95_min.c src/xc95fit/xc95_net.c src/xc95fit/xc95_pla.c src/xc95fit/xc95_uim.c)
+    src/max7fit/max7_timing.c src/xc95fit/xc95_bdd.c src/xc95fit/xc95_esp.c src/xc95fit/xc95_exact.c
+    src/xc95fit/xc95_map.c src/xc95fit/xc95_min.c src/xc95fit/xc95_net.c src/xc95fit/xc95_pla.c
+    src/xc95fit/xc95_uim.c)
 target_include_directories(max7fit PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/sim")
 target_link_libraries(max7fit PRIVATE cupl_phases lincupl_espresso)

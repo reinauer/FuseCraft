@@ -183,6 +183,41 @@ q.ce = a & !h;
 """
 
 
+TIMED_GLOBAL = """Name timed;
+Device epm7032splcc44;
+pin = clk; pin = [a, b, en]; pin = [y, q0, q1];
+y = a & !b;
+q0.t = en;
+q1.t = en & q0;
+[q0..1].ck = clk;
+"""
+
+TIMED_ARRAY = """Name timed;
+Device epm7032splcc44;
+pin = [c1, c2, d]; pin = q;
+q.d = d;
+q.ck = c1 & c2;
+"""
+
+# tPD1, tSU, tCO1, fCNT, tASU, tACO1 of the MAX 7000 data sheet (version 6.6)
+DATASHEET = {
+    'epm7032splcc44': {'-5': (5.0, 2.9, 3.2, 175.4, 0.7, 5.4), '-6': (6.0, 4.0, 3.5, 142.9, 0.9, 6.6),
+                       '-7': (7.5, 5.0, 4.3, 116.3, 1.1, 8.2), '-10': (10.0, 7.0, 5.0, 100.0, 2.0, 10.0)},
+    'epm7064splcc84': {'-5': (5.0, 2.9, 3.2, 175.4, 0.7, 5.4), '-6': (6.0, 3.6, 4.0, 140.8, 0.9, 6.7),
+                       '-7': (7.5, 6.0, 4.5, 125.0, 3.0, 7.5), '-10': (10.0, 7.0, 5.0, 100.0, 2.0, 10.0)},
+    'epm7128splcc84': {'-6': (6.0, 3.4, 4.0, 147.1, 0.9, 6.5), '-7': (7.5, 6.0, 4.5, 125.0, 3.0, 7.5),
+                       '-10': (10.0, 7.0, 5.0, 100.0, 2.0, 10.0), '-15': (15.0, 11.0, 8.0, 76.9, 4.0, 15.0)},
+}
+
+
+def timing_table(fit):
+    """the external parameters per speed grade of a fit report: tPD, tSU, tCO, fMAX"""
+    table = {}
+    for m in re.finditer(r'(?m)^(-\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)$', fit):
+        table[m.group(1)] = tuple(None if v == '-' else float(v) for v in m.groups()[1:])
+    return table
+
+
 def main():
     global checks
     bindir = Path(sys.argv[1]).resolve()
@@ -304,6 +339,31 @@ def main():
         run(bindir, ['max7fit', 'od.pla', '-p', 'EPM7032SLC44-6', '-o', 'grade.pof'], ow)
         assert b'EPM7032SLC44-6\0' in (ow / 'grade.pof').read_bytes()
         checks += 1
+
+        # the timing model gives the external parameters of the data sheet
+        for part, grades in DATASHEET.items():
+            for clocking, text in (('global', TIMED_GLOBAL), ('array', TIMED_ARRAY)):
+                tw = work / f'timed-{clocking}-{part}'
+                tw.mkdir()
+                (tw / 't.pld').write_text(device(text, part))
+                run(bindir, ['cupl', '-jx', 't.pld'], tw)
+                table = timing_table((tw / 't.fit').read_text())
+                assert sorted(table) == sorted(grades), (part, table)
+                for grade, (tpd, tsu, tco, fcnt, tasu, taco) in grades.items():
+                    want = (tpd, tsu, tco, fcnt) if clocking == 'global' else (None, tasu, taco, None)
+                    assert table[grade] == want, (part, clocking, grade, table[grade], want)
+                    checks += 1
+        # a sum through a shared expander takes tSEXP more (the EPM7032S-10: 5.0 ns)
+        fit = (work / 'expanders-epm7032splcc44' / 'expanders.fit').read_text()
+        assert timing_table(fit)['-10'][0] == 15.0, fit
+        assert re.search(r'(?m)^Timing .* at speed grade -10, the slowest', fit), fit
+        # the speed grade of -p; a slow slew rate takes tOD3 (5.5 ns) for tOD1 (1.5 ns)
+        tw = work / 'timed-global-epm7032splcc44'
+        run(bindir, ['max7fit', 't.pla', '-p', 'EPM7032SLC44-7', '-o', 'g7.pof'], tw)
+        assert re.search(r'(?m)^Timing .* at speed grade -7$', (tw / 'g7.fit').read_text())
+        run(bindir, ['max7fit', 't.pla', '-slew', 'slow', '-o', 'slow.pof'], tw)
+        assert timing_table((tw / 'slow.fit').read_text())['-10'][0] == 14.0
+        checks += 3
     print(f'PASS: {checks} max7fit checks')
     return 0
 
