@@ -236,6 +236,43 @@ jobs:
             -R '^(jedsim_(packages|classic|pga|strict|formats)|jedcompare_counted|seq_counts|jed2pld_test_behavior)$'
           python3 -B tests/jedsim_mutate.py build/bin
 
+  fuzz-readers:
+    name: Fuzz the fuse-map readers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install libFuzzer
+        run: sudo tools/ci-install-ubuntu.sh --no-install-recommends clang libclang-rt-18-dev
+
+      - name: Configure instrumented readers
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_C_FLAGS="-fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer"
+          -DLINCUPL_BUILD_FUZZERS=ON -DLINCUPL_BUILD_GUI=OFF -DLINCUPL_BUILD_MACHFITR=OFF
+
+      - name: Build the fuzz target
+        run: cmake --build build --parallel 3 --target jed_readers_fuzz
+
+      - name: Fuzz from the seed corpus
+        run: |
+          python3 -B tests/fuzz/corpus.py corpus
+          mkdir -p crashes
+          build/bin/jed_readers_fuzz -max_total_time=600 -max_len=200000 -timeout=20 \
+            -artifact_prefix=crashes/ -print_final_stats=1 corpus
+
+      - name: Keep failing inputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-readers-crashes
+          path: crashes/
+          if-no-files-found: ignore
+
   icarus-windows:
     name: Bundled Windows timing simulator
     runs-on: ubuntu-24.04

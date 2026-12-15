@@ -1973,6 +1973,29 @@ controls, open-drain outputs and hold loops. Check electrical options
 and timing before programming a part. Other native project formats are
 unavailable.
 
+### Fuzzing the readers
+
+`tests/fuzz/jed_readers.c` passes each input to the JEDEC reader under
+every policy, the jed2pld compatibility reader, the XEPLD reader and
+the POF readers. An accepted map must have fuse states of 0 or 1 within
+the reader limit. An ordinary build replays the seed corpus in the
+`jed_readers_corpus` test. The seeds are the checked-in maps and the
+images that the family tests generate. To fuzz with Clang and libFuzzer:
+
+```sh
+cmake -S . -B build-fuzz -DCMAKE_C_COMPILER=clang -DLINCUPL_BUILD_FUZZERS=ON \
+  -DCMAKE_C_FLAGS="-fsanitize=fuzzer-no-link,address,undefined" \
+  -DLINCUPL_BUILD_GUI=OFF -DLINCUPL_BUILD_MACHFITR=OFF
+cmake --build build-fuzz --target jed_readers_fuzz
+python3 tests/fuzz/corpus.py corpus
+build-fuzz/bin/jed_readers_fuzz -max_total_time=600 -max_len=200000 corpus
+```
+
+Replay a saved input with an ordinary build:
+`build/bin/jed_readers_fuzz crash-INPUT`. The CI job fuzzes for ten
+minutes and keeps any failing input as an artifact. The device decoders
+behind the readers are exercised separately by `tests/jedsim_mutate.py`.
+
 ## Converting a file with jed2pld
 
 ```sh
