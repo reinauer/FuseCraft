@@ -44,7 +44,28 @@ static const char *const k_cupl_ext[CE_COUNT] = {
     ".ce", ".l", ".le",
 };
 
-enum { FAM_G16V8, FAM_G20V8, FAM_G22V10, FAM_F150X, FAM_PAL, FAM_CPLD };
+enum { FAM_G16V8, FAM_G20V8, FAM_G22V10, FAM_F150X, FAM_PAL, FAM_CPLD, FAM_LIB };
+
+/* functions of a macrocell in the device library (node functions) */
+enum {
+    LF_NONE = 0, LF_D = 1, LF_OE = 2, LF_SP = 3, LF_AP = 5, LF_SR = 6, LF_AR = 7, LF_S = 8,
+    LF_R = 9, LF_J = 10, LF_K = 11, LF_CK = 15, LF_T = 27, LF_L = 28, LF_LE = 29, LF_CE = 31,
+    LF_IO = 37
+};
+
+/* polarities of the sum term or register of a macrocell */
+enum { LP_NEG = 1, LP_POS = 2 };
+
+/* pin types of the device library (pin functions) */
+enum { LT_CLOCK = 5, LT_ENABLE = 9, LT_CLOCK_INPUT = 12 };
+
+/* a device described by the library alone: what each pin and node offers */
+typedef struct {
+    int pins, nodes;
+    uint64_t *fn;               /* per pin or node: LF_* bits */
+    unsigned char *pol_com;     /* per pin or node: LP_* bits of the sum term */
+    unsigned char *pol_reg;     /* per pin or node: LP_* bits of the register */
+} lib_device;
 
 typedef struct {
     int family;
@@ -52,9 +73,13 @@ typedef struct {
     unsigned exts;              /* CE_* bits the macrocell offers */
     int has_io;                 /* registered outputs have pin feedback (.io) */
     int clock_pin;              /* dedicated clock pin of a PAL-type device */
+    int clock_pin2;             /* EP600: the clock pin of pins 13 and up */
     int oe_pin;                 /* dedicated output enable of registered outputs */
     int ar_node, sp_node;       /* nodes of the global reset and preset terms */
     int pal_p;                  /* FAM_PAL: the fixed inverter of the outputs, -1 none */
+    int nodes;                  /* buried registers exist at nodes */
+    int (*node)(int abel);      /* the CUPL node of an ABEL-HDL node, 0 none */
+    lib_device lib;             /* FAM_LIB */
 } dev_traits;
 
 enum { ROLE_UNUSED, ROLE_INPUT, ROLE_COM, ROLE_REG, ROLE_LATCH, ROLE_INTERMEDIATE };
@@ -109,6 +134,135 @@ static const struct {
     {"P22V10GC", "g22v10lcc"}, {"P22V10LCC", "g22v10lcc"}, {"P22V10C", "g22v10lcc"},
 };
 
+/* ATV750: the buried register of pin p (14..23) is node p + 12 in
+ * ABEL-HDL and p + 11 in CUPL */
+static int node_v750(int n)
+{
+    return n >= 26 && n <= 35 ? n - 1 : 0;
+}
+
+/* ATV2500: the registers of pins 4..36 are nodes 217..240 (Q1) and 41..64
+ * (Q2) in ABEL-HDL, 65..88 and 41..64 in CUPL */
+static int node_v2500(int n)
+{
+    if (n >= 217 && n <= 240) return n - 152;
+    return n >= 41 && n <= 64 ? n : 0;
+}
+
+static int node_same(int n)
+{
+    return n;
+}
+
+/* a device image of the library and its tables */
+typedef struct {
+    uint8_t *image;
+    const uint8_t *section[DL_SECTIONS];
+    unsigned count[DL_SECTIONS], stride[DL_SECTIONS];
+} lib_image;
+
+static int read_lib_image(const char *library, const char *name, lib_image *li)
+{
+    uint8_t header[DL_HEADER_SIZE], entry[DL_ENTRY_SIZE];
+    memset(li, 0, sizeof(*li));
+    FILE *fp = fopen(library, "rb");
+    if (!fp) return 0;
+    int ok = dl_read_header(fp, header) == DL_OK &&
+             dl_find_device(fp, name, DL_IGNORE_CASE, entry);
+    uint32_t size = ok ? dl_image_size(entry) : 0;
+    if (ok && (size < DL_SECTIONS * DL_SECTION_HEADER_SIZE || size >= DL_MAX_IMAGE_SIZE)) ok = 0;
+    if (ok) li->image = malloc(size);
+    ok = li->image && dl_seek_image(fp, entry) &&
+         dl_read_device_image(fp, entry, li->image, size) == size;
+    fclose(fp);
+    for (unsigned i = 3; ok && i < DL_SECTIONS; i++) {
+        const uint8_t *h = li->image + i * DL_SECTION_HEADER_SIZE;
+        uint32_t offset = rd32(h + 8);
+        li->count[i] = rd16(h + 4);
+        li->stride[i] = rd16(h + 6);
+        if (offset > size || (li->count[i] && (!li->stride[i] ||
+                              (uint64_t)li->count[i] * li->stride[i] > size - offset)))
+            ok = 0;
+        else
+            li->section[i] = li->image + offset;
+    }
+    /* attributes, extensions, pin functions, node functions */
+    if (ok && (li->count[3] != 1 || li->stride[3] < 80 || (li->count[4] && li->stride[4] < 21) ||
+               (li->count[6] && li->stride[6] < 6) || (li->count[7] && li->stride[7] < 6)))
+        ok = 0;
+    if (!ok) {
+        free(li->image);
+        memset(li, 0, sizeof(*li));
+    }
+    return ok;
+}
+
+/* the library family: 0 PAL, 3 IFL, 4 PROM, 9 fitted by a fitter */
+static int lib_family(const lib_image *li)
+{
+    return li->section[3][17];
+}
+
+/* the macrocells of a PAL or IFL device: a sum term, maybe with a
+ * register, and the controls the library gives each of them */
+static int load_lib_device(const lib_image *li, lib_device *ld)
+{
+    ld->pins = li->section[3][8];
+    ld->nodes = (int)rd16(li->section[3] + 12);
+    int limit = ld->pins + ld->nodes + 1;
+    ld->fn = calloc((size_t)limit, sizeof(uint64_t));
+    ld->pol_com = calloc((size_t)limit, 1);
+    ld->pol_reg = calloc((size_t)limit, 1);
+    if (!ld->fn || !ld->pol_com || !ld->pol_reg) return 0;
+    for (unsigned i = 0; i < li->count[7]; i++) {
+        const uint8_t *r = li->section[7] + (size_t)i * li->stride[7];
+        unsigned pin = rd16(r + 2), fn = r[4], pol = r[5];
+        if (pin < 1 || (int)pin >= limit || fn >= 64) continue;
+        if (fn == 21) fn = LF_D;        /* the register of an asynchronous PAL */
+        ld->fn[pin] |= UINT64_C(1) << fn;
+        unsigned char bits = pol == 1 || pol == 5 ? LP_NEG : pol == 2 ? LP_POS
+                           : pol == 3 ? LP_NEG | LP_POS : pol == 6 ? LP_NEG
+                           : pol == 7 ? LP_POS : 0;
+        if (fn == LF_NONE) ld->pol_com[pin] |= bits;
+        else if (fn == LF_D || fn == LF_T || fn == LF_J || fn == LF_S || fn == LF_L)
+            ld->pol_reg[pin] |= bits;
+    }
+    /* pin feedback of registered outputs */
+    for (unsigned i = 0; i < li->count[6]; i++) {
+        const uint8_t *r = li->section[6] + (size_t)i * li->stride[6];
+        unsigned pin = rd16(r + 2);
+        if (r[4] == LF_IO && pin >= 1 && (int)pin < limit) ld->fn[pin] |= UINT64_C(1) << LF_IO;
+    }
+    return 1;
+}
+
+/* the dedicated pin of a type (clock, enable): the first one, 0 none */
+static int lib_pin_of_type(const lib_image *li, int type)
+{
+    for (unsigned i = 0; i < li->count[6]; i++) {
+        const uint8_t *r = li->section[6] + (size_t)i * li->stride[6];
+        if (r[5] == type || (type == LT_CLOCK && r[5] == LT_CLOCK_INPUT)) return (int)rd16(r + 2);
+    }
+    return 0;
+}
+
+/* the CUPL extensions (CE_*) of a device fitted by a fitter */
+static unsigned lib_extensions(const lib_image *li)
+{
+    static const struct { unsigned char lf, ce; } map[] = {
+        {LF_D, CE_D}, {LF_T, CE_T}, {LF_J, CE_J}, {LF_K, CE_K}, {LF_S, CE_S}, {LF_R, CE_R},
+        {LF_CK, CE_CK}, {LF_OE, CE_OE}, {LF_AR, CE_AR}, {LF_AP, CE_AP}, {LF_SR, CE_SR},
+        {LF_SP, CE_SP}, {LF_CE, CE_CE}, {LF_L, CE_L}, {LF_LE, CE_LE},
+    };
+    unsigned exts = 0;
+    for (unsigned i = 0; i < li->count[4]; i++) {
+        unsigned fn = li->section[4][(size_t)i * li->stride[4] + 20];
+        for (size_t k = 0; k < sizeof(map) / sizeof(map[0]); k++)
+            if (map[k].lf == fn) exts |= 1u << map[k].ce;
+    }
+    return exts;
+}
+
 static int device_traits(const char *dev, dev_traits *t)
 {
     memset(t, 0, sizeof(*t));
@@ -133,16 +287,17 @@ static int device_traits(const char *dev, dev_traits *t)
         t->family = FAM_G22V10;
         t->exts = 1u << CE_D | 1u << CE_OE | 1u << CE_AR | 1u << CE_SP;
         t->clock_pin = lcc ? 2 : 1;
-        if (!lcc) {
-            t->ar_node = 25;
-            t->sp_node = 26;
-        }
+        /* the nodes of the global reset and preset terms */
+        t->ar_node = lcc ? 29 : 25;
+        t->sp_node = lcc ? 30 : 26;
         return 1;
     }
     /* XC9500, XC9500XL and ispMACH 4000, fitted by their own fitters */
     if (!strncmp(dev, "xc95", 4) || !strncmp(dev, "lc4", 3)) {
         t->family = FAM_CPLD;
         t->fitter = 1;
+        t->nodes = 1;
+        t->node = node_same;
         t->has_io = 1;
         t->exts = 1u << CE_D | 1u << CE_T | 1u << CE_CK | 1u << CE_OE | 1u << CE_AR |
                   1u << CE_AP | 1u << CE_CE | 1u << CE_L | 1u << CE_LE;
@@ -167,6 +322,8 @@ static int device_traits(const char *dev, dev_traits *t)
     if (!strncmp(dev, "f1502", 5) || !strncmp(dev, "f1504", 5) || !strncmp(dev, "f1508", 5)) {
         t->family = FAM_F150X;
         t->fitter = 1;
+        t->nodes = 1;
+        t->node = node_same;
         t->has_io = 1;
         t->exts = 1u << CE_D | 1u << CE_T | 1u << CE_CK | 1u << CE_OE | 1u << CE_AR |
                   1u << CE_AP | 1u << CE_CE | 1u << CE_L | 1u << CE_LE;
@@ -224,6 +381,31 @@ static int part_number(const char *part, char *out, size_t size)
     return 0;
 }
 
+/* An ABEL-HDL device name that names a library device differently:
+ * P750 and P2500 (ATV750, ATV2500), E0320 (EP320), F82S153 (F153) and
+ * MACH215A (MACH215). 0 when it is none of them. */
+static int device_alias(const char *abel, char *out, size_t size)
+{
+    char p[64];
+    size_t n = 0;
+    for (const char *c = abel; *c && n + 1 < sizeof(p); c++)
+        if (!isspace((unsigned char)*c)) p[n++] = (char)tolower((unsigned char)*c);
+    p[n] = '\0';
+    if (!strncmp(p, "p750", 4) || !strncmp(p, "p2500", 5))
+        return snprintf(out, size, "v%s", p + 1) < (int)size;
+    if (p[0] == 'e' && isdigit((unsigned char)p[1])) {
+        const char *c = p + 1;
+        while (*c == '0') c++;
+        return snprintf(out, size, "ep%s", c) < (int)size;
+    }
+    if (!strncmp(p, "f82s", 4)) return snprintf(out, size, "f%s", p + 4) < (int)size;
+    if (!strncmp(p, "mach", 4) && n > 4 && p[n - 1] == 'a') {
+        p[n - 1] = '\0';
+        return snprintf(out, size, "%s", p) < (int)size;
+    }
+    return 0;
+}
+
 static int choose_device(emitter *e, const char *library, const char *cmdline, char *out,
                          size_t size)
 {
@@ -242,6 +424,9 @@ static int choose_device(emitter *e, const char *library, const char *cmdline, c
             if (library_has(library, out) != 1 && part_number(d->device, part, sizeof(part)) &&
                 library_has(library, part) == 1)
                 snprintf(out, size, "%s", part);
+            if (library_has(library, out) != 1 && device_alias(d->device, part, sizeof(part)) &&
+                library_has(library, part) == 1)
+                snprintf(out, size, "%s", part);
             if (library_has(library, out) != 1) {
                 abel_error(e->diag, d->device_file, d->device_line,
                            "unknown device '%s'; select one on the command line", d->device);
@@ -253,16 +438,43 @@ static int choose_device(emitter *e, const char *library, const char *cmdline, c
                    "no device: add a device statement or select one on the command line");
         return 0;
     }
-    if (!device_traits(out, &e->dev)) {
-        abel_error(e->diag, d->device_file ? d->device_file : abel_lex_main_file(d->lexer),
-                   d->device_line,
-                   "ABEL-HDL input supports the GAL16V8, GAL20V8, GAL22V10, ATF1502/1504/1508, "
-                   "XC9500 and ispMACH 4000 families and the PALs of fixed polarity; "
-                   "%s is not one of them",
-                   out);
-        return 0;
+    if (device_traits(out, &e->dev)) return 1;
+    lib_image li;
+    int ok = 0;
+    if (read_lib_image(library, out, &li)) {
+        dev_traits *t = &e->dev;
+        int family = lib_family(&li);
+        if (family == 9 && !strncmp(out, "mach", 4)) {
+            /* MACH 1xx-4xx, fitted by machfitr */
+            t->family = FAM_CPLD;
+            t->fitter = 1;
+            t->has_io = 1;
+            t->exts = lib_extensions(&li);
+            t->clock_pin = lib_pin_of_type(&li, LT_CLOCK);
+            t->nodes = 1;
+            t->node = node_same;
+            ok = 1;
+        } else if ((family == 0 || family == 3) && load_lib_device(&li, &t->lib)) {
+            t->family = FAM_LIB;
+            t->pal_p = -1;
+            t->clock_pin = lib_pin_of_type(&li, LT_CLOCK);
+            t->oe_pin = lib_pin_of_type(&li, LT_ENABLE);
+            if (!strcmp(out, "ep600")) t->clock_pin2 = 13;
+            if (!strncmp(out, "v750", 4)) t->node = node_v750;
+            else if (!strncmp(out, "v2500", 5)) t->node = node_v2500;
+            t->nodes = t->node != NULL;
+            ok = 1;
+        }
+        free(li.image);
     }
-    return 1;
+    if (ok) return 1;
+    abel_error(e->diag, d->device_file ? d->device_file : abel_lex_main_file(d->lexer),
+               d->device_line,
+               "ABEL-HDL input supports the PAL, GAL, EPLD and IFL devices of the library and "
+               "the ATF1502/1504/1508, XC9500, MACH and ispMACH 4000 families; %s is not "
+               "one of them",
+               out);
+    return 0;
 }
 
 /* ------------------------------------------------------------- names */
@@ -387,6 +599,22 @@ static int combine(emitter *e)
     return 1;
 }
 
+/* the CUPL pin or node of a signal, 0 none */
+static int cupl_pin(const emitter *e, const abel_signal *sg)
+{
+    if (!sg->is_node) return sg->pin;
+    return sg->pin && e->dev.node ? e->dev.node(sg->pin) : 0;
+}
+
+/* does the registered output of signal s have pin feedback (.io)? */
+static int has_io(const emitter *e, int s)
+{
+    if (e->dev.family != FAM_LIB) return e->dev.has_io;
+    int pin = cupl_pin(e, &e->d->sigs[s]);
+    const lib_device *ld = &e->dev.lib;
+    return pin >= 1 && pin <= ld->pins + ld->nodes && (ld->fn[pin] >> LF_IO & 1);
+}
+
 static void classify(emitter *e)
 {
     abel_design *d = e->d;
@@ -462,6 +690,17 @@ static void classify(emitter *e)
         } else if (e->dev.pal_p >= 0) {
             programmable = 0;
             in->p = e->dev.pal_p;
+        } else if (e->dev.family == FAM_LIB && in->role != ROLE_INTERMEDIATE) {
+            /* the polarities the library gives the sum term or register */
+            int pin = cupl_pin(e, sg);
+            const lib_device *ld = &e->dev.lib;
+            int pol = 0;
+            if (pin >= 1 && pin <= ld->pins + ld->nodes)
+                pol = in->role == ROLE_COM ? ld->pol_com[pin] : ld->pol_reg[pin];
+            if (pol == LP_NEG || pol == LP_POS) {
+                programmable = 0;
+                in->p = pol == LP_NEG;
+            }
         }
         if (in->role == ROLE_INTERMEDIATE) {
             in->p = sg->active_low;
@@ -575,11 +814,11 @@ static int ref_of(emitter *e, int s, int ext)
         case AX_FB:
             return leaf(e, s, CX_VAR, in->p ^ al);
         case AX_NONE:
-            if (in->nonconst_oe && e->dev.has_io && sg->pin && !sg->is_node)
+            if (in->nonconst_oe && has_io(e, s) && sg->pin && !sg->is_node)
                 return leaf(e, s, CX_IO, in->p ^ al);
             return leaf(e, s, CX_VAR, in->p ^ al);
         case AX_PIN:
-            if (e->dev.has_io && !sg->is_node) return leaf(e, s, CX_IO, in->p ^ al);
+            if (has_io(e, s) && !sg->is_node) return leaf(e, s, CX_IO, in->p ^ al);
             abel_error(e->diag, where_file, where_line,
                        "%s.pin: this device has no pin feedback for registered outputs", sg->name);
             return 0;
@@ -666,9 +905,24 @@ static void add_out(emitter *e, out_list *l, int sig, int ext, int node)
     push_eqn(l, sig, ext, node);
 }
 
+/* does the macrocell of signal s have a CUPL extension (CE_*)? */
+static int has_ext(const emitter *e, int s, int ext)
+{
+    if (e->dev.family != FAM_LIB) return (e->dev.exts & (1u << ext)) != 0;
+    static const unsigned char lf[CE_COUNT] = {
+        [CE_D] = LF_D, [CE_T] = LF_T, [CE_J] = LF_J, [CE_K] = LF_K, [CE_S] = LF_S,
+        [CE_R] = LF_R, [CE_CK] = LF_CK, [CE_OE] = LF_OE, [CE_AR] = LF_AR, [CE_AP] = LF_AP,
+        [CE_SR] = LF_SR, [CE_SP] = LF_SP, [CE_CE] = LF_CE, [CE_L] = LF_L, [CE_LE] = LF_LE,
+    };
+    int pin = cupl_pin(e, &e->d->sigs[s]);
+    const lib_device *ld = &e->dev.lib;
+    if (pin < 1 || pin > ld->pins + ld->nodes || ext <= CE_EQ || ext >= CE_COUNT) return 0;
+    return (ld->fn[pin] >> lf[ext] & 1) != 0;
+}
+
 static int need_ext(emitter *e, int s, int ext, const char *what)
 {
-    if (e->dev.exts & (1u << ext)) return 1;
+    if (has_ext(e, s, ext)) return 1;
     abel_error(e->diag, e->info[s].file, e->info[s].line, "%s: this device has no %s",
                e->d->sigs[s].name, what);
     return 0;
@@ -692,6 +946,23 @@ static int is_pin_signal(emitter *e, int node, int pin, int inverted)
     return (neg ^ sg->active_low) == inverted;
 }
 
+/* the dedicated clock pin of the register of signal s, 0 none */
+static int clock_pin_of(const emitter *e, int s)
+{
+    /* EP600: pin 1 clocks the macrocells of pins 3..10, pin 13 those of
+     * pins 15..22 */
+    if (e->dev.clock_pin2) return cupl_pin(e, &e->d->sigs[s]) > 12 ? e->dev.clock_pin2
+                                                                   : e->dev.clock_pin;
+    return e->dev.clock_pin;
+}
+
+/* is node one of the dedicated clock pins? */
+static int is_clock_pin(emitter *e, int node)
+{
+    return (e->dev.clock_pin && is_pin_signal(e, node, e->dev.clock_pin, 0)) ||
+           (e->dev.clock_pin2 && is_pin_signal(e, node, e->dev.clock_pin2, 0));
+}
+
 static void register_outputs(emitter *e, out_list *l, int s)
 {
     sig_info *in = &e->info[s];
@@ -699,6 +970,10 @@ static void register_outputs(emitter *e, out_list *l, int s)
     abel_net *n = e->net;
     int al = sg->active_low, qinv = al ^ in->p;
     int sync_reset = 0, sync_set = 0, has_sync = 0;
+    /* .RE and .PR are the register's own reset and preset: synchronous
+     * on a macrocell that has only those (ATV750: .PR) */
+    int re_sync = in->val[AX_RE] >= 0 && !has_ext(e, s, CE_AR) && has_ext(e, s, CE_SR);
+    int pr_sync = in->val[AX_PR] >= 0 && !has_ext(e, s, CE_AP) && has_ext(e, s, CE_SP);
 
     /* data inputs */
     if (in->role == ROLE_LATCH) {
@@ -713,6 +988,8 @@ static void register_outputs(emitter *e, out_list *l, int s)
         /* synchronous reset and preset: in the macrocell or in the data */
         int sr = in->val[AX_SR] >= 0 ? cupl_of(e, in->val[AX_SR]) : 0;
         int sp = in->val[AX_SP] >= 0 ? cupl_of(e, in->val[AX_SP]) : 0;
+        if (re_sync) sr = abel_n_or(n, sr, cupl_of(e, in->val[AX_RE]));
+        if (pr_sync) sp = abel_n_or(n, sp, cupl_of(e, in->val[AX_PR]));
         if (in->val[AX_CLR] >= 0) {
             int v = cupl_of(e, in->val[AX_CLR]);
             if (qinv) sp = abel_n_or(n, sp, v);
@@ -723,12 +1000,12 @@ static void register_outputs(emitter *e, out_list *l, int s)
             if (qinv) sr = abel_n_or(n, sr, v);
             else sp = abel_n_or(n, sp, v);
         }
-        if (sr && !(e->dev.exts & (1u << CE_SR))) {
+        if (sr && !has_ext(e, s, CE_SR)) {
             sync_reset = sr;
             has_sync = 1;
             sr = 0;
         }
-        if (sp && !(e->dev.exts & (1u << CE_SP))) {
+        if (sp && !has_ext(e, s, CE_SP)) {
             sync_set = sp;
             has_sync = 1;
             sp = 0;
@@ -737,12 +1014,27 @@ static void register_outputs(emitter *e, out_list *l, int s)
         if (sp) add_out(e, l, s, CE_SP, sp);
 
         int ff = in->ff;
-        if (ff == CE_J || ff == CE_S || has_sync || !(e->dev.exts & (1u << ff))) ff = CE_D;
-        if (ff == CE_D) {
+        if (ff == CE_J || ff == CE_S || has_sync || !has_ext(e, s, ff)) ff = CE_D;
+        /* flip-flops without a D input take the next state through their
+         * own inputs: T = next ^ Q, J = S = next, K = R = !next */
+        if (ff == CE_D && !has_ext(e, s, CE_D)) {
+            if (has_ext(e, s, CE_T)) ff = CE_T;
+            else if (has_ext(e, s, CE_J) && has_ext(e, s, CE_K)) ff = CE_J;
+            else if (has_ext(e, s, CE_S) && has_ext(e, s, CE_R)) ff = CE_S;
+        }
+        if (ff == CE_D || ff == CE_J || ff == CE_S) {
             int next = next_state(e, s);
             if (has_sync)
                 next = abel_n_and(n, abel_n_not(n, sync_reset), abel_n_or(n, sync_set, next));
-            add_out(e, l, s, CE_D, next);
+            if (ff == CE_D) {
+                add_out(e, l, s, CE_D, next);
+            } else {
+                add_out(e, l, s, ff, next);
+                add_out(e, l, s, ff == CE_J ? CE_K : CE_R, abel_n_not(n, next));
+            }
+        } else if (has_sync) {
+            int next = abel_n_and(n, abel_n_not(n, sync_reset), abel_n_or(n, sync_set, next_state(e, s)));
+            add_out(e, l, s, CE_T, abel_n_xor(n, next, leaf(e, s, CX_VAR, 0)));
         } else {
             int t = in->val[AX_T] >= 0 ? cupl_of(e, in->val[AX_T])
                                        : abel_n_xor(n, next_state(e, s), leaf(e, s, CX_VAR, 0));
@@ -752,12 +1044,23 @@ static void register_outputs(emitter *e, out_list *l, int s)
 
     /* clock */
     if (in->val[AX_CLK] >= 0) {
-        if (e->dev.exts & (1u << CE_CK)) {
+        int clock = clock_pin_of(e, s);
+        if (e->dev.family == FAM_LIB && clock &&
+            is_pin_signal(e, in->val[AX_CLK], clock, 0)) {
+            /* the register's dedicated clock pin */
+        } else if (e->dev.family == FAM_LIB && clock && is_clock_pin(e, in->val[AX_CLK])) {
+            abel_error(e->diag, in->file, in->line,
+                       "%s.clk: the register of pin %d is clocked by pin %d", sg->name,
+                       cupl_pin(e, sg), clock);
+        } else if (has_ext(e, s, CE_CK)) {
             add_out(e, l, s, CE_CK, cupl_of(e, in->val[AX_CLK]));
-        } else if (!is_pin_signal(e, in->val[AX_CLK], e->dev.clock_pin, 0)) {
+        } else if (!clock) {
+            abel_error(e->diag, in->file, in->line, "%s.clk: this register has no clock input",
+                       sg->name);
+        } else if (!is_pin_signal(e, in->val[AX_CLK], clock, 0)) {
             abel_error(e->diag, in->file, in->line,
                        "%s.clk: the registers of this device are clocked by pin %d", sg->name,
-                       e->dev.clock_pin);
+                       clock);
         }
     } else if (e->dev.fitter && in->role == ROLE_REG) {
         abel_error(e->diag, in->file, in->line, "the register %s has no clock (.clk)", sg->name);
@@ -768,9 +1071,9 @@ static void register_outputs(emitter *e, out_list *l, int s)
     /* asynchronous reset and preset act on Q */
     int ar = 0, ap = 0;
     if (in->val[AX_AR] >= 0) ar = abel_n_or(n, ar, cupl_of(e, in->val[AX_AR]));
-    if (in->val[AX_RE] >= 0) ar = abel_n_or(n, ar, cupl_of(e, in->val[AX_RE]));
+    if (in->val[AX_RE] >= 0 && !re_sync) ar = abel_n_or(n, ar, cupl_of(e, in->val[AX_RE]));
     if (in->val[AX_AP] >= 0) ap = abel_n_or(n, ap, cupl_of(e, in->val[AX_AP]));
-    if (in->val[AX_PR] >= 0) ap = abel_n_or(n, ap, cupl_of(e, in->val[AX_PR]));
+    if (in->val[AX_PR] >= 0 && !pr_sync) ap = abel_n_or(n, ap, cupl_of(e, in->val[AX_PR]));
     if (in->val[AX_ACLR] >= 0) {
         int v = cupl_of(e, in->val[AX_ACLR]);
         if (qinv) ap = abel_n_or(n, ap, v);
@@ -791,6 +1094,16 @@ static void register_outputs(emitter *e, out_list *l, int s)
     if (ap && need_ext(e, s, CE_AP, "asynchronous preset of the register")) add_out(e, l, s, CE_AP, ap);
 }
 
+/* an AND without its factors that are the given pin, low */
+static int strip_pin(emitter *e, int node, int pin)
+{
+    if (is_pin_signal(e, node, pin, 1)) return 1;
+    const abel_node *x = abel_net_node(e->net, node);
+    if (x->op != AN_AND) return node;
+    int a = x->a, b = x->b;
+    return abel_n_and(e->net, strip_pin(e, a, pin), strip_pin(e, b, pin));
+}
+
 static void output_enable(emitter *e, out_list *l, int s)
 {
     sig_info *in = &e->info[s];
@@ -798,6 +1111,21 @@ static void output_enable(emitter *e, out_list *l, int s)
     if (in->val[AX_OE] < 0) return;
     if (sg->is_node) {
         abel_error(e->diag, in->file, in->line, "the node %s has no output enable", sg->name);
+        return;
+    }
+    if (e->dev.family == FAM_LIB) {
+        /* the output enable pin acts on the output anyway */
+        int term = e->dev.oe_pin ? strip_pin(e, in->val[AX_OE], e->dev.oe_pin) : in->val[AX_OE];
+        int oe = term == 1 ? 1 : cupl_of(e, term);
+        if (oe == 1) return;
+        if (has_ext(e, s, CE_OE))
+            add_out(e, l, s, CE_OE, oe);
+        else if (e->dev.oe_pin)
+            abel_error(e->diag, in->file, in->line,
+                       "%s.oe: this output is enabled by pin %d (low)", sg->name, e->dev.oe_pin);
+        else
+            abel_error(e->diag, in->file, in->line, "%s.oe: this output has no output enable",
+                       sg->name);
         return;
     }
     if (e->dev.oe_pin && in->role != ROLE_COM) {
@@ -835,6 +1163,13 @@ static void build_outputs(emitter *e, out_list *l)
         switch (in->role) {
         case ROLE_COM:
         case ROLE_INTERMEDIATE: {
+            if (sg->is_node && sg->pin && e->dev.family == FAM_LIB) {
+                /* special nodes of a device, such as the preset terms of
+                 * the F159, are not known here */
+                abel_error(e->diag, sg->file, sg->line,
+                           "%s: node %d of this device is not supported", sg->name, sg->pin);
+                break;
+            }
             int v = in->val[ATG_PIN_COM] >= 0 ? cupl_of(e, in->val[ATG_PIN_COM]) : 0;
             if (in->val[ATG_PIN_COM] >= 0 || in->role == ROLE_COM)
                 add_out(e, l, s, CE_EQ, abel_n_xor(e->net, v, sg->active_low ^ in->p));
@@ -848,9 +1183,19 @@ static void build_outputs(emitter *e, out_list *l)
         }
         case ROLE_REG:
         case ROLE_LATCH:
-            if (sg->is_node && !e->dev.fitter) {
+            if (sg->is_node && !e->dev.nodes) {
                 abel_error(e->diag, sg->file, sg->line,
                            "%s: this device has no buried registers", sg->name);
+                break;
+            }
+            if (sg->is_node && !e->dev.fitter && !cupl_pin(e, sg)) {
+                if (sg->pin)
+                    abel_error(e->diag, sg->file, sg->line,
+                               "%s: node %d is not a buried register of this device", sg->name,
+                               sg->pin);
+                else
+                    abel_error(e->diag, sg->file, sg->line,
+                               "%s needs a node number on this device", sg->name);
                 break;
             }
             register_outputs(e, l, s);
@@ -1000,8 +1345,10 @@ static int write_pins(emitter *e)
         if (in->role == ROLE_INTERMEDIATE || in->role == ROLE_UNUSED) continue;
         const char *inv = in->p ? "!" : "";
         if (sg->is_node) {
-            if (!e->dev.fitter) continue;   /* reported with the outputs */
-            if (sg->pin) fprintf(e->out, "PINNODE %d = %s%s;\n", sg->pin, inv, sg->cname);
+            if (!e->dev.nodes) continue;    /* reported with the outputs */
+            if (sg->pin && cupl_pin(e, sg))
+                fprintf(e->out, "PINNODE %d = %s%s;\n", cupl_pin(e, sg), inv, sg->cname);
+            else if (sg->pin) continue;     /* reported with the outputs */
             else fprintf(e->out, "PINNODE = %s%s;\n", inv, sg->cname);
         } else if (sg->pin) {
             fprintf(e->out, "PIN %d = %s%s;\n", sg->pin, inv, sg->cname);
@@ -1030,9 +1377,15 @@ static int push_not(emitter *e, int node)
         return abel_n_or(n, abel_n_not(n, c.a), abel_n_not(n, c.b));
     case AN_OR:
         return abel_n_and(n, abel_n_not(n, c.a), abel_n_not(n, c.b));
-    case AN_XOR:
+    case AN_XOR: {
+        /* keep the XOR for XOR PALs: complement an operand instead */
+        int nb = push_not(e, abel_n_not(n, c.b));
+        if (abel_net_node(n, nb)->op != AN_NOT) return abel_n_xor(n, c.a, nb);
+        int na = push_not(e, abel_n_not(n, c.a));
+        if (abel_net_node(n, na)->op != AN_NOT) return abel_n_xor(n, na, c.b);
         return abel_n_or(n, abel_n_and(n, c.a, c.b),
                          abel_n_and(n, abel_n_not(n, c.a), abel_n_not(n, c.b)));
+    }
     default:
         return node;
     }
@@ -1201,15 +1554,15 @@ int abel_emit(abel_design *d, const char *library, const char *device, const cha
     e.net = d->ctx.net;
     e.diag = diag;
     e.out = out;
-    if (!choose_device(&e, library, device, dev, sizeof(dev))) return 1;
+    if (!choose_device(&e, library, device, dev, sizeof(dev))) goto done;
     snprintf(chosen, chosen_size, "%s", dev);
     e.info = calloc((size_t)(d->nsigs ? d->nsigs : 1), sizeof(sig_info));
-    if (!e.info) return 1;
-    make_names(&e);
-    if (!combine(&e)) {
-        free(e.info);
-        return 1;
+    if (!e.info) {
+        abel_error(diag, NULL, 0, "out of memory");
+        goto done;
     }
+    make_names(&e);
+    if (!combine(&e)) goto done;
     classify(&e);
     build_outputs(&e, &l);
     for (int i = 0; i < l.n; i++)
@@ -1252,6 +1605,9 @@ int abel_emit(abel_design *d, const char *library, const char *device, const cha
 done:
     free(l.v);
     free(e.info);
+    free(e.dev.lib.fn);
+    free(e.dev.lib.pol_com);
+    free(e.dev.lib.pol_reg);
     free(e.memo);
     free(e.refs);
     free(e.tmp);
