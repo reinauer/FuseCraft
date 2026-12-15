@@ -185,6 +185,65 @@ q1.d = a; q2.d = !a; q3.d = !a;
 q1.ar = r; q2.ar = r; q3.ar = r;
 q1.sp = s & !r; q2.sp = s & !r; q3.sp = s & !r;
 '''),
+    # PALs of fixed polarity: the outputs are inverted at the pin
+    ('palr', 'p16r4', r'''
+module palr
+clk, a, b pin 1, 2, 3;
+q1, q0 pin 14, 15 istype 'reg';
+!y1 pin 19;
+y2 pin 18;
+equations
+[q1, q0].clk = clk;
+[q1, q0] := [q0, a];
+y1 = a & b;
+y2 = a # q1;
+end
+''', r'''
+PIN 1 = clk; PIN 2 = a; PIN 3 = b;
+PIN 14 = q1; PIN 15 = q0; PIN 19 = !y1; PIN 18 = y2;
+q1.d = q0; q0.d = a;
+y1 = a & b;
+y2 = a # q1;
+'''),
+    # the CPLD families with their own fitters
+    ('xc95', 'xc9536pc44', r'''
+module xc95
+clk, a, b pin 5, 1, 2;
+q1, q0 pin 11, 12 istype 'reg';
+t0 pin 13 istype 'reg_t';
+y pin 14;
+equations
+[q1, q0, t0].clk = clk;
+[q1, q0] := [q0, a];
+t0.t = a & b;
+q1.ar = b & !a;
+y = q1 $ t0;
+y.oe = a;
+end
+''', r'''
+PIN 5 = clk; PIN 1 = a; PIN 2 = b; PIN 11 = q1; PIN 12 = q0; PIN 13 = t0; PIN 14 = y;
+q1.d = q0; q0.d = a; q1.ck = clk; q0.ck = clk; t0.ck = clk; t0.t = a & b; q1.ar = b & !a;
+y = q1 $ t0; y.oe = a;
+'''),
+    ('lc4k', 'lc4032v-tq44', r'''
+module lc4k
+clk, a, b pin;
+q1, q0 pin istype 'reg';
+t0 pin istype 'reg_t';
+y pin;
+equations
+[q1, q0, t0].clk = clk;
+[q1, q0] := [q0, a];
+t0.t = a & b;
+q1.ar = b & !a;
+y = q1 $ t0;
+y.oe = a;
+end
+''', r'''
+PIN = clk; PIN = a; PIN = b; PIN = q1; PIN = q0; PIN = t0; PIN = y;
+q1.d = q0; q0.d = a; q1.ck = clk; q0.ck = clk; t0.ck = clk; t0.t = a & b; q1.ar = b & !a;
+y = q1 $ t0; y.oe = a;
+'''),
     # an active-low output takes its unlisted rows as 0 at the pin
     ('tables', 'g22v10', r'''
 module tables
@@ -310,6 +369,9 @@ ERRORS = [
 ]
 
 
+# registers that power up unknown start from the same unknown values
+PRELOAD = {'palr': 'R14=s1,R15=s2,R16=0,R17=0'}
+
 # Test vectors become <name>.si; its values are those of the CUPL
 # variables (active-low names and inverted registers flip them). A set
 # in the header takes a number, a set, or its elements one by one.
@@ -357,6 +419,24 @@ C0110LHLHZ
 01010NHNNN
 C0010LNNNN
 """
+
+
+def check_devices(cupl, library, root):
+    """Device statements with part numbers; returns the failures."""
+    failures = 0
+    for index, (part, device) in enumerate([('XC9536-10-PC44', 'xc9536pc44'),
+                                            ('LC4032V-75T44I', 'lc4032v-tq44'),
+                                            ('P16R4', 'p16r4')]):
+        work = root / f'device{index}'
+        work.mkdir()
+        (work / 'd.abl').write_text(f"module d\ndevice '{part}';\na, b pin 2, 3;\n"
+                                    f"y pin 19;\nequations\ny = a & b;\nend\n")
+        rc, out = run([cupl, '-j', '-u', library, 'd.abl'], work)
+        synth = work / 'd.synth'
+        if rc != 0 or f'Device   {device};' not in (synth.read_text() if synth.exists() else ''):
+            print(f'device {part}: not compiled for {device}\n{out[-2000:]}')
+            failures += 1
+    return failures
 
 
 def check_vectors(cupl, library, root):
@@ -438,8 +518,11 @@ def main():
                 print(f'{name}: the CUPL design does not compile\n{out[-4000:]}')
                 failures += 1
                 continue
-            rc, out = run([jedcompare, '-u', library, '-d', device, '--sequential',
-                           work / (name + '.jed'), ref / 'expect.jed'], work)
+            preload = []
+            if name in PRELOAD:
+                preload = ['--preload-left', PRELOAD[name], '--preload-right', PRELOAD[name]]
+            rc, out = run([jedcompare, '-u', library, '-d', device, '--sequential'] + preload
+                          + [work / (name + '.jed'), ref / 'expect.jed'], work)
             if rc != 0:
                 print(f'{name}: not equivalent\n{out[-4000:]}\n'
                       + (work / (name + '.synth')).read_text())
@@ -447,6 +530,7 @@ def main():
             else:
                 print(f'{name}: {out.strip().splitlines()[-1]}')
         failures += check_vectors(cupl, library, root)
+        failures += check_devices(cupl, library, root)
         for index, (abel, device, expected) in enumerate(ERRORS):
             work = root / f'error{index}'
             work.mkdir()
