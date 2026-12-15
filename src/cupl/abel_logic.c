@@ -130,11 +130,19 @@ void abel_warning(abel_diag *d, const char *file, int line, const char *fmt, ...
 
 /* ----------------------------------------------------------------- arena */
 
+/* MSVC's C library has no max_align_t. */
+typedef union {
+    long double ld;
+    long long ll;
+    void *p;
+    void (*fp)(void);
+} abel_align;
+
 struct abel_arena {
     struct abel_chunk {
         struct abel_chunk *next;
         size_t used, size;
-        max_align_t data[];
+        abel_align data[];
     } *chunks;
 };
 
@@ -156,8 +164,8 @@ void abel_arena_free(abel_arena *a)
 
 void *abel_arena_alloc(abel_arena *a, size_t size)
 {
-    size = (size + sizeof(max_align_t) - 1) / sizeof(max_align_t) * sizeof(max_align_t);
-    if (!size) size = sizeof(max_align_t);
+    size = (size + sizeof(abel_align) - 1) / sizeof(abel_align) * sizeof(abel_align);
+    if (!size) size = sizeof(abel_align);
     struct abel_chunk *c = a->chunks;
     if (!c || c->size - c->used < size) {
         size_t cap = size > 65536 ? size : 65536;
