@@ -450,6 +450,11 @@ static int print_declarations(FILE *out, const sim_equations_t *e, int format,
     }
     for (unsigned k = 0; k < n; k++) {
         const sim_eq_signal_t *s = &e->signals[order[k]];
+        /* Pad attributes follow the role. */
+        static const char *const term[] = {"", ", keeper", ", pull-up", ", pull-down"};
+        char role[48];
+        snprintf(role, sizeof(role), "%s%s%s", role_name(s->role), term[s->termination & 3],
+                 s->slow ? ", slow slew" : "");
         if (format == SIM_EQ_PLD) {
             int node = s->role == SIM_EQ_NODE;
             unsigned pin = virtual_pins && !node && s->pin <= e->npins ?
@@ -458,11 +463,11 @@ static int print_declarations(FILE *out, const sim_equations_t *e, int format,
             else fprintf(out, "%s %u = %s%s;", node ? "Pinnode" : "Pin", pin,
                          s->low ? "!" : "", s->name);
             if (pin != s->pin) fprintf(out, "  /* package P%u */", s->pin);
-            fprintf(out, "  /* %s */\n", role_name(s->role));
+            fprintf(out, "  /* %s */\n", role);
         } else {
             if (s->pin) fprintf(out, "%5u  ", s->pin);
             else fputs("    -  ", out);
-            fprintf(out, "%s%-16s %s\n", s->low ? "!" : " ", s->name, role_name(s->role));
+            fprintf(out, "%s%-16s %s\n", s->low ? "!" : " ", s->name, role);
         }
     }
     free(order);
@@ -586,6 +591,7 @@ static void print_json(FILE *out, const sim_equations_t *e, const eq_metadata_t 
         if (s->dual) fputs(", \"dual_edge\": true", out);
         if (s->drain) fputs(", \"open_drain\": true", out);
         if (s->termination) fprintf(out, ", \"termination\": %u", s->termination);
+        if (s->slow) fputs(", \"slew\": \"slow\"", out);
         fputc('}', out);
     }
     fputs("\n  ],\n  \"equations\": [", out);

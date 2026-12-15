@@ -59,7 +59,8 @@ static int settle(machine_t *m, const level_t *drive, unsigned flags)
                     x = pad(m, n.a);
                     if (x == SIM_SEQ_RELEASE)
                         x = (flags & SIM_SEQ_DRIVE_OUTPUTS) && !SIM_SEQ_UNDRIVEN_CODE(drive[n.a]) ?
-                            drive[n.a] : g->pins[n.a].termination == 2 ? 1 : SIM_SEQ_X;
+                            drive[n.a] : g->pins[n.a].termination == 2 ? 1 :
+                        g->pins[n.a].termination == 3 ? 0 : SIM_SEQ_X;
                 } else x = drive[n.a];
                 break;
             case G_NOT: x = invert(v[n.a]); break;
@@ -211,8 +212,11 @@ sim_seq_model_t *graph_sequence(graph_t *g, unsigned *binding, char *error, size
     m->view = (sim_seq_view_t){t->device, n, t->ninputs, t->noutputs, role, inputs, outputs};
     sim_seq_model_t *model = sim_seq_create_n(m, &ops, &m->view);
     if (!model) goto fail;
-    for (unsigned p = 1; p <= n; p++)
+    for (unsigned p = 1; p <= n; p++) {
         if (*g->pins[p].ball) sim_seq_set_ball(model, p, g->pins[p].ball);
+        if (g->pins[p].termination == 2 || g->pins[p].termination == 3)
+            sim_seq_set_pull(model, p, g->pins[p].termination == 2);
+    }
     for (unsigned i = 0; i < g->nregs; i++) {
         if (!g->regs[i].q) continue;
         m->index[m->count++] = i;

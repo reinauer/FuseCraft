@@ -61,6 +61,9 @@ int sim_seq_combinational(const sim_seq_model_t *model, char *reason, size_t siz
 /* 1 if the physical pin clocks storage directly: a dedicated or global
  * clock input, not a product-term clock. */
 int sim_seq_is_clock(const sim_seq_model_t *model, unsigned pin);
+/* The level an undriven input pin reads through its pull resistor: 0 or
+ * 1, or SIM_SEQ_X without one. */
+int sim_seq_pull(const sim_seq_model_t *model, unsigned pin);
 size_t sim_seq_state_size(const sim_seq_model_t *model);
 void sim_seq_initial(sim_seq_model_t *model, unsigned char *state);
 /* State buffers have sim_seq_state_size() bytes. Inputs and outputs are
@@ -76,7 +79,7 @@ int sim_seq_step(sim_seq_model_t *model, const unsigned char *state,
 
 /* Drive codes and flags of sim_seq_step_ex(). */
 #define SIM_SEQ_X 'X'          /* unknown level */
-#define SIM_SEQ_RELEASE 'Z'    /* output pin: not driven, a disabled pad floats */
+#define SIM_SEQ_RELEASE 'Z'    /* not driven: a disabled pad or an input floats */
 #define SIM_SEQ_HOLD 'H'       /* output pin: not driven, the array keeps its level */
 #define SIM_SEQ_UNDRIVEN '*'   /* output pin: not driven, as without the flag */
 enum {

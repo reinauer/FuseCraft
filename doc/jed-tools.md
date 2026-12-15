@@ -1973,8 +1973,23 @@ on the rising edge of its I/O clock and a latched input is transparent
 while it is low; either can invert the clock, and the global reset
 clears both. Clock line sources not yet seen in a fit, unverified
 dedicated routes, security or signature fields and other unsupported
-control modes cause an error. The model omits electrical options such
-as pull-ups and slew, which do not change the decoded logic.
+control modes cause an error.
+
+Each I/O pad and the dedicated inputs Y0 to Y3 have their pull-up
+decoded, and E-die output pads also have their slew rate. The reset
+pin has none.
+The 1016, 1024, 1032, 1048 and 1048C have no slew control. The pin
+list marks them, for example `input, pull-up` or `output, slow slew`,
+and graph JSON adds `"termination": 2` and `"slew": "slow"` to the
+port. An undriven input reads its pull-up: `set PIN=Z` in jedsim, or
+`Z` in a csim vector, reads 1 on a pad with the pull-up and `X`
+without it. The Verilog export adds a `pullup` on the port, and both
+HDL exports read a floating pad as 1. The portable ABEL export writes
+`PLSI property 'PULLUP pin';` and `PLSI property 'SLOWSLEW pin';`.
+The ispLEVER fitter, however, takes both from its project options
+(pull-up and slow slew for the whole device), so set those to match.
+CUPL has no such property; its export names them in the pin comments
+only. Slew has no logic model.
 Use portable source profiles. The external fitter and placement
 constraints are separate from readback.
 

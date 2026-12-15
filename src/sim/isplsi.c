@@ -690,6 +690,54 @@ static void outputs(array_t *a)
     }
 }
 
+/* Pull-ups and slew rates. Each pad has a pull-up, on while its fuse
+ * on the first row of its GLB is intact. The E die also has a slew
+ * fuse for each pad, intact for the slow rate; the other dies have no
+ * slew control. The pull-up fuses of the dedicated inputs Y0 to Y3 are
+ * scattered over the edge rows; g is -1 where the package has no pin.
+ * The fitter leaves the fuse of the 1016 Y1 intact while Y1 is the
+ * reset pin, whose pull-up no fit has shown. */
+typedef struct {
+    unsigned char blocks, enhanced, dense;
+    signed char y[4][3];
+} input_pull_t;
+
+static const input_pull_t input_pulls[] = {
+    {16, 0, 0, {{15, 0, 19}, {8, 0, 10}, {6, 0, 19}, {-1}}},
+    {24, 0, 0, {{22, 0, 19}, {13, 0, 0}, {13, 0, 9}, {10, 0, 0}}},
+    {32, 0, 0, {{30, 0, 19}, {17, 0, 0}, {17, 0, 9}, {14, 0, 0}}},
+    {48, 0, 0, {{46, 0, 19}, {25, 0, 0}, {25, 0, 9}, {22, 0, 0}}},
+    {48, 0, 1, {{46, 0, 19}, {25, 0, 0}, {25, 0, 9}, {22, 0, 0}}},
+    {16, 1, 1, {{15, 3, 18}, {15, 3, 1}, {15, 3, 2}, {-1}}},
+    {32, 1, 1, {{31, 3, 2}, {15, 3, 1}, {15, 3, 5}, {15, 3, 2}}},
+    {48, 1, 1, {{0, 3, 2}, {23, 3, 2}, {23, 3, 14}, {23, 3, 1}}}};
+
+static void electrical(array_t *a)
+{
+    const input_pull_t *in = NULL;
+    for (unsigned j = 0; j < sizeof(input_pulls) / sizeof(input_pulls[0]); j++)
+        if (input_pulls[j].blocks == a->blocks && input_pulls[j].enhanced == a->enhanced &&
+            input_pulls[j].dense == a->dense)
+            in = &input_pulls[j];
+    for (unsigned i = 0; i < a->e->nsignals; i++) {
+        sim_eq_signal_t *s = &a->e->signals[i];
+        if (!s->pin || (s->role != SIM_EQ_INPUT && s->role != SIM_EQ_OUTPUT)) continue;
+        for (unsigned k = 0; k < 4 && in; k++) {
+            unsigned pin = k ? a->package->y[k - 1] : a->package->clock;
+            const signed char *f = in->y[k];
+            if (pin == s->pin && f[0] >= 0 && pin != a->reset)
+                s->termination = bit(a, f[0], f[1], f[2]) ? 2 : 0;
+        }
+        for (unsigned io = 0; io < 2 * a->blocks; io++) {
+            if (pad(a->package, io) != s->pin) continue;
+            unsigned g = io / 2, side = lane(a, io);
+            unsigned x = a->enhanced ? 10 * side + 3 : side ? 11 : 8;
+            s->termination = bit(a, g, 0, x) ? 2 : 0;
+            if (a->enhanced && s->role == SIM_EQ_OUTPUT) s->slow = (unsigned char)bit(a, g, 0, x + 1);
+        }
+    }
+}
+
 int lsi_decode(sim_equations_t *e, const char *device, const char *description,
                const unsigned char *bits, unsigned count, unsigned pins, int protected_map)
 {
@@ -740,5 +788,6 @@ int lsi_decode(sim_equations_t *e, const char *device, const char *description,
         else
             storage(&a, a.storage[k++]);
     }
+    electrical(&a);
     return 1;
 }

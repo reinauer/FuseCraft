@@ -382,6 +382,82 @@ def check(tool):
           error='unsupported ispLSI E input mode')
     graph(image(part, stored_e(part, 14, 2, [])), error='unknown ispLSI global clock source')
 
+    # A pad has a pull-up while its fuse on the first row of its GLB is
+    # intact, and so does Y0; the reset pin has none. The E die also
+    # has a slew fuse per pad, intact for the slow rate.
+    y0 = {'1016': (15, 0, 19), '1024': (22, 0, 19), '1032': (30, 0, 19),
+          '1048': (46, 0, 19), '1048C': (46, 0, 19), '1016E': (15, 3, 18),
+          '1032E': (31, 3, 2), '1048E': (0, 3, 2)}
+    for part, pins in CASES.items():
+        d, c, r, y = pins
+        n, enhanced = int(part[2:4]), 'E' in part
+        bits = register(part)
+        ports = {p['pin']: p for p in graph(image(part, bits))['ports']}
+        assert [ports[p]['termination'] for p in pins] == [2, 2, 0, 2], (part, ports)
+        assert ports[y].get('slew') == ('slow' if enhanced else None), (part, ports)
+        assert all(ports[p].get('slew') is None for p in (d, c, r)), (part, ports)
+        if part in ('1016-60LJ44', '1016E-80LJ44', '1048E-50LQ128'):
+            out = text(part, bits)
+            assert '%5u   P%u%s input, pull-up\n' % (d, d, ' ' * (15 - len(str(d)))) in out, out
+            assert ('output, pull-up, slow slew' if enhanced else 'output, pull-up\n') in out, out
+            Path('lsi.jed').write_bytes(image(part, bits))
+            hdl = subprocess.check_output([tool, '--equations', '--format=verilog', 'lsi.jed'], text=True)
+            assert '  pullup (P%u);\n' % d in hdl and 'pullup (P%u)' % r not in hdl, hdl
+            abel = subprocess.check_output([tool, '--equations', '--format=abel',
+                                            '--profile=portable', 'lsi.jed'], text=True)
+            assert "PLSI property 'PULLUP P%u';" % d in abel, abel
+            assert ("PLSI property 'SLOWSLEW P%u';" % y in abel) == enhanced, abel
+            assert "'PULLUP P%u'" % r not in abel, abel
+            # An undriven input reads its pull-up.
+            run = subprocess.check_output(
+                [tool, '-e', 'set P%u=Z P%u=1 P%u=0; step; set P%u=1; step' % (d, r, c, c),
+                 'lsi.jed'], text=True)
+            assert run.splitlines()[-1].endswith('P%u=H' % y), run
+        set_bit = setter(part, bits)
+        set_bit(n//2 - 1 if enhanced else 7, 0, 13 if enhanced else 11, 0)
+        set_bit(0, 0, 4 if enhanced else 8, 0)
+        set_bit(*y0[part.split('-')[0]], 0)
+        ports = {p['pin']: p for p in graph(image(part, bits))['ports']}
+        assert [ports[p]['termination'] for p in pins] == [0, 0, 0, 2 * enhanced], (part, ports)
+        assert all(p.get('slew') is None for p in ports.values()), (part, ports)
+        if part in ('1016-60LJ44', '1016E-80LJ44', '1048E-50LQ128'):
+            Path('lsi.jed').write_bytes(image(part, bits))
+            hdl = subprocess.check_output([tool, '--equations', '--format=verilog', 'lsi.jed'], text=True)
+            assert 'pullup (P%u)' % d not in hdl, hdl
+            abel = subprocess.check_output([tool, '--equations', '--format=abel',
+                                            '--profile=portable', 'lsi.jed'], text=True)
+            assert "PULLUP P%u'" % d not in abel and 'SLOWSLEW' not in abel, abel
+            # Without it the input is unknown.
+            run = subprocess.check_output(
+                [tool, '-e', 'set P%u=Z P%u=1 P%u=0; step; set P%u=1; step' % (d, r, c, c),
+                 'lsi.jed'], text=True)
+            assert run.splitlines()[-1].endswith('P%u=X' % y), run
+
+    # The pull-ups of Y1 to Y3 have fuses of their own, here Y3 of the
+    # 1032 on an input register, Y2 of the 1032E and Y1 of the 1016 as
+    # a clock. While Y1 is the reset pin of the 1016 it has none.
+    def term(part, bits, pin):
+        return {p['pin']: p for p in graph(image(part, bits))['ports']}[pin]['termination']
+
+    part = '1032-60LJ84'
+    cases = [(part, stored32(0, []), 62, (14, 0, 0))]
+    part = '1032E-70LJ84'
+    cases.append((part, stored_e(part, 14, 2, [(16, 3, 14)]), 63, (15, 3, 5)))
+    for part, bits, pin, fuse in cases:
+        assert term(part, bits, pin) == 2, part
+        setter(part, bits)(*fuse, 0)
+        assert term(part, bits, pin) == 0, part
+    part = '1016-60LJ44'
+    bits = stored(part, 'latch', line=0)
+    set_bit = setter(part, bits)
+    set_bit(7, 0, 19, 1)
+    set_bit(7, 0, 10, 0)
+    assert term(part, register(part), 35) == 0
+    set_bit(15, 0, 120, 0)
+    assert term(part, bits, 35) == 2
+    set_bit(8, 0, 10, 0)
+    assert term(part, bits, 35) == 0
+
 
 if __name__ == '__main__':
     executable = Path(sys.argv[1]).resolve()

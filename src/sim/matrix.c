@@ -167,6 +167,10 @@ void matrix_step(int pass)
             drive[p] = 0;
             continue;
         }
+        if (o->value == T_VAL_Z && !matrix.output[p]) {
+            drive[p] = SIM_SEQ_RELEASE;     /* reads its pull level */
+            continue;
+        }
         int value;
         if (o->value == T_VAL_C || o->value == T_VAL_K)
             value = g_sig_value[o->sym_index];

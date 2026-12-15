@@ -21,7 +21,7 @@ struct sim_seq_model {
     struct {
         char *name;
         const char *ball;
-        unsigned char low, clock;
+        unsigned char low, clock, pull;
     } pin[];
 };
 
@@ -98,6 +98,16 @@ int sim_seq_is_clock(const sim_seq_model_t *m, unsigned pin)
     return pin < m->capacity && m->pin[pin].clock;
 }
 
+void sim_seq_set_pull(sim_seq_model_t *m, unsigned pin, int level)
+{
+    if (pin && pin < m->capacity) m->pin[pin].pull = (unsigned char)(1 + (level != 0));
+}
+
+int sim_seq_pull(const sim_seq_model_t *m, unsigned pin)
+{
+    return pin < m->capacity && m->pin[pin].pull ? m->pin[pin].pull - 1 : SIM_SEQ_X;
+}
+
 const char *sim_seq_pin_name(const sim_seq_model_t *m, unsigned pin, int *active_low)
 {
     const char *name = pin < m->capacity ? m->pin[pin].name : NULL;
@@ -156,6 +166,12 @@ int sim_seq_step_ex(sim_seq_model_t *m, const unsigned char *state,
                           SIM_TRUTH_PINS, error, size);
 }
 
+static int done(unsigned char *pulled, int ok)
+{
+    free(pulled);
+    return ok;
+}
+
 static int checked_step(sim_seq_model_t *m, const sim_seq_view_t *pins,
                         const unsigned char *state, unsigned char *next,
                         const unsigned char *drive, unsigned flags, unsigned char *outputs,
@@ -165,25 +181,39 @@ static int checked_step(sim_seq_model_t *m, const sim_seq_view_t *pins,
         snprintf(error, size, "invalid step flags");
         return 0;
     }
+    unsigned char *pulled = NULL;
     for (unsigned i = 0; i < pins->ninputs; i++) {
         unsigned p = pins->inputs[i];
-        if (drive[p] > 1 && drive[p] != SIM_SEQ_X) {
-            snprintf(error, size, "P%u: drive an input with 0, 1 or X", p);
+        if (drive[p] == SIM_SEQ_RELEASE && !pulled) {
+            /* The backends see an undriven input at its pull level. */
+            pulled = malloc(m->capacity);
+            if (!pulled) {
+                snprintf(error, size, "out of memory");
+                return 0;
+            }
+            memcpy(pulled, drive, m->capacity);
+        }
+        if (drive[p] == SIM_SEQ_RELEASE) {
+            pulled[p] = (unsigned char)sim_seq_pull(m, p);
+        } else if (drive[p] > 1 && drive[p] != SIM_SEQ_X) {
+            snprintf(error, size, "P%u: drive an input with 0, 1, X or Z", p);
+            free(pulled);
             return 0;
         }
     }
+    if (pulled) drive = pulled;
     if (flags & SIM_SEQ_DRIVE_OUTPUTS) {
         for (unsigned i = 0; i < pins->noutputs; i++) {
             unsigned p = pins->outputs[i];
             if (drive[p] > 1 && drive[p] != SIM_SEQ_X && !SIM_SEQ_UNDRIVEN_CODE(drive[p])) {
                 snprintf(error, size, "P%u: drive an output pin with 0, 1, X, Z, H or *", p);
-                return 0;
+                return done(pulled, 0);
             }
         }
     }
     memset(status, 0, m->capacity);
     if (!m->ops->step(m->context, state, next, drive, flags, outputs, status, error, size))
-        return 0;
+        return done(pulled, 0);
     if (flags & SIM_SEQ_DRIVE_OUTPUTS) {
         for (unsigned i = 0; i < pins->noutputs; i++) {
             unsigned p = pins->outputs[i];
@@ -193,19 +223,19 @@ static int checked_step(sim_seq_model_t *m, const sim_seq_view_t *pins,
             }
         }
     }
-    if (flags & SIM_SEQ_ALLOW_UNKNOWN) return 1;
+    if (flags & SIM_SEQ_ALLOW_UNKNOWN) return done(pulled, 1);
     for (unsigned i = 0; i < pins->noutputs; i++) {
         unsigned p = pins->outputs[i];
         if (status[p] & SIM_SEQ_CONFLICT) {
             snprintf(error, size, "P%u is driven from outside while its output is enabled", p);
-            return 0;
+            return done(pulled, 0);
         }
         if (outputs[p] == 'X') {
             snprintf(error, size, "P%u is indeterminate in a reachable state", p);
-            return 0;
+            return done(pulled, 0);
         }
     }
-    return 1;
+    return done(pulled, 1);
 }
 
 int sim_seq_step_n(sim_seq_model_t *m, const unsigned char *state,
