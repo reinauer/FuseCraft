@@ -71,9 +71,74 @@ static void vhdl_reg(FILE *f, const storage_t *r)
     fputs("    end if;\n  end process;\n", f);
 }
 
-static void write_hdl(FILE *f, const graph_t *g, int vhdl)
+/* Synthesizable storage for a vendor flow: asynchronous clear before
+ * preset, then the rising clock edge. native_check() has refused the
+ * forms these cannot express. */
+static void native_verilog_reg(FILE *f, const storage_t *r)
 {
-    fprintf(f, "%s %s functional model, package pin levels\n", vhdl ? "--" : "//", g->device);
+    unsigned q = r->q;
+    fprintf(f, "  always @(posedge n%u", r->clock);
+    if (r->clear) fprintf(f, " or posedge n%u", r->clear);
+    if (r->preset) fprintf(f, " or posedge n%u", r->preset);
+    fputs(")\n    ", f);
+    if (r->clear) fprintf(f, "if (n%u) n%u <= 1'b0;\n    else ", r->clear, q);
+    if (r->preset) fprintf(f, "if (n%u) n%u <= 1'b1;\n    else ", r->preset, q);
+    if (r->enable != 1) fprintf(f, "if (n%u) ", r->enable);
+    fprintf(f, "n%u <= ", q);
+    if (r->toggle) fprintf(f, "n%u ^ ", q);
+    fprintf(f, "n%u;\n", r->data);
+}
+
+static void native_vhdl_reg(FILE *f, const storage_t *r)
+{
+    unsigned q = r->q;
+    fprintf(f, "  process(n%u", r->clock);
+    if (r->clear && r->clear != r->clock) fprintf(f, ", n%u", r->clear);
+    if (r->preset && r->preset != r->clock && r->preset != r->clear) fprintf(f, ", n%u", r->preset);
+    fputs(")\n  begin\n    if ", f);
+    if (r->clear) fprintf(f, "n%u = '1' then n%u <= '0';\n    elsif ", r->clear, q);
+    if (r->preset) fprintf(f, "n%u = '1' then n%u <= '1';\n    elsif ", r->preset, q);
+    fprintf(f, "rising_edge(n%u) then\n", r->clock);
+    if (r->enable != 1) fprintf(f, "      if n%u = '1' then\n", r->enable);
+    fprintf(f, "      n%u <= ", q);
+    if (r->toggle) fprintf(f, "n%u xor ", q);
+    fprintf(f, "n%u;\n", r->data);
+    if (r->enable != 1) fputs("      end if;\n", f);
+    fputs("    end if;\n  end process;\n", f);
+}
+
+/* The native profile targets the XC9500 families in Xilinx ISE. */
+static int native_check(const graph_t *g, char *error, size_t size)
+{
+    if (strncmp(g->device, "xc95", 4)) {
+        snprintf(error, size, "no native HDL profile for %s, use --profile=portable", g->device);
+        return 0;
+    }
+    for (unsigned i = 0; i < g->nregs; i++) {
+        const storage_t *r = &g->regs[i];
+        if (!r->q) continue;
+        if (r->latch || r->dual || r->sync_set || (!r->reset_first && r->clear && r->preset)) {
+            snprintf(error, size, "%s: native HDL cannot express storage n%u", g->device, r->q);
+            return 0;
+        }
+    }
+    for (unsigned i = 1; i <= g->npins; i++) {
+        if (g->pins[i].output && g->pins[i].drain) {
+            snprintf(error, size, "%s: native HDL cannot express open drain on %s",
+                     g->device, g->pins[i].name);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void write_hdl(FILE *f, const graph_t *g, int vhdl, int native)
+{
+    if (native)
+        fprintf(f, "%s %s synthesizable model for Xilinx ISE, package pins\n", vhdl ? "--" : "//",
+                g->device);
+    else
+        fprintf(f, "%s %s functional model, package pin levels\n", vhdl ? "--" : "//", g->device);
     if (vhdl)
         fputs("library ieee;\nuse ieee.std_logic_1164.all;\n\nentity recovered is\n  port (\n", f);
     else
@@ -97,7 +162,9 @@ static void write_hdl(FILE *f, const graph_t *g, int vhdl)
         else fprintf(f, "  %s n%u", n.op == G_STATE ? "reg" : "wire", i);
         if (n.op == G_STATE) {
             int init = g->regs[n.a].init;
-            fprintf(f, vhdl ? " := '%c'" : " = 1'b%c", init == SIM_SEQ_X ? 'X' : '0'+init);
+            /* An unknown power-up state has no synthesizable form. */
+            if (!native || init != SIM_SEQ_X)
+                fprintf(f, vhdl ? " := '%c'" : " = 1'b%c", init == SIM_SEQ_X ? 'X' : '0'+init);
         }
         fputs(";\n", f);
     }
@@ -111,7 +178,10 @@ static void write_hdl(FILE *f, const graph_t *g, int vhdl)
         case G_PAD: {
             const pad_t *p = &g->pins[n.a];
             const char *s = p->name;
-            if (p->termination == 1) {
+            if (native) {
+                /* Termination is a fitter option in the project. */
+                fputs(s, f);
+            } else if (p->termination == 1) {
                 if (vhdl) fprintf(f, "n%u when %s = 'Z' else %s", i, s, s);
                 else fprintf(f, "(%s === 1'bz) ? n%u : %s", s, i, s);
             } else {
@@ -133,13 +203,19 @@ static void write_hdl(FILE *f, const graph_t *g, int vhdl)
     for (unsigned i = 0; i < g->nregs; i++) {
         const storage_t *r = &g->regs[i];
         if (!r->q) continue;
-        if (vhdl) vhdl_reg(f, r);
+        if (native && vhdl) native_vhdl_reg(f, r);
+        else if (native) native_verilog_reg(f, r);
+        else if (vhdl) vhdl_reg(f, r);
         else verilog_reg(f, r);
     }
     for (unsigned i = 1; i <= g->npins; i++) {
         const pad_t *p = &g->pins[i];
         if (!p->output) continue;
-        if (vhdl) {
+        if (native && p->enable == 1) {
+            fprintf(f, vhdl ? "  %s <= n%u;\n" : "  assign %s = n%u;\n", p->name, p->drive);
+        } else if (native && vhdl) {
+            fprintf(f, "  %s <= n%u when n%u = '1' else 'Z';\n", p->name, p->drive, p->enable);
+        } else if (vhdl) {
             fprintf(f, "  %s <= 'Z' when n%u = '0' ", p->name, p->enable);
             if (p->drain) fprintf(f, "or n%u = '1' ", p->drive);
             fprintf(f, "else n%u when n%u = '1' else 'X';\n", p->drive, p->enable);
@@ -517,6 +593,35 @@ static int write_equations(FILE *out, const char *path, const char *library, con
     return ok;
 }
 
+int sim_ise_sources(FILE *hdl, FILE *ucf, const char *path, const char *library, const char *device,
+                    unsigned flags, const char *pins, int vhdl, char *target, size_t target_size,
+                    int *keeper, char *error, size_t size)
+{
+    graph_t g = {0};
+    sim_equations_t e;
+    if (!sim_load_export(&g, path, library, device, flags, &e, pins, NULL, error, size)) return 0;
+    int ok = prepare_names(&g, error, size) && native_check(&g, error, size);
+    if (ok) {
+        snprintf(target, target_size, "%s", g.device);
+        *keeper = -1;
+        write_hdl(hdl, &g, vhdl, 1);
+        fprintf(ucf, "# %s package pins recovered by jedsim\n", g.device);
+        for (unsigned i = 1; i <= g.npins; i++) {
+            const pad_t *p = &g.pins[i];
+            if (!p->input && !p->output) continue;
+            if (p->ball[0]) fprintf(ucf, "NET \"%s\" LOC = \"%s\";\n", p->name, p->ball);
+            else fprintf(ucf, "NET \"%s\" LOC = \"P%u\";\n", p->name, i);
+            *keeper = p->termination == 1;
+        }
+        if (ferror(hdl) || ferror(ucf)) {
+            snprintf(error, size, "error writing source");
+            ok = 0;
+        }
+    }
+    graph_free(&g);
+    return ok;
+}
+
 int sim_export(FILE *out, const char *path, const char *library, const char *device,
                unsigned flags, const char *format, const char *pins, char *error, size_t size)
 {
@@ -526,20 +631,22 @@ int sim_export(FILE *out, const char *path, const char *library, const char *dev
     if (view != -1) return write_equations(out, path, library, device, flags, view, pins, error, size);
     graph_t g = {0};
     sim_equations_t e;
-    int vhdl = !strcmp(format, "vhdl");
+    int native = !strcmp(format, "vhdl-native") || !strcmp(format, "verilog-native");
+    int vhdl = !strcmp(format, "vhdl") || !strcmp(format, "vhdl-native");
     int json = !strcmp(format, "graph-json");
     int boolean = !strcmp(format, "plusasm") || !strcmp(format, "abel") || !strcmp(format, "ahdl") ||
                   !strcmp(format, "opal") || !strcmp(format, "opal-alt");
-    if (!(vhdl || json || boolean || !strcmp(format, "verilog"))) {
+    if (!(vhdl || json || boolean || native || !strcmp(format, "verilog"))) {
         snprintf(error, size, "unknown source format %s", format);
         return 0;
     }
     if (!sim_load_export(&g, path, library, device, flags, &e, pins, NULL, error, size)) return 0;
     int ok = prepare_names(&g, error, size);
+    if (ok && native) ok = native_check(&g, error, size);
     if (ok) {
         if (boolean) ok = graph_boolean(out, &g, format, error, size);
         else if (json) write_json(out, &g);
-        else write_hdl(out, &g, vhdl);
+        else write_hdl(out, &g, vhdl, native);
         if (ferror(out)) {
             snprintf(error, size, "error writing source");
             ok = 0;

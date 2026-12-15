@@ -16,6 +16,18 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
                      const char *device, unsigned flags, const char *pins,
                      char *error, size_t size);
 
+/* Xilinx ISE project for an XC9500 or XC9500XL map: synthesizable
+ * HDL, pin locks and the commands to rebuild it. */
+int sim_ise_project(const char *dest, const char *path, const char *library,
+                    const char *device, unsigned flags, const char *pins, int vhdl,
+                    char *error, size_t size);
+/* The native HDL and UCF pin locks of one design. target receives the
+ * decoded device; keeper is 1 for keeper termination, 0 for float and
+ * -1 when no pad is used. */
+int sim_ise_sources(FILE *hdl, FILE *ucf, const char *path, const char *library, const char *device,
+                    unsigned flags, const char *pins, int vhdl, char *target, size_t target_size,
+                    int *keeper, char *error, size_t size);
+
 /* Load one design and write only after all target checks have passed. */
 int sim_export(FILE *out, const char *path, const char *library, const char *device,
                unsigned flags, const char *format, const char *pins, char *error, size_t size);

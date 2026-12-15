@@ -69,8 +69,10 @@ static void usage(FILE *out)
                  "Inputs start at 0, output pins as '*'. The first transition settles\n"
                  "power-up without a clock edge. Levels are pin levels.\n"
                  "--devices lists decoder models. --formats FILE checks the selected image.\n"
-                 "--project DIR creates an ATF150x AS project with --equations --pld.\n"
+                 "--project DIR creates an ATF150x AS project with --equations --pld,\n"
+                 "  or an XC9500 ISE project with --format=vhdl or verilog --profile=native.\n"
                  "--profile=portable enables generic abel, ahdl, plusasm and virtual cupl.\n"
+                 "--profile=native writes synthesizable XC9500 verilog or vhdl for ISE.\n"
                  "--package CODE qualifies -d PART. HDL uses --profile=portable.\n"
                  "--format selects text, cupl, json, opal, galette, verilog, vhdl or graph-json.\n"
                  "--labels reads NOTE PINS for export. --pins FILE enables labels and overrides names.\n"
@@ -623,7 +625,8 @@ static int export_design(const char *path, const char *library, const char *devi
                          int alternate, int custom, int list)
 {
     static const char *const formats[] = {
-        "text", "json", "cupl", "graph-json", "verilog", "vhdl", "opal", "galette", "abel", "ahdl", "plusasm", "virtual"
+        "text", "json", "cupl", "graph-json", "verilog", "vhdl", "opal", "galette", "abel", "ahdl", "plusasm", "virtual",
+        "verilog-native", "vhdl-native"
     };
     int any = 0;
     for (size_t i = 0; i < (list ? sizeof(formats)/sizeof(*formats) : 1); i++) {
@@ -644,7 +647,9 @@ static int export_design(const char *path, const char *library, const char *devi
             const char *label = !strcmp(target, "virtual") ? "cupl --profile=portable" :
                                 !strcmp(target, "abel") ? "abel --profile=portable" :
                                 !strcmp(target, "plusasm") ? "plusasm --profile=portable" :
-                                !strcmp(target, "ahdl") ? "ahdl --profile=portable" : target;
+                                !strcmp(target, "ahdl") ? "ahdl --profile=portable" :
+                                !strcmp(target, "verilog-native") ? "verilog --profile=native" :
+                                !strcmp(target, "vhdl-native") ? "vhdl --profile=native" : target;
             printf("%s\t%s%s\n", label, ok ? "yes" : "no\t", ok ? "" : message);
         } else if (ok) {
             char buf[8192];
@@ -767,6 +772,8 @@ int main(int argc, char **argv)
     if (profile) {
         int hdl = !strcmp(target, "verilog") || !strcmp(target, "vhdl");
         if (!strcmp(target, "cupl") && !strcmp(profile, "portable")) target = "virtual";
+        else if (hdl && !strcmp(profile, "native"))
+            target = !strcmp(target, "vhdl") ? "vhdl-native" : "verilog-native";
         else if (!((hdl || portable_only) && !strcmp(profile, "portable")) &&
             !( !strcmp(target, "cupl") && !strcmp(profile, "native"))) {
             fprintf(stderr, "jedsim: unsupported %s profile for %s\n", profile, target);
@@ -785,12 +792,16 @@ int main(int argc, char **argv)
         library[0] = 0;
     }
     if (project) {
-        if (!equations || strcmp(target, "cupl")) {
-            fprintf(stderr, "jedsim: --project requires --equations --format=cupl with the native profile\n");
+        int ise = !strcmp(target, "vhdl-native") || !strcmp(target, "verilog-native");
+        if (!equations || (strcmp(target, "cupl") && !ise)) {
+            fprintf(stderr, "jedsim: --project requires --equations with --format=cupl, "
+                            "or vhdl or verilog with --profile=native\n");
             free(script);
             return EXIT_ERROR;
         }
-        if (sim_cupl_project(project, path, library, device_name, flags, pins, message, sizeof(message)))
+        if (ise ? sim_ise_project(project, path, library, device_name, flags, pins,
+                                  !strcmp(target, "vhdl-native"), message, sizeof(message)) :
+                  sim_cupl_project(project, path, library, device_name, flags, pins, message, sizeof(message)))
             return 0;
         fprintf(stderr, "jedsim: %s: %s\n", path, message);
         return EXIT_ERROR;

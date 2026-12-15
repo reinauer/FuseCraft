@@ -1970,8 +1970,50 @@ Use a new directory. For supported ATF150x AS maps the command writes
 target and rebuild command. Use `jedcompare --sequential` for registers.
 The project writer refuses BE maps, reserved JTAG pins, power-down
 controls, open-drain outputs and hold loops. Check electrical options
-and timing before programming a part. Other native project formats are
-unavailable.
+and timing before programming a part.
+
+### Recovering a Xilinx ISE project
+
+```sh
+jedsim --equations --format=vhdl --profile=native --project recovered original.jed
+cd recovered
+sh build.sh
+jedcompare --sequential ../original.jed recovered.jed
+```
+
+For XC9500 and XC9500XL maps, `--profile=native` writes synthesizable
+VHDL or Verilog for Xilinx ISE. The model differs from the functional
+model in three places:
+- pads are read directly;
+- storage uses asynchronous clear before preset and the rising edge;
+- an output without an enable is driven unconditionally.
+
+An unknown power-up state has no initial value. Latches, dual-edge
+storage, synchronous set and open drain are refused. The XC9500
+decoder produces none of them.
+
+With `--project`, the command also writes the following files:
+- `recovered.ucf` with one `LOC` per used pad (the ball name on CS and
+  BG packages);
+- the XST project and script;
+- `build.sh`, which runs `xst`, `ngdbuild`, `cpldfit` and `hprep6`;
+- `project.json`.
+
+ISE needs a speed grade in the part name. It comes from `-d`, as in
+`-d XC95144XL-10-TQ100`, or from the `N DEVICE` note that ISE writes
+into its maps. Without either, the command refuses. On XC9500XL parts
+`cpldfit` gets the decoded input termination, `-terminate keeper` or
+`-terminate float`. Macrocell placement, slew rate, power mode, user
+code and security are not preserved.
+
+A Verilog simulator treats the time-zero change of a clock net from
+X to 1 as a `posedge`. This happens, for example, with an inverted
+clock pin held low. Hardware and VHDL `rising_edge` do not see this
+edge. A Verilog simulation of the native model can therefore load its
+registers once at time zero. Simulate the VHDL model, or compare the
+refitted map with `jedcompare`.
+
+Other native project formats are unavailable.
 
 ## Converting a file with jed2pld
 
