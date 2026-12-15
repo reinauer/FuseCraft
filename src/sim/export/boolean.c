@@ -32,6 +32,15 @@ static void declarations(FILE *out, const graph_t *g, enum language lang)
         else if (lang == ABEL) fprintf(out, "  %s pin %u;\n", p->name, i);
         else fprintf(out, "%s=%u\n", p->name, i);
     }
+    if (lang == ABEL && !strncmp(g->device, "isplsi", 6)) {
+        /* The fitter takes both from its PULL and SLOWSLEW options. */
+        for (unsigned i = 1; i <= g->npins; i++) {
+            const pad_t *p = &g->pins[i];
+            if (!p->input && !p->output) continue;
+            if (p->termination == 2) fprintf(out, "  PLSI property 'PULLUP %s';\n", p->name);
+            if (p->slow) fprintf(out, "  PLSI property 'SLOWSLEW %s';\n", p->name);
+        }
+    }
     if (lang == AHDL) fputs(")\nVARIABLE\n", out);
     if (lang == AHDL || lang == ABEL || lang == PLUSASM) {
         for (unsigned i = 0; i < g->count; i++) {

@@ -48,15 +48,18 @@ static void usage(FILE *out)
                  "              FILE.jed\n"
                  "Step the fuse map of a JEDEC file with the csim -f device model.\n"
                  "Commands come from -e (separated by ';') or from stdin, one per line:\n"
-                 "  set PIN=V ...   drive a pin with 0, 1 or X; leave an output pin to the\n"
-                 "                  device with Z, H or * (csim's test values: a disabled\n"
-                 "                  pad floats, keeps the level the array read, or reads\n"
-                 "                  as for '*'). PIN is a .pld name, P<n> or a number.\n"
+                 "  set PIN=V ...   drive a pin with 0, 1 or X; leave an input undriven\n"
+                 "                  with Z (it reads its pull-up, or X without one); leave\n"
+                 "                  an output pin to the device with Z, H or * (csim's\n"
+                 "                  test values: a disabled pad floats, keeps the level\n"
+                 "                  the array read, or reads as for '*'). PIN is a .pld\n"
+                 "                  name, P<n> or a number.\n"
                  "  step | eval     one transition with the current drive levels\n"
                  "  clock [PIN]     a rising and a falling transition of the clock pin\n"
                  "                  (after a settling one if nothing has run yet)\n"
                  "  v CHARS         one character per column (help lists the columns):\n"
-                 "                  0 1 X drive, C pulse high, K pulse low; H L Z X\n"
+                 "                  0 1 X drive, Z leaves an input undriven, C pulse high,\n"
+                 "                  K pulse low; H L Z X\n"
                  "                  expect an output level, * expects nothing; output\n"
                  "                  columns leave the pad to the device as csim does\n"
                  "  preload S=V ... set storage S to 0, 1 or X, then settle again\n"
@@ -148,7 +151,7 @@ static int level_char(int c)
 
 static char drive_char(int code)
 {
-    return code == SIM_SEQ_X ? 'X' : (char)('0' + code);
+    return code == SIM_SEQ_X ? 'X' : code == SIM_SEQ_RELEASE ? 'Z' : (char)('0' + code);
 }
 
 static int released(int code)
@@ -243,9 +246,11 @@ static int cmd_set(jedsim_t *s, char **argv, int argc)
             return 0;
         }
         int output = s->pins.role[p] != SIM_PIN_INPUT;
-        int code = drive_code(eq[1], output);
+        /* An input left undriven reads its pull level. */
+        int code = output || toupper((unsigned char)eq[1]) != 'Z' ? drive_code(eq[1], output) :
+                   SIM_SEQ_RELEASE;
         if (code < 0) {
-            error(s, "set: %s takes %s, not '%c'", argv[i], output ? "0, 1, X, Z, H or *" : "0, 1 or X", eq[1]);
+            error(s, "set: %s takes %s, not '%c'", argv[i], output ? "0, 1, X, Z, H or *" : "0, 1, X or Z", eq[1]);
             return 0;
         }
         s->drive[p] = (unsigned char)code;
@@ -414,6 +419,7 @@ static int cmd_vector(jedsim_t *s, char **argv, int argc)
         if (s->input[p]) {
             if (c == 'C') { s->drive[p] = 0; pulse = 1; }
             else if (c == 'K') { s->drive[p] = 1; pulse = 1; }
+            else if (c == 'Z') s->drive[p] = SIM_SEQ_RELEASE;
             else if (drive_code(c, 0) >= 0) s->drive[p] = (unsigned char)drive_code(c, 0);
             else goto bad;
         } else if (c == '0' || c == '1') {

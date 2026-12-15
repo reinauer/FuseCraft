@@ -35,6 +35,8 @@ void sim_seq_set_combinational(sim_seq_model_t *model, int combinational,
 int sim_seq_set_pin_name(sim_seq_model_t *model, unsigned pin,
                          const char *name, int active_low);
 void sim_seq_set_clock(sim_seq_model_t *model, unsigned pin);
+/* The level a pull resistor gives an undriven input pin, 0 or 1. */
+void sim_seq_set_pull(sim_seq_model_t *model, unsigned pin, int level);
 void sim_seq_set_oscillator(sim_seq_model_t *model, const sim_seq_oscillator_t *oscillator);
 sim_seq_model_t *sim_legacy_seq_copy(char *error, size_t size);
 #endif

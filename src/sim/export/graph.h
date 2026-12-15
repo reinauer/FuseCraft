@@ -21,7 +21,7 @@ typedef struct {
 typedef struct {
     char name[256], ball[16];
     unsigned drive, enable;
-    int input, output, drain, termination, label_low, named;
+    int input, output, drain, termination, label_low, named, slow;
 } pad_t;
 
 typedef struct {

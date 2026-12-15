@@ -36,8 +36,9 @@ typedef struct {
     unsigned char named;    /* the name comes from the .pld file */
     unsigned char unused;   /* a node or intermediate no pin depends on */
     unsigned char initial, dual; /* storage power-up and dual-edge trigger */
-    unsigned char drain, termination; /* physical output and pad attributes */
+    unsigned char drain, termination; /* open drain; 1 keeper, 2 pull-up, 3 pull-down */
     unsigned char keep;     /* a node shown although no pin depends on it */
+    unsigned char slow;     /* the output pad has the slow slew rate */
 } sim_eq_signal_t;
 
 typedef struct {

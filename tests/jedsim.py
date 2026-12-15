@@ -221,7 +221,7 @@ def stepper_cases(runner, root):
 
     # Errors: exit status 2 and the rest of a script is not run.
     for script, message in [('set nosuch=1\nstep\n', "unknown pin 'nosuch'"),
-                            ('set a=Z\n', 'takes 0, 1 or X'),
+                            ('set a=H\n', 'takes 0, 1, X or Z'),
                             ('set P99=1\n', "unknown pin 'P99'"),
                             ('frobnicate\n', 'unknown command'),
                             ('v 01\n', 'values for'),

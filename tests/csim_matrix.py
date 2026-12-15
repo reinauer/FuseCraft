@@ -64,6 +64,8 @@ def check():
     for part, meta in lsi_images():
         path.write_bytes(Path('lsi.jed').read_bytes())
         vectors(meta['pins'].values(), ['000L', '101L', '1C1H', '001H', '000L'])
+        # The pad's pull-up drives an undriven input high.
+        vectors(meta['pins'].values(), ['000L', 'ZC1H'])
     for part, meta in lab_images():
         path.write_bytes(Path('lab.pof').read_bytes())
         vectors(meta['pins'].values(), [a+b for a, b in zip(meta['steps'], meta['expect'])])

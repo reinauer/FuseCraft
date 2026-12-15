@@ -121,6 +121,7 @@ void graph_from_equations(graph_t *g, const sim_equations_t *e)
                 cr2_ball(e->device, s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
             if (s->termination) g->pins[s->pin].termination = s->termination;
             if (s->drain) g->pins[s->pin].drain = 1;
+            if (s->slow) g->pins[s->pin].slow = 1;
             g->pins[s->pin].named = s->named;
             g->pins[s->pin].label_low = s->low;
             if (input) g->nets[i+2] = (net_t){G_PAD, s->pin, 0};

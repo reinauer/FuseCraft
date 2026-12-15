@@ -4598,11 +4598,22 @@ decoder leaves out the clears of the global reset. A code or source
 that no fit has exercised is refused rather than guessed: the fitter
 never put Y2 on the second-half IOCLK1 of the 1032.
 
-Electrical options do not change the decoded logic, and the decoder
-ignores them. The fitter's global pull-up option sets a few global
-fuses on the 1016 rather than one per pad. Its slew option changes no
-fuse on the 1016; on the 1032E it sets fuse 4 of each output pad's
-field on the first row.
+Each I/O pad has a pull-up fuse in its field on the first row of its
+GLB: fuse 8 or 11 on the original and C dies, fuse 3 or 13 on the E
+die, intact for the pull-up. The E die adds the slew fuse next to it,
+fuse 4 or 14, intact for the slow rate. The 1016, 1024, 1032, 1048 and
+1048C have no slew control: the fitter's slew option changes no fuse
+there. The dedicated inputs Y0 to Y3 have their pull-up fuses on the
+edge rows, at places that differ between the dies, so the decoder
+keeps a table per die. While Y1 of the 1016 is the reset pin the
+fitter leaves its fuse intact whatever the option, and no fit has
+shown a pull-up fuse for the reset pin of the other dies; the decoder
+gives the reset pin none. A pull-up reads as a weak 1 on an undriven
+input. The fitter sets these fuses from its project options only. A
+fit with pull-ups off set no fuse for a pad that carried
+`PLSI property 'PULLUP'`, and neither `PULL pin OFF` nor `SLOWSLEW`
+changed its pad: the properties stop at the fitter's input, and its
+pin table takes no per-pin value.
 
 Package and reset references are the pin descriptions in the
 [1996 Lattice Data Book](https://bitsavers.trailing-edge.com/components/latticeSemiconductor/_dataBooks/1996_Lattice_Data_Book.pdf).

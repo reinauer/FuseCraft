@@ -155,6 +155,12 @@ static void write_hdl(FILE *f, const graph_t *g, int vhdl, int native)
                      (p->output ? "inout" : "input") : "output", p->name);
     }
     fputs(vhdl ? "\n  );\nend recovered;\n\narchitecture rtl of recovered is\n" : "\n);\n", f);
+    for (unsigned i = 1; i <= g->npins && !vhdl && !native; i++) {
+        /* A pull resistor is a weak driver on the pad. */
+        const pad_t *p = &g->pins[i];
+        if ((p->input || p->output) && (p->termination == 2 || p->termination == 3))
+            fprintf(f, "  %s (%s);\n", p->termination == 2 ? "pullup" : "pulldown", p->name);
+    }
     for (unsigned i = 0; i < g->count; i++) {
         net_t n = g->nets[i];
         if (!n.op) continue;
@@ -241,9 +247,9 @@ static void write_json(FILE *f, const graph_t *g)
         const pad_t *p = &g->pins[i];
         if (!p->input && !p->output) continue;
         fprintf(f, "%s\n{\"pin\":%u,\"name\":\"%s\",\"read\":%d,\"output\":%d,"
-                "\"data\":%u,\"enable\":%u,\"open_drain\":%d,\"termination\":%d,\"active_low_label\":%d,\"ball\":\"%s\"}",
+                "\"data\":%u,\"enable\":%u,\"open_drain\":%d,\"termination\":%d,\"active_low_label\":%d,\"ball\":\"%s\"%s}",
                 first ? "" : ",", i, p->name, p->input, p->output, p->drive, p->enable,
-                p->drain, p->termination, p->label_low, p->ball);
+                p->drain, p->termination, p->label_low, p->ball, p->slow ? ",\"slew\":\"slow\"" : "");
         first = 0;
     }
     fputs("],\"nodes\":[", f);
