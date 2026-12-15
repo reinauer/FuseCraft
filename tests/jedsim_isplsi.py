@@ -291,6 +291,21 @@ def check(tool):
     graph(image(part, stored32(0, [(14, 19)])), error='unknown ispLSI global clock source')
     graph(image(part, stored32(1, [])), error='unknown ispLSI global clock source')
 
+    # On the E die the second bank keeps the high bit of its XOR select
+    # in fuse 5 of row 4; fuse 6 belongs to the first bank. Drive pad 2
+    # from output 2 of A0, a sum with no products XORed with product 4.
+    part = '1016E-80LJ44'
+    bits = register(part)
+    set_bit = setter(part, bits)
+    for g, row, x in ((1, 1, 8), (1, 2, 1), (0, 3, 7), (0, 4, 5), (0, 6, 4), (0, 12, 4)):
+        set_bit(g, row, x, 0)
+    out = text(part, bits)
+    assert 'P17  =>\n    GLBA0Q2\n' in out, out
+    assert 'GLBA0Q2  =>\n    ( 0 )\n  $ ( P32 )\n' in out, out
+    # Both select fuses intact is a plain sum, here empty.
+    set_bit(0, 4, 5, 1)
+    assert 'P17  =>\n    0\n' in text(part, bits)
+
     # The E die registers a pad on IOCLK0, here taken from the Y2 pin,
     # or latches it on IOCLK1 from Y3.
     part = '1032E-70LJ84'
