@@ -137,13 +137,38 @@ output enables.</p>
 MachXL design; <tt>machxl</tt> from OpenMACHXL compiles those, and cupl
 says so instead of compiling it.</p>
 
+<h2 id="simulation">SIMULATION</h2>
+<p>The <tt>SIMULATION</tt> section becomes <a href="sim-language.html">test
+vectors</a> in <tt>design.si</tt>, which the simulator reads
+(<tt>cupl -jas design.pds</tt>, or <i>Simulate</i> in LinCUPL):</p>
+<table>
+<tr><th>PALASM</th><th>Test vectors</th></tr>
+<tr><td><tt>SETF A /B</tt></td><td>drives <tt>A</tt> true and <tt>B</tt> false in the vectors that follow</td></tr>
+<tr><td><tt>CLOCKF CLK</tt></td><td>a vector with a clock pulse (<tt>C</tt>) on <tt>CLK</tt>; <tt>CLOCKF</tt> alone pulses the clock pin of the device</td></tr>
+<tr><td><tt>CHECK Q /Y</tt>, <tt>CHECKQ</tt></td><td>expects <tt>Q</tt> true and <tt>Y</tt> false (<tt>H</tt>, <tt>L</tt>) after the vector before</td></tr>
+<tr><td><tt>TRACE_ON</tt>, <tt>TRACE_OFF</tt></td><td>ignored: the listing shows every signal</td></tr>
+</table>
+<p>The values are those of the signals, as in CUPL test vectors: for a pin
+declared <tt>/X</tt>, <tt>SETF X</tt> drives the pin low.  Inputs the
+section has not set yet are unknown (<tt>X</tt>).  A signal set twice
+before the next vector gets a vector in between, so that no level change
+is lost.  In a design without registers a clock pulse leaves only its
+final level.</p>
+<p>The <tt>.si</tt> file starts with a comment that says cupl wrote it,
+and cupl writes it again at each compilation.  A <tt>.si</tt> file
+without that comment is the user's own and is never overwritten; the
+section is then not translated, with a warning.  To keep changes made to
+the generated vectors, delete that first comment.  A section with
+<tt>FOR</tt>, <tt>WHILE</tt>, <tt>IF</tt> or <tt>PRELOAD</tt>, or that
+names a signal that is not a pin, is not translated either (warning), and
+a <tt>.si</tt> file that cupl wrote before is removed.</p>
+
 <h2 id="unsupported">Not supported</h2>
 <p><tt>STRING</tt>, <tt>GROUP</tt>, <tt>CASE</tt>, <tt>IF</tt>,
 <tt>STATE</tt> segments, vectors (<tt>D[0..7]</tt>), pins without a
 number (<tt>PIN ?</tt>) and other functional equations stop the
 translation with an error.  A <tt>SIGNATURE</tt> is not written to the
-JEDEC file, and the <tt>SIMULATION</tt> section is not translated; both
-give a warning.  Designs in the older format without keywords (no
+JEDEC file (warning).  Designs in the older format without keywords (no
 <tt>CHIP</tt> and <tt>EQUATIONS</tt>) are not read.</p>
 
 <h2 id="differences">Other differences</h2>

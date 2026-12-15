@@ -1051,9 +1051,8 @@ typedef struct {
     size_t length, cap;
 } pal_buffer_t;
 
-static void put(pal_buffer_t *b, const char *text)
+static void put_n(pal_buffer_t *b, const char *text, size_t n)
 {
-    size_t n = strlen(text);
     if (b->length + n + 1 > b->cap) {
         size_t cap = b->cap ? b->cap * 2 : 256;
         while (cap < b->length + n + 1) cap *= 2;
@@ -1062,8 +1061,14 @@ static void put(pal_buffer_t *b, const char *text)
         b->text = grown;
         b->cap = cap;
     }
-    memcpy(b->text + b->length, text, n + 1);
+    memcpy(b->text + b->length, text, n);
     b->length += n;
+    b->text[b->length] = '\0';
+}
+
+static void put(pal_buffer_t *b, const char *text)
+{
+    put_n(b, text, strlen(text));
 }
 
 static void write_expr(const pal_t *p, pal_buffer_t *out, const pal_expr_t *e, int parent)
@@ -1216,6 +1221,20 @@ static int pin_order(const void *a, const void *b)
     return x->pin - y->pin;
 }
 
+/* the header of the design and of its test vectors */
+static void write_header(const pal_t *p, FILE *out, const char *name)
+{
+    write_header_field(out, "Name", name);
+    write_header_field(out, "PartNo", p->header[1]);
+    write_header_field(out, "Revision", p->header[2]);
+    write_header_field(out, "Date", p->header[5]);
+    write_header_field(out, "Designer", p->header[3]);
+    write_header_field(out, "Company", p->header[4]);
+    write_header_field(out, "Assembly", NULL);
+    write_header_field(out, "Location", NULL);
+    write_header_field(out, "Device", p->device.name);
+}
+
 static void write_cupl(pal_t *p, const char *source, const char *name, const char *output)
 {
     FILE *out = fopen(output, "w");
@@ -1230,15 +1249,7 @@ static void write_cupl(pal_t *p, const char *source, const char *name, const cha
                   (unsigned char)*c < 32 || (unsigned char)*c > 126 ? ' ' : *c, out);
         fputs(" */\n", out);
     }
-    write_header_field(out, "Name", name);
-    write_header_field(out, "PartNo", p->header[1]);
-    write_header_field(out, "Revision", p->header[2]);
-    write_header_field(out, "Date", p->header[5]);
-    write_header_field(out, "Designer", p->header[3]);
-    write_header_field(out, "Company", p->header[4]);
-    write_header_field(out, "Assembly", NULL);
-    write_header_field(out, "Location", NULL);
-    write_header_field(out, "Device", p->device.name);
+    write_header(p, out, name);
     fputc('\n', out);
 
     pal_signal_t *sorted = pal_alloc(p, (size_t)(p->nsignals ? p->nsignals : 1) * sizeof(*sorted));
@@ -1306,8 +1317,280 @@ static char *read_source(pal_t *p, const char *path)
     return text;
 }
 
+/* ---------------------------------------------------------------------- */
+/* SIMULATION                                                             */
+
+#define PAL_VECTORS_MARK "/* Test vectors from the SIMULATION section of "
+
+typedef struct {
+    pal_t *p;
+    int *signal;                    /* per column: the signal */
+    int columns;
+    char *drive;                    /* per column: '0', '1', 'X' or 0 */
+    char *changed;                  /* per column: set since the last vector */
+    char *vector;                   /* the vector being built */
+    int open;                       /* vector holds a vector not written yet */
+    int registers;                  /* the design has registers */
+    pal_buffer_t out;
+    int vectors;
+} pal_sim_t;
+
+static int sim_column(const pal_sim_t *sim, int signal)
+{
+    for (int c = 0; c < sim->columns; c++)
+        if (sim->signal[c] == signal) return c;
+    return -1;
+}
+
+static void sim_flush(pal_sim_t *sim)
+{
+    if (!sim->open) return;
+    put_n(&sim->out, sim->vector, (size_t)sim->columns);
+    put_n(&sim->out, "\n", 1);
+    sim->open = 0;
+    sim->vectors++;
+}
+
+/* start a vector with the inputs as they are driven now */
+static void sim_start(pal_sim_t *sim)
+{
+    sim_flush(sim);
+    for (int c = 0; c < sim->columns; c++) {
+        const pal_signal_t *s = &sim->p->signals[sim->signal[c]];
+        char drive = sim->drive[c];
+        if (s->defined) sim->vector[c] = drive ? drive : '*';
+        else sim->vector[c] = drive ? drive : 'X';
+    }
+    sim->open = 1;
+    memset(sim->changed, 0, (size_t)sim->columns);
+}
+
+/* A value of a SETF, CHECK or PRELOAD word: the signal is true without a
+ * slash; the vectors give the levels of the logical signals. */
+static int sim_value(const pal_sim_t *sim, const char *word, int *column, int line)
+{
+    pal_t *p = sim->p;
+    int inverted = *word == '/';
+    char name[PAL_NAME_MAX + 1];
+    lincupl_strcpy_trunc(name, sizeof(name), word + inverted);
+    upper(name);
+    int signal = find_signal(p, name);
+    *column = signal < 0 ? -1 : sim_column(sim, signal);
+    if (*column < 0) {
+        warn_at(p, line, 0, "the SIMULATION section names '%s', which is not a pin of the "
+                "design; no test vectors are written", name);
+        return -1;
+    }
+    return !inverted;
+}
+
+/* CLOCKF without a name pulses the dedicated clock pin */
+static int sim_clock(pal_sim_t *sim, int clock, int line)
+{
+    if (clock < 0) {
+        warn_at(sim->p, line, 0, "CLOCKF without a signal needs the clock pin of the %s in the "
+                "design; no test vectors are written", sim->p->device.name);
+        return 0;
+    }
+    sim_start(sim);
+    sim->vector[clock] = sim->registers ? 'C' : '0';
+    sim->drive[clock] = '0';
+    return 1;
+}
+
+static int sim_command(const char *word)
+{
+    static const char *const k_commands[] = {
+        "SETF", "CLOCKF", "CHECK", "CHECKQ", "TRACE_ON", "TRACE_OFF"
+    };
+    for (size_t i = 0; i < sizeof(k_commands) / sizeof(k_commands[0]); i++)
+        if (strcasecmp(word, k_commands[i]) == 0) return (int)i;
+    return -1;
+}
+
+enum { SIM_SETF, SIM_CLOCKF, SIM_CHECK, SIM_CHECKQ, SIM_TRACE_ON, SIM_TRACE_OFF };
+
+/* Translate the SIMULATION section into CUPL test vectors.  Returns the
+ * vectors, or NULL when the section uses something without a CUPL
+ * counterpart (a warning says what). */
+static char *translate_simulation(pal_t *p, char *text, int first_line)
+{
+    pal_sim_t sim;
+    memset(&sim, 0, sizeof(sim));
+    sim.p = p;
+    sim.out.p = p;
+    sim.signal = pal_alloc(p, ((size_t)p->nsignals + 1) * sizeof(int));
+    for (int pin = 1; pin <= p->device.pins; pin++)
+        for (int i = 0; i < p->nsignals; i++) {
+            const pal_signal_t *s = &p->signals[i];
+            if (s->pin == pin && !s->node && !s->global && pin_written(p, s)) sim.signal[sim.columns++] = i;
+        }
+    if (!sim.columns) return NULL;
+    for (int i = 0; i < p->nsignals; i++)
+        if (p->signals[i].registered) sim.registers = 1;
+    sim.drive = pal_alloc(p, (size_t)sim.columns);
+    sim.changed = pal_alloc(p, (size_t)sim.columns);
+    sim.vector = pal_alloc(p, (size_t)sim.columns + 1);
+    int clock = -1;                 /* the column of the dedicated clock */
+    for (int c = 0; c < sim.columns; c++)
+        if (p->device.clock[p->signals[sim.signal[c]].pin] && !p->signals[sim.signal[c]].defined)
+            clock = c;
+
+    int command = -1, line = first_line, ok = 1, names = 0;
+    for (char *c = text; *c && ok; ) {
+        /* the next word; ';' starts a comment that ends with the line */
+        if (*c == '\n') { line++; c++; continue; }
+        if (isspace((unsigned char)*c) || *c == ',') { c++; continue; }
+        if (*c == ';') { while (*c && *c != '\n') c++; continue; }
+        char *start = c;
+        while (*c && !isspace((unsigned char)*c) && *c != ';' && *c != ',') c++;
+        char word[PAL_NAME_MAX + 2];
+        size_t n = (size_t)(c - start);
+        if (n >= sizeof(word)) n = sizeof(word) - 1;
+        memcpy(word, start, n);
+        word[n] = '\0';
+
+        int next = sim_command(word);
+        if (next >= 0) {
+            if (command == SIM_CLOCKF && !names && !sim_clock(&sim, clock, line)) { ok = 0; break; }
+            command = next;
+            names = 0;
+            continue;
+        }
+        static const char *const k_unsupported[] = {
+            "FOR", "WHILE", "IF", "THEN", "ELSE", "BEGIN", "END", "DO", "TO", "VECTOR", "BASE",
+            "PRELOAD", "PRLDF"     /* register contents, not levels of signals */
+        };
+        int unsupported = command < 0 ||
+                          (!isalnum((unsigned char)word[0]) && word[0] != '/' && word[0] != '_');
+        for (size_t k = 0; k < sizeof(k_unsupported) / sizeof(k_unsupported[0]); k++)
+            if (strcasecmp(word, k_unsupported[k]) == 0) unsupported = 1;
+        if (unsupported) {
+            for (char *u = word; *u; u++) *u = (char)toupper((unsigned char)*u);
+            warn_at(p, line, 0, "the SIMULATION section uses %s, which is not translated; no "
+                    "test vectors are written", word);
+            ok = 0;
+            break;
+        }
+        if (command == SIM_TRACE_ON || command == SIM_TRACE_OFF) continue;
+        names++;
+        int column;
+        int value = sim_value(&sim, word, &column, line);
+        if (value < 0) { ok = 0; break; }
+        const pal_signal_t *s = &p->signals[sim.signal[column]];
+        switch (command) {
+        case SIM_SETF:
+            /* the vector before applies the old levels; a signal set twice
+             * gets a vector in between, so that no edge is lost */
+            if (sim.open) {
+                sim_flush(&sim);
+            } else if (sim.changed[column] && sim.drive[column] != '0' + value) {
+                sim_start(&sim);
+                sim_flush(&sim);
+            }
+            sim.drive[column] = (char)('0' + value);
+            sim.changed[column] = 1;
+            break;
+        case SIM_CLOCKF:
+            if (s->defined) {
+                warn_at(p, line, 0, "CLOCKF %s: '%s' is an output; no test vectors are written",
+                        s->name, s->name);
+                ok = 0;
+                break;
+            }
+            sim_start(&sim);
+            /* a design without registers sees no pulse, only the level after it */
+            sim.vector[column] = sim.registers ? (value ? 'C' : 'K') : (char)('0' + !value);
+            sim.drive[column] = (char)('0' + !value);
+            break;
+        case SIM_CHECK:
+        case SIM_CHECKQ:
+            if (!s->defined) {
+                warn_at(p, line, 0, "CHECK %s: '%s' is not an output; no test vectors are written",
+                        s->name, s->name);
+                ok = 0;
+                break;
+            }
+            if (!sim.open || strchr("HL", sim.vector[column])) sim_start(&sim);
+            sim.vector[column] = value ? 'H' : 'L';
+            break;
+        }
+    }
+    if (ok && command == SIM_CLOCKF && !names && !sim_clock(&sim, clock, line)) ok = 0;
+    if (!ok) { free(sim.out.text); return NULL; }
+    if (!sim.open && memchr(sim.changed, 1, (size_t)sim.columns)) sim_start(&sim);
+    sim_flush(&sim);
+    if (!sim.vectors) { free(sim.out.text); return NULL; }
+
+    /* the ORDER line, wrapped */
+    pal_buffer_t order = { p, NULL, 0, 0 };
+    put_n(&order, "ORDER:", 6);
+    size_t width = 6;
+    for (int k = 0; k < sim.columns; k++) {
+        const char *name = p->signals[sim.signal[k]].cupl;
+        if (width + strlen(name) + 2 > 76) { put_n(&order, "\n      ", 7); width = 6; }
+        put_n(&order, " ", 1);
+        put_n(&order, name, strlen(name));
+        put_n(&order, k + 1 < sim.columns ? "," : ";", 1);
+        width += strlen(name) + 2;
+    }
+    put_n(&order, "\n\nVECTORS:\n", 11);
+    put_n(&order, sim.out.text, sim.out.length);
+    free(sim.out.text);
+    return order.text;
+}
+
+/* Write <design>.si from the SIMULATION section.  A .si file that cupl
+ * did not write is the user's and stays; one it wrote goes when the
+ * design no longer gives vectors. */
+static void write_vectors(pal_t *p, const char *source, const char *name, const char *path)
+{
+    char first[sizeof(PAL_VECTORS_MARK)] = "";
+    FILE *old = fopen(path, "rb");
+    int ours = 1;
+    if (old) {
+        ours = fread(first, 1, sizeof(first) - 1, old) == sizeof(first) - 1 &&
+               memcmp(first, PAL_VECTORS_MARK, sizeof(first) - 1) == 0;
+        fclose(old);
+    }
+    char *vectors = NULL;
+    if (p->simulation_line) {
+        if (!ours) {
+            warn_at(p, p->simulation_line, 0, "'%s' was not written by cupl; the SIMULATION "
+                    "section is not translated", path);
+            return;
+        }
+        char *text = read_source(p, source);
+        char *c = text;
+        for (int line = 1; line <= p->simulation_line && *c; c++)
+            if (*c == '\n') line++;
+        vectors = translate_simulation(p, c, p->simulation_line + 1);
+    }
+    if (!vectors) {
+        if (old && ours) unlink(path);
+        return;
+    }
+    FILE *out = fopen(path, "wb");
+    if (!out) {
+        free(vectors);
+        fail_at(p, 0, 0, "cannot write '%s'", path);
+    }
+    const char *base = strrchr(source, '/');
+    fprintf(out, "%s%s; written by cupl */\n", PAL_VECTORS_MARK, base ? base + 1 : source);
+    write_header(p, out, name);
+    fputc('\n', out);
+    fputs(vectors, out);
+    free(vectors);
+    int failed = ferror(out) != 0;
+    if (fclose(out)) failed = 1;
+    if (failed) {
+        unlink(path);
+        fail_at(p, 0, 0, "cannot write '%s'", path);
+    }
+}
+
 int palasm_to_cupl(const char *source, const char *library, const char *device,
-                   const char *name, const char *output, FILE *err)
+                   const char *name, const char *output, const char *vectors, FILE *err)
 {
     pal_t *volatile p = calloc(1, sizeof(pal_t));
     if (!p) {
@@ -1348,9 +1631,8 @@ int palasm_to_cupl(const char *source, const char *library, const char *device,
         registered_outputs(p);
         if (!p->selected) choose_mode(p, library);
         assign_cupl_names(p);
-        if (p->simulation_line)
-            warn_at(p, p->simulation_line, 0, "the SIMULATION section is not translated");
         write_cupl(p, source, name, output);
+        if (vectors) write_vectors(p, source, name, vectors);
         result = 0;
     }
     free(p->signals);
@@ -1393,11 +1675,12 @@ static int derived_path(const char *source, const char *suffix, char *out, size_
 
 int cupl_prepare_palasm(const struct cupl_options *opt, char *input, size_t size)
 {
-    char stem[PATH_MAX];
+    char stem[PATH_MAX], vectors[PATH_MAX];
     input[0] = '\0';
     if (!cupl_is_palasm_source(opt->source)) return 0;
     if (!derived_path(opt->source, ".cupl", input, size) ||
-        !derived_path(opt->source, "", stem, sizeof(stem))) {
+        !derived_path(opt->source, "", stem, sizeof(stem)) ||
+        !derived_path(opt->source, ".si", vectors, sizeof(vectors))) {
         fprintf(stderr, "PALASM: the design path is too long.\n");
         input[0] = '\0';
         return 1;
@@ -1412,7 +1695,7 @@ int cupl_prepare_palasm(const struct cupl_options *opt, char *input, size_t size
     printf("Translating PALASM design %s\n", opt->source);
     fflush(stdout);
     if (palasm_to_cupl(opt->source, opt->library, opt->device[0] ? opt->device : NULL,
-                       name, input, stderr)) {
+                       name, input, vectors, stderr)) {
         input[0] = '\0';
         return 1;
     }

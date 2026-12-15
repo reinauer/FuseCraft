@@ -161,6 +161,41 @@ Y = A & IN15 # B & !C;
 ''', False),
 ]
 
+SIMULATION = HEADER.format(title='Simulation') + '''
+CHIP SIM PALCE22V10
+PIN 1  CLK
+PIN 2  A
+PIN 3  /B
+PIN 4  RST
+PIN 23 Q0
+PIN 22 /Q1
+PIN 21 Y
+EQUATIONS
+Q0 := A * /Q0
+Q0.RSTF = RST
+Q1 := Q0
+Q1.RSTF = RST
+Y = A * B
+SIMULATION
+TRACE_ON CLK A B Q0 Q1 Y
+SETF RST /A /B                          ; reset
+CHECK /Q0 /Q1 /Y
+SETF /RST A
+CLOCKF CLK
+CHECK Q0 /Q1 /Y
+SETF B
+CLOCKF CLK
+CHECK Q1 /Q0 Y                          ; Q0 toggles back, Q1 follows
+SETF /A SETF A                          ; a level set twice gets two vectors
+'''
+
+SIMULATION_VECTORS = '''X001LLL
+C100LLH
+C110HHL
+0010***
+0110***
+'''
+
 ERRORS = [
     # name, PALASM source, expected error text
     ('undeclared', HEADER.format(title='x') + '''CHIP X PAL16L8
@@ -285,6 +320,32 @@ def main():
         assert "'NAME' is a CUPL keyword" in output, output
         # A pin that no equation names stays out of the CUPL source.
         assert '/* PIN 14 = SPARE; not used */' in (root / 'fixed' / 'fixed.cupl').read_text()
+
+        print('Checking SIMULATION sections', flush=True)
+        work = root / 'simulation'
+        work.mkdir()
+        (work / 'sim.pds').write_text(SIMULATION)
+        output = run([tool['cupl'], '-jas', '-u', library, 'sim.pds'], work)
+        vectors = (work / 'sim.si').read_text()
+        assert vectors.startswith('/* Test vectors from the SIMULATION section of sim.pds'), vectors
+        assert vectors.split('VECTORS:\n')[1] == SIMULATION_VECTORS, vectors
+        assert 'user expected' not in output and 'Error Code = 0' in output, output
+        # A wrong CHECK is reported by the simulator.
+        (work / 'sim.pds').write_text(SIMULATION.replace('CHECK Q1 /Q0 Y', 'CHECK Q1 Q0 Y'))
+        output = run([tool['cupl'], '-jas', '-u', library, 'sim.pds'], work, expected=1)
+        assert 'user expected (H) for Q0' in output, output
+        # A section that cannot be translated removes the vectors cupl wrote.
+        (work / 'sim.pds').write_text(SIMULATION.replace('CLOCKF CLK\nCHECK Q1',
+                                                         'FOR I := 1 TO 2 DO\nCHECK Q1'))
+        output = run([tool['cupl'], '-j', '-u', library, 'sim.pds'], work)
+        assert 'uses FOR, which is not translated' in output, output
+        assert not (work / 'sim.si').exists()
+        # A .si file that cupl did not write is left alone.
+        (work / 'sim.si').write_text('Own vectors\n')
+        (work / 'sim.pds').write_text(SIMULATION)
+        output = run([tool['cupl'], '-j', '-u', library, 'sim.pds'], work)
+        assert 'was not written by cupl' in output, output
+        assert (work / 'sim.si').read_text() == 'Own vectors\n'
     print(f'{checks} PALASM checks passed')
     return 0
 
