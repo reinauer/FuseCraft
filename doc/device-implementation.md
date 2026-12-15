@@ -517,6 +517,7 @@ property lattice { tPD = 5; timing_netlist = on };
 | `Verilog_sim` | `off`, `verilog`, `sdf` | Write a Verilog netlist of the fitted device, with `sdf` also an SDF file of its delays. |
 | `tpd_target`, `tco_target`, `tsu_target` | none | A timing target in ns for all tPD, tCO or tSU paths. |
 | `fmax_target` | none | A timing target in MHz for the fMAX of all clocks. |
+| `timing_driven` | `on`, `off`, `speed` | `on`: also fit for speed, kept when it is faster and takes no more macrocells, product terms or GLB inputs; `speed`: the fit for speed may also spread the logic over more GLBs, with more GLB inputs; `off`: fit for density only. A missed timing target spreads the logic as with `speed`. |
 
 The timing targets steer the timing-driven fit: of its fits for speed it
 keeps the one that misses its targets by least, and the report lists each
