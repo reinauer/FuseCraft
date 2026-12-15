@@ -1930,11 +1930,20 @@ jedsim --formats example.pof
 jedsim --equations --format=verilog example.pof > example.v
 ```
 
-These models cover dedicated inputs and bonded outputs across LABs,
-three-product sums, XOR, product clocks, local storage controls and
-output enable. Feedback, buried logic, expanders, global clock mode
-and programmed interconnect switches are rejected. Coverage comes from
-generated images. Vendor fits and hardware remain unverified.
+These models cover every logic cell, buried or bonded, in each LAB:
+the three-product sum and its XOR product, D registers and latches
+with product or global clocks, preset, clear and output enable. A LAB
+reads its own cell feedback, the dedicated inputs, its 32 shareable
+expanders and 24 programmable interconnect (PIA) lines. Each PIA line
+selects one logic cell or I/O pad of the device; an I/O pad read while
+its own cell drives it appears as `P<n>.io`.
+
+The reader refuses a LAB whose clock mode fuses disagree, a register
+with a product clock in a LAB on the global clock, a PIA line with
+several sources, and a line that selects an unbonded pad or an unused
+cell. Fits from MAX+PLUS II of combinational, registered, tri-state,
+expander, buried and cross-LAB designs replay on all 14 variants.
+Hardware remains unverified.
 
 ### Lattice ispLSI 1000 readback
 

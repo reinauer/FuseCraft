@@ -4470,10 +4470,38 @@ The 100-pin EPM5130 and 84-pin packages differ in bonded columns.
 
 Dedicated input probes selected one polarity at a time. Enabling each
 pad independently identified the output slots and grid positions.
+Each cell has ten product rows: 0 is XORed with the sum of rows 1-3,
+row 4 is the clock or latch enable, rows 5 and 6 are the active-low
+preset and clear, rows 7 and 8 are the cell's shareable expanders and
+row 9 is the output enable of a bonded cell. A cell with constant-0
+preset and clear rows has no register. It is a latch unless row 4 is
+constant 1.
+
+The LAB array columns are, in order: 16 cell feedbacks (cell `c`
+at column `31 - 2c` true, `30 - 2c` complement), the dedicated inputs
+(true at odd columns), 32 expanders (expander `t` of cell `c` at
+`2(15 - c) + t`, each the NAND of its row) and 24 PIA lines (true and
+complement). Column 322 holds one clock mode per LAB. All of its fuses
+programmed put every register of the LAB on the global clock pin,
+with row 4 constant 0. Mixed fuses are refused. The fitter will not
+place a global and a product clock in the same LAB.
+
+The PIA packets, columns 448-487, hold one switch per LAB for each of
+24 lines and each source. Switch bit `labs - 1 - k` serves LAB `k`.
+Each source region pairs two LABs: the cells and pads of the first
+LAB, then the pads and cells of the second LAB. The order within a
+region was measured per die. Logic cells and I/O pins were locked in
+place, and each was read in another LAB together with its own
+dedicated-input literal. EPM5130 and EPM5192 lines alternately carry
+a complement. The fitter compensates with the complement column, and
+the decoder records which rows invert.
+
 The test generator in `tests/jedsim_max5lab.py` exercises multiple LABs
 in the same image and mutates individual fields with recalculated CRCs.
-The reported bit count covers the normalized ten products per cell.
-The POF has no corresponding JEDEC fuse numbering.
+It also routes one output through a PIA line and one through an
+expander. The bit count covers the ten products per cell, the clock
+mode columns and the PIA switches. The POF has no corresponding JEDEC
+fuse numbering.
 
 ### Single-array MAX 5000
 
