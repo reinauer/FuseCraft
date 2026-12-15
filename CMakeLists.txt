@@ -34,6 +34,7 @@ endif()
 option(LINCUPL_USE_QTHELP "Show the GUI help with Qt Help (QtHelp module and qhelpgenerator) when both are found; otherwise a plain page viewer is used" ON)
 option(LINCUPL_REQUIRE_EXPORT_TOOLS "Require HDL and galette acceptance tests" OFF)
 option(LINCUPL_REQUIRE_TEST_DATA "Require reference device data for comparison tests" OFF)
+option(LINCUPL_BUILD_FUZZERS "Build the fuse-map readers as libFuzzer targets (Clang)" OFF)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 set(CMAKE_C_STANDARD 11)
@@ -776,6 +777,21 @@ target_link_libraries(seq_counts_test PRIVATE cupl_phases)
 add_executable(seq_api_test tests/seq_api.c)
 target_link_libraries(seq_api_test PRIVATE cupl_phases)
 target_compile_options(seq_api_test PRIVATE ${_cli_warn_flags})
+# The fuse-map readers. An ordinary build replays files; with
+# LINCUPL_BUILD_FUZZERS the same source is a libFuzzer target.
+add_executable(jed_readers_fuzz tests/fuzz/jed_readers.c)
+target_include_directories(jed_readers_fuzz PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/shared" "${CMAKE_CURRENT_SOURCE_DIR}/src/sim")
+target_link_libraries(jed_readers_fuzz PRIVATE cupl_phases)
+target_compile_options(jed_readers_fuzz PRIVATE ${_cli_warn_flags})
+if(LINCUPL_BUILD_FUZZERS)
+    if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "LINCUPL_BUILD_FUZZERS requires Clang with libFuzzer")
+    endif()
+    target_compile_definitions(jed_readers_fuzz PRIVATE LINCUPL_LIBFUZZER)
+    target_compile_options(jed_readers_fuzz PRIVATE -fsanitize=fuzzer)
+    target_link_options(jed_readers_fuzz PRIVATE -fsanitize=fuzzer)
+endif()
 if(Python3_EXECUTABLE)
     add_test(NAME cupl_keyword_field
         COMMAND "${Python3_EXECUTABLE}"
@@ -1865,6 +1881,12 @@ if(Python3_EXECUTABLE)
     add_test(NAME seq_counts COMMAND seq_counts_test)
     add_test(NAME seq_api
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/seq_api.py" "$<TARGET_FILE_DIR:jedcompare>")
+    if(NOT LINCUPL_BUILD_FUZZERS)
+        add_test(NAME jed_readers_corpus
+            COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/corpus.py"
+                    --replay "$<TARGET_FILE:jed_readers_fuzz>")
+        set_tests_properties(jed_readers_corpus PROPERTIES TIMEOUT 1200)
+    endif()
     set_tests_properties(seq_api PROPERTIES TIMEOUT 120)
     add_test(NAME jedcompare_options
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_options.py" "$<TARGET_FILE_DIR:jedcompare>")
