@@ -2,7 +2,8 @@
  * Copyright (c) 2026, LinCUPL team
  *
  * jed2svf - programming files (SVF, XSVF) for JTAG players from a JEDEC
- * fuse map, and fuse maps from programming files.
+ * fuse map (or the POF of an EPM7032S, EPM7064S or EPM7128S), and fuse
+ * maps from programming files.
  *
  *   jed2svf design.jed                  writes design.svf: erase, program,
  *                                       verify
@@ -20,6 +21,8 @@
 #include "jedread.h"
 #include "jedwrite.h"
 #include "locate.h"
+#include "max7.h"
+#include "pof.h"
 #include "target.h"
 
 #include <ctype.h>
@@ -34,11 +37,12 @@ static void usage(FILE *out)
 {
     fprintf(out,
             "Usage: jed2svf [-d DEVICE] [-o OUT] [--format svf|xsvf] [--mode MODE]\n"
-            "               [--no-erase] [--no-verify] [--protect] [--any-revision] FILE.jed\n"
-            "       jed2svf --to-jed [-d DEVICE] -o OUT.jed FILE.svf|FILE.xsvf\n"
+            "               [--no-erase] [--no-verify] [--protect] [--any-revision] FILE.jed|FILE.pof\n"
+            "       jed2svf --to-jed [-d DEVICE] -o OUT.jed|OUT.pof FILE.svf|FILE.xsvf\n"
             "       jed2svf --trace [--comments] FILE.svf|FILE.xsvf\n"
             "       jed2svf --list-devices\n"
-            "Write a JTAG programming file (SVF or XSVF) for a JEDEC fuse map, or\n"
+            "Write a JTAG programming file (SVF or XSVF) for a JEDEC fuse map (or the\n"
+            "POF of an EPM7032S, EPM7064S or EPM7128S, not tried on hardware), or\n"
             "play a programming file through a model of the device and write the\n"
             "fuse map it leaves (--to-jed).\n"
             "-d names the device (default: from the fuse map or the IDCODE the file\n"
@@ -187,6 +191,10 @@ static int detect_put(jtag_sink *sink, const jtag_cmd *c)
     if (c->kind == JC_SIR) {
         d->ir_len = (unsigned)c->len;
         d->ir = c->len <= 32 ? value32(c->tdi, c->len) : 0;
+    } else if (c->kind == JC_SDR && d->ir_len == 10 && d->ir == 0x01e &&
+               max7_by_address_length(c->len, d->t)) {
+        d->found = 1;   /* the address register of a MAX 7000S */
+        return 0;
     } else if (c->kind == JC_SDR && c->len == 32 && c->tdo) {
         uint32_t mask = c->mask ? value32(c->mask, 32) : 0xffffffffu;
         if (j2s_by_idcode(d->ir_len, d->ir, value32(c->tdo, 32), mask, d->t)) {
@@ -261,6 +269,58 @@ static int play(const char *name, const uint8_t *data, size_t size, int xsvf, j2
     return ok;
 }
 
+static void put16(uint8_t *p, unsigned v) { p[0] = (uint8_t)v, p[1] = (uint8_t)(v >> 8); }
+static void put32(uint8_t *p, unsigned long v) { put16(p, (unsigned)(v & 0xffff)), put16(p + 2, (unsigned)(v >> 16)); }
+
+/* the fuses of a MAX 7000S as a POF, for the part (with its package) */
+static int write_pof(const char *path, const char *part, const char *source, const uint8_t *fuses,
+                     unsigned long n)
+{
+    size_t cap = 256 + strlen(part) + strlen(source) + n / 8, len = 12;
+    uint8_t *data = j2s_alloc(cap), *p;
+    const char *texts[3] = {"jed2svf", part, source};
+    FILE *fp;
+    int ok;
+    memcpy(data, "POF", 4);
+    put32(data + 4, 65536);
+    put32(data + 8, 6);
+    for (unsigned k = 0; k < 4; k++) {
+        static const unsigned tags[4] = {1, 2, 3, 5};
+        size_t count = k < 3 ? strlen(texts[k]) + 1 : 2;
+        put16(data + len, tags[k]);
+        put32(data + len + 2, count);
+        if (k < 3) memcpy(data + len + 6, texts[k], count);
+        else put16(data + len + 6, 0);
+        len += 6 + count;
+    }
+    put16(data + len, 17);
+    put32(data + len + 2, 12 + (n + 7) / 8);
+    p = data + len + 6;
+    put32(p, 0);
+    put16(p + 4, (unsigned)(n >> 16));
+    put32(p + 6, n);
+    put16(p + 10, 1);
+    for (unsigned long i = 0; i < n; i++)
+        if (fuses[i]) p[12 + i / 8] |= (uint8_t)(1u << (i % 8));
+    len += 6 + 12 + (n + 7) / 8;
+    put16(data + len, 8);
+    put32(data + len + 2, 2);
+    len += 6;
+    put16(data + len, pof_crc16(data, len));
+    len += 2;
+    fp = lincupl_fopen_ci(path, "wb");
+    if (!fp) {
+        j2s_error("%s: %s", path, strerror(errno));
+        free(data);
+        return 0;
+    }
+    ok = fwrite(data, 1, len, fp) == len;
+    ok = fclose(fp) == 0 && ok;
+    free(data);
+    if (!ok) j2s_error("%s: write error", path);
+    return ok;
+}
+
 static int to_jed(const options *o)
 {
     size_t size;
@@ -286,9 +346,26 @@ static int to_jed(const options *o)
             goto done;
         }
     }
+    if (ends_with(o->out, ".pof")) {
+        const max7_part_t *m = max7_part(t.part);
+        if (t.family != &max7_family) {
+            j2s_error("%s: a POF holds a MAX 7000S, not the %s", o->out, t.name);
+            goto done;
+        }
+        if (!m || strncasecmp(t.part, m->order, strlen(m->order))) {
+            j2s_error("%s: a POF names the package; give the part with -d (such as EPM7128SLC84)", o->out);
+            goto done;
+        }
+    }
     fuses = j2s_alloc(t.nfuses);
     if (!play(o->in, data, size, xsvf, &t, fuses, &unknown, &problems, &info)) goto done;
-    {
+    if (ends_with(o->out, ".pof")) {
+        const char *base = strrchr(o->in, '/');
+        char part[64];
+        snprintf(part, sizeof(part), "%s", t.part);
+        for (char *c = part; *c; c++) *c = (char)toupper((unsigned char)*c);
+        if (!write_pof(o->out, part, base ? base + 1 : o->in, fuses, t.nfuses)) goto done;
+    } else {
         jed_map_t map;
         jed_write_opts wo = {0, 0, 0, 0};
         char design[256], field[64], ufield[16], gfield[4] = "G1", *fields[3];
@@ -365,14 +442,22 @@ static int to_svf(const options *o)
     jtag_model *m = NULL;
     jtag_player *p = NULL;
 
+    char magic[4] = {0};
+    pof_info_t pof;
+    int is_pof;
+
     memset(&map, 0, sizeof(map));
+    memset(&pof, 0, sizeof(pof));
     if (!fp) {
         j2s_error("%s: %s", o->in, strerror(errno));
         return EXIT_ERROR;
     }
-    ok = jed_read(fp, &map, err, sizeof(err));
+    is_pof = fread(magic, 1, 4, fp) == 4 && !memcmp(magic, "POF", 4);
+    rewind(fp);
+    if (is_pof) ok = pof_read_stream(fp, &map, &pof, err, sizeof(err));
+    else ok = jed_read(fp, &map, err, sizeof(err));
     fclose(fp);
-    if (ok) ok = jed_check_transmission(&map, err, sizeof(err));
+    if (ok && !is_pof) ok = jed_check_transmission(&map, err, sizeof(err));
     if (!ok) {
         j2s_error("%s: %s", o->in, err);
         jed_free(&map);
@@ -385,9 +470,21 @@ static int to_svf(const options *o)
             if (!r) j2s_error("unknown device %s", o->device);
             goto done;
         }
+    } else if (is_pof) {
+        if (!max7_by_name(map.design, &t)) {
+            j2s_error("%s: a POF of the %s; jed2svf reads the POF of the EPM7032S, EPM7064S and EPM7128S",
+                      o->in, map.design);
+            goto done;
+        }
     } else if (!map_device(&map, o->in, &t)) {
         goto done;
     }
+    if (is_pof && t.family != &max7_family) {
+        j2s_error("%s: a POF, but the device is the %s", o->in, t.name);
+        goto done;
+    }
+    if (t.family == &max7_family && o->mode != J2S_ERASE && !max7_check(&t, map.fuses, (int)pof.security))
+        goto done;
     if (map.nfuses != t.nfuses) {
         j2s_error("%s: %lu fuses; the %s has %lu", o->in, map.nfuses, t.name, t.nfuses);
         goto done;
@@ -419,6 +516,11 @@ static int to_svf(const options *o)
     else out = with_extension(o->in, o->format && !strcasecmp(o->format, "xsvf") ? ".xsvf" : ".svf");
     if (o->format) xsvf = !strcasecmp(o->format, "xsvf");
     else xsvf = ends_with(out, ".xsvf");
+    if (xsvf && t.family == &max7_family) {
+        j2s_error("%s: the %s files wait in Pause-DR and Pause-IR, which XSVF cannot express; write SVF",
+                  o->in, t.name);
+        goto done;
+    }
     if (!strcmp(out, o->in)) {
         j2s_error("%s: the output would replace the fuse map", out);
         goto done;
