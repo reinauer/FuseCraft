@@ -52,8 +52,11 @@
  * 5. A function that still does not fit is split: an XOR of inputs
  *    (f = x1 ^ .. ^ xk ^ g) into XOR nodes of up to four inputs, a
  *    function of too many inputs by moving the less used inputs into
- *    nodes, anything else by expansion around the input that best
- *    divides its terms. The parts are mapped like the other nodes.
+ *    nodes, a function of a few inputs and of a function g of the
+ *    others alone (such as a carry) by making g a node, shared by the
+ *    functions that read the same g (bound_split()), anything else by
+ *    expansion around the input that best divides its terms. The parts
+ *    are mapped like the other nodes.
  *    Then a function that reads all the inputs of a combinational node,
  *    and those only through the node's value, reads the node instead,
  *    where that takes fewer terms and no path gets more levels than the
@@ -99,6 +102,9 @@ typedef struct {
     int added;
     int *support;           /* scratch */
     IntList ctl_nodes;      /* the nodes made for controls */
+    XBdd *bound_f;          /* the functions of the nodes bound_split() made */
+    int *bound_sig;
+    int n_bound, cap_bound;
 } Map;
 
 static void *xmalloc(size_t n)
@@ -812,6 +818,7 @@ typedef struct {
     uint64_t hash;
     int own, pterms, pick;
     int used;
+    int no_bound;           /* bound_split() found nothing */
 } SplitPick;
 
 static SplitPick *g_picks;
@@ -845,10 +852,104 @@ static SplitPick *split_pick(uint64_t hash, int own, int pterms)
     }
     SplitPick *e = &g_picks[pick_slot(g_picks, g_picks_size, hash, own, pterms)];
     if (!e->used) {
-        *e = (SplitPick){ hash, own, pterms, -1, 1 };
+        *e = (SplitPick){ hash, own, pterms, -1, 1, 0 };
         g_picks_used++;
     }
     return e;
+}
+
+/* A function that does not fit may be one of a few inputs and of a
+ * function g of the others (the bound inputs) alone: f = g ? h1 : h0,
+ * h0 and h1 not reading the bound inputs (a simple disjoint
+ * decomposition). Then g becomes a node, and f reads it in place of the
+ * bound inputs. A carry is such a g of the low bits of an adder, a test
+ * for zero of the bits it tests. The bound inputs grow from none, two at
+ * a time (one at a time also, once there are two), while f has at most
+ * two cofactors over them; of the sets on the way, the one whose g and
+ * f take the fewest terms in all is taken. The register's own variable
+ * is never bound. */
+#define BOUND_INPUTS 32     /* functions of more inputs are not looked at */
+
+typedef struct {
+    int n;
+    XBdd cof[4];            /* the distinct cofactors over the bound inputs */
+    XBdd sel[4];            /* the values of the bound inputs that give each */
+} Classes;
+
+/* c with input v bound as well, into out; 0 if that gives more than max
+ * cofactors */
+static int bind(const Classes *c, int v, int max, Classes *out)
+{
+    Classes r;
+    r.n = 0;
+    for (int k = 0; k < c->n; k++)
+        for (int b = 0; b < 2; b++) {
+            XBdd h = xbdd_cofactor(c->cof[k], v, b), s = xbdd_and(c->sel[k], xbdd_lit(v, !b));
+            if (h < 0 || s < 0) return 0;
+            int j = 0;
+            while (j < r.n && r.cof[j] != h) j++;
+            if (j == r.n) {
+                if (r.n == max) return 0;
+                r.cof[r.n] = h;
+                r.sel[r.n++] = XBDD_FALSE;
+            }
+            r.sel[j] = xbdd_or(r.sel[j], s);
+            if (r.sel[j] < 0) return 0;
+        }
+    *out = r;
+    return 1;
+}
+
+/* The decomposition of f (own: the register's variable, else -1), the
+ * node's value read through variable var: g into *g, f reading var in
+ * place of g into *nf. Returns 0 if there is none. */
+static int bound_split(Map *m, XBdd f, int own, int var, XBdd *g, XBdd *nf)
+{
+    int nsup = support_size(m, f);
+    if (nsup > BOUND_INPUTS || nsup < 3) return 0;
+    int sup[BOUND_INPUTS];
+    char bound[BOUND_INPUTS] = { 0 };
+    memcpy(sup, m->support, (size_t)nsup * sizeof(int));
+    Classes c = { 1, { f }, { XBDD_TRUE } };
+    int n_bound = 0, best_cost = INT_MAX, over = 8 * m->opt->pterms;
+    for (;;) {
+        Classes next;
+        int found = 0;
+        for (int a = 0; a < nsup && !found; a++) {
+            Classes one;
+            if (bound[a] || sup[a] == own || !bind(&c, sup[a], 4, &one)) continue;
+            if (n_bound >= 2 && one.n <= 2) {
+                next = one;
+                bound[a] = 1;
+                n_bound++;
+                found = 1;
+                break;
+            }
+            for (int b = a + 1; b < nsup && !found; b++)
+                if (!bound[b] && sup[b] != own && bind(&one, sup[b], 2, &next)) {
+                    bound[a] = bound[b] = 1;
+                    n_bound += 2;
+                    found = 1;
+                }
+        }
+        if (!found) break;
+        c = next;
+        if (c.n != 2 || n_bound >= nsup) continue;
+        XBdd sel = c.sel[1];
+        if (xbdd_low(sel) <= 1 && xbdd_high(sel) <= 1) continue;     /* a literal */
+        int tg = count_terms(m, sel, m->opt->pterms);
+        if (tg < 0) continue;
+        XBdd h = xbdd_ite(xbdd_var(var), c.cof[1], c.cof[0]);
+        Form form;
+        int th = h < 0 ? -1 : best_form(m, h, own, m->opt->pterms, &form, NULL);
+        int cost = tg + (th < 0 ? over : th);
+        if (h >= 0 && cost < best_cost) {
+            best_cost = cost;
+            *g = sel;
+            *nf = h;
+        }
+    }
+    return best_cost < INT_MAX;
 }
 
 /* Split the data function of node i, which does not fit. Returns 0 if
@@ -991,9 +1092,49 @@ expansion:
      * for the same function before is taken again. */
     int pick = -1, pick_cost = INT_MAX;
     int cap = 4 * m->opt->pterms, over = 8 * m->opt->pterms;
+    SplitPick *known = split_pick(xbdd_hash(f), reg ? own : -1, m->opt->pterms);
+
+    /* a function of the other inputs and of a node of the bound ones,
+     * the node shared by the functions that bind the same inputs */
+    XBdd bg, bnf;
+    int var = net->n_sig;
+    if (known->pick < 0 && !known->no_bound) {
+        if (bound_split(m, f, reg ? own : -1, var, &bg, &bnf)) {
+            int sig = -1, neg = 0;
+            for (int k = 0; k < m->n_bound && sig < 0; k++)
+                if (m->bound_f[k] == bg || m->bound_f[k] == xbdd_not(bg)) {
+                    sig = m->bound_sig[k];
+                    neg = m->bound_f[k] != bg;
+                }
+            if (sig < 0) {
+                int node = new_node(m, base, bg);
+                m->st->split_nodes++;
+                sig = net->node[node].sig;
+                if (m->n_bound == m->cap_bound) {
+                    m->cap_bound = m->cap_bound ? 2 * m->cap_bound : 16;
+                    XBdd *bf = realloc(m->bound_f, (size_t)m->cap_bound * sizeof(XBdd));
+                    int *bs = bf ? realloc(m->bound_sig, (size_t)m->cap_bound * sizeof(int)) : NULL;
+                    if (!bf || !bs) {
+                        fprintf(stderr, "xc95fit: out of memory\n");
+                        exit(2);
+                    }
+                    m->bound_f = bf;
+                    m->bound_sig = bs;
+                }
+                m->bound_f[m->n_bound] = bg;
+                m->bound_sig[m->n_bound++] = sig;
+            }
+            XBdd nf = xbdd_compose(bnf, var, xbdd_lit(sig, neg));
+            free(xs);
+            n = &net->node[i];
+            if (n->kind == XN_TFF) nf = xbdd_xor(nf, xbdd_var(own));
+            n->f = nf;
+            return nf >= 0;
+        }
+        known->no_bound = 1;
+    }
     nsup = support_size(m, f);
     memcpy(xs, m->support, (size_t)nsup * sizeof(int));
-    SplitPick *known = split_pick(xbdd_hash(f), reg ? own : -1, m->opt->pterms);
     if (known->pick >= 0 && xbdd_depends(f, known->pick) && !(reg && known->pick == own)) {
         pick = known->pick;
         nsup = 0;
@@ -2232,7 +2373,7 @@ void xc95_map_defaults(XMapOptions *opt)
 
 int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)
 {
-    Map m = { net, opt, st, 0, xmalloc(MAX_SUPPORT * sizeof(int)), { NULL, 0, 0 } };
+    Map m = { net, opt, st, 0, xmalloc(MAX_SUPPORT * sizeof(int)), { NULL, 0, 0 }, NULL, NULL, 0, 0 };
     memset(st, 0, sizeof(*st));
     st->gsr = -1;
     latches(&m);
@@ -2303,6 +2444,8 @@ int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)
     }
     free(m.support);
     free(m.ctl_nodes.v);
+    free(m.bound_f);
+    free(m.bound_sig);
     return ok;
 }
 

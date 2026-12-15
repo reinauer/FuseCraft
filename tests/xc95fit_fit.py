@@ -70,11 +70,15 @@ device does not fit (exit 1, which cupl reports).
 
 Last, a design whose sums the mapping has to split again and again: two
 7-bit registers, a taking a + b and b taking a while an enable is on (a
-PLA written here, the sum bits in XOR form), on the XC9536XL. It does
-not fit, and xc95fit must say so within 45 seconds of processor time
-(not checked on Windows): every set of options maps the design anew and
-splits the same functions, which took about 90 seconds when each split
-weighed every input again.
+PLA written here, the sum bits in XOR form, the carries multiplied out),
+on the XC9536XL. The carry of the low bits becomes a node that the high
+sum bits read, so the design fits in at most 24 macrocells and 120
+product terms and must behave as designed; it did not fit while the
+sums were only expanded around single inputs. xc95fit must finish within
+45 seconds of processor time (not checked on Windows): every set of
+options maps the design anew and splits the same functions, which took
+about 90 seconds when each split weighed every input again. Nine bits
+do not fit the XC9536XL, which xc95fit must say within the same time.
 
 Usage: xc95fit_fit.py <bindir>
 """
@@ -356,6 +360,31 @@ def adder_pla(n, device):
              '.i %d' % len(ins), '.o %d' % len(outs), '.type f', '.ilb ' + ' '.join(ins),
              '.ob ' + ' '.join(name for name, _ in outs), '.phase ' + '1' * len(outs), '.p %d' % len(body)]
     return '\n'.join(lines + body + ['.e']) + '\n'
+
+
+def adder(sim, n):
+    """the registers of adder_pla(n): a reloads 1 from 0, and while en
+    a takes a + b and b takes a"""
+    rng = random.Random(7)
+    mask = (1 << n) - 1
+    sim.set(rst=1, en=0, clk=0)
+    sim.step()
+    sim.set(rst=0)
+    sim.step()
+    a = b = 0
+    sim.check('reset', **{'y%d' % i: False for i in range(n)})
+    for k in range(400):
+        en = rng.random() < 0.9
+        if k % 97 == 96:            # from 0 again
+            sim.set(rst=1)
+            sim.step()
+            sim.set(rst=0)
+            a = b = 0
+        sim.set(en=en)
+        sim.clock()
+        if en:
+            a, b = (1, 0) if a == b == 0 else ((a + b) & mask, a)
+        sim.check('clock %d, en %d' % (k, en), **{'y%d' % i: bool(a >> i & 1) for i in range(n)})
 
 
 def child_seconds():
@@ -661,16 +690,31 @@ def main():
         assert 'the design does not fit' in out, out
         print('large: does not fit')
 
-        # the same functions split in every mapping: done in bounded time
+        # an adder with its carries multiplied out: the carries of the low
+        # bits become nodes of their own, so it fits; the same functions
+        # are split in every mapping, which is done in bounded time
         work = root / 'adder'
         work.mkdir()
         (work / 'adder.pla').write_text(adder_pla(7, 'xc9536xlvq44'))
         before = child_seconds()
-        out = run(['xc95fit', 'adder.pla'], work, expected=1)
+        out = run(['xc95fit', 'adder.pla'], work)
+        seconds = child_seconds() - before
+        assert 'adder.jed written' in out, out
+        assert seconds < 45, 'adder: %.1f seconds of processor time' % seconds
+        used = re.search(r'(\d+) macrocells, (\d+) product terms', out)
+        assert int(used.group(1)) <= 24 and int(used.group(2)) <= 120, out
+        sim = Sim(bindir, work, 'adder.jed', (work / 'adder.fit').read_text())
+        adder(sim, 7)
+        print('adder: %s macrocells, %s product terms; %d checks (%.1f seconds)' % (
+            used.group(1), used.group(2), sim.run(), seconds))
+        # nine bits are too many for the XC9536XL: said within the same time
+        (work / 'adder9.pla').write_text(adder_pla(9, 'xc9536xlvq44'))
+        before = child_seconds()
+        out = run(['xc95fit', 'adder9.pla'], work, expected=1)
         seconds = child_seconds() - before
         assert 'the design does not fit' in out, out
-        assert seconds < 45, 'adder: %.1f seconds of processor time' % seconds
-        print('adder: does not fit (%.1f seconds)' % seconds)
+        assert seconds < 45, 'adder9: %.1f seconds of processor time' % seconds
+        print('adder9: does not fit (%.1f seconds)' % seconds)
     print('xc95fit_fit: ok')
 
 
