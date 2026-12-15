@@ -43,6 +43,13 @@ static void lex_into(parser *p, abel_tok *t)
     if (t->type == AT_STRING) t->str = abel_arena_strdup(p->c->arena, t->str ? t->str : "");
 }
 
+/* keywords of the test vectors that older sources use as names */
+static void soften(abel_tok *t)
+{
+    if (t->type == AT_KEYWORD && (t->id == AK_WAIT || t->id == AK_CYCLE || t->id == AK_IN))
+        t->type = AT_IDENT;
+}
+
 static void next(parser *p)
 {
     if (p->have_peek) {
@@ -51,6 +58,7 @@ static void next(parser *p)
     } else {
         lex_into(p, &p->tok);
     }
+    soften(&p->tok);
     p->c->file = p->tok.file;
     p->c->line = p->tok.line;
 }
@@ -59,6 +67,7 @@ static const abel_tok *peek(parser *p)
 {
     if (!p->have_peek) {
         lex_into(p, &p->peek);
+        soften(&p->peek);
         p->have_peek = 1;
     }
     return &p->peek;
@@ -617,6 +626,8 @@ static int parse_numbers(parser *p, int *nums, int max)
         }
         if (!is_op(&p->tok, AO_COMMA)) break;
         next(p);
+        /* a list may end with a comma */
+        if (p->tok.type != AT_NUMBER) break;
     }
     return n;
 }
@@ -726,6 +737,11 @@ static void skip_braces(parser *p)
 static void device_statement(parser *p)
 {
     next(p);    /* DEVICE */
+    if (is_op(&p->tok, AO_SEMI)) {
+        /* a device statement without a device */
+        next(p);
+        return;
+    }
     if (p->tok.type != AT_STRING) {
         error_at(p, "a device name in quotes expected");
         recover(p);
@@ -739,7 +755,8 @@ static void device_statement(parser *p)
         p->d->device_line = p->tok.line;
     }
     next(p);
-    if (!expect_op(p, AO_SEMI, ";")) recover(p);
+    /* older sources leave out the semicolon */
+    accept_op(p, AO_SEMI);
 }
 
 static void declaration(parser *p)
@@ -771,9 +788,23 @@ static void declaration(parser *p)
         recover(p);
         return;
     }
+    if (is_kw(&p->tok, AK_INTERFACE)) {
+        /* the module's own ports, for modules that use it: nothing to do
+         * when it is compiled by itself */
+        recover(p);
+        return;
+    }
+    int bracket = 0, bracket_negated = 0;
     for (;;) {
-        int negated = 0;
+        int negated = bracket_negated;
         if (accept_op(p, AO_NOT)) negated = 1;
+        if (!bracket && is_op(&p->tok, AO_LBRACK)) {
+            /* [a3..a0] pin ...: the names of a set */
+            next(p);
+            bracket = 1;
+            bracket_negated = negated;
+            if (accept_op(p, AO_NOT)) negated = 1;
+        }
         if (p->tok.type != AT_IDENT) {
             error_at(p, "a name expected");
             recover(p);
@@ -808,7 +839,16 @@ static void declaration(parser *p)
             names[count].line = line;
             count++;
         }
+        if (bracket && accept_op(p, AO_RBRACK)) {
+            bracket = 0;
+            bracket_negated = 0;
+        }
         if (!accept_op(p, AO_COMMA)) break;
+    }
+    if (bracket) {
+        error_at(p, "']' expected");
+        recover(p);
+        return;
     }
     if (is_kw(&p->tok, AK_PIN)) {
         declare_signals(p, names, count, 0);
@@ -820,6 +860,9 @@ static void declaration(parser *p)
         declare_constants(p, names, count);
     } else if (is_kw(&p->tok, AK_DEVICE)) {
         device_statement(p);
+    } else if (is_kw(&p->tok, AK_PROPERTY)) {
+        abel_warning(p->diag, p->tok.file, p->tok.line, "the property statement is ignored");
+        recover(p);
     } else if (is_kw(&p->tok, AK_MACRO)) {
         abel_error(p->diag, p->tok.file, p->tok.line, "macros are not supported");
         while (!is_op(&p->tok, AO_LBRACE) && !section_start(&p->tok)) next(p);
@@ -868,23 +911,10 @@ static int lhs_target(parser *p, int ext, int assign, int *target)
     return 1;
 }
 
-static void assignment(parser *p, abel_val lhs, int force_ext)
+/* add the equations of lhs <assign> rhs */
+static void assign_value(parser *p, abel_val lhs, int assign, abel_val rhs, int force_ext,
+                         const char *file, int line)
 {
-    const char *file = p->c->file;
-    int line = p->c->line;
-    if (!is_op(&p->tok, AO_ASSIGN) && !is_op(&p->tok, AO_REGASSIGN) &&
-        !is_op(&p->tok, AO_DCASSIGN) && !is_op(&p->tok, AO_DCREGASSIGN)) {
-        error_at(p, "an assignment (=, :=, ?= or ?:=) expected");
-        recover(p);
-        return;
-    }
-    int assign = p->tok.id;
-    next(p);
-    abel_val rhs = parse_expr(p);
-    if (!expect_op(p, AO_SEMI, ";")) {
-        recover(p);
-        return;
-    }
     if (abel_v_is_error(lhs) || abel_v_is_error(rhs)) return;
     if (lhs.kind == AV_NUM || lhs.special) {
         abel_error(p->diag, file, line, "the left side of an equation must be signals");
@@ -927,6 +957,27 @@ static void assignment(parser *p, abel_val lhs, int force_ext)
         if (!lhs_target(p, ext, assign, &target)) return;
         add_eqn(p, sig, target, neg, dc, bits[i], file, line);
     }
+}
+
+static void assignment(parser *p, abel_val lhs, int force_ext)
+{
+    const char *file = p->c->file;
+    int line = p->c->line;
+    if (!is_op(&p->tok, AO_ASSIGN) && !is_op(&p->tok, AO_REGASSIGN) &&
+        !is_op(&p->tok, AO_DCASSIGN) && !is_op(&p->tok, AO_DCREGASSIGN)) {
+        error_at(p, "an assignment (=, :=, ?= or ?:=) expected");
+        recover(p);
+        return;
+    }
+    int assign = p->tok.id;
+    next(p);
+    abel_val rhs = parse_expr(p);
+    /* in when-then, else may follow an equation without its ';' */
+    if (!(p->cond != 1 && is_kw(&p->tok, AK_ELSE)) && !expect_op(p, AO_SEMI, ";")) {
+        recover(p);
+        return;
+    }
+    assign_value(p, lhs, assign, rhs, force_ext, file, line);
 }
 
 static void block(parser *p)
@@ -1005,10 +1056,12 @@ static void module_body(parser *p)
             switch (p->tok.id) {
             case AK_DECLARATIONS:
                 next(p);
+                accept_op(p, AO_SEMI);
                 in_equations = 0;
                 continue;
             case AK_EQUATIONS:
                 next(p);
+                accept_op(p, AO_SEMI);
                 in_equations = 1;
                 continue;
             case AK_TEST_VECTORS:
@@ -1092,6 +1145,11 @@ int abel_parse(const char *path, const char *module, abel_design *d, abel_diag *
     next(&p);
     int found = 0;
     while (p.tok.type != AT_EOF) {
+        if (!found && is_kw(&p.tok, AK_TITLE)) {
+            /* a title before the module */
+            declaration(&p);
+            continue;
+        }
         if (!is_kw(&p.tok, AK_MODULE)) {
             if (!found) error_at(&p, "module expected");
             break;

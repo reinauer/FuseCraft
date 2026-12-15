@@ -154,6 +154,14 @@ don't-care set is still not used for minimization yet: the outputs are
   that are CUPL keywords get a trailing `_`.
 * A combinational output and a registered output are distinct: `q = e;`
   for a signal declared `'reg'` is an error.
+* Forms of older sources are accepted: `wait` and `cycle` as names,
+  a `device` statement without a semicolon or without a device, a comma
+  at the end of a pin list, `;` after `declarations` and `equations`,
+  `else` right after a `when` equation without its `;`, a `title`
+  before `module`, a string opened with `` ` `` and closed with `'`,
+  `name property '...';`, the module's own `interface (...)`
+  statement, which is ignored, `in` as a name, `.ck` for `.clk`, and
+  declarations of set names such as `[a3..a0] pin 2..5;`.
 * `'xor'`, `'keep'`, `'collapse'`, `'retain'`, `'pos'`, `'neg'` and
   `'dc'` do not change the logic; the CUPL minimizer chooses the
   implementation.

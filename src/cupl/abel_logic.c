@@ -363,8 +363,8 @@ int abel_ext_lookup(const char *name)
     if (name[i]) return -1;
     for (int e = 1; e < AX_COUNT; e++)
         if (!strcmp(lower, k_ext_names[e])) return e;
-    /* .C is the clock of older sources */
-    if (!strcmp(lower, "c")) return AX_CLK;
+    /* .C and .CK are the clock in older sources */
+    if (!strcmp(lower, "c") || !strcmp(lower, "ck")) return AX_CLK;
     return -1;
 }
 

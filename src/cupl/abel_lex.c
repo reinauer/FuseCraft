@@ -347,7 +347,7 @@ void abel_lex_next(abel_lexer *lx, abel_tok *tok)
                     lex_error(lx, "the string does not end");
                     break;
                 }
-                if (ch == quote) break;
+                if (ch == quote || (quote == '`' && ch == '\'')) break;
                 if (ch == '\\' && (peekc(lx, 0) == quote || peekc(lx, 0) == '\\' ||
                                    peekc(lx, 0) == '\'' || peekc(lx, 0) == '`'))
                     ch = getc_in(lx);
@@ -520,6 +520,8 @@ static void directive(abel_lexer *lx, abel_tok *tok)
         abel_lex_next(lx, &t);
         if (t.type == AT_STRING) fprintf(lx->msg, "%s\n", t.str);
         else lex_error(lx, "@message needs a string");
+        skip_space(lx);
+        if (peekc(lx, 0) == ';') getc_in(lx);
         return;
     }
     if (!strcmp(word, "exit")) {
