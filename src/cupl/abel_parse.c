@@ -822,7 +822,13 @@ static void declaration(parser *p)
         return;
     }
     if (is_kw(&p->tok, AK_FLAG)) {
-        recover(p);
+        /* flag 'option', ...: compiler options that do not apply here */
+        next(p);
+        while (p->tok.type == AT_STRING) {
+            next(p);
+            if (!accept_op(p, AO_COMMA)) break;
+        }
+        accept_op(p, AO_SEMI);
         return;
     }
     if (is_kw(&p->tok, AK_INTERFACE)) {

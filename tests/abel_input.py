@@ -246,7 +246,7 @@ y = q1 $ t0; y.oe = a;
 '''),
     # macros and the text directives
     ('macros', 'g22v10', r'''
-module macros
+module macros flag '-r3'
 @const N = 3;
 M = 2;
 clk, a, b, c pin 1, 2, 3, 4;
