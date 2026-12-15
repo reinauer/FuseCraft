@@ -1866,24 +1866,39 @@ jedsim --formats delay.pof
 jedsim --equations --format=vhdl delay.pof > delay.vhd
 ```
 
-The POF device field selects EPM9320 (LC84, RC208, GC280, BC356)
-or EPM9320A (LC84, RC208, BC356). These models cover direct paths
-from dedicated inputs, local feedback, a data product with optional
-XOR, and D registers with a global clock, product enable and either
-asynchronous clear or preset. Four output paths are available.
+The POF device field selects EPM9320 (LC84, RC208, GC280, BC356) or
+EPM9320A (LC84, RC208, BC356).
 
-| Package | Dedicated inputs, clock first | Outputs in row order |
-| --- | --- | --- |
-| LC84 | 1, 13, 84, 72 | 27, 23, 20, 17 |
-| RC208 | 182, 153, 183, 4 | 117, 124, 129, 135 |
-| GC280 | V10, V17, U10, W2 | D18, G16, J16, L17 |
-| BC356 | AD13, AD1, AF14, AC24 | G5, J2, M3, P3 |
+**What the models cover.**
 
-Grid packages use the equivalent RC208 numbers for vector positions.
-Use the physical labels in graph JSON or the `BALL_` names in csim.
-The reader rejects other routing, expanders, I/O registers, unknown
-pad settings, security and programmed user codes. Use portable source
-profiles for refitting. Timing and electrical behavior are unverified.
+- Routing:
+  - all 164 I/O pads and the four dedicated inputs;
+  - row and column channels between LABs, with local feedback.
+- Products and cells:
+  - product sums with XOR or inversion;
+  - shareable expanders;
+  - combinational, D and T cells.
+- Register controls:
+  - global or product clocks;
+  - clock enable;
+  - product clear or preset;
+  - the global clear.
+
+LC84 and RC208 use lead numbers. Grid packages number their balls in
+ball order over the balls present: A1 first, then along each row, with
+rows A to Y followed by AA to AF. Graph JSON reports the ball in
+`ball`, and csim accepts `BALL_` names.
+
+**What the reader rejects.**
+
+- output enables, open drain and I/O cell registers;
+- bidirectional pads;
+- simultaneous product clear and preset;
+- unverified LAB line or pad switch options and cell modes;
+- security and programmed user codes.
+
+Use portable source profiles for refitting. Timing and electrical
+behavior are unverified.
 
 ### Altera single-array MAX 5000
 

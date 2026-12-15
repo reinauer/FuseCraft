@@ -4388,18 +4388,72 @@ including high impedance, without qualifying timing or placement.
 
 ### MAX 9000
 
-The tag-17 stream maps five 114-bit products per cell followed by
-24 control and switch bits per cell. Each group of sixteen cells
-shares dedicated inputs and local feedback. The row bus, LAB input,
-cell driver and pad must all agree. Every active switch must belong
-to an admitted path. EPM9320A adds a 16-bit user field.
+The tag-17 stream maps five 114-bit products per cell, then 24 mode
+and switch bits per cell. These are followed by 198 LAB line options
+per LAB, 41 bits for each side pad, 48 for each column pad and 87
+global bits. EPM9320A adds a 16-bit user field.
 
-The LC84 layout was checked against two fitted delay chains and
-a three-register design. Controlled product, switch and pad changes
-were checked on all seven package models. Tests in
-`tests/jedsim_max9000.py` build independent images and replay
-register enable, XOR, clear, preset and global clock vectors.
-The other six packages have synthetic coverage only.
+**Routing.** The decoder works back from each sink to exactly one
+driver.
+
+- **LAB lines 0 to 32.** Each line picks one of 96 row channels through
+  six options. Option k covers channels 16k to 16k+15.
+- **Row channels.** Cell m of column c owns channel
+  12(m div 2) + 5(m mod 2) plus a column offset between 0 and 4.
+- **Column channels.** A cell drives column channels 3m to 3m+2.
+  - Its other switches pass one of those channels into its own row
+    channel or into an extra channel shared by a pair of cells.
+  - The extra channels alternate between the two halves of the row
+    in alternate columns.
+- **Pads.**
+  - Side pads read and drive row channels. Column pads use column
+    channels.
+  - Column pad output select i reaches channel (20i + p) div 7 for
+    pad p.
+  - Dedicated input j drives channel 58, 59, 70 or 71 in each row.
+
+**Cell modes.** Bits 0, 3 and 7 remove the first, fourth and third
+products from the sum. Bits 2 and 4 send the third and fifth
+products to clear and preset. With bit 1 the second product feeds the
+XOR. The XOR then takes the sum only with bit 9; without bit 1, bit 9
+inverts the sum.
+
+**Registers.**
+
+- Bits 5 and 12 together clock the register from the fourth product.
+  Otherwise the fourth product enables the global clock.
+- Bit 6 selects the global clear. Bit 8 makes a T flip-flop.
+- Bits 10 and 13 bypass the register.
+- The first product of any cell with bit 0 can serve as an inverted
+  shareable expander for the whole LAB.
+- An erased product is true. A product with every input connected is
+  false.
+
+**Verification.** All of these rules come from MAX+PLUS II fits:
+
+- pin-locked studies on all seven packages;
+- the seven-package replay suite;
+- eleven LC84 designs from public coursework repositories.
+
+The decoded cell functions of 121 fits were compared with the
+equations in each report for data, clock, clear, preset and enable,
+on random values of their sources. The LAB line table still lacks 14
+of 198 options. Side-pad and column-pad input switches have five
+unknown entries. The decoder refuses these, as well as any mode
+outside the verified list.
+
+Output enables, open drain and I/O cell registers use pad bits 2 to
+26 and further global bits. Those have been located but are not yet
+decoded. `tests/jedsim_max9000.py` builds independent images. They
+cover the direct paths and a routed design that exercises the
+following:
+
+- pad and column inputs;
+- the column-to-row and extra-channel switches;
+- expanders, XOR, inversion, T flip-flops and product clocks;
+- the global clear.
+
+The tests replay both designs on all seven package models.
 
 ### Multi-array MAX 5000
 
