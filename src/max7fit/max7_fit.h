@@ -4,9 +4,11 @@
  * max7_fit.h - fit a mapped netlist into a MAX 7000S device.
  *
  * The netlist comes from the mapping of xc95fit (xc95_map.c), run with the
- * limits of the MAX 7000: no clock enable (it is folded into the data),
- * no inverted sum with an XOR term, and output enables that are single
- * literals. max7_fit gives every node a cell and a cell setting, routes
+ * limits of the MAX 7000: a clock enable of one product term, no inverted
+ * sum with an XOR term, no XOR term on a T register, output enables that
+ * are single literals, and buried nodes of one product term kept as
+ * shared expanders where that saves cells. max7_fit gives every node a
+ * cell and a cell setting, holds the shared expanders, routes
  * the signals the logic array blocks read through the programmable
  * interconnect array and the output enables through the global enables,
  * and fills in the configuration (max7_cfg.h).
@@ -25,23 +27,42 @@ typedef struct {
     int seed;                       /* varies the order of the attempts */
     int lab_cap;                    /* signals a LAB may read as nodes are placed (at most 36) */
     const char *drains;             /* output pins with open-drain outputs, names apart */
+    int expanders;                  /* buried nodes of one product term become shared expanders */
+    const char *cells;              /* per node, 1: no shared expander (NULL: none) */
+    int quick;                      /* place with less search (a fit is at hand) */
 } M7Options;
+
+#define M7_EXP_NODE (1 << 16)
+#define M7_EXP_POS (1 << 17)        /* the node is the term (else its complement) */
 
 typedef struct {
     int cell_of_node_count;
     int *node_cell;                 /* per node: its cell, -1 for none */
     int *node_donors;               /* per node: the cells below it that lend terms */
     int *node_mode;                 /* per node: the cell setting */
+    int *node_exp;                  /* per node: M7_EXP_NODE for a shared expander, with
+                                     * bit l set where LAB l holds it; 0 for none */
     int *sig_pin;                   /* per signal: its pin, 0 for none */
     int cells, pterms, donors, inputs[M7_CELLS / 16], labs;
+    int expanders, exp_cells;       /* shared expanders; those in cells that hold nothing else */
+    int lab_exp[M7_CELLS / 16];     /* shared expanders per LAB */
     int oe_used, gclk1, gclk2, gclr;
     int init_high;                  /* registers the design has power up high */
     char init_names[512];           /* their signals, blanks apart */
     int split;                      /* a node behind a pin whose sum would fit elsewhere, -1 */
+    unsigned long long split_keep;  /* the terms of its sum it keeps (bit c: term c), 0 for none */
     int oe_buffer;                  /* an enable that needs a cell repeating it, -1 */
     int unfold;                     /* a register with a preset no cell setting takes, -1 */
+    int no_exp;                     /* a shared expander that would fit better as a cell, -1 */
     char message[400];              /* why the design does not fit */
 } M7Fit;
+
+/* The product terms of its sum a cell of part (a max7_part_t) holds for
+ * node n in the form the mapping weighs (XMapOptions.cell_rows), 0 if
+ * no cell setting takes it: its clock and clear on global nets where
+ * their pins (or pins yet free) allow, else on product terms of the
+ * cell. */
+int max7_cell_rows(const void *part, const XNet *net, const XNode *n, int reg, int inv, int xor_term);
 
 /* 1 fitted, 0 does not fit (fit->message), -1 cannot be fitted at all. */
 int max7_fit(XNet *net, const XMapStats *st, const max7_part_t *part, const M7Options *opt,
@@ -50,8 +71,11 @@ void max7_fit_free(M7Fit *fit);
 
 /* Move the sum of node i into a new combinational node that it reads:
  * the cell of a pin whose neighbours cannot lend it terms then takes the
- * sum from a cell that can. 0 if it cannot be split. */
-int max7_split(XNet *net, int i);
+ * sum from a cell that can. With keep (bit c: term c, fit->split_keep)
+ * the node keeps those terms and its inversion or XOR term, and reads
+ * the new node, which sums the others, in one more term. 0 if it cannot
+ * be split. */
+int max7_split(XNet *net, int i, unsigned long long keep);
 
 /* Add a combinational node "<signal>$oe" that repeats signal sig, for the
  * output enables: one where the signal is an enable in both polarities

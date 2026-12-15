@@ -54,6 +54,8 @@ typedef struct {
     char device[32];                /* order code of the POF, "EPM7128SLC84-15" */
     M7Cell cell[M7_CELLS];
     int line[M7_CELLS / 16][M7_LINES];  /* selected position, -1 none */
+    unsigned char take[M7_CELLS / 16][M7_LINES];  /* the line carries the selection of its
+                                                   * partner line (EPM7128S) */
     int oe[M7_OES];                 /* selected position, -1 none */
     unsigned char oe_inv[M7_OES];   /* the enable is the complement of its source */
     M7Pad pad[M7_PADS];             /* by pad slot */

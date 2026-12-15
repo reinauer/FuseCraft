@@ -378,6 +378,9 @@ add_executable(max7fit src/max7fit/main.c src/max7fit/max7_cfg.c src/max7fit/max
 target_include_directories(max7fit PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/sim")
 target_link_libraries(max7fit PRIVATE cupl_phases lincupl_espresso)
+if(NOT WIN32)
+    target_link_libraries(max7fit PRIVATE m)
+endif()
 target_compile_options(max7fit PRIVATE ${_cli_warn_flags})
 
 # ------------------------------------------------------------------------------
