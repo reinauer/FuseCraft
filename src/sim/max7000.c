@@ -642,7 +642,11 @@ static void routed(array_t *a)
         }
         const unsigned char *row = a->bits + i * 440;
         const unsigned char *cfg = a->bits + d->cells * 440 + a->cell_width * i;
-        unsigned mode = m.mode[i] = field(cfg, 13);
+        unsigned mode = field(cfg, 13);
+        /* On S devices bit 11 turns the cell's turbo bit off: the cell
+         * runs at low power and the same logic. An idle cell has it set. */
+        if (s && !(mode == 0x182f && !memchr(row, 0, 440))) mode &= ~0x800u;
+        m.mode[i] = mode;
         if (memchr(cfg + 13, 0, a->cell_width - 13)) bad("unsupported MAX 7000 storage option");
         /* An idle cell may still supply its shared expander. */
         if (mode == 0x102f) {

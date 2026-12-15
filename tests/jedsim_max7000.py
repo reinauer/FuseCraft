@@ -321,6 +321,10 @@ def check(tool):
                 g = run(pof(die, pkg, cell))
                 assert len(g['storage']) == ('registered' in meta), hex(mode)
                 assert {p['pin'] for p in g['ports']} == set(meta['pins'].values()), hex(mode)
+                # Turning the turbo bit off (bit 11 set) keeps the logic.
+                cfg = 440*32+13*16
+                cell[cfg:cfg+13] = f'{mode | 0x800:013b}'[::-1]
+                assert run(pof(die, pkg, cell)) == g, hex(mode)
                 # A neighbouring mode that no fit has produced is refused.
                 cfg = 440*32+13*16
                 cell[cfg:cfg+13] = f'{mode ^ 0x80:013b}'[::-1]

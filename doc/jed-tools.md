@@ -1810,7 +1810,8 @@ XOR, buried logic, shared expanders and selected D and toggle register
 modes with global clock, enable and asynchronous clear. Tri-state
 outputs on AE and B currently require the first global enable.
 S devices also support selected parallel expanders, product clocks,
-preset and open-drain outputs.
+preset and open-drain outputs. A cell whose turbo bit is off runs at low
+power; its logic reads as with the bit on.
 
 Unknown cell modes, conflicting selections and use of reserved JTAG
 pins can prevent recovery. Use `jedinspect --pof` to check the stream
