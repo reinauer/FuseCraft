@@ -37,6 +37,7 @@
                         <section title="Polarity" ref="palasm.html#polarity"/>
                         <section title="Equations" ref="palasm.html#equations"/>
                         <section title="Devices" ref="palasm.html#devices"/>
+                        <section title="SIMULATION" ref="palasm.html#simulation"/>
                         <section title="Not supported" ref="palasm.html#unsupported"/>
                     </section>
                     <section title="Minimization and DeMorgan" ref="minimization.html">

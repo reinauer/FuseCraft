@@ -19,8 +19,9 @@ int cupl_prepare_palasm(const struct cupl_options *options,
 /* The translation itself: read `source`, look the device up in `library`
  * (`device` from the command line, or NULL for the one the CHIP line
  * names) and write CUPL source to `output`. `name` is the Name of the
- * generated design. Diagnostics go to `err`. Returns zero on success. */
+ * generated design. With `vectors`, the SIMULATION section becomes test
+ * vectors in that file. Diagnostics go to `err`. Returns zero on success. */
 int palasm_to_cupl(const char *source, const char *library, const char *device,
-                   const char *name, const char *output, FILE *err);
+                   const char *name, const char *output, const char *vectors, FILE *err);
 
 #endif

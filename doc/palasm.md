@@ -152,6 +152,34 @@ the simple mode, which has no inputs on two of its outputs. A design that
 reads one of these pins as an input is compiled in the mode with output
 enables instead.
 
+## SIMULATION
+
+The `SIMULATION` section becomes test vectors in `<design>.si`, which
+csim reads (`cupl -jas design.pds`, or the simulator in the IDE):
+
+| PALASM | Test vectors |
+| --- | --- |
+| `SETF A /B` | drives `A` true and `B` false in the vectors that follow |
+| `CLOCKF CLK` | a vector with a clock pulse (`C`) on `CLK`; `CLOCKF` alone pulses the clock pin of the device |
+| `CHECK Q /Y` | expects `Q` true and `Y` false (`H`, `L`) after the vector before |
+| `CHECKQ` | as `CHECK` |
+| `TRACE_ON`, `TRACE_OFF` | ignored: the listing shows every signal |
+
+The values are those of the signals, as in CUPL test vectors: for a pin
+declared `/X`, `SETF X` drives the pin low. Inputs that the section has
+not set yet are unknown (`X`). A signal set twice before the next vector
+gets a vector in between, so that no level change is lost. In a design
+without registers a clock pulse leaves only its final level.
+
+The `.si` file starts with a comment that says cupl wrote it, and cupl
+writes it again at each compilation. A `.si` file without that comment
+is the user's own and is never overwritten; the `SIMULATION` section is
+then not translated, with a warning. To keep changes made to the
+generated vectors, delete that first comment. A section with `FOR`, `WHILE`, `IF`
+or `PRELOAD`, or that names a signal that is not a pin, is not
+translated either (warning), and a `.si` that cupl wrote before is
+removed.
+
 ## PALASM and MachXL designs
 
 `.pds` is also the extension of MachXL designs. `cupl` compiles PALASM
@@ -166,8 +194,7 @@ unchanged.
 `STRING`, `GROUP`, `CASE`, `IF`, `STATE` segments, vectors (`D[0..7]`),
 pins without a number (`PIN ?`) and functional equations other than the
 ones above stop the translation with an error. A `SIGNATURE` is not
-written to the JEDEC file, and the `SIMULATION` section is not translated
-(warnings).
+written to the JEDEC file (warning).
 
 Designs in the older format without keywords (a device line, a pattern
 line and the pin list, no `CHIP` and `EQUATIONS`) are not read.
