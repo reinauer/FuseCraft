@@ -1937,13 +1937,18 @@ this requires Y1 configured as RESET. For PGA parts use the ball names
 in graph JSON. Numeric vector positions follow the equivalent PLCC84 or
 PQFP128 pinout.
 
-Readback covers direct input pads, logic feedback, product banks,
-XOR, combinational and registered outputs, Y0 and product clocks,
-and selected internally generated clocks on the 1016. Outputs can be
-always on or enabled by a product term, with either polarity. The C and
-E parts can also use their global output enable pins. Input storage, unverified dedicated routes, security
-or signature fields and other unsupported control modes cause an
-error. The model omits electrical options such as pull-ups and slew.
+Readback covers direct, registered and latched input pads, logic
+feedback, product banks, XOR, combinational and registered outputs,
+Y0 and product clocks, and the global clock lines from the Y pins or
+the clock GLB that fits have exercised. Outputs can be always on or
+enabled by a product term, with either polarity. The C and E parts can
+also use their global output enable pins. A registered input samples
+on the rising edge of its I/O clock and a latched input is transparent
+while it is low; either can invert the clock, and the global reset
+clears both. Clock line sources not yet seen in a fit, unverified
+dedicated routes, security or signature fields and other unsupported
+control modes cause an error. The model omits electrical options such
+as pull-ups and slew, which do not change the decoded logic.
 Use portable source profiles. The external fitter and placement
 constraints are separate from readback.
 

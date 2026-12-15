@@ -4456,11 +4456,38 @@ megablock m. Each pad chooses a fixed or switched enable, the line,
 and the polarity. On the E die the last m/2 switch
 banks read the second half of the pads, counting down from the last.
 
+Each I/O cell passes its pad to the routing pool directly or through
+a register or latch. On the original die two fuses select the mode,
+one the I/O clock line and one its polarity; the 1032 sets one more
+fuse for stored pads. The E die keeps a four-fuse mode field, a
+two-fuse line select and a polarity fuse beside each pad. A register
+samples on the rising edge of the selected line and a latch is
+transparent while it is low. The global reset clears both.
+
+The I/O clocks IOCLK0 and IOCLK1 and the GLB clocks CLK1 and CLK2 take
+a Y pin or an output of the clock GLB, the first GLB of the second
+half. Their selectors sit on edge rows next to the clock GLB, and the
+decoder keeps one table per die. On the 1024, 1032, 1048 and 1048C
+two fuses code each I/O clock line; an unused line has its own code,
+so a line without a source is refused. The original 1032 gives the
+second half of its pads their own pair of lines with differently
+placed fuses. The 1016 and the CLK lines use one fuse per source. So
+does the E die, on the fourth row, where an internal clock is the
+first product of the clock GLB output's bank. A code or source that no
+fit has exercised is refused rather than guessed.
+
+Electrical options do not change the decoded logic, and the decoder
+ignores them. The fitter's global pull-up option sets a few global
+fuses on the 1016 rather than one per pad. Its slew option changes no
+fuse on the 1016; on the 1032E it sets fuse 4 of each output pad's
+field on the first row.
+
 Package and reset references are the pin descriptions in the
 [1996 Lattice Data Book](https://bitsavers.trailing-edge.com/components/latticeSemiconductor/_dataBooks/1996_Lattice_Data_Book.pdf).
 The register fixtures in tests/jedsim_isplsi.py exercise the routing
-pool, direct clock, asynchronous clear, product term enables and pad
-mapping. Additional
+pool, direct clock, asynchronous clear, product term enables, pad
+mapping, input registers and latches and the I/O clock selectors of
+the 1016, 1032 and 1032E. Additional
 all-pad probes exercise every bonded output and both PGA grids.
 The register vectors are a functional test of the selected paths.
 They do not qualify every possible switch or electrical mode.
