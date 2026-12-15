@@ -63,6 +63,10 @@ On the PLDs every pin needs a number. On the ATF150x a pin without a
 number is placed by the fitter, and a registered `node` becomes a buried
 macrocell (`PINNODE`).
 
+On the GAL22V10 (DIP), nodes 25 and 26 are the global asynchronous
+reset and synchronous preset terms: `reset node 25;` with
+`reset = r;` resets every register while `r` is 1.
+
 ## Polarity
 
 ABEL-HDL describes outputs at the pin, CUPL describes them at the

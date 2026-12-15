@@ -53,6 +53,7 @@ typedef struct {
     int has_io;                 /* registered outputs have pin feedback (.io) */
     int clock_pin;              /* dedicated clock pin of a PAL-type device */
     int oe_pin;                 /* dedicated output enable of registered outputs */
+    int ar_node, sp_node;       /* nodes of the global reset and preset terms */
 } dev_traits;
 
 enum { ROLE_UNUSED, ROLE_INPUT, ROLE_COM, ROLE_REG, ROLE_LATCH, ROLE_INTERMEDIATE };
@@ -84,6 +85,7 @@ typedef struct {
     int ntmp;
     int count_cap;
     char tmp_prefix[16];
+    int global_ar, global_sp;   /* CUPL nodes of the global terms, 0 none */
 } emitter;
 
 /* ------------------------------------------------------------- devices */
@@ -129,6 +131,10 @@ static int device_traits(const char *dev, dev_traits *t)
         t->family = FAM_G22V10;
         t->exts = 1u << CE_D | 1u << CE_OE | 1u << CE_AR | 1u << CE_SP;
         t->clock_pin = lcc ? 2 : 1;
+        if (!lcc) {
+            t->ar_node = 25;
+            t->sp_node = 26;
+        }
         return 1;
     }
     if (!strncmp(dev, "f1502", 5) || !strncmp(dev, "f1504", 5) || !strncmp(dev, "f1508", 5)) {
@@ -696,6 +702,12 @@ static void register_outputs(emitter *e, out_list *l, int s)
         if (qinv) ar = abel_n_or(n, ar, v);
         else ap = abel_n_or(n, ap, v);
     }
+    /* the global terms of the device act on every register */
+    if (e->global_ar) ar = abel_n_or(n, ar, e->global_ar);
+    if (e->global_sp && in->role == ROLE_REG) {
+        int sp = e->global_sp;
+        add_out(e, l, s, CE_SP, sp);
+    }
     if (ar && need_ext(e, s, CE_AR, "asynchronous reset of the register")) add_out(e, l, s, CE_AR, ar);
     if (ap && need_ext(e, s, CE_AP, "asynchronous preset of the register")) add_out(e, l, s, CE_AP, ap);
 }
@@ -724,6 +736,18 @@ static void output_enable(emitter *e, out_list *l, int s)
 static void build_outputs(emitter *e, out_list *l)
 {
     abel_design *d = e->d;
+    /* nodes of the global reset and preset terms (22V10: 25 and 26) */
+    for (int s = 0; s < d->nsigs; s++) {
+        abel_signal *sg = &d->sigs[s];
+        sig_info *in = &e->info[s];
+        if (!sg->is_node || !sg->pin || (sg->pin != e->dev.ar_node && sg->pin != e->dev.sp_node))
+            continue;
+        int v = in->val[ATG_PIN_COM] >= 0 ? cupl_of(e, in->val[ATG_PIN_COM]) : 0;
+        v = abel_n_xor(e->net, v, sg->active_low);
+        if (sg->pin == e->dev.ar_node) e->global_ar = v;
+        else e->global_sp = v;
+        in->role = ROLE_UNUSED;
+    }
     for (int s = 0; s < d->nsigs; s++) {
         sig_info *in = &e->info[s];
         abel_signal *sg = &d->sigs[s];
