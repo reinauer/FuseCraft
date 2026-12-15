@@ -34,6 +34,7 @@ static struct {
     unsigned *mark;
     unsigned stamp;
     double *density;        /* per node: its share of true assignments, < 0 unknown */
+    uint64_t *hash;         /* per node: see xbdd_hash() */
 } M;
 
 static unsigned *g_var_mark;     /* per variable: the stamp of the support walk */
@@ -60,9 +61,11 @@ void xbdd_init(size_t node_limit)
     M.mark = calloc(M.cap, sizeof(unsigned));
     M.density = grow(NULL, M.cap, sizeof(double));
     for (size_t i = 0; i < M.cap; i++) M.density[i] = -1;
+    M.hash = grow(NULL, M.cap, sizeof(uint64_t));
     for (int i = 0; i < 2; i++) {
         M.var[i] = CONST_VAR;
         M.low[i] = M.high[i] = i;
+        M.hash[i] = 0x9e3779b97f4a7c15u * (uint64_t)(i + 1);
     }
     M.n = 2;
     M.table_size = 4096;
@@ -83,6 +86,7 @@ void xbdd_done(void)
     free(M.cache);
     free(M.mark);
     free(M.density);
+    free(M.hash);
     memset(&M, 0, sizeof(M));
     free(g_var_mark);
     g_var_mark = NULL;
@@ -130,6 +134,21 @@ static void rehash(void)
     M.table_size = size;
 }
 
+/* splitmix64's finalizer */
+static uint64_t mix64(uint64_t x)
+{
+    x ^= x >> 30;
+    x *= 0xbf58476d1ce4e5b9u;
+    x ^= x >> 27;
+    x *= 0x94d049bb133111ebu;
+    return x ^ (x >> 31);
+}
+
+uint64_t xbdd_hash(XBdd f)
+{
+    return f < 0 ? 0 : M.hash[f];
+}
+
 static XBdd make(int var, XBdd low, XBdd high)
 {
     if (low < 0 || high < 0) return XBDD_FAIL;
@@ -150,11 +169,13 @@ static XBdd make(int var, XBdd low, XBdd high)
         memset(M.mark + M.cap / 2, 0, M.cap / 2 * sizeof(unsigned));
         M.density = grow(M.density, M.cap, sizeof(double));
         for (size_t k = M.cap / 2; k < M.cap; k++) M.density[k] = -1;
+        M.hash = grow(M.hash, M.cap, sizeof(uint64_t));
     }
     int i = (int)M.n++;
     M.var[i] = var;
     M.low[i] = low;
     M.high[i] = high;
+    M.hash[i] = mix64(mix64(mix64((uint64_t)var) ^ M.hash[low]) + M.hash[high]);
     M.table[h] = i + 1;
     if (M.n * 2 > M.table_size) rehash();
     return i;
