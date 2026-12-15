@@ -4413,10 +4413,22 @@ switches in the centre select pad inputs or internal feedback. Follow
 drivers inward from bonded pads, scheduling each GLB result once so
 a register can reference itself.
 
+Product 19 of a GLB drives either the register clear or an output
+enable line. On the original die each megablock has two lines. Line 0
+comes from the four lower GLBs and line 1 from the four upper GLBs, so
+exactly one of the four may drive it. The 1048C sets a second fuse for
+line 1; without that fuse a C die line is a global enable pin. The E
+die shares eight lines across the device. Lines 0 and 1 are the global
+enable pins GOE0 and GOE1, and line 7 − m is product 19 of GLB 6 in
+megablock m. Each pad chooses a fixed or switched enable, the line,
+and the polarity. On the E die the last m/2 switch
+banks read the second half of the pads, counting down from the last.
+
 Package and reset references are the pin descriptions in the
 [1996 Lattice Data Book](https://bitsavers.trailing-edge.com/components/latticeSemiconductor/_dataBooks/1996_Lattice_Data_Book.pdf).
 The register fixtures in tests/jedsim_isplsi.py exercise the routing
-pool, direct clock, asynchronous clear and pad mapping. Additional
+pool, direct clock, asynchronous clear, product term enables and pad
+mapping. Additional
 all-pad probes exercise every bonded output and both PGA grids.
 The register vectors are a functional test of the selected paths.
 They do not qualify every possible switch or electrical mode.
