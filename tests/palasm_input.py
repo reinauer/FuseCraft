@@ -177,6 +177,33 @@ PIN 11 = !OE; PIN 19 = Q2; PIN 18 = Q1; PIN 17 = Q0; PIN 16 = !Y;
 Q2.d = D2_ $ Q2; Q1.d = D1 $ Q1; Q0.d = D0 $ Q0;
 Y = !D1 & D0 # D2;
 ''', 'R17=a,R18=b,R19=c'),
+    ('branches', HEADER.format(title='IF, CASE and STRING') + '''
+STRING EN 'A * B'
+CHIP BRANCHES PAL16L8
+PIN 2 A
+PIN 3 B
+PIN 4,5 S[1..0]
+PIN 6 C
+PIN 19 Y
+PIN 18 Z
+PIN 17 W
+EQUATIONS
+IF (EN) THEN Y = C
+ELSE Y = /C
+CASE (S[1..0])
+BEGIN
+  0: Z = A
+  1,2: BEGIN Z = B END
+  OTHERWISE: Z = C
+END
+IF (S[1..0] = #b10) THEN W = VCC
+''', '''Name branches; Device p16l8;
+PIN 2 = A; PIN 3 = B; PIN 4 = S1; PIN 5 = S0; PIN 6 = C;
+PIN 19 = Y; PIN 18 = Z; PIN 17 = W;
+Y = A & B & C # !(A & B) & !C;
+Z = !S1 & !S0 & A # (S1 $ S0) & B # S1 & S0 & C;
+W = S1 & !S0;
+''', False),
 ]
 
 SIMULATION = HEADER.format(title='Simulation') + '''

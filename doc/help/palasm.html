@@ -141,6 +141,43 @@ equation per bit:</p>
 <pre>Q[3..0]      := D[3..0] :+: Q[3..0]
 Q[3..0].TRST  = OE</pre>
 
+<h3 id="string">STRING</h3>
+<p><tt>STRING name 'text'</tt> declares a text that stands for
+<tt>name</tt> wherever the name appears in the equations, before they
+are read:</p>
+<pre>STRING SELECT 'A15 * /A14 * AS'
+...
+ROM = SELECT * RW</pre>
+
+<h3 id="if-case">IF and CASE</h3>
+<p><tt>IF</tt>, <tt>CASE</tt> and <tt>BEGIN ... END</tt> choose equations
+by conditions.  An output may have an equation in several branches; the
+branches become one equation, the OR of each branch condition with its
+expression.  A branch that does not mention an output leaves it false
+(for a registered output: loads 0).</p>
+<pre>IF (EN) THEN Y = A
+ELSE BEGIN
+    Y = B
+    Z = C
+END
+
+CASE (S[1..0])
+BEGIN
+    0:         W = A
+    1, 2:      W = B
+    #b11:      W = C
+END
+
+IF (CNT[1..0] = 3) THEN DONE = VCC
+IF (CNT[1..0] /= 3) THEN BUSY = VCC</pre>
+<p>A condition is a signal, an expression of one bit, or a comparison
+with <tt>=</tt> or <tt>/=</tt>.  A <tt>CASE</tt> value is a number, a
+list of numbers or a range (<tt>4..7</tt>); <tt>OTHERWISE</tt> stands for
+the values not listed.  The selector of <tt>CASE</tt> may join several
+signals and vectors: <tt>CASE (A, B[1..0])</tt>.  The equations of one
+output in different branches use the same operator (<tt>=</tt> or
+<tt>:=</tt>) and the same polarity.</p>
+
 <h2 id="devices">Devices</h2>
 <p>The <tt>CHIP</tt> line names the device by its CUPL name
 (<tt>g22v10</tt>) or by a part number: <tt>PAL16R4</tt>,
@@ -183,9 +220,9 @@ names a signal that is not a pin, is not translated either (warning), and
 a <tt>.si</tt> file that cupl wrote before is removed.</p>
 
 <h2 id="unsupported">Not supported</h2>
-<p><tt>STRING</tt>, <tt>GROUP</tt>, <tt>CASE</tt>, <tt>IF</tt>,
-<tt>STATE</tt> segments, pins without a number (<tt>PIN ?</tt>) and
-other functional equations stop the translation with an error.  A <tt>SIGNATURE</tt> is not written to the
+<p><tt>GROUP</tt>, <tt>STATE</tt> segments, pins without a
+number (<tt>PIN ?</tt>) and other functional equations stop the
+translation with an error.  A <tt>SIGNATURE</tt> is not written to the
 JEDEC file (warning).  Designs in the older format without keywords (no
 <tt>CHIP</tt> and <tt>EQUATIONS</tt>) are not read.</p>
 
