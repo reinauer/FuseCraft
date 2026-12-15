@@ -66,6 +66,7 @@
                         </section>
                         <section title="Timing simulation netlist" ref="fitters.html#verilog"/>
                         <section title="ispMACH 4000 fitter" ref="fitters.html#machfitr"/>
+                        <section title="MAX 7000S fitter" ref="fitters.html#max7fit"/>
                         <section title="Running a fitter by hand" ref="fitters.html#command"/>
                         <section title="Where the fitters are found" ref="fitters.html#finding"/>
                     </section>
@@ -315,6 +316,8 @@
             <keyword name="timing simulation" ref="fitters.html#verilog"/>
             <keyword name="atf150x_cells.v" ref="fitters.html#verilog"/>
             <keyword name="machfitr" ref="fitters.html#machfitr"/>
+            <keyword name="max7fit" ref="fitters.html#max7fit"/>
+            <keyword name="EPM7128S" ref="fitters.html#max7fit"/>
             <keyword name="ispMACH 4000" ref="fitters.html#machfitr"/>
             <keyword name="lc4k_cells.v" ref="fitters.html#machfitr"/>
             <keyword name=".vo file" ref="output-files.html#vo"/>

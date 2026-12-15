@@ -160,6 +160,7 @@ from:</p>
 <tr><th>Devices</th><th>Registered output</th><th>Combinational output</th></tr>
 <tr><td>ATF150x</td><td>the register</td><td>the pin</td></tr>
 <tr><td>XC9500XL, XC9500</td><td>the register</td><td>the logic</td></tr>
+<tr><td>MAX 7000S</td><td>the register</td><td>the pin</td></tr>
 <tr><td>ispMACH 4000</td><td>the pin</td><td>the pin</td></tr>
 </table>
 <p>csim simulates the equations of a design by the first line of the
@@ -169,7 +170,7 @@ therefore differ while such an output is disabled; while it is enabled
 they agree.  A design whose logic must not depend on the fitter reads
 the output only while it is enabled, or names the pin with <tt>.io</tt>
 where the device has that extension (ATF150x, XC9500XL, XC9500,
-ispMACH 4000).  On the ispMACH 4000, <tt>.reg</tt> names the register.</p>
+MAX 7000S, ispMACH 4000).  On the ispMACH 4000, <tt>.reg</tt> names the register.</p>
 
 <h2 id="property">Fitter options</h2>
 <p>Fitter options are set in the design with a
@@ -475,6 +476,56 @@ defined, the netlist annotates itself from <tt><i>design</i>.sdo</tt>:</p>
 its pin, which carries what drives it from outside while the output is
 disabled, and the bare name <tt>x</tt> reads the pin too, unless the
 design also reads <tt>x.io</tt>; then <tt>x</tt> reads the macrocell.</p>
+
+<h2 id="max7fit">MAX 7000S fitter</h2>
+<p>For the MAX 7000S devices (<tt>epm7032splcc44</tt>, <tt>epm7032stqfp44</tt>,
+<tt>epm7064splcc44</tt>, <tt>epm7064splcc84</tt>, <tt>epm7064stqfp44</tt>,
+<tt>epm7064stqfp100</tt>, <tt>epm7128splcc84</tt>, <tt>epm7128spqfp100</tt>,
+<tt>epm7128spqfp160</tt>, <tt>epm7128stqfp100</tt>) cupl writes the design as a
+Berkeley PLA and runs <tt>max7fit</tt>, which writes the programming file
+<tt><i>design</i>.pof</tt> and the fit report <tt><i>design</i>.fit</tt>: the
+cells, product terms and global resources used, the PIA inputs of each LAB
+and the pin, cell and cell setting of every signal.  The fitter reads the
+POF back with the MAX 7000 reader of <tt>jedsim</tt> and compares every cell
+and pin with the design; a POF that does not read back as the design is not
+written.  Its options are set with a PROPERTY statement of class
+<tt>altera</tt>:</p>
+<pre class="syntax">property altera { jtag = off; slew = slow; open_drain = irq };</pre>
+<table>
+<tr><th>Property</th><th>Values (default first)</th><th>Effect</th></tr>
+<tr><td><tt>jtag</tt></td><td><tt>on</tt>, <tt>off</tt></td><td>Keep the JTAG port, so that the part can be programmed in the circuit.  While it is on, its four pins cannot carry signals of the design; <tt>off</tt> makes them I/O pins.</td></tr>
+<tr><td><tt>slew</tt></td><td><tt>fast</tt>, <tt>slow</tt></td><td>Slew rate of all outputs.</td></tr>
+<tr><td><tt>open_drain</tt></td><td>none</td><td>Outputs, by name, that drive their pin low only and leave it to the circuit otherwise.  Logic that reads such an output by its bare name reads the pin.</td></tr>
+</table>
+<p>Run by hand, <tt>max7fit design.pla -jtag off -slew slow</tt> does the
+same and wins over the property; <tt>-p EPM7128SLC84-15</tt> names the part
+(with a speed grade, which goes into the POF), <tt>-o</tt> the POF.</p>
+<p>A MAX 7000 cell has five product terms; a wider sum takes all five terms
+of up to three cells below it in its LAB, which then do nothing else.  An
+output whose neighbours cannot lend it terms gets its sum from another
+cell.  Every LAB reads at most 36 signals through the programmable
+interconnect array.  The clock of a register is the first global clock
+(GCLK1), the second one (GCLK2, or GCLK1 inverted for the whole device) or
+a product term; the global clear (GCLRn) clears registers whose reset is
+its pin, active low; other resets and presets are product terms.  An output
+enable is one of six global enables, each a pin or a cell output, either
+polarity; an enable that is not a single signal is refused, and a signal
+used as an enable in both polarities takes a cell that repeats it.  Pins
+the design leaves to the fitter go to the dedicated inputs where they
+serve as a global clock, clear or enable.  The MAX 7000 has no clock
+enable, which the fitter builds into the register's data, and no latch,
+which becomes logic that holds its value through its own feedback.</p>
+<p>The registers power up low.  A register whose signal has to start at 0
+but whose cell holds its complement starts at 1: a register on a pin
+declared active low, and a register with a preset that no cell setting
+takes (a product-term clock with a preset, for example), which the fitter
+turns into a register with a clear that holds the complement.  The
+fitter names these in the build log and the <tt>.fit</tt> report:</p>
+<pre class="output">max7fit: design.pla: warning: q powers up at 1, not 0: MAX 7000 registers power up low</pre>
+<p>Where the level after power-up matters, give such a register a reset or
+preset that is active at start-up.  Unused pins are inputs.  <tt>jed2svf</tt> does not write
+SVF files for the MAX 7000S; <a href="utilities.html#jed2atf">jed2atf</a>
+converts a POF for the pin-compatible ATF150x.</p>
 
 <h2 id="command">Running a fitter by hand</h2>
 <pre class="shell">fit1502 -i cpld.tt2 -CUPL -dev P1502C44 -JTAG ON

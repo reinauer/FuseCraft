@@ -56,6 +56,7 @@ and [static hosting setup](doc/webcupl-hosting.md).
 | `jed2svf` | Writes SVF or XSVF files that JTAG players use to program ATF150x, XC9500XL, XC9500 and ispMACH 4000 CPLDs from a fuse map, and the MAX 7000S from its POF, and plays such files back into a fuse map |
 | `fit1502`, `fit1504`, `fit1508` | Fitters for ATF150x CPLDs, accepting truth tables, EDIF and Boolean equations |
 | `xc95fit` | Fitter for XC9500XL CPLDs: fits designs (cupl PLA or Yosys EDIF) and writes their fuse maps and a fit report with path delays, and a Verilog netlist with SDF delays for timing simulation; also writes fuse maps from device configurations |
+| `max7fit` | Fitter for MAX 7000S CPLDs (EPM7032S, EPM7064S, EPM7128S): fits the cupl PLA, writes the POF and a fit report, and reads the POF back to check it |
 | `machfitr` | Fitter for MACH 1, 2, 3 and 4 and ispMACH 4000 CPLDs, from [OpenMACHXL](https://github.com/reinauer/OpenMachXL) |
 | `cbld` | Lists the devices of a device library (`.dl`) and builds libraries |
 | `backpin` | Writes the pins a fitter chose back into the `.pld` file |
@@ -241,6 +242,7 @@ src/sim/       simulator
 tests/         csim_jed.py: `csim -f` against the simulation of the compiled design (run by `ctest`)
 src/fit150x/   ATF1502/1504/1508 fitters
 src/xc95fit/   XC9500XL fitter: device tables, mapping, placement
+src/max7fit/   MAX 7000S fitter: cell settings, placement, routing, POF writer
 src/lc4k/      ispMACH 4000 device tables and the configuration text of jedinspect and jededit
 src/tools/     cbld, backpin, cfitr
 src/jed2svf/   jed2svf: SVF and XSVF programming files, and their playback

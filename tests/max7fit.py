@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause
+"""cupl -j fits MAX 7000S designs with max7fit, and they do what the same
+designs do on the ATF150x.
+
+The designs of tests/xc95fit (fit_count, fit_bidir, fit_wide, fit_gsrgts,
+fit_xc95: T flip-flop counters with enable and reset, a buried counter,
+an active-low output, a bidirectional pin read back, clock enable,
+preset, both clock edges, one input as reset, preset and output enable
+in both polarities, wide sums that need the terms of neighbouring cells)
+are compiled for an EPM7032S, EPM7064S and EPM7128S. max7fit places the
+pins; the same design, with the pins max7fit chose, is then fitted for
+the ATF150x of the same package, which has the same pins, and
+jedcompare --registers proves the POF and the ATF150x fuse map
+equivalent from power-up.
+
+A design with its pins given: the clock on GCLK1, an active-low clear on
+GCLRn, an output enable on OE1, a register on the falling clock edge
+(the second global clock as GCLK1 inverted), a T flip-flop with a
+product-term clock and a sum of more than five terms, which takes the
+terms of the cell below it, and logic that reads a combinational output with an
+enable by its bare name, which is its pin as on the ATF150x (while the
+output is disabled, the level driven from outside). The fit report names
+the global resources, and the POF is again proven equivalent to the
+ATF150x fit.
+
+max7fit refuses a pin of the JTAG port while the port is on, and takes
+it with PROPERTY ALTERA { jtag = off; }; a design larger than the part
+does not fit (cupl reports it); a register on a pin declared active low
+powers up low at the pin, with a warning. A register with a
+product-term clock and a preset, which no cell setting takes, holds its
+complement with a clear, and starts at 1, also with a warning. An output named in
+PROPERTY ALTERA { open_drain = ... } leaves its pin to the circuit while
+it is high (jedsim), and the speed grade of max7fit -p is the one the
+POF names.
+
+Usage: max7fit.py <bindir>
+"""
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PARTS = [('epm7032splcc44', 'f1502plcc44'), ('epm7064stqfp100', 'f1504tqfp100'),
+         ('epm7128splcc84', 'f1508plcc84')]
+DESIGNS = ['fit_count', 'fit_bidir', 'fit_wide', 'fit_gsrgts', 'fit_xc95']
+
+checks = 0
+
+
+def run(bindir, args, cwd, code=0):
+    p = subprocess.run([str(bindir / args[0]), *map(str, args[1:])], cwd=cwd,
+                       capture_output=True, text=True, timeout=600)
+    out = p.stdout + p.stderr
+    if code is not None:
+        assert p.returncode == code, (args, p.returncode, out)
+    return out
+
+
+def device(text, name):
+    return re.sub(r'(?im)^\s*Device\s+[^;]*;', f'Device {name};', text)
+
+
+def names(body):
+    """the names of a pin list: 'a, [b0..3], !c'"""
+    out = []
+    for n in re.sub(r'[\[\]]', '', body).split(','):
+        n = n.strip()
+        r = re.fullmatch(r'(!?)([A-Za-z_]+)(\d+)\.\.(\d+)', n)
+        if r:
+            out += [f'{r.group(1)}{r.group(2)}{k}' for k in range(int(r.group(3)), int(r.group(4)) + 1)]
+        elif n:
+            out.append(n)
+    return out
+
+
+def report_pins(fit):
+    pins = {}
+    for line in fit.splitlines():
+        m = re.match(r'(\S+)\s+(\d+)\s+(LC\d+|input)', line)
+        if m:
+            pins[m.group(1)] = int(m.group(2))
+    return pins
+
+
+def lock(text, pins):
+    def one(m):
+        out = []
+        for n in names(m.group(1)):
+            bare = n.lstrip('!')
+            out.append(f'pin {pins[bare]} = {n};' if bare in pins else f'pin = {n};')
+        return ' '.join(out)
+    return re.sub(r'(?im)^\s*pin\s*=\s*([^;]*);', one, text)
+
+
+def prove(bindir, work, name, text, epm, atf):
+    """fit text for epm with max7fit and for atf with the same pins, and
+    prove the two equivalent"""
+    global checks
+    mw, aw = work / f'{name}-{epm}', work / f'{name}-{atf}'
+    mw.mkdir()
+    aw.mkdir()
+    (mw / f'{name}.pld').write_text(device(text, epm))
+    run(bindir, ['cupl', '-jx', f'{name}.pld'], mw)
+    fit = (mw / f'{name}.fit').read_text()
+    assert (mw / f'{name}.pof').exists(), fit
+    logic = re.search(r'Logic: (\d+) macrocells, (\d+) registers, (\d+) product terms', fit)
+    assert logic, fit
+    (aw / f'{name}.pld').write_text(device(lock(text, report_pins(fit)), atf))
+    run(bindir, ['cupl', '-jx', f'{name}.pld'], aw)
+    out = run(bindir, ['jedcompare', '--registers', mw / f'{name}.pof', aw / f'{name}.jed'], work)
+    assert 'Equivalent from power-up' in out, (name, epm, out)
+    checks += 1
+    return fit, out
+
+
+LOCKED = """Name locked; Partno none; Date 12/15/26; Revision 01; Designer LinCUPL; Company LinCUPL;
+Assembly none; Location none;
+Device epm7128splcc84;
+/* The clock on GCLK1, a clear on GCLRn, an enable on OE1 */
+pin 83 = clk;
+pin 1 = !clr;
+pin 84 = en;
+pin [4, 5, 6, 8] = [a0..3];
+pin [9, 10, 11, 12] = [q0..3];
+pin 15 = n;
+pin 16 = w;
+pin 17 = y;
+pin 18 = t;
+pin 20 = z;
+pin 21 = v;
+[q0..3].d = [a0..3];
+[q0..3].ck = clk;
+[q0..3].ar = clr;
+[q0..3].oe = en;
+n.d = a0 & a1;
+n.ck = !clk;
+y = a0 & a1 & a2 & a3 # !a0 & !a1 & !a2 & !a3;
+w = a0 & !a1 & a2 # a1 & !a2 & a3 # !a0 & a1 & !a3 # a0 & a3 & !a2 # !a1 & !a2 & !a3 & a0
+  # q0 & q1 & !q2 # !q0 & q2 & q3 # q1 & !q3 & a2 # !q1 & q3 & !a2 # q0 & !q1 & a1 & a3
+  # !q0 & !q2 & !a1 & !a3;
+t.t = a0 & a2;
+t.ck = a1 & a3;
+z = a0 # a1;
+z.oe = !a3;
+v = z & a2;
+"""
+
+
+def main():
+    global checks
+    bindir = Path(sys.argv[1]).resolve()
+    for tool in ('cupl', 'max7fit', 'jedcompare', 'fit1502', 'fit1504', 'fit1508'):
+        if not (bindir / tool).exists() and not (bindir / (tool + '.exe')).exists():
+            print(f'SKIP: {tool} is not built')
+            return 77
+    with tempfile.TemporaryDirectory(prefix='max7fit-') as temp:
+        work = Path(temp)
+        for name in DESIGNS:
+            text = (ROOT / 'tests/xc95fit' / f'{name}.pld').read_text()
+            for epm, atf in PARTS:
+                prove(bindir, work, name, text, epm, atf)
+        print(f'{len(DESIGNS)} designs on {len(PARTS)} parts proven equal to the ATF150x fits')
+
+        fit, out = prove(bindir, work, 'locked', LOCKED, 'epm7128splcc84', 'f1508plcc84')
+        assert 'GCLK1 used, second clock GCLK1 inverted' in fit, fit
+        assert 'Global clear         used' in fit, fit
+        assert 'Global enables       2/6' in fit, fit
+        w = re.search(r'(?m)^w\s+16\s+LC(\d+)\s+\w+, terms of LC(\d+)\.\.LC(\d+)', fit)
+        assert w and int(w.group(3)) == int(w.group(1)) - 1, fit
+        t = re.search(r'(?m)^t\s+18\s+LC\d+\s+([0-9a-f]{4})', fit)
+        assert t and int(t.group(1), 16) & 0x120 == 0x120, fit     # T flip-flop, term clock
+        checks += 4
+
+        # JTAG pins: TDI of the PLCC84 is pin 14
+        jw = work / 'jtag'
+        jw.mkdir()
+        text = LOCKED.replace('pin 15 = n;', 'pin 14 = n;')
+        (jw / 'jtag.pld').write_text(text)
+        out = run(bindir, ['cupl', '-jx', 'jtag.pld'], jw, code=None)
+        assert not (jw / 'jtag.pof').exists() and 'JTAG port' in out, out
+        (jw / 'jtag.pld').write_text(text.replace('/* The clock', 'PROPERTY ALTERA { jtag = off; };\n/* The clock'))
+        run(bindir, ['cupl', '-jx', 'jtag.pld'], jw)
+        assert 'JTAG port off' in (jw / 'jtag.fit').read_text()
+        out = run(bindir, ['jedsim', '--equations', 'jtag.pof'], jw)
+        assert re.search(r'(?m)^\s+14\s+P14\s+output', out), out
+        checks += 2
+
+        # a design larger than the part
+        bw = work / 'big'
+        bw.mkdir()
+        rows = ['Name big; Device epm7032splcc44;', 'pin = clk;', 'pin = [a0..7];', 'pin = [y0..9];']
+        rows += [f'pinnode = r{k};' for k in range(30)]
+        for k in range(30):
+            rows.append(f'r{k}.d = a{k % 8} $ a{(k + 1) % 8} $ a{(k + 2) % 8} $ r{(k + 1) % 30};')
+            rows.append(f'r{k}.ck = clk;')
+        for k in range(10):
+            rows.append(f'y{k} = r{k} & r{k + 10} # r{k + 20} & a{k % 8};')
+        (bw / 'big.pld').write_text('\n'.join(rows) + '\n')
+        out = run(bindir, ['cupl', '-jx', 'big.pld'], bw, code=None)
+        assert not (bw / 'big.pof').exists() and 'does not fit' in out, out
+        checks += 1
+
+        # a register on an active-low pin
+        aw = work / 'low'
+        aw.mkdir()
+        (aw / 'low.pld').write_text('Name low; Device epm7032splcc44;\npin 43 = clk; pin 4 = a;\n'
+                                    'pin 5 = !q;\nq.d = a;\nq.ck = clk;\n')
+        out = run(bindir, ['cupl', '-jx', 'low.pld'], aw)
+        assert 'warning: q powers up at 1, not 0' in out, out
+        assert 'Power-up at 1, not 0 q' in (aw / 'low.fit').read_text()
+        checks += 1
+        # a register with a term clock and a preset holds its complement
+        # with a clear, and so starts at 1
+        uw = work / 'unfold'
+        uw.mkdir()
+        (uw / 'uf.pld').write_text('Name uf; Device epm7032splcc44;\n'
+                                   'pin 4 = a; pin 5 = b; pin 6 = c; pin 8 = d; pin 9 = q;\n'
+                                   'q.d = a;\nq.ck = b & c;\nq.ap = d;\n')
+        out = run(bindir, ['cupl', '-jx', 'uf.pld'], uw)
+        assert 'warning: q powers up at 1, not 0' in out, out
+        fit = (uw / 'uf.fit').read_text()
+        assert re.search(r'(?m)^q\$reg\s+-\s+LC\d+', fit), fit
+        out = run(bindir, ['jedsim', '-e', 'set P8=1;step;set P8=0 P4=0 P5=1 P6=1;step', 'uf.pof'], uw)
+        assert re.search(r'#1 .*out: P9=H', out) and re.search(r'#2 .*out: P9=L', out), out
+        checks += 1
+
+        # an open-drain output leaves its pin to the circuit while it is high
+        ow = work / 'drain'
+        ow.mkdir()
+        (ow / 'od.pld').write_text('Name od; Device epm7032splcc44;\nPROPERTY ALTERA { open_drain = y; };\n'
+                                   'pin 4 = a; pin 5 = y; pin 6 = z;\ny = a;\nz = a;\n')
+        run(bindir, ['cupl', '-jx', 'od.pld'], ow)
+        out = run(bindir, ['jedsim', '-e', 'set P4=1;step;set P4=0;step', 'od.pof'], ow)
+        assert 'out: P5=Z P6=H' in out and 'out: P5=L P6=L' in out, out
+        checks += 1
+
+        # the speed grade of -p goes into the POF
+        run(bindir, ['max7fit', 'od.pla', '-p', 'EPM7032SLC44-6', '-o', 'grade.pof'], ow)
+        assert b'EPM7032SLC44-6\0' in (ow / 'grade.pof').read_bytes()
+        checks += 1
+    print(f'PASS: {checks} max7fit checks')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
