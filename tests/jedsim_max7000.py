@@ -94,10 +94,10 @@ def design(die, pkg, invert=2):
     return b
 
 
-def pof(die, pkg, bits):
+def pof(die, pkg, bits, design=b'\0'):
     data = b'POF\0'+struct.pack('<II', 65536, 6)
     data += packet(1, b'test\0')+packet(2, ('EPM'+die+pkg+'-10\0').encode())
-    data += packet(3, b'\0')+packet(5, b'\0\0')
+    data += packet(3, design)+packet(5, b'\0\0')
     raw = int(''.join(reversed(bits)), 2).to_bytes((len(bits)+7)//8, 'little')
     data += packet(17, struct.pack('<IHIH', 0, len(bits) >> 16, len(bits), 1)+raw)+struct.pack('<HI', 8, 2)
     return data+struct.pack('<H', crc(data))
@@ -301,6 +301,9 @@ def check(tool):
         assert {p['pin'] for p in g['ports']} == set(meta['pins'].values())
         assert len(g['storage']) == int(DIES[die][0] == 256)
         if (die, pkg) == ('7032S', 'LC44'):
+            # Zeros may pad a text; nothing else may follow its end.
+            assert run(pof(die, pkg, bits, b'\0\0\0\0')) == run(image)
+            run(pof(die, pkg, bits, b'\0a\0'), error='invalid POF text')
             # A reserved pad on an idle cell must not become an output.
             cfg = 32*440+3*13
             direct[cfg:cfg+13] = f'{0x102f:013b}'[::-1]

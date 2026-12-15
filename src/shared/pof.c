@@ -73,7 +73,11 @@ static const char *unpack(const unsigned char *data, size_t len, jed_map_t *map,
         if (tag != order[i] || count > len - offset) return "invalid POF packet order or length";
         const unsigned char *p = data + offset;
         if (tag <= 3) {
-            if (!count || p[count-1] || memchr(p, 0, count-1)) return "invalid POF text";
+            /* text ends in a zero; some files pad it with more zeros */
+            size_t n = strnlen((const char *)p, count);
+            if (n == count) return "invalid POF text";
+            for (size_t k = n; k < count; k++)
+                if (p[k]) return "invalid POF text";
             if (tag == 2) {
                 name = (const char *)p;
                 const max7_part_t *m = max7_part(name);
