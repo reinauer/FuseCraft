@@ -367,6 +367,20 @@ target_link_libraries(xc95fit PRIVATE lincupl_shared lincupl_espresso)
 target_compile_options(xc95fit PRIVATE ${_cli_warn_flags})
 
 # ------------------------------------------------------------------------------
+# MAX 7000S fitter
+# ------------------------------------------------------------------------------
+# max7fit maps a design with the mapping of xc95fit, fits it into an
+# EPM7032S, EPM7064S or EPM7128S and writes the POF, which it reads back
+# with the MAX 7000 reader of jedsim.
+add_executable(max7fit src/max7fit/main.c src/max7fit/max7_cfg.c src/max7fit/max7_fit.c
+    src/xc95fit/xc95_bdd.c src/xc95fit/xc95_esp.c src/xc95fit/xc95_exact.c src/xc95fit/xc95_map.c
+    src/xc95fit/xc95_min.c src/xc95fit/xc95_net.c src/xc95fit/xc95_pla.c src/xc95fit/xc95_uim.c)
+target_include_directories(max7fit PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/sim")
+target_link_libraries(max7fit PRIVATE cupl_phases lincupl_espresso)
+target_compile_options(max7fit PRIVATE ${_cli_warn_flags})
+
+# ------------------------------------------------------------------------------
 # MACH fitter
 # ------------------------------------------------------------------------------
 # machfitr from OpenMACHXL (third_party/openmachxl) fits the PLA that cupl
@@ -481,7 +495,8 @@ if(LINCUPL_APP_STORE)
         message(FATAL_ERROR "LINCUPL_APP_STORE requires both Qt GUI applications")
     endif()
     foreach(_sandbox_tool IN ITEMS cupl csim cbld backpin cfitr jedinspect jededit
-            jedcompare jedsim jed2atf jed2pld jed2svf ${LINCUPL_FIT150X_PROGRAMS} xc95fit ${LINCUPL_MACHFITR_PROGRAMS})
+            jedcompare jedsim jed2atf jed2pld jed2svf ${LINCUPL_FIT150X_PROGRAMS} xc95fit max7fit
+            ${LINCUPL_MACHFITR_PROGRAMS})
         lincupl_sandbox_helper(${_sandbox_tool})
     endforeach()
 endif()
@@ -545,7 +560,8 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
 endif()
 add_dependencies(lincupl_shared lincupl_dl)
 add_dependencies(lincupl_data lincupl_dl)
-foreach(_tgt IN ITEMS cupl csim cbld backpin cfitr jedcompare jedsim jed2atf jed2pld ${LINCUPL_FIT150X_PROGRAMS} xc95fit lincupl linsim)
+foreach(_tgt IN ITEMS cupl csim cbld backpin cfitr jedcompare jedsim jed2atf jed2pld ${LINCUPL_FIT150X_PROGRAMS} xc95fit max7fit
+        lincupl linsim)
     if(TARGET ${_tgt})
         add_dependencies(${_tgt} lincupl_data)
     endif()
@@ -1735,6 +1751,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/machfitr_lc4k.py"
             "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(machfitr_lc4k PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+    add_test(NAME max7fit
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/max7fit.py"
+            "$<TARGET_FILE_DIR:cupl>")
+    set_tests_properties(max7fit PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
     add_test(NAME csim_pld_device_name
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_pld_device_name.py"
             "$<TARGET_FILE_DIR:cupl>")
@@ -2265,7 +2285,7 @@ if(MSVC)
 endif()
 set(_install_targets cupl csim cbld backpin cfitr jedinspect jededit jedcompare jedsim jed2atf jed2pld jed2svf
     ${LINCUPL_FIT150X_PROGRAMS}
-    xc95fit ${LINCUPL_MACHFITR_PROGRAMS})
+    xc95fit max7fit ${LINCUPL_MACHFITR_PROGRAMS})
 if(TARGET lincupl)
     list(APPEND _install_targets lincupl)
 endif()

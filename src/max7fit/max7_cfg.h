@@ -1,0 +1,86 @@
+/* SPDX-License-Identifier: BSD-2-Clause
+ * Copyright (c) 2026, LinCUPL team
+ *
+ * max7_cfg.h - the configuration of a MAX 7000S device and its POF.
+ *
+ * A configuration says, for every cell, its setting (the 13-bit mode the
+ * MAX 7000 reader of jedsim decodes) and its five product terms; for every
+ * line of the programmable interconnect array (PIA) of every logic array
+ * block (LAB) the source it selects; the six global output enables; and
+ * for every pad its output enable, slew rate and drain. max7_cfg_encode
+ * turns it into the programming bits in the order of the POF data stream,
+ * max7_pof_write writes the POF.
+ *
+ * Only the S family (EPM7032S, EPM7064S, EPM7128S, ...) is written.
+ */
+#ifndef MAX7_CFG_H
+#define MAX7_CFG_H
+
+#include <stdint.h>
+#include <stdio.h>
+
+#include "max7.h"
+
+enum { M7_CELLS = 256, M7_LINES = 36, M7_ROWS = 5, M7_OES = 6, M7_PADS = 160 };
+
+/* A literal of a product term: the true or the complemented value of a
+ * PIA line. */
+enum { M7_LIT_NONE, M7_LIT_TRUE, M7_LIT_FALSE };
+
+typedef struct {
+    unsigned char present;          /* 0: the row is erased-low (no term) */
+    unsigned char lit[M7_LINES];    /* M7_LIT_* per PIA line */
+    uint16_t expander;              /* shared expanders of the LAB it reads, bit j: cell j */
+} M7Row;
+
+#define M7_IDLE 0x182f
+
+typedef struct {
+    unsigned mode;                  /* M7_IDLE: an idle cell, all rows erased */
+    M7Row row[M7_ROWS];
+} M7Cell;
+
+/* A pad: the source of its output enable. */
+enum { M7_PAD_INPUT = -1, M7_PAD_ON = -2, M7_PAD_JTAG_IN = -3, M7_PAD_JTAG_OUT = -4 };
+
+typedef struct {
+    int oe;                         /* M7_PAD_*, or the global enable 0..5 */
+    unsigned char slow;             /* slow slew rate */
+    unsigned char drain;            /* open drain */
+} M7Pad;
+
+typedef struct {
+    const max7_part_t *part;
+    char device[32];                /* order code of the POF, "EPM7128SLC84-15" */
+    M7Cell cell[M7_CELLS];
+    int line[M7_CELLS / 16][M7_LINES];  /* selected position, -1 none */
+    int oe[M7_OES];                 /* selected position, -1 none */
+    unsigned char oe_inv[M7_OES];   /* the enable is the complement of its source */
+    M7Pad pad[M7_PADS];             /* by pad slot */
+    unsigned char jtag;             /* the JTAG port is on */
+    unsigned char second_inverted;  /* the second clock is GCLK1 inverted, not GCLK2 */
+} M7Config;
+
+/* A configuration of idle cells and input pads, JTAG on. */
+void max7_cfg_init(M7Config *cfg, const max7_part_t *part);
+
+/* The bits of the data stream, part->bits of them, one per byte. 0 on
+ * a configuration that cannot be written (err says why). */
+int max7_cfg_encode(const M7Config *cfg, unsigned char *bits, char *err, size_t size);
+
+/* The POF of the bits. creator names the program, design the design. */
+int max7_pof_write(FILE *fp, const M7Config *cfg, const unsigned char *bits, const char *creator,
+                   const char *design);
+
+/* Pads: the slot of a cell's pad, or -1 for a cell without one; the pin
+ * of a slot (0 when the package does not bond it). */
+int max7_pad_slot(const max7_part_t *part, int cell);
+int max7_slot_pin(const max7_part_t *part, int slot);
+/* The cell of an I/O pin, -1 for none; the dedicated input index 0..3 of
+ * a pin, -1 for none. */
+int max7_pin_cell(const max7_part_t *part, int pin);
+int max7_pin_dedicated(const max7_part_t *part, int pin);
+/* The pad slots of the JTAG port, TDI, TMS, TCK, TDO. */
+void max7_jtag_slots(const max7_part_t *part, int slots[4]);
+
+#endif

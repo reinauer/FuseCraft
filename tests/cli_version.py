@@ -21,7 +21,7 @@ def run(tool, *args, cwd=None, extra=None):
 
 
 tools = ['cupl', 'csim', 'cbld', 'backpin', 'jedinspect', 'jededit', 'jedcompare',
-         'jedsim', 'jed2atf', 'jed2svf', 'fit1502', 'fit1504', 'fit1508', 'xc95fit']
+         'jedsim', 'jed2atf', 'jed2svf', 'fit1502', 'fit1504', 'fit1508', 'xc95fit', 'max7fit']
 for tool in tools:
     for flag in ('--version', '-V'):
         result = run(tool, flag)
