@@ -142,23 +142,25 @@ static void pad_pins(unsigned layout, unsigned *pins)
         size_t n = strcspn(s, " ");
         snprintf(token, sizeof(token), "%.*s", (int)n, s);
         s += n + (s[n] == ' ');
-        pins[k] = *token == '-' ? 0 : layout >= 2 ? ball_number(layout, token) : (unsigned)atoi(token);
+        pins[k] = *token == '-'   ? 0
+                  : layout >= 2 ? ball_number(layout, token)
+                                : (unsigned)atoi(token);
     }
 }
 
 /* Row channel selected by option k of LAB line l. */
 static const unsigned char line_channel[33][6] = {
-    {0, 16, 32, 48, 64, 80},           {0, 17, 33, NONE, 66, NONE},      {1, 16, 36, 51, NONE, 82},
-    {3, 20, 32, 53, 69, 86},           {6, 23, 40, 48, 74, 90},          {11, 27, 44, 63, 64, 95},
-    {15, 18, 34, 49, 65, 80},          {2, 17, 47, 49, 70, NONE},        {5, 31, 33, 52, 65, 83},
-    {7, 18, 35, 50, 72, 85},           {9, 19, 34, 55, 66, 91},          {12, 22, 46, NONE, 78, 81},
-    {1, 28, 35, 54, 68, 84},           {2, 29, 36, 56, 76, 93},          {4, 24, 37, 51, 75, NONE},
-    {10, 21, 39, 62, 67, 85},          {14, 26, 43, 58, NONE, 82},       {3, 19, 38, 52, 73, 89},
-    {4, 20, NONE, 57, 68, 83},         {5, 21, 41, 53, 71, 87},        {13, NONE, 42, 54, 69, 92},
-    {8, 25, 37, 59, 70, 86},           {6, 22, 38, 55, 72, 87},          {7, 23, 39, 56, 73, 88},
-    {8, 24, 40, 57, 71, 89},           {9, 25, 41, NONE, 74, 94},        {10, 30, 45, 61, 75, 90},
-    {11, 26, 42, 60, 76, 91},          {12, 27, 43, 61, NONE, 92},       {13, 28, 44, 62, 77, 93},
-    {14, 29, 45, 63, NONE, 94},        {NONE, 30, 46, 58, 79, 95},       {15, 31, 47, 59, 79, NONE}};
+    {0, 16, 32, 48, 64, 80},      {0, 17, 33, NONE, 66, NONE},  {1, 16, 36, 51, NONE, 82},
+    {3, 20, 32, 53, 69, 86},      {6, 23, 40, 48, 74, 90},      {11, 27, 44, 63, 64, 95},
+    {15, 18, 34, 49, 65, 80},     {2, 17, 47, 49, 70, NONE},    {5, 31, 33, 52, 65, 83},
+    {7, 18, 35, 50, 72, 85},      {9, 19, 34, 55, 66, 91},      {12, 22, 46, NONE, 78, 81},
+    {1, 28, 35, 54, 68, 84},      {2, 29, 36, 56, 76, 93},      {4, 24, 37, 51, 75, NONE},
+    {10, 21, 39, 62, 67, 85},     {14, 26, 43, 58, NONE, 82},   {3, 19, 38, 52, 73, 89},
+    {4, 20, NONE, 57, 68, 83},    {5, 21, 41, 53, 71, 87},      {13, NONE, 42, 54, 69, 92},
+    {8, 25, 37, 59, 70, 86},      {6, 22, 38, 55, 72, 87},      {7, 23, 39, 56, 73, 88},
+    {8, 24, 40, 57, 71, 89},      {9, 25, 41, NONE, 74, 94},    {10, 30, 45, 61, 75, 90},
+    {11, 26, 42, 60, 76, 91},     {12, 27, 43, 61, NONE, 92},   {13, 28, 44, 62, 77, 93},
+    {14, 29, 45, 63, NONE, 94},   {NONE, 30, 46, 58, 79, 95},   {15, 31, 47, 59, 79, NONE}};
 
 /* Cell m of column c owns row channel base(m) + offset. */
 static const char channel_offset[16][6] = {"03412", "02314", "24031", "20413", "43210", "04231",
@@ -189,6 +191,9 @@ static const unsigned char column_input[2][20] = {
 static const unsigned dedicated_channel[4] = {58, 59, 70, 71};
 
 enum { GLOBAL_CLEAR = 73, GLOBAL_CLEAR_INVERTED = 74, GLOBAL_CLOCK = 77 };
+/* Dedicated input 3 drives the first output enable line through
+ * both of these global bits. */
+static const unsigned global_enable[2] = {67, 84};
 
 static void bad(const char *s) { fatal_error(ERR_JEDEC_DEVICE, s); }
 
@@ -366,7 +371,8 @@ static void product(array_t *a, unsigned cell, unsigned t, sim_eq_equation_t *q,
     for (unsigned j = 0; j < 49; j++) {
         int positive = !b[2 * j], negative = !b[2 * j + 1];
         if (positive && negative) return; /* never true */
-        if (positive || negative) lit[n++] = (sim_eq_literal_t){lab_line(a, cell / 16, j), negative};
+        if (positive || negative)
+            lit[n++] = (sim_eq_literal_t){lab_line(a, cell / 16, j), negative};
     }
     for (unsigned j = 0; j < 16; j++)
         if (!b[98 + j]) lit[n++] = (sim_eq_literal_t){expander(a, cell / 16 * 16 + j), 0};
@@ -420,9 +426,9 @@ static void single(sim_equations_t *e, unsigned id, const char *ext, unsigned so
  * enable of a global clock. Bit 6 selects the global clear, bit 8 a
  * T flip-flop, and bits 10 and 13 bypass the register. */
 static const unsigned short verified_modes[] = {
-    0x008b, 0x008f, 0x009b, 0x009f, 0x00cb, 0x00df, 0x011d, 0x021b, 0x1039, 0x1069, 0x10ab, 0x10bf,
-    0x113d, 0x1179, 0x117d, 0x123d, 0x1379, 0x3420, 0x3421, 0x3431, 0x3439, 0x34bf, 0x3622,
-    0x3633, 0x363b, 0x363d};
+    0x008b, 0x008f, 0x009b, 0x009f, 0x00cb, 0x00df, 0x011d, 0x015d, 0x021b, 0x1039, 0x1069,
+    0x10ab, 0x10bf, 0x113d, 0x1179, 0x117d, 0x123d, 0x1379, 0x3420, 0x3421, 0x3431, 0x3439,
+    0x34bf, 0x3622, 0x3633, 0x363b, 0x363d};
 enum { EXPANDER_ONLY = 0x102b, IDLE = 0x182b };
 
 static int verified(unsigned mode)
@@ -519,7 +525,7 @@ static int ones(const unsigned char *b, unsigned from, unsigned to)
  * and set for an input. Bit 27 enables the pad, bit 28 selects slow
  * slew on an output. Inputs drive a row or column channel through
  * bits 29 and 30, outputs select one from bit 31. Bits 2 to 26 hold
- * output enables and I/O registers. */
+ * output enable selects and I/O registers. */
 static void pads(array_t *a)
 {
     unsigned outputs = 0;
@@ -533,12 +539,17 @@ static void pads(array_t *a)
             if (b[0] || b[1] || !ones(b, 2, width)) bad("unverified MAX 9000 unbonded pad");
             continue;
         }
-        if (!ones(b, 2, 27)) bad("unsupported MAX 9000 output enable or I/O register");
         if (b[0] && b[1]) {
+            if (!ones(b, 2, 27)) bad("unsupported MAX 9000 I/O register");
             if (!b[27] || b[28] || !ones(b, 31, width)) bad("unverified MAX 9000 input pad");
             continue; /* channels read the input through bits 29 and 30 */
         }
-        if (b[0] || b[1]) bad("unsupported MAX 9000 output enable");
+        /* Bit 1 alone enables the buffer under the control of an
+         * output enable line, selected from bit 2. */
+        int enable = b[0] && !b[1];
+        if (b[0] != b[1] && !enable) bad("unsupported MAX 9000 output enable");
+        if (!ones(b, 2 + enable, 27)) bad("unsupported MAX 9000 output enable or I/O register");
+        if (enable && b[2]) bad("unsupported MAX 9000 output enable line");
         if (!b[27]) {
             if (b[28] || !ones(b, 29, width)) bad("unverified MAX 9000 unused pad");
             continue;
@@ -556,12 +567,22 @@ static void pads(array_t *a)
             unsigned p = (k - SIDE) % 20, c = (k - SIDE) / 20;
             source = column_channel(a, (20 * sel + p) / 7, c);
         } else {
-            static const unsigned char group[16] = {0, 0, 1, 1, 2, 2, 3, 3, 8, 8, 9, 9, 10, 10, 11, 11};
+            static const unsigned char group[16] = {0, 0, 1, 1, 2,  2,  3,  3,
+                                                    8, 8, 9, 9, 10, 10, 11, 11};
             unsigned m = group[k % 16] + 4 * (sel >= 5);
             source = row_channel(a, channel_base(m) + sel % 5, k / 16);
         }
+        unsigned out = port(a, k, SIM_EQ_OUTPUT);
         sim_eq_literal_t lit = {source, 0};
-        eq_add_term(a->e, eq_equation(a->e, port(a, k, SIM_EQ_OUTPUT), ""), 0, &lit, 1, 0);
+        eq_add_term(a->e, eq_equation(a->e, out, ""), 0, &lit, 1, 0);
+        if (enable) {
+            for (unsigned i = 0; i < 2; i++) {
+                if (!on(a, GLOBAL + global_enable[i])) bad("missing MAX 9000 output enable switch");
+                take(a, GLOBAL + global_enable[i]);
+            }
+            unsigned oe = port(a, PADS + 3, SIM_EQ_INPUT);
+            single(a->e, out, "oe", oe, 0);
+        }
         outputs++;
     }
     if (!outputs) bad("no supported MAX 9000 output");
@@ -607,7 +628,8 @@ int max9_decode(sim_equations_t *e, const char *part, const char *header, const 
         if (a.active[i] && (a.mode[i] & 1) && !erased(&a, i, 0) && !a.expander[i])
             bad("unused MAX 9000 expander");
     for (unsigned pos = CONTROL; pos < END; pos++)
-        if (!bits[pos] && !a.used[pos - CONTROL]) bad("unverified MAX 9000 interconnect or pad mode");
+        if (!bits[pos] && !a.used[pos - CONTROL])
+            bad("unverified MAX 9000 interconnect or pad mode");
     if (count > END && memchr(bits + END, 0, count - END)) bad("unsupported MAX 9000 user code");
     return 1;
 }

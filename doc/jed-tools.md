@@ -1883,6 +1883,7 @@ EPM9320A (LC84, RC208, BC356).
   - clock enable;
   - product clear or preset;
   - the global clear.
+- Output enable from dedicated input 3, the global enable pin.
 
 LC84 and RC208 use lead numbers. Grid packages number their balls in
 ball order over the balls present: A1 first, then along each row, with
@@ -1891,7 +1892,7 @@ rows A to Y followed by AA to AF. Graph JSON reports the ball in
 
 **What the reader rejects.**
 
-- output enables, open drain and I/O cell registers;
+- output enables from logic, open drain and I/O cell registers;
 - bidirectional pads;
 - simultaneous product clear and preset;
 - unverified LAB line or pad switch options and cell modes;

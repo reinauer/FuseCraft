@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Generate MAX 9000 images: direct paths through the four rows, and
 routed logic through pads, row and column channels, expanders, XOR,
-T flip-flops, product clocks and the global clear."""
+T flip-flops, product clocks, the global clear and the dedicated output
+enable."""
 import json
 import os
 from pathlib import Path
@@ -141,7 +142,8 @@ def design(part, controls=False):
 # the switch of cell 0 into row channel 0 and line 0, c on dedicated
 # input 2 through channel 70 to line 7, d on column pad 22 through
 # column channel 2 of the second column into extra channel 58 and
-# line 16. Pin 1 clocks, dedicated input 0 is the active-low clear.
+# line 16. Pin 1 clocks, dedicated input 0 is the active-low clear and
+# dedicated input 3 enables the output of cell 10.
 LINES = {'a': (20, 5), 'b': (0, 0), 'c': (7, 4), 'd': (16, 3)}
 # Cell, mode, products as {term: literals}, expanders by product, and
 # the output: ('side', pad, select) or ('column', pad, channel, select).
@@ -156,7 +158,7 @@ CELLS = [
     (8, 0x34bf, {1: '!a !b'}, {}, ('side', 8, 1)),
     (10, 0x3622, {0: 'a', 1: 'b', 2: 'c', 3: 'a d', 4: '!a !b !c'}, {}, ('side', 13, 1)),
 ]
-INPUTS = 'kracbd'  # clock, clear, data
+INPUTS = 'kracbde'  # clock, clear, data, output enable
 OUTPUTS = 'zvutsqyw'
 
 
@@ -208,6 +210,10 @@ def routed(part):
             b[base] = b[base+1] = 0
             b[base+27], b[base+28] = 1, 0
             b[base+31+select] = 0
+            if cell == 10:
+                # Dedicated input 3 enables the buffer.
+                b[base], b[base+2] = 1, 0
+                b[GLOBAL + 67] = b[GLOBAL + 84] = 0
         elif out:
             _, k, channel, select = out
             b[cfg+18 + channel - 3*cell] = 0
@@ -216,7 +222,7 @@ def routed(part):
             b[base+27], b[base+28] = 1, 0
             b[base+31+select] = 0
     names = dict(zip(INPUTS, [pins_of[164+1], pins_of[164], pins_of[12], pins_of[164+2],
-                              pins_of[64+2], pins_of[64+22]]))
+                              pins_of[64+2], pins_of[64+22], pins_of[164+3]]))
     for (cell, mode, terms, expanders, out), name in zip([c for c in CELLS if c[4]], OUTPUTS):
         names[name] = pins_of[out[1]]
     return b, names
@@ -229,7 +235,7 @@ def model(steps):
     expect = []
     for step in steps:
         v = dict(zip(INPUTS, map(int, step)))
-        k, r, a, c, b, d = (v[x] for x in INPUTS)
+        k, r, a, c, b, d, e = (v[x] for x in INPUTS)
         if prev:
             if not prev['k'] and k:
                 q[4] = b
@@ -242,19 +248,22 @@ def model(steps):
         x2 = not (a and not c)
         out = [c ^ (a & b), (b and x2) or (not a and c), q[4], q[5], q[6], not (a and c),
                not a and not b, (a or c or (a and d) or (not a and not b and not c)) ^ b]
-        expect.append(''.join('LH'[int(bool(o))] for o in out))
+        levels = ['LH'[int(bool(o))] for o in out]
+        if not e:
+            levels[-1] = 'Z'
+        expect.append(''.join(levels))
         prev = v
     return expect
 
 
 def stimulus(seed=9):
     rnd = random.Random(seed)
-    state = [0]*6
+    state = [0]*7
     steps = [''.join(map(str, state))]
-    state[1] = 1
+    state[1] = state[6] = 1
     steps.append(''.join(map(str, state)))
     for _ in range(80):
-        i = rnd.randrange(6)
+        i = rnd.randrange(7)
         if i == 1 and rnd.random() < 0.7:
             i = 0
         state[i] ^= 1
@@ -354,12 +363,15 @@ def check(tool):
             assert ports[pin]['output'] == (n in OUTPUTS), (part, n)
         side, column = PAD + 41*8, COLPAD + 48*3
         for pos, msg in [
-                (side+2, 'output enable'), (side+29, 'bidirectional'), (column+31, 'output selects'),
+                (side+2, 'output enable'), (side+29, 'bidirectional'),
+                (column+31, 'output selects'),
                 (8*570 + 114 + 2*42, 'unused cell'), (CONTROL+24*0+14, 'conflicting'),
                 (LOCAL+6*20+4, 'line options'), (LOCAL+6*20+5, 'unconnected'),
                 (LOCAL+6*1+3, 'interconnect'), (CONTROL+24*1+11, 'mode'),
-                (GLOBAL+74, 'clear switch'),
-                (3*570 + 114 + 98 + 2, 'unused MAX 9000 expander'), (CONTROL+24*21+21, 'interconnect')]:
+                (GLOBAL+74, 'clear switch'), (GLOBAL+84, 'output enable switch'),
+                (PAD+41*13+2, 'output enable line'),
+                (3*570 + 114 + 98 + 2, 'unused MAX 9000 expander'),
+                (CONTROL+24*21+21, 'interconnect')]:
             b[pos] ^= 1
             run(pof(part, b), error=msg)
             b[pos] ^= 1
