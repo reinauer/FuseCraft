@@ -263,7 +263,11 @@ add_executable(jededit src/tools/jededit.c)
 target_link_libraries(jededit PRIVATE lincupl_shared)
 target_compile_options(jededit PRIVATE ${_cli_warn_flags})
 
-add_executable(jedcompare src/tools/jedcompare.c src/tools/jedcompare_seq.c)
+# The register matching of jedequiv.c uses the decision diagrams of xc95fit.
+set(LINCUPL_JEDEQUIV_SOURCES src/tools/jedequiv.c src/xc95fit/xc95_bdd.c)
+add_executable(jedcompare src/tools/jedcompare.c src/tools/jedcompare_seq.c
+    ${LINCUPL_JEDEQUIV_SOURCES})
+target_include_directories(jedcompare PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit")
 target_link_libraries(jedcompare PRIVATE cupl_phases)
 target_compile_options(jedcompare PRIVATE ${_cli_warn_flags})
 
@@ -1763,6 +1767,9 @@ if(Python3_EXECUTABLE)
     add_test(NAME jedcompare_seq
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_seq.py" "$<TARGET_FILE_DIR:jedcompare>")
     set_tests_properties(jedcompare_seq PROPERTIES TIMEOUT 180)
+    add_test(NAME jedcompare_registers
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_registers.py" "$<TARGET_FILE_DIR:jedcompare>")
+    set_tests_properties(jedcompare_registers PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
     add_test(NAME jedcompare_generic
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_generic.py" "$<TARGET_FILE_DIR:jedcompare>")
     set_tests_properties(jedcompare_generic PROPERTIES TIMEOUT 180 SKIP_RETURN_CODE 77)
