@@ -12,21 +12,22 @@ typedef struct {
     unsigned count, clock, reset, span;
     unsigned first[8];
     const char *balls;
-    unsigned goe[2];
+    unsigned goe[2], y[3];
 } package_t;
 
 /* PGA vector positions follow the equivalent leaded package. Store
- * clock, reset, the I/O pads in order around the die and then the
- * global output enables of the C and E dies (0 where absent). */
+ * clock, reset, the I/O pads in order around the die, then the global
+ * output enables of the C and E dies and the clock pins Y1 to Y3 (0
+ * where absent). The 1016 has no Y3 and shares Y1 with reset. */
 static const package_t packages[] = {
-    {44, 11, 35, 8, {15, 25, 37, 3}, NULL, {2, 0}},
-    {44, 5, 29, 8, {9, 19, 31, 41}, NULL, {40, 0}},
-    {68, 16, 20, 12, {22, 37, 56, 3}, NULL, {0, 0}},
-    {100, 9, 17, 0, {19, 28, 42, 53, 69, 78, 92, 3}, NULL, {0, 0}},
-    {84, 20, 24, 16, {26, 45, 68, 3}, NULL, {67, 84}},
-    {100, 11, 15, 0, {17, 28, 40, 53, 67, 78, 90, 3}, NULL, {66, 87}},
-    {120, 14, 18, 24, {20, 49, 80, 109}, NULL, {0, 0}},
-    {128, 15, 19, 12, {21, 34, 52, 66, 85, 98, 117, 2}, NULL, {64, 114}},
+    {44, 11, 35, 8, {15, 25, 37, 3}, NULL, {2, 0}, {35, 33, 0}},
+    {44, 5, 29, 8, {9, 19, 31, 41}, NULL, {40, 0}, {29, 27, 0}},
+    {68, 16, 20, 12, {22, 37, 56, 3}, NULL, {0, 0}, {54, 51, 50}},
+    {100, 9, 17, 0, {19, 28, 42, 53, 69, 78, 92, 3}, NULL, {0, 0}, {67, 60, 59}},
+    {84, 20, 24, 16, {26, 45, 68, 3}, NULL, {67, 84}, {66, 63, 62}},
+    {100, 11, 15, 0, {17, 28, 40, 53, 67, 78, 90, 3}, NULL, {66, 87}, {65, 62, 61}},
+    {120, 14, 18, 24, {20, 49, 80, 109}, NULL, {0, 0}, {78, 75, 74}},
+    {128, 15, 19, 12, {21, 34, 52, 66, 85, 98, 117, 2}, NULL, {64, 114}, {83, 80, 79}},
     {84,
      20,
      24,
@@ -35,8 +36,9 @@ static const package_t packages[] = {
      "E1 G1 F1 H1 H2 J1 K1 J2 L1 K2 K3 L2 L3 K4 L4 J5 K5 L5 "
      "L7 K7 L6 L8 K8 L9 L10 K9 L11 K10 J10 K11 J11 H10 H11 F10 "
      "E9 D11 D10 C11 B11 C10 A11 B10 B9 A10 A9 B8 A8 B6 B7 A7 "
-     "A5 B5 C5 A4 B4 A3 A2 B3 A1 B2 C2 B1 C1 D2 D1 E3",
-     {0, 0}},
+     "A5 B5 C5 A4 B4 A3 A2 B3 A1 B2 C2 B1 C1 D2 D1 E3 - - E11 G9 G11",
+     {0, 0},
+     {66, 63, 62}},
     {133,
      15,
      19,
@@ -49,8 +51,9 @@ static const package_t packages[] = {
      "F13 F12 E14 D14 E13 C14 D13 E12 B14 C13 D12 A14 C12 A13 B12 C11 A12 B11 "
      "A11 C10 B10 A10 C9 B9 "
      "B6 C6 A5 A4 B5 A3 B4 C5 A2 B3 C4 A1 C3 B1 C2 D3 C1 D2 D1 E3 E2 E1 F3 "
-     "F2 N13 B7",
-     {64, 114}}};
+     "F2 N13 B7 G14 H13 H14",
+     {64, 114},
+     {83, 80, 79}}};
 
 typedef struct {
     const char *name;
@@ -123,12 +126,13 @@ void lsi_ball(const char *name, unsigned pin, char *ball, size_t size)
     const package_t *p = packages + d->package;
     const char *s = p->balls;
     if (!s) return;
-    for (unsigned k = 0; k < 2 * d->blocks + 4 && *s; k++) {
+    for (unsigned k = 0; k < 2 * d->blocks + 7 && *s; k++) {
         size_t n = strcspn(s, " ");
-        unsigned at = k == 0 ? p->clock
-                      : k == 1 ? p->reset
+        unsigned at = k == 0                   ? p->clock
+                      : k == 1                 ? p->reset
                       : k < 2 * d->blocks + 2 ? pad(p, k - 2)
-                                              : p->goe[k - 2 - 2 * d->blocks];
+                      : k < 2 * d->blocks + 4 ? p->goe[k - 2 - 2 * d->blocks]
+                                               : p->y[k - 4 - 2 * d->blocks];
         if (pin == at) {
             snprintf(ball, size, "%.*s", (int)n, s);
             return;
@@ -157,7 +161,7 @@ typedef struct {
     const unsigned char *bits;
     unsigned blocks, width, height, edge;
     int enhanced, dense;
-    unsigned pending[192], count, cell[192], source[48][16];
+    unsigned pending[192], count, cell[192], source[48][16], stored[96], storage[96], nstorage;
 } array_t;
 
 /* JEDEC sweeps the even columns right to left before the odd ones. */
@@ -193,6 +197,12 @@ static unsigned pin(array_t *a, unsigned p, int output)
             if (a->e->signals[i].pin == p && a->e->signals[i].role == SIM_EQ_OUTPUT) ext = "io";
     }
     return eq_signal(a->e, name, ext, p, output ? SIM_EQ_OUTPUT : SIM_EQ_INPUT, 0, 0);
+}
+
+static void single(array_t *a, sim_eq_equation_t *q, unsigned signal, int invert)
+{
+    sim_eq_literal_t lit = {signal, invert};
+    eq_add_term(a->e, q, 0, &lit, 1, 0);
 }
 
 /* Allocate cells on first use. A work list lets registered feedback
@@ -248,6 +258,142 @@ static void routing(array_t *a)
     }
 }
 
+/* The global clock lines are CLK0 to CLK2 and IOCLK0, IOCLK1, numbered
+ * 0 to 2, 4 and 5. CLK0 is the Y0 pin. The original 1032 gives the
+ * pads in the second half of the die their own IOCLK0 and IOCLK1,
+ * numbered 6 and 7. Each other line selects a Y pin or an output of
+ * the clock GLB with up to three fuses on an edge row of the clock GLB
+ * or its neighbours. The code string, indexed by the fuse values with
+ * the first fuse as the high bit, names the source: a Y pin by number,
+ * a GLB output as a to d, '-' for a line without source, 'u' for a
+ * source not yet seen in a fit, 'm' for two sources and '?' for an
+ * unknown combination. */
+static int diverted(const array_t *a, unsigned g, unsigned t);
+static unsigned column(const array_t *a, unsigned t);
+static void product(array_t *a, unsigned g, unsigned t, sim_eq_equation_t *q, int group);
+
+typedef struct {
+    signed char line, n, glb[3], x[3];
+    const char *code;
+} clock_mux_t;
+
+static const clock_mux_t clock_1016[] = {
+    {1, 2, {1, 1}, {10, 19}, "?au-"},  {2, 2, {0, 0}, {0, 9}, "mb2-"},
+    {4, 2, {-1, -1}, {19, 10}, "mcu-"}, {5, 2, {-1, -1}, {0, 9}, "md2-"},
+    {-1, 0, {0}, {0}, NULL}};
+static const clock_mux_t clock_original[] = {
+    {1, 2, {1, 1}, {10, 19}, "?u1-"}, {2, 2, {0, 0}, {0, 9}, "mb2-"},
+    {4, 2, {-2, -1}, {19, 0}, "2-c3"}, {5, 2, {-2, -2}, {9, 10}, "d32-"},
+    {-1, 0, {0}, {0}, NULL}};
+static const clock_mux_t clock_1032[] = {
+    {1, 2, {1, 1}, {10, 19}, "?u1-"}, {2, 2, {0, 0}, {0, 9}, "mb2-"},
+    {4, 2, {-2, -1}, {19, 0}, "2-c3"}, {5, 2, {-2, -2}, {9, 10}, "d32-"},
+    {6, 2, {-1, 0}, {19, 10}, "c2u-"}, {7, 2, {-1, -1}, {9, 10}, "3-du"},
+    {-1, 0, {0}, {0}, NULL}};
+static const clock_mux_t clock_1016e[] = {
+    {1, 1, {-1}, {5}, "a-"}, {2, 2, {-1, -1}, {18, 19}, "m2b-"},
+    {4, 1, {0}, {18}, "c-"}, {5, 2, {0, 0}, {5, 19}, "md2-"},
+    {-1, 0, {0}, {0}, NULL}};
+/* The 1048E follows the 1016E and adds the Y pins it lacks. Its sources
+ * from the clock GLB have not been seen in a fit. */
+static const clock_mux_t clock_1048e[] = {
+    {1, 2, {-1, -1}, {5, 0}, "mu1-"}, {2, 2, {-1, -1}, {18, 19}, "m2u-"},
+    {4, 2, {0, 0}, {18, 14}, "mu3-"}, {5, 2, {0, 0}, {5, 19}, "mu2-"},
+    {-1, 0, {0}, {0}, NULL}};
+static const clock_mux_t clock_1032e[] = {
+    {1, 1, {0}, {0}, "1-"},
+    {2, 2, {0, 0}, {2, 1}, "m2b-"},
+    {4, 3, {0, 0, 0}, {19, 14, 18}, "mmmcm23-"},
+    {5, 3, {-1, -1, -1}, {19, 14, 18}, "mmmdm23-"},
+    {-1, 0, {0}, {0}, NULL}};
+
+static void clock_line(array_t *a, sim_eq_equation_t *q, unsigned line)
+{
+    if (!line) {
+        single(a, q, pin(a, a->package->clock, 0), 0);
+        return;
+    }
+    const clock_mux_t *m = NULL;
+    unsigned g = a->blocks / 2, row = a->enhanced ? 3 : 0;
+    if (a->enhanced)
+        m = a->blocks == 16 ? clock_1016e : a->blocks == 32 ? clock_1032e : clock_1048e;
+    else
+        m = a->blocks == 16 ? clock_1016 : a->blocks == 32 ? clock_1032 : clock_original;
+    while (m && m->line >= 0 && (unsigned)m->line != line)
+        m++;
+    if (!m || m->line < 0) bad("unsupported ispLSI clock line");
+    unsigned index = 0;
+    for (int j = 0; j < m->n; j++)
+        index = 2 * index + bit(a, g + m->glb[j], row, m->x[j]);
+    char source = m->code[index];
+    if (source == 'm') bad("multiple ispLSI clock line sources");
+    if (source == 'u') bad("unverified ispLSI clock source");
+    if (source >= 'a' && source <= 'd' && a->enhanced) {
+        /* The E die takes the first product of the output's bank. */
+        unsigned bank = 3 - (source - 'a'), first = bank == 3 ? 13 : 4 * bank;
+        if (!diverted(a, g, first) || bit(a, g, a->edge - 37, column(a, first)))
+            bad("missing ispLSI clock GLB product");
+        product(a, g, first, q, 0);
+    } else if (source >= 'a' && source <= 'd')
+        single(a, q, cell(a, 4 * g + source - 'a'), 0);
+    else if (source >= '1' && source <= '3' && a->package->y[source - '1'])
+        single(a, q, pin(a, a->package->y[source - '1'], 0), 0);
+    else
+        bad("unknown ispLSI global clock source");
+}
+
+/* An I/O cell passes its pad to the routing pool directly or through a
+ * register or latch. The storage takes IOCLK0 or IOCLK1, optionally
+ * inverted, and the global reset. A register samples on the rising
+ * edge of its clock; a latch is transparent while its clock is low.
+ * Equations are added later, since a product is being assembled. */
+static unsigned pad_input(array_t *a, unsigned io)
+{
+    unsigned i = io / 2, side = lane(a, io), kind, line;
+    int invert;
+    if (a->stored[io]) return a->stored[io] - 1;
+    if (a->enhanced) {
+        unsigned x = 10 * side, mode = field(a, i, 0, x + 6, 4), select = field(a, i, 0, x, 2);
+        kind = mode == 5 ? 0 : mode == 14 ? 1 : mode == 12 ? 2 : 3;
+        invert = bit(a, i, 0, x + 2);
+        line = select == 1;
+        if (kind == 3 || !bit(a, i, 1, x + 9) || select != (kind ? 1 + !line : 3) ||
+            (!kind && invert))
+            bad("unsupported ispLSI E input mode");
+    } else {
+        unsigned mode =
+            2 * bit(a, i, 2, side ? 17 : 3) + (side ? bit(a, i, 0, 15) : bit(a, i, 2, 4));
+        kind = mode == 1 ? 0 : mode == 3 ? 1 : mode == 0 ? 2 : 3;
+        invert = bit(a, i, 0, side ? 13 : 4);
+        line = bit(a, i, 0, side ? 16 : 3);
+        /* The 1032 sets one more fuse for storage, the others always. */
+        if (kind == 3 || (side && bit(a, i, 0, 14)) || (!kind && (invert || line)) ||
+            bit(a, i, 2, side ? 12 : 6) != (a->blocks != 32 || kind))
+            bad("unsupported ispLSI input mode");
+    }
+    unsigned value = pin(a, pad(a->package, io), 0);
+    if (kind) {
+        char name[16];
+        snprintf(name, sizeof(name), "IOC%u", io);
+        value = eq_signal(a->e, name, "", 0, SIM_EQ_NODE, 0, 0);
+        a->storage[a->nstorage++] = io | kind << 8 | line << 10 | (unsigned)invert << 11;
+    }
+    a->stored[io] = value + 1;
+    return value;
+}
+
+static void storage(array_t *a, unsigned entry)
+{
+    unsigned io = entry & 255, kind = entry >> 8 & 3, node = a->stored[io] - 1;
+    single(a, eq_equation(a->e, node, kind == 1 ? "d" : "l"), pin(a, pad(a->package, io), 0), 0);
+    sim_eq_equation_t *q = eq_equation(a->e, node, kind == 1 ? "ck" : "le");
+    q->negated = (entry >> 11 & 1) ^ (kind != 1);
+    /* The original 1032 has separate lines for each half of the pads. */
+    unsigned half = !a->enhanced && a->blocks == 32 && io >= a->blocks;
+    clock_line(a, q, 4 + 2 * half + (entry >> 10 & 1));
+    single(a, eq_equation(a->e, node, "ar"), pin(a, a->package->reset, 0), 1);
+}
+
 static unsigned input(array_t *a, unsigned g, unsigned k)
 {
     if (k >= 16) {
@@ -265,18 +411,7 @@ static unsigned input(array_t *a, unsigned g, unsigned k)
     unsigned src = a->source[g][k];
     if (!src) bad("unrouted ispLSI product input");
     if (src <= 4 * a->blocks) return cell(a, src - 1);
-    unsigned io = src - 1 - 4 * a->blocks, i = io / 2, side = lane(a, io);
-    if (a->enhanced) {
-        if (field(a, i, 0, 10 * side, 3) != 6 || field(a, i, 0, 10 * side + 6, 4) != 5 ||
-            !bit(a, i, 1, 10 * side + 9))
-            bad("unsupported ispLSI E input mode");
-    } else {
-        if (field(a, i, 0, side ? 13 : 3, 2) || bit(a, i, 2, side ? 17 : 3) ||
-            !(side ? bit(a, i, 0, 15) : bit(a, i, 2, 4)) ||
-            bit(a, i, 2, side ? 12 : 6) != (a->blocks != 32))
-            bad("unsupported ispLSI input mode");
-    }
-    return pin(a, pad(a->package, io), 0);
+    return pad_input(a, src - 1 - 4 * a->blocks);
 }
 
 /* AND rows are pairs of true/complement rails. On the original die
@@ -374,12 +509,6 @@ static void sum(array_t *a, unsigned g, unsigned bank, sim_eq_equation_t *q, int
     }
 }
 
-static void single(array_t *a, sim_eq_equation_t *q, unsigned signal, int invert)
-{
-    sim_eq_literal_t lit = {signal, invert};
-    eq_add_term(a->e, q, 0, &lit, 1, 0);
-}
-
 static void control(array_t *a, unsigned g, unsigned id)
 {
     unsigned mode, reset;
@@ -401,12 +530,11 @@ static void control(array_t *a, unsigned g, unsigned id)
         if (!diverted(a, g, 12) || bit(a, g, a->edge - 37, column(a, 12)))
             bad("missing ispLSI clock product");
         product(a, g, 12, q, 0);
-    } else if (!a->enhanced && a->blocks == 16 && (mode == 5 || mode == 15)) {
-        unsigned clock = mode == 5;
-        if (!bit(a, 15, 0, 139 + 10 * clock) || bit(a, 15, 0, 130 + 10 * clock))
-            bad("unknown ispLSI global clock source");
-        single(a, q, cell(a, 32 + clock), 0);
-    } else
+    } else if (!a->enhanced && (mode == 5 || mode == 15))
+        clock_line(a, q, mode == 5 ? 2 : 1);
+    else if (a->enhanced && (mode == 7 || mode == 11))
+        clock_line(a, q, mode == 7 ? 2 : 1);
+    else
         bad("unsupported ispLSI register clock");
 
     q = eq_equation(a->e, id, "ar");
@@ -432,7 +560,9 @@ static void logic(array_t *a, unsigned index)
         if (!normal && !bypass) bad("unknown ispLSI E output mode");
         reg = normal && bypass;
         fast = reg ? !bit(a, g, 4, x + 3) : !normal;
-        xor_mode = 2 * bit(a, g, 4, x + 1) + bit(a, g, 4, bank == 1 ? 4 : bank == 2 ? 9 : x);
+        /* The second bank keeps its XOR fuses in the first bank's group. */
+        xor_mode = 2 * bit(a, g, 4, bank == 1 ? 5 : x + 1) +
+                   bit(a, g, 4, bank == 1 ? 4 : bank == 2 ? 9 : x);
     } else {
         unsigned x = 5 * bank;
         if (bank & 1) x += 4;
@@ -598,7 +728,13 @@ int lsi_decode(sim_equations_t *e, const char *device, const char *description,
     e->npins = a.package->count;
     routing(&a);
     outputs(&a);
-    for (unsigned j = 0; j < a.count; j++)
-        logic(&a, a.pending[j]);
+    /* Storage clocks can bring in more cells, whose products can read
+     * more stored pads. */
+    for (unsigned j = 0, k = 0; j < a.count || k < a.nstorage;) {
+        if (j < a.count)
+            logic(&a, a.pending[j++]);
+        else
+            storage(&a, a.storage[k++]);
+    }
     return 1;
 }

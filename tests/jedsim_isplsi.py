@@ -113,6 +113,52 @@ def enable(part, line):
     return bits
 
 
+def setter(part, bits):
+    """Set a fuse by strip, row and column as the decoder numbers them."""
+    n = int(part[2:4])
+    width = 10*n
+    rows = len(bits) // width
+
+    def set_bit(g, row, x, value):
+        if g >= n//2:
+            g, row = n-1-g, rows-1-row
+        col = 20*g + x
+        start = row*width + (width//2 if col % 2 else 0)
+        bits[start + (width-1-col)//2] = 48 + value
+    return set_bit
+
+
+def stored(part, kind, line=1, invert=0):
+    """Store the D pad of the register map (side 1 of A7) in its I/O
+    cell, clocked by IOCLK1 from Y2 on the 1016."""
+    bits = register(part)
+    set_bit = setter(part, bits)
+    # The register and latch take two fuses; the line and polarity one each.
+    set_bit(7, 2, 17, kind == 'reg')
+    set_bit(7, 0, 15, kind == 'reg')
+    set_bit(7, 0, 16, line)
+    set_bit(7, 0, 13, invert)
+    # IOCLK1 from the Y2 pin; IOCLK0 from output 2 of the clock GLB B0.
+    set_bit(7, 0, 9, 0)
+    set_bit(7, 0, 19, 0)
+    return bits
+
+
+def stored_e(part, mode, select, clock):
+    """Store the D pad of the 1032E register map (pad 31, side 1 of B7)
+    in its I/O cell. The mode and select fields are written high bit
+    first."""
+    bits = register(part)
+    set_bit = setter(part, bits)
+    for j in range(4):
+        set_bit(15, 0, 16 + j, mode >> (3 - j) & 1)
+    for j in range(2):
+        set_bit(15, 0, 10 + j, select >> (1 - j) & 1)
+    for g, row, x in clock:
+        set_bit(g, row, x, 0)
+    return bits
+
+
 def image(part, bits):
     return (f'\x02PART NAME : ispLSI{part}\n*QF{len(bits)}*G0*L0 '.encode()
             + bits + b'*\x030000')
@@ -192,6 +238,73 @@ def check(tool):
     model = graph(image('1048C-50LG133/883', bits))
     assert {p['ball'] for p in model['ports'] if p['read']} == {'G1', 'H1', 'M4', 'N13'}
     graph(image('1016E-80LJ44', enable('1016E-80LJ44', 5)), error='E output enable')
+
+    # The 1016 I/O cells can register or latch their pads.
+    part = '1016-60LJ44'
+    out = text(part, stored(part, 'reg'))
+    assert 'GLBA0Q0.d  =>\n    IOC15\n' in out, out
+    assert 'IOC15.d  =>\n    P32\n' in out and 'IOC15.ck  =>\n    P33\n' in out, out
+    assert 'IOC15.ar  =>\n    !P35\n' in out, out
+    out = text(part, stored(part, 'reg', invert=1))
+    assert '!IOC15.ck  =>\n    P33\n' in out, out
+    # A latch is transparent while its clock is low.
+    out = text(part, stored(part, 'latch'))
+    assert 'IOC15.l  =>\n    P32\n' in out and '!IOC15.le  =>\n    P33\n' in out, out
+    out = text(part, stored(part, 'latch', line=0, invert=1))
+    assert 'IOC15.le  =>\n    GLBB0Q2\n' in out, out
+    model = graph(image(part, stored(part, 'reg')))
+    assert {p['pin'] for p in model['ports'] if p['read']} == {11, 32, 33, 35}
+    # The fourth combination of the mode fuses is refused, and so is a
+    # clock line driven by both of its sources.
+    bits = stored(part, 'reg')
+    setter(part, bits)(7, 0, 15, 0)
+    graph(image(part, bits), error='unsupported ispLSI input mode')
+    bits = stored(part, 'reg')
+    setter(part, bits)(7, 0, 0, 0)
+    graph(image(part, bits), error='multiple ispLSI clock line sources')
+    # The pin source of IOCLK0 has not been seen in a fit.
+    bits = stored(part, 'latch', line=0)
+    set_bit = setter(part, bits)
+    set_bit(7, 0, 19, 1)
+    set_bit(7, 0, 10, 0)
+    graph(image(part, bits), error='unverified ispLSI clock source')
+
+    # On the larger original dies two fuses code each I/O clock line:
+    # IOCLK0 takes Y3 when both are intact, IOCLK1 Y2 when only the
+    # second is programmed. The 1032 marks a stored pad with one more fuse.
+    part = '1032-60LJ84'
+
+    def stored32(line, fuses):
+        bits = stored(part, 'reg', line=line)
+        set_bit = setter(part, bits)
+        for g, x in ((7, 9), (7, 19)):
+            set_bit(g, 0, x, 1)
+        set_bit(7, 2, 12, 1)
+        for g, x in fuses:
+            set_bit(g, 0, x, 0)
+        return bits
+    out = text(part, stored32(0, []))
+    assert 'IOC15.d  =>\n    P41\n' in out and 'IOC15.ck  =>\n    P62\n' in out, out
+    out = text(part, stored32(1, [(14, 10)]))
+    assert 'IOC15.ck  =>\n    P63\n' in out, out
+    # The codes for an unused line are refused.
+    graph(image(part, stored32(0, [(14, 19)])), error='unknown ispLSI global clock source')
+    graph(image(part, stored32(1, [])), error='unknown ispLSI global clock source')
+
+    # The E die registers a pad on IOCLK0, here taken from the Y2 pin,
+    # or latches it on IOCLK1 from Y3.
+    part = '1032E-70LJ84'
+    out = text(part, stored_e(part, 14, 2, [(16, 3, 14)]))
+    assert 'GLBA0Q0.d  =>\n    IOC31\n' in out, out
+    assert 'IOC31.d  =>\n    P60\n' in out and 'IOC31.ck  =>\n    P63\n' in out, out
+    out = text(part, stored_e(part, 12, 1, [(15, 3, 18)]))
+    assert 'IOC31.l  =>\n    P60\n' in out and '!IOC31.le  =>\n    P62\n' in out, out
+    # A second source on the same line and an unknown mode are refused.
+    graph(image(part, stored_e(part, 14, 2, [(16, 3, 14), (16, 3, 18)])),
+          error='multiple ispLSI clock line sources')
+    graph(image(part, stored_e(part, 15, 2, [(16, 3, 14)])),
+          error='unsupported ispLSI E input mode')
+    graph(image(part, stored_e(part, 14, 2, [])), error='unknown ispLSI global clock source')
 
 
 if __name__ == '__main__':
