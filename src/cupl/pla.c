@@ -43,6 +43,8 @@ static int s_noutputs;
 static int s_nterms;
 static uint8_t *s_usage;            /* USE_xxx per symbol */
 static uint8_t *s_usage_inv;        /* second byte: symbol is inverted */
+static int *s_dropped;              /* see find_dropped_forms() */
+static int *s_reader;
 static int s_nsyms;
 static char *s_phase;               /* text of the .phase line */
 static int s_no_o;                  /* format letter 'o' absent */
@@ -99,6 +101,7 @@ void pla_reset(void)
     s_rows_head = s_rows_tail = NULL;
     s_ninputs = s_noutputs = s_nterms = s_nsyms = 0;
     s_usage = s_usage_inv = NULL;
+    s_dropped = s_reader = NULL;
     s_phase = NULL;
     s_device_given = 0;
     s_ndecls = 0;
@@ -121,6 +124,50 @@ static int list_is_written(const symbol_t *s, int skip_groups)
            && !(skip_groups && type == 0x0e);
 }
 
+/* An output that -kb builds from its complement keeps its name; the
+ * equations that read it still name the form that was dropped,
+ * "<name>$demorg".  s_dropped[i] is that form of the kept symbol i (or -1):
+ * the PLA reads the kept symbol in its place, and s_reader[j] is the
+ * symbol read for j. */
+static void find_dropped_forms(void)
+{
+    free_tracked(s_dropped);
+    free_tracked(s_reader);
+    s_dropped = alloc_tracked(((size_t)g.nsyms + 1) * sizeof(int), "");
+    s_reader = alloc_tracked(((size_t)g.nsyms + 1) * sizeof(int), "");
+    for (int i = 0; i <= g.nsyms; i++) {
+        s_dropped[i] = -1;
+        s_reader[i] = i;
+    }
+    for (int j = 0; j < g.nsyms; j++) {
+        const symbol_t *s = &g.syms[j];
+        char name[SYM_NAME_SIZE + SYM_EXT_SIZE + 2];
+        snprintf(name, sizeof(name), "%s", s->name);
+        char *dollar = strrchr(name, '$');
+        if ((s->type & 0x0f) != 3 || dollar == NULL || strcmp(dollar, "$demorg") != 0) {
+            continue;
+        }
+        *dollar = '\0';
+        const symbol_t *kept = find_symbol(name, SYM_EXT(s));
+        if (kept != NULL && (kept->type & 0x0f) != 3) {
+            s_dropped[kept - g.syms] = j;
+            s_reader[j] = (int)(kept - g.syms);
+        }
+    }
+}
+
+/* Does the term read symbol i, directly or through its dropped form? */
+static int term_reads(const uint16_t *care, int i)
+{
+    return term_bit(care, i) || (s_dropped[i] >= 0 && term_bit(care, s_dropped[i]));
+}
+
+/* The value symbol i has in a term that reads it */
+static int term_value(const uint16_t *care, const uint16_t *val, int i)
+{
+    return term_bit(care, i) || s_dropped[i] < 0 ? term_bit(val, i) : term_bit(val, s_dropped[i]);
+}
+
 /* =========================================================================
  * Plain PLA
  * ========================================================================= */
@@ -137,7 +184,7 @@ static void mark_plain_usage(const equation_t *eq, uint8_t *usage)
             if (type == 2) {
                 usage[i] |= 1;
             } else if ((type >= 5 && type <= 7) || type == 9 || type == 10 || type == 0x0c || type == 0x0d) {
-                if (term_bit(TERM_CARE(eq, t), i)) {
+                if (term_reads(TERM_CARE(eq, t), i)) {
                     usage[i] |= 1;
                 }
             }
@@ -160,10 +207,10 @@ static void write_plain_rows(const equation_t *eq, const uint8_t *usage, FILE *f
         }
         for (int i = 0; i < eq->nvars; i++) {
             if (usage[i] == 1 || usage[i] == 3) {
-                if (!term_bit(TERM_CARE(eq, t), i)) {
+                if (!term_reads(TERM_CARE(eq, t), i)) {
                     out_putc('-', fp);
                 } else {
-                    out_putc(term_bit(TERM_VAL(eq, t), i) ? '1' : '0', fp);
+                    out_putc(term_value(TERM_CARE(eq, t), TERM_VAL(eq, t), i) ? '1' : '0', fp);
                 }
             }
         }
@@ -190,6 +237,7 @@ void write_pla(void)
     out_printf(fp, "#\n");
     uint8_t *usage = alloc_zeroed((size_t)g.nsyms + 1, 1, "");
     int nterms = 0;
+    find_dropped_forms();
     for (int i = 0; i < g.nsyms; i++) {
         if (list_is_written(&g.syms[i], 0)) {
             mark_plain_usage(g.syms[i].eq, usage);
@@ -710,20 +758,21 @@ static void mark_usage(const equation_t *eq)
         }
         for (int i = 0; i < eq->nvars; i++) {
             if (term_bit(TERM_CARE(eq, t), i)) {
-                switch (g.syms[i].type & 0x0f) {
+                int r = s_reader[i];
+                switch (g.syms[r].type & 0x0f) {
                 case 2:
                 case 5:
                 case 0x0c:
                 case 0x0d:
                 case 9:
                 case 10:
-                    s_usage[i] |= USE_INPUT;
+                    s_usage[r] |= USE_INPUT;
                     break;
                 case 6:
-                    s_usage[i] |= USE_FALSE;
+                    s_usage[r] |= USE_FALSE;
                     break;
                 case 7:
-                    s_usage[i] |= USE_TRUE;
+                    s_usage[r] |= USE_TRUE;
                     break;
                 default:
                     break;
@@ -1009,18 +1058,18 @@ static void build_rows(const equation_t *eq, int format)
         char *p = row->text;
         for (int i = 0; i < eq->nvars; i++) {
             if (s_usage[i] & USE_INPUT) {
-                if (!term_bit(care, i)) {
+                if (!term_reads(care, i)) {
                     *p++ = '-';
                 } else if (!s_no_o) {
-                    *p++ = term_bit(val, i) ? '1' : '0';
+                    *p++ = term_value(care, val, i) ? '1' : '0';
                 } else {
                     int reg = has_register_output(g.syms[i].name);
                     int toggle = has_toggle_output(g.syms[i].name);
                     int plain = s_usage_inv[i] == 0 || (reg && (format != 0x0d || toggle));
-                    *p++ = (term_bit(val, i) != 0) == plain ? '1' : '0';
+                    *p++ = (term_value(care, val, i) != 0) == plain ? '1' : '0';
                 }
             }
-            if ((s_usage[i] & USE_FALSE) && term_bit(care, i)) {
+            if ((s_usage[i] & USE_FALSE) && term_reads(care, i)) {
                 is_false = 1;
             }
         }
@@ -1124,6 +1173,7 @@ static void write_fitter_file(const char *path, int format, unsigned pf)
     s_usage = alloc_zeroed((size_t)s_nsyms + 1, 1, "");
     s_usage_inv = alloc_zeroed((size_t)s_nsyms + 1, 1, "");
     s_nterms = 0;
+    find_dropped_forms();
     for (int i = 0; i < g.nsyms; i++) {
         if (list_is_written(&g.syms[i], 1)) {
             mark_usage(g.syms[i].eq);

@@ -73,7 +73,9 @@ LinCUPL's.  On the ATV750 and ATV2500 it often stops with
 <i>[1018cb] program error</i> under <tt>-kb</tt>, where LinCUPL compiles.
 The original also complements toggle (<tt>.t</tt>) inputs on the ATV750
 and ATV2500, which does not complement the output; LinCUPL keeps their
-polarity like that of the other registers there.</p>
+polarity like that of the other registers there.  For the ATF150x and
+other fitter devices the original leaves an output built from its
+complement out of the fitter input of every equation that reads it.</p>
 <p>An exclusive OR of <i>n</i> signals expands to 2<sup><i>n</i>-1</sup>
 product terms, which is why wide XORs (parity, comparators) often do not
 fit.  Split them over nodes, or use a device whose macrocells have XOR
