@@ -165,6 +165,26 @@ PIN 1 = clk; PIN 2 = a; PIN 3 = b; PIN 23 = q1; PIN 22 = q2;
 q1.d = a & b;
 q2.d = a # q2;
 '''),
+    # nodes 25 and 26 of the 22V10 are its global reset and preset terms
+    ('globals', 'g22v10', r'''
+module globals
+clk, a, r, s pin 1, 2, 3, 4;
+q1, q2 pin 23, 22 istype 'reg';
+!q3 pin 21 istype 'reg';
+reset, preset node 25, 26;
+equations
+[q1, q2, q3].clk = clk;
+q1 := a; q2 := !a; q3 := a;
+reset = r;
+preset = s & !r;
+end
+''', r'''
+PIN 1 = clk; PIN 2 = a; PIN 3 = r; PIN 4 = s;
+PIN 23 = q1; PIN 22 = q2; PIN 21 = q3;
+q1.d = a; q2.d = !a; q3.d = !a;
+q1.ar = r; q2.ar = r; q3.ar = r;
+q1.sp = s & !r; q2.sp = s & !r; q3.sp = s & !r;
+'''),
     # an active-low output takes its unlisted rows as 0 at the pin
     ('tables', 'g22v10', r'''
 module tables
