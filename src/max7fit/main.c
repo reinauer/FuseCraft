@@ -19,7 +19,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { ATTEMPTS = 8 };
 
 static void usage(FILE *fp)
 {
@@ -93,6 +92,107 @@ static void pad_reads(XNet *net, const char *drains)
     }
 }
 
+enum { ATTEMPTS = 8, VARIANTS = 4 };
+
+typedef struct {
+    XNet net;
+    M7Config cfg;
+    M7Fit fit;
+    int r;                  /* as max7_fit */
+    int done;               /* net and fit hold something */
+    int pad_choices;        /* XMapStats.pad_choices */
+} Run;
+
+/* Read, map and fit the design: variant bit 0 collapses nodes only where
+ * that saves cells (else as far as the product terms allow), bit 1 lets
+ * the last pad that buffers a node take it (else the first). 0 if the
+ * design cannot be read or mapped. */
+static int run_variant(const char *design, const char *part_name, const max7_part_t *part, M7Options mo,
+                       int variant, Run *run)
+{
+    FILE *fp = fopen(design, "rb");
+    if (!fp) {
+        fprintf(stderr, "max7fit: cannot read %s\n", design);
+        return 0;
+    }
+    XNet *net = &run->net;
+    xnet_init(net);
+    net->prop_class = "altera";
+    int ok = xc95_read_pla(fp, design, net);
+    fclose(fp);
+    if (!ok) return 0;
+    if (part_name) snprintf(net->device, sizeof(net->device), "%s", part_name);
+    pad_reads(net, mo.drains);
+    XMapOptions opt;
+    xc95_map_defaults(&opt);
+    opt.inputs = 36;
+    opt.pterms = 17;
+    opt.n_gck = 2;
+    opt.n_gts = 6;
+    opt.xc9500 = 1;
+    opt.interconnect = 0;
+    opt.xor_plain = 1;
+    opt.oe_literal = 1;
+    opt.expanders = mo.expanders;
+    opt.t_plain = 1;
+    opt.ce_term = 1;
+    opt.cell_rows = max7_cell_rows;
+    opt.cell_rows_ctx = part;
+    opt.pad_takes = variant & 2 ? 2 : 1;
+    opt.density = variant & 1;
+    XMapStats st;
+    if (!xc95_map(net, &opt, &st)) return 0;
+    run->pad_choices = st.pad_choices;
+    run->done = 1;
+
+    int r = 0;
+    int splits = 0;
+    char *cells = NULL;            /* per node: not a shared expander */
+    int n_cells = 0;
+    max7_oe_buffers(net);
+    for (int attempt = 0; attempt < ATTEMPTS && r == 0; attempt++) {
+        if (attempt) max7_fit_free(&run->fit);
+        /* each attempt leaves the LABs more room for routing */
+        mo.seed = attempt;
+        mo.lab_cap = 36 - 2 * attempt;
+        if (n_cells < net->n_node) {
+            char *more = realloc(cells, (size_t)net->n_node + 1);
+            if (!more) {
+                free(cells);
+                return 0;
+            }
+            cells = more;
+            memset(cells + n_cells, 0, (size_t)(net->n_node + 1 - n_cells));
+            n_cells = net->n_node;
+        }
+        mo.cells = cells;
+        r = max7_fit(net, &st, part, &mo, &run->cfg, &run->fit);
+        /* a pin whose cell cannot get the terms of its neighbours takes
+         * its sum from another cell */
+        if (r == 0 && run->fit.split >= 0 && splits < net->n_node && max7_split(net, run->fit.split, run->fit.split_keep)) {
+            splits++;
+            attempt--;
+        }
+        /* an enable whose pin reaches no free global enable comes from a
+         * cell that repeats it */
+        else if (r == 0 && run->fit.oe_buffer >= 0 && max7_oe_buffer(net, run->fit.oe_buffer))
+            attempt--;
+        /* a register whose preset no cell setting takes holds its
+         * complement, with a reset */
+        else if (r == 0 && run->fit.unfold >= 0 && max7_unfold(net, run->fit.unfold))
+            attempt--;
+        /* a shared expander whose term brings too many signals to a LAB
+         * becomes a cell */
+        else if (r == 0 && run->fit.no_exp >= 0 && !cells[run->fit.no_exp]) {
+            cells[run->fit.no_exp] = 1;
+            attempt--;
+        }
+    }
+    free(cells);
+    run->r = r;
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     const char *design = NULL, *part_name = NULL, *output = NULL, *jtag = NULL, *slew = NULL;
@@ -131,16 +231,16 @@ int main(int argc, char **argv)
         return 2;
     }
     xbdd_init(8u << 20);
-    static XNet net;
-    xnet_init(&net);
-    net.prop_class = "altera";
-    int ok = xc95_read_pla(fp, design, &net);
+    static XNet head;
+    xnet_init(&head);
+    head.prop_class = "altera";
+    int ok = xc95_read_pla(fp, design, &head);
     fclose(fp);
     if (!ok) return 2;
-    if (part_name) snprintf(net.device, sizeof(net.device), "%s", part_name);
-    const max7_part_t *part = net.device[0] ? max7_part(net.device) : NULL;
+    if (part_name) snprintf(head.device, sizeof(head.device), "%s", part_name);
+    const max7_part_t *part = head.device[0] ? max7_part(head.device) : NULL;
     if (!part) {
-        fprintf(stderr, "max7fit: %s: '%s' is not a MAX 7000 device\n", design, net.device);
+        fprintf(stderr, "max7fit: %s: '%s' is not a MAX 7000 device\n", design, head.device);
         return 2;
     }
     if (part->order[7] != 'S' || part->cells > 128) {
@@ -148,76 +248,64 @@ int main(int argc, char **argv)
                         "EPM7128S\n", design, part->order);
         return 2;
     }
-    M7Options mo = {1, 0, 0, 36, NULL};
-    const char *v = option(&net, jtag, "jtag");
+    M7Options mo = {1, 0, 0, 36, NULL, 1, NULL, 0};
+    const char *v = option(&head, jtag, "jtag");
     if (v && (same(v, "off") || same(v, "on"))) mo.jtag = same(v, "on");
     else if (v) {
         fprintf(stderr, "max7fit: %s: jtag must be on or off\n", design);
         return 2;
     }
-    v = option(&net, slew, "slew");
+    v = option(&head, slew, "slew");
     if (v && (same(v, "slow") || same(v, "fast"))) mo.slow = same(v, "slow");
     else if (v) {
         fprintf(stderr, "max7fit: %s: slew must be fast or slow\n", design);
         return 2;
     }
-    mo.drains = xnet_prop(&net, "open_drain");
-    for (int i = 0; i < net.n_prop; i++)
-        if (!same(net.prop[2 * i], "jtag") && !same(net.prop[2 * i], "slew") &&
-            !same(net.prop[2 * i], "open_drain"))
+    mo.drains = xnet_prop(&head, "open_drain");
+    for (int i = 0; i < head.n_prop; i++)
+        if (!same(head.prop[2 * i], "jtag") && !same(head.prop[2 * i], "slew") &&
+            !same(head.prop[2 * i], "open_drain"))
             fprintf(stderr, "max7fit: %s: warning: PROPERTY ALTERA %s is not known and ignored\n", design,
-                    net.prop[2 * i]);
+                    head.prop[2 * i]);
 
-    pad_reads(&net, mo.drains);
-    XMapOptions opt;
-    xc95_map_defaults(&opt);
-    opt.inputs = 36;
-    opt.pterms = 17;
-    opt.n_gck = 2;
-    opt.n_gts = 6;
-    opt.xc9500 = 1;
-    opt.interconnect = 0;
-    opt.xor_plain = 1;
-    opt.oe_literal = 1;
-    XMapStats st;
-    if (!xc95_map(&net, &opt, &st)) return 2;
-
-    static M7Config cfg;
-    M7Fit fit;
-    int r = 0;
-    int splits = 0;
-    max7_oe_buffers(&net);
-    for (int attempt = 0; attempt < ATTEMPTS && r == 0; attempt++) {
-        if (attempt) max7_fit_free(&fit);
-        /* each attempt leaves the LABs more room for routing */
-        mo.seed = attempt;
-        mo.lab_cap = 36 - 2 * attempt;
-        r = max7_fit(&net, &st, part, &mo, &cfg, &fit);
-        /* a pin whose cell cannot get the terms of its neighbours takes
-         * its sum from another cell */
-        if (r == 0 && fit.split >= 0 && splits < net.n_node && max7_split(&net, fit.split)) {
-            splits++;
-            attempt--;
-        }
-        /* an enable whose pin reaches no free global enable comes from a
-         * cell that repeats it */
-        else if (r == 0 && fit.oe_buffer >= 0 && max7_oe_buffer(&net, fit.oe_buffer))
-            attempt--;
-        /* a register whose preset no cell setting takes holds its
-         * complement, with a reset */
-        else if (r == 0 && fit.unfold >= 0 && max7_unfold(&net, fit.unfold))
-            attempt--;
+    /* the design mapped up to four times: collapsing nodes as far as the
+     * product terms allow, or only where that saves cells; a node that
+     * several pads buffer taken by the first of them, or by the last
+     * (only where there is such a node). The fit with the fewest cells,
+     * then product terms, is kept */
+    static Run runs[VARIANTS];
+    Run *best = NULL;
+    for (int variant = 0; variant < VARIANTS; variant++) {
+        Run *run = &runs[variant];
+        /* the last pad takes a node only where several could */
+        if ((variant & 2) && runs[variant - 2].done && !runs[variant - 2].pad_choices) continue;
+        /* once one fits, the others search their placement less */
+        mo.quick = best && best->r > 0;
+        if (!run_variant(design, part_name, part, mo, variant, run)) return 2;
+        if (!best || (run->r > 0 && (best->r <= 0 || run->fit.cells < best->fit.cells ||
+                                     (run->fit.cells == best->fit.cells && run->fit.pterms < best->fit.pterms))))
+            best = run;
+        if (run->r < 0) break;
     }
+    for (int variant = 0; variant < VARIANTS; variant++)
+        if (&runs[variant] != best && runs[variant].done) {
+            max7_fit_free(&runs[variant].fit);
+            xnet_free(&runs[variant].net);
+        }
+    XNet *net = &best->net;
+    M7Config *cfg = &best->cfg;
+    M7Fit *fit = &best->fit;
+    int r = best->r;
     if (r <= 0) {
         fprintf(stderr, "max7fit: %s: the design does not fit the %s: %s\n", design, part->order,
-                fit.message);
-        max7_fit_free(&fit);
+                fit->message);
+        max7_fit_free(fit);
         return r < 0 ? 2 : 1;
     }
     /* the order code with the speed grade of -p, as EPM7128SLC84-15 */
     size_t ol = strlen(part->order);
     if (part_name && strlen(part_name) > ol && part_name[ol] == '-' &&
-        strlen(part_name) < sizeof(cfg.device)) {
+        strlen(part_name) < sizeof(cfg->device)) {
         char head[32];
         snprintf(head, sizeof(head), "%.*s", (int)ol, part_name);
         if (!same(head, part->order)) part_name = NULL;
@@ -226,11 +314,11 @@ int main(int argc, char **argv)
     }
     if (part_name) {
         for (size_t i = 0; i <= strlen(part_name); i++)
-            cfg.device[i] = (char)toupper((unsigned char)part_name[i]);
+            cfg->device[i] = (char)toupper((unsigned char)part_name[i]);
     }
-    if (fit.init_high)
+    if (fit->init_high)
         fprintf(stderr, "max7fit: %s: warning: %s power%s up at 1, not 0: MAX 7000 registers power up low\n",
-                design, fit.init_names, fit.init_high > 1 ? "" : "s");
+                design, fit->init_names, fit->init_high > 1 ? "" : "s");
     unsigned char *bits = malloc(part->bits);
     char err[300];
     char *out = output ? NULL : with_ext(design, ".pof");
@@ -239,15 +327,15 @@ int main(int argc, char **argv)
     const char *base = strrchr(design_name, '/');
     base = base ? base + 1 : design_name;
     int status = 0;
-    if (!bits || !max7_cfg_encode(&cfg, bits, err, sizeof(err))) {
+    if (!bits || !max7_cfg_encode(cfg, bits, err, sizeof(err))) {
         fprintf(stderr, "max7fit: %s: %s\n", design, bits ? err : "out of memory");
         status = 2;
     } else {
         FILE *of = fopen(target, "wb");
-        if (!of || !max7_pof_write(of, &cfg, bits, "LinCUPL max7fit", base) || fclose(of)) {
+        if (!of || !max7_pof_write(of, cfg, bits, "LinCUPL max7fit", base) || fclose(of)) {
             fprintf(stderr, "max7fit: cannot write %s\n", target);
             status = 2;
-        } else if (check && fit.cells && !max7_fit_check(target, &net, &fit, part, err, sizeof(err))) {
+        } else if (check && fit->cells && !max7_fit_check(target, net, fit, part, err, sizeof(err))) {
             fprintf(stderr, "max7fit: %s: %s\n", design, err);
             remove(target);
             status = 2;
@@ -257,16 +345,16 @@ int main(int argc, char **argv)
         char *report = with_ext(target, ".fit");
         FILE *rf = fopen(report, "w");
         if (rf) {
-            max7_fit_report(rf, &net, &fit, &cfg, design);
+            max7_fit_report(rf, net, fit, cfg, design);
             fclose(rf);
         }
         free(report);
-        printf("max7fit: %s: %s, %d/%u logic cells, %d product terms\n", target, cfg.device, fit.cells,
-               part->cells, fit.pterms);
+        printf("max7fit: %s: %s, %d/%u logic cells, %d product terms\n", target, cfg->device, fit->cells,
+               part->cells, fit->pterms);
     }
     free(bits);
     free(out);
     free(design_name);
-    max7_fit_free(&fit);
+    max7_fit_free(fit);
     return status;
 }

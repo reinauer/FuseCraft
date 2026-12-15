@@ -128,6 +128,8 @@ static int unused_high(unsigned mode, int r)
         return r == 2 || r == 4;
     case 0x108f:
         return r == 4;
+    case 0x102f:
+        return r >= 1;          /* a shared expander alone */
     }
     return (mode & 0x400) && (mode & 8) && r == 3;
 }
@@ -158,6 +160,13 @@ int max7_cfg_encode(const M7Config *cfg, unsigned char *bits, char *err, size_t 
                 return 0;
             }
             if (sel >= 0) bits[pos + sel] = 0;
+            if (cfg->take[l][j]) {
+                if (n < 128) {
+                    snprintf(err, size, "PIA line %u of LAB %c has no partner", j, 'A' + l);
+                    return 0;
+                }
+                bits[pos + width] = 0;
+            }
         }
     for (int k = 0; k < M7_OES; k++) {
         int sel = cfg->oe[k];
