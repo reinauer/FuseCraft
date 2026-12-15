@@ -48,6 +48,7 @@
 #include <QMenu>
 #include <QTextBlock>
 #include <QTextBrowser>
+#include <QThread>
 #include <QTextDocument>
 #include <QTextLayout>
 #include <QTimer>
@@ -504,6 +505,25 @@ bool checkVhdlProject() {
     ok &= check(!MainWindow::isCompanionOutputExtension(palasmDir.filePath(QStringLiteral("alone.pds"))) &&
         MainWindow::isCompanionOutputExtension(palasmDir.filePath(QStringLiteral("made.pds"))),
         "A .pds is read-only only as the PALASM output of a .pld beside it");
+    const auto abel = catalog.parseToolOutput(QStringLiteral(
+        "counter.abl:12: error: cnt2 is not declared\n"
+        "counter.abl:3: warning: the library statement is ignored\n"), source, QString());
+    ok &= check(VerilogProject::isDesign(QStringLiteral("counter.ABL")) &&
+        VerilogProject::isAbel(QStringLiteral("counter.abl")) && VerilogProject::isTranslated(QStringLiteral("x.abl")) &&
+        VerilogProject::isTranslated(QStringLiteral("x.pds")) && !VerilogProject::isTranslated(QStringLiteral("x.pld")) &&
+        !VerilogProject::isSource(QStringLiteral("counter.abl")) &&
+        abel.size() == 2 && abel[0].line == 12 && abel[0].severity == QStringLiteral("Error") &&
+        abel[1].line == 3 && abel[1].severity == QStringLiteral("Warning") &&
+        abel[0].filePath == directory.filePath(QStringLiteral("counter.abl")),
+        "ABEL-HDL sources are designs and their diagnostics name lines");
+    ok &= check(VerilogProject::cuplText(QStringLiteral("/d/counter.abl")) == QStringLiteral("/d/counter.synth") &&
+        VerilogProject::cuplText(QStringLiteral("/d/decoder.pds")) == QStringLiteral("/d/decoder.cupl") &&
+        VerilogProject::cuplText(QStringLiteral("/d/top.v")) == QStringLiteral("/d/top.synth") &&
+        VerilogProject::cuplText(QStringLiteral("/d/gates.pld")) == QStringLiteral("/d/gates.pld"),
+        "The CUPL text of each design kind");
+    ok &= check(!MainWindow::isCompanionOutputExtension(palasmDir.filePath(QStringLiteral("alone.abl"))) &&
+        MainWindow::isCompanionOutputExtension(palasmDir.filePath(QStringLiteral("alone.synth"))),
+        "An .abl source is editable and its .synth translation read-only");
     return ok;
 }
 
@@ -1536,6 +1556,80 @@ int run() {
             allOk &= check(noFitDone && !win.lastRunSucceeded() && win.lastProcessExitCode() == 1 && fitterDiag,
                            "A compile whose fitter cannot fit the design is reported as failed",
                            win.buildLogText().right(400));
+        }
+
+        // 7c. An ABEL-HDL module compiles like a .pld: its CUPL translation is a
+        // generated companion, and front-end errors point into the .abl source.
+        {
+            const QString ablPath = QDir(tempDir.path()).filePath(QStringLiteral("AblGates.abl"));
+            const QByteArray module = "module AblGates\ntitle 'two gates'\nAblGates device 'P16V8';\n"
+                                      "a, b pin 2, 3;\ny, z pin 19, 18 istype 'com';\nequations\n"
+                                      "y = a & b;\nz = a # b;\n"
+                                      "test_vectors ([a, b] -> [y, z])\n[0, 0] -> [0, 0];\n[1, 1] -> [1, 1];\nend\n";
+            QFile af(ablPath);
+            const bool written = af.open(QIODevice::WriteOnly | QIODevice::Text) && af.write(module) == module.size();
+            af.close();
+            win.openFile(ablPath, true);
+            win.startCompile(false);
+            const bool ablDone = win.waitForActiveProcess(15000);
+            const QString synthPath = QDir(tempDir.path()).filePath(QStringLiteral("AblGates.synth"));
+            QFile jed(QDir(tempDir.path()).filePath(QStringLiteral("AblGates.jed")));
+            const bool jedOk = jed.open(QIODevice::ReadOnly) && jed.readAll().contains("*QF2194");
+            allOk &= check(written && ablDone && win.lastRunSucceeded() && jedOk && QFileInfo::exists(synthPath) &&
+                               QFileInfo::exists(QDir(tempDir.path()).filePath(QStringLiteral("AblGates.si"))),
+                           "Compile an ABEL-HDL module for the device its device statement names",
+                           win.buildLogText().right(400));
+            auto *sidebar = win.findChild<QTreeWidget *>(QStringLiteral("ProjectFiles"));
+            QStringList roles;
+            if (sidebar)
+                for (int group = 0; group < sidebar->topLevelItemCount(); ++group)
+                    for (int i = 0; i < sidebar->topLevelItem(group)->childCount(); ++i) {
+                        auto *item = sidebar->topLevelItem(group)->child(i);
+                        roles << QStringLiteral("%1/%2:%3").arg(group).arg(item->text(0), item->text(1));
+                    }
+            allOk &= check(roles.contains(QStringLiteral("0/AblGates.abl:ABEL-HDL source")) &&
+                               roles.contains(QStringLiteral("1/AblGates.synth:CUPL source translated from ABEL-HDL")),
+                           "The sidebar lists the ABEL-HDL source and its CUPL translation",
+                           roles.join(QStringLiteral(", ")));
+            auto *pinBrowser = win.findChild<QTextBrowser *>(QStringLiteral("PinDeclarations"));
+            allOk &= check(!pinBrowser || (pinBrowser->toPlainText().contains(QStringLiteral("PIN 19")) &&
+                                           pinBrowser->toPlainText().contains(QStringLiteral("AblGates.synth"))),
+                           "The pin inspector of an ABEL-HDL design reads its CUPL translation",
+                           pinBrowser ? pinBrowser->toPlainText().left(300) : QString());
+            captureWorkspace(QStringLiteral("lincupl-abel.png"));
+            if (CodeEditor *ed = win.editorForPath(ablPath)) {
+                QString broken = QString::fromLatin1(module);
+                broken.replace(QStringLiteral("y = a & b;"), QStringLiteral("y = a & c;"));
+                // An edit, unlike setPlainText(), leaves the tab modified, so the build saves it.
+                QTextCursor all(ed->document());
+                all.select(QTextCursor::Document);
+                all.insertText(broken);
+                win.openFile(ablPath, true);
+                win.startCompile(false);
+                win.waitForActiveProcess(15000);
+                // The front end fails at once; let the finished process report it.
+                QElapsedTimer settle;
+                settle.start();
+                while (win.currentDiagnostics().isEmpty() && settle.elapsed() < 5000) {
+                    QApplication::processEvents(QEventLoop::AllEvents, 50);
+                    QThread::msleep(10);
+                }
+                bool sourceDiag = false;
+                QStringList seen;
+                for (const DiagnosticItem &d : win.currentDiagnostics()) {
+                    sourceDiag |= QFileInfo(d.filePath) == QFileInfo(ablPath) && d.line == 7 &&
+                                  d.severity == QStringLiteral("Error");
+                    seen << QStringLiteral("%1:%2:%3").arg(d.filePath).arg(d.line).arg(d.severity);
+                }
+                allOk &= check(!win.lastRunSucceeded() && sourceDiag,
+                               "An ABEL-HDL error is reported at its line of the .abl source",
+                               seen.join(QStringLiteral(", ")) + QStringLiteral(" | ") + win.buildLogText().right(1200));
+                QTextCursor restore(ed->document());
+                restore.select(QTextCursor::Document);
+                restore.insertText(QString::fromLatin1(module));
+                win.openFile(ablPath, true);
+                win.saveCurrentTab();
+            }
         }
 
         // 8. Test Wizard-generated .PLD + .SI with Device-Independent Compile & Simulate + Backpin -f

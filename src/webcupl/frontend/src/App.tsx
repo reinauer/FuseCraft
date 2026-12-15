@@ -108,7 +108,7 @@ const useSaved = <T,>(key: string, initial: T) => {
 };
 function FileGlyph({ path }: { path: string }) {
   const ext = extension(path);
-  return ['pld', 'pds', 'v', 'sv', 'vhd', 'vhdl'].includes(ext) ? (
+  return ['pld', 'pds', 'abl', 'v', 'sv', 'vhd', 'vhdl'].includes(ext) ? (
     <FileCode2 size={15} className="source-icon" />
   ) : ext === 'si' ? (
     <Activity size={15} className="vector-icon" />
@@ -204,7 +204,7 @@ export default function App({
   const vectorCompanion = active.replace(
     /\.si$/i,
     designStem(target) === active.replace(/\.si$/i, '')
-      ? isRtl(target)
+      ? isRtl(target) || /\.abl$/i.test(target)
         ? '.synth'
         : /\.pds$/i.test(target)
           ? '.cupl'
@@ -292,7 +292,8 @@ export default function App({
       }
       setTabs((t) => (t.includes(path) ? t : [...t, path]));
       setActive(path);
-      if (['pld', 'pds', 'v', 'sv', 'vhd', 'vhdl'].includes(extension(path))) setTarget(path);
+      if (['pld', 'pds', 'abl', 'v', 'sv', 'vhd', 'vhdl'].includes(extension(path)))
+        setTarget(path);
       if (['fit', 'tal'].includes(extension(path))) {
         setTimingPath(path);
         setPane('timing');
@@ -341,15 +342,17 @@ export default function App({
         const initial = available.has(stored.active)
           ? stored.active
           : restored[0] ||
-            w.files.find((f) => ['pld', 'pds', 'v', 'sv', 'vhd', 'vhdl'].includes(extension(f.path)))
-              ?.path ||
+            w.files.find((f) =>
+              ['pld', 'pds', 'abl', 'v', 'sv', 'vhd', 'vhdl'].includes(extension(f.path)),
+            )?.path ||
             w.files[0]?.path;
         setTabs(restored);
         setTarget(
           available.has(stored.target)
             ? stored.target
-            : w.files.find((f) => ['pld', 'pds', 'v', 'sv', 'vhd', 'vhdl'].includes(extension(f.path)))
-                ?.path || '',
+            : w.files.find((f) =>
+                ['pld', 'pds', 'abl', 'v', 'sv', 'vhd', 'vhdl'].includes(extension(f.path)),
+              )?.path || '',
         );
         draftsLoaded.current = true;
         if (initial) await openFile(initial);
@@ -606,7 +609,7 @@ export default function App({
         const nextTabs = state.current.tabs.map((tab) => (tab === path ? name : tab));
         const nextTarget =
           state.current.target === path
-            ? /\.(pld|pds|v|sv|vhd|vhdl)$/i.test(name)
+            ? /\.(pld|pds|abl|v|sv|vhd|vhdl)$/i.test(name)
               ? name
               : ''
             : state.current.target;
@@ -1000,7 +1003,9 @@ export default function App({
                         ? 'Verilog logic project'
                         : /\.pds$/i.test(target)
                           ? 'PALASM logic project'
-                          : 'CUPL logic project'}
+                          : /\.abl$/i.test(target)
+                            ? 'ABEL-HDL logic project'
+                            : 'CUPL logic project'}
                   </span>
                 </div>
               </div>

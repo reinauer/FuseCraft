@@ -3,7 +3,7 @@ export const isVerilog = (path) => /\.(v|sv)$/i.test(path);
 export const isVhdl = (path) => /\.(vhd|vhdl)$/i.test(path);
 export const isRtl = (path) => isVerilog(path) || isVhdl(path);
 export const designStem = (path) =>
-  path.replace(/\.(pld|v|sv|vhd|vhdl|jed)$/i, "");
+  path.replace(/\.(pld|pds|abl|v|sv|vhd|vhdl|jed)$/i, "");
 export const projectConfigPath = (path) => designStem(path) + ".rtl.json";
 const vhdlIdentifier = /^[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*$/;
 

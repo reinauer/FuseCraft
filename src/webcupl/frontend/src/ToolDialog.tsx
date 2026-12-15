@@ -32,7 +32,7 @@ export default function ToolDialog({
 }) {
   const jedFiles = files.filter((file) => /\.jed$/i.test(file.path));
   const [tab, setTab] = useState<'compiler' | 'jedec' | 'compare' | 'timing'>(initialTab);
-  const pldFiles = files.filter((file) => /\.(pld|pds|v|sv|vhd|vhdl)$/i.test(file.path));
+  const pldFiles = files.filter((file) => /\.(pld|pds|abl|v|sv|vhd|vhdl)$/i.test(file.path));
   const [timingSource, setTimingSource] = useState(
     pldFiles.find((file) => file.path === target)?.path || pldFiles[0]?.path || '',
   );
@@ -225,7 +225,9 @@ export default function ToolDialog({
                     required
                   >
                     {!pldFiles.length && (
-                      <option value="">Open a CUPL, PALASM, Verilog or VHDL source first</option>
+                      <option value="">
+                        Open a CUPL, ABEL-HDL, PALASM, Verilog or VHDL source first
+                      </option>
                     )}
                     {pldFiles.map((file) => (
                       <option key={file.path}>{file.path}</option>

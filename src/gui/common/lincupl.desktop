@@ -2,9 +2,10 @@
 Type=Application
 Name=LinCUPL
 GenericName=Programmable Logic IDE
-Comment=Edit, compile and simulate CUPL designs for PLDs and CPLDs
+Comment=Edit, compile and simulate logic designs for PLDs and CPLDs
 Exec=lincupl %F
 Icon=lincupl
 Terminal=false
 Categories=Development;IDE;Electronics;
-Keywords=CUPL;PLD;CPLD;GAL;JEDEC;
+Keywords=CUPL;ABEL;PALASM;PLD;CPLD;GAL;JEDEC;
+MimeType=text/x-cupl;text/x-abel;text/x-palasm;text/x-verilog;text/x-svsrc;text/x-vhdl;

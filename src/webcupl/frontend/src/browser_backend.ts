@@ -39,9 +39,10 @@ const generated =
   /\.(abs|doc|jed|lst|sim|so|wo|fit|tal|tt2|tt3|io|pin|pla|edf|vo|sdo|vcd|synth|rtlmap|cupl)$/i;
 const simulationOutputs = /\.(sim|so|wo)$/i;
 const isPalasm = (path: string) => /\.pds$/i.test(path);
-/* The CUPL text of a design: RTL synthesis and PALASM translation write it. */
+const isAbel = (path: string) => /\.abl$/i.test(path);
+/* The CUPL text of a design: RTL synthesis, ABEL-HDL and PALASM translation write it. */
 const designText = (source: string, stem: string) =>
-  isRtl(source) ? stem + '.synth' : isPalasm(source) ? stem + '.cupl' : source;
+  isRtl(source) || isAbel(source) ? stem + '.synth' : isPalasm(source) ? stem + '.cupl' : source;
 
 function rtlLabels(files: BrowserFile[], stem: string): Map<string, string> {
   const result = new Map<string, string>();
@@ -88,6 +89,37 @@ export function verilogDiagnostics(output: string): Diagnostic[] {
             : 'Error',
         code: isVhdl(file) ? 'vhdl' : 'verilog',
         message: isVhdl(file) ? match[4].replace(/^(warning|error|note):\s*/i, '') : match[4],
+        vector: 0,
+      },
+    ];
+  });
+}
+
+/* Messages of the PALASM and ABEL-HDL front ends: file:line[:column]: severity: text.
+ * The compiler names files relative to the directory of the source. */
+export function translatedDiagnostics(output: string, source: string): Diagnostic[] {
+  const slash = source.lastIndexOf('/');
+  const prefix = slash < 0 ? '' : source.slice(0, slash + 1);
+  return output.split(/\r?\n/).flatMap((line) => {
+    const match = /^(.*\.(?:abl|pds)):(\d+)(?::(\d+))?:\s*(error|warning|note):\s*(.*)$/i.exec(
+      line,
+    );
+    if (!match) return [];
+    const named = match[1].replace(/^\.\//, '');
+    const file = named.startsWith('/project/')
+      ? named.slice('/project/'.length)
+      : named.startsWith('/')
+        ? named
+        : prefix + named;
+    const kind = match[4].toLowerCase();
+    return [
+      {
+        file,
+        line: Number(match[2]),
+        column: Number(match[3]) || 1,
+        severity: kind === 'warning' ? 'Warning' : kind === 'note' ? 'Note' : 'Error',
+        code: isAbel(file) ? 'abel' : 'palasm',
+        message: match[5],
         vector: 0,
       },
     ];
@@ -195,7 +227,16 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
       const result = await invoke(tool, args, files, library, cwd, active, extra);
       if (cancelled()) throw new Error('Stopped');
       active.exitCode = result.status;
-      if (tool === 'cupl' || tool === 'verilog' || tool === 'vhdl')
+      if (tool === 'cupl' && (isAbel(active.source) || isPalasm(active.source)))
+        active.diagnostics.push(
+          ...translatedDiagnostics([...result.stdout, ...result.stderr].join('\n'), active.source),
+          ...parseDiagnostics(
+            [...result.stdout, ...result.stderr].join('\n'),
+            designText(active.source, stem),
+            decode(result.files, designText(active.source, stem)),
+          ),
+        );
+      else if (tool === 'cupl' || tool === 'verilog' || tool === 'vhdl')
         active.diagnostics.push(
           ...parseDiagnostics(
             [...result.stdout, ...result.stderr].join('\n'),
@@ -386,12 +427,27 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
           active.diagnostics.push(
             ...verilogDiagnostics([...result.stdout, ...result.stderr].join('\n')),
           );
-        const primary = phase === 'compile' ? active.source : `${stem}.si`;
+        const translated =
+          phase === 'compile' && (isAbel(active.source) || isPalasm(active.source));
+        if (translated)
+          active.diagnostics.push(
+            ...translatedDiagnostics(
+              [...result.stdout, ...result.stderr].join('\n'),
+              active.source,
+            ),
+          );
+        // The later phases report lines of the CUPL text a translated source becomes.
+        const primary =
+          phase !== 'compile'
+            ? `${stem}.si`
+            : translated
+              ? designText(active.source, stem)
+              : active.source;
         active.diagnostics.push(
           ...parseDiagnostics(
             [...result.stdout, ...result.stderr].join('\n'),
             primary,
-            decode(files, primary),
+            decode(translated ? result.files : files, primary),
           ),
         );
         const published =
@@ -461,13 +517,13 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
         if (job.running) throw new Error('A job is already running');
         const fuseInput = action === 'jedec' || action === 'compare';
         if (
-          !(fuseInput ? /\.jed$/i : /\.(pld|pds|v|sv|vhd|vhdl)$/i).test(source) ||
+          !(fuseInput ? /\.jed$/i : /\.(pld|pds|abl|v|sv|vhd|vhdl)$/i).test(source) ||
           !snapshot.files.some((file) => file.path === source)
         )
           throw new Error(
             fuseInput
               ? 'Select a JEDEC file'
-              : 'Select a CUPL, PALASM, Verilog or VHDL source file to build',
+              : 'Select a CUPL, ABEL-HDL, PALASM, Verilog or VHDL source file to build',
           );
         if (
           action === 'compare' &&
@@ -530,9 +586,9 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
           }
           return design;
         }
-        if (isPalasm(path))
+        if (isPalasm(path) || isAbel(path))
           return parseDesign(
-            compiled.get(path) === source ? decode(files, stem + '.cupl') : '',
+            compiled.get(path) === source ? decode(files, designText(path, stem)) : '',
             compiled.get(path) === source ? decode(files, stem + '.sim') : '',
             catalog,
           );

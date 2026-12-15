@@ -84,8 +84,22 @@ bool VerilogProject::isPalasm(const QString &path) {
     return QFileInfo(path).suffix().compare(QStringLiteral("pds"), Qt::CaseInsensitive) == 0;
 }
 
+bool VerilogProject::isAbel(const QString &path) {
+    return QFileInfo(path).suffix().compare(QStringLiteral("abl"), Qt::CaseInsensitive) == 0;
+}
+
+bool VerilogProject::isTranslated(const QString &path) {
+    return isPalasm(path) || isAbel(path);
+}
+
+QString VerilogProject::cuplText(const QString &source) {
+    if (isSource(source) || isAbel(source)) return companion(source, QStringLiteral("synth"));
+    if (isPalasm(source)) return companion(source, QStringLiteral("cupl"));
+    return source;
+}
+
 bool VerilogProject::isDesign(const QString &path) {
-    return isSource(path) || isPalasm(path) ||
+    return isSource(path) || isTranslated(path) ||
            QFileInfo(path).suffix().compare(QStringLiteral("pld"), Qt::CaseInsensitive) == 0;
 }
 

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: BSD-2-Clause
+     Source types that lincupl.desktop opens; installed into
+     share/mime/packages for shared-mime-info. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="text/x-cupl">
+    <sub-class-of type="text/plain"/>
+    <comment>CUPL source</comment>
+    <glob pattern="*.pld"/>
+  </mime-type>
+  <mime-type type="text/x-abel">
+    <sub-class-of type="text/plain"/>
+    <comment>ABEL-HDL source</comment>
+    <glob pattern="*.abl"/>
+  </mime-type>
+  <mime-type type="text/x-palasm">
+    <sub-class-of type="text/plain"/>
+    <comment>PALASM source</comment>
+    <glob pattern="*.pds"/>
+  </mime-type>
+</mime-info>

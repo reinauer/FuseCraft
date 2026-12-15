@@ -15,7 +15,10 @@ P20R8, ...), the ATF1502/1504/1508, the XC9500 and XC9500XL and the
 ispMACH 4000.  The front end evaluates
 the module's sets, constants and operators and writes its equations as
 CUPL source in <tt><i>name</i>.synth</tt>; the compiler phases, the
-fitters and the simulator then treat the design like a <tt>.pld</tt>.</p>
+fitters and the simulator then treat the design like a <tt>.pld</tt>.
+LinCUPL and WebCUPL open and compile <tt>.abl</tt> files like
+<tt>.pld</tt> files; the device and pins they show are those of the
+<tt>.synth</tt> file of the last build.</p>
 
 <pre class="syntax">cupl -j g22v10 counter.abl</pre>
 

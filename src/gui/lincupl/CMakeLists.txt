@@ -79,6 +79,12 @@ set(LINCUPL_SOURCES
 add_executable(lincupl ${LINCUPL_SOURCES})
 include(../common/app_icon.cmake)
 lincupl_app_icon(lincupl lincupl)
+# The source types named by MimeType= in lincupl.desktop.
+if(NOT APPLE AND NOT WIN32)
+    include(GNUInstallDirs)
+    install(FILES ../common/lincupl-mime.xml
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/mime/packages" RENAME lincupl.xml)
+endif()
 lincupl_action_icons(lincupl)
 include(../common/about_dialog.cmake)
 lincupl_about_dialog(lincupl)

@@ -209,8 +209,11 @@ bool TimingSimulationRunner::prepareProject(QString *errorOut) {
                          source.suffix().compare(QStringLiteral("sv"), Qt::CaseInsensitive) == 0;
     const bool vhdl = source.suffix().compare(QStringLiteral("vhd"), Qt::CaseInsensitive) == 0 ||
                       source.suffix().compare(QStringLiteral("vhdl"), Qt::CaseInsensitive) == 0;
-    if (!source.isFile() || (!verilog && !vhdl && source.suffix().compare(QStringLiteral("pld"), Qt::CaseInsensitive)))
-        return fail(errorOut, QStringLiteral("Timing simulation requires a saved CUPL, Verilog or VHDL source."));
+    const bool abel = source.suffix().compare(QStringLiteral("abl"), Qt::CaseInsensitive) == 0;
+    const bool palasm = source.suffix().compare(QStringLiteral("pds"), Qt::CaseInsensitive) == 0;
+    if (!source.isFile() || (!verilog && !vhdl && !abel && !palasm &&
+                             source.suffix().compare(QStringLiteral("pld"), Qt::CaseInsensitive)))
+        return fail(errorOut, QStringLiteral("Timing simulation requires a saved CUPL, ABEL-HDL, PALASM, Verilog or VHDL source."));
     // Copy the source and the include files it names, rather than recursively
     // copying a repository, build directory or unrelated user documents.
     QMap<QString, QByteArray> files;
@@ -236,8 +239,13 @@ bool TimingSimulationRunner::prepareProject(QString *errorOut) {
                                              QRegularExpression::MultilineOption | QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression verilogInclude(QStringLiteral(R"rx(^\s*`include\s+"([^"\r\n]+)")rx"),
                                                      QRegularExpression::MultilineOption);
+    // ABEL-HDL reads @include files relative to the file that names them.
+    static const QRegularExpression abelInclude(QStringLiteral(R"rx(@include\s+'([^'\r\n]+)')rx"),
+                                                  QRegularExpression::CaseInsensitiveOption);
     const QRegularExpression noIncludes(QStringLiteral("(?!)"));
-    const QRegularExpression &includePattern = vhdl ? noIncludes : verilog ? verilogInclude : include;
+    const QRegularExpression &includePattern = vhdl || palasm ? noIncludes : verilog ? verilogInclude
+                                               : abel ? abelInclude : include;
+    const bool includeRelativeToFile = verilog || abel;
     while (!queue.isEmpty()) {
         const QString path = queue.takeFirst();
         if (files.contains(path)) continue;
@@ -258,9 +266,9 @@ bool TimingSimulationRunner::prepareProject(QString *errorOut) {
             const auto match = matches.next();
             QString name = match.captured(1).isEmpty() ? match.captured(2) : match.captured(1);
             name.replace(QLatin1Char('\\'), QLatin1Char('/'));
-            const QString includeBase = verilog ? QFileInfo(path).absolutePath() : project;
+            const QString includeBase = includeRelativeToFile ? QFileInfo(path).absolutePath() : project;
             QFileInfo local(QDir::isAbsolutePath(name) ? name : QDir(includeBase).filePath(name));
-            if (!verilog && !local.isFile() && !name.contains(QLatin1Char('/')))
+            if (!includeRelativeToFile && !local.isFile() && !name.contains(QLatin1Char('/')))
                 local = QFileInfo(QDir(source.absolutePath()).filePath(name));
             if (verilog && !local.isFile()) {
                 for (const QString &directory : includeDirectories) {
@@ -285,7 +293,7 @@ bool TimingSimulationRunner::prepareProject(QString *errorOut) {
             const int group = match.captured(1).isEmpty() ? 2 : 1;
             const QString name = match.captured(group);
             if (!QDir::isAbsolutePath(name) || !QFileInfo(name).isFile()) continue;
-            const QString includeBase = verilog ? QFileInfo(it.key()).absolutePath() : project;
+            const QString includeBase = includeRelativeToFile ? QFileInfo(it.key()).absolutePath() : project;
             const QString relative = QDir(includeBase).relativeFilePath(QFileInfo(name).absoluteFilePath());
             if (QDir::isAbsolutePath(relative)) return fail(errorOut, QStringLiteral("Timing source files must share a filesystem root."));
             replacements.append({{match.capturedStart(group), match.capturedLength(group)}, relative});

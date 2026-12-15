@@ -736,6 +736,7 @@ void SimDocument::loadCompanionMetadata(const QString &contextFilePath) {
 
     for (const QString &cand : candidateBases) {
         QString pldPath = findCompanionFile(cand, QStringLiteral(".synth"));
+        if (pldPath.isEmpty()) pldPath = findCompanionFile(cand, QStringLiteral(".cupl"));
         if (pldPath.isEmpty()) pldPath = findCompanionFile(cand, QStringLiteral(".pld"));
         if (!pldPath.isEmpty()) {
             parsePldMetadataFile(pldPath, fields, pinMeta);
@@ -1656,6 +1657,7 @@ QString SimDocument::serializeSi(const QString &targetSiPath) const {
         }
         for (const QString &cb : candBases) {
             QString pld = findCompanionFile(cb, QStringLiteral(".synth"));
+            if (pld.isEmpty()) pld = findCompanionFile(cb, QStringLiteral(".cupl"));
             if (pld.isEmpty()) pld = findCompanionFile(cb, QStringLiteral(".pld"));
             if (!pld.isEmpty()) parsePldMetadataFile(pld, externalFields, dummyPins);
             const QString sim = findCompanionFile(cb, QStringLiteral(".sim"));
