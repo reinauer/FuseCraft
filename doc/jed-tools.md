@@ -806,6 +806,45 @@ that replay it, and exits with status 1. An indeterminate compared output
 or a failed transition exits with status 2, after the trace that reached
 it.
 
+### Matching registers
+
+```sh
+jedcompare --registers original.pof converted.jed
+jedcompare --registers -i 16 original.jed revised.jed
+```
+
+`--registers` proves two maps equivalent at their pins from power-up on,
+for any number of inputs and registers, where the exhaustive modes stop
+at their limits. It works on the logic `jedsim` decodes from both maps,
+with every input pin and every register a variable of binary decision
+diagrams. A register may correspond to a register of the other map, or
+to its complement where their power-up levels differ. The comparison
+starts with all registers of a known power-up level in one group and
+splits a group while its registers differ in their clock, their next
+value, or their asynchronous reset and preset, as functions of the
+inputs and the groups. When no group splits any more, the groups hold at
+power-up and after every input step. The maps are then equivalent if
+each output pin has the same output enable, open-drain release and
+value under these groups. A pin read back while its output is released
+counts as an input.
+
+A difference that depends on no register is a counterexample: the
+comparison prints the input levels and exits with status 1. Any other
+difference, a register whose power-up level is unknown that an output
+depends on, logic that feeds back on itself without a register, or
+functions too large to build, make the result inconclusive (status 2),
+without a claim that the maps differ; the exhaustive modes may still
+decide them. Maps of different packages are not compared. `-i` leaves
+pins out as in the other modes. `--registers` cannot be combined with
+`--sequential`, `--sample` or the preload options.
+
+The report gives the compared outputs, the inputs, the registers of
+each map and how many groups have registers in both:
+
+```text
+Equivalent from power-up: 19 outputs, 34 inputs, registers 90 and 90 (90 matched)
+```
+
 ## XC9500XL fuse maps
 
 `jedsim`, `jedcompare` and `csim -f` read the JEDEC files of the 3.3 V

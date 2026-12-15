@@ -46,7 +46,7 @@ and [static hosting setup](doc/webcupl-hosting.md).
 | `csim` | The simulator: runs the vectors of a `.si` file against the compiled design, or against the fuse map of a `.jed` file |
 | `jedinspect` | Inspects JEDEC fuse maps, prints fuse ranges and compares fuse states; supports JSON output |
 | `jededit` | Sets, clears or toggles fuses and rewrites JEDEC files in canonical form with fresh checksums |
-| `jedcompare` | Checks combinational or sequential JEDEC pin equivalence and reports counterexamples |
+| `jedcompare` | Checks combinational or sequential JEDEC pin equivalence, also by matching the registers of two maps, and reports counterexamples |
 | `jedsim` | Steps a fuse map or recovers equations, CUPL, Verilog and VHDL. Use `--formats FILE` to check available outputs |
 | `jed2pld` | Converts JEDEC files to CUPL, OPAL, GALasm and other source formats with pin labels and optional strict validation |
 | `jed2svf` | Writes SVF or XSVF files that JTAG players use to program ATF150x, XC9500XL, XC9500 and ispMACH 4000 CPLDs from a fuse map, and plays such files back into a fuse map |

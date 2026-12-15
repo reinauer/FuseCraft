@@ -8,6 +8,7 @@
 #include "locate.h"
 #include "cli.h"
 #include "jedcompare_seq.h"
+#include "jedequiv.h"
 
 #include <errno.h>
 #include <stdlib.h>
@@ -20,12 +21,15 @@ static void usage(FILE *out)
                  "                   [--preload-left MAP] [--preload-right MAP]]\n"
                  "                  [--sample N [--sample-length L] [--seed S] [--sample-start K]]\n"
                  "                  LEFT RIGHT\n"
+                 "       jedcompare [-u LIBRARY] [-d DEVICE] [-i PINS] --registers LEFT RIGHT\n"
                  "       jedcompare [-u LIBRARY] [-d DEVICE] --list-state FILE\n"
                  "Prove physical pin equivalence of two JEDEC files.\n"
                  "Uses the same JEDEC device decoders and simulation model as csim -f.\n"
                  "The default checks every combinational binary input and output enable (0/1/Z).\n"
                  "--sequential explores all reachable paired states from configured power-up.\n"
                  "Sequential mode includes physical output feedback and prints shortest input traces.\n"
+                 "--registers proves equivalence from power-up for any number of inputs by\n"
+                 "matching the registers of the two maps; inconclusive if they do not match.\n"
                  "--list-state lists raw storage names and configured power-up values.\n"
                  "--preload-left/right MAP sets initial storage, e.g. 'MC1=s,MC2=!s,MC3=1'.\n"
                  "Named seed bits are shared across both designs and exhaustively enumerated.\n"
@@ -163,7 +167,7 @@ int main(int argc, char **argv)
     const char *preload[2] = {NULL, NULL};
     jed_ignore_t ignore;
     jed_sample_t sample = {0, JED_SAMPLE_DEFAULT_LENGTH, 1, 0};
-    int sequential = 0, sequential_limits = 0, list_state = 0, sample_options = 0;
+    int sequential = 0, sequential_limits = 0, list_state = 0, sample_options = 0, registers = 0;
     int limited = 0;
     int npaths = 0, options = 1, result = 2;
 
@@ -188,6 +192,8 @@ int main(int argc, char **argv)
             max_inputs = (unsigned)value;
         } else if (options && strcmp(arg, "--sequential") == 0 && !sequential) {
             sequential = 1;
+        } else if (options && strcmp(arg, "--registers") == 0 && !registers) {
+            registers = 1;
         } else if (options && strcmp(arg, "--list-state") == 0 && !list_state) {
             list_state = 1;
         } else if (options && strcmp(arg, "--preload-left") == 0 && i + 1 < argc && !preload[0]) {
@@ -228,7 +234,8 @@ int main(int argc, char **argv)
         strlen(device) >= sizeof(device_name) || (sequential_limits && !sequential) ||
         (!sequential && ignore.highest >= SIM_TRUTH_PINS) ||
         (sample_options && !sample.count) || (list_state && (sample.count || ignore.count)) ||
-        sample.start > UINT64_MAX - sample.count)
+        sample.start > UINT64_MAX - sample.count ||
+        (registers && (sequential || list_state || sample.count)))
         goto bad_usage;
     for (size_t i = 0; i <= strlen(device); i++)
         device_name[i] = device[i] >= 'A' && device[i] <= 'Z' ? device[i] - 'A' + 'a' : device[i];
@@ -242,6 +249,20 @@ int main(int argc, char **argv)
     }
     if (list_state) {
         result = jedcompare_list_state(paths[0], library, device_name);
+        goto done;
+    }
+    if (registers) {
+        jedequiv_stats_t stats;
+        result = jedequiv_files(paths[0], paths[1], library, device_name, &ignore, &stats,
+                                stdout, error, sizeof(error));
+        if (result == 2) {
+            fprintf(stderr, "jedcompare: inconclusive: %s\n", error);
+        } else if (result == 0) {
+            jedcompare_print_ignored(stats.outputs, &ignore);
+            printf("Equivalent from power-up: %u outputs, %u inputs, registers %u and %u "
+                   "(%u matched)\n", stats.outputs, stats.inputs, stats.registers[0],
+                   stats.registers[1], stats.matched);
+        }
         goto done;
     }
     if (sequential) {
