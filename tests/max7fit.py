@@ -24,6 +24,16 @@ output is disabled, the level driven from outside). The fit report names
 the global resources, and the POF is again proven equivalent to the
 ATF150x fit.
 
+Shared expanders: two buried nodes, each the complement of one product
+term, that several sums read take no cell of their own but row 0 of a
+cell of their LAB; a sum that reads one of them itself (not its
+complement) takes its literals. The fit report names them and the sums
+that go through them, jedsim decodes them back (!EXPn), and the POF is
+proven equivalent to the ATF150x fit. A register with a clock enable of
+one product term keeps it on its cell's term. An output on the first cell
+of a LAB, which no cell can lend terms to, keeps four of its eight terms
+and takes the rest from one more cell.
+
 max7fit refuses a pin of the JTAG port while the port is on, and takes
 it with PROPERTY ALTERA { jtag = off; }; a design larger than the part
 does not fit (cupl reports it); a register on a pin declared active low
@@ -149,6 +159,29 @@ z.oe = !a3;
 v = z & a2;
 """
 
+EXPANDERS = """Name expanders; Partno none; Date 12/15/26; Revision 01; Designer LinCUPL; Company LinCUPL;
+Assembly none; Location none;
+Device epm7032splcc44;
+pin 43 = clk;
+pin = [a, b, c, d, f, g, h];
+pin = [y0..4];
+pin = q;
+pinnode = [e0, e1];
+/* two terms that several sums read in their complement */
+!e0 = a & b & c;
+!e1 = d & !f & g;
+y0 = e0 & d & f # a & d & !g # b & f & h # c & !d & g # !a & !b & h;
+y1 = e0 & e1 & h # a & !f & g # !b & d & h # c & f & !h # !c & !d & !g;
+y2 = e1 & a & !h # e0 & g & !a # b & c & !d # !f & !g & h # a & b & f;
+y3 = e0 & e1 # a & b & d & h # !a & f & g;
+/* the term itself */
+y4 = !e0 & h # !e1 & a;
+/* a clock enable of one product term */
+q.d = d $ f;
+q.ck = clk;
+q.ce = a & !h;
+"""
+
 
 def main():
     global checks
@@ -174,6 +207,35 @@ def main():
         t = re.search(r'(?m)^t\s+18\s+LC\d+\s+([0-9a-f]{4})', fit)
         assert t and int(t.group(1), 16) & 0x120 == 0x120, fit     # T flip-flop, term clock
         checks += 4
+
+        # shared expanders, decoded back and proven equivalent
+        fit, out = prove(bindir, work, 'expanders', EXPANDERS, 'epm7032splcc44', 'f1502plcc44')
+        assert re.search(r'(?m)^Shared expanders\s+2 ', fit), fit
+        for e in ('e0', 'e1'):
+            assert re.search(rf'(?m)^{e}\s+-\s+shared expander in LAB A$', fit), fit
+        assert re.search(r'(?m)^y1\s+\d+\s+LC\d+\s+\w+, through a shared expander$', fit), fit
+        assert re.search(r'(?m)^y4\s+\d+\s+LC\d+\s+\w+$', fit), fit       # the literals of the term
+        assert 'Logic: 6 macrocells, 1 registers' in fit, fit
+        ew = work / 'expanders-epm7032splcc44'
+        eq = run(bindir, ['jedsim', '--equations', 'expanders.pof'], ew)
+        exps = re.findall(r'(?m)^!(EXP\d+)\s+=>', eq)
+        assert len(exps) == 2 and all(re.search(rf'(?m)^\s+(# )?{x} & ', eq) for x in exps), eq
+        assert re.search(r'(?m)^\w+\.ce\s+=>', eq), eq
+        q = re.search(r'(?m)^q\s+\d+\s+LC\d+\s+([0-9a-f]{4})', fit)
+        assert q and int(q.group(1), 16) & 0x28 == 0x08, fit      # global clock, enable term
+        checks += 5
+
+        # the first cell of a LAB keeps four terms of eight
+        sw = work / 'split'
+        sw.mkdir()
+        (sw / 'sp.pld').write_text('Name sp; Device epm7032splcc44;\npin 4 = y; pin = [a0..7];\n'
+                                   'y = a0 & a1 # a2 & a3 # a4 & a5 # a6 & a7 # a0 & a2 & a4 # a1 & a3 & a5\n'
+                                   '  # a2 & a5 & a7 # a0 & a6 & !a3;\n')
+        run(bindir, ['cupl', '-jx', 'sp.pld'], sw)
+        fit = (sw / 'sp.fit').read_text()
+        assert 'Logic: 2 macrocells, 0 registers, 9 product terms' in fit, fit
+        assert re.search(r'(?m)^y\s+4\s+LC1\s+\w+$', fit) and re.search(r'(?m)^y\$sum\s+-\s+LC\d+\s+\w+$', fit), fit
+        checks += 1
 
         # JTAG pins: TDI of the PLCC84 is pin 14
         jw = work / 'jtag'
