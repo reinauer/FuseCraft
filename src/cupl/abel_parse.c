@@ -1776,7 +1776,12 @@ static int lhs_target(parser *p, int ext, int assign, int *target)
         *target = reg ? ATG_PIN_REG : ATG_PIN_COM;
         return 1;
     }
-    if (reg) {
+    if (reg && (ext == AX_D || ext == AX_T || ext == AX_J || ext == AX_K || ext == AX_S ||
+                ext == AX_R)) {
+        /* older sources write the inputs of a flip-flop with := */
+        abel_warning(p->diag, p->c->file, p->c->line,
+                     ":= with the dot extension .%s is taken as =", abel_ext_name(ext));
+    } else if (reg) {
         abel_error(p->diag, p->c->file, p->c->line,
                    "use = (not :=) with the dot extension .%s", abel_ext_name(ext));
         return 0;
@@ -1984,7 +1989,9 @@ static int outputs_of(parser *p, abel_val v, int assign, outputs *o, const char 
         /* the header may name !s: its values are those of !s */
         o->low[i] = pin_level && sg->active_low;
         o->flip[i] = neg ^ o->low[i];
-        int now = abel_n_ref(p->c->net, x->a, AX_NONE);
+        /* the present state is the register's, also where the pin
+         * could be read instead */
+        int now = abel_n_ref(p->c->net, x->a, AX_FB);
         o->cur[i] = o->low[i] ? abel_n_not(p->c->net, now) : now;
         o->hold[i] = (sg->attrs & (AA_REG_T | AA_REG_JK | AA_REG_SR)) != 0;
     }
@@ -2183,6 +2190,30 @@ static void state_statement(parser *p, diagram *g, int cond)
     }
 }
 
+/* the state register read from its registers (.FB), also where the
+ * pins could be read instead */
+static abel_val register_feedback(parser *p, abel_val v)
+{
+    if (v.kind != AV_BIT && v.kind != AV_SET) return v;
+    abel_net *n = p->c->net;
+    abel_val r = v.kind == AV_BIT ? abel_v_bit(p->c, 0) : abel_v_set(p->c, v.n);
+    for (int i = 0; i < v.n; i++) {
+        int x = v.bits[i], neg = 0;
+        const abel_node *q = abel_net_node(n, x);
+        if (q->op == AN_NOT) {
+            neg = 1;
+            q = abel_net_node(n, q->a);
+        }
+        if (q->op == AN_REF && q->b == AX_NONE) {
+            x = abel_n_ref(n, q->a, AX_FB);
+            if (neg) x = abel_n_not(n, x);
+        }
+        r.bits[i] = x;
+    }
+    r.special = v.special;
+    return r;
+}
+
 /* STATE_DIAGRAM state_register [-> state_outputs] states */
 static void state_diagram(parser *p)
 {
@@ -2205,6 +2236,8 @@ static void state_diagram(parser *p)
     }
     if (assign == AO_ASSIGN)
         for (int i = 0; i < g.next.n; i++) g.next.hold[i] = 0;
+    /* with -> state_outputs, the state register may be inputs */
+    abel_val present = assign == AO_REGASSIGN ? register_feedback(p, g.state) : g.state;
     for (;;) {
         if (is_kw(&p->tok, AK_ASYNC_RESET) || is_kw(&p->tok, AK_SYNC_RESET)) {
             reset_statement(p);
@@ -2226,7 +2259,7 @@ static void state_diagram(parser *p)
         }
         p->c->file = sfile;
         p->c->line = sline;
-        abel_val in = abel_v_binary(p->c, AO_EQ, g.state, sv);
+        abel_val in = abel_v_binary(p->c, AO_EQ, present, sv);
         int here = abel_v_is_error(in) ? 0 : abel_v_to_cond(p->c, in);
         while (!is_kw(&p->tok, AK_STATE) && !section_start(&p->tok))
             state_statement(p, &g, here);

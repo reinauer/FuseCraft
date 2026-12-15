@@ -171,6 +171,11 @@ ispMACH 4000) get their fuse map from the fitter and do not take them.
 | PALs of fixed polarity | `p16l8`, `p16h8`, `p16r4`, `p16r6`, `p16r8`, `p20l8`, `p20l10`, `p20r4` ... (DIP) | `P16L8`, `P16R4`, `P20R8` ... |
 | XC9500, XC9500XL | `xc9536pc44` ... `xc95288xlpq208` | the CUPL device or the part number, for example `XC9572-7-PC84` |
 | ispMACH 4000 | `lc4032v-tq44` ... `lc4512c-tq176` | the CUPL device or the part number, for example `LC4256V-75T100I` |
+| ATV750, ATV2500 | `v750`, `v750b` ..., `v2500`, `v2500b` ... | `P750`, `P750B`, `P2500`, `P2500B` ... |
+| MACH 1xx-4xx | `mach110` ... `mach465` (fitted by `machfitr`) | the CUPL device; `MACH215A` and the like for `mach215` |
+| EPLDs | `ep300`, `ep320`, `ep600`, `ep900`, `ep1800` ... | `E0320`, `E0600`, `E1800` ... |
+| Signetics IFL | `f153`, `f173`, `f100`, `f159`, `f167`, `f105` ... | `F153`, `F82S153`, `F159`, `F82S159` ... |
+| other PALs of the library | `p20ra10`, `p20x4`, `p20x8`, `p20x10`, `p18cv8`, `p16hd8`, `p32vx10`, `p22v10lcc` ... | the CUPL device name |
 
 A `device` string that is a CUPL device name is used as it is.
 
@@ -178,9 +183,36 @@ On the PLDs every pin needs a number. On the ATF150x a pin without a
 number is placed by the fitter, and a registered `node` becomes a buried
 macrocell (`PINNODE`).
 
-On the GAL22V10 (DIP), nodes 25 and 26 are the global asynchronous
-reset and synchronous preset terms: `reset node 25;` with
+On the GAL22V10, nodes 25 and 26 (29 and 30 in PLCC) are the global
+asynchronous reset and synchronous preset terms: `reset node 25;` with
 `reset = r;` resets every register while `r` is 1.
+
+The devices of the last five rows are described by the device library:
+each pin offers what the library gives its macrocell. A sum term or
+register of fixed polarity sets *P* (see below), one of programmable
+polarity is chosen as on the GAL22V10. The dot extensions are those of
+the pin: `.CLK` is a product term where the macrocell has one and
+otherwise must be the device's clock pin (EP600: pin 1 for pins 3 to
+10, pin 13 for pins 15 to 22); `.OE` is a product term, and the output
+enable pin, where there is one, is left out of it because it acts on
+the outputs anyway. `.RE` and `.PR` are the asynchronous reset and
+preset where the macrocell has them, else the synchronous ones (the
+ATV750 has a synchronous preset). A flip-flop without a D input takes
+the next state through T, J/K or S/R. Where the macrocell has pin
+feedback (`.io`), a registered output with an output enable is read at
+its pin, as on the ATF150x.
+
+Buried registers have the device's ABEL-HDL node numbers:
+
+| Device | ABEL-HDL nodes | CUPL nodes |
+|---|---|---|
+| ATV750 | 26..35: the buried register of pins 14..23 | 25..34 |
+| ATV2500 | 217..240 (Q1) and 41..64 (Q2) of pins 4..36 | 65..88 and 41..64 |
+| MACH | without numbers, placed by the fitter | |
+
+Other numbered nodes of these devices, such as the preset terms of the
+F159 or the input registers of the P19R8R, are reported as not
+supported; so are the PROMs.
 
 ## Polarity
 
@@ -212,6 +244,7 @@ the equations translate as follows:
 | GAL16V8, GAL20V8 | always inverted (`'buffer'` cannot change this) | as on the GAL22V10 |
 | ATF150x, XC9500, ispMACH 4000 | not inverted | not inverted |
 | PALs of fixed polarity | inverted (R types) | inverted (L and R types), not inverted (H types) |
+| devices of the library | as the library gives the pin; if programmable, as on the GAL22V10 | as the library gives the pin; if programmable, as on the GAL22V10 |
 
 The choice matters where it is visible: a register resets to 0, so after
 power-up, `.AR` and `.SP` the pin shows *P*.
@@ -300,8 +333,10 @@ state_diagram [s1, s0]
   state 3: if c then 0;
 ```
 
-The state register is a set of registered signals, read at their pins;
-state values are numbers or constants. Equations in a state are ANDed
+The state register is a set of registered signals, read at their pins
+through the register feedback (`.FB`), also where an output enable and
+pin feedback would make a plain reference read the pin itself; state
+values are numbers or constants. Equations in a state are ANDed
 with being in that state, `with` equations with the transition as well.
 `if` chains and nested blocks work as in the language reference; a `;`
 before `else` and a missing `endwith` are accepted as well. `case`
@@ -379,7 +414,8 @@ don't-care set is still not used for minimization yet: the outputs are
   at the end of a pin list, `;` after `declarations` and `equations`,
   `else` right after a `when` equation without its `;`, a `title`
   before `module`, a string opened with `` ` `` and closed with `'`,
-  `name property '...';`, the module's own `interface (...)`
+  `:=` with `.D`, `.T`, `.J`, `.K`, `.S` and `.R` (taken as `=`, with a
+  warning), `name property '...';`, the module's own `interface (...)`
   statement, which is ignored when the module is compiled by itself,
   `in` as a name, `.ck` for `.clk`, a lone `;` among the declarations,
   and declarations of set names such as `[a3..a0] pin 2..5;`.

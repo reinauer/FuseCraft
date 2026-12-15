@@ -205,6 +205,124 @@ q1.d = q0; q0.d = a;
 y1 = a & b;
 y2 = a # q1;
 '''),
+    # the 22V10 in PLCC: the global reset and preset are nodes 29 and 30
+    ('globals_lcc', 'g22v10lcc', r'''
+module globals_lcc
+clk, a, r, s pin 2, 3, 4, 5;
+q1, q2 pin 27, 26 istype 'reg';
+reset, preset node 29, 30;
+equations
+[q1, q2].clk = clk;
+q1 := a; q2 := !a;
+reset = r;
+preset = s & !r;
+end
+''', r'''
+PIN 2 = clk; PIN 3 = a; PIN 4 = r; PIN 5 = s;
+PIN 27 = q1; PIN 26 = q2;
+q1.d = a; q2.d = !a;
+q1.ar = r; q2.ar = r;
+q1.sp = s & !r; q2.sp = s & !r;
+'''),
+    # ATV750: product term clocks and resets, the buried register of pin
+    # 23 is node 35 (CUPL node 34), .PR is the synchronous preset
+    ('v750', 'v750', r'''
+module v750
+clk, a, b, r, s pin 1, 2, 3, 4, 5;
+!y pin 23 istype 'com';
+q pin 22 istype 'reg';
+bq node 35 istype 'reg';
+equations
+q.clk = clk;
+bq.clk = clk & a;
+q := a & bq; q.re = r;
+bq := b # q;
+[q, bq].pr = s;
+y = a $ b;
+end
+''', r'''
+PIN 1 = clk; PIN 2 = a; PIN 3 = b; PIN 4 = r; PIN 5 = s;
+PIN 23 = !y; PIN 22 = q; PINNODE 34 = bq;
+y = a $ b;
+q.d = a & bq; q.ck = clk; q.ar = r; q.sp = s;
+bq.d = b # q; bq.ck = clk & a; bq.sp = s;
+'''),
+    # ATV2500: the registers of pin 4 are nodes 217 (CUPL 65) and 41
+    ('v2500', 'v2500', r'''
+module v2500
+clk, a, b, r pin 1, 2, 3, 17;
+y pin 4 istype 'com';
+q1 node 217 istype 'reg';
+q2 node 41 istype 'reg';
+z pin 5 istype 'reg';
+equations
+[q1, q2, z].clk = clk;
+q1 := a;
+q2 := q1 & b;
+z := q2; z.ar = r;
+y = q1 $ q2;
+end
+''', r'''
+PIN 1 = clk; PIN 2 = a; PIN 3 = b; PIN 17 = r;
+PIN 4 = y; PINNODE 65 = q1; PINNODE 41 = q2; PIN 5 = z;
+q1.d = a; q1.ck = clk;
+q2.d = q1 & b; q2.ck = clk;
+z.d = q2; z.ck = clk; z.ar = r;
+y = q1 $ q2;
+'''),
+    # PAL20RA10: product term clock, reset, preset and enable; the enable
+    # pin 13 acts on every output
+    ('ra10', 'p20ra10', r'''
+module ra10
+c, a, b, r, s, oe pin 2, 3, 4, 5, 6, 13;
+q pin 23 istype 'reg';
+y pin 22 istype 'com';
+equations
+q.clk = c & a;
+q := b; q.ar = r; q.ap = s & !r;
+q.oe = !oe & a;
+y = a & b; y.oe = !oe;
+end
+''', r'''
+PIN 2 = c; PIN 3 = a; PIN 4 = b; PIN 5 = r; PIN 6 = s; PIN 13 = oe;
+PIN 23 = q; PIN 22 = y;
+q.d = b; q.ck = c & a; q.ar = r; q.ap = s & !r; q.oe = a;
+y = a & b;
+'''),
+    # XOR PAL: the outputs invert the macrocell, so the macrocell holds
+    # the complement; an operand of the XOR is complemented instead of it
+    ('xorpal', 'p20x8', r'''
+module xorpal
+clk, a, b, c, oe pin 1, 2, 3, 4, 13;
+q pin 17 istype 'reg';
+y pin 14 istype 'com';
+equations
+q.clk = clk;
+q := (a & b) $ (q & c);
+y = a # b;
+end
+''', r'''
+PIN 1 = clk; PIN 2 = a; PIN 3 = b; PIN 4 = c; PIN 13 = oe;
+PIN 17 = !q; PIN 14 = !y;
+q.d = (a & b) $ (q # !c);
+y = !a & !b;
+'''),
+    # PLS153: programmable polarity and an enable term on every output
+    ('f153', 'f153', r'''
+module f153
+a, b, c pin 1, 2, 3;
+!y pin 19;
+z pin 18;
+equations
+y = a & b # c;
+z = a $ b; z.oe = c;
+end
+''', r'''
+PIN 1 = a; PIN 2 = b; PIN 3 = c;
+PIN 19 = !y; PIN 18 = z;
+y = a & b # c;
+z = a $ b; z.oe = c;
+'''),
     # the CPLD families with their own fitters
     ('xc95', 'xc9536pc44', r'''
 module xc95
@@ -507,6 +625,11 @@ y0 = !d3 & !d2 & !d1 & !d0 # d3 & d2 & !d1 & !d0;
 
 # (ABEL-HDL source, device or None, expected message)
 ERRORS = [
+    ('module e\na, b pin 2, 3;\npa node 24;\ny pin 19;\nequations\npa = a;\ny = b;\nend\n',
+     'f159', 'error: pa: node 24 of this device is not supported'),
+    ('module e\nclk, a pin 1, 2;\nq node 40 istype \'reg\';\ny pin 23;\nequations\n'
+     'q.clk = clk;\nq := a;\ny = q;\nend\n', 'v750',
+     'error: q: node 40 is not a buried register of this device'),
     ('module e\na pin 2;\ny pin 23;\nequations\ny = a & b;\nend\n', 'g22v10',
      'e.abl:5: error: b is not declared'),
     ('module e\na, b pin 2, 3;\ny1, y0 pin 23, 22;\nequations\n[y1, y0] = [a, b, a];\nend\n',
@@ -514,8 +637,8 @@ ERRORS = [
     ('module e\na pin 2;\ny pin 23;\nequations\ny = a;\nend\n', None, 'error: no device'),
     ('module e\na pin 2;\ny pin;\nequations\ny = a;\nend\n', 'g22v10',
      'e.abl:3: error: y needs a pin number on this device'),
-    ('module e\nclk, a pin 1, 2;\nq pin 23 istype \'reg\';\nequations\nq.D := a;\nend\n',
-     'g22v10', 'e.abl:5: error: use = (not :=) with the dot extension .d'),
+    ('module e\nclk, a pin 1, 2;\nq pin 23 istype \'reg\';\nequations\nq.oe := a;\nend\n',
+     'g22v10', 'e.abl:5: error: use = (not :=) with the dot extension .oe'),
     ('module e\nclk, a, r pin 1, 2, 3;\n!q pin 23 istype \'reg,buffer\';\nequations\n'
      'q := a;\nq.clk = clk;\nq.ACLR = r;\nend\n', 'g22v10',
      'error: q: this device has no asynchronous preset of the register'),
@@ -628,13 +751,15 @@ end
 def check_devices(cupl, library, root):
     """Device statements with part numbers; returns the failures."""
     failures = 0
-    for index, (part, device) in enumerate([('XC9536-10-PC44', 'xc9536pc44'),
-                                            ('LC4032V-75T44I', 'lc4032v-tq44'),
-                                            ('P16R4', 'p16r4')]):
+    for index, (part, device, pins) in enumerate([
+            ('XC9536-10-PC44', 'xc9536pc44', ' 2, 3, 19'), ('LC4032V-75T44I', 'lc4032v-tq44',
+            ' 2, 3, 19'), ('P16R4', 'p16r4', ' 2, 3, 19'), ('P750', 'v750', ' 2, 3, 19'),
+            ('P2500', 'v2500', ' 2, 3, 4'), ('E0320', 'ep320', ' 2, 3, 19'),
+            ('F82S153', 'f153', ' 2, 3, 19'), ('MACH215A', 'mach215', '')]):
         work = root / f'device{index}'
         work.mkdir()
-        (work / 'd.abl').write_text(f"module d\ndevice '{part}';\na, b pin 2, 3;\n"
-                                    f"y pin 19;\nequations\ny = a & b;\nend\n")
+        (work / 'd.abl').write_text(f"module d\ndevice '{part}';\na, b, y pin{pins};\n"
+                                    f"equations\ny = a & b;\nend\n")
         rc, out = run([cupl, '-j', '-u', library, 'd.abl'], work)
         synth = work / 'd.synth'
         if rc != 0 or f'Device   {device};' not in (synth.read_text() if synth.exists() else ''):
