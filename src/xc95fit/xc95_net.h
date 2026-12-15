@@ -135,11 +135,28 @@ typedef struct {
     int xor_plain;          /* a sum XORed with a term is never inverted (MAX 7000) */
     int oe_literal;         /* an output enable that is not a single literal gets a
                              * node of its own (MAX 7000) */
+    int t_plain;            /* a T register has no XOR term (MAX 7000) */
+    /* the product terms of the sum a macrocell holds for node n in a form
+     * (reg 0 comb, 1 D, 2 T; the sum inverted; with an XOR term), its
+     * controls taking some of the macrocell's (MAX 7000); NULL: the
+     * macrocells of a function are weighed as one per five terms */
+    int (*cell_rows)(const void *ctx, const XNet *net, const XNode *n, int reg, int inv, int xor_term);
+    const void *cell_rows_ctx;
+    int pad_takes;          /* a pad node that buffers or inverts a node takes
+                             * its logic even where other nodes read it too:
+                             * 1 the first such pad, 2 the last */
+    int ce_term;            /* the clock enable may stay a product term though the
+                             * XC9500 has none (MAX 7000) */
+    int expanders;          /* a buried node that is one product term or its
+                             * complement costs no macrocell (a shared expander,
+                             * MAX 7000): it is collapsed only where its users
+                             * need no more macrocells for it */
 } XMapOptions;
 
 typedef struct {
     int macrocells, registers, pterms, sum_terms, xor_terms, control_terms;
     int collapsed, split_nodes, control_nodes;
+    int pad_choices;        /* nodes several pads could take (opt->pad_takes) */
     int extracted;          /* nodes made for shared logic */
     int unused;             /* buried nodes nothing reads, removed */
     int gck[3], n_gck;      /* signals on the global nets */
