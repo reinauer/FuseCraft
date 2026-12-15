@@ -2066,6 +2066,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/automatic_minimize.py"
             "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(automatic_minimize PROPERTIES TIMEOUT 120)
+    add_test(NAME demorgan_storage
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/demorgan_storage.py"
+            "$<TARGET_FILE_DIR:cupl>")
+    set_tests_properties(demorgan_storage PROPERTIES TIMEOUT 300)
     add_test(NAME csim_pal18g8
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_pal18g8.py"
                 "$<TARGET_FILE_DIR:cupl>")
