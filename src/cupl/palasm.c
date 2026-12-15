@@ -21,6 +21,7 @@
 #include "palasm_input.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <setjmp.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -79,7 +80,7 @@ typedef struct {
 
 enum {
     T_END, T_IDENT, T_ASSIGN, T_REG, T_AND, T_OR, T_XOR, T_XNOR, T_NOT,
-    T_LP, T_RP, T_DOT, T_NUMBER
+    T_LP, T_RP, T_DOT, T_NUMBER, T_LB, T_RB, T_COMMA, T_RANGE
 };
 
 typedef struct {
@@ -388,14 +389,52 @@ static int is_power_pin(const char *name)
 
 static void check_name(pal_t *p, const char *name, int line, int col)
 {
-    size_t length = strlen(name);
+    size_t length = strcspn(name, "[");
     if (!length) fail_at(p, line, col, "a signal name is missing");
     if (length >= PAL_NAME_MAX)
         fail_at(p, line, col, "the signal name '%s' is longer than %d characters",
                 name, PAL_NAME_MAX - 1);
-    for (const char *c = name; *c; c++)
+    for (const char *c = name; c < name + length; c++)
         if (!name_char((unsigned char)*c))
             fail_at(p, line, col, "'%s' is not a valid signal name", name);
+}
+
+/* "D[3]": the name of one bit of a vector */
+static void element_name(pal_t *p, char *out, const char *base, int index, int line, int col)
+{
+    int n = snprintf(out, PAL_NAME_MAX, "%s[%d]", base, index);
+    if (n < 0 || n >= PAL_NAME_MAX)
+        fail_at(p, line, col, "the signal name '%s[%d]' is longer than %d characters",
+                base, index, PAL_NAME_MAX - 1);
+}
+
+/* Indices of a vector: "3..0", "0..3", "7,5,1..0".  Returns the count. */
+static int parse_index_list(pal_t *p, const char *text, int *out, int max, int line, int col)
+{
+    int count = 0;
+    const char *c = text;
+    for (;;) {
+        char *end;
+        long first = strtol(c, &end, 10);
+        if (end == c || first < 0 || first > 9999)
+            fail_at(p, line, col, "'%s' is not a list of numbers", text);
+        long last = first;
+        c = end;
+        if (c[0] == '.' && c[1] == '.') {
+            last = strtol(c + 2, &end, 10);
+            if (end == c + 2 || last < 0 || last > 9999)
+                fail_at(p, line, col, "'%s' is not a list of numbers", text);
+            c = end;
+        }
+        for (long i = first;; i += first <= last ? 1 : -1) {
+            if (count == max) fail_at(p, line, col, "'%s' has more than %d entries", text, max);
+            out[count++] = (int)i;
+            if (i == last) break;
+        }
+        if (*c == '\0') return count;
+        if (*c != ',') fail_at(p, line, col, "'%s' is not a list of numbers", text);
+        c++;
+    }
 }
 
 static void add_signal(pal_t *p, const char *written, int pin, int node, int line, int col)
@@ -443,11 +482,34 @@ static int is_mach(const char *device)
 }
 
 /* CUPL names: the PALASM name, unless it is a CUPL keyword */
+static int cupl_name_taken(const pal_t *p, int self, const char *name)
+{
+    for (int i = 0; i < p->nsignals; i++) {
+        if (i == self) continue;
+        if (strcmp(p->signals[i].name, name) == 0) return 1;
+        if (i < self && strcmp(p->signals[i].cupl, name) == 0) return 1;
+    }
+    return 0;
+}
+
 static void assign_cupl_names(pal_t *p)
 {
     for (int i = 0; i < p->nsignals; i++) {
         pal_signal_t *s = &p->signals[i];
         strcpy(s->cupl, s->name);
+        char *bracket = strchr(s->cupl, '[');
+        if (bracket) {
+            /* D[3] is D3 in CUPL, or D3_ if a signal is called D3 */
+            char *close = strchr(bracket, ']');
+            if (close) *close = '\0';
+            memmove(bracket, bracket + 1, strlen(bracket + 1) + 1);
+            while (cupl_name_taken(p, i, s->cupl)) {
+                size_t n = strlen(s->cupl);
+                if (n + 2 > sizeof(s->cupl)) fail_at(p, s->line, 0, "cannot rename '%s'", s->name);
+                s->cupl[n] = '_';
+                s->cupl[n + 1] = '\0';
+            }
+        }
         int reserved = 0;
         for (size_t k = 0; k < sizeof(k_cupl_reserved) / sizeof(k_cupl_reserved[0]); k++)
             if (strcmp(s->name, k_cupl_reserved[k]) == 0) reserved = 1;
@@ -508,17 +570,58 @@ static void parse_pin_declaration(pal_t *p, char *rest, int line, const char *li
     if (strcmp(field, "?") == 0)
         fail_at(p, line, col, "%s ? leaves the location to a fitter; give the %s number",
                 keyword, node ? "node" : "pin");
-    if (!parse_number(field, &number) || number < 1)
-        fail_at(p, line, col, "'%s' is not a %s number", field, node ? "node" : "pin");
     int name_col;
     char *name = next_word(&rest, &name_col, line_start);
-    if (!name) fail_at(p, line, 0, "%s %d needs a name", keyword, number);
-    if (!node && is_power_pin(name)) {
-        add_power(p, name, number, line);
-        return;
+    if (strpbrk(field, ",.")) {
+        /* PIN 2..4 D[2..0], PIN 17,16,14..12 S[4..0] */
+        int numbers[64], indices[64];
+        int count = parse_index_list(p, field, numbers, 64, line, col);
+        if (!name) fail_at(p, line, 0, "%s %s needs a name", keyword, field);
+        int inverted = name[0] == '/';
+        char *open = strchr(name, '[');
+        char *close = open ? strchr(open, ']') : NULL;
+        if (!open || !close || close[1])
+            fail_at(p, line, name_col, "%s %s needs a vector such as %s[%d..0]", keyword, field,
+                    name + inverted, count - 1);
+        *open = *close = '\0';
+        int bits = parse_index_list(p, open + 1, indices, 64, line, name_col);
+        if (bits != count)
+            fail_at(p, line, name_col, "%d %s numbers for %d bits of %s", count,
+                    node ? "node" : "pin", bits, name + inverted);
+        for (int i = 0; i < count; i++) {
+            if (numbers[i] < 1)
+                fail_at(p, line, col, "'%d' is not a %s number", numbers[i], node ? "node" : "pin");
+            char element[PAL_NAME_MAX + 1];
+            element[0] = '/';
+            element_name(p, element + inverted, name + inverted, indices[i], line, name_col);
+            add_signal(p, element, numbers[i], node, line, name_col);
+        }
+    } else {
+        if (!parse_number(field, &number) || number < 1)
+            fail_at(p, line, col, "'%s' is not a %s number", field, node ? "node" : "pin");
+        if (!name) fail_at(p, line, 0, "%s %d needs a name", keyword, number);
+        if (!node && is_power_pin(name)) {
+            add_power(p, name, number, line);
+            return;
+        }
+        if (!strcasecmp(name, "NC")) return;
+        char *open = strchr(name, '[');
+        if (open) {
+            /* PIN 3 D[0] */
+            int index;
+            char *close = strchr(open, ']');
+            if (!close || close[1] || (*close = '\0', !parse_number(open + 1, &index)))
+                fail_at(p, line, name_col, "%s %d names one signal, not '%s'", keyword, number, name);
+            *open = '\0';
+            char element[PAL_NAME_MAX + 1];
+            int inverted = name[0] == '/';
+            element[0] = '/';
+            element_name(p, element + inverted, name + inverted, index, line, name_col);
+            add_signal(p, element, number, node, line, name_col);
+        } else {
+            add_signal(p, name, number, node, line, name_col);
+        }
     }
-    if (!strcasecmp(name, "NC")) return;
-    add_signal(p, name, number, node, line, name_col);
     static const char *const k_storage[] = {
         "COMBINATORIAL", "COMB", "REGISTERED", "REG", "LATCHED", "LAT", "INPUT", "OUTPUT", "IO"
     };
@@ -791,7 +894,11 @@ static void tokenize(pal_t *p, int first_line)
             else if (c == '/') type = T_NOT;
             else if (c == '(') type = T_LP;
             else if (c == ')') type = T_RP;
+            else if (c == '.' && s[1] == '.') { type = T_RANGE; length = 2; }
             else if (c == '.') type = T_DOT;
+            else if (c == '[') type = T_LB;
+            else if (c == ']') type = T_RB;
+            else if (c == ',') type = T_COMMA;
             else if (c == '#' && strchr("BbOoDdHh", s[1]) && isxdigit((unsigned char)s[2])) {
                 /* #b1, #h0: a number, used here as a constant */
                 char *start = s;
@@ -832,6 +939,10 @@ static const char *token_text(const pal_token_t *t)
     case T_RP: return "')'";
     case T_DOT: return "'.'";
     case T_NUMBER: return t->text;
+    case T_LB: return "'['";
+    case T_RB: return "']'";
+    case T_COMMA: return "','";
+    case T_RANGE: return "'..'";
     default: return t->text;
     }
 }
@@ -846,70 +957,186 @@ static pal_expr_t *node(pal_t *p, int op, int value, pal_expr_t *a, pal_expr_t *
     return e;
 }
 
-static pal_expr_t *parse_expr(pal_t *p);
+/* A value of the equations: one expression per bit of a vector, or a
+ * number, whose bits are taken when the width is known. */
+typedef struct {
+    int width;                      /* 0 for a number */
+    pal_expr_t **bits;              /* most significant (first written) first */
+    unsigned long value;            /* of a number */
+    int line, col;
+} pal_vec_t;
 
-static pal_expr_t *parse_factor(pal_t *p)
+static pal_vec_t vec_scalar(pal_t *p, pal_expr_t *e, int line, int col)
+{
+    pal_vec_t v = { 1, pal_alloc(p, sizeof(pal_expr_t *)), 0, line, col };
+    v.bits[0] = e;
+    return v;
+}
+
+/* bit i of v, in a vector of `width` bits */
+static pal_expr_t *vec_bit(pal_t *p, const pal_vec_t *v, int i, int width)
+{
+    if (v->width == 0)
+        return node(p, E_CONST, (int)((v->value >> (width - 1 - i)) & 1), NULL, NULL);
+    return v->bits[v->width == 1 ? 0 : i];
+}
+
+/* the common width of two values: a single bit or a number goes with any */
+static int vec_width(pal_t *p, const pal_vec_t *a, const pal_vec_t *b)
+{
+    if (a->width == 0 && b->width == 0) return 1;
+    if (a->width == 0) return b->width;
+    if (b->width == 0) return a->width;
+    if (a->width == 1) return b->width;
+    if (b->width == 1 || a->width == b->width) return a->width;
+    fail_at(p, b->line, b->col, "a vector of %d bits and one of %d bits", a->width, b->width);
+    return 0;
+}
+
+static pal_vec_t vec_op(pal_t *p, int op, pal_vec_t a, pal_vec_t b)
+{
+    int width = vec_width(p, &a, &b);
+    if (a.width == 0 && b.width == 0) {
+        /* both are numbers: keep the result a number */
+        unsigned long x = a.value, y = b.value, r = 0;
+        switch (op) {
+        case E_AND: r = x & y; break;
+        case E_OR: r = x | y; break;
+        case E_XOR: r = x ^ y; break;
+        default: r = ~(x ^ y); break;
+        }
+        pal_vec_t v = { 0, NULL, r, a.line, a.col };
+        return v;
+    }
+    pal_vec_t v = { width, pal_alloc(p, (size_t)width * sizeof(pal_expr_t *)), 0, a.line, a.col };
+    for (int i = 0; i < width; i++)
+        v.bits[i] = node(p, op, 0, vec_bit(p, &a, i, width), vec_bit(p, &b, i, width));
+    return v;
+}
+
+/* The signals a name stands for: "Q", "D[3]", "D[3..0]", "D[7,5]".
+ * Returns the count; *signals is left NULL for VCC and GND. */
+static int parse_name(pal_t *p, const pal_token_t *t, int **signals, int *constant)
+{
+    *signals = NULL;
+    *constant = -1;
+    if (peek(p)->type != T_LB) {
+        int index = find_signal(p, t->text);
+        if (index < 0) {
+            if (strcmp(t->text, "VCC") == 0) { *constant = 1; return 1; }
+            if (strcmp(t->text, "GND") == 0) { *constant = 0; return 1; }
+            fail_at(p, t->line, t->col, "'%s' is not declared", t->text);
+        }
+        *signals = pal_alloc(p, sizeof(int));
+        (*signals)[0] = index;
+        return 1;
+    }
+    take(p);
+    /* the indices as text, "3..0" or "7,5,1" */
+    char list[128] = "";
+    for (;;) {
+        const pal_token_t *x = take(p);
+        if (x->type == T_RB) break;
+        const char *piece = x->type == T_IDENT ? x->text : x->type == T_RANGE ? ".." :
+                            x->type == T_COMMA ? "," : NULL;
+        if (!piece || strlen(list) + strlen(piece) + 1 > sizeof(list))
+            fail_at(p, x->line, x->col, "expected the bits of '%s' but found %s", t->text,
+                    token_text(x));
+        strcat(list, piece);
+    }
+    int indices[64];
+    int count = parse_index_list(p, list, indices, 64, t->line, t->col);
+    *signals = pal_alloc(p, (size_t)count * sizeof(int));
+    for (int i = 0; i < count; i++) {
+        char name[PAL_NAME_MAX];
+        element_name(p, name, t->text, indices[i], t->line, t->col);
+        int index = find_signal(p, name);
+        if (index < 0) fail_at(p, t->line, t->col, "'%s' is not declared", name);
+        (*signals)[i] = index;
+    }
+    return count;
+}
+
+static pal_vec_t parse_vexpr(pal_t *p);
+
+static pal_vec_t parse_vfactor(pal_t *p)
 {
     const pal_token_t *t = take(p);
-    if (t->type == T_NOT) return node(p, E_NOT, 0, parse_factor(p), NULL);
+    if (t->type == T_NOT) {
+        pal_vec_t v = parse_vfactor(p);
+        if (v.width == 0) {
+            /* the complement of a number needs its width */
+            pal_vec_t n = { 1, pal_alloc(p, sizeof(pal_expr_t *)), 0, t->line, t->col };
+            if (v.value > 1) fail_at(p, t->line, t->col, "the complement of a number of several bits");
+            n.bits[0] = node(p, E_CONST, !v.value, NULL, NULL);
+            return n;
+        }
+        pal_vec_t n = { v.width, pal_alloc(p, (size_t)v.width * sizeof(pal_expr_t *)), 0,
+                        t->line, t->col };
+        for (int i = 0; i < v.width; i++) n.bits[i] = node(p, E_NOT, 0, v.bits[i], NULL);
+        return n;
+    }
     if (t->type == T_LP) {
-        pal_expr_t *e = parse_expr(p);
+        pal_vec_t v = parse_vexpr(p);
         const pal_token_t *close = take(p);
         if (close->type != T_RP)
             fail_at(p, close->line, close->col, "expected ')' but found %s", token_text(close));
-        return e;
+        return v;
     }
     if (t->type == T_NUMBER) {
         int base = t->text[1] == 'B' ? 2 : t->text[1] == 'O' ? 8 : t->text[1] == 'D' ? 10 : 16;
         char *end;
+        errno = 0;
         unsigned long value = strtoul(t->text + 2, &end, base);
-        if (*end || value > 1)
-            fail_at(p, t->line, t->col, "%s is not a constant 0 or 1", t->text);
-        return node(p, E_CONST, (int)value, NULL, NULL);
+        if (*end || errno || value > 0xffffffffUL)
+            fail_at(p, t->line, t->col, "%s is not a number this translation reads", t->text);
+        pal_vec_t v = { 0, NULL, value, t->line, t->col };
+        return v;
     }
     if (t->type != T_IDENT)
         fail_at(p, t->line, t->col, "expected a signal but found %s", token_text(t));
-    int index = find_signal(p, t->text);
-    if (index < 0) {
-        if (strcmp(t->text, "VCC") == 0) return node(p, E_CONST, 1, NULL, NULL);
-        if (strcmp(t->text, "GND") == 0) return node(p, E_CONST, 0, NULL, NULL);
-        fail_at(p, t->line, t->col, "'%s' is not declared", t->text);
-    }
+    int *signals, constant;
+    int count = parse_name(p, t, &signals, &constant);
     if (peek(p)->type == T_DOT)
         fail_at(p, peek(p)->line, peek(p)->col, "'%s.' cannot be used in an expression", t->text);
-    p->signals[index].used = 1;
-    return node(p, E_VAR, index, NULL, NULL);
+    if (!signals) return vec_scalar(p, node(p, E_CONST, constant, NULL, NULL), t->line, t->col);
+    pal_vec_t v = { count, pal_alloc(p, (size_t)count * sizeof(pal_expr_t *)), 0, t->line, t->col };
+    for (int i = 0; i < count; i++) {
+        p->signals[signals[i]].used = 1;
+        v.bits[i] = node(p, E_VAR, signals[i], NULL, NULL);
+    }
+    return v;
 }
 
-static pal_expr_t *parse_product(pal_t *p)
+static pal_vec_t parse_vproduct(pal_t *p)
 {
-    pal_expr_t *e = parse_factor(p);
+    pal_vec_t v = parse_vfactor(p);
     while (peek(p)->type == T_AND) {
         take(p);
-        e = node(p, E_AND, 0, e, parse_factor(p));
+        v = vec_op(p, E_AND, v, parse_vfactor(p));
     }
-    return e;
+    return v;
 }
 
-static pal_expr_t *parse_sum(pal_t *p)
+static pal_vec_t parse_vsum(pal_t *p)
 {
-    pal_expr_t *e = parse_product(p);
+    pal_vec_t v = parse_vproduct(p);
     while (peek(p)->type == T_OR) {
         take(p);
-        e = node(p, E_OR, 0, e, parse_product(p));
+        v = vec_op(p, E_OR, v, parse_vproduct(p));
     }
-    return e;
+    return v;
 }
 
 /* XOR and XNOR bind less tightly than OR: A + B :+: C is (A + B) :+: C */
-static pal_expr_t *parse_expr(pal_t *p)
+static pal_vec_t parse_vexpr(pal_t *p)
 {
-    pal_expr_t *e = parse_sum(p);
+    pal_vec_t v = parse_vsum(p);
     while (peek(p)->type == T_XOR || peek(p)->type == T_XNOR) {
         int op = take(p)->type == T_XOR ? E_XOR : E_XNOR;
-        e = node(p, op, 0, e, parse_sum(p));
+        v = vec_op(p, op, v, parse_vsum(p));
     }
-    return e;
+    return v;
 }
 
 static void parse_equations(pal_t *p)
@@ -931,6 +1158,10 @@ static void parse_equations(pal_t *p)
             /* every equation is minimized */
             continue;
         }
+        int *lhs, constant;
+        if (is_power(name->text) && peek(p)->type != T_LB)
+            fail_at(p, name->line, name->col, "%s cannot be assigned", name->text);
+        int lhs_count = parse_name(p, name, &lhs, &constant);
         int kind = EQ_COMB;
         if (peek(p)->type == T_DOT) {
             take(p);
@@ -956,16 +1187,18 @@ static void parse_equations(pal_t *p)
                     name->text, token_text(op),
                     (op->type == T_IDENT || op->type == T_END) && p->nequations ? " (is an operator missing?)" : "");
         }
-        int index = find_signal(p, name->text);
-        if (index < 0) {
-            if (is_power(name->text))
-                fail_at(p, name->line, name->col, "%s cannot be assigned", name->text);
-            fail_at(p, name->line, name->col, "'%s' is not declared", name->text);
-        }
-        pal_expr_t *expr = parse_expr(p);
+        pal_vec_t rhs = parse_vexpr(p);
         const pal_token_t *after = peek(p);
         if (after->type != T_END && after->type != T_IDENT && after->type != T_NOT)
             fail_at(p, after->line, after->col, "unexpected %s", token_text(after));
+        int width = rhs.width == 0 ? lhs_count : rhs.width;
+        if (width != 1 && width != lhs_count)
+            fail_at(p, rhs.line, rhs.col, "%d bits for %d outputs", width, lhs_count);
+        for (int bit = 0; bit < lhs_count; bit++) {
+        int index = lhs[bit];
+        pal_expr_t *expr = vec_bit(p, &rhs, bit, lhs_count);
+        if (rhs.width == 0 && lhs_count == 1 && rhs.value > 1)
+            fail_at(p, rhs.line, rhs.col, "a number of several bits for one output");
         for (int i = 0; i < p->nequations; i++) {
             const pal_equation_t *e = &p->equations[i];
             int same = e->kind == kind || ((e->kind == EQ_COMB || e->kind == EQ_REG) &&
@@ -988,6 +1221,7 @@ static void parse_equations(pal_t *p)
         else p->signals[index].controlled = 1;
         if (p->signals[index].global && kind != EQ_RSTF && kind != EQ_SETF)
             fail_at(p, start->line, start->col, "GLOBAL has only .RSTF and .SETF equations");
+        }
     }
 }
 
