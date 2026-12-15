@@ -11,7 +11,6 @@
 #include "sim.h"
 #include "jedsum.h"
 
-#define JEDEC_MAX_PINS 254
 #define STX 2
 #define ETX 3
 
@@ -21,8 +20,9 @@ static FILE *g_jed;
 static FILE *g_tmp;
 static unsigned g_checksum;         /* transmission checksum */
 static int g_npins;                 /* pins of the device */
-static char g_pins[JEDEC_MAX_PINS + 3]; /* one test condition per pin, 1-based */
-static char g_text[JEDEC_MAX_PINS + 64]; /* field being written */
+static char *g_pins;                /* one test condition per pin, 1-based */
+static char *g_text;                /* field being written */
+static size_t g_text_size;
 
 void jedec_reset(void)
 {
@@ -30,7 +30,9 @@ void jedec_reset(void)
     g_jed = g_tmp = NULL;
     g_checksum = 0;
     g_npins = 0;
-    g_pins[0] = '\0';
+    /* The phase releases the buffers; only forget them here. */
+    g_pins = g_text = NULL;
+    g_text_size = 0;
 }
 
 static void write_text(FILE *fp, const char *name, const char *text)
@@ -55,11 +57,31 @@ void jedec_find_power_pins(void)
     int count = dev_section_count(DEV_SEC_PINS);
     int power = 0;
     g_npins = (int)rd16(dev_header() + 8);
-    if (g_npins > JEDEC_MAX_PINS) {
-        g_npins = JEDEC_MAX_PINS;
+    /* Generated views of wide packages count their pins in the section. */
+    if ((matrix_active() || jed95_active()) && count > g_npins) {
+        g_npins = count;
+    }
+    if (g_text == NULL || g_text_size < (size_t)g_npins + 64) {
+        free_tracked(g_pins);
+        free_tracked(g_text);
+        g_pins = alloc_tracked((size_t)g_npins + 3, "creating V field");
+        g_text_size = (size_t)g_npins + 64;
+        g_text = alloc_tracked(g_text_size, "creating V field");
     }
     memset(g_pins, 'X', (size_t)g_npins + 1);
     g_pins[g_npins + 1] = '\0';
+    if (matrix_active() || jed95_active()) {
+        /* A decoded view lists logic pads only. Supply, JTAG and
+         * unbonded positions are not tested. */
+        for (int i = 0; i < count; i++) {
+            const uint8_t *pin = dev_pin(i);
+            int number = (int)rd16(pin + 2);
+            if (number >= 1 && number <= g_npins && pin[PIN_KIND] == 0) {
+                g_pins[number] = 'N';
+            }
+        }
+        return;
+    }
     for (int i = 0; i < count; i++) {
         const uint8_t *pin = dev_pin(i);
         int kind = pin[PIN_KIND];
@@ -203,9 +225,8 @@ static void write_pin_list(void)
  * write the P field. */
 void jedec_begin(void)
 {
-    if ((matrix_active() || jed95_active()) &&
-        dev_section_count(DEV_SEC_PINS) > JEDEC_MAX_PINS)
-        fatal_error(ERR_JEDEC_DEVICE, "package exceeds JEDEC vector writer capacity");
+    if ((g_options & OPT_FUSEMAP) && !jedec_text_container())
+        fatal_error(ERR_JEDEC_FILE, "test vectors can only be appended to a JEDEC text file");
     jedec_find_power_pins();
     open_jedec_files();
     copy_fuse_data();
@@ -246,7 +267,7 @@ static void fill_pin_conditions(void)
 void jedec_vector(void)
 {
     fill_pin_conditions();
-    snprintf(g_text, sizeof(g_text), "V%04d%s\n*", g_vector_number + 1, g_pins);
+    snprintf(g_text, g_text_size, "V%04d%s\n*", g_vector_number + 1, g_pins);
     write_text(g_tmp, g_tmp_name, g_text);
 }
 
@@ -268,16 +289,16 @@ static void copy_back(void)
         } else if (g_vsima && (c == 'X' || c == 'x')) {
             /* vsima: the count also goes in front of the X field */
             if (star_seen && !count_written && (prev == '*' || prev == '\n' || prev == ' ')) {
-                snprintf(g_text, sizeof(g_text), prev == '*' ? "*QV%d\n" : "\nQV%d*", g_vector_number);
+                snprintf(g_text, g_text_size, prev == '*' ? "*QV%d\n" : "\nQV%d*", g_vector_number);
                 count_written = 1;
                 write_text(g_jed, g_jed_name, g_text);
             }
         } else if (c == 'G' || c == 'g') {
             if (prev == '*' && star_seen) {
-                snprintf(g_text, sizeof(g_text), "*QV%d\n", g_vector_number);
+                snprintf(g_text, g_text_size, "*QV%d\n", g_vector_number);
                 write_text(g_jed, g_jed_name, g_text);
             } else if (prev == '\n' && star_seen) {
-                snprintf(g_text, sizeof(g_text), "\nQV%d*", g_vector_number);
+                snprintf(g_text, g_text_size, "\nQV%d*", g_vector_number);
                 write_text(g_jed, g_jed_name, g_text);
             }
         }
@@ -317,7 +338,7 @@ void jedec_finish(void)
     if (file_puts("*\x03", g_jed) == EOF) {
         fatal_error(ERR_WRITE, g_jed_name);
     }
-    snprintf(g_text, sizeof(g_text), "%04X", (unsigned)g_checksum);
+    snprintf(g_text, g_text_size, "%04X", (unsigned)g_checksum);
     if (file_puts(g_text, g_jed) == EOF) {
         fatal_error(ERR_WRITE, g_jed_name);
     }

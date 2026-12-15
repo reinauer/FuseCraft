@@ -300,6 +300,7 @@ static struct {
     int ncolumns;
     int16_t unknown_sym;        /* the input of unknown columns, -1 none */
     char *pld_name;             /* the .pld file pin names were taken from, NULL none */
+    int binary;                 /* POF or XEPLD image: no JEDEC text to append to */
     int v5000;
     const devdecode_v5000_t *vdecoder; /* immutable, used only while loading */
     int16_t valias[MAX_PINS + 1], varray[1024];
@@ -5442,6 +5443,11 @@ static void print_summary(const char *jed_name)
  * has a fuse map simulated without the pin in the ORDER list.  A pin that
  * the design declares is one of its inputs, unknown until a vector drives
  * it, as in the simulation of the compiled design. */
+int jedec_text_container(void)
+{
+    return !g_jed.binary;
+}
+
 void jedec_design_bound(void)
 {
     if (jed150x_active() || jed95_active() || jed4k_active() || matrix_active()) return;
@@ -5624,6 +5630,7 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
         fatal_error(ERR_JEDEC_FILE, text);
     }
     close_file(fp);
+    g_jed.binary = pof || xepld;
     /* into tracked memory, so that an error from here on releases it */
     g_jed.nfuses = (uint32_t)map.nfuses;
     g_jed.qp = map.pins;

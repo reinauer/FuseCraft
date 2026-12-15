@@ -843,8 +843,8 @@ BG352 and XC95288XL BG256, FG256 and CS280 maps. BG256 uses 272 vector
 positions in the package model. Use `jedcompare --sequential` or
 `jedcompare --list-state` for these larger maps. The ignore list takes
 numeric positions in the same order as the simulator. Exhaustive combinational
-truth tables still allow up to 255 positions. The `csim -j` JEDEC vector
-writer refuses these packages before opening the output file.
+truth tables still allow up to 255 positions. `csim -flj` writes one
+vector column for every package position, also above 255.
 
 Timing, slew rate, power mode, the user code and the protection bits are
 not simulated. The device catalog has entries for the packages with
@@ -1748,6 +1748,14 @@ register output to load raw Q. This skips clock and asynchronous
 updates for the preload vector. A path through buffers or inversion
 is accepted. A numeric preload on a combinational output is rejected.
 Use `jedsim` storage names to reach buried registers.
+
+`csim -flj` also appends the vectors to `board.jed`, with one column per
+package position. This works for JEDEC maps read by these decoders and
+for XC9500 and XC9500XL maps. POF and XEPLD images are refused and
+left unchanged. Positions without a logic pad are written as `N`, untested,
+because the decoded view does not distinguish supply, JTAG and unbonded
+pins. The writer inserts `QV` in front of the `G` field. A map without
+a `G` field, such as an ISE map, gets no `QV` field.
 
 ### XEPLD readback
 

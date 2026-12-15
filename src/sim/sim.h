@@ -716,6 +716,8 @@ int build_truth_table(unsigned max_inputs, unsigned flags, sim_truth_t *table,
                       char *error, size_t error_size);
 /* After sim_allocate(): an output enable pin that no vector drives enables. */
 void jedec_design_bound(void);
+/* The loaded fuse map came from a JEDEC text file, not a POF or XEPLD image. */
+int jedec_text_container(void);
 /* Each vector: an enable pin that the array reads and no vector drives
  * keeps the enabling level jedec_design_bound() gave it. */
 void jedec_hold_undriven_enables(void);
