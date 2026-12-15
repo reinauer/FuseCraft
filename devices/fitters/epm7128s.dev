@@ -1,0 +1,250 @@
+# SPDX-License-Identifier: BSD-2-Clause
+format = 1
+
+family FITTER_EPM7128S {
+    architecture = external_fitter
+
+    package { pins = 84 drawing_style = 1 internal_nodes = 128 }
+    fuses { count = 99999 }
+    compiler {
+        revision = 2
+        extra_nodes_b = 32
+        register_resources = 255
+        clocked_resources = 199
+        product_rows = 5000
+        initial_term_capacity = 200
+        array_slots = auto
+        input_line_slots = 1
+        extra_symbols = 128
+        download = jedec_and_hl
+    }
+    simulation { internal_polarity_mode = 1 power_up = low preload_polarity = 1 }
+    sequence { next_function = d next_count = 1 input_function = d input_count = 1 }
+    prom { data_width = 199 }
+    exchange { format = 2 executable = "max7fit" options = [tool_header, jedec_keyword] }
+    extensions { names = [] functions = [] }
+    aliases {
+        names = ["a1", "a2", "add", "ap", "ar", "ce", "cemux", "cin", "cout", "ck", "ckmux", "d",
+            "d1", "d2", "dq", "dx1", "dx2", "export", "fi", "fbk", "gnd", "io", "iocemux",
+            "iockmux", "iock", "iod", "oe", "oemux", "l", "lq", "le", "lemux", "t", "reg"]
+        values = ["a1", "a2", "add", "ap", "ar", "cce", "cce", "cin", "cout", "c", "cc", "d", "d1",
+            "d2", "dq", "dx1", "dx2", "export", "fi", "fbk", "gnd", "pin", "iocce", "iocc", "c",
+            "iod", "oe", "coe", "l", "lq", "le", "cle", "t", ""]
+    }
+    arguments { kinds = [pla_file, none] values = ["", ""] }
+
+    capability not_connected {
+        view view1 { role = not_connected }
+    }
+
+    capability io {
+        view view1 { role = combinational }
+        view view2 { role = registered }
+        view view3 { function = int role = registered }
+        view view4 { function = io role = combinational }
+    }
+
+    capability input {
+        view view1 { role = input }
+    }
+
+    capability clock {
+        view view1 { role = input }
+        view view2 { role = clock_input }
+    }
+
+    capability ground {
+        view view1 { role = ground }
+    }
+
+    capability supply {
+        view view1 { role = supply }
+    }
+
+    capability register_feedback {
+        view view1 { role = register_feedback }
+    }
+
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : input { pins = [1] }
+        ports group3 : clock { pins = [2] }
+        ports group4 : ground { pins = [3] }
+        ports group5 : io { pins = [4..6] }
+        ports group6 : ground { pins = [7] }
+        ports group7 : io { pins = [8..12] }
+        ports group8 : supply { pins = [13] }
+        ports group9 : io { pins = [14..18] }
+        ports group10 : ground { pins = [19] }
+        ports group11 : io { pins = [20..25] }
+        ports group12 : supply { pins = [26] }
+        ports group13 : io { pins = [27..31] }
+        ports group14 : ground { pins = [32] }
+        ports group15 : io { pins = [33..37] }
+        ports group16 : supply { pins = [38] }
+        ports group17 : io { pins = [39..41] }
+        ports group18 : ground { pins = [42] }
+        ports group19 : supply { pins = [43] }
+        ports group20 : io { pins = [44..46] }
+        ports group21 : ground { pins = [47] }
+        ports group22 : io { pins = [48..52] }
+        ports group23 : supply { pins = [53] }
+        ports group24 : io { pins = [54..58] }
+        ports group25 : ground { pins = [59] }
+        ports group26 : io { pins = [60..65] }
+        ports group27 : supply { pins = [66] }
+        ports group28 : io { pins = [67..71] }
+        ports group29 : supply { pins = [72] }
+        ports group30 : io { pins = [73..77] }
+        ports group31 : supply { pins = [78] }
+        ports group32 : io { pins = [79..81] }
+        ports group33 : supply { pins = [82] }
+        ports group34 : clock { pins = [83] }
+        ports group35 : input { pins = [84] }
+        ports group36 : register_feedback { pins = [85..212] }
+    }
+    logic {
+        reserved { selector = unused17 }
+    }
+}
+
+device epm7128splcc84 : FITTER_EPM7128S {
+}
+
+device epm7128spqfp100 : FITTER_EPM7128S {
+    package { pins = 100 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : io { pins = [1..4] }
+        ports group3 : supply { pins = [5] }
+        ports group4 : io { pins = [6..12] }
+        ports group5 : ground { pins = [13] }
+        ports group6 : io { pins = [14..19] }
+        ports group7 : supply { pins = [20] }
+        ports group8 : io { pins = [21..27] }
+        ports group9 : ground { pins = [28] }
+        ports group10 : io { pins = [29..35] }
+        ports group11 : supply { pins = [36] }
+        ports group12 : io { pins = [37..39] }
+        ports group13 : ground { pins = [40] }
+        ports group14 : supply { pins = [41] }
+        ports group15 : io { pins = [42..44] }
+        ports group16 : ground { pins = [45] }
+        ports group17 : io { pins = [46..52] }
+        ports group18 : supply { pins = [53] }
+        ports group19 : io { pins = [54..60] }
+        ports group20 : ground { pins = [61] }
+        ports group21 : io { pins = [62..67] }
+        ports group22 : supply { pins = [68] }
+        ports group23 : io { pins = [69..75] }
+        ports group24 : ground { pins = [76] }
+        ports group25 : io { pins = [77..83] }
+        ports group26 : supply { pins = [84] }
+        ports group27 : io { pins = [85..87] }
+        ports group28 : ground { pins = [88] }
+        ports group29 : clock { pins = [89] }
+        ports group30 : input { pins = [90, 91] }
+        ports group31 : clock { pins = [92] }
+        ports group32 : supply { pins = [93] }
+        ports group33 : io { pins = [94..96] }
+        ports group34 : ground { pins = [97] }
+        ports group35 : io { pins = [98..100] }
+        ports group36 : register_feedback { pins = [101..228] }
+    }
+}
+
+device epm7128spqfp160 : FITTER_EPM7128S {
+    package { pins = 160 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : ground { pins = [1..7] }
+        ports group3 : supply { pins = [8] }
+        ports group4 : io { pins = [9..16] }
+        ports group5 : ground { pins = [17] }
+        ports group6 : io { pins = [18..25] }
+        ports group7 : supply { pins = [26] }
+        ports group8 : io { pins = [27..33] }
+        ports group9 : ground { pins = [34..40] }
+        ports group10 : io { pins = [41] }
+        ports group11 : ground { pins = [42] }
+        ports group12 : io { pins = [43] }
+        ports group13 : ground { pins = [44..47] }
+        ports group14 : io { pins = [48..54] }
+        ports group15 : supply { pins = [55] }
+        ports group16 : io { pins = [56..59] }
+        ports group17 : ground { pins = [60] }
+        ports group18 : supply { pins = [61] }
+        ports group19 : io { pins = [62..65] }
+        ports group20 : ground { pins = [66] }
+        ports group21 : io { pins = [67..73] }
+        ports group22 : ground { pins = [74..77] }
+        ports group23 : io { pins = [78] }
+        ports group24 : ground { pins = [79] }
+        ports group25 : io { pins = [80] }
+        ports group26 : ground { pins = [81..87] }
+        ports group27 : io { pins = [88..94] }
+        ports group28 : ground { pins = [95] }
+        ports group29 : io { pins = [96..103] }
+        ports group30 : supply { pins = [104] }
+        ports group31 : io { pins = [105..112] }
+        ports group32 : ground { pins = [113..120] }
+        ports group33 : io { pins = [121..123] }
+        ports group34 : ground { pins = [124..127] }
+        ports group35 : io { pins = [128..132] }
+        ports group36 : supply { pins = [133] }
+        ports group37 : io { pins = [134..137] }
+        ports group38 : ground { pins = [138] }
+        ports group39 : clock { pins = [139] }
+        ports group40 : input { pins = [140, 141] }
+        ports group41 : clock { pins = [142] }
+        ports group42 : supply { pins = [143] }
+        ports group43 : io { pins = [144..147] }
+        ports group44 : ground { pins = [148] }
+        ports group45 : io { pins = [149..153] }
+        ports group46 : ground { pins = [154..157] }
+        ports group47 : io { pins = [158..160] }
+        ports group48 : register_feedback { pins = [161..288] }
+    }
+}
+
+device epm7128stqfp100 : FITTER_EPM7128S {
+    package { pins = 100 drawing_style = 1 internal_nodes = 128 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : io { pins = [1, 2] }
+        ports group3 : supply { pins = [3] }
+        ports group4 : io { pins = [4..10] }
+        ports group5 : ground { pins = [11] }
+        ports group6 : io { pins = [12..17] }
+        ports group7 : supply { pins = [18] }
+        ports group8 : io { pins = [19..25] }
+        ports group9 : ground { pins = [26] }
+        ports group10 : io { pins = [27..33] }
+        ports group11 : supply { pins = [34] }
+        ports group12 : io { pins = [35..37] }
+        ports group13 : ground { pins = [38] }
+        ports group14 : supply { pins = [39] }
+        ports group15 : io { pins = [40..42] }
+        ports group16 : ground { pins = [43] }
+        ports group17 : io { pins = [44..50] }
+        ports group18 : supply { pins = [51] }
+        ports group19 : io { pins = [52..58] }
+        ports group20 : ground { pins = [59] }
+        ports group21 : io { pins = [60..65] }
+        ports group22 : supply { pins = [66] }
+        ports group23 : io { pins = [67..73] }
+        ports group24 : ground { pins = [74] }
+        ports group25 : io { pins = [75..81] }
+        ports group26 : supply { pins = [82] }
+        ports group27 : io { pins = [83..85] }
+        ports group28 : ground { pins = [86] }
+        ports group29 : clock { pins = [87] }
+        ports group30 : input { pins = [88, 89] }
+        ports group31 : clock { pins = [90] }
+        ports group32 : supply { pins = [91] }
+        ports group33 : io { pins = [92..94] }
+        ports group34 : ground { pins = [95] }
+        ports group35 : io { pins = [96..100] }
+        ports group36 : register_feedback { pins = [101..228] }
+    }
+}

@@ -456,6 +456,66 @@
       "occurrence": 1,
       "file": "lc4512c-tq176.dev",
       "flags": 1
+    },
+    {
+      "name": "epm7032splcc44",
+      "occurrence": 1,
+      "file": "epm7032splcc44.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7032stqfp44",
+      "occurrence": 1,
+      "file": "epm7032stqfp44.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7064splcc44",
+      "occurrence": 1,
+      "file": "epm7064splcc44.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7064splcc84",
+      "occurrence": 1,
+      "file": "epm7064splcc84.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7064stqfp100",
+      "occurrence": 1,
+      "file": "epm7064stqfp100.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7064stqfp44",
+      "occurrence": 1,
+      "file": "epm7064stqfp44.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7128splcc84",
+      "occurrence": 1,
+      "file": "epm7128splcc84.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7128spqfp100",
+      "occurrence": 1,
+      "file": "epm7128spqfp100.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7128spqfp160",
+      "occurrence": 1,
+      "file": "epm7128spqfp160.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7128stqfp100",
+      "occurrence": 1,
+      "file": "epm7128stqfp100.dev",
+      "flags": 1
     }
   ]
 }

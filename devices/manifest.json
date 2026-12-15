@@ -1033,6 +1033,31 @@
         "lc4512b-tq176",
         "lc4512c-tq176"
       ]
+    },
+    {
+      "file": "fitters/epm7032s.dev",
+      "devices": [
+        "epm7032splcc44",
+        "epm7032stqfp44"
+      ]
+    },
+    {
+      "file": "fitters/epm7064s.dev",
+      "devices": [
+        "epm7064splcc44",
+        "epm7064splcc84",
+        "epm7064stqfp100",
+        "epm7064stqfp44"
+      ]
+    },
+    {
+      "file": "fitters/epm7128s.dev",
+      "devices": [
+        "epm7128splcc84",
+        "epm7128spqfp100",
+        "epm7128spqfp160",
+        "epm7128stqfp100"
+      ]
     }
   ]
 }

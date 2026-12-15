@@ -116,9 +116,10 @@ DELIBERATE = {'f1502plcc44': ('f1502ispplcc44', 32, (7, 13, 32, 38), [6, 11]),
 EXTENDED = {'xc95108pq160': 108, 'xc95144pq160': 144, 'xc95180pq160': 180,
             'xc95180hq208': 180, 'xc95216pq160': 216, 'xc95216hq208': 216,
             'xc95288hq208': 288, 'f1508pqfp160': 128, 'f1508isppqfp160': 128}
-# The XC9500XL entries have no archival images; their catalog descriptions
+# The XC9500XL and MAX 7000S entries have no archival images; their catalog descriptions
 # are the fitter images, with node lines up to the last macrocell.
-COMPLETE = {'xc95144xltq144': 144, 'xc95288xltq144': 288, 'xc95288xlpq208': 288}
+COMPLETE = {'xc95144xltq144': 144, 'xc95288xltq144': 288, 'xc95288xlpq208': 288,
+            'epm7128spqfp160': 128}
 # Every fitter image that differs from its archival image. The 5 V XC9500
 # entries of the XC95108 and larger also count their macrocells as internal
 # nodes in the header (devxc95_pins).
@@ -403,7 +404,7 @@ def main():
                 if name in EXTENDED:
                     assert last_node(item['image'], EXTENDED[name]) == pins + nodes, name
             entries[name] = item
-    assert len(entries) == 299 and added == 100 and extended == 877
+    assert len(entries) == 309 and added == 100 and extended == 877
     # Both packages have the same pins; the completed pin records of the
     # ATF1502 are those of the ATF1504 up to its last macrocell, node 76.
     assert (catalog.records(entries['f1502plcc44']['image'])[6] ==
