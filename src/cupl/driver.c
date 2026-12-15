@@ -1151,6 +1151,7 @@ int cupl_driver_run(const struct cupl_options *opt)
         return 1;
     int palasm = cupl_is_palasm_source(opt->source);
     if (palasm && cupl_prepare_palasm(opt, g_rtl_input, sizeof(g_rtl_input))) return 1;
+    const struct cupl_options *palasm_options = opt;  /* names the .pds source */
     struct cupl_options rtl_options;
     if (g_rtl_input[0]) {
         /* Legacy phases strip .pld when deriving artifact paths. Give them
@@ -1181,9 +1182,12 @@ int cupl_driver_run(const struct cupl_options *opt)
     int xf_stage = 0;                   /* auto: 1 while the design is fitted multiplied out */
     xf_result_t xf_xor;                 /* auto: the result of the XOR form */
     memset(&xf_xor, 0, sizeof(xf_xor));
-    int retry_minimize = strlen(opt->flags) + 2 < sizeof(g_flags_buf);
+    int retry_m4 = strlen(opt->flags) + 2 < sizeof(g_flags_buf);
     for (char level = '0'; level <= '4'; level++)
-        if (has_flag_pair(opt->flags, 'm', level)) retry_minimize = 0;
+        if (has_flag_pair(opt->flags, 'm', level)) retry_m4 = 0;
+    /* PALASM: an output that overflows is tried once as its complement */
+    int retry_polarity = palasm;
+    int retry_minimize = retry_m4 || retry_polarity;
 
     time_t start_time = time(NULL);
 
@@ -1358,10 +1362,35 @@ int cupl_driver_run(const struct cupl_options *opt)
                 }
                 xf_free(&xf_xor);
             }
+            if (phase->id == 5 && phase_ret == CUPL_RETRY_MINIMIZATION && !dispatch_err &&
+                !retry_m4) {
+                /* PALASM: write the outputs that overflow as complements
+                 * (doc/palasm.md); without any, compile once more to
+                 * report the outputs */
+                char names[1024], done[1024] = "";
+                lincupl_strcpy_trunc(names, sizeof(names), fusemap_capacity_names());
+                retry_polarity = 0;
+                retry_minimize = 0;
+                int complemented = names[0] ? cupl_palasm_complement(palasm_options, names, done,
+                                                                     sizeof(done)) : 0;
+                if (complemented < 0) {
+                    total_status += 1;
+                    failed_phase = phase->id;
+                    break;
+                }
+                if (complemented > 0)
+                    print_flushed("Product terms exceed device capacity; retrying with the "
+                                  "complement of %s.\n", done);
+                rerun = 1;
+                phase_ret = 0;
+                phase = &g_phases[1];
+                continue;
+            }
             if (phase->id == 5 && phase_ret == CUPL_RETRY_MINIMIZATION && !dispatch_err) {
                 print_flushed("Product terms exceed device capacity; retrying with Espresso (-m4).\n");
                 strcat(g_flags_buf, "m4");
-                retry_minimize = 0;
+                retry_m4 = 0;
+                retry_minimize = retry_polarity;
                 rerun = 1;
                 phase_ret = 0;
                 /* Every phase consumes its predecessor's temporary file.

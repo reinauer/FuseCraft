@@ -39,6 +39,22 @@ struct cuplc_state g;
 char cupl_design_name[64];
 static int g_retry_minimize;
 static int g_capacity_errors;
+/* the outputs with too many product terms, separated by spaces */
+static char g_capacity_names[1024];
+
+static void note_capacity_name(const symbol_t *sym)
+{
+    if (SYM_EXT(sym)[0] != ' ' && SYM_EXT(sym)[0] != '\0') return;
+    size_t used = strlen(g_capacity_names), length = strlen(sym->name);
+    if (used + length + 2 > sizeof(g_capacity_names)) return;
+    if (used) g_capacity_names[used++] = ' ';
+    memcpy(g_capacity_names + used, sym->name, length + 1);
+}
+
+const char *fusemap_capacity_names(void)
+{
+    return g_capacity_names;
+}
 
 /* Message texts, indexed by error number (ERR_xxx) */
 static const char *const k_error_text[] = {
@@ -363,6 +379,7 @@ void report_warning(int code, const char *detail)
 void report_symbol_error(int code, const symbol_t *sym)
 {
     g.error_count++;
+    if (code == ERR_TOO_MANY_PTERMS) note_capacity_name(sym);
     if (g_retry_minimize && code == ERR_TOO_MANY_PTERMS) {
         g_capacity_errors++;
         return;
@@ -1847,6 +1864,7 @@ int fusemap_run(int argc, char **argv, int retry_minimize)
     memset(&g, 0, sizeof(g));
     g_retry_minimize = retry_minimize;
     g_capacity_errors = 0;
+    g_capacity_names[0] = '\0';
     s_pending = NULL;
     phase_begin(&g_rt);
     strcpy(g.temp_name, "CCXXXXXX");

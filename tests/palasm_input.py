@@ -284,6 +284,21 @@ PIN 1 = CLK; PIN 2 = A; PIN 14 = B; PIN 23 = Y;
 B.d = !B & A # B & !A;
 !Y.d = !B & A # B & !A;
 ''', 'seq'),
+    # Nine product terms for pin 23 of a 22V10, which has eight: the
+    # output is compiled again as its complement, one product term.
+    ('polarity', HEADER.format(title='Polarity') + '''
+CHIP POLARITY PAL22V10
+IN8 IN7 IN6 IN5 IN4 IN3 IN2 IN1 IN0 NC NC GND
+NC NC NC NC NC NC NC NC NC /Z Y VCC
+EQUATIONS
+Y = /IN8 + /IN7 + /IN6 + /IN5 + /IN4 + /IN3 + /IN2 + /IN1 + /IN0
+Z = IN8 * IN7 + IN6
+''', '''Name polarity; Device p22v10;
+PIN 1 = IN8; PIN 2 = IN7; PIN 3 = IN6; PIN 4 = IN5; PIN 5 = IN4; PIN 6 = IN3;
+PIN 7 = IN2; PIN 8 = IN1; PIN 9 = IN0; PIN 23 = Y; PIN 22 = !Z;
+!Y = IN8 & IN7 & IN6 & IN5 & IN4 & IN3 & IN2 & IN1 & IN0;
+Z = IN8 & IN7 # IN6;
+''', False),
 ]
 
 SIMULATION = HEADER.format(title='Simulation') + '''
@@ -466,6 +481,23 @@ def main():
             vectors = (root / name / f'{name}.si').read_text().split('VECTORS:')[1]
             assert 'H' in vectors and 'L' in vectors, vectors
         assert 'PIN 14 = STATE_BIT0;' in (root / 'mealy' / 'mealy.cupl').read_text()
+        # The output that overflowed is written as its complement.
+        output = run([tool['cupl'], '-j', '-u', library, 'polarity.pds'], root / 'polarity')
+        assert 'retrying with the complement of Y.' in output, output
+        polarity = (root / 'polarity' / 'polarity.cupl').read_text()
+        assert 'Y is written as the complement of its equation' in polarity, polarity
+        assert 'Z is written' not in polarity, polarity
+        # A registered output is not complemented: its reset and power-up
+        # state would change. Its overflow is reported.
+        work = root / 'overflow'
+        work.mkdir()
+        registered = CASES[-1][1].replace('IN8 IN7', 'CLK IN7').replace('/IN8 +', '/CLK +')
+        registered = registered.replace('IN8 * IN7', 'IN7').replace('Y = ', 'Y := ')
+        (work / 'overflow.pds').write_text(registered)
+        output = run([tool['cupl'], '-j', '-u', library, 'overflow.pds'], work, expected=1)
+        assert 'excessive number of product terms' in output and 'Y' in output, output
+        assert 'complement of' not in output, output
+        assert not (work / 'overflow.jed').exists()
 
         print('Checking SIMULATION sections', flush=True)
         work = root / 'simulation'
