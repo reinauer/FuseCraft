@@ -13,6 +13,7 @@
 #define XC95_BDD_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 typedef int XBdd;
 
@@ -75,6 +76,9 @@ XBdd xcover_bdd(const XCover *c);
 int xbdd_isop(XBdd f, int max_cubes, XCover *out);
 /* The same, splitting on the variables in the given order first. */
 int xbdd_isop_order(XBdd f, int max_cubes, const int *order, int n_order, XCover *out);
+/* A hash of the function f over the variable numbers, the same in every
+ * run of the manager (xbdd_init() to xbdd_done()); 0 for XBDD_FAIL. */
+uint64_t xbdd_hash(XBdd f);
 /* the share of the assignments for which f is true */
 double xbdd_density(XBdd f);
 

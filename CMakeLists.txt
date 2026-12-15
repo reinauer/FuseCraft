@@ -1860,7 +1860,7 @@ if(Python3_EXECUTABLE)
     set_tests_properties(xc95fit_map PROPERTIES TIMEOUT 600)
     add_test(NAME xc95fit_fit
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/xc95fit_fit.py" "$<TARGET_FILE_DIR:xc95fit>")
-    set_tests_properties(xc95fit_fit PROPERTIES TIMEOUT 120)
+    set_tests_properties(xc95fit_fit PROPERTIES TIMEOUT 600)
     add_test(NAME xc95fit_timing
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/xc95fit_timing.py" "$<TARGET_FILE_DIR:xc95fit>")
     set_tests_properties(xc95fit_timing PROPERTIES TIMEOUT 300)

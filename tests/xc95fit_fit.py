@@ -68,8 +68,17 @@ every input combination checked); xc95fit refuses a pin the package does
 not have and a pin it leaves unconnected, and a design too large for its
 device does not fit (exit 1, which cupl reports).
 
+Last, a design whose sums the mapping has to split again and again: two
+7-bit registers, a taking a + b and b taking a while an enable is on (a
+PLA written here, the sum bits in XOR form), on the XC9536XL. It does
+not fit, and xc95fit must say so within 45 seconds of processor time
+(not checked on Windows): every set of options maps the design anew and
+splits the same functions, which took about 90 seconds when each split
+weighed every input again.
+
 Usage: xc95fit_fit.py <bindir>
 """
+import itertools
 import random
 import re
 import shutil
@@ -77,6 +86,11 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+try:
+    import resource
+except ImportError:         # Windows: no processor time of children
+    resource = None
 
 ROOT = Path(__file__).resolve().parent
 DESIGNS = ROOT / 'xc95fit'
@@ -293,6 +307,62 @@ XC9500_FITS = [('fit_count', count, ['xc9572-pc84', 'xc95108-pc84']),
                ('fit_wide', wide, ['xc95144-tq100', 'xc95288-hq208']),
                ('fit_bidir', bidir, ['xc9536-pc44', 'xc95216-hq208']),
                ('fit_xc95', xc95, ['xc9536-vq44', 'xc9572-pc84', 'xc95144-tq100', 'xc95288-hq208'])]
+
+
+def adder_pla(n, device):
+    """registers a and b of n bits: while en, a takes a + b and b takes a,
+    and a reloads 1 when both are 0; the sum bits as XOR operands, the
+    carries multiplied out"""
+    regs = ['a%d' % i for i in range(n)] + ['b%d' % i for i in range(n)]
+    ins = regs + ['clk', 'en', 'rst']
+    col = {s: k for k, s in enumerate(ins)}
+
+    def cube(lits):
+        r = ['-'] * len(ins)
+        for s, v in lits:
+            r[col[s]] = str(v)
+        return ''.join(r)
+
+    def carry(i):
+        # c_i = sum over j < i of a_j & b_j & (a_k | b_k for j < k < i)
+        terms = []
+        for j in range(i):
+            mids = range(j + 1, i)
+            for pick in itertools.product('ab', repeat=len(mids)):
+                terms.append([('a%d' % j, 1), ('b%d' % j, 1)] + [('%s%d' % (p, k), 1) for p, k in zip(pick, mids)])
+        return terms
+
+    load = [[('en', 1), (s, 1)] for s in regs]      # en and not all zero
+    outs = []
+    for i in range(n):
+        x2 = [t + [('b%d' % i, 1)] for t in load]
+        if i == 0:
+            x2.append([('en', 1)] + [(s, 0) for s in regs])
+        outs.append(('a%d.d.X1' % i, [[('a%d' % i, 1), ('en', 0)]] + [t + [('a%d' % i, 1)] for t in load]))
+        outs.append(('a%d.d.X2' % i, x2))
+        if i:
+            outs.append(('a%d.d.X3' % i, [t + c for t in load for c in carry(i)]))
+        outs += [('a%d.ar' % i, [[('rst', 1)]]), ('a%d.c' % i, [[('clk', 1)]])]
+    for i in range(n):
+        outs.append(('b%d.d' % i, [[('b%d' % i, 1), ('en', 0)]] + [t + [('a%d' % i, 1)] for t in load]))
+        outs += [('b%d.ar' % i, [[('rst', 1)]]), ('b%d.c' % i, [[('clk', 1)]])]
+    outs += [('y%d' % i, [[('a%d' % i, 1)]]) for i in range(n)]
+    pins = ['clk', 'en', 'rst'] + ['y%d' % i for i in range(n)]
+    body = ['%s %s' % (cube(t), ''.join('1' if j == k else '0' for j in range(len(outs))))
+            for k, (_, terms) in enumerate(outs) for t in terms]
+    lines = ['#$ DEVICE %s' % device,
+             '#$ PINS %d %s' % (len(pins), ' '.join(p + '+:0' for p in pins)),
+             '#$ NODES %d %s' % (len(regs), ' '.join(r + '+:0' for r in regs)),
+             '.i %d' % len(ins), '.o %d' % len(outs), '.type f', '.ilb ' + ' '.join(ins),
+             '.ob ' + ' '.join(name for name, _ in outs), '.phase ' + '1' * len(outs), '.p %d' % len(body)]
+    return '\n'.join(lines + body + ['.e']) + '\n'
+
+
+def child_seconds():
+    if resource is None:
+        return 0.0
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return usage.ru_utime + usage.ru_stime
 
 
 def main():
@@ -590,6 +660,17 @@ def main():
         out = run(['xc95fit', 'large.pla'], work, expected=1)
         assert 'the design does not fit' in out, out
         print('large: does not fit')
+
+        # the same functions split in every mapping: done in bounded time
+        work = root / 'adder'
+        work.mkdir()
+        (work / 'adder.pla').write_text(adder_pla(7, 'xc9536xlvq44'))
+        before = child_seconds()
+        out = run(['xc95fit', 'adder.pla'], work, expected=1)
+        seconds = child_seconds() - before
+        assert 'the design does not fit' in out, out
+        assert seconds < 45, 'adder: %.1f seconds of processor time' % seconds
+        print('adder: does not fit (%.1f seconds)' % seconds)
     print('xc95fit_fit: ok')
 
 

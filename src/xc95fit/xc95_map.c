@@ -642,6 +642,55 @@ static int count_terms(Map *m, XBdd f, int max)
     return best_form(m, f, -1, max, &form);
 }
 
+/* The input split() expands a function around, by the function's hash
+ * (xbdd_hash()), the register's own variable (-1 for a combinational
+ * node) and the most terms of a function. The table lasts for the whole
+ * run: a fit maps the design once per set of options (main.c) and
+ * splits the same functions each time; choosing the input is the
+ * costly part of a split. */
+typedef struct {
+    uint64_t hash;
+    int own, pterms, pick;
+    int used;
+} SplitPick;
+
+static SplitPick *g_picks;
+static size_t g_picks_size, g_picks_used;
+
+static size_t pick_slot(const SplitPick *t, size_t size, uint64_t hash, int own, int pterms)
+{
+    uint64_t key = hash ^ ((uint64_t)(unsigned)own << 32 | (unsigned)pterms) * 0x9e3779b97f4a7c15u;
+    size_t h = (size_t)(key ^ key >> 29) & (size - 1);
+    while (t[h].used && !(t[h].hash == hash && t[h].own == own && t[h].pterms == pterms))
+        h = (h + 1) & (size - 1);
+    return h;
+}
+
+/* the entry of the key; a new one (pick -1) if there is none */
+static SplitPick *split_pick(uint64_t hash, int own, int pterms)
+{
+    if (g_picks_used * 2 >= g_picks_size) {
+        size_t size = g_picks_size ? g_picks_size * 2 : 1024;
+        SplitPick *t = calloc(size, sizeof(SplitPick));
+        if (!t) {
+            fprintf(stderr, "xc95fit: out of memory\n");
+            exit(2);
+        }
+        for (size_t i = 0; i < g_picks_size; i++)
+            if (g_picks[i].used)
+                t[pick_slot(t, size, g_picks[i].hash, g_picks[i].own, g_picks[i].pterms)] = g_picks[i];
+        free(g_picks);
+        g_picks = t;
+        g_picks_size = size;
+    }
+    SplitPick *e = &g_picks[pick_slot(g_picks, g_picks_size, hash, own, pterms)];
+    if (!e->used) {
+        *e = (SplitPick){ hash, own, pterms, -1, 1 };
+        g_picks_used++;
+    }
+    return e;
+}
+
 /* Split the data function of node i, which does not fit. Returns 0 if
  * it cannot be split. */
 static int split(Map *m, int i)
@@ -775,21 +824,38 @@ static int split(Map *m, int i)
 expansion:
     xcover_free(&cover);
 
-    /* expansion around the input that divides the terms best */
+    /* expansion around the input that divides the terms best: the
+     * fewest terms of both cofactors, a cofactor of more than cap terms
+     * counting as over. The terms of a cofactor are looked for only up
+     * to what could still beat the best input so far. An input chosen
+     * for the same function before is taken again. */
     int pick = -1, pick_cost = INT_MAX;
+    int cap = 4 * m->opt->pterms, over = 8 * m->opt->pterms;
     nsup = support_size(m, f);
     memcpy(xs, m->support, (size_t)nsup * sizeof(int));
+    SplitPick *known = split_pick(xbdd_hash(f), reg ? own : -1, m->opt->pterms);
+    if (known->pick >= 0 && xbdd_depends(f, known->pick) && !(reg && known->pick == own)) {
+        pick = known->pick;
+        nsup = 0;
+    }
     for (int s = 0; s < nsup; s++) {
         if (reg && xs[s] == own) continue;
-        int a = count_terms(m, xbdd_cofactor(f, xs[s], 0), 4 * m->opt->pterms);
-        int b = count_terms(m, xbdd_cofactor(f, xs[s], 1), 4 * m->opt->pterms);
-        int cost = (a < 0 ? 8 * m->opt->pterms : a) + (b < 0 ? 8 * m->opt->pterms : b);
+        int limit = pick_cost - 1 < cap ? pick_cost - 1 : cap;
+        int a = count_terms(m, xbdd_cofactor(f, xs[s], 0), limit);
+        if (a < 0 && limit < cap) continue;
+        if (a < 0) a = over;
+        if (a >= pick_cost) continue;
+        limit = pick_cost - 1 - a < cap ? pick_cost - 1 - a : cap;
+        int b = count_terms(m, xbdd_cofactor(f, xs[s], 1), limit);
+        if (b < 0 && limit < cap) continue;
+        int cost = a + (b < 0 ? over : b);
         if (cost < pick_cost) {
             pick_cost = cost;
             pick = xs[s];
         }
     }
     free(xs);
+    known->pick = pick;
     if (pick < 0) return 0;
     XBdd parts[2];
     for (int v = 0; v < 2; v++) {
