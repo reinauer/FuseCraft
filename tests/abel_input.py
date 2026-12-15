@@ -275,6 +275,92 @@ ERRORS = [
 ]
 
 
+# Test vectors become <name>.si; its values are those of the CUPL
+# variables (active-low names and inverted registers flip them). A set
+# in the header takes a number, a set, or its elements one by one.
+VECTORS_ABEL = r"""
+module vec
+clk, a, b, !c, oe pin 1, 2, 3, 4, 5;
+!y1 pin 23 istype 'com';
+y2 pin 22 istype 'com';
+!q1 pin 21 istype 'reg';
+q2 pin 20 istype 'reg,invert';
+y3 pin 19 istype 'com';
+Q = [q1, q2];
+X, C, Z = .X., .C., .Z.;
+equations
+Q.clk = clk;
+y1 = a & c;
+y2 = a # b;
+q1 := a $ c;
+q2 := b & !q2;
+y3 = a; y3.oe = oe;
+test_vectors ([clk, a, b, c, oe] -> [y1, !y2, Q, y3])
+ [0, 0, 0, 0, 0] -> [0, 1, X, Z];
+ [C, 1, 0, 1, 1] -> [1, 0, 0, 1];
+ [C, 1, 1, 0, 1] -> [0, 0, 3, 1];
+ [0, 0, 1, 1, 0] -> [0, 0, [1, 1], Z];
+ [C, 0, 1, 1, 0] -> [0, 0, 1, 0, Z];
+test_vectors ([a, b] -> y2)
+ [0, 0] -> 0;
+ 2 -> 1;
+test_vectors ([!a, b, clk] -> !y1)
+ [1, 0, C] -> 1;
+end vec
+"""
+
+VECTORS_SI = """
+ORDER: clk, a, b, c, oe, y1, y2, q1, q2, y3;
+
+VECTORS:
+00000LLNNZ
+C1011HHHHH
+C1101LHLLH
+00110LHLLZ
+C0110LHLHZ
+00010NLNNN
+01010NHNNN
+C0010LNNNN
+"""
+
+
+def check_vectors(cupl, library, root):
+    """Simulate the test vectors of a module; returns the failures."""
+    failures = 0
+    work = root / 'vectors'
+    work.mkdir()
+    source = work / 'vec.abl'
+    source.write_text(VECTORS_ABEL.lstrip())
+    rc, out = run([cupl, '-j', '-s', '-u', library, 'g22v10', source], work)
+    si = work / 'vec.si'
+    text = si.read_text() if si.is_file() else ''
+    if rc != 0 or VECTORS_SI not in text or '*V0008 ' not in (work / 'vec.jed').read_text():
+        print(f'vectors: simulation failed or wrong vectors\n{out[-3000:]}\n{text}')
+        failures += 1
+    else:
+        print('vectors: simulated')
+    # a wrong expectation fails the simulation
+    source.write_text(VECTORS_ABEL.lstrip().replace('[1, 0, C] -> 1;', '[1, 0, C] -> 0;'))
+    rc, out = run([cupl, '-j', '-s', '-u', library, 'g22v10', source], work)
+    if rc == 0 or 'user expected (H) for y1' not in out + (work / 'vec.so').read_text():
+        print(f'vectors: a wrong expectation was not reported\n{out[-3000:]}')
+        failures += 1
+    # without test vectors the generated file goes away
+    source.write_text(VECTORS_ABEL.lstrip().split('test_vectors')[0] + 'end vec\n')
+    rc, out = run([cupl, '-j', '-u', library, 'g22v10', source], work)
+    if rc != 0 or si.exists():
+        print(f'vectors: the generated .si was not removed\n{out[-3000:]}')
+        failures += 1
+    # a .si written by hand stays
+    si.write_text('/* by hand */\n')
+    source.write_text(VECTORS_ABEL.lstrip())
+    rc, out = run([cupl, '-j', '-u', library, 'g22v10', source], work)
+    if rc != 0 or si.read_text() != '/* by hand */\n' or 'not generated from ABEL-HDL' not in out:
+        print(f'vectors: a .si written by hand was changed\n{out[-3000:]}')
+        failures += 1
+    return failures
+
+
 def run(args, cwd):
     result = subprocess.run([str(a) for a in args], cwd=cwd, capture_output=True,
                             text=True, timeout=90)
@@ -325,6 +411,7 @@ def main():
                 failures += 1
             else:
                 print(f'{name}: {out.strip().splitlines()[-1]}')
+        failures += check_vectors(cupl, library, root)
         for index, (abel, device, expected) in enumerate(ERRORS):
             work = root / f'error{index}'
             work.mkdir()

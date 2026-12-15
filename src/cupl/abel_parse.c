@@ -31,7 +31,10 @@ typedef struct {
     int *hash;
     int hcap;
     int cond;                   /* node: the WHEN conditions in effect */
-    int skipped_vectors;
+    /* test vectors: the top-level elements of the next set */
+    int collect_items;
+    abel_val *items;
+    int nitems;
 } parser;
 
 /* ---------------------------------------------------------------- tokens */
@@ -406,9 +409,27 @@ static void append_elems(parser *p, int **list, int *n, int *cap, abel_val v)
     else for (int i = 0; i < v.n; i++) (*list)[(*n)++] = v.bits[i];
 }
 
+/* keep a top-level element of a set for test vectors */
+static void keep_item(parser *p, abel_val *items, int *count, int *cap, abel_val v,
+                      abel_val **out)
+{
+    if (*count == *cap) {
+        int ncap = *cap ? *cap * 2 : 16;
+        abel_val *grown = abel_arena_alloc(p->c->arena, sizeof(abel_val) * (size_t)ncap);
+        if (*count) memcpy(grown, items, sizeof(abel_val) * (size_t)*count);
+        items = grown;
+        *cap = ncap;
+    }
+    items[(*count)++] = v;
+    *out = items;
+}
+
 static abel_val parse_set(parser *p)
 {
     int *elems = NULL, n = 0, cap = 0, failed = 0;
+    int collect = p->collect_items, nitems = 0, capitems = 0;
+    abel_val *items = NULL;
+    p->collect_items = 0;
     next(p);    /* [ */
     if (!is_op(&p->tok, AO_RBRACK)) {
         for (;;) {
@@ -429,6 +450,7 @@ static abel_val parse_set(parser *p)
                         abel_val v = signal_value(p, names[i]);
                         if (abel_v_is_error(v)) failed = 1;
                         else append_elems(p, &elems, &n, &cap, v);
+                        if (collect && !failed) keep_item(p, items, &nitems, &capitems, v, &items);
                     }
                 }
             } else {
@@ -442,6 +464,7 @@ static abel_val parse_set(parser *p)
                     failed = 1;
                 } else {
                     append_elems(p, &elems, &n, &cap, v);
+                    if (collect) keep_item(p, items, &nitems, &capitems, v, &items);
                 }
             }
             if (!accept_op(p, AO_COMMA)) break;
@@ -449,6 +472,10 @@ static abel_val parse_set(parser *p)
     }
     if (!expect_op(p, AO_RBRACK, "]")) failed = 1;
     if (failed) return abel_v_error();
+    if (collect) {
+        p->items = items;
+        p->nitems = nitems;
+    }
     abel_val r = abel_v_set(p->c, n);
     if (n) memcpy(r.bits, elems, sizeof(int) * (size_t)n);
     return r;
@@ -464,7 +491,7 @@ static abel_val parse_primary(parser *p)
         next(p);
         return v;
     case AT_SPECIAL:
-        v = abel_v_bit(p->c, abel_n_dc(p->c->net));
+        v = abel_v_bit(p->c, abel_n_special(p->c->net, p->tok.id & 15));
         v.special = p->tok.id + 1;
         next(p);
         return v;
@@ -1120,7 +1147,7 @@ static void outputs_add(parser *p, outputs *o, int cond, abel_val v, const char 
     }
     if (!abel_v_widen(p->c, v, o->n, bits)) return;
     for (int i = 0; i < o->n; i++) {
-        if (bits[i] == abel_n_dc(p->c->net)) continue;
+        if (abel_n_is_dc(p->c->net, bits[i])) continue;
         int pin = o->flip[i] ? abel_n_not(p->c->net, bits[i]) : bits[i];
         o->acc[i] = abel_n_or(p->c->net, o->acc[i], abel_n_and(p->c->net, cond, pin));
     }
@@ -1352,6 +1379,197 @@ static void state_diagram(parser *p)
     outputs_finish(p, &g.next, file, line);
 }
 
+/* ---------------------------------------------------------- test vectors */
+
+/* A value of the test vectors, with its top-level elements when it is
+ * written as a set: [a, Q] -> ... with a set Q takes [0, 2] as 0 for a
+ * and 2 for Q. */
+typedef struct {
+    abel_val v;
+    abel_val *items;
+    int nitems;
+} vector_value;
+
+static vector_value vector_expr(parser *p)
+{
+    vector_value r;
+    p->collect_items = 1;
+    p->items = NULL;
+    p->nitems = 0;
+    int set = is_op(&p->tok, AO_LBRACK);
+    r.v = parse_expr(p);
+    p->collect_items = 0;
+    r.items = set ? p->items : NULL;
+    r.nitems = set ? p->nitems : 0;
+    p->items = NULL;
+    p->nitems = 0;
+    return r;
+}
+
+static int value_width(abel_val v) { return v.kind == AV_NUM ? 1 : v.n; }
+
+/* the signals of a test vector header */
+static int vector_signals(parser *p, abel_val v, int **sig, int **neg, const char *file, int line)
+{
+    if (abel_v_is_error(v)) return -1;
+    if (v.kind == AV_NUM || v.special) {
+        abel_error(p->diag, file, line, "test vectors need signals in their header");
+        return -1;
+    }
+    *sig = abel_arena_alloc(p->c->arena, sizeof(int) * (size_t)v.n);
+    *neg = abel_arena_alloc(p->c->arena, sizeof(int) * (size_t)v.n);
+    for (int i = 0; i < v.n; i++) {
+        const abel_node *x = abel_net_node(p->c->net, v.bits[i]);
+        int inv = 0;
+        if (x->op == AN_NOT) {
+            inv = 1;
+            x = abel_net_node(p->c->net, x->a);
+        }
+        if (x->op != AN_REF || (x->b != AX_NONE && x->b != AX_PIN)) {
+            abel_error(p->diag, file, line, "test vectors need signals in their header");
+            return -1;
+        }
+        (*sig)[i] = x->a;
+        (*neg)[i] = inv;
+    }
+    return v.n;
+}
+
+static int vector_bits(parser *p, abel_val v, int n, char *out, const char *file, int line);
+
+/* the characters of a test vector value for a header */
+static int vector_values(parser *p, const vector_value *head, const vector_value *val, int n,
+                         char *out, const char *file, int line)
+{
+    /* element by element, when both are sets of as many elements */
+    if (head->items && val->items && head->nitems == val->nitems && head->nitems > 1) {
+        int at = 0;
+        for (int i = 0; i < head->nitems; i++) {
+            int w = value_width(head->items[i]);
+            if (!vector_bits(p, val->items[i], w, out + at, file, line)) return 0;
+            at += w;
+        }
+        return at == n;
+    }
+    return vector_bits(p, val->v, n, out, file, line);
+}
+
+static int vector_bits(parser *p, abel_val v, int n, char *out, const char *file, int line)
+{
+    static const char k_special[] = "CDFKPUXZ";     /* AS_C ... AS_Z */
+    if (abel_v_is_error(v)) return 0;
+    int *bits = abel_arena_alloc(p->c->arena, sizeof(int) * (size_t)n);
+    p->c->file = file;
+    p->c->line = line;
+    if (v.kind == AV_SET && v.n != n) {
+        abel_error(p->diag, file, line, "%d columns, but a value of %d elements", n, v.n);
+        return 0;
+    }
+    if (!abel_v_widen(p->c, v, n, bits)) return 0;
+    for (int i = 0; i < n; i++) {
+        const abel_node *x = abel_net_node(p->c->net, bits[i]);
+        if (x->op == AN_ZERO) out[i] = '0';
+        else if (x->op == AN_ONE) out[i] = '1';
+        else if (x->op == AN_DC) out[i] = x->a ? k_special[x->a - 1] : 'X';
+        else {
+            abel_error(p->diag, file, line, "test vector values must be constants");
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* TEST_VECTORS ['name'] (inputs -> outputs) rows */
+static void test_vectors(parser *p)
+{
+    const char *file = p->tok.file;
+    int line = p->tok.line;
+    abel_vectors t;
+    memset(&t, 0, sizeof(t));
+    t.file = file;
+    t.line = line;
+    next(p);
+    if (p->tok.type == AT_STRING) next(p);
+    if (!expect_op(p, AO_LPAREN, "(")) {
+        while (!section_start(&p->tok)) next(p);
+        return;
+    }
+    int *isig = NULL, *ineg = NULL, *osig = NULL, *oneg = NULL;
+    vector_value ihead = vector_expr(p), ohead = {abel_v_error(), NULL, 0};
+    t.nin = vector_signals(p, ihead.v, &isig, &ineg, file, line);
+    int ok = t.nin >= 0;
+    if (!expect_op(p, AO_ARROW, "->")) ok = 0;
+    if (ok) {
+        ohead = vector_expr(p);
+        t.nout = vector_signals(p, ohead.v, &osig, &oneg, file, line);
+        ok = t.nout >= 0;
+    }
+    if (!expect_op(p, AO_RPAREN, ")")) ok = 0;
+    if (!ok) {
+        while (!section_start(&p->tok)) next(p);
+        return;
+    }
+    accept_op(p, AO_SEMI);
+    int width = t.nin + t.nout;
+    t.sig = abel_arena_alloc(p->c->arena, sizeof(int) * (size_t)(width ? width : 1));
+    t.neg = abel_arena_alloc(p->c->arena, sizeof(int) * (size_t)(width ? width : 1));
+    for (int i = 0; i < t.nin; i++) {
+        t.sig[i] = isig[i];
+        t.neg[i] = ineg[i];
+    }
+    for (int i = 0; i < t.nout; i++) {
+        for (int j = 0; j < t.nin; j++)
+            if (isig[j] == osig[i]) {
+                abel_error(p->diag, file, line, "%s is both an input and an output of the test vectors",
+                           p->d->sigs[osig[i]].name);
+                ok = 0;
+            }
+        t.sig[t.nin + i] = osig[i];
+        t.neg[t.nin + i] = oneg[i];
+    }
+    int cap = 0;
+    while (!section_start(&p->tok)) {
+        const char *rfile = p->tok.file;
+        int rline = p->tok.line;
+        vector_value in = vector_expr(p), out = {abel_v_error(), NULL, 0};
+        if (expect_op(p, AO_ARROW, "->")) out = vector_expr(p);
+        if (!expect_op(p, AO_SEMI, ";")) {
+            recover(p);
+            continue;
+        }
+        if (!ok) continue;
+        if (t.nrows == cap) {
+            cap = cap ? cap * 2 : 64;
+            char *grown = realloc(t.vals, (size_t)cap * (size_t)(width ? width : 1));
+            if (!grown) {
+                abel_error(p->diag, rfile, rline, "out of memory");
+                ok = 0;
+                continue;
+            }
+            t.vals = grown;
+        }
+        char *row = t.vals + (size_t)t.nrows * (size_t)width;
+        if (vector_values(p, &ihead, &in, t.nin, row, rfile, rline) &&
+            vector_values(p, &ohead, &out, t.nout, row + t.nin, rfile, rline))
+            t.nrows++;
+    }
+    if (!ok || !t.nrows) {
+        free(t.vals);
+        return;
+    }
+    if (p->d->nvecs == p->d->capvecs) {
+        int ncap = p->d->capvecs ? p->d->capvecs * 2 : 4;
+        abel_vectors *grown = realloc(p->d->vecs, sizeof(*grown) * (size_t)ncap);
+        if (!grown) {
+            free(t.vals);
+            return;
+        }
+        p->d->vecs = grown;
+        p->d->capvecs = ncap;
+    }
+    p->d->vecs[p->d->nvecs++] = t;
+}
+
 /* ---------------------------------------------------------------- module */
 
 static void module_body(parser *p)
@@ -1371,13 +1589,15 @@ static void module_body(parser *p)
                 in_equations = 1;
                 continue;
             case AK_TEST_VECTORS:
-            case AK_TRACE:
-                if (!p->skipped_vectors)
-                    abel_warning(p->diag, p->tok.file, p->tok.line,
-                                 "test vectors are not used yet; skipped");
-                p->skipped_vectors = 1;
-                skip_section(p);
+                test_vectors(p);
                 in_equations = 0;
+                continue;
+            case AK_TRACE:
+                /* trace (inputs -> outputs); selects what a simulator
+                 * prints, which the listing of csim does not need */
+                next(p);
+                while (!is_op(&p->tok, AO_SEMI) && !section_start(&p->tok)) next(p);
+                accept_op(p, AO_SEMI);
                 continue;
             case AK_TRUTH_TABLE:
                 truth_table(p);
@@ -1492,6 +1712,8 @@ void abel_design_free(abel_design *d)
 {
     free(d->sigs);
     free(d->eqns);
+    for (int i = 0; i < d->nvecs; i++) free(d->vecs[i].vals);
+    free(d->vecs);
     abel_lex_close(d->lexer);
     abel_net_free(d->ctx.net);
     abel_arena_free(d->ctx.arena);

@@ -253,7 +253,11 @@ abel_net *abel_net_new(void)
     if (!n) return NULL;
     net_make(n, AN_ZERO, 0, 0);     /* node 0 */
     net_make(n, AN_ONE, 0, 0);      /* node 1 */
-    net_make(n, AN_DC, 0, 0);       /* node 2 */
+    net_make(n, AN_DC, 0, 0);       /* node 2: .X. */
+    /* nodes 3 and on: the other special constants, which test vectors
+     * tell apart; in logic they are don't cares like .X. */
+    for (int i = 0; i < AS_SV; i++)
+        if (i != AS_X) net_make(n, AN_DC, i + 1, 0);
     return n;
 }
 
@@ -269,10 +273,17 @@ const abel_node *abel_net_node(const abel_net *n, int id) { return &n->nodes[id]
 int abel_net_count(const abel_net *n) { return n->count; }
 int abel_n_const(abel_net *n, int one) { (void)n; return one ? 1 : 0; }
 int abel_n_dc(abel_net *n) { (void)n; return 2; }
+int abel_n_special(abel_net *n, int as)
+{
+    if (as == AS_X || as < 0 || as >= AS_SV) return 2;
+    return net_make(n, AN_DC, as + 1, 0);
+}
+int abel_n_is_dc(const abel_net *n, int a) { return n->nodes[a].op == AN_DC; }
 int abel_n_ref(abel_net *n, int sig, int ext) { return net_make(n, AN_REF, sig, ext); }
 
 /* a don't care is read as 0 inside logic */
-static int plain(int a) { return a == 2 ? 0 : a; }
+#define LAST_SPECIAL (2 + AS_SV - 1)
+static int plain(int a) { return a >= 2 && a <= LAST_SPECIAL ? 0 : a; }
 
 int abel_n_not(abel_net *n, int a)
 {
@@ -526,7 +537,7 @@ static int equal_bits(abel_ctx *c, const int *a, const int *b, int width)
     int eq = 1;
     for (int i = 0; i < width; i++) {
         /* a don't care element matches anything */
-        if (a[i] == 2 || b[i] == 2) continue;
+        if ((a[i] >= 2 && a[i] <= LAST_SPECIAL) || (b[i] >= 2 && b[i] <= LAST_SPECIAL)) continue;
         eq = abel_n_and(n, eq, abel_n_not(n, abel_n_xor(n, a[i], b[i])));
     }
     return eq;

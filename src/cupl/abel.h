@@ -157,6 +157,11 @@ const abel_node *abel_net_node(const abel_net *n, int id);
 int abel_net_count(const abel_net *n);
 int abel_n_const(abel_net *n, int one);
 int abel_n_dc(abel_net *n);
+/* a special constant (AS_*): .X. is the don't care, the others are
+ * don't cares in logic that test vectors tell apart */
+int abel_n_special(abel_net *n, int as);
+/* whether a node is .X. or another special constant */
+int abel_n_is_dc(const abel_net *n, int a);
 int abel_n_ref(abel_net *n, int sig, int ext);
 int abel_n_not(abel_net *n, int a);
 int abel_n_and(abel_net *n, int a, int b);
@@ -250,6 +255,18 @@ typedef struct {
     int line;
 } abel_eqn;
 
+/* a test_vectors section: the signals of its columns and its rows, one
+ * character per column: 0 1 X C K U D Z F P (the special constants) */
+typedef struct {
+    int nin, nout;
+    int *sig;                   /* nin inputs, then nout outputs */
+    int *neg;                   /* written !x in the header */
+    int nrows;
+    char *vals;                 /* nrows * (nin + nout) */
+    const char *file;
+    int line;
+} abel_vectors;
+
 typedef struct {
     abel_ctx ctx;
     char *module;
@@ -262,6 +279,8 @@ typedef struct {
     abel_eqn *eqns;
     int neqns, capeqns;
     int dcset;                  /* @dcset was in effect somewhere */
+    abel_vectors *vecs;
+    int nvecs, capvecs;
     abel_lexer *lexer;          /* owns the file names of messages */
 } abel_design;
 
@@ -271,9 +290,11 @@ void abel_design_free(abel_design *d);
 int abel_find_signal(const abel_design *d, const char *name);
 
 /* write CUPL source; device is the command line device or "". The device
- * the source is written for is left in chosen. */
+ * the source is written for is left in chosen. When si is not NULL and
+ * the module has test vectors, they are written to si as simulation
+ * input. */
 int abel_emit(abel_design *d, const char *library, const char *device,
-              const char *design_name, FILE *out, abel_diag *diag,
+              const char *design_name, FILE *out, FILE *si, abel_diag *diag,
               char *chosen, size_t chosen_size);
 
 #endif

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * ABEL-HDL input: translate the module into CUPL equations (<base>.synth)
- * that the compiler phases read in place of a .pld source.
+ * that the compiler phases read in place of a .pld source, and its test
+ * vectors into simulation input (<base>.si).
  */
 #include "platform.h"
 #include "cupl_phases.h"
@@ -34,10 +35,25 @@ static int absolute_path(const char *path, char *out, size_t size)
     return snprintf(out, size, "%s/%s", cwd, norm) < (int)size;
 }
 
+#define GENERATED_MARK "/* Generated from the ABEL-HDL module"
+
+/* whether a file is missing (0), written by this front end (1) or
+ * another file (2) */
+static int generated_file(const char *path)
+{
+    char line[sizeof(GENERATED_MARK)];
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    size_t n = fread(line, 1, sizeof(line) - 1, f);
+    fclose(f);
+    line[n] = '\0';
+    return strcmp(line, GENERATED_MARK) ? 2 : 1;
+}
+
 int cupl_prepare_abel(const struct cupl_options *opt, char *input, size_t size, char *device,
                       size_t device_size)
 {
-    char stem[PATH_MAX], temp[PATH_MAX + 8];
+    char stem[PATH_MAX], temp[PATH_MAX + 8], si_path[PATH_MAX + 8], si_temp[PATH_MAX + 8];
     input[0] = '\0';
     device[0] = '\0';
     if (!absolute_path(opt->source, stem, sizeof(stem))) {
@@ -53,7 +69,9 @@ int cupl_prepare_abel(const struct cupl_options *opt, char *input, size_t size, 
         return 1;
     }
     if (snprintf(input, size, "%s.synth", stem) >= (int)size ||
-        snprintf(temp, sizeof(temp), "%s.synth~", stem) >= (int)sizeof(temp)) {
+        snprintf(temp, sizeof(temp), "%s.synth~", stem) >= (int)sizeof(temp) ||
+        snprintf(si_path, sizeof(si_path), "%s.si", stem) >= (int)sizeof(si_path) ||
+        snprintf(si_temp, sizeof(si_temp), "%s.si~", stem) >= (int)sizeof(si_temp)) {
         fprintf(stderr, "ABEL-HDL: the design path is too long.\n");
         input[0] = '\0';
         return 1;
@@ -62,7 +80,7 @@ int cupl_prepare_abel(const struct cupl_options *opt, char *input, size_t size, 
     abel_diag diag = {stderr, 0, 0};
     abel_design design;
     int failed = abel_parse(opt->source, NULL, &design, &diag);
-    FILE *out = NULL;
+    FILE *out = NULL, *si = NULL;
     if (!failed) {
         out = fopen(temp, "w");
         if (!out) {
@@ -70,12 +88,29 @@ int cupl_prepare_abel(const struct cupl_options *opt, char *input, size_t size, 
             failed = 1;
         }
     }
+    /* the test vectors go to <base>.si, unless that file was written by
+     * hand; vectors written for an earlier version are removed */
+    int si_kind = failed ? 0 : generated_file(si_path);
+    if (!failed && design.nvecs) {
+        if (si_kind == 2) {
+            fprintf(stderr, "%s: warning: %s was not generated from ABEL-HDL; "
+                            "the test vectors of the module are not written to it\n",
+                    opt->source, si_path);
+        } else if (!(si = fopen(si_temp, "w"))) {
+            fprintf(stderr, "ABEL-HDL: cannot write %s.\n", si_temp);
+            failed = 1;
+        }
+    } else if (!failed && si_kind == 1) {
+        remove(si_path);
+    }
     if (!failed) {
-        failed = abel_emit(&design, opt->library, opt->device, name, out, &diag, device,
+        failed = abel_emit(&design, opt->library, opt->device, name, out, si, &diag, device,
                            device_size);
         if (fclose(out)) failed = 1;
+        if (si && fclose(si)) failed = 1;
         if (failed) {
             remove(temp);
+            if (si) remove(si_temp);
         } else {
             remove(input);
             if (rename(temp, input)) {
@@ -83,7 +118,18 @@ int cupl_prepare_abel(const struct cupl_options *opt, char *input, size_t size, 
                 remove(temp);
                 failed = 1;
             }
+            if (si) {
+                remove(si_path);
+                if (rename(si_temp, si_path)) {
+                    fprintf(stderr, "ABEL-HDL: cannot write %s.\n", si_path);
+                    remove(si_temp);
+                    failed = 1;
+                }
+            }
         }
+    } else if (out) {
+        fclose(out);
+        remove(temp);
     }
     abel_design_free(&design);
     if (failed) {

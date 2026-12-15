@@ -57,7 +57,9 @@ testbenches and mixed Verilog/VHDL hierarchies are not.</p>
 <h2 id="abel">ABEL-HDL sources</h2>
 <p>A <tt>.abl</tt> source is an ABEL-HDL module.  The device comes from the
 command line or from the module's <tt>device</tt> statement; pins are
-declared in the module.  See <a href="abel.html">ABEL-HDL designs</a>.</p>
+declared in the module.  Its test vectors are written to the
+<tt>.si</tt> file that <tt>-s</tt> simulates.  See
+<a href="abel.html">ABEL-HDL designs</a>.</p>
 <pre class="shell">cupl -j g22v10 counter.abl</pre>
 
 <h2 id="output">Output files</h2>
