@@ -178,6 +178,64 @@ signals and vectors: <tt>CASE (A, B[1..0])</tt>.  The equations of one
 output in different branches use the same operator (<tt>=</tt> or
 <tt>:=</tt>) and the same polarity.</p>
 
+<h2 id="state">STATE</h2>
+<p>A <tt>STATE</tt> segment describes a Moore or a Mealy machine.  It
+comes after the <tt>EQUATIONS</tt> (or in their place), and a
+<tt>CONDITIONS</tt> section names the conditions its transitions
+use:</p>
+<pre>STATE
+MOORE_MACHINE
+START_UP := POWER_UP -&gt; IDLE
+DEFAULT_BRANCH HOLD_STATE
+
+IDLE = /Q1 * /Q0                ; state assignments
+RUN  = /Q1 *  Q0
+WAIT =  Q1 * /Q0
+
+IDLE := START -&gt; RUN            ; transitions
+RUN  := HALT  -&gt; IDLE
+     +-&gt;         WAIT
+WAIT := START -&gt; RUN
+
+IDLE.OUTF = /BUSY * /DONE       ; outputs
+RUN.OUTF  =  BUSY * /DONE
+WAIT.OUTF =  BUSY *  DONE
+
+CONDITIONS
+START = GO * /STOP
+HALT  = STOP</pre>
+<ul>
+<li><b>State assignments</b> give each state as a product of state bits,
+registered outputs or nodes.  Without them, the states are numbered in
+binary on state bits <tt>STATE_BIT0</tt>, <tt>STATE_BIT1</tt>, ... that
+take the first free registered pins of the device; the
+<tt>START_UP</tt> state is the one with every bit false.</li>
+<li><b>Transitions</b> list <tt>condition -&gt; state</tt> branches;
+<tt>+-&gt;</tt> gives the state for when no condition is true.  Without
+it, <tt>DEFAULT_BRANCH</tt> decides: a state, <tt>HOLD_STATE</tt> (stay)
+or <tt>NEXT_STATE</tt> (the next state in the order of the segment).
+Without either, no state bit is set: the machine goes to the state whose
+bits are all false.  Conditions that are true at the same time set the
+state bits of both states.</li>
+<li><b>Outputs</b>: in a Moore machine <tt>S.OUTF</tt> gives the outputs
+of state <tt>S</tt> as a product (an output it does not name is false).
+In a Mealy machine they depend on conditions as the transitions do:
+<tt>S.OUTF = A -&gt; X * /Y +-&gt; /X * Y</tt>.  A combinational output
+follows the state; a registered output (declared <tt>REGISTERED</tt>, or
+<tt>:=</tt>) takes its value at the clock, one clock after the
+state.</li>
+<li><tt>START_UP := POWER_UP -&gt; S</tt> names the state after
+power-up, and <tt>START_UP.OUTF := POWER_UP -&gt; X * /Y</tt> the
+registered outputs.  The registers of a 22V10 or a GAL power up false; a
+state bit or output that is true then holds its complement
+(<tt>!Q.d = ...</tt> in the CUPL source), which needs an output with
+programmable polarity.</li>
+</ul>
+<p>In the SIMULATION section, <tt>CHECK S</tt> with a state name checks
+the state bits of the state.</p>
+<p><tt>DEFAULT_OUTPUTS</tt>, <tt>OUTPUT_HOLD</tt> and more than one
+<tt>STATE</tt> segment are not supported.</p>
+
 <h2 id="devices">Devices</h2>
 <p>The <tt>CHIP</tt> line names the device by its CUPL name
 (<tt>g22v10</tt>) or by a part number: <tt>PAL16R4</tt>,
@@ -220,7 +278,7 @@ names a signal that is not a pin, is not translated either (warning), and
 a <tt>.si</tt> file that cupl wrote before is removed.</p>
 
 <h2 id="unsupported">Not supported</h2>
-<p><tt>GROUP</tt>, <tt>STATE</tt> segments, pins without a
+<p><tt>GROUP</tt>, pins without a
 number (<tt>PIN ?</tt>) and other functional equations stop the
 translation with an error.  A <tt>SIGNATURE</tt> is not written to the
 JEDEC file (warning).  Designs in the older format without keywords (no

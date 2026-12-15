@@ -204,6 +204,86 @@ Y = A & B & C # !(A & B) & !C;
 Z = !S1 & !S0 & A # (S1 $ S0) & B # S1 & S0 & C;
 W = S1 & !S0;
 ''', False),
+    # A Moore machine with state assignments; DONE is registered, so it
+    # follows the state one clock later.
+    ('moore', HEADER.format(title='Moore machine') + '''
+CHIP MOORE PAL22V10
+PIN 1 CLK
+PIN 2 GO
+PIN 3 STOP
+PIN 14 Q1 REGISTERED
+PIN 15 Q0 REGISTERED
+PIN 16 BUSY
+PIN 17 DONE REGISTERED
+STATE
+MOORE_MACHINE
+START_UP := POWER_UP -> IDLE
+DEFAULT_BRANCH HOLD_STATE
+IDLE = /Q1 * /Q0
+RUN  = /Q1 *  Q0
+WAIT =  Q1 * /Q0
+IDLE := START -> RUN
+RUN  := HALT -> IDLE
+     +->        WAIT
+WAIT := START -> RUN
+IDLE.OUTF = /BUSY * /DONE
+RUN.OUTF  =  BUSY * /DONE
+WAIT.OUTF =  BUSY *  DONE
+CONDITIONS
+START = GO * /STOP
+HALT  = STOP
+SIMULATION
+SETF /CLK /GO /STOP
+CLOCKF CLK
+CHECK IDLE /BUSY /DONE
+SETF GO
+CLOCKF CLK
+CHECK RUN BUSY /DONE
+SETF /GO
+CLOCKF CLK
+CHECK WAIT BUSY /DONE
+CLOCKF CLK
+CHECK WAIT BUSY DONE
+''', '''Name moore; Device p22v10;
+PIN 1 = CLK; PIN 2 = GO; PIN 3 = STOP; PIN 14 = Q1; PIN 15 = Q0; PIN 16 = BUSY; PIN 17 = DONE;
+Q0.d = !Q1 & !Q0 & GO & !STOP # Q1 & !Q0 & GO & !STOP;
+Q1.d = !Q1 & Q0 & !STOP # Q1 & !Q0 & !(GO & !STOP);
+BUSY = !Q1 & Q0 # Q1 & !Q0;
+DONE.d = Q1 & !Q0;
+''', 'seq'),
+    # A Mealy machine without state assignments: the state bit goes to the
+    # first free registered pin. Y is true after power-up, so its register
+    # holds the complement.
+    ('mealy', HEADER.format(title='Mealy machine') + '''
+CHIP MEALY PAL22V10
+PIN 1 CLK
+PIN 2 A
+PIN 23 Y REGISTERED
+STATE
+MEALY_MACHINE
+START_UP := POWER_UP -> S0
+START_UP.OUTF := POWER_UP -> Y
+S0 := A -> S1 +-> S0
+S1 := A -> S0 +-> S1
+S0.OUTF = A -> /Y +-> Y
+S1.OUTF = A ->  Y +-> /Y
+SIMULATION
+SETF /CLK /A
+CHECK S0 Y
+SETF A
+CLOCKF CLK
+CHECK S1 /Y
+SETF /A
+CLOCKF CLK
+CHECK S1 /Y
+SETF A
+CLOCKF CLK
+CHECK S0 Y
+''', '''Name mealy; Device p22v10;
+PIN 1 = CLK; PIN 2 = A; PIN 14 = B; PIN 23 = Y;
+B.d = !B & A # B & !A;
+!Y.d = !B & A # B & !A;
+''', 'seq'),
 ]
 
 SIMULATION = HEADER.format(title='Simulation') + '''
@@ -378,6 +458,14 @@ def main():
         assert "'NAME' is a CUPL keyword" in output, output
         # A pin that no equation names stays out of the CUPL source.
         assert '/* PIN 14 = SPARE; not used */' in (root / 'fixed' / 'fixed.cupl').read_text()
+
+        # The STATE designs pass the checks of their SIMULATION sections.
+        for name in ('moore', 'mealy'):
+            output = run([tool['cupl'], '-jas', '-u', library, f'{name}.pds'], root / name)
+            assert 'Error Code = 0' in output and 'user expected' not in output, output
+            vectors = (root / name / f'{name}.si').read_text().split('VECTORS:')[1]
+            assert 'H' in vectors and 'L' in vectors, vectors
+        assert 'PIN 14 = STATE_BIT0;' in (root / 'mealy' / 'mealy.cupl').read_text()
 
         print('Checking SIMULATION sections', flush=True)
         work = root / 'simulation'

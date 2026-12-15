@@ -40,6 +40,7 @@
                             <section title="STRING" ref="palasm.html#string"/>
                             <section title="IF and CASE" ref="palasm.html#if-case"/>
                         </section>
+                        <section title="STATE" ref="palasm.html#state"/>
                         <section title="Devices" ref="palasm.html#devices"/>
                         <section title="SIMULATION" ref="palasm.html#simulation"/>
                         <section title="Not supported" ref="palasm.html#unsupported"/>

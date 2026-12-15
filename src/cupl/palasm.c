@@ -81,7 +81,7 @@ typedef struct {
 
 enum {
     T_END, T_IDENT, T_ASSIGN, T_REG, T_AND, T_OR, T_XOR, T_XNOR, T_NOT,
-    T_LP, T_RP, T_DOT, T_NUMBER, T_LB, T_RB, T_COMMA, T_RANGE, T_COLON
+    T_LP, T_RP, T_DOT, T_NUMBER, T_LB, T_RB, T_COMMA, T_RANGE, T_COLON, T_ARROW
 };
 
 typedef struct {
@@ -123,6 +123,18 @@ typedef struct {
     const char *selected;           /* the device given on the command line */
     int listed;                     /* names in the pin list, 0 for PIN declarations */
     int in_condition;               /* parsing the condition of IF: '=' compares */
+    struct pal_condition { char name[PAL_NAME_MAX]; pal_expr_t *expr; } *conditions;
+    int nconditions, conditions_cap;
+    int conditions_start, conditions_end;   /* tokens of the CONDITIONS section */
+    struct pal_state *states;
+    int nstates, states_cap;
+    int mealy, have_state, state_line;
+    int state_first;                /* the line of a STATE segment before EQUATIONS */
+    int state_bit[64], nstate_bits;
+    int start_true[64], nstart_true;  /* registers true after power-up */
+    int default_branch;             /* a state, or one of the DEFAULT_* below */
+    const pal_token_t *default_token;
+    int start_state, start_line;
     struct pal_string { char name[PAL_NAME_MAX]; char *text; int line; } *strings;
     int nstrings, strings_cap;
 } pal_t;
@@ -764,7 +776,10 @@ static void parse_declarations(pal_t *p, int *first_equation_line)
         } else if (strcmp(key, "SIMULATION") == 0) {
             fail_at(p, line, col, "SIMULATION before EQUATIONS");
         } else if (strcmp(key, "STATE") == 0 && !next_word(&rest, &c3_unused, line_start)) {
-            fail_at(p, line, col, "STATE segments are not supported");
+            /* a STATE segment without EQUATIONS before it */
+            in_equations = 1;
+            *first_equation_line = line + 1;
+            p->state_first = line;
         } else if (!have_chip) {
             fail_at(p, line, col, "'%s' before the CHIP line", word);
         } else {
@@ -934,6 +949,7 @@ static void scan_text(pal_t *p, char *s, const char *line_start, int line, int f
         else if (c == ']') type = T_RB;
         else if (c == ',') type = T_COMMA;
         else if (c == ':') type = T_COLON;
+        else if (c == '-' && s[1] == '>') { type = T_ARROW; length = 2; }
         else if (c == '#' && strchr("BbOoDdHh", s[1]) && isxdigit((unsigned char)s[2])) {
             /* #b1, #h0: a number, used here as a constant */
             char *start = s;
@@ -965,9 +981,6 @@ static void tokenize(pal_t *p, int first_line)
         char *s = line_start;
         while (*s && isspace((unsigned char)*s)) s++;
         size_t word = strspn(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
-        if (word == 5 && strncasecmp(s, "STATE", 5) == 0 &&
-            (s[5] == '\0' || isspace((unsigned char)s[5])))
-            fail_at(p, line, (int)(s - line_start) + 1, "STATE segments are not supported");
         if ((word == 10 && strncasecmp(s, "SIMULATION", 10) == 0) ||
             (word == 11 && strncasecmp(s, "DESCRIPTION", 11) == 0)) {
             if (s[word] == '\0' || isspace((unsigned char)s[word])) {
@@ -1008,6 +1021,7 @@ static const char *token_text(const pal_token_t *t)
     case T_COMMA: return "','";
     case T_RANGE: return "'..'";
     case T_COLON: return "':'";
+    case T_ARROW: return "'->'";
     default: return t->text;
     }
 }
@@ -1124,6 +1138,7 @@ static int parse_name(pal_t *p, const pal_token_t *t, int **signals, int *consta
 
 static pal_vec_t parse_vexpr(pal_t *p);
 static pal_vec_t parse_compare(pal_t *p);
+static int find_condition(const pal_t *p, const char *name);
 
 static pal_vec_t parse_vfactor(pal_t *p)
 {
@@ -1161,6 +1176,8 @@ static pal_vec_t parse_vfactor(pal_t *p)
     }
     if (t->type != T_IDENT)
         fail_at(p, t->line, t->col, "expected a signal but found %s", token_text(t));
+    if (peek(p)->type != T_LB && find_signal(p, t->text) < 0 && find_condition(p, t->text) >= 0)
+        return vec_scalar(p, p->conditions[find_condition(p, t->text)].expr, t->line, t->col);
     if (strspn(t->text, "0123456789") == strlen(t->text) && find_signal(p, t->text) < 0) {
         /* a decimal number: OFF = 1 */
         pal_vec_t v = { 0, NULL, strtoul(t->text, NULL, 10), t->line, t->col };
@@ -1192,7 +1209,8 @@ static pal_vec_t parse_vproduct(pal_t *p)
 static pal_vec_t parse_vsum(pal_t *p)
 {
     pal_vec_t v = parse_vproduct(p);
-    while (peek(p)->type == T_OR) {
+    /* "+->" is the default branch of a STATE equation */
+    while (peek(p)->type == T_OR && p->tokens[p->pos + 1].type != T_ARROW) {
         take(p);
         v = vec_op(p, E_OR, v, parse_vproduct(p));
     }
@@ -1403,6 +1421,37 @@ static void merge_branches(pal_t *p)
     p->nequations = kept;
 }
 
+static void append_equation(pal_t *p, int index, int inverted, int kind, pal_expr_t *expr,
+                            pal_expr_t *cond, int line, int col)
+{
+    for (int i = 0; i < p->nequations; i++) {
+        const pal_equation_t *e = &p->equations[i];
+        int same = e->kind == kind || ((e->kind == EQ_COMB || e->kind == EQ_REG) &&
+                                       (kind == EQ_COMB || kind == EQ_REG));
+        if (e->signal == index && same && cond && e->cond && e->kind != kind)
+            fail_at(p, line, col, "'%s' has '=' and ':=' equations (line %d)",
+                    p->signals[index].name, e->line);
+        if (e->signal == index && same && !(cond && e->cond))
+            fail_at(p, line, col, "'%s' already has an equation (line %d)",
+                    p->signals[index].name, e->line);
+    }
+    p->equations = grow(p, p->equations, p->nequations, &p->equations_cap,
+                        sizeof(*p->equations));
+    pal_equation_t *eq = &p->equations[p->nequations++];
+    eq->signal = index;
+    eq->inverted = inverted;
+    eq->kind = kind;
+    eq->line = line;
+    eq->col = col;
+    eq->expr = expr;
+    eq->cond = cond;
+    if (kind == EQ_REG) p->signals[index].registered = 1;
+    if (kind == EQ_REG || kind == EQ_COMB) p->signals[index].defined = 1;
+    else p->signals[index].controlled = 1;
+    if (p->signals[index].global && kind != EQ_RSTF && kind != EQ_SETF)
+        fail_at(p, line, col, "GLOBAL has only .RSTF and .SETF equations");
+}
+
 static void parse_equation(pal_t *p, pal_expr_t *cond)
 {
     {
@@ -1450,7 +1499,7 @@ static void parse_equation(pal_t *p, pal_expr_t *cond)
         pal_vec_t rhs = parse_vexpr(p);
         const pal_token_t *after = peek(p);
         if (after->type != T_END && after->type != T_IDENT && after->type != T_NOT &&
-            after->type != T_NUMBER)
+            after->type != T_NUMBER && after->type != T_OR)
             fail_at(p, after->line, after->col, "unexpected %s", token_text(after));
         int width = rhs.width == 0 ? lhs_count : rhs.width;
         if (width != 1 && width != lhs_count)
@@ -1460,41 +1509,577 @@ static void parse_equation(pal_t *p, pal_expr_t *cond)
         pal_expr_t *expr = vec_bit(p, &rhs, bit, lhs_count);
         if (rhs.width == 0 && lhs_count == 1 && rhs.value > 1)
             fail_at(p, rhs.line, rhs.col, "a number of several bits for one output");
-        for (int i = 0; i < p->nequations; i++) {
-            const pal_equation_t *e = &p->equations[i];
-            int same = e->kind == kind || ((e->kind == EQ_COMB || e->kind == EQ_REG) &&
-                                           (kind == EQ_COMB || kind == EQ_REG));
-            if (e->signal == index && same && cond && e->cond && e->kind != kind)
-                fail_at(p, start->line, start->col, "'%s' has '=' and ':=' equations (line %d)",
-                        p->signals[index].name, e->line);
-            if (e->signal == index && same && !(cond && e->cond))
-                fail_at(p, start->line, start->col, "'%s' already has an equation (line %d)",
-                        name->text, e->line);
+        append_equation(p, index, inverted, kind, expr, cond, start->line, start->col);
         }
-        p->equations = grow(p, p->equations, p->nequations, &p->equations_cap,
-                            sizeof(*p->equations));
-        pal_equation_t *eq = &p->equations[p->nequations++];
-        eq->signal = index;
-        eq->inverted = inverted;
-        eq->kind = kind;
-        eq->line = start->line;
-        eq->col = start->col;
-        eq->expr = expr;
-        eq->cond = cond;
-        if (kind == EQ_REG) p->signals[index].registered = 1;
-        if (kind == EQ_REG || kind == EQ_COMB) p->signals[index].defined = 1;
-        else p->signals[index].controlled = 1;
-        if (p->signals[index].global && kind != EQ_RSTF && kind != EQ_SETF)
-            fail_at(p, start->line, start->col, "GLOBAL has only .RSTF and .SETF equations");
+    }
+}
+
+/* ---------------------------------------------------------------------- */
+/* STATE segments: a Moore or Mealy machine, turned into equations for the
+ * state bits and the outputs (doc/palasm.md) */
+
+enum { DEFAULT_NONE = -1, DEFAULT_HOLD = -2, DEFAULT_NEXT = -3 };
+#define PAL_BRANCHES 64
+
+typedef struct pal_state {
+    char name[PAL_NAME_MAX];
+    int line, col;
+    pal_expr_t *assignment;         /* S = Q1 * /Q0, or NULL */
+    int transitions_line;           /* 0 without a transition equation */
+    int nbranches;
+    pal_expr_t *condition[PAL_BRANCHES];
+    int target[PAL_BRANCHES];
+    const pal_token_t *target_token[PAL_BRANCHES];
+    int default_target;             /* a state or DEFAULT_NONE */
+    const pal_token_t *default_token;
+    int outputs_line, outputs_kind;
+    int noutputs;                   /* Mealy: conditions and output values */
+    pal_expr_t *output_condition[PAL_BRANCHES];
+    pal_expr_t *output_value[PAL_BRANCHES];
+    pal_expr_t *output_default;     /* Moore: the outputs; Mealy: +-> outputs */
+    uint64_t code;                  /* bit b: state_bit[b] is true in the state */
+} pal_state_t;
+
+static int find_condition(const pal_t *p, const char *name)
+{
+    for (int i = 0; i < p->nconditions; i++)
+        if (strcmp(p->conditions[i].name, name) == 0) return i;
+    return -1;
+}
+
+static int find_state(const pal_t *p, const char *name)
+{
+    for (int i = 0; i < p->nstates; i++)
+        if (strcmp(p->states[i].name, name) == 0) return i;
+    return -1;
+}
+
+static int state_named(pal_t *p, const pal_token_t *t)
+{
+    int index = find_state(p, t->text);
+    if (index >= 0) return index;
+    if (find_signal(p, t->text) >= 0)
+        fail_at(p, t->line, t->col, "'%s' is a signal, not a state", t->text);
+    p->states = grow(p, p->states, p->nstates, &p->states_cap, sizeof(*p->states));
+    pal_state_t *st = &p->states[p->nstates];
+    memset(st, 0, sizeof(*st));
+    strcpy(st->name, t->text);
+    st->line = t->line;
+    st->col = t->col;
+    st->default_target = DEFAULT_NONE;
+    return p->nstates++;
+}
+
+static int is_section(const pal_token_t *t)
+{
+    return is_word(t, "STATE") || is_word(t, "CONDITIONS") || is_word(t, "EQUATIONS");
+}
+
+/* CONDITIONS: NAME = expression; read before the STATE segment uses them */
+static void parse_conditions(pal_t *p)
+{
+    p->conditions_start = p->conditions_end = -1;
+    for (int i = 0; i < p->ntokens; i++) {
+        if (!is_word(&p->tokens[i], "CONDITIONS")) continue;
+        if (p->conditions_start >= 0)
+            fail_at(p, p->tokens[i].line, p->tokens[i].col, "a second CONDITIONS section");
+        p->conditions_start = i;
+    }
+    if (p->conditions_start < 0) return;
+    p->pos = p->conditions_start + 1;
+    while (peek(p)->type != T_END && !is_section(peek(p))) {
+        const pal_token_t *name = take(p);
+        const pal_token_t *op = take(p);
+        if (name->type != T_IDENT || op->type != T_ASSIGN)
+            fail_at(p, name->line, name->col, "expected a condition, NAME = expression");
+        if (find_signal(p, name->text) >= 0 || find_condition(p, name->text) >= 0)
+            fail_at(p, name->line, name->col, "the condition '%s' has the name of a signal or "
+                    "another condition", name->text);
+        pal_vec_t v = parse_vexpr(p);
+        if (v.width == 0) v = vec_scalar(p, node(p, E_CONST, v.value != 0, NULL, NULL), v.line, v.col);
+        if (v.width != 1) fail_at(p, name->line, name->col, "the condition '%s' has %d bits",
+                                  name->text, v.width);
+        p->conditions = grow(p, p->conditions, p->nconditions, &p->conditions_cap,
+                             sizeof(*p->conditions));
+        strcpy(p->conditions[p->nconditions].name, name->text);
+        p->conditions[p->nconditions++].expr = v.bits[0];
+    }
+    p->conditions_end = p->pos;
+}
+
+static pal_expr_t *parse_bit_from(pal_t *p, pal_vec_t v)
+{
+    if (v.width == 0) v = vec_scalar(p, node(p, E_CONST, v.value != 0, NULL, NULL), v.line, v.col);
+    if (v.width != 1) fail_at(p, v.line, v.col, "an expression of %d bits; one is needed", v.width);
+    return v.bits[0];
+}
+
+static pal_expr_t *parse_bit(pal_t *p)
+{
+    return parse_bit_from(p, parse_vexpr(p));
+}
+
+/* the outputs of a branch: a product, so that "+" starts the next branch */
+static pal_expr_t *parse_outputs(pal_t *p)
+{
+    return parse_bit_from(p, parse_vproduct(p));
+}
+
+/* "cond -> target + cond -> target +-> target": the branches of a
+ * transition (targets are states) or of Mealy outputs (targets are
+ * output values) */
+static void parse_branches(pal_t *p, pal_state_t *st, int outputs)
+{
+    int *count = outputs ? &st->noutputs : &st->nbranches;
+    for (;;) {
+        if (peek(p)->type == T_ARROW || (peek(p)->type == T_OR &&
+                                         p->tokens[p->pos + 1].type == T_ARROW)) {
+            if (peek(p)->type == T_OR) take(p);
+            take(p);
+            if (outputs) {
+                st->output_default = parse_outputs(p);
+            } else {
+                const pal_token_t *t = take(p);
+                if (t->type != T_IDENT) fail_at(p, t->line, t->col, "expected a state after '+->'");
+                st->default_token = t;
+            }
+            return;
         }
+        if (*count == PAL_BRANCHES)
+            fail_at(p, peek(p)->line, peek(p)->col, "more than %d branches", PAL_BRANCHES);
+        pal_expr_t *cond = parse_bit(p);
+        const pal_token_t *arrow = take(p);
+        if (arrow->type != T_ARROW)
+            fail_at(p, arrow->line, arrow->col, "expected '->' but found %s", token_text(arrow));
+        if (outputs) {
+            st->output_condition[*count] = cond;
+            st->output_value[*count] = parse_outputs(p);
+        } else {
+            const pal_token_t *t = take(p);
+            if (t->type != T_IDENT) fail_at(p, t->line, t->col, "expected a state after '->'");
+            st->condition[*count] = cond;
+            st->target_token[*count] = t;
+        }
+        (*count)++;
+        if (peek(p)->type != T_OR) return;
+        if (p->tokens[p->pos + 1].type != T_ARROW) take(p);
+    }
+}
+
+static int output_value(pal_t *p, pal_expr_t *e, int signal, int line, int col);
+static void output_signals(pal_t *p, pal_expr_t *e, int *list, int *count, int line, int col);
+
+static void parse_state_segment(pal_t *p, int line, int col)
+{
+    if (p->have_state) fail_at(p, line, col, "a second STATE segment");
+    p->have_state = 1;
+    p->state_line = line;
+    p->default_branch = DEFAULT_NONE;
+    p->start_state = -1;
+    while (peek(p)->type != T_END && !is_section(peek(p))) {
+        const pal_token_t *t = take(p);
+        if (t->type != T_IDENT)
+            fail_at(p, t->line, t->col, "expected a state equation but found %s", token_text(t));
+        if (strcmp(t->text, "MOORE_MACHINE") == 0) { p->mealy = 0; continue; }
+        if (strcmp(t->text, "MEALY_MACHINE") == 0) { p->mealy = 1; continue; }
+        if (strcmp(t->text, "DEFAULT_BRANCH") == 0) {
+            const pal_token_t *d = take(p);
+            if (d->type != T_IDENT) fail_at(p, d->line, d->col, "DEFAULT_BRANCH needs a state");
+            p->default_token = d;
+            p->default_branch = strcmp(d->text, "HOLD_STATE") == 0 ? DEFAULT_HOLD :
+                                strcmp(d->text, "NEXT_STATE") == 0 ? DEFAULT_NEXT : DEFAULT_NONE;
+            continue;
+        }
+        if (strcmp(t->text, "DEFAULT_OUTPUTS") == 0 || strcmp(t->text, "OUTPUT_HOLD") == 0)
+            fail_at(p, t->line, t->col, "%s is not supported; give the outputs of each state",
+                    t->text);
+        if (strcmp(t->text, "START_UP") == 0) {
+            if (peek(p)->type == T_DOT) {
+                take(p);
+                const pal_token_t *x = take(p);
+                if (!is_word(x, "OUTF"))
+                    fail_at(p, x->line, x->col, "expected START_UP.OUTF");
+                const pal_token_t *op = take(p);
+                if (op->type != T_ASSIGN && op->type != T_REG)
+                    fail_at(p, op->line, op->col, "expected '=' or ':=' after START_UP.OUTF");
+                const pal_token_t *when = take(p);
+                if ((!is_word(when, "POWER_UP") && !is_word(when, "VCC")) ||
+                    take(p)->type != T_ARROW)
+                    fail_at(p, t->line, t->col, "expected START_UP.OUTF := POWER_UP -> outputs");
+                pal_expr_t *values = parse_outputs(p);
+                int list[64], count = 0;
+                output_signals(p, values, list, &count, t->line, t->col);
+                for (int k = 0; k < count; k++)
+                    if (output_value(p, values, list[k], t->line, t->col)) {
+                        if (p->nstart_true == 64) fail_at(p, t->line, t->col, "too many outputs");
+                        p->start_true[p->nstart_true++] = list[k];
+                    }
+                continue;
+            }
+            const pal_token_t *op = take(p);
+            const pal_token_t *power = take(p);
+            const pal_token_t *arrow = take(p);
+            const pal_token_t *state = take(p);
+            if (op->type != T_REG || !is_word(power, "POWER_UP") || arrow->type != T_ARROW ||
+                state->type != T_IDENT)
+                fail_at(p, t->line, t->col, "expected START_UP := POWER_UP -> state");
+            p->start_state = state_named(p, state);
+            p->start_line = t->line;
+            continue;
+        }
+        const pal_token_t *op = peek(p);
+        if (op->type == T_DOT) {
+            take(p);
+            const pal_token_t *x = take(p);
+            if (!is_word(x, "OUTF"))
+                fail_at(p, x->line, x->col, "the state equation .%s is not supported", x->text);
+            const pal_token_t *assign = take(p);
+            if (assign->type != T_ASSIGN && assign->type != T_REG)
+                fail_at(p, assign->line, assign->col, "expected '=' or ':=' after %s.OUTF", t->text);
+            pal_state_t *st = &p->states[state_named(p, t)];
+            if (st->outputs_line)
+                fail_at(p, t->line, t->col, "the state '%s' already has outputs (line %d)",
+                        st->name, st->outputs_line);
+            st->outputs_line = t->line;
+            st->outputs_kind = assign->type == T_REG ? EQ_REG : EQ_COMB;
+            if (p->mealy) parse_branches(p, st, 1);
+            else st->output_default = parse_outputs(p);
+            continue;
+        }
+        take(p);
+        if (op->type == T_ASSIGN) {
+            /* S = Q1 * /Q0 */
+            pal_state_t *st = &p->states[state_named(p, t)];
+            if (st->assignment)
+                fail_at(p, t->line, t->col, "the state '%s' is assigned twice", st->name);
+            st->assignment = parse_bit(p);
+            continue;
+        }
+        if (op->type == T_REG) {
+            pal_state_t *st = &p->states[state_named(p, t)];
+            if (st->transitions_line)
+                fail_at(p, t->line, t->col, "the state '%s' already has transitions (line %d)",
+                        st->name, st->transitions_line);
+            st->transitions_line = t->line;
+            parse_branches(p, st, 0);
+            continue;
+        }
+        fail_at(p, op->line, op->col, "expected '=', ':=' or '.OUTF' after '%s' but found %s",
+                t->text, token_text(op));
+    }
+}
+
+/* The state bits of a state assignment, a product of state bits:
+ * bit i of `value` is 1 for a true bit, `mask` says which bits it names. */
+static void state_code(pal_t *p, const pal_state_t *st, pal_expr_t *e, int *bits, int *nbits,
+                       uint64_t *value, uint64_t *mask)
+{
+    if (e->op == E_AND) {
+        state_code(p, st, e->a, bits, nbits, value, mask);
+        state_code(p, st, e->b, bits, nbits, value, mask);
+        return;
+    }
+    int negated = e->op == E_NOT;
+    pal_expr_t *v = negated ? e->a : e;
+    if (v->op != E_VAR)
+        fail_at(p, st->line, st->col, "the state '%s' is not a product of state bits", st->name);
+    int bit = -1;
+    for (int i = 0; i < *nbits; i++)
+        if (bits[i] == v->value) bit = i;
+    if (bit < 0) {
+        if (*nbits == 64) fail_at(p, st->line, st->col, "more than 64 state bits");
+        bit = (*nbits)++;
+        bits[bit] = v->value;
+    }
+    if (*mask & (UINT64_C(1) << bit))
+        fail_at(p, st->line, st->col, "the state '%s' names '%s' twice", st->name,
+                p->signals[v->value].name);
+    *mask |= UINT64_C(1) << bit;
+    if (!negated) *value |= UINT64_C(1) << bit;
+}
+
+static pal_expr_t *or_expr(pal_t *p, pal_expr_t *a, pal_expr_t *b)
+{
+    return a ? node(p, E_OR, 0, a, b) : b;
+}
+
+/* the value (0 or 1) a product of outputs gives `signal`: 1 for a true
+ * literal, 0 for a complemented one or one it does not name */
+static int output_value(pal_t *p, pal_expr_t *e, int signal, int line, int col)
+{
+    if (!e) return 0;
+    if (e->op == E_AND)
+        return output_value(p, e->a, signal, line, col) | output_value(p, e->b, signal, line, col);
+    if (e->op == E_VAR) return e->value == signal;
+    if (e->op == E_NOT && e->a->op == E_VAR) return 0;
+    if (e->op == E_CONST) return 0;
+    fail_at(p, line, col, "the outputs of a state are a product of outputs, such as A * /B");
+    return 0;
+}
+
+static void output_signals(pal_t *p, pal_expr_t *e, int *list, int *count, int line, int col)
+{
+    if (!e) return;
+    if (e->op == E_AND) {
+        output_signals(p, e->a, list, count, line, col);
+        output_signals(p, e->b, list, count, line, col);
+        return;
+    }
+    pal_expr_t *v = e->op == E_NOT ? e->a : e;
+    if (v->op == E_CONST) return;
+    if (v->op != E_VAR)
+        fail_at(p, line, col, "the outputs of a state are a product of outputs, such as A * /B");
+    for (int i = 0; i < *count; i++)
+        if (list[i] == v->value) return;
+    if (*count == 64) fail_at(p, line, col, "more than 64 outputs");
+    list[(*count)++] = v->value;
+}
+
+/* The complement of e with the NOT moved to the signals (DeMorgan): the
+ * compiler takes "!Q.d = !(f)" for "Q.d = f", but keeps "!Q.d = f'" with
+ * f' the complement of f written out. */
+static pal_expr_t *complement(pal_t *p, pal_expr_t *e, int negate)
+{
+    switch (e->op) {
+    case E_VAR:
+        return negate ? node(p, E_NOT, 0, e, NULL) : e;
+    case E_CONST:
+        return negate ? node(p, E_CONST, !e->value, NULL, NULL) : e;
+    case E_NOT:
+        return complement(p, e->a, !negate);
+    case E_AND:
+    case E_OR: {
+        int op = negate ? (e->op == E_AND ? E_OR : E_AND) : e->op;
+        return node(p, op, 0, complement(p, e->a, negate), complement(p, e->b, negate));
+    }
+    default:                        /* XOR and XNOR: complement one side */
+        return node(p, e->op, 0, complement(p, e->a, negate), complement(p, e->b, 0));
+    }
+}
+
+/* A register that is true after power-up holds the complement of the
+ * signal: "!Q.d = f'", so that the register's false is the signal's true. */
+static void append_state_equation(pal_t *p, int signal, int kind, pal_expr_t *e, int line)
+{
+    int start_true = 0;
+    for (int i = 0; i < p->nstart_true; i++)
+        if (p->start_true[i] == signal) start_true = 1;
+    if (start_true && kind != EQ_REG)
+        fail_at(p, p->start_line ? p->start_line : line, 0, "'%s' is true after power-up, "
+                "which only a registered output can be", p->signals[signal].name);
+    if (start_true) append_equation(p, signal, 1, kind, complement(p, e, 1), NULL, line, 1);
+    else append_equation(p, signal, 0, kind, e, NULL, line, 1);
+}
+
+static void build_state_machine(pal_t *p)
+{
+    if (!p->have_state) return;
+    if (p->nstates == 0) fail_at(p, p->state_line, 0, "the STATE segment has no states");
+    int bits[64], nbits = 0, outputs[64], noutputs = 0;
+    uint64_t *code = pal_alloc(p, (size_t)p->nstates * sizeof(uint64_t));
+    pal_expr_t **is = pal_alloc(p, (size_t)p->nstates * sizeof(pal_expr_t *));
+    int assigned = 0;
+    for (int i = 0; i < p->nstates; i++) {
+        pal_state_t *st = &p->states[i];
+        if (st->assignment) assigned++;
+        if (p->mealy) {
+            for (int k = 0; k < st->noutputs; k++)
+                output_signals(p, st->output_value[k], outputs, &noutputs, st->outputs_line, 0);
+        }
+        output_signals(p, st->output_default, outputs, &noutputs, st->outputs_line, 0);
+    }
+    if (assigned == 0) {
+        /* state bits on free registered pins, the START_UP state all false */
+        int width = 1;
+        while ((1 << width) < p->nstates) width++;
+        int pins[64], npins = 0;
+        const uint64_t registers = (UINT64_C(1) << FN_D) | (UINT64_C(1) << FN_D_SPECIAL);
+        for (int pin = 1; pin <= p->device.pins && npins < width; pin++) {
+            if (!p->device.usable[pin] || !(p->device.functions[pin] & registers)) continue;
+            int taken = 0;
+            for (int i = 0; i < p->nsignals; i++)
+                if ((p->signals[i].pin == pin && !p->signals[i].node) || p->signals[i].pin == -pin)
+                    taken = 1;
+            if (!taken) pins[npins++] = pin;
+        }
+        if (npins < width)
+            fail_at(p, p->state_line, 0, "the %d states need %d state bits, and the %s has %d "
+                    "free registered pins; give each state a state assignment (S0 = /Q1 * /Q0)",
+                    p->nstates, width, p->device.name, npins);
+        int first = nbits;
+        for (int b = 0; b < width; b++) {
+            char name[PAL_NAME_MAX];
+            snprintf(name, sizeof(name), "STATE_BIT%d", b);
+            for (size_t n = strlen(name); find_signal(p, name) >= 0 && n + 1 < sizeof(name); n++) {
+                name[n] = '_';
+                name[n + 1] = '\0';
+            }
+            add_signal(p, name, pins[b], 0, p->state_line, 0);
+            bits[first + b] = p->nsignals - 1;
+            p->signals[p->nsignals - 1].used = 1;
+        }
+        int number = p->start_state >= 0 ? 1 : 0;
+        for (int i = 0; i < p->nstates; i++) {
+            int value = i == p->start_state ? 0 : number++;
+            pal_expr_t *product = NULL;
+            for (int b = width - 1; b >= 0; b--) {
+                pal_expr_t *v = node(p, E_VAR, bits[first + b], NULL, NULL);
+                if (!((value >> b) & 1)) v = node(p, E_NOT, 0, v, NULL);
+                product = product ? node(p, E_AND, 0, product, v) : v;
+            }
+            p->states[i].assignment = product;
+        }
+    } else if (assigned != p->nstates) {
+        for (int i = 0; i < p->nstates; i++)
+            if (!p->states[i].assignment)
+                fail_at(p, p->states[i].line, p->states[i].col, "the state '%s' has no state "
+                        "assignment", p->states[i].name);
+    }
+    uint64_t all = 0;
+    for (int i = 0; i < p->nstates; i++) {
+        uint64_t value = 0, mask = 0;
+        state_code(p, &p->states[i], p->states[i].assignment, bits, &nbits, &value, &mask);
+        code[i] = value;
+        all |= mask;
+        is[i] = p->states[i].assignment;
+    }
+    for (int i = 0; i < p->nstates; i++) {
+        uint64_t value = 0, mask = 0;
+        state_code(p, &p->states[i], p->states[i].assignment, bits, &nbits, &value, &mask);
+        if (mask != all)
+            fail_at(p, p->states[i].line, p->states[i].col, "the state '%s' does not name every "
+                    "state bit", p->states[i].name);
+        for (int j = 0; j < i; j++)
+            if (code[j] == code[i])
+                fail_at(p, p->states[i].line, p->states[i].col, "the states '%s' and '%s' have "
+                        "the same state bits", p->states[j].name, p->states[i].name);
+    }
+    /* targets and defaults */
+    int global_default = p->default_branch;
+    if (p->default_token && global_default == DEFAULT_NONE) {
+        global_default = find_state(p, p->default_token->text);
+        if (global_default < 0)
+            fail_at(p, p->default_token->line, p->default_token->col, "'%s' is not a state",
+                    p->default_token->text);
+    }
+    for (int i = 0; i < p->nstates; i++) {
+        pal_state_t *st = &p->states[i];
+        for (int k = 0; k < st->nbranches; k++) {
+            st->target[k] = find_state(p, st->target_token[k]->text);
+            if (st->target[k] < 0)
+                fail_at(p, st->target_token[k]->line, st->target_token[k]->col,
+                        "'%s' is not a state", st->target_token[k]->text);
+        }
+        if (st->default_token) {
+            st->default_target = find_state(p, st->default_token->text);
+            if (st->default_target < 0)
+                fail_at(p, st->default_token->line, st->default_token->col, "'%s' is not a state",
+                        st->default_token->text);
+        } else if (global_default == DEFAULT_HOLD) {
+            st->default_target = i;
+        } else if (global_default == DEFAULT_NEXT) {
+            if (i + 1 == p->nstates)
+                fail_at(p, st->line, st->col, "NEXT_STATE: '%s' is the last state", st->name);
+            st->default_target = i + 1;
+        } else {
+            st->default_target = global_default;
+        }
+    }
+    for (int i = 0; i < p->nstates; i++) p->states[i].code = code[i];
+    memcpy(p->state_bit, bits, sizeof(bits));
+    p->nstate_bits = nbits;
+    if (p->start_state >= 0) {
+        /* the registers power up false: a bit true in the START_UP state
+         * is held complemented */
+        for (int b = 0; b < nbits; b++)
+            if (code[p->start_state] & (UINT64_C(1) << b))
+                p->start_true[p->nstart_true++] = bits[b];
+    }
+    /* for each state: the condition of each branch, and of its default */
+    pal_expr_t **otherwise = pal_alloc(p, (size_t)p->nstates * sizeof(pal_expr_t *));
+    for (int i = 0; i < p->nstates; i++) {
+        pal_state_t *st = &p->states[i];
+        pal_expr_t *any = NULL;
+        for (int k = 0; k < st->nbranches; k++) any = or_expr(p, any, st->condition[k]);
+        otherwise[i] = any ? node(p, E_NOT, 0, any, NULL) : node(p, E_CONST, 1, NULL, NULL);
+    }
+    /* the next state: a bit is set by every branch into a state where it
+     * is true; overlapping branches add their state bits */
+    for (int b = 0; b < nbits; b++) {
+        pal_expr_t *next = NULL;
+        for (int i = 0; i < p->nstates; i++) {
+            pal_state_t *st = &p->states[i];
+            for (int k = 0; k < st->nbranches; k++)
+                if (code[st->target[k]] & (UINT64_C(1) << b))
+                    next = or_expr(p, next, node(p, E_AND, 0, is[i], st->condition[k]));
+            if (st->default_target >= 0 && (code[st->default_target] & (UINT64_C(1) << b)))
+                next = or_expr(p, next, node(p, E_AND, 0, is[i], otherwise[i]));
+        }
+        if (!next) next = node(p, E_CONST, 0, NULL, NULL);
+        append_state_equation(p, bits[b], EQ_REG, next, p->state_line);
+    }
+    /* the outputs */
+    for (int o = 0; o < noutputs; o++) {
+        int signal = outputs[o], kind = -1, line = p->state_line;
+        for (int b = 0; b < nbits; b++)
+            if (bits[b] == signal)
+                fail_at(p, p->state_line, 0, "'%s' is a state bit and an output of the states",
+                        p->signals[signal].name);
+        for (int i = 0; i < p->nstates; i++) {
+            pal_state_t *st = &p->states[i];
+            if (!st->outputs_line) continue;
+            if (kind >= 0 && st->outputs_kind != kind)
+                fail_at(p, st->outputs_line, 0, "the outputs of the states use both '=' and ':='");
+            kind = st->outputs_kind;
+            line = st->outputs_line;
+        }
+        if (p->signals[signal].declared_registered || p->signals[signal].registered) kind = EQ_REG;
+        pal_expr_t *e = NULL;
+        if (p->mealy) {
+            /* a registered output takes the value of the branch at the clock */
+            for (int i = 0; i < p->nstates; i++) {
+                pal_state_t *st = &p->states[i];
+                pal_expr_t *any = NULL;
+                for (int k = 0; k < st->noutputs; k++) {
+                    if (output_value(p, st->output_value[k], signal, st->outputs_line, 0))
+                        e = or_expr(p, e, node(p, E_AND, 0, is[i], st->output_condition[k]));
+                    any = or_expr(p, any, st->output_condition[k]);
+                }
+                if (output_value(p, st->output_default, signal, st->outputs_line, 0))
+                    e = or_expr(p, e, any ? node(p, E_AND, 0, is[i], node(p, E_NOT, 0, any, NULL))
+                                          : is[i]);
+            }
+        } else {
+            /* a registered output takes the value of the state at the clock */
+            for (int i = 0; i < p->nstates; i++)
+                if (output_value(p, p->states[i].output_default, signal, line, 0))
+                    e = or_expr(p, e, is[i]);
+        }
+        if (!e) e = node(p, E_CONST, 0, NULL, NULL);
+        append_state_equation(p, signal, kind, e, line);
     }
 }
 
 static void parse_equations(pal_t *p)
 {
+    parse_conditions(p);
     p->pos = 0;
-    while (peek(p)->type != T_END) parse_statement(p, NULL);
+    if (p->state_first) parse_state_segment(p, p->state_first, 1);
+    while (peek(p)->type != T_END) {
+        const pal_token_t *t = peek(p);
+        if (is_word(t, "STATE")) {
+            take(p);
+            parse_state_segment(p, t->line, t->col);
+        } else if (is_word(t, "CONDITIONS")) {
+            p->pos = p->conditions_end;
+        } else if (is_word(t, "EQUATIONS")) {
+            take(p);
+        } else {
+            parse_statement(p, NULL);
+        }
+    }
     merge_branches(p);
+    build_state_machine(p);
 }
 
 /* An output that is declared REGISTERED, that is always registered (the
@@ -1980,6 +2565,28 @@ static char *translate_simulation(pal_t *p, char *text, int first_line)
         }
         if (command == SIM_TRACE_ON || command == SIM_TRACE_OFF) continue;
         names++;
+        char state_name[PAL_NAME_MAX + 1];
+        lincupl_strcpy_trunc(state_name, sizeof(state_name), word);
+        upper(state_name);
+        int state = find_signal(p, state_name) < 0 ? find_state(p, state_name) : -1;
+        if (state >= 0 && (command == SIM_CHECK || command == SIM_CHECKQ)) {
+            /* CHECK S: the state bits of the state */
+            if (!sim.open) sim_start(&sim);
+            for (int b = 0; b < p->nstate_bits; b++) {
+                int column = sim_column(&sim, p->state_bit[b]);
+                if (column < 0) {
+                    warn_at(p, line, 0, "CHECK %s: the state bit '%s' is not a pin; no test "
+                            "vectors are written", state_name, p->signals[p->state_bit[b]].name);
+                    ok = 0;
+                    break;
+                }
+                if (strchr("HL", sim.vector[column])) sim_start(&sim);
+            }
+            for (int b = 0; ok && b < p->nstate_bits; b++)
+                sim.vector[sim_column(&sim, p->state_bit[b])] =
+                    (p->states[state].code >> b) & 1 ? 'H' : 'L';
+            continue;
+        }
         int column;
         int value = sim_value(&sim, word, &column, line);
         if (value < 0) { ok = 0; break; }

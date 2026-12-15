@@ -210,6 +210,65 @@ pin (pin 11 of a PAL16R8 or GAL16V8, pin 13 of a PAL20R8) describe what
 the device does anyway and are left out of the CUPL source. A `.TRST`
 equation for an output without an enable term is left out with a warning.
 
+## STATE
+
+A `STATE` segment describes a Moore or a Mealy machine. It comes after
+the `EQUATIONS` (or in their place), and a `CONDITIONS` section names
+the conditions its transitions use:
+
+```text
+STATE
+MOORE_MACHINE
+START_UP := POWER_UP -> IDLE
+DEFAULT_BRANCH HOLD_STATE
+
+IDLE = /Q1 * /Q0                ; state assignments
+RUN  = /Q1 *  Q0
+WAIT =  Q1 * /Q0
+
+IDLE := START -> RUN            ; transitions
+RUN  := HALT  -> IDLE
+     +->         WAIT
+WAIT := START -> RUN
+
+IDLE.OUTF = /BUSY * /DONE       ; outputs
+RUN.OUTF  =  BUSY * /DONE
+WAIT.OUTF =  BUSY *  DONE
+
+CONDITIONS
+START = GO * /STOP
+HALT  = STOP
+```
+
+- **State assignments** give each state as a product of state bits,
+  registered outputs or nodes. Without them, the states are numbered
+  in binary on state bits `STATE_BIT0`, `STATE_BIT1`, ... that take the
+  first free registered pins of the device; the `START_UP` state is the
+  one with every bit false.
+- **Transitions** list `condition -> state` branches; `+->` gives the
+  state for when no condition is true. Without it, `DEFAULT_BRANCH`
+  decides: a state, `HOLD_STATE` (stay) or `NEXT_STATE` (the next state
+  in the order of the segment). Without either, no state bit is set: the
+  machine goes to the state whose bits are all false. Conditions that are
+  true at the same time set the state bits of both states.
+- **Outputs**: in a Moore machine `S.OUTF` gives the outputs of state
+  `S` as a product (an output it does not name is false). In a Mealy
+  machine they depend on conditions as the transitions do:
+  `S.OUTF = A -> X * /Y +-> /X * Y`. A combinational output follows the
+  state; a registered output (declared `REGISTERED`, or `:=`) takes its
+  value at the clock, one clock after the state.
+- `START_UP := POWER_UP -> S` names the state after power-up, and
+  `START_UP.OUTF := POWER_UP -> X * /Y` the registered outputs. The
+  registers of a 22V10 or a GAL power up false; a state bit or output
+  that is true then holds its complement (`!Q.d = ...` in the CUPL
+  source), which needs an output with programmable polarity.
+
+In the SIMULATION section, `CHECK S` with a state name checks the state
+bits of the state.
+
+`DEFAULT_OUTPUTS`, `OUTPUT_HOLD` and more than one `STATE` segment are not
+supported.
+
 ## Devices
 
 The `CHIP` line names the device by its CUPL mnemonic (`g22v10`) or by a
@@ -262,10 +321,9 @@ unchanged.
 
 ## Not supported
 
-`GROUP`, `STATE` segments, pins without a number (`PIN ?`) and
-functional equations other than the ones above stop the
-translation with an error. A `SIGNATURE` is not written to the JEDEC
-file (warning).
+`GROUP`, pins without a number (`PIN ?`) and functional equations other
+than the ones above stop the translation with an error. A `SIGNATURE`
+is not written to the JEDEC file (warning).
 
 Designs in the older format without keywords (a device line, a pattern
 line and the pin list, no `CHIP` and `EQUATIONS`) are not read.
