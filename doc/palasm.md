@@ -160,6 +160,56 @@ Q[3..0]      := D[3..0] :+: Q[3..0]
 Q[3..0].TRST  = OE
 ```
 
+### STRING
+
+`STRING name 'text'` declares a text that stands for `name` wherever the
+name appears in the equations, before they are read:
+
+```text
+STRING SELECT 'A15 * /A14 * AS'
+...
+ROM = SELECT * RW
+```
+
+### IF and CASE
+
+`IF`, `CASE` and `BEGIN ... END` choose equations by conditions. An
+output may have an equation in several branches; the branches become one
+equation, the OR of each branch condition with its expression. A branch
+that does not mention an output leaves it false (for a registered
+output: loads 0).
+
+```text
+IF (EN) THEN Y = A
+ELSE BEGIN
+    Y = B
+    Z = C
+END
+
+CASE (S[1..0])
+BEGIN
+    0:         W = A
+    1, 2:      W = B
+    #b11:      W = C
+END
+
+IF (CNT[1..0] = 3) THEN DONE = VCC
+IF (CNT[1..0] /= 3) THEN BUSY = VCC
+```
+
+A condition is a signal, an expression of one bit, or a comparison with
+`=` or `/=`. A `CASE` value is a number, a list of numbers or a range
+(`4..7`); `OTHERWISE` stands for the values not listed. The selector of
+`CASE` may join several signals and vectors: `CASE (A, B[1..0])`. The
+equations of one output in different branches use the same operator
+(`=` or `:=`) and the same polarity.
+
+A `.CLKF` equation that names the dedicated clock pin of the device and a
+`.TRST` equation of a registered output that names its dedicated enable
+pin (pin 11 of a PAL16R8 or GAL16V8, pin 13 of a PAL20R8) describe what
+the device does anyway and are left out of the CUPL source. A `.TRST`
+equation for an output without an enable term is left out with a warning.
+
 ## Devices
 
 The `CHIP` line names the device by its CUPL mnemonic (`g22v10`) or by a
@@ -212,10 +262,10 @@ unchanged.
 
 ## Not supported
 
-`STRING`, `GROUP`, `CASE`, `IF`, `STATE` segments, pins without a
-number (`PIN ?`) and functional equations other than the ones above
-stop the translation with an error. A `SIGNATURE` is not written to the
-JEDEC file (warning).
+`GROUP`, `STATE` segments, pins without a number (`PIN ?`) and
+functional equations other than the ones above stop the
+translation with an error. A `SIGNATURE` is not written to the JEDEC
+file (warning).
 
 Designs in the older format without keywords (a device line, a pattern
 line and the pin list, no `CHIP` and `EQUATIONS`) are not read.

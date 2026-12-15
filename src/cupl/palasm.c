@@ -76,11 +76,12 @@ enum { EQ_COMB, EQ_REG, EQ_TRST, EQ_CLKF, EQ_RSTF, EQ_SETF };
 typedef struct {
     int signal, inverted, kind, line, col;
     pal_expr_t *expr;
+    pal_expr_t *cond;               /* the IF or CASE branch, or NULL */
 } pal_equation_t;
 
 enum {
     T_END, T_IDENT, T_ASSIGN, T_REG, T_AND, T_OR, T_XOR, T_XNOR, T_NOT,
-    T_LP, T_RP, T_DOT, T_NUMBER, T_LB, T_RB, T_COMMA, T_RANGE
+    T_LP, T_RP, T_DOT, T_NUMBER, T_LB, T_RB, T_COMMA, T_RANGE, T_COLON
 };
 
 typedef struct {
@@ -121,6 +122,9 @@ typedef struct {
     int simulation_line;
     const char *selected;           /* the device given on the command line */
     int listed;                     /* names in the pin list, 0 for PIN declarations */
+    int in_condition;               /* parsing the condition of IF: '=' compares */
+    struct pal_string { char name[PAL_NAME_MAX]; char *text; int line; } *strings;
+    int nstrings, strings_cap;
 } pal_t;
 
 static const char *const k_header_keys[6] = {
@@ -637,6 +641,41 @@ static void parse_pin_declaration(pal_t *p, char *rest, int line, const char *li
     }
 }
 
+static int find_string(const pal_t *p, const char *name)
+{
+    for (int i = 0; i < p->nstrings; i++)
+        if (strcasecmp(p->strings[i].name, name) == 0) return i;
+    return -1;
+}
+
+/* STRING name 'text': the text stands for the name in the equations and
+ * the simulation */
+static void parse_string(pal_t *p, char *rest, int line, const char *line_start)
+{
+    int col;
+    char *name = next_word(&rest, &col, line_start);
+    if (!name) fail_at(p, line, 0, "STRING needs a name and a quoted text");
+    while (*rest && isspace((unsigned char)*rest)) rest++;
+    char *open = rest;
+    char *close = *open == '\'' ? strchr(open + 1, '\'') : NULL;
+    if (!close)
+        fail_at(p, line, (int)(open - line_start) + 1, "STRING %s needs its text in single quotes", name);
+    for (char *c = close + 1; *c; c++)
+        if (!isspace((unsigned char)*c))
+            fail_at(p, line, (int)(c - line_start) + 1, "unexpected text after STRING %s", name);
+    check_name(p, name, line, col);
+    if (strchr(name, '[')) fail_at(p, line, col, "'%s' is not a valid STRING name", name);
+    int other = find_string(p, name);
+    if (other >= 0)
+        fail_at(p, line, col, "STRING %s is declared twice (line %d)", name, p->strings[other].line);
+    p->strings = grow(p, p->strings, p->nstrings, &p->strings_cap, sizeof(*p->strings));
+    struct pal_string *str = &p->strings[p->nstrings++];
+    strcpy(str->name, name);
+    upper(str->name);
+    str->text = dup_text(p, open + 1, (size_t)(close - open - 1));
+    str->line = line;
+}
+
 static void parse_declarations(pal_t *p, int *first_equation_line)
 {
     pal_listed_t *listed = NULL;
@@ -718,7 +757,9 @@ static void parse_declarations(pal_t *p, int *first_equation_line)
                 fail_at(p, line, col, "EQUATIONS stands on a line of its own");
         } else if (strcmp(key, "SIGNATURE") == 0) {
             warn_at(p, line, col, "the SIGNATURE is not written to the JEDEC file");
-        } else if (strcmp(key, "STRING") == 0 || strcmp(key, "GROUP") == 0) {
+        } else if (strcmp(key, "STRING") == 0) {
+            parse_string(p, rest, line, line_start);
+        } else if (strcmp(key, "GROUP") == 0) {
             fail_at(p, line, col, "%s declarations are not supported", key);
         } else if (strcmp(key, "SIMULATION") == 0) {
             fail_at(p, line, col, "SIMULATION before EQUATIONS");
@@ -847,6 +888,67 @@ static void add_token(pal_t *p, int type, const char *text, size_t length, int l
     upper(t->text);
 }
 
+/* Tokens of one line of equations, or of the text of a STRING, which
+ * takes the place of its name (`col` is then the column of the name). */
+static void scan_text(pal_t *p, char *s, const char *line_start, int line, int fixed_col, int depth)
+{
+    while (*s) {
+        int col = fixed_col ? fixed_col : (int)(s - line_start) + 1;
+        unsigned char c = (unsigned char)*s;
+        if (isspace(c)) { s++; continue; }
+        if (name_char(c)) {
+            char *start = s;
+            while (name_char((unsigned char)*s)) s++;
+            size_t length = (size_t)(s - start);
+            char name[PAL_NAME_MAX];
+            int str = -1;
+            if (length < sizeof(name)) {
+                memcpy(name, start, length);
+                name[length] = '\0';
+                str = find_string(p, name);
+            }
+            if (str >= 0) {
+                if (depth >= 16)
+                    fail_at(p, line, col, "STRING %s refers to itself", p->strings[str].name);
+                char *copy = dup_text(p, p->strings[str].text, strlen(p->strings[str].text));
+                scan_text(p, copy, copy, line, col, depth + 1);
+                continue;
+            }
+            add_token(p, T_IDENT, start, length, line, col);
+            continue;
+        }
+        int type;
+        size_t length = 1;
+        if (c == ':' && s[1] == '=') { type = T_REG; length = 2; }
+        else if (c == ':' && s[1] == '+' && s[2] == ':') { type = T_XOR; length = 3; }
+        else if (c == ':' && s[1] == '*' && s[2] == ':') { type = T_XNOR; length = 3; }
+        else if (c == '=') type = T_ASSIGN;
+        else if (c == '*') type = T_AND;
+        else if (c == '+') type = T_OR;
+        else if (c == '/') type = T_NOT;
+        else if (c == '(') type = T_LP;
+        else if (c == ')') type = T_RP;
+        else if (c == '.' && s[1] == '.') { type = T_RANGE; length = 2; }
+        else if (c == '.') type = T_DOT;
+        else if (c == '[') type = T_LB;
+        else if (c == ']') type = T_RB;
+        else if (c == ',') type = T_COMMA;
+        else if (c == ':') type = T_COLON;
+        else if (c == '#' && strchr("BbOoDdHh", s[1]) && isxdigit((unsigned char)s[2])) {
+            /* #b1, #h0: a number, used here as a constant */
+            char *start = s;
+            s += 2;
+            while (isxdigit((unsigned char)*s)) s++;
+            add_token(p, T_NUMBER, start, (size_t)(s - start), line, col);
+            continue;
+        }
+        else if (c >= 32 && c < 127) fail_at(p, line, col, "unexpected character '%c'", c);
+        else fail_at(p, line, col, "unexpected character 0x%02x", c);
+        add_token(p, type, s, length, line, col);
+        s += length;
+    }
+}
+
 static void tokenize(pal_t *p, int first_line)
 {
     int line = first_line - 1;
@@ -873,45 +975,7 @@ static void tokenize(pal_t *p, int first_line)
                 break;
             }
         }
-        while (*s) {
-            int col = (int)(s - line_start) + 1;
-            unsigned char c = (unsigned char)*s;
-            if (isspace(c)) { s++; continue; }
-            if (name_char(c)) {
-                char *start = s;
-                while (name_char((unsigned char)*s)) s++;
-                add_token(p, T_IDENT, start, (size_t)(s - start), line, col);
-                continue;
-            }
-            int type;
-            size_t length = 1;
-            if (c == ':' && s[1] == '=') { type = T_REG; length = 2; }
-            else if (c == ':' && s[1] == '+' && s[2] == ':') { type = T_XOR; length = 3; }
-            else if (c == ':' && s[1] == '*' && s[2] == ':') { type = T_XNOR; length = 3; }
-            else if (c == '=') type = T_ASSIGN;
-            else if (c == '*') type = T_AND;
-            else if (c == '+') type = T_OR;
-            else if (c == '/') type = T_NOT;
-            else if (c == '(') type = T_LP;
-            else if (c == ')') type = T_RP;
-            else if (c == '.' && s[1] == '.') { type = T_RANGE; length = 2; }
-            else if (c == '.') type = T_DOT;
-            else if (c == '[') type = T_LB;
-            else if (c == ']') type = T_RB;
-            else if (c == ',') type = T_COMMA;
-            else if (c == '#' && strchr("BbOoDdHh", s[1]) && isxdigit((unsigned char)s[2])) {
-                /* #b1, #h0: a number, used here as a constant */
-                char *start = s;
-                s += 2;
-                while (isxdigit((unsigned char)*s)) s++;
-                add_token(p, T_NUMBER, start, (size_t)(s - start), line, col);
-                continue;
-            }
-            else if (c >= 32 && c < 127) fail_at(p, line, col, "unexpected character '%c'", c);
-            else fail_at(p, line, col, "unexpected character 0x%02x", c);
-            add_token(p, type, s, length, line, col);
-            s += length;
-        }
+        scan_text(p, s, line_start, line, 0, 0);
     }
     add_token(p, T_END, "", 0, line, 1);
 }
@@ -943,6 +1007,7 @@ static const char *token_text(const pal_token_t *t)
     case T_RB: return "']'";
     case T_COMMA: return "','";
     case T_RANGE: return "'..'";
+    case T_COLON: return "':'";
     default: return t->text;
     }
 }
@@ -1058,6 +1123,7 @@ static int parse_name(pal_t *p, const pal_token_t *t, int **signals, int *consta
 }
 
 static pal_vec_t parse_vexpr(pal_t *p);
+static pal_vec_t parse_compare(pal_t *p);
 
 static pal_vec_t parse_vfactor(pal_t *p)
 {
@@ -1077,7 +1143,7 @@ static pal_vec_t parse_vfactor(pal_t *p)
         return n;
     }
     if (t->type == T_LP) {
-        pal_vec_t v = parse_vexpr(p);
+        pal_vec_t v = p->in_condition ? parse_compare(p) : parse_vexpr(p);
         const pal_token_t *close = take(p);
         if (close->type != T_RP)
             fail_at(p, close->line, close->col, "expected ')' but found %s", token_text(close));
@@ -1095,6 +1161,11 @@ static pal_vec_t parse_vfactor(pal_t *p)
     }
     if (t->type != T_IDENT)
         fail_at(p, t->line, t->col, "expected a signal but found %s", token_text(t));
+    if (strspn(t->text, "0123456789") == strlen(t->text) && find_signal(p, t->text) < 0) {
+        /* a decimal number: OFF = 1 */
+        pal_vec_t v = { 0, NULL, strtoul(t->text, NULL, 10), t->line, t->col };
+        return v;
+    }
     int *signals, constant;
     int count = parse_name(p, t, &signals, &constant);
     if (peek(p)->type == T_DOT)
@@ -1139,24 +1210,213 @@ static pal_vec_t parse_vexpr(pal_t *p)
     return v;
 }
 
-static void parse_equations(pal_t *p)
+/* a = b, bit by bit */
+static pal_expr_t *bit_equal(pal_t *p, pal_expr_t *a, pal_expr_t *b)
 {
-    p->pos = 0;
-    while (peek(p)->type != T_END) {
+    if (b->op == E_CONST) return b->value ? a : node(p, E_NOT, 0, a, NULL);
+    if (a->op == E_CONST) return a->value ? b : node(p, E_NOT, 0, b, NULL);
+    return node(p, E_XNOR, 0, a, b);
+}
+
+static pal_expr_t *vec_equal(pal_t *p, const pal_vec_t *a, const pal_vec_t *b)
+{
+    int width = vec_width(p, a, b);
+    if (a->width == 0 && b->width == 0) return node(p, E_CONST, a->value == b->value, NULL, NULL);
+    if (a->width == 0 && width < 32 && (a->value >> width))
+        fail_at(p, a->line, a->col, "the number does not fit in %d bits", width);
+    if (b->width == 0 && width < 32 && (b->value >> width))
+        fail_at(p, b->line, b->col, "the number does not fit in %d bits", width);
+    pal_expr_t *e = NULL;
+    for (int i = 0; i < width; i++) {
+        pal_expr_t *bit = bit_equal(p, vec_bit(p, a, i, width), vec_bit(p, b, i, width));
+        e = e ? node(p, E_AND, 0, e, bit) : bit;
+    }
+    return e;
+}
+
+static pal_expr_t *and_cond(pal_t *p, pal_expr_t *a, pal_expr_t *b)
+{
+    if (!a) return b;
+    if (!b) return a;
+    return node(p, E_AND, 0, a, b);
+}
+
+/* The condition of IF: an expression of one bit, or a comparison
+ * "A = 0", "D[1..0] = #b10", "D[1..0] /= 2" */
+static pal_vec_t parse_compare(pal_t *p)
+{
+    pal_vec_t a = parse_vexpr(p);
+    int negate = 0;
+    if (peek(p)->type == T_NOT && p->tokens[p->pos + 1].type == T_ASSIGN) {
+        take(p);
+        negate = 1;
+    } else if (peek(p)->type != T_ASSIGN) {
+        if (a.width == 0) a = vec_scalar(p, node(p, E_CONST, a.value != 0, NULL, NULL), a.line, a.col);
+        if (a.width != 1) fail_at(p, a.line, a.col, "a condition of %d bits; compare it with a value", a.width);
+        return a;
+    }
+    take(p);
+    pal_vec_t b = parse_vexpr(p);
+    pal_expr_t *e = vec_equal(p, &a, &b);
+    return vec_scalar(p, negate ? node(p, E_NOT, 0, e, NULL) : e, a.line, a.col);
+}
+
+static int is_word(const pal_token_t *t, const char *word)
+{
+    return t->type == T_IDENT && strcmp(t->text, word) == 0;
+}
+
+static void expect_word(pal_t *p, const char *word, const char *after)
+{
+    const pal_token_t *t = take(p);
+    if (!is_word(t, word))
+        fail_at(p, t->line, t->col, "expected %s after %s but found %s", word, after, token_text(t));
+}
+
+static void parse_equation(pal_t *p, pal_expr_t *cond);
+
+/* An equation, IF, CASE, or BEGIN ... END under the condition `cond` */
+static void parse_statement(pal_t *p, pal_expr_t *cond)
+{
+    const pal_token_t *t = peek(p);
+    if (is_word(t, "BEGIN")) {
+        take(p);
+        while (!is_word(peek(p), "END")) {
+            if (peek(p)->type == T_END)
+                fail_at(p, t->line, t->col, "BEGIN without END");
+            parse_statement(p, cond);
+        }
+        take(p);
+        return;
+    }
+    if (is_word(t, "IF")) {
+        take(p);
+        p->in_condition = 1;
+        pal_vec_t c = parse_compare(p);
+        p->in_condition = 0;
+        expect_word(p, "THEN", "the condition of IF");
+        parse_statement(p, and_cond(p, cond, c.bits[0]));
+        if (is_word(peek(p), "ELSE")) {
+            take(p);
+            parse_statement(p, and_cond(p, cond, node(p, E_NOT, 0, c.bits[0], NULL)));
+        }
+        return;
+    }
+    if (is_word(t, "CASE")) {
+        take(p);
+        const pal_token_t *open = take(p);
+        if (open->type != T_LP) fail_at(p, open->line, open->col, "expected '(' after CASE");
+        /* the selector: signals and vectors, most significant first */
+        pal_vec_t sel = { 0, NULL, 0, open->line, open->col };
+        for (;;) {
+            pal_vec_t part = parse_vexpr(p);
+            if (part.width == 0) fail_at(p, part.line, part.col, "a number in the selector of CASE");
+            pal_expr_t **bits = pal_alloc(p, (size_t)(sel.width + part.width) * sizeof(pal_expr_t *));
+            if (sel.width) memcpy(bits, sel.bits, (size_t)sel.width * sizeof(pal_expr_t *));
+            memcpy(bits + sel.width, part.bits, (size_t)part.width * sizeof(pal_expr_t *));
+            sel.bits = bits;
+            sel.width += part.width;
+            const pal_token_t *x = take(p);
+            if (x->type == T_RP) break;
+            if (x->type != T_COMMA)
+                fail_at(p, x->line, x->col, "expected ',' or ')' in the selector of CASE but found %s",
+                        token_text(x));
+        }
+        expect_word(p, "BEGIN", "CASE (...)");
+        pal_expr_t *any = NULL;     /* one of the values so far */
+        while (!is_word(peek(p), "END")) {
+            const pal_token_t *label = peek(p);
+            pal_expr_t *match = NULL;
+            if (is_word(label, "OTHERWISE")) {
+                take(p);
+                match = any ? node(p, E_NOT, 0, any, NULL) : node(p, E_CONST, 1, NULL, NULL);
+            } else {
+                for (;;) {
+                    pal_vec_t low = parse_vfactor(p), high = low;
+                    if (low.width != 0) fail_at(p, low.line, low.col, "a CASE value is a number");
+                    if (peek(p)->type == T_RANGE) {
+                        take(p);
+                        const pal_token_t *h = peek(p);
+                        if (h->type == T_IDENT && strspn(h->text, "0123456789") == strlen(h->text) &&
+                            label->type == T_NUMBER) {
+                            /* #d4..8: the second number in the base of the first */
+                            take(p);
+                            int base = label->text[1] == 'B' ? 2 : label->text[1] == 'O' ? 8 :
+                                       label->text[1] == 'D' ? 10 : 16;
+                            high.value = strtoul(h->text, NULL, base);
+                        } else {
+                            high = parse_vfactor(p);
+                            if (high.width != 0) fail_at(p, high.line, high.col, "a CASE value is a number");
+                        }
+                    }
+                    if (high.value < low.value || high.value - low.value > 4096)
+                        fail_at(p, low.line, low.col, "the range of CASE values is empty or too large");
+                    for (unsigned long v = low.value;; v++) {
+                        pal_vec_t value = { 0, NULL, v, low.line, low.col };
+                        pal_expr_t *eq = vec_equal(p, &sel, &value);
+                        match = match ? node(p, E_OR, 0, match, eq) : eq;
+                        if (v == high.value) break;
+                    }
+                    if (peek(p)->type != T_COMMA) break;
+                    take(p);
+                }
+                any = any ? node(p, E_OR, 0, any, match) : match;
+            }
+            const pal_token_t *colon = take(p);
+            if (colon->type != T_COLON)
+                fail_at(p, colon->line, colon->col, "expected ':' after the CASE value but found %s",
+                        token_text(colon));
+            parse_statement(p, and_cond(p, cond, match));
+            if (peek(p)->type == T_END) fail_at(p, t->line, t->col, "CASE without END");
+        }
+        take(p);
+        return;
+    }
+    parse_equation(p, cond);
+}
+
+/* Equations of the same output in branches of IF and CASE become one:
+ * the OR of each branch condition with its equation. */
+static void merge_branches(pal_t *p)
+{
+    int kept = 0;
+    for (int i = 0; i < p->nequations; i++) {
+        pal_equation_t *eq = &p->equations[i];
+        if (eq->signal < 0) continue;
+        if (eq->cond) {
+            pal_expr_t *sum = node(p, E_AND, 0, eq->cond, eq->expr);
+            for (int j = i + 1; j < p->nequations; j++) {
+                pal_equation_t *other = &p->equations[j];
+                if (other->signal != eq->signal || other->kind != eq->kind) continue;
+                if (other->inverted != eq->inverted)
+                    fail_at(p, other->line, other->col, "the equations of '%s' in IF and CASE "
+                            "branches need the same polarity (line %d)",
+                            p->signals[eq->signal].name, eq->line);
+                sum = node(p, E_OR, 0, sum, node(p, E_AND, 0, other->cond, other->expr));
+                other->signal = -1;
+            }
+            eq->expr = sum;
+            eq->cond = NULL;
+        }
+        p->equations[kept++] = *eq;
+    }
+    p->nequations = kept;
+}
+
+static void parse_equation(pal_t *p, pal_expr_t *cond)
+{
+    {
         const pal_token_t *start = peek(p);
         int inverted = 0;
         if (start->type == T_NOT) { take(p); inverted = 1; }
         const pal_token_t *name = take(p);
         if (name->type != T_IDENT)
             fail_at(p, name->line, name->col, "expected an equation but found %s", token_text(name));
-        if ((strcmp(name->text, "IF") == 0 || strcmp(name->text, "CASE") == 0) &&
-            peek(p)->type == T_LP)
-            fail_at(p, name->line, name->col, "%s is not supported", name->text);
         if (!inverted && (strcmp(name->text, "MINIMIZE_ON") == 0 ||
                           strcmp(name->text, "MINIMIZE_OFF") == 0) &&
             peek(p)->type != T_ASSIGN && peek(p)->type != T_REG && peek(p)->type != T_DOT) {
             /* every equation is minimized */
-            continue;
+            return;
         }
         int *lhs, constant;
         if (is_power(name->text) && peek(p)->type != T_LB)
@@ -1189,7 +1449,8 @@ static void parse_equations(pal_t *p)
         }
         pal_vec_t rhs = parse_vexpr(p);
         const pal_token_t *after = peek(p);
-        if (after->type != T_END && after->type != T_IDENT && after->type != T_NOT)
+        if (after->type != T_END && after->type != T_IDENT && after->type != T_NOT &&
+            after->type != T_NUMBER)
             fail_at(p, after->line, after->col, "unexpected %s", token_text(after));
         int width = rhs.width == 0 ? lhs_count : rhs.width;
         if (width != 1 && width != lhs_count)
@@ -1203,7 +1464,10 @@ static void parse_equations(pal_t *p)
             const pal_equation_t *e = &p->equations[i];
             int same = e->kind == kind || ((e->kind == EQ_COMB || e->kind == EQ_REG) &&
                                            (kind == EQ_COMB || kind == EQ_REG));
-            if (e->signal == index && same)
+            if (e->signal == index && same && cond && e->cond && e->kind != kind)
+                fail_at(p, start->line, start->col, "'%s' has '=' and ':=' equations (line %d)",
+                        p->signals[index].name, e->line);
+            if (e->signal == index && same && !(cond && e->cond))
                 fail_at(p, start->line, start->col, "'%s' already has an equation (line %d)",
                         name->text, e->line);
         }
@@ -1216,6 +1480,7 @@ static void parse_equations(pal_t *p)
         eq->line = start->line;
         eq->col = start->col;
         eq->expr = expr;
+        eq->cond = cond;
         if (kind == EQ_REG) p->signals[index].registered = 1;
         if (kind == EQ_REG || kind == EQ_COMB) p->signals[index].defined = 1;
         else p->signals[index].controlled = 1;
@@ -1223,6 +1488,13 @@ static void parse_equations(pal_t *p)
             fail_at(p, start->line, start->col, "GLOBAL has only .RSTF and .SETF equations");
         }
     }
+}
+
+static void parse_equations(pal_t *p)
+{
+    p->pos = 0;
+    while (peek(p)->type != T_END) parse_statement(p, NULL);
+    merge_branches(p);
 }
 
 /* An output that is declared REGISTERED, that is always registered (the
