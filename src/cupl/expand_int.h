@@ -276,6 +276,7 @@ typedef struct {
 #define NODEFN_PIN 0x02            /* u16 */
 #define NODEFN_EXT 0x04            /* u8  */
 #define NODEFN_POLARITY 0x05       /* u8  */
+#define NODEFN_INVERT 0x06         /* u8: the node is fed back inverted */
 #define NODEFN_GROUP 0x0e          /* u32: OR-array position; with the line it names the term */
 #define NODEFN_TERMS 0x1f          /* u16 */
 #define NODEFN_XOR 0x21            /* u8  */

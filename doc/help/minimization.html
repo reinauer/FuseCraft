@@ -58,14 +58,22 @@ but its complement only one.  The flags</p>
 <p>An output built from its complement keeps its function: the fuse map
 inverts it again, also for equations that start with a NOT and for pins
 declared active low.</p>
+<p>Registered outputs are built from their complement only where the
+device inverts before the register, as the GAL16V8 and GAL20V8 do.  Where
+the polarity is selected after the register (22V10, GAL18V10, ATV750 and
+similar), the register would hold the complement and come out of power-up,
+reset and preset in the opposite state, so <tt>-kb</tt> and <tt>-kd</tt>
+keep the polarity of these outputs; their combinational outputs are still
+built from the smaller form.</p>
 <p class="note">The original CUPL inverts some of these outputs once too
 often with <tt>-kb</tt> and <tt>-kd</tt> (on the GAL16V8 as on the
-22V10 and ATV750), so its fuse maps with these flags can differ from
+22V10 and ATV750), and complements the registered outputs of the 22V10
+and ATV750 as well, so its fuse maps with these flags can differ from
 LinCUPL's.  On the ATV750 and ATV2500 it often stops with
 <i>[1018cb] program error</i> under <tt>-kb</tt>, where LinCUPL compiles.
-Neither program should be given <tt>-kb</tt> or <tt>-kd</tt> for
-designs with toggle (<tt>.t</tt>) flip-flops: complementing a toggle
-input does not complement the output.</p>
+The original also complements toggle (<tt>.t</tt>) inputs on the ATV750
+and ATV2500, which does not complement the output; LinCUPL keeps their
+polarity like that of the other registers there.</p>
 <p>An exclusive OR of <i>n</i> signals expands to 2<sup><i>n</i>-1</sup>
 product terms, which is why wide XORs (parity, comparators) often do not
 fit.  Split them over nodes, or use a device whose macrocells have XOR

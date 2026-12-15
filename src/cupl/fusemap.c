@@ -903,8 +903,22 @@ static void retire_symbol(symbol_t *s, int drop_eq)
     }
 }
 
+/* Do the two polarities of an output store the same value?  The node
+ * records of a macrocell whose polarity is selected after its register
+ * (22V10, ATV750) feed the register back with opposite inversion: building
+ * the output from its complement would store the complement, so the
+ * register would come out of power-up, reset and preset in the opposite
+ * state.  Where the polarity is selected before the register (GAL16V8) and
+ * for combinational outputs both records feed back alike. */
+static int polarities_store_alike(const symbol_t *a, const symbol_t *b)
+{
+    return a->node_index < 0 || b->node_index < 0 ||
+           node8(a->node_index, NODE_INVERT) == node8(b->node_index, NODE_INVERT);
+}
+
 /* Of an output and its DeMorgan twin (name$demorg) keep the one with fewer
- * product terms; turn the other into an intermediate variable.
+ * product terms; turn the other into an intermediate variable.  The twin is
+ * kept only if it stores the same value as the output.
  *
  * The walk keeps a position and an iteration count separately.  After an
  * exchange the position continues behind the twin, so when the twin is not
@@ -928,7 +942,7 @@ static void choose_demorgan_forms(void)
         }
         symbol_t *twin = find_symbol(name, SYM_EXT(s));
         if (twin != NULL && s->eq != NULL && twin->eq != NULL) {
-            if (s->eq->nterms < twin->eq->nterms) {
+            if (s->eq->nterms < twin->eq->nterms && polarities_store_alike(s, twin)) {
                 swap_symbol_names(twin, s);
                 retire_symbol(twin, twin->b33 != 0);
                 pos = sym_index(twin) + 1;

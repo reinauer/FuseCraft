@@ -1048,8 +1048,34 @@ static int polarity_mode(int node_fn)
     }
 }
 
+/* Do both polarities of a programmable-polarity node function store the
+ * same value?  Where the polarity is selected after the register (22V10,
+ * ATV750) the two node records feed the register back with opposite
+ * inversion: the complemented form would store the complement, and the
+ * register would come out of power-up, reset and preset in the opposite
+ * state.  See also polarities_store_alike() in fusemap.c. */
+static int polarities_store_alike(int node_fn)
+{
+    unsigned kind = dev_u8(dev_nodefn(node_fn, NODEFN_POLARITY));
+    if (kind != 6 && kind != 7) {
+        return 1;
+    }
+    unsigned other = kind == 6 ? 7 : 6;
+    int count = (int)dev_u16(DEV_NODEFN_COUNT);
+    for (int i = 0; i < count; i++) {
+        if (dev_u16(dev_nodefn(i, NODEFN_LINE)) == dev_u16(dev_nodefn(node_fn, NODEFN_LINE)) &&
+            dev_u16(dev_nodefn(i, NODEFN_PIN)) == dev_u16(dev_nodefn(node_fn, NODEFN_PIN)) &&
+            dev_u8(dev_nodefn(i, NODEFN_EXT)) == dev_u8(dev_nodefn(node_fn, NODEFN_EXT)) &&
+            dev_u8(dev_nodefn(i, NODEFN_POLARITY)) == other) {
+            return dev_u8(dev_nodefn(i, NODEFN_INVERT)) == dev_u8(dev_nodefn(node_fn, NODEFN_INVERT));
+        }
+    }
+    return 1;
+}
+
 /* Note for the later phases which outputs with a fixed
- * polarity get their equation inverted */
+ * polarity get their equation inverted.  DeMorgan level 1 (-kd) is
+ * dropped for outputs whose complement would not store the same value. */
 void expand_set_polarity_states(void)
 {
     for (int i = 0; i < expand_symbol_count; i++) {
@@ -1059,6 +1085,9 @@ void expand_set_polarity_states(void)
         }
         int mode = polarity_mode(sym->node_fn);
         if (mode == 2) {
+            if (sym->polarity == POL_INVERTED && !polarities_store_alike(sym->node_fn)) {
+                sym->polarity = POL_KEEP;
+            }
             continue;
         }
         int inverted = 0;
