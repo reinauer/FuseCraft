@@ -365,11 +365,6 @@ static void classify(emitter *e)
         if (kinds > 1)
             abel_error(e->diag, in->file, in->line,
                        "%s mixes the inputs of different flip-flop types", sg->name);
-        if (in->val[ATG_PIN_REG] >= 0 && in->ff != CE_D) {
-            abel_error(e->diag, in->file, in->line,
-                       "%s: := describes the pin; use .T, .J/.K or .S/.R for this flip-flop",
-                       sg->name);
-        }
         /* polarity */
         int programmable = 1;
         if (e->dev.family == FAM_F150X) {
@@ -407,6 +402,9 @@ static int next_state(emitter *e, int s)
     abel_signal *sg = &e->d->sigs[s];
     abel_net *n = e->net;
     int q = leaf(e, s, CX_VAR, 0);
+    /* := gives the next value at the pin, whatever the flip-flop */
+    if (in->val[ATG_PIN_REG] >= 0)
+        return abel_n_xor(n, cupl_of(e, in->val[ATG_PIN_REG]), sg->active_low ^ in->p);
     switch (in->ff) {
     case CE_T:
         return abel_n_xor(n, in->val[AX_T] >= 0 ? cupl_of(e, in->val[AX_T]) : 0, q);
@@ -422,8 +420,6 @@ static int next_state(emitter *e, int s)
     }
     default:
         if (in->val[AX_D] >= 0) return cupl_of(e, in->val[AX_D]);
-        if (in->val[ATG_PIN_REG] >= 0)
-            return abel_n_xor(n, cupl_of(e, in->val[ATG_PIN_REG]), sg->active_low ^ in->p);
         return 0;
     }
 }
@@ -654,7 +650,9 @@ static void register_outputs(emitter *e, out_list *l, int s)
                 next = abel_n_and(n, abel_n_not(n, sync_reset), abel_n_or(n, sync_set, next));
             add_out(e, l, s, CE_D, next);
         } else {
-            add_out(e, l, s, CE_T, in->val[AX_T] >= 0 ? cupl_of(e, in->val[AX_T]) : 0);
+            int t = in->val[AX_T] >= 0 ? cupl_of(e, in->val[AX_T])
+                                       : abel_n_xor(n, next_state(e, s), leaf(e, s, CX_VAR, 0));
+            add_out(e, l, s, CE_T, t);
         }
     }
 

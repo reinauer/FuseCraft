@@ -42,10 +42,21 @@ active-low names, <tt>istype</tt>, constants, sets, ranges and indexing,
 numbers in all bases and <tt>@radix</tt>, all operators,
 <tt>@alternate</tt>, the assignments <tt>=</tt>, <tt>:=</tt>, <tt>?=</tt>
 and <tt>?:=</tt>, <tt>when</tt>-<tt>then</tt>-<tt>else</tt>, blocks,
-<tt>enable</tt> and the dot extensions.  Test vectors are skipped with a
-warning.  Truth tables, state diagrams, macros, the text directives,
+<tt>enable</tt>, the dot extensions, truth tables and state diagrams.
+Test vectors are skipped with a warning.  Macros, the text directives,
+symbolic states,
 <tt>fuses</tt>, <tt>xor_factors</tt>, interfaces and functional blocks
 are reported as not supported.</p>
+
+<h2 id="tables">Truth tables and state diagrams</h2>
+<p><tt>truth_table</tt> (with <tt>-&gt;</tt> for combinational and
+<tt>:&gt;</tt> for registered outputs) and <tt>state_diagram</tt> (with
+<tt>state</tt>, <tt>goto</tt>, <tt>if</tt>-<tt>then</tt>-<tt>else</tt>,
+<tt>case</tt>, <tt>with</tt> and state outputs) describe the pins.  A row
+or transition that leaves an output unspecified makes its pin 0: an
+active-low output is then 1, and a D register's pin goes to 0 when no
+transition applies.  T, JK and SR registers keep their state instead.
+Where several <tt>case</tt> items apply, the first is taken.</p>
 
 <p>Messages about the ABEL-HDL source give its file and line.  Messages
 of the later phases name the CUPL signals; their line numbers refer to

@@ -41,6 +41,7 @@
                     <section title="Device independent design" ref="virtual.html"/>
                     <section title="ABEL-HDL designs" ref="abel.html">
                         <section title="Supported language" ref="abel.html#language"/>
+                        <section title="Truth tables and state diagrams" ref="abel.html#tables"/>
                         <section title="Pins and registers" ref="abel.html#polarity"/>
                     </section>
                     <section title="Devices and libraries" ref="devices.html">
