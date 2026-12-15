@@ -344,7 +344,16 @@ static void classify(emitter *e)
             }
         } else if (reg) {
             in->role = ROLE_REG;
-            if (com) {
+            if (com && in->val[ATG_PIN_REG] < 0 && (sg->attrs & AA_REG)) {
+                /* = on a signal declared registered is its next state */
+                const abel_eqn *q = NULL;
+                for (int i = 0; i < d->neqns && !q; i++)
+                    if (d->eqns[i].sig == s && d->eqns[i].target == ATG_PIN_COM) q = &d->eqns[i];
+                abel_warning(e->diag, q ? q->file : in->file, q ? q->line : in->line,
+                             "%s is declared registered; = is taken as :=", sg->name);
+                in->val[ATG_PIN_REG] = in->val[ATG_PIN_COM];
+                in->val[ATG_PIN_COM] = -1;
+            } else if (com) {
                 abel_error(e->diag, in->file, in->line,
                            "%s is registered: use := or a dot extension such as .D, not =",
                            sg->name);
