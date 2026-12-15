@@ -26,11 +26,16 @@
  * macrocell.  A read shifts out every fifth bit of a word, the one of the
  * phase that 016 or 01A selects.
  *
- * Bits of the POF that the published files never place (most of the 27
- * device bits) must hold the value they hold in all of them; a POF that
- * sets them otherwise, sets the security bit, or uses a global output
- * enable whose place no published file confirms, is refused.  A program
- * always starts with the bulk erase.
+ * The program images in the Jam files MAX+PLUS II writes with each fit
+ * confirm the rest: device bit 1 (the second global clock is GCLK1
+ * inverted rather than GCLK2) in row 113 of every density, the 16 bits
+ * of the user code (device bits 11-26), the six global output enables
+ * of the EPM7064S and the sixth of the EPM7128S.
+ *
+ * Bits of the POF that neither place (most of the 27 device bits) must
+ * hold the value they hold in all of them; a POF that sets them
+ * otherwise, or sets the security bit, is refused.  A program always
+ * starts with the bulk erase.
  */
 #include "target.h"
 
@@ -46,7 +51,8 @@ enum {
     IR_PROGRAM = 0x006, IR_ERASE = 0x00E, IR_START = 0x00A, IR_READ_ID = 0x03A,
     IR_VERIFY_A = 0x036, IR_VERIFY_B = 0x032, IR_READ_LO = 0x022, IR_READ_HI = 0x026,
     IR_LEAVE_A = 0x079, IR_LEAVE_B = 0x03E,
-    MAX_ROWS = 163, MAX_WORD = 320, MAX_ADDRESS = 273, ARRAY_ROWS = 88
+    MAX_ROWS = 163, MAX_WORD = 320, MAX_ADDRESS = 273, ARRAY_ROWS = 88,
+    USER_MC = 3, USER_BIT = 11
 };
 
 #define T_ERASE 0.100
@@ -75,24 +81,22 @@ typedef struct max7_dev {
     int tail_row[27];
     /* the extra bit no verify reads: row, LAB, macrocell */
     unsigned skip_row, skip_lab, skip_mc;
-    /* enables whose place is inferred (bit k: enable k) */
-    unsigned inferred_oe;
     id_read id[4];
     unsigned n_id;
 } max7_dev;
 
 static const max7_dev devices[] = {
     {"EPM7032S", 32, 15033, 4, 32, 0, 1, 0x070320dd, 107, 5, 1, 1, -1,
-     {112, -1, 114, -1, -1, -1, -1, -1, -1, -1, 115, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-     124, 1, 3, 0,
+     {112, 113, 114, -1, -1, -1, -1, -1, -1, -1, 115, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
+     124, 1, 3,
      {{0x22, 0, 0x414c, 0xffff}, {0x22, 1, 0x5241, 0xffff}, {0x22, 2, 0x0010, 0x0018}, {0x26, 0, 0x5445, 0xffff}}, 4},
     {"EPM7064S", 64, 30609, 8, 64, 0, 3, 0x070640dd, 107, 5, 3, 1, 112,
-     {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-     116, 3, 1, 0x3f,
+     {-1, 113, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
+     116, 3, 1,
      {{0x22, 0, 0x5445414cULL, 0xffffffffULL}, {0x22, 1, 0x10, 0x18}, {0x26, 0, 0x52410000ULL, 0xffff0000ULL}}, 3},
     {"EPM7128S", 128, 62703, 13, 96, 1, 6, 0x071280dd, 107, 5, 6, 3, 112,
      {-1, 113, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-     129, 6, 3, 0x20,
+     129, 6, 3,
      {{0x22, 0, 0x52415445414cULL, 0xffffffffffffULL}, {0x26, 0, 0x0010000000000000ULL, 0x0018000000000000ULL}}, 2},
 };
 #define N_DEVICES (sizeof(devices) / sizeof(devices[0]))
@@ -194,6 +198,10 @@ static void image_init(image *im, const max7_dev *d)
     }
     for (unsigned b = 0; b < 27; b++)
         if (d->tail_row[b] >= 0) *slot_at(im, (unsigned)d->tail_row[b], d->lab_s, 1) = (int)(im->tail + b);
+    /* the user code: bit k (device bit 11 + k) in row 107 + k (112 + k on
+     * the EPM7128S), macrocell 3 */
+    for (unsigned k = 0; k < 16; k++)
+        *slot_at(im, (d->cells == 128 ? 112 : 107) + k, d->lab_s, USER_MC) = (int)(im->tail + USER_BIT + k);
     for (unsigned i = 0; i < d->zero_count; i++) *slot_at(im, d->zero_first + i, d->zero_lab, d->zero_mc) = SLOT_ZERO;
     if (d->tail0_row >= 0) *slot_at(im, (unsigned)d->tail0_row, d->lab_s, 1) = SLOT_ZERO;
     for (unsigned i = 0; i < (im->rows - ARRAY_ROWS) * d->cells; i++)
@@ -377,7 +385,6 @@ int max7_check(const j2s_target *t, const uint8_t *fuses, int security)
     const max7_dev *d = dev_of(t);
     image im;
     unsigned long bad = 0, first = 0;
-    unsigned oe = 0;
     image_init(&im, d);
     if (security) {
         j2s_error("the POF sets the security bit; no published file programs it");
@@ -389,20 +396,11 @@ int max7_check(const j2s_target *t, const uint8_t *fuses, int security)
             if (!bad) first = f - im.tail;
             bad++;
         }
-    for (unsigned k = 0; k < 6; k++)
-        if (d->inferred_oe >> k & 1)
-            for (unsigned b = 0; b <= d->width; b++)
-                if (!fuses[im.oe + k * (d->width + 1UL) + b]) oe |= 1u << k;
     image_free(&im);
     if (bad) {
         j2s_error("%lu device bit%s of the POF (first: bit %lu of the last 27) %s from every published "
                   "%s file; %s place in the device is not known", bad, bad == 1 ? "" : "s", first,
                   bad == 1 ? "differs" : "differ", d->name, bad == 1 ? "its" : "their");
-        return 0;
-    }
-    if (oe) {
-        j2s_error("the POF uses a global output enable of the %s whose place in the device no published "
-                  "file confirms (enables 0x%02x)", d->name, oe);
         return 0;
     }
     return 1;

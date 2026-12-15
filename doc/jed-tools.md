@@ -2431,16 +2431,30 @@ fifth of a word at a time (five reads for a product-term row, one for
 the others), and leaves programming mode. An erase and a program end
 with a one-bit shift that stays in Pause-DR for 50 clocks.
 
+The program images of the Jam files that MAX+PLUS II writes with each
+fit match the rows jed2svf writes for the same POF: 96 fits of the
+EPM7032S, EPM7064S and EPM7128S, with every control of the cells, all
+six global output enables, the second global clock as GCLK1 inverted
+and user codes. They place device bit 1, which selects GCLK1 inverted
+as the second global clock, in row 113 of every density; the 16 bits
+of the user code (device bits 11 to 26) in rows 107 to 122 (112 to 127
+on the EPM7128S), macrocell 3 of the LAB that holds the device bits;
+and the global output enables that no published file uses (all six on
+the EPM7064S, the sixth on the EPM7128S) where jed2svf already put
+them. The user code is programmed, verified and read back with
+`--to-jed`.
+
 Some bits of the POF have no known place in the rows. They hold the
 same value in every published file; a POF that sets them otherwise is
 refused, as are:
 
-- a POF with the security bit set, and `--protect`;
-- a POF that uses a global output enable whose place in the rows no
-  published file confirms: any of the six on the EPM7064S, the sixth
-  on the EPM7128S;
-- `--mode blank` and `--no-erase`: no published file checks that the
-  device is erased, or programs it without the bulk erase;
+- a POF with the security bit set, and `--protect`: the Jam files
+  program it as a separate step after the image, which has not been
+  traced into SVF;
+- `--mode blank`: no published file checks that the device is erased;
+  the Jam files have a blank check, which reads the rows of the verify
+  but skips two of them, and it has not been traced into SVF;
+- `--no-erase`: no file programs the device without the bulk erase;
 - XSVF output: the file waits in Pause-DR and Pause-IR, which XSVF
   cannot express.
 

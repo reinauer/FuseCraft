@@ -5,7 +5,8 @@ from its POF, and plays them back into the POF bits.
 
 For each density a POF with random product terms, cell settings, PIA
 selections and pad bits (the device bits at the values every published
-file has) is turned into an SVF file; jed2svf plays every file it writes
+file has, but for device bit 1, which MAX+PLUS II sets for the inverted
+GCLK1, and the user code) is turned into an SVF file; jed2svf plays every file it writes
 through its model of the device, and --to-jed plays it again into a fuse
 map that must hold the bits of the POF; with -d naming the package it
 writes a POF again, with the same programming data; jedsim gives the
@@ -15,7 +16,7 @@ silicon ID check at the address with bits 107 and n-1 set, the bulk erase,
 one program pulse per row (107 + 4w + 4 rows) and the verify.
 
 A POF with the security bit, with a device bit whose place is not known,
-with a global output enable whose place is not confirmed (EPM7064S), and
+and
 the modes the published files do not show (blank check, a program without
 the erase, the read protection, XSVF) are refused.
 
@@ -73,11 +74,13 @@ def design(cells, seed):
     rnd = random.Random(seed)
     bits = [1] * nbits
     bits[nbits - 27] = 0                    # device bit 0
+    bits[nbits - 26] = rnd.getrandbits(1)   # device bit 1: GCLK2, or GCLK1 inverted
+    for i in range(nbits - 16, nbits):      # device bits 11-26: the user code
+        bits[i] = rnd.getrandbits(1)
     for i in range(oe):                     # terms, cell settings, PIA
         bits[i] = rnd.getrandbits(1)
-    if cells == 32:                         # the enables of the EPM7032S
-        for i in range(oe, first_pad):
-            bits[i] = rnd.getrandbits(1)
+    for i in range(oe, first_pad):          # the global enables
+        bits[i] = rnd.getrandbits(1)
     for i in range(first_pad, nbits - 27):  # pads
         bits[i] = rnd.getrandbits(1)
     return bits
@@ -116,6 +119,7 @@ def main():
         tmp = Path(tmp)
         for cells, (nbits, w, pads, name) in DEVICES.items():
             bits = design(cells, cells)
+            bits[nbits - 26] = 1                # the second clock is GCLK1 inverted
             src = tmp / f'd{cells}.pof'
             src.write_bytes(pof(name, bits))
             svf = tmp / f'd{cells}.svf'
@@ -173,12 +177,9 @@ def main():
         assert re.search(r'SDR 16 TDI ffff TDO 414c', run(bindir, '--trace', tmp / 'd32.svf'))
         checks += 1
 
-        nbits, w, oe, first_pad = layout(64)
-        bits = design(64, 1)
         refusals = [
             (pof(DEVICES[32][3], design(32, 2), security=1), [], 'security bit'),
             (pof(DEVICES[32][3], design(32, 3)[:-27] + [0] * 27), [], 'device bit'),
-            (pof(DEVICES[64][3], bits[:oe] + [0] + bits[oe + 1:]), [], 'global output enable'),
             (pof(DEVICES[32][3], design(32, 4)), ['--mode', 'blank'], 'erased'),
             (pof(DEVICES[32][3], design(32, 4)), ['--no-erase'], 'bulk erase'),
             (pof(DEVICES[32][3], design(32, 4)), ['--protect'], 'security bit'),
