@@ -458,6 +458,7 @@ statement of class <tt>lattice</tt>; cupl passes each to the fitter as
 <tr><td><tt>Verilog_sim</tt></td><td><tt>OFF</tt>, <tt>Verilog</tt>, <tt>sdf</tt></td><td>The netlist without or with the SDF file.</td></tr>
 <tr><td><tt>tpd_target</tt>, <tt>tco_target</tt>, <tt>tsu_target</tt></td><td>none</td><td>A timing target in ns for all tPD, tCO or tSU paths.</td></tr>
 <tr><td><tt>fmax_target</tt></td><td>none</td><td>A timing target in MHz for the fMAX of all clocks.</td></tr>
+<tr><td><tt>timing_driven</tt></td><td><tt>on</tt>, <tt>off</tt>, <tt>speed</tt></td><td><tt>on</tt>: also fit for speed, kept when it is faster and takes no more macrocells, product terms or GLB inputs; <tt>speed</tt>: the fit for speed may also spread the logic over more GLBs, with more GLB inputs; <tt>off</tt>: fit for density only.  A missed timing target spreads the logic as with <tt>speed</tt>.</td></tr>
 </table>
 <p>The fit for speed keeps the placement that misses the timing targets
 by least; the report lists each target with its limit, the longest path

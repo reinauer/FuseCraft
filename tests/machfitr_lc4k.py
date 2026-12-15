@@ -630,7 +630,10 @@ def check_timed(work, cells):
         assert ns(outputs[name][7], outputs[name], -1) == 4.5, ('tCO', outputs[name])
     assert q[10] == 'r1' and ns(q[9], q, 1) == 9.0, ('tR', q)
     reg = registers['q']
-    assert reg[3] == 'clk' and reg[4] == 'block' and ns(reg[5]) == 4.5 and ns(reg[6]) == 0.0, reg
+    # q.d = d takes the input register of the pin of d, with its shorter
+    # setup time and its hold time
+    assert reg[2] == 'D-in' and reg[3] == 'clk' and reg[4] == 'block', reg
+    assert ns(reg[5]) == 1.8 and ns(reg[6]) == 1.0, reg
     clock = re.search(r'^clk \(block, 3 registers\): register to register \S+ ns \(c to [ce]\), '
                       r'fMAX (\S+) MHz$', report, re.M)
     assert clock and abs(float(clock.group(1)) - 168) <= 1, report
@@ -667,6 +670,21 @@ def check_targets(work):
     assert rows['tpd_target'][1:5] == ['tPD', '*', '*', '50.00'] and rows['tpd_target'][7] == 'met', rows
     assert rows['fmax_target'][1:5] == ['fMAX', '*', '*', '1.00'] and rows['fmax_target'][7] == 'missed', rows
     assert re.findall(r'warning: timing target (\S+):', output) == ['fmax_target'], output
+    return 1
+
+
+def check_timing_driven(work):
+    """PROPERTY lattice timing_driven reaches the fitter: off fits for
+    density only, speed is taken"""
+    placements = {}
+    for setting in ('off', 'speed'):
+        name = 'driven_' + setting
+        body = TARGETS.replace('tpd_target = 50; fmax_target = 1000', 'timing_driven = ' + setting)
+        p, output, jed = fit(work, name, 'lc4032v-tq48', body)
+        assert p.returncode == 0 and jed.is_file(), output
+        placements[setting] = re.search(r'^Placement +for (\w+)$', (work / (name + '.fit')).read_text(), re.M)
+    assert placements['off'] and placements['off'].group(1) == 'density', placements
+    assert placements['speed'], placements
     return 1
 
 
@@ -785,6 +803,7 @@ with tempfile.TemporaryDirectory(prefix='machfitr_lc4k ') as tmp:
     # The path delays and the timing simulation netlist.
     checks += check_timed(work, bindir.parent / 'share/lincupl/verilog/lc4k_cells.v')
     checks += check_targets(work)
+    checks += check_timing_driven(work)
 
     # MACH 4: x.PIN and x.FB in the PLA.
     fitted(work, 'mach', 'mach445', MACH_READS)
