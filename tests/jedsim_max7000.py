@@ -222,6 +222,38 @@ def registered():
     return bits, meta
 
 
+def term(*lines):
+    """A product of the given LAB lines, all true."""
+    return ''.join('0' if j % 2 == 0 and j // 2 in lines else '1' for j in range(88))
+
+
+def modes():
+    # LC17 modes from a fitted 7064S image. LAB B line 0 is pin 2
+    # through buried LC4, line 1 is pin 29 and line 4 is pin 31.
+    pia = 32*453
+    unused = '0'*88
+    for mode, rows, meta in [
+            (0x002d, (term(0), term(4), term(1), unused),
+             dict(pins=dict(a=2, ck=29, clr=31, y=41), registered=True,
+                  steps='000 100 110 010 011 010 110 100 110 111 101 100'.split(),
+                  expect=list('LLHHLLLLHLLL'))),
+            (0x1301, (term(0), unused, unused, unused),
+             dict(pins=dict(a=2, clk=43, y=41), registered=True,
+                  steps='00 01 00 01 00 10 11 10 00 01 11 10 00 01'.split(),
+                  expect=list('LHHLLLLLLHHHHL'))),
+            (0x1623, (term(0), unused, term(1), unused),
+             dict(pins=dict(a=2, b=29, y=41), steps=['00', '01', '10', '11'],
+                  expect=list('LHHL')))]:
+        bits, _ = registered()
+        bits[pia+(36+1)*4+2] = bits[pia+(36+4)*4+2] = '0'
+        cfg = 440*32+13*16
+        bits[cfg:cfg+13] = f'{mode:013b}'[::-1]
+        bits[440*16:440*17] = '1'*88+''.join(rows)
+        names = list(meta['pins'])
+        meta.update(inputs=names[:-1], outputs=names[-1:], bidir=[])
+        yield mode, bits, meta
+
+
 def images():
     for name, die, pkg in names():
         Path('m7.pof').write_bytes(pof(die, pkg, design(die, pkg)))
@@ -236,6 +268,9 @@ def images():
             bits, meta = registered()
             Path('m7.pof').write_bytes(pof(die, pkg, bits))
             yield name, meta
+            for _, bits, meta in modes():
+                Path('m7.pof').write_bytes(pof(die, pkg, bits))
+                yield name, meta
 
 
 def check(tool):
@@ -282,6 +317,14 @@ def check(tool):
             reg[440*3:440*4] = '1'*440
             reg[440*32+13*3:440*32+13*4] = '1111010000011'
             run(pof(die, pkg, reg), error='feedback from inactive cell')
+            for mode, cell, meta in modes():
+                g = run(pof(die, pkg, cell))
+                assert len(g['storage']) == ('registered' in meta), hex(mode)
+                assert {p['pin'] for p in g['ports']} == set(meta['pins'].values()), hex(mode)
+                # A neighbouring mode that no fit has produced is refused.
+                cfg = 440*32+13*16
+                cell[cfg:cfg+13] = f'{mode ^ 0x80:013b}'[::-1]
+                run(pof(die, pkg, cell), error='mode')
         run(image, '-d', 'epm9320lc84', error='mismatch')
         if pkg != DIES[die][2].split()[0]:
             continue

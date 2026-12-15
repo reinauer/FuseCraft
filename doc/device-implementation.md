@@ -4345,7 +4345,10 @@ before admitting a pad or a product allocation.
 `tests/jedsim_max7000.py` exercises both ends of the array on every
 package, including paired switches on larger dies, direct products
 and registered paths on 256-cell devices. An EPM7032SLC44 test feeds
-a registered output in LAB B from buried logic in LAB A.
+a registered output in LAB B from buried logic in LAB A. The same
+cell also uses three modes from a fitted EPM7064SLC44 image: a D
+register with product clock and clear, an inverted toggle register,
+and an XOR output.
 Fitted traces cover EPM7032S LC44 and TC44, EPM7064S LC44 and
 EPM7128S LC84 and TC100. These comparisons check logic levels,
 including high impedance, without qualifying timing or placement.
