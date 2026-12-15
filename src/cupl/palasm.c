@@ -1,0 +1,1420 @@
+/* SPDX-License-Identifier: BSD-2-Clause
+ * palasm.c - PALASM input.
+ *
+ * A PALASM design (.pds) is translated into CUPL source, which the
+ * compiler phases then read in place of a .pld file, as they do for the
+ * RTL inputs.  The translation keeps PALASM's meaning of polarity: a
+ * slash in the pin list says the pin is active low (CUPL's "PIN n = !X"),
+ * and a slash on the left side of an equation complements the signal
+ * ("!X = ..."), so an output whose two polarities agree is active high.
+ *
+ * Supported: the TITLE, PATTERN, REVISION, AUTHOR, COMPANY and DATE
+ * header, CHIP, the pin list after CHIP or PIN and NODE declarations,
+ * and the EQUATIONS section with "=", ":=", .TRST, .CLKF, .RSTF, .SETF,
+ * GLOBAL and the operators / * + :+: :*:.
+ */
+#include "platform.h"
+#include "cupl_phases.h"
+#include "devlib.h"
+#include "locate.h"
+#include "strutil.h"
+#include "palasm_input.h"
+
+#include <ctype.h>
+#include <setjmp.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+
+#define PAL_SOURCE_MAX (4u * 1024u * 1024u)
+#define PAL_NAME_MAX 32         /* CUPL takes names of up to 31 characters */
+#define PAL_PIN_MAX 4096        /* pin and node numbers of the device */
+
+/* compiler pin types and node functions of the device library */
+enum {
+    PIN_TYPE_GROUND = 2, PIN_TYPE_SUPPLY = 3, PIN_TYPE_NEGATIVE_SUPPLY = 4,
+    PIN_TYPE_CLOCK = 5, PIN_TYPE_ENABLE = 9, PIN_TYPE_CLOCK_INPUT = 12,
+    PIN_TYPE_NOT_CONNECTED = 19
+};
+enum { ALTERNATIVE_USES_OE = 2, ALTERNATIVE_ALWAYS = 4 };
+enum {
+    FN_D = 1, FN_OE = 2, FN_SP = 3, FN_AP = 5, FN_SR = 6, FN_AR = 7, FN_CK = 15,
+    FN_D_SPECIAL = 21
+};
+
+typedef struct {
+    char name[PAL_NAME_MAX];        /* as written, in upper case */
+    char cupl[PAL_NAME_MAX + 8];    /* the name in the CUPL source */
+    int pin;                        /* pin or node number */
+    int node;                       /* a buried node */
+    int inverted;                   /* active low: "/" where it is declared */
+    int line;
+    int registered;                 /* has a ":=" equation, or a register anyway */
+    int global;                     /* GLOBAL: the shared reset and preset */
+    int defined;                    /* has a "=" or ":=" equation */
+    int used;                       /* appears in an expression */
+    int controlled;                 /* has a functional equation */
+    int declared_registered;        /* REGISTERED in its PIN or NODE declaration */
+} pal_signal_t;
+
+enum { E_VAR, E_CONST, E_NOT, E_AND, E_OR, E_XOR, E_XNOR };
+
+typedef struct pal_expr {
+    int op;
+    int value;                      /* signal index or constant */
+    struct pal_expr *a, *b;
+} pal_expr_t;
+
+enum { EQ_COMB, EQ_REG, EQ_TRST, EQ_CLKF, EQ_RSTF, EQ_SETF };
+
+typedef struct {
+    int signal, inverted, kind, line, col;
+    pal_expr_t *expr;
+} pal_equation_t;
+
+enum {
+    T_END, T_IDENT, T_ASSIGN, T_REG, T_AND, T_OR, T_XOR, T_XNOR, T_NOT,
+    T_LP, T_RP, T_DOT, T_NUMBER
+};
+
+typedef struct {
+    int type, line, col;
+    char text[PAL_NAME_MAX];
+} pal_token_t;
+
+typedef struct {
+    char name[DL_ENTRY_NAME_SIZE + 1];
+    int pins, ground, supply, nodes;
+    int fitter;                     /* the device is fitted by a fitter */
+    uint8_t *clock, *enable;        /* per pin: a dedicated clock / enable */
+    uint8_t *usable;                /* per pin: has a function (not a supply pin) */
+    uint64_t *functions;            /* per pin or node: node functions */
+    char alternative[8][21];        /* the modes the compiler chooses from */
+    uint8_t condition[8];
+    int alternatives;
+} pal_device_t;
+
+typedef struct {
+    const char *path;
+    FILE *err;
+    jmp_buf fail;
+    int warnings;
+    char *text;                     /* the source */
+    char *header[6];                /* TITLE PATTERN REVISION AUTHOR COMPANY DATE */
+    char chip[64], chip_device[64];
+    int chip_line;
+    pal_signal_t *signals;
+    int nsignals, signals_cap;
+    pal_equation_t *equations;
+    int nequations, equations_cap;
+    pal_token_t *tokens;
+    int ntokens, tokens_cap, pos;
+    void **blocks;                  /* allocations freed at the end */
+    int nblocks, blocks_cap;
+    pal_device_t device;
+    int simulation_line;
+    const char *selected;           /* the device given on the command line */
+    int listed;                     /* names in the pin list, 0 for PIN declarations */
+} pal_t;
+
+static const char *const k_header_keys[6] = {
+    "TITLE", "PATTERN", "REVISION", "AUTHOR", "COMPANY", "DATE"
+};
+
+/* CUPL keywords that cannot name a signal; such signals are renamed */
+static const char *const k_cupl_reserved[] = {
+    "APPEND", "ASSEMBLY", "ASSY", "COMPANY", "CONDITION", "DATE", "DECLARE",
+    "DEFAULT", "DEMORGAN", "DESIGNER", "DEVICE", "EXIT", "EXTERN", "FIELD",
+    "FLD", "FORMAT", "FUNCTION", "GLOBAL", "GROUP", "GRP", "IF", "INIT_TO",
+    "LOC", "LOCATION", "MIN", "MSG", "NAME", "NEXT", "NODE", "OUT", "PARTNO",
+    "PIN", "PINNODE", "PRESENT", "PROPERTY", "REGISTER_SELECT", "REV",
+    "REVISION", "SEQUENCE", "SEQUENCED", "SEQUENCEJK", "SEQUENCERS",
+    "SEQUENCET", "TABLE", "TROFF", "TRON"
+};
+
+/* ---------------------------------------------------------------------- */
+
+static void diag(pal_t *p, const char *severity, int line, int col,
+                 const char *fmt, va_list ap)
+{
+    if (line > 0 && col > 0) fprintf(p->err, "%s:%d:%d: %s: ", p->path, line, col, severity);
+    else if (line > 0) fprintf(p->err, "%s:%d: %s: ", p->path, line, severity);
+    else fprintf(p->err, "%s: %s: ", p->path, severity);
+    vfprintf(p->err, fmt, ap);
+    fputc('\n', p->err);
+}
+
+#if defined(__GNUC__)
+__attribute__((format(printf, 4, 5), noreturn))
+#endif
+static void fail_at(pal_t *p, int line, int col, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    diag(p, "error", line, col, fmt, ap);
+    va_end(ap);
+    longjmp(p->fail, 1);
+}
+
+#if defined(__GNUC__)
+__attribute__((format(printf, 4, 5)))
+#endif
+static void warn_at(pal_t *p, int line, int col, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    diag(p, "warning", line, col, fmt, ap);
+    va_end(ap);
+    p->warnings++;
+}
+
+static void *pal_alloc(pal_t *p, size_t size)
+{
+    if (p->nblocks == p->blocks_cap) {
+        int cap = p->blocks_cap ? p->blocks_cap * 2 : 64;
+        void **blocks = realloc(p->blocks, (size_t)cap * sizeof(*blocks));
+        if (!blocks) fail_at(p, 0, 0, "out of memory");
+        p->blocks = blocks;
+        p->blocks_cap = cap;
+    }
+    void *block = calloc(1, size ? size : 1);
+    if (!block) fail_at(p, 0, 0, "out of memory");
+    p->blocks[p->nblocks++] = block;
+    return block;
+}
+
+/* Grow an array of `*cap` elements of `size` bytes to hold one more. */
+static void *grow(pal_t *p, void *array, int count, int *cap, size_t size)
+{
+    if (count < *cap) return array;
+    int newcap = *cap ? *cap * 2 : 32;
+    void *grown = realloc(array, (size_t)newcap * size);
+    if (!grown) fail_at(p, 0, 0, "out of memory");
+    *cap = newcap;
+    return grown;
+}
+
+static char *dup_text(pal_t *p, const char *text, size_t length)
+{
+    char *copy = pal_alloc(p, length + 1);
+    memcpy(copy, text, length);
+    copy[length] = '\0';
+    return copy;
+}
+
+static void upper(char *s)
+{
+    for (; *s; s++) *s = (char)toupper((unsigned char)*s);
+}
+
+static int name_char(int c)
+{
+    return c < 128 && (isalnum(c) || c == '_');
+}
+
+/* ---------------------------------------------------------------------- */
+/* The device library                                                     */
+
+static void load_device(pal_t *p, const char *library, const char *name, int line,
+                        pal_device_t *d)
+{
+    uint8_t header[DL_HEADER_SIZE], entry[DL_ENTRY_SIZE];
+    FILE *fp = fopen(library, "rb");
+    if (!fp) fail_at(p, 0, 0, "cannot open the device library '%s'", library);
+    if (dl_read_header(fp, header) != DL_OK) {
+        fclose(fp);
+        fail_at(p, 0, 0, "'%s' is not a device library", library);
+    }
+    if (!dl_find_device(fp, name, DL_IGNORE_CASE, entry)) {
+        fclose(fp);
+        fail_at(p, line, 0, "device '%s' is not in the library", name);
+    }
+    uint32_t size = dl_image_size(entry);
+    if (size < DL_SECTIONS * DL_SECTION_HEADER_SIZE || size >= DL_MAX_IMAGE_SIZE) {
+        fclose(fp);
+        fail_at(p, 0, 0, "invalid device library image of '%s'", name);
+    }
+    uint8_t *image = pal_alloc(p, size);
+    int ok = dl_seek_image(fp, entry) && dl_read_device_image(fp, entry, image, size) == size;
+    fclose(fp);
+    if (!ok) fail_at(p, 0, 0, "cannot read the device library image of '%s'", name);
+    memcpy(d->name, entry, DL_ENTRY_NAME_SIZE);
+    d->name[DL_ENTRY_NAME_SIZE] = '\0';
+    for (char *c = d->name; *c; c++) *c = (char)tolower((unsigned char)*c);
+
+    const uint8_t *section[DL_SECTIONS];
+    unsigned count[DL_SECTIONS], stride[DL_SECTIONS];
+    for (unsigned i = 3; i < DL_SECTIONS; i++) {
+        const uint8_t *s = image + i * DL_SECTION_HEADER_SIZE;
+        uint32_t offset = rd32(s + 8);
+        count[i] = rd16(s + 4);
+        stride[i] = rd16(s + 6);
+        if (offset > size || (count[i] &&
+            (!stride[i] || (uint64_t)count[i] * stride[i] > size - offset)))
+            fail_at(p, 0, 0, "invalid device library section in '%s'", name);
+        section[i] = image + offset;
+    }
+    if (count[3] != 1 || stride[3] < 80 || (count[6] && stride[6] < 6) ||
+        (count[7] && stride[7] < 5))
+        fail_at(p, 0, 0, "unsupported device library layout of '%s'", name);
+    const uint8_t *info = section[3];
+    d->pins = info[8];
+    d->ground = info[2];
+    d->supply = info[3];
+    d->nodes = (int)rd16(info + 12);
+    d->fitter = info[67] != 0;
+    int limit = d->pins + d->nodes;
+    if (d->pins <= 0 || limit >= PAL_PIN_MAX)
+        fail_at(p, 0, 0, "unsupported pin count of '%s'", name);
+    d->clock = pal_alloc(p, (size_t)limit + 1);
+    d->enable = pal_alloc(p, (size_t)limit + 1);
+    d->usable = pal_alloc(p, (size_t)limit + 1);
+    d->functions = pal_alloc(p, ((size_t)limit + 1) * sizeof(uint64_t));
+    for (unsigned i = 0; i < count[6]; i++) {
+        const uint8_t *r = section[6] + (size_t)i * stride[6];
+        unsigned pin = rd16(r + 2);
+        if (pin < 1 || pin > (unsigned)limit) continue;
+        if (r[5] == PIN_TYPE_CLOCK || r[5] == PIN_TYPE_CLOCK_INPUT) d->clock[pin] = 1;
+        if (r[5] == PIN_TYPE_ENABLE) d->enable[pin] = 1;
+        if (r[5] != PIN_TYPE_GROUND && r[5] != PIN_TYPE_SUPPLY &&
+            r[5] != PIN_TYPE_NEGATIVE_SUPPLY && r[5] != PIN_TYPE_NOT_CONNECTED) d->usable[pin] = 1;
+    }
+    if (stride[12] >= 22)
+        for (unsigned i = 0; i < count[12] && d->alternatives < 8; i++) {
+            const uint8_t *r = section[12] + (size_t)i * stride[12];
+            memcpy(d->alternative[d->alternatives], r, 20);
+            d->alternative[d->alternatives][20] = '\0';
+            d->condition[d->alternatives++] = r[20];
+        }
+    for (unsigned i = 0; i < count[7]; i++) {
+        const uint8_t *r = section[7] + (size_t)i * stride[7];
+        unsigned pin = rd16(r + 2);
+        if (pin < 1 || pin > (unsigned)limit || r[4] >= 64) continue;
+        d->functions[pin] |= UINT64_C(1) << r[4];
+    }
+}
+
+static int device_exists(const char *library, const char *name)
+{
+    uint8_t header[DL_HEADER_SIZE], entry[DL_ENTRY_SIZE];
+    FILE *fp = fopen(library, "rb");
+    if (!fp) return 0;
+    int found = dl_read_header(fp, header) == DL_OK &&
+                dl_find_device(fp, name, DL_IGNORE_CASE, entry);
+    fclose(fp);
+    return found;
+}
+
+/* The device a CHIP line names: the CUPL name itself, or a PALASM part
+ * number such as PAL16R4A-2, AmPAL22V10 or GAL16V8B. */
+static int map_device(const char *library, const char *chip, char *out, size_t size)
+{
+    static const struct { const char *prefix, *replacement; } k_prefixes[] = {
+        { "PAL10H20", "P1020" }, { "PAL16V8", "G16V8" }, { "PAL20V8", "G20V8" },
+        { "N85C22V10", "P22V10LCC" }, { "85C22V10", "P22V10" }, { "AMPAL", "P" },
+        { "TIBPAL", "P" }, { "MMIPAL", "P" }, { "PALCE16V8", "G16V8" },
+        { "PALCE20V8", "G20V8" }, { "PALCE", "P" }, { "PALC", "P" }, { "PAL", "P" },
+        { "GAL", "G" }, { "ATF16V8", "G16V8" }, { "ATF20V8", "G20V8" },
+        { "ATF22V10", "G22V10" }, { "PEEL", "P" }
+    };
+    char name[64];
+    if (strlen(chip) >= sizeof(name)) return 0;
+    strcpy(name, chip);
+    upper(name);
+    if (strlen(name) < size && device_exists(library, name)) {
+        strcpy(out, name);
+        return 1;
+    }
+    name[strcspn(name, "-/")] = '\0';
+    /* a bare architecture: 16V8, 22V10 */
+    if (isdigit((unsigned char)name[0])) {
+        for (const char *prefix = "GP"; *prefix; prefix++) {
+            char candidate[96];
+            snprintf(candidate, sizeof(candidate), "%c%s", *prefix, name);
+            if (strlen(candidate) < size && device_exists(library, candidate)) {
+                strcpy(out, candidate);
+                return 1;
+            }
+        }
+    }
+    for (size_t i = 0; i < sizeof(k_prefixes) / sizeof(k_prefixes[0]); i++) {
+        size_t n = strlen(k_prefixes[i].prefix);
+        if (strncmp(name, k_prefixes[i].prefix, n) != 0) continue;
+        char candidate[96];
+        snprintf(candidate, sizeof(candidate), "%s%s", k_prefixes[i].replacement, name + n);
+        /* drop speed and power grades: PAL16L8A, GAL22V10D, PAL16R8AL */
+        for (size_t len = strlen(candidate); len >= 3; len--) {
+            candidate[len] = '\0';
+            if (len < size && device_exists(library, candidate)) {
+                strcpy(out, candidate);
+                return 1;
+            }
+            if (!isalpha((unsigned char)candidate[len - 1])) break;
+        }
+        break;
+    }
+    return 0;
+}
+
+/* ---------------------------------------------------------------------- */
+/* Signals                                                                */
+
+static int find_signal(const pal_t *p, const char *name)
+{
+    for (int i = 0; i < p->nsignals; i++)
+        if (strcmp(p->signals[i].name, name) == 0) return i;
+    return -1;
+}
+
+static int is_power(const char *name)
+{
+    return strcmp(name, "VCC") == 0 || strcmp(name, "GND") == 0;
+}
+
+/* a supply pin in a pin list: GND, VCC, or VCC1, GND2 ... of parts with
+ * several supply pins */
+static int is_power_pin(const char *name)
+{
+    if (strncasecmp(name, "VCC", 3) != 0 && strncasecmp(name, "GND", 3) != 0) return 0;
+    for (const char *c = name + 3; *c; c++)
+        if (!isdigit((unsigned char)*c)) return 0;
+    return 1;
+}
+
+static void check_name(pal_t *p, const char *name, int line, int col)
+{
+    size_t length = strlen(name);
+    if (!length) fail_at(p, line, col, "a signal name is missing");
+    if (length >= PAL_NAME_MAX)
+        fail_at(p, line, col, "the signal name '%s' is longer than %d characters",
+                name, PAL_NAME_MAX - 1);
+    for (const char *c = name; *c; c++)
+        if (!name_char((unsigned char)*c))
+            fail_at(p, line, col, "'%s' is not a valid signal name", name);
+}
+
+static void add_signal(pal_t *p, const char *written, int pin, int node, int line, int col)
+{
+    int inverted = written[0] == '/';
+    const char *name = written + inverted;
+    char upper_name[PAL_NAME_MAX];
+    check_name(p, name, line, col);
+    strcpy(upper_name, name);
+    upper(upper_name);
+    if (is_power(upper_name))
+        fail_at(p, line, col, "%s cannot be declared on pin %d", upper_name, pin);
+    int other = find_signal(p, upper_name);
+    if (other >= 0)
+        fail_at(p, line, col, "'%s' is declared twice (line %d)", upper_name, p->signals[other].line);
+    for (int i = 0; i < p->nsignals; i++)
+        if (p->signals[i].pin == pin && p->signals[i].node == node)
+            fail_at(p, line, col, "%s %d is declared twice ('%s' and '%s')",
+                    node ? "node" : "pin", pin, p->signals[i].name, upper_name);
+    p->signals = grow(p, p->signals, p->nsignals, &p->signals_cap, sizeof(*p->signals));
+    pal_signal_t *s = &p->signals[p->nsignals++];
+    memset(s, 0, sizeof(*s));
+    strcpy(s->name, upper_name);
+    s->pin = pin;
+    s->node = node;
+    s->inverted = inverted;
+    s->line = line;
+}
+
+/* A GND or VCC entry: kept with a negative position for check_pins */
+static void add_power(pal_t *p, const char *name, int pin, int line)
+{
+    p->signals = grow(p, p->signals, p->nsignals, &p->signals_cap, sizeof(*p->signals));
+    pal_signal_t *s = &p->signals[p->nsignals++];
+    memset(s, 0, sizeof(*s));
+    lincupl_strcpy_trunc(s->name, sizeof(s->name), name);
+    upper(s->name);
+    s->pin = -pin;
+    s->line = line;
+}
+
+static int is_mach(const char *device)
+{
+    return strncasecmp(device, "MACH", 4) == 0;
+}
+
+/* CUPL names: the PALASM name, unless it is a CUPL keyword */
+static void assign_cupl_names(pal_t *p)
+{
+    for (int i = 0; i < p->nsignals; i++) {
+        pal_signal_t *s = &p->signals[i];
+        strcpy(s->cupl, s->name);
+        int reserved = 0;
+        for (size_t k = 0; k < sizeof(k_cupl_reserved) / sizeof(k_cupl_reserved[0]); k++)
+            if (strcmp(s->name, k_cupl_reserved[k]) == 0) reserved = 1;
+        if (!reserved || s->global) continue;
+        for (;;) {
+            size_t n = strlen(s->cupl);
+            if (n + 2 > sizeof(s->cupl)) fail_at(p, s->line, 0, "cannot rename '%s'", s->name);
+            s->cupl[n] = '_';
+            s->cupl[n + 1] = '\0';
+            if (find_signal(p, s->cupl) < 0) break;
+        }
+        warn_at(p, s->line, 0, "'%s' is a CUPL keyword; the signal is called '%s' in the CUPL source",
+                s->name, s->cupl);
+    }
+}
+
+/* ---------------------------------------------------------------------- */
+/* Declarations                                                           */
+
+/* the next whitespace-separated word of *cursor, or NULL */
+static char *next_word(char **cursor, int *col, const char *line_start)
+{
+    char *s = *cursor;
+    while (*s && isspace((unsigned char)*s)) s++;
+    if (!*s) { *cursor = s; return NULL; }
+    char *word = s;
+    while (*s && !isspace((unsigned char)*s)) s++;
+    if (*s) *s++ = '\0';
+    *cursor = s;
+    *col = (int)(word - line_start) + 1;
+    return word;
+}
+
+static int parse_number(const char *text, int *value)
+{
+    if (!*text) return 0;
+    long n = 0;
+    for (const char *c = text; *c; c++) {
+        if (!isdigit((unsigned char)*c) || n > 100000) return 0;
+        n = n * 10 + (*c - '0');
+    }
+    *value = (int)n;
+    return 1;
+}
+
+typedef struct {
+    char *name;
+    int line, col;
+} pal_listed_t;
+
+static void parse_pin_declaration(pal_t *p, char *rest, int line, const char *line_start, int node)
+{
+    int col = 0, number;
+    const char *keyword = node ? "NODE" : "PIN";
+    int first_signal = p->nsignals;
+    char *field = next_word(&rest, &col, line_start);
+    if (!field) fail_at(p, line, 0, "%s needs a number and a name", keyword);
+    if (strcmp(field, "?") == 0)
+        fail_at(p, line, col, "%s ? leaves the location to a fitter; give the %s number",
+                keyword, node ? "node" : "pin");
+    if (!parse_number(field, &number) || number < 1)
+        fail_at(p, line, col, "'%s' is not a %s number", field, node ? "node" : "pin");
+    int name_col;
+    char *name = next_word(&rest, &name_col, line_start);
+    if (!name) fail_at(p, line, 0, "%s %d needs a name", keyword, number);
+    if (!node && is_power_pin(name)) {
+        add_power(p, name, number, line);
+        return;
+    }
+    if (!strcasecmp(name, "NC")) return;
+    add_signal(p, name, number, node, line, name_col);
+    static const char *const k_storage[] = {
+        "COMBINATORIAL", "COMB", "REGISTERED", "REG", "LATCHED", "LAT", "INPUT", "OUTPUT", "IO"
+    };
+    char *word;
+    while ((word = next_word(&rest, &col, line_start)) != NULL) {
+        upper(word);
+        if (strcmp(word, "REGISTERED") == 0 || strcmp(word, "REG") == 0)
+            for (int i = first_signal; i < p->nsignals; i++) p->signals[i].declared_registered = 1;
+        int known = 0;
+        for (size_t i = 0; i < sizeof(k_storage) / sizeof(k_storage[0]); i++)
+            if (strcmp(word, k_storage[i]) == 0) known = 1;
+        if (!known) warn_at(p, line, col, "'%s' in the %s declaration is ignored", word, keyword);
+    }
+}
+
+static void parse_declarations(pal_t *p, int *first_equation_line)
+{
+    pal_listed_t *listed = NULL;
+    int nlisted = 0, listed_cap = 0;
+    int line = 0, in_equations = 0, declared_pins = 0;
+    char *cursor = p->text;
+    int have_chip = 0;
+    *first_equation_line = 0;
+
+    /* A design without CHIP is in the older format without keywords. */
+    for (char *c = p->text; *c; ) {
+        char *end = c + strcspn(c, "\n");
+        char *s = c;
+        while (s < end && isspace((unsigned char)*s)) s++;
+        if (end - s >= 4 && strncasecmp(s, "CHIP", 4) == 0 &&
+            (end - s == 4 || isspace((unsigned char)s[4]))) have_chip = 1;
+        c = *end ? end + 1 : end;
+    }
+    if (!have_chip)
+        fail_at(p, 0, 0, "there is no CHIP line; designs without the PALASM keywords "
+                "(TITLE, CHIP, EQUATIONS) are not supported");
+
+    have_chip = 0;
+    while (*cursor && !in_equations) {
+        char *line_start = cursor;
+        char *end = cursor + strcspn(cursor, "\n");
+        char *next = *end ? end + 1 : end;
+        *end = '\0';
+        line++;
+        char *comment = strchr(line_start, ';');
+        if (comment) *comment = '\0';
+        char *rest = line_start;
+        int col, c3_unused;
+        char *word = next_word(&rest, &col, line_start);
+        cursor = next;
+        if (!word) continue;
+        char key[16];
+        lincupl_strcpy_trunc(key, sizeof(key), word);
+        upper(key);
+        size_t key_length = strlen(key);
+        if (key_length > 1 && key[key_length - 1] == ':') key[key_length - 1] = '\0';  /* TITLE: */
+        if (strcmp(key, "AUTHORS") == 0) strcpy(key, "AUTHOR");
+        int header = -1;
+        for (int i = 0; i < 6; i++)
+            if (strcmp(key, k_header_keys[i]) == 0) header = i;
+        if (header >= 0) {
+            while (*rest && isspace((unsigned char)*rest)) rest++;
+            size_t length = strlen(rest);
+            while (length && isspace((unsigned char)rest[length - 1])) length--;
+            if (p->header[header])
+                warn_at(p, line, col, "a second %s line is ignored", k_header_keys[header]);
+            else
+                p->header[header] = dup_text(p, rest, length);
+        } else if (strcmp(key, "CHIP") == 0) {
+            if (have_chip) fail_at(p, line, col, "a second CHIP line");
+            int c1, c2, c3;
+            char *chip = next_word(&rest, &c1, line_start);
+            char *device = next_word(&rest, &c2, line_start);
+            if (!chip || !device || next_word(&rest, &c3, line_start))
+                fail_at(p, line, col, "CHIP needs a design name and a device: CHIP <name> <device>");
+            lincupl_strcpy_trunc(p->chip, sizeof(p->chip), chip);
+            if (strlen(device) >= sizeof(p->chip_device))
+                fail_at(p, line, c2, "the device name is too long");
+            strcpy(p->chip_device, device);
+            p->chip_line = line;
+            have_chip = 1;
+            if (is_mach(device) && (!p->selected || is_mach(p->selected)))
+                fail_at(p, line, c2, "'%s' is a MACH device: a .pds file for a MACH device is a "
+                        "MachXL design, which machxl from OpenMACHXL compiles", device);
+        } else if (strcmp(key, "PIN") == 0 || strcmp(key, "NODE") == 0) {
+            if (!have_chip) fail_at(p, line, col, "%s before the CHIP line", key);
+            if (nlisted) fail_at(p, line, col, "%s declarations after a pin list", key);
+            parse_pin_declaration(p, rest, line, line_start, key[0] == 'N');
+            declared_pins = 1;
+        } else if (strcmp(key, "EQUATIONS") == 0) {
+            in_equations = 1;
+            *first_equation_line = line + 1;
+            if (next_word(&rest, &col, line_start))
+                fail_at(p, line, col, "EQUATIONS stands on a line of its own");
+        } else if (strcmp(key, "SIGNATURE") == 0) {
+            warn_at(p, line, col, "the SIGNATURE is not written to the JEDEC file");
+        } else if (strcmp(key, "STRING") == 0 || strcmp(key, "GROUP") == 0) {
+            fail_at(p, line, col, "%s declarations are not supported", key);
+        } else if (strcmp(key, "SIMULATION") == 0) {
+            fail_at(p, line, col, "SIMULATION before EQUATIONS");
+        } else if (strcmp(key, "STATE") == 0 && !next_word(&rest, &c3_unused, line_start)) {
+            fail_at(p, line, col, "STATE segments are not supported");
+        } else if (!have_chip) {
+            fail_at(p, line, col, "'%s' before the CHIP line", word);
+        } else {
+            if (declared_pins) fail_at(p, line, col, "a pin list after PIN declarations");
+            /* the pin list: one name per pin, in pin order */
+            for (; word; word = next_word(&rest, &col, line_start)) {
+                listed = grow(p, listed, nlisted, &listed_cap, sizeof(*listed));
+                listed[nlisted].name = word;
+                listed[nlisted].line = line;
+                listed[nlisted].col = col;
+                nlisted++;
+            }
+        }
+    }
+    if (!have_chip) { free(listed); fail_at(p, 0, 0, "there is no CHIP line"); }
+    if (!in_equations) { free(listed); fail_at(p, 0, 0, "there is no EQUATIONS section"); }
+    p->text = cursor;               /* the equations and what follows them */
+    p->listed = nlisted;
+    if (nlisted) {
+        /* the pin list: names at their positions, power pins as negative
+         * positions for check_pins */
+        for (int i = 0; i < nlisted; i++) {
+            char upper_name[PAL_NAME_MAX + 1];
+            const char *name = listed[i].name;
+            lincupl_strcpy_trunc(upper_name, sizeof(upper_name), name);
+            upper(upper_name);
+            if (strcmp(upper_name, "NC") == 0 || is_power_pin(upper_name)) {
+                if (is_power_pin(upper_name)) add_power(p, upper_name, i + 1, listed[i].line);
+                continue;
+            }
+            add_signal(p, name, i + 1, 0, listed[i].line, listed[i].col);
+        }
+    }
+    free(listed);
+}
+
+/* Check the pins against the device and drop the power pin entries. */
+static void check_pins(pal_t *p, int listed)
+{
+    pal_device_t *d = &p->device;
+    int kept = 0, supplies = 0;
+    for (int i = 0; i < p->nsignals; i++) if (p->signals[i].pin < 0) supplies++;
+    for (int i = 0; listed && i < p->nsignals; i++) {
+        /* GLOBAL after the last pin is the shared reset and preset; the
+         * buried registers that follow it are the device's nodes */
+        int at = p->signals[i].pin;
+        if (strcmp(p->signals[i].name, "GLOBAL") != 0 || at <= d->pins) continue;
+        for (int j = 0; j < p->nsignals; j++)
+            if (p->signals[j].pin > at) p->signals[j].pin--;
+        p->signals[i].pin = d->pins + 1;
+        p->signals[i].global = p->signals[i].node = 1;
+        listed--;
+        break;
+    }
+    int skipped = (d->ground > 0) + (d->supply > 0);
+    if (listed && !supplies && skipped && listed == d->pins - skipped) {
+        /* a pin list without the supply pins */
+        for (int i = 0; i < p->nsignals; i++) {
+            pal_signal_t *s = &p->signals[i];
+            int pin = 0;
+            for (int position = 0; position < s->pin; ) {
+                pin++;
+                if (pin != d->ground && pin != d->supply) position++;
+            }
+            s->pin = pin;
+        }
+        listed = d->pins;
+    }
+    for (int i = 0; i < p->nsignals; i++) {
+        pal_signal_t *s = &p->signals[i];
+        if (s->global || (strcmp(s->name, "GLOBAL") == 0 && s->node)) {
+            /* the reset and preset terms all registers share */
+            s->global = s->node = 1;
+            p->signals[kept++] = *s;
+            continue;
+        }
+        if (s->pin < 0) {
+            int pin = -s->pin;
+            int expected = strcmp(s->name, "GND") == 0 ? d->ground : d->supply;
+            if (is_power(s->name) && pin != expected)
+                warn_at(p, s->line, 0, "pin %d is declared %s; %s on the %s is pin %d",
+                        pin, s->name, s->name, d->name, expected);
+            continue;
+        }
+        if (listed && s->pin > d->pins) s->node = 1;
+        if (s->node) {
+            if (s->pin <= d->pins || s->pin > d->pins + d->nodes)
+                fail_at(p, s->line, 0, "the %s has no node %d", d->name, s->pin);
+        } else if (s->pin > d->pins) {
+            fail_at(p, s->line, 0, "the %s has no pin %d (it has %d pins)", d->name, s->pin, d->pins);
+        } else if (s->pin == d->ground || s->pin == d->supply) {
+            fail_at(p, s->line, 0, "pin %d of the %s is %s", s->pin, d->name,
+                    s->pin == d->ground ? "GND" : "VCC");
+        }
+        p->signals[kept++] = *s;
+    }
+    p->nsignals = kept;
+    if (listed && listed < d->pins)
+        fail_at(p, p->chip_line, 0, "the pin list has %d names; the %s has %d pins",
+                listed, d->name, d->pins);
+    if (listed > d->pins + d->nodes)
+        fail_at(p, p->chip_line, 0, "the pin list has %d names; the %s has %d pins and %d nodes",
+                listed, d->name, d->pins, d->nodes);
+}
+
+/* ---------------------------------------------------------------------- */
+/* Equations                                                              */
+
+static void add_token(pal_t *p, int type, const char *text, size_t length, int line, int col)
+{
+    p->tokens = grow(p, p->tokens, p->ntokens, &p->tokens_cap, sizeof(*p->tokens));
+    pal_token_t *t = &p->tokens[p->ntokens++];
+    t->type = type;
+    t->line = line;
+    t->col = col;
+    if (length >= sizeof(t->text))
+        fail_at(p, line, col, "the name '%.*s' is longer than %d characters",
+                (int)length, text, PAL_NAME_MAX - 1);
+    memcpy(t->text, text, length);
+    t->text[length] = '\0';
+    upper(t->text);
+}
+
+static void tokenize(pal_t *p, int first_line)
+{
+    int line = first_line - 1;
+    char *cursor = p->text;
+    while (*cursor) {
+        char *line_start = cursor;
+        char *end = cursor + strcspn(cursor, "\n");
+        char *next = *end ? end + 1 : end;
+        *end = '\0';
+        line++;
+        cursor = next;
+        char *comment = strchr(line_start, ';');
+        if (comment) *comment = '\0';
+        char *s = line_start;
+        while (*s && isspace((unsigned char)*s)) s++;
+        size_t word = strspn(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
+        if (word == 5 && strncasecmp(s, "STATE", 5) == 0 &&
+            (s[5] == '\0' || isspace((unsigned char)s[5])))
+            fail_at(p, line, (int)(s - line_start) + 1, "STATE segments are not supported");
+        if ((word == 10 && strncasecmp(s, "SIMULATION", 10) == 0) ||
+            (word == 11 && strncasecmp(s, "DESCRIPTION", 11) == 0)) {
+            if (s[word] == '\0' || isspace((unsigned char)s[word])) {
+                if (toupper((unsigned char)s[0]) == 'S') p->simulation_line = line;
+                break;
+            }
+        }
+        while (*s) {
+            int col = (int)(s - line_start) + 1;
+            unsigned char c = (unsigned char)*s;
+            if (isspace(c)) { s++; continue; }
+            if (name_char(c)) {
+                char *start = s;
+                while (name_char((unsigned char)*s)) s++;
+                add_token(p, T_IDENT, start, (size_t)(s - start), line, col);
+                continue;
+            }
+            int type;
+            size_t length = 1;
+            if (c == ':' && s[1] == '=') { type = T_REG; length = 2; }
+            else if (c == ':' && s[1] == '+' && s[2] == ':') { type = T_XOR; length = 3; }
+            else if (c == ':' && s[1] == '*' && s[2] == ':') { type = T_XNOR; length = 3; }
+            else if (c == '=') type = T_ASSIGN;
+            else if (c == '*') type = T_AND;
+            else if (c == '+') type = T_OR;
+            else if (c == '/') type = T_NOT;
+            else if (c == '(') type = T_LP;
+            else if (c == ')') type = T_RP;
+            else if (c == '.') type = T_DOT;
+            else if (c == '#' && strchr("BbOoDdHh", s[1]) && isxdigit((unsigned char)s[2])) {
+                /* #b1, #h0: a number, used here as a constant */
+                char *start = s;
+                s += 2;
+                while (isxdigit((unsigned char)*s)) s++;
+                add_token(p, T_NUMBER, start, (size_t)(s - start), line, col);
+                continue;
+            }
+            else if (c >= 32 && c < 127) fail_at(p, line, col, "unexpected character '%c'", c);
+            else fail_at(p, line, col, "unexpected character 0x%02x", c);
+            add_token(p, type, s, length, line, col);
+            s += length;
+        }
+    }
+    add_token(p, T_END, "", 0, line, 1);
+}
+
+static const pal_token_t *peek(const pal_t *p) { return &p->tokens[p->pos]; }
+static const pal_token_t *take(pal_t *p)
+{
+    const pal_token_t *t = &p->tokens[p->pos];
+    if (t->type != T_END) p->pos++;
+    return t;
+}
+
+static const char *token_text(const pal_token_t *t)
+{
+    switch (t->type) {
+    case T_END: return "the end of the equations";
+    case T_ASSIGN: return "'='";
+    case T_REG: return "':='";
+    case T_AND: return "'*'";
+    case T_OR: return "'+'";
+    case T_XOR: return "':+:'";
+    case T_XNOR: return "':*:'";
+    case T_NOT: return "'/'";
+    case T_LP: return "'('";
+    case T_RP: return "')'";
+    case T_DOT: return "'.'";
+    case T_NUMBER: return t->text;
+    default: return t->text;
+    }
+}
+
+static pal_expr_t *node(pal_t *p, int op, int value, pal_expr_t *a, pal_expr_t *b)
+{
+    pal_expr_t *e = pal_alloc(p, sizeof(*e));
+    e->op = op;
+    e->value = value;
+    e->a = a;
+    e->b = b;
+    return e;
+}
+
+static pal_expr_t *parse_expr(pal_t *p);
+
+static pal_expr_t *parse_factor(pal_t *p)
+{
+    const pal_token_t *t = take(p);
+    if (t->type == T_NOT) return node(p, E_NOT, 0, parse_factor(p), NULL);
+    if (t->type == T_LP) {
+        pal_expr_t *e = parse_expr(p);
+        const pal_token_t *close = take(p);
+        if (close->type != T_RP)
+            fail_at(p, close->line, close->col, "expected ')' but found %s", token_text(close));
+        return e;
+    }
+    if (t->type == T_NUMBER) {
+        int base = t->text[1] == 'B' ? 2 : t->text[1] == 'O' ? 8 : t->text[1] == 'D' ? 10 : 16;
+        char *end;
+        unsigned long value = strtoul(t->text + 2, &end, base);
+        if (*end || value > 1)
+            fail_at(p, t->line, t->col, "%s is not a constant 0 or 1", t->text);
+        return node(p, E_CONST, (int)value, NULL, NULL);
+    }
+    if (t->type != T_IDENT)
+        fail_at(p, t->line, t->col, "expected a signal but found %s", token_text(t));
+    int index = find_signal(p, t->text);
+    if (index < 0) {
+        if (strcmp(t->text, "VCC") == 0) return node(p, E_CONST, 1, NULL, NULL);
+        if (strcmp(t->text, "GND") == 0) return node(p, E_CONST, 0, NULL, NULL);
+        fail_at(p, t->line, t->col, "'%s' is not declared", t->text);
+    }
+    if (peek(p)->type == T_DOT)
+        fail_at(p, peek(p)->line, peek(p)->col, "'%s.' cannot be used in an expression", t->text);
+    p->signals[index].used = 1;
+    return node(p, E_VAR, index, NULL, NULL);
+}
+
+static pal_expr_t *parse_product(pal_t *p)
+{
+    pal_expr_t *e = parse_factor(p);
+    while (peek(p)->type == T_AND) {
+        take(p);
+        e = node(p, E_AND, 0, e, parse_factor(p));
+    }
+    return e;
+}
+
+static pal_expr_t *parse_sum(pal_t *p)
+{
+    pal_expr_t *e = parse_product(p);
+    while (peek(p)->type == T_OR) {
+        take(p);
+        e = node(p, E_OR, 0, e, parse_product(p));
+    }
+    return e;
+}
+
+/* XOR and XNOR bind less tightly than OR: A + B :+: C is (A + B) :+: C */
+static pal_expr_t *parse_expr(pal_t *p)
+{
+    pal_expr_t *e = parse_sum(p);
+    while (peek(p)->type == T_XOR || peek(p)->type == T_XNOR) {
+        int op = take(p)->type == T_XOR ? E_XOR : E_XNOR;
+        e = node(p, op, 0, e, parse_sum(p));
+    }
+    return e;
+}
+
+static void parse_equations(pal_t *p)
+{
+    p->pos = 0;
+    while (peek(p)->type != T_END) {
+        const pal_token_t *start = peek(p);
+        int inverted = 0;
+        if (start->type == T_NOT) { take(p); inverted = 1; }
+        const pal_token_t *name = take(p);
+        if (name->type != T_IDENT)
+            fail_at(p, name->line, name->col, "expected an equation but found %s", token_text(name));
+        if ((strcmp(name->text, "IF") == 0 || strcmp(name->text, "CASE") == 0) &&
+            peek(p)->type == T_LP)
+            fail_at(p, name->line, name->col, "%s is not supported", name->text);
+        if (!inverted && (strcmp(name->text, "MINIMIZE_ON") == 0 ||
+                          strcmp(name->text, "MINIMIZE_OFF") == 0) &&
+            peek(p)->type != T_ASSIGN && peek(p)->type != T_REG && peek(p)->type != T_DOT) {
+            /* every equation is minimized */
+            continue;
+        }
+        int kind = EQ_COMB;
+        if (peek(p)->type == T_DOT) {
+            take(p);
+            const pal_token_t *ext = take(p);
+            if (ext->type != T_IDENT)
+                fail_at(p, ext->line, ext->col, "expected an extension after '%s.'", name->text);
+            if (strcmp(ext->text, "TRST") == 0) kind = EQ_TRST;
+            else if (strcmp(ext->text, "CLKF") == 0) kind = EQ_CLKF;
+            else if (strcmp(ext->text, "RSTF") == 0) kind = EQ_RSTF;
+            else if (strcmp(ext->text, "SETF") == 0) kind = EQ_SETF;
+            else fail_at(p, ext->line, ext->col, "the functional equation .%s is not supported", ext->text);
+            /* "/Q.CLKF" repeats the polarity of Q's equation: it is not a
+             * complement of the clock, enable, reset or preset */
+            inverted = 0;
+        }
+        const pal_token_t *op = take(p);
+        if (op->type == T_REG) {
+            if (kind != EQ_COMB)
+                fail_at(p, op->line, op->col, "a functional equation is written with '='");
+            kind = EQ_REG;
+        } else if (op->type != T_ASSIGN) {
+            fail_at(p, op->line, op->col, "expected '=' or ':=' after '%s' but found %s%s",
+                    name->text, token_text(op),
+                    (op->type == T_IDENT || op->type == T_END) && p->nequations ? " (is an operator missing?)" : "");
+        }
+        int index = find_signal(p, name->text);
+        if (index < 0) {
+            if (is_power(name->text))
+                fail_at(p, name->line, name->col, "%s cannot be assigned", name->text);
+            fail_at(p, name->line, name->col, "'%s' is not declared", name->text);
+        }
+        pal_expr_t *expr = parse_expr(p);
+        const pal_token_t *after = peek(p);
+        if (after->type != T_END && after->type != T_IDENT && after->type != T_NOT)
+            fail_at(p, after->line, after->col, "unexpected %s", token_text(after));
+        for (int i = 0; i < p->nequations; i++) {
+            const pal_equation_t *e = &p->equations[i];
+            int same = e->kind == kind || ((e->kind == EQ_COMB || e->kind == EQ_REG) &&
+                                           (kind == EQ_COMB || kind == EQ_REG));
+            if (e->signal == index && same)
+                fail_at(p, start->line, start->col, "'%s' already has an equation (line %d)",
+                        name->text, e->line);
+        }
+        p->equations = grow(p, p->equations, p->nequations, &p->equations_cap,
+                            sizeof(*p->equations));
+        pal_equation_t *eq = &p->equations[p->nequations++];
+        eq->signal = index;
+        eq->inverted = inverted;
+        eq->kind = kind;
+        eq->line = start->line;
+        eq->col = start->col;
+        eq->expr = expr;
+        if (kind == EQ_REG) p->signals[index].registered = 1;
+        if (kind == EQ_REG || kind == EQ_COMB) p->signals[index].defined = 1;
+        else p->signals[index].controlled = 1;
+        if (p->signals[index].global && kind != EQ_RSTF && kind != EQ_SETF)
+            fail_at(p, start->line, start->col, "GLOBAL has only .RSTF and .SETF equations");
+    }
+}
+
+/* An output that is declared REGISTERED, that is always registered (the
+ * PAL16R8 outputs) or that has a clock term is registered also when its
+ * equation is written with "=". */
+static void registered_outputs(pal_t *p)
+{
+    const pal_device_t *d = &p->device;
+    const uint64_t registers = (UINT64_C(1) << FN_D) | (UINT64_C(1) << FN_D_SPECIAL);
+    for (int i = 0; i < p->nequations; i++) {
+        pal_equation_t *eq = &p->equations[i];
+        pal_signal_t *s = &p->signals[eq->signal];
+        if (eq->kind != EQ_COMB || s->global || s->pin < 1 || s->pin > d->pins + d->nodes) continue;
+        uint64_t f = d->functions[s->pin];
+        int clocked = 0;
+        for (int j = 0; j < p->nequations; j++)
+            if (p->equations[j].signal == eq->signal && p->equations[j].kind == EQ_CLKF) clocked = 1;
+        if (((f & registers) && !(f & (UINT64_C(1) << FN_OE))) || clocked || s->declared_registered) {
+            eq->kind = EQ_REG;
+            s->registered = 1;
+        }
+    }
+}
+
+/* A GAL16V8 or GAL20V8 without registers and enables is compiled in its
+ * simple mode, which has no inputs on two of its outputs. A design that
+ * reads such a pin as an input needs the mode with output enables. */
+static void choose_mode(pal_t *p, const char *library)
+{
+    pal_device_t *d = &p->device;
+    const char *simple_name = NULL, *enabled_name = NULL;
+    for (int i = 0; i < d->alternatives; i++) {
+        if (d->condition[i] == ALTERNATIVE_ALWAYS) simple_name = d->alternative[i];
+        if (d->condition[i] == ALTERNATIVE_USES_OE) enabled_name = d->alternative[i];
+    }
+    if (!simple_name || !enabled_name) return;
+    for (int i = 0; i < p->nequations; i++)
+        if (p->equations[i].kind != EQ_COMB) return;
+    pal_device_t simple;
+    memset(&simple, 0, sizeof(simple));
+    load_device(p, library, simple_name, p->chip_line, &simple);
+    for (int i = 0; i < p->nsignals; i++) {
+        const pal_signal_t *s = &p->signals[i];
+        if (!s->node && s->used && !s->defined && s->pin <= simple.pins && !simple.usable[s->pin]) {
+            char name[sizeof(d->alternative[0])];
+            strcpy(name, enabled_name);
+            memset(d, 0, sizeof(*d));
+            load_device(p, library, name, p->chip_line, d);
+            return;
+        }
+    }
+}
+
+/* ---------------------------------------------------------------------- */
+/* Output                                                                 */
+
+typedef struct {
+    pal_t *p;
+    char *text;
+    size_t length, cap;
+} pal_buffer_t;
+
+static void put(pal_buffer_t *b, const char *text)
+{
+    size_t n = strlen(text);
+    if (b->length + n + 1 > b->cap) {
+        size_t cap = b->cap ? b->cap * 2 : 256;
+        while (cap < b->length + n + 1) cap *= 2;
+        char *grown = realloc(b->text, cap);
+        if (!grown) fail_at(b->p, 0, 0, "out of memory");
+        b->text = grown;
+        b->cap = cap;
+    }
+    memcpy(b->text + b->length, text, n + 1);
+    b->length += n;
+}
+
+static void write_expr(const pal_t *p, pal_buffer_t *out, const pal_expr_t *e, int parent)
+{
+    static const char *const k_ops[] = { "", "", "", " & ", " # ", " $ ", " $ " };
+    switch (e->op) {
+    case E_VAR:
+        put(out, p->signals[e->value].cupl);
+        return;
+    case E_CONST:
+        put(out, e->value ? "'b'1" : "'b'0");
+        return;
+    case E_NOT:
+        put(out, "!");
+        write_expr(p, out, e->a, E_NOT);
+        return;
+    default:
+        break;
+    }
+    /* parentheses unless the parent is the same associative operator */
+    int bare = parent == e->op && e->op != E_XNOR;
+    if (e->op == E_XNOR) put(out, "!(");
+    else if (!bare) put(out, "(");
+    write_expr(p, out, e->a, e->op);
+    put(out, k_ops[e->op]);
+    write_expr(p, out, e->b, e->op);
+    if (!bare || e->op == E_XNOR) put(out, ")");
+}
+
+static void write_header_field(FILE *out, const char *key, const char *value)
+{
+    fprintf(out, "%-9s", key);
+    if (value) {
+        for (const char *c = value; *c; c++) {
+            /* a header field ends at ';'; keep comments and other
+             * characters than printable ASCII out of it */
+            if (*c == ';' || (unsigned char)*c < 32 || (unsigned char)*c > 126) fputc(' ', out);
+            else if (*c == '/' && c[1] == '*') fputc('|', out);
+            else if (*c == '*' && c[1] == '/') fputc('|', out);
+            else fputc(*c, out);
+        }
+    }
+    fputs(";\n", out);
+}
+
+/* the expression is one signal: its index, with *negated set */
+static int single_signal(const pal_expr_t *e, int *negated)
+{
+    *negated = 0;
+    while (e->op == E_NOT) {
+        *negated = !*negated;
+        e = e->a;
+    }
+    return e->op == E_VAR ? e->value : -1;
+}
+
+/* Is the equation the dedicated clock or enable pin the device uses
+ * anyway?  Such .CLKF and .TRST equations have no CUPL counterpart. */
+static int implied_control(pal_t *p, const pal_equation_t *eq)
+{
+    const pal_device_t *d = &p->device;
+    const pal_signal_t *s = &p->signals[eq->signal];
+    uint64_t functions = s->pin <= d->pins + d->nodes ? d->functions[s->pin] : 0;
+    int negated, index = single_signal(eq->expr, &negated);
+    const pal_signal_t *control = index >= 0 ? &p->signals[index] : NULL;
+    int dedicated = control && !control->node;
+    if (eq->kind == EQ_CLKF) {
+        if (functions & (UINT64_C(1) << FN_CK)) return 0;
+        if (dedicated && d->clock[control->pin]) {
+            if (negated != control->inverted)
+                warn_at(p, eq->line, eq->col, "the registers of the %s are clocked on the rising "
+                        "edge of pin %d; the inverted clock is ignored", d->name, control->pin);
+            return 1;
+        }
+        return 0;
+    }
+    if (eq->kind != EQ_TRST) return 0;
+    int own = (functions & (UINT64_C(1) << FN_OE)) != 0;
+    if (dedicated && d->enable[control->pin] && (!own || s->registered)) {
+        /* the pin enables the outputs when it is low */
+        if (negated == control->inverted)
+            warn_at(p, eq->line, eq->col, "pin %d enables the outputs when it is low; "
+                    "this .TRST equation is ignored", control->pin);
+        return 1;
+    }
+    if (!own) {
+        warn_at(p, eq->line, eq->col, "pin %d of the %s has no output enable term; "
+                "this .TRST equation is ignored", s->pin, d->name);
+        return 1;
+    }
+    return 0;
+}
+
+static const char *control_extension(pal_t *p, const pal_equation_t *eq)
+{
+    const pal_device_t *d = &p->device;
+    const pal_signal_t *s = &p->signals[eq->signal];
+    uint64_t functions = d->functions[s->pin];
+    switch (eq->kind) {
+    case EQ_TRST: return "oe";
+    case EQ_CLKF: return "ck";
+    case EQ_RSTF:
+        if (functions & (UINT64_C(1) << FN_AR)) return "ar";
+        if (functions & (UINT64_C(1) << FN_SR)) return "sr";
+        fail_at(p, eq->line, eq->col, "pin %d of the %s has no reset", s->pin, d->name);
+    case EQ_SETF:
+        if (functions & (UINT64_C(1) << FN_AP)) return "ap";
+        if (functions & (UINT64_C(1) << FN_SP)) return "sp";
+        fail_at(p, eq->line, eq->col, "pin %d of the %s has no preset", s->pin, d->name);
+    default:
+        return "";
+    }
+}
+
+/* An output pin that the equations never name stays out of the design,
+ * so that it does not keep the compiler from a mode without that input.
+ * Input pins stay, so that test vectors can drive them. */
+static int pin_written(const pal_t *p, const pal_signal_t *s)
+{
+    if (s->used || s->defined || s->controlled || s->node) return 1;
+    return s->pin < 1 || s->pin > p->device.pins || p->device.functions[s->pin] == 0;
+}
+
+static void write_assignment(pal_t *p, FILE *out, const char *lhs, const pal_expr_t *expr)
+{
+    /* CUPL reads lines of up to 255 characters: break before operators */
+    pal_buffer_t text = { p, NULL, 0, 0 };
+    write_expr(p, &text, expr, -1);
+    fprintf(out, "%s = ", lhs);
+    int column = (int)strlen(lhs) + 3;
+    for (char *c = text.text; *c; ) {
+        char *space = strchr(c + 1, ' ');
+        size_t n = space ? (size_t)(space - c) : strlen(c);
+        if (column + (int)n > 78 && *c == ' ') {
+            fputs("\n   ", out);
+            column = 3;
+        }
+        fwrite(c, 1, n, out);
+        column += (int)n;
+        c += n;
+    }
+    free(text.text);
+    fputs(";\n", out);
+}
+
+static int pin_order(const void *a, const void *b)
+{
+    const pal_signal_t *x = a, *y = b;
+    if (x->node != y->node) return x->node - y->node;
+    return x->pin - y->pin;
+}
+
+static void write_cupl(pal_t *p, const char *source, const char *name, const char *output)
+{
+    FILE *out = fopen(output, "w");
+    if (!out) fail_at(p, 0, 0, "cannot write '%s'", output);
+    const char *base = source + strlen(source);
+    while (base > source && base[-1] != '/' && base[-1] != '\\') base--;
+    fprintf(out, "/* %s, translated from PALASM */\n", base);
+    if (p->header[0]) {
+        fputs("/* TITLE ", out);
+        for (const char *c = p->header[0]; *c; c++)
+            fputc((*c == '*' && c[1] == '/') ? '|' :
+                  (unsigned char)*c < 32 || (unsigned char)*c > 126 ? ' ' : *c, out);
+        fputs(" */\n", out);
+    }
+    write_header_field(out, "Name", name);
+    write_header_field(out, "PartNo", p->header[1]);
+    write_header_field(out, "Revision", p->header[2]);
+    write_header_field(out, "Date", p->header[5]);
+    write_header_field(out, "Designer", p->header[3]);
+    write_header_field(out, "Company", p->header[4]);
+    write_header_field(out, "Assembly", NULL);
+    write_header_field(out, "Location", NULL);
+    write_header_field(out, "Device", p->device.name);
+    fputc('\n', out);
+
+    pal_signal_t *sorted = pal_alloc(p, (size_t)(p->nsignals ? p->nsignals : 1) * sizeof(*sorted));
+    memcpy(sorted, p->signals, (size_t)p->nsignals * sizeof(*sorted));
+    qsort(sorted, (size_t)p->nsignals, sizeof(*sorted), pin_order);
+    for (int i = 0; i < p->nsignals; i++) {
+        const pal_signal_t *s = &sorted[i];
+        if (s->global) continue;
+        int unused = !pin_written(p, s);
+        fprintf(out, "%s%s %d = %s%s;%s\n", unused ? "/* " : "", s->node ? "PINNODE" : "PIN",
+                s->pin, s->inverted ? "!" : "", s->cupl, unused ? " not used */" : "");
+    }
+    fputc('\n', out);
+    for (int i = 0; i < p->nequations; i++) {
+        const pal_equation_t *eq = &p->equations[i];
+        const pal_signal_t *s = &p->signals[eq->signal];
+        char lhs[PAL_NAME_MAX + 16];
+        if (s->global) {
+            /* GLOBAL.RSTF and GLOBAL.SETF act on every register */
+            int written = 0;
+            for (int j = 0; j < p->nsignals; j++) {
+                if (!p->signals[j].registered) continue;
+                pal_equation_t each = *eq;
+                each.signal = j;
+                snprintf(lhs, sizeof(lhs), "%s.%s", p->signals[j].cupl, control_extension(p, &each));
+                write_assignment(p, out, lhs, eq->expr);
+                written = 1;
+            }
+            if (!written)
+                warn_at(p, eq->line, eq->col, "there are no registers for the GLOBAL equation");
+            continue;
+        }
+        if (implied_control(p, eq)) continue;
+        if (eq->kind == EQ_COMB) snprintf(lhs, sizeof(lhs), "%s%s", eq->inverted ? "!" : "", s->cupl);
+        else if (eq->kind == EQ_REG) snprintf(lhs, sizeof(lhs), "%s%s.d", eq->inverted ? "!" : "", s->cupl);
+        else snprintf(lhs, sizeof(lhs), "%s.%s", s->cupl, control_extension(p, eq));
+        write_assignment(p, out, lhs, eq->expr);
+    }
+    int failed = ferror(out) != 0;
+    if (fclose(out)) failed = 1;
+    if (failed) {
+        unlink(output);
+        fail_at(p, 0, 0, "cannot write '%s'", output);
+    }
+}
+
+/* ---------------------------------------------------------------------- */
+
+static char *read_source(pal_t *p, const char *path)
+{
+    FILE *fp = fopen(path, "rb");
+    if (!fp) fail_at(p, 0, 0, "cannot open the design");
+    char *text = pal_alloc(p, PAL_SOURCE_MAX + 1);
+    size_t length = fread(text, 1, PAL_SOURCE_MAX + 1, fp);
+    int error = ferror(fp);
+    fclose(fp);
+    if (error) fail_at(p, 0, 0, "cannot read the design");
+    if (length > PAL_SOURCE_MAX) fail_at(p, 0, 0, "the design is larger than 4 MiB");
+    text[length] = '\0';
+    for (size_t i = 0; i < length; i++) {
+        if (text[i] == '\r' && text[i + 1] != '\n') text[i] = '\n';  /* CR line ends */
+        else if (text[i] == '\r' || text[i] == '\t' || text[i] == '\f' || text[i] == 0x1a) text[i] = ' ';
+        else if (text[i] == '\0') fail_at(p, 0, 0, "the design contains a NUL character");
+    }
+    return text;
+}
+
+int palasm_to_cupl(const char *source, const char *library, const char *device,
+                   const char *name, const char *output, FILE *err)
+{
+    pal_t *volatile p = calloc(1, sizeof(pal_t));
+    if (!p) {
+        fprintf(err, "%s: error: out of memory\n", source);
+        return 1;
+    }
+    p->path = source;
+    p->err = err;
+    p->selected = device && *device ? device : NULL;
+    int result = 1;
+    if (setjmp(p->fail) == 0) {
+        int first_equation_line;
+        p->text = read_source(p, source);
+        parse_declarations(p, &first_equation_line);
+        char mapped[DL_ENTRY_NAME_SIZE + 1];
+        if (device && *device) {
+            lincupl_strcpy_trunc(mapped, sizeof(mapped), device);
+        } else if (!map_device(library, p->chip_device, mapped, sizeof(mapped))) {
+            /* a part without its own entry that a library device can stand in for */
+            const char *instead = strncasecmp(p->chip_device, "85C220", 6) == 0 ? "GAL16V8 (g16v8)" : NULL;
+            if (instead)
+                fail_at(p, p->chip_line, 0, "the device '%s' is not in the library; to compile "
+                        "the design for a %s, name that device on the command line",
+                        p->chip_device, instead);
+            fail_at(p, p->chip_line, 0, "the device '%s' is not in the library; select one "
+                    "on the command line", p->chip_device);
+        }
+        if (is_mach(mapped))
+            fail_at(p, p->chip_line, 0, "'%s' is a MACH device: a .pds file for a MACH device is "
+                    "a MachXL design, which machxl from OpenMACHXL compiles", mapped);
+        load_device(p, library, mapped, p->chip_line, &p->device);
+        if (p->device.fitter)
+            fail_at(p, p->chip_line, 0, "the %s is fitted by a fitter; PALASM designs are "
+                    "compiled for PAL and GAL devices", p->device.name);
+        check_pins(p, p->listed);
+        tokenize(p, first_equation_line);
+        parse_equations(p);
+        registered_outputs(p);
+        if (!p->selected) choose_mode(p, library);
+        assign_cupl_names(p);
+        if (p->simulation_line)
+            warn_at(p, p->simulation_line, 0, "the SIMULATION section is not translated");
+        write_cupl(p, source, name, output);
+        result = 0;
+    }
+    free(p->signals);
+    free(p->equations);
+    free(p->tokens);
+    for (int i = 0; i < p->nblocks; i++) free(p->blocks[i]);
+    free(p->blocks);
+    free(p);
+    return result;
+}
+
+int cupl_is_palasm_source(const char *path)
+{
+    const char *dot = strrchr(path, '.');
+    const char *slash = strrchr(path, '/');
+    return dot && (!slash || dot > slash) && !strcasecmp(dot, ".pds");
+}
+
+/* <directory>/<stem><suffix> of the absolute path of source */
+static int derived_path(const char *source, const char *suffix, char *out, size_t size)
+{
+    char norm[PATH_MAX], cwd[PATH_MAX];
+    if (strlen(source) >= sizeof(norm)) return 0;
+    lincupl_normalize_slashes(source, norm, sizeof(norm));
+    int absolute = norm[0] == '/' || (isalpha((unsigned char)norm[0]) && norm[1] == ':');
+    if (absolute) {
+        if (snprintf(out, size, "%s", norm) >= (int)size) return 0;
+    } else {
+        if (!getcwd(cwd, sizeof(cwd))) return 0;
+        lincupl_normalize_slashes(cwd, cwd, sizeof(cwd));
+        if (snprintf(out, size, "%s/%s", cwd, norm) >= (int)size) return 0;
+    }
+    char *slash = strrchr(out, '/'), *dot = strrchr(out, '.');
+    if (dot && (!slash || dot > slash)) *dot = '\0';
+    size_t length = strlen(out);
+    if (length + strlen(suffix) >= size) return 0;
+    memcpy(out + length, suffix, strlen(suffix) + 1);
+    return 1;
+}
+
+int cupl_prepare_palasm(const struct cupl_options *opt, char *input, size_t size)
+{
+    char stem[PATH_MAX];
+    input[0] = '\0';
+    if (!cupl_is_palasm_source(opt->source)) return 0;
+    if (!derived_path(opt->source, ".cupl", input, size) ||
+        !derived_path(opt->source, "", stem, sizeof(stem))) {
+        fprintf(stderr, "PALASM: the design path is too long.\n");
+        input[0] = '\0';
+        return 1;
+    }
+    const char *name = strrchr(stem, '/');
+    name = name ? name + 1 : stem;
+    if (!name[0] || strlen(name) >= 64) {
+        fprintf(stderr, "PALASM: the design basename must contain 1 to 63 characters.\n");
+        input[0] = '\0';
+        return 1;
+    }
+    printf("Translating PALASM design %s\n", opt->source);
+    fflush(stdout);
+    if (palasm_to_cupl(opt->source, opt->library, opt->device[0] ? opt->device : NULL,
+                       name, input, stderr)) {
+        input[0] = '\0';
+        return 1;
+    }
+    return 0;
+}

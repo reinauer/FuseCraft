@@ -62,6 +62,13 @@ declared in the module.  Its test vectors are written to the
 <a href="abel.html">ABEL-HDL designs</a>.</p>
 <pre class="shell">cupl -j g22v10 counter.abl</pre>
 
+<h2 id="palasm">PALASM sources</h2>
+<p>A <tt>.pds</tt> source is a <a href="palasm.html">PALASM design</a>.
+cupl translates it to <tt>design.cupl</tt> and compiles that; the device
+comes from its <tt>CHIP</tt> line unless one is given on the command
+line.</p>
+<pre class="shell">cupl -jax decoder.pds</pre>
+
 <h2 id="output">Output files</h2>
 <table>
 <tr><th>Flag</th><th>Effect</th></tr>
@@ -72,7 +79,7 @@ declared in the module.  Its test vectors are written to the
 <tr><td id="x"><tt>-x</tt></td><td>Documentation file (<tt>.doc</tt>) with the expanded and minimized equations and the symbol table.</td></tr>
 <tr><td id="f"><tt>-f</tt></td><td>Adds the fuse plot and the chip diagram of the device to the <tt>.doc</tt> file, and writes that file even without <tt>-x</tt>.  Devices placed by a fitter get neither.</td></tr>
 <tr><td id="b"><tt>-b</tt></td><td>Berkeley PLA file (<tt>.pla</tt>; for fitter devices also the <tt>.tt2</tt>).</td></tr>
-<tr><td id="c"><tt>-c</tt></td><td>PALASM source (<tt>.pds</tt>); devices PALASM does not know get a warning, the file is written anyway.</td></tr>
+<tr><td id="c"><tt>-c</tt></td><td>PALASM source (<tt>.pds</tt>); devices PALASM does not know get a warning, the file is written anyway.  Ignored when the design is a <a href="palasm.html">PALASM design</a>.</td></tr>
 <tr><td id="e"><tt>-e</tt></td><td>The design after macro expansion (<tt>.mx</tt>).</td></tr>
 <tr><td id="p"><tt>-p</tt></td><td>PDIF netlist (<tt>.pdf</tt>).</td></tr>
 <tr><td id="t"><tt>-t</tt></td><td>EDIF netlist (<tt>.edf</tt>).</td></tr>

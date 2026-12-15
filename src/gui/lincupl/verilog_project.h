@@ -29,6 +29,8 @@ struct VerilogProject {
     static bool isVhdl(const QString &path);
     static bool isSource(const QString &path);
     static bool isDesign(const QString &path);
+    // A PALASM source (.pds) that cupl translates; see doc/palasm.md.
+    static bool isPalasm(const QString &path);
     static QString companion(const QString &source, const QString &suffix);
     static VerilogProject defaults(const QString &source);
     static bool load(const QString &source, VerilogProject *project, QString *error = nullptr);

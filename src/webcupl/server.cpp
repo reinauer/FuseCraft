@@ -46,8 +46,8 @@ void requestQuit(int) {
 
 constexpr qint64 maxFile = 4 * 1024 * 1024;
 constexpr qint64 maxBody = 8 * maxFile;
-const QStringList sourceTypes{"pld", "si", "inc", "dev", "v", "sv", "vhd", "vhdl", "vh", "svh", "pins", "json"};
-const QStringList textTypes{"pld", "si", "inc", "dev", "v", "sv", "vhd", "vhdl", "vh", "svh", "pins", "json", "synth", "rtlmap", "jed", "doc",
+const QStringList sourceTypes{"pld", "pds", "si", "inc", "dev", "v", "sv", "vhd", "vhdl", "vh", "svh", "pins", "json"};
+const QStringList textTypes{"pld", "pds", "cupl", "si", "inc", "dev", "v", "sv", "vhd", "vhdl", "vh", "svh", "pins", "json", "synth", "rtlmap", "jed", "doc",
                             "lst", "so", "wo", "vcd", "vo", "sdo", "sim", "fit", "tal", "txt", "edf", "pla"};
 
 qint64 fileReadLimit(const QString &path) {
@@ -550,7 +550,7 @@ class Workspace : public QObject {
                 return error(socket, 400, "Unknown job action");
             const bool jed = next == "jedec" || next == "compare";
             if (selected.isEmpty() || (jed ? QFileInfo(selected).suffix().toLower() != "jed" : !VerilogProject::isDesign(selected)))
-                return error(socket, 400, jed ? "Select a JEDEC file" : "Select a CUPL, Verilog or VHDL source file to build");
+                return error(socket, 400, jed ? "Select a JEDEC file" : "Select a CUPL, PALASM, Verilog or VHDL source file to build");
             if ((next == "simulate" || next == "jedec") &&
                 !QFileInfo::exists(QFileInfo(selected).path() + '/' +
                                    QFileInfo(selected).completeBaseName() + ".si"))

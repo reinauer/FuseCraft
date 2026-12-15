@@ -46,6 +46,8 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
+    // Output files the editor opens read-only (a .pds only beside a .pld).
+    static bool isCompanionOutputExtension(const QString &filePath);
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
 
@@ -256,7 +258,6 @@ private:
                         const QString &workingDir,
                         const QString &primarySourcePath);
 
-    static bool isCompanionOutputExtension(const QString &filePath);
 
     DeviceLibrary m_deviceLib;
     ErrorCatalog m_errorCatalog;

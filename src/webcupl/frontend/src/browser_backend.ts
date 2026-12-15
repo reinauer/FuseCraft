@@ -36,8 +36,12 @@ const emptyJob = (): Job => ({
   waveform: '',
 });
 const generated =
-  /\.(abs|doc|jed|lst|sim|so|wo|fit|tal|tt2|tt3|io|pin|pla|edf|vo|sdo|vcd|synth|rtlmap)$/i;
+  /\.(abs|doc|jed|lst|sim|so|wo|fit|tal|tt2|tt3|io|pin|pla|edf|vo|sdo|vcd|synth|rtlmap|cupl)$/i;
 const simulationOutputs = /\.(sim|so|wo)$/i;
+const isPalasm = (path: string) => /\.pds$/i.test(path);
+/* The CUPL text of a design: RTL synthesis and PALASM translation write it. */
+const designText = (source: string, stem: string) =>
+  isRtl(source) ? stem + '.synth' : isPalasm(source) ? stem + '.cupl' : source;
 
 function rtlLabels(files: BrowserFile[], stem: string): Map<string, string> {
   const result = new Map<string, string>();
@@ -232,7 +236,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     const netlist = parseTimingNetlist(decode(files, netlistPath));
     const stimulus = makeTimingStimulus(
       decode(files, stem + '.si'),
-      decode(files, isRtl(active.source) ? stem + '.synth' : active.source),
+      decode(files, designText(active.source, stem)),
       netlist,
       options.vectorPeriodPs,
       recordingPath.slice(slash + 1),
@@ -276,7 +280,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
       [...result.stdout, ...result.stderr].join('\n'),
       stem + '.si',
       decode(artifacts, stem + '.si'),
-      decode(artifacts, isRtl(active.source) ? stem + '.synth' : active.source),
+      decode(artifacts, designText(active.source, stem)),
       options.vectorPeriodPs,
       netlist.registers,
     );
@@ -457,13 +461,13 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
         if (job.running) throw new Error('A job is already running');
         const fuseInput = action === 'jedec' || action === 'compare';
         if (
-          !(fuseInput ? /\.jed$/i : /\.(pld|v|sv|vhd|vhdl)$/i).test(source) ||
+          !(fuseInput ? /\.jed$/i : /\.(pld|pds|v|sv|vhd|vhdl)$/i).test(source) ||
           !snapshot.files.some((file) => file.path === source)
         )
           throw new Error(
             fuseInput
               ? 'Select a JEDEC file'
-              : 'Select a CUPL, Verilog or VHDL source file to build',
+              : 'Select a CUPL, PALASM, Verilog or VHDL source file to build',
           );
         if (
           action === 'compare' &&
@@ -526,6 +530,12 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
           }
           return design;
         }
+        if (isPalasm(path))
+          return parseDesign(
+            compiled.get(path) === source ? decode(files, stem + '.cupl') : '',
+            compiled.get(path) === source ? decode(files, stem + '.sim') : '',
+            catalog,
+          );
         return parseDesign(
           source,
           compiled.get(path) === source ? decode(files, stem + '.sim') : '',
@@ -536,7 +546,10 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
         const { files } = await project.snapshot();
         const stem = path.replace(/\.wo$/i, '');
         const wave = parseWaveform(path, decode(files, path), {
-          source: decode(files, `${stem}.pld`) || decode(files, `${stem}.synth`),
+          source:
+            decode(files, `${stem}.pld`) ||
+            decode(files, `${stem}.cupl`) ||
+            decode(files, `${stem}.synth`),
           sim: decode(files, `${stem}.sim`),
         });
         const labels = rtlLabels(files, stem);

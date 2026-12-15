@@ -422,7 +422,7 @@ void MainWindow::buildMenusAndToolbars() {
             m_projectPld.isEmpty() ? QString() : QFileInfo(m_projectPld).absolutePath());
         if (folder.isEmpty()) return;
         const QString design = QFileDialog::getOpenFileName(this, QStringLiteral("Open Project"),
-            folder, QStringLiteral("Logic Designs (*.pld *.PLD *.v *.sv *.vhd *.vhdl);;All Files (*)"));
+            folder, QStringLiteral("Logic Designs (*.pld *.PLD *.pds *.PDS *.v *.sv *.vhd *.vhdl);;All Files (*)"));
         if (!design.isEmpty()) openProject(design);
     });
     fileMenu->addAction(QStringLiteral("Allow Include Folder..."), this, [this] {
@@ -689,10 +689,16 @@ bool MainWindow::isCompanionOutputExtension(const QString &filePath) {
     static const QStringList kReadOnlyExts = {
         QStringLiteral("doc"), QStringLiteral("jed"), QStringLiteral("lst"),
         QStringLiteral("abs"), QStringLiteral("pla"), QStringLiteral("so"),
-        QStringLiteral("wo"),  QStringLiteral("mx"),  QStringLiteral("pds"),
+        QStringLiteral("wo"),  QStringLiteral("mx"),
         QStringLiteral("edf"), QStringLiteral("pdf"), QStringLiteral("sim"),
-        QStringLiteral("synth"), QStringLiteral("rtlmap")
+        QStringLiteral("synth"), QStringLiteral("rtlmap"), QStringLiteral("cupl")
     };
+    // A .pds is the PALASM output (-c) of a .pld beside it, else a design.
+    if (ext == QStringLiteral("pds")) {
+        const QFileInfo info(filePath);
+        return QFileInfo::exists(info.dir().filePath(info.completeBaseName() + QStringLiteral(".pld"))) ||
+               QFileInfo::exists(info.dir().filePath(info.completeBaseName() + QStringLiteral(".PLD")));
+    }
     return kReadOnlyExts.contains(ext);
 }
 
@@ -982,7 +988,7 @@ bool MainWindow::saveTab(int tabIndex, bool saveAs) {
                                         : targetPath;
         targetPath = QFileDialog::getSaveFileName(
             this, QStringLiteral("Save CUPL File"), defaultName,
-            QStringLiteral("Logic Sources (*.pld *.PLD *.v *.sv *.vhd *.vhdl *.vh *.svh *.pins *.json *.si *.SI *.m *.mac);;All Files (*)"));
+            QStringLiteral("Logic Sources (*.pld *.PLD *.pds *.PDS *.v *.sv *.vhd *.vhdl *.vh *.svh *.pins *.json *.si *.SI *.m *.mac);;All Files (*)"));
         if (targetPath.isEmpty()) {
             return false;
         }
@@ -1113,7 +1119,16 @@ void MainWindow::actionNewSimulationWizard() {
     }
 
     QHash<QString, QString> signalLabels;
-    if (VerilogProject::isSource(pldPath)) {
+    if (VerilogProject::isPalasm(pldPath)) {
+        // The pins of a PALASM design are those of its CUPL translation.
+        QFile generated(VerilogProject::companion(pldPath, QStringLiteral("cupl")));
+        if (!generated.open(QIODevice::ReadOnly)) {
+            QMessageBox::information(this, QStringLiteral("New Simulation"),
+                QStringLiteral("Compile the PALASM design first to create its simulation signal names."));
+            return;
+        }
+        pldText = QString::fromLatin1(generated.readAll());
+    } else if (VerilogProject::isSource(pldPath)) {
         QFile generated(VerilogProject::companion(pldPath, QStringLiteral("synth")));
         if (!generated.open(QIODevice::ReadOnly)) {
             QMessageBox::information(this, QStringLiteral("New Simulation"),
@@ -1481,7 +1496,7 @@ QString MainWindow::activeDesignPldPath() const {
             if (VerilogProject::isDesign(cur->filePath())) {
                 return cur->filePath();
             }
-            for (const QString &ext : {QStringLiteral("pld"), QStringLiteral("v"), QStringLiteral("sv"), QStringLiteral("vhd"), QStringLiteral("vhdl")}) {
+            for (const QString &ext : {QStringLiteral("pld"), QStringLiteral("pds"), QStringLiteral("v"), QStringLiteral("sv"), QStringLiteral("vhd"), QStringLiteral("vhdl")}) {
                 const QString sibling = findCompanionFile(cur->filePath(), ext);
                 if (!sibling.isEmpty()) return sibling;
             }
@@ -2004,6 +2019,8 @@ void MainWindow::updateCompanionSidebar() {
     struct CompanionRole { QString ext; QString role; };
     const QList<CompanionRole> specs = {
         {QStringLiteral("pld"), QStringLiteral("CUPL source")},
+        {QStringLiteral("pds"), QStringLiteral("PALASM source")},
+        {QStringLiteral("cupl"), QStringLiteral("CUPL source translated from PALASM")},
         {QStringLiteral("v"), QStringLiteral("Verilog source")},
         {QStringLiteral("sv"), QStringLiteral("SystemVerilog source")},
         {QStringLiteral("vhd"), QStringLiteral("VHDL source")},
@@ -2025,7 +2042,8 @@ void MainWindow::updateCompanionSidebar() {
     for (const CompanionRole &spec : specs) {
         const QString found = findCompanionFile(base, spec.ext);
         if (found.isEmpty()) continue;
-        const bool source = VerilogProject::isDesign(found) || spec.ext == QStringLiteral("si");
+        const bool source = (VerilogProject::isDesign(found) && !isCompanionOutputExtension(found)) ||
+                            spec.ext == QStringLiteral("si");
         auto *item = new QTreeWidgetItem(source ? sources : generated);
         const QFileInfo info(found);
         item->setText(0, info.fileName());

@@ -1,0 +1,184 @@
+# PALASM designs
+
+`cupl` compiles PALASM designs (`.pds`) for PAL and GAL devices. It
+translates the design into CUPL source, `<design>.cupl` next to the
+`.pds` file, and compiles that with the usual compiler phases, so the
+JEDEC file, the `.doc`, `.abs` and `.sim` files and the simulator work as
+they do for a `.pld` design. The IDE and WebCUPL open and compile `.pds`
+files like `.pld` files.
+
+```sh
+cupl -ja decoder.pds            # the device is the one of the CHIP line
+cupl -ja g16v8 decoder.pds      # or the device on the command line
+```
+
+The outputs are named after the source file (`decoder.jed`); the name on
+the `CHIP` line is not used for file names.
+
+## Why CUPL source
+
+The translation writes CUPL source rather than the compiler's internal
+form, as the Verilog, VHDL and EDIF inputs do. The CUPL parser then checks
+the design against the device as for any `.pld` file, so every message,
+output file and tool (csim, the fitters, jedsim, the timing reports)
+behaves the same, and the `.cupl` file shows what was compiled.
+
+## A design
+
+```text
+TITLE    Address decoder
+PATTERN  DEC01
+REVISION A
+AUTHOR   J. Smith
+COMPANY  Example
+DATE     12/14/86
+
+CHIP DECODE PAL16L8
+
+; the pin list: one name per pin, in pin order
+A15 A14 A13 A12 /AS RW NC NC NC GND
+NC /ROM /RAM /IO NC NC NC NC NC VCC
+
+EQUATIONS
+
+ROM = A15 * A14 * AS
+RAM = /A15 * AS
+IO  = A15 * /A14 * AS
+IO.TRST = RW
+```
+
+The header lines become the CUPL header (`PATTERN` is the part number,
+`AUTHOR` the designer); `TITLE` is kept as a comment. A colon after a
+header keyword (`TITLE:`) is accepted.
+
+## Pins
+
+The pins follow the `CHIP` line either as a pin list, one name for each
+pin in pin order (`NC` for an unused pin, `GND` and `VCC` for the supply
+pins), or as declarations:
+
+```text
+PIN  1 CLK
+PIN  2 /RESET
+PIN 19 Q0   REGISTERED
+PIN 18 /Q1  REGISTERED
+PIN 17 Y    COMBINATORIAL
+PIN 10 GND
+```
+
+An output is registered when its equation uses `:=` or its declaration
+says `REGISTERED` (or `REG`); `COMBINATORIAL` and `LATCHED` are
+informational. A pin list may leave out the
+two supply pins. Names after the last pin of the package in a pin list,
+and `NODE n name` declarations, name buried nodes of the device. A pin
+that no equation names is left out of the CUPL source as a comment, so
+that it does not keep the compiler from a device mode without that
+input.
+
+Names are not case sensitive. A name that is a CUPL keyword (`NAME`,
+`DATE`, `NODE`, ...) gets a trailing underscore in the CUPL source, with
+a warning.
+
+## Polarity
+
+A slash in front of a name in the pin list or a `PIN` declaration says
+that the pin is active low: the signal is true when the pin is low. A
+slash on the left side of an equation complements the equation. An
+output whose two slashes agree is active high:
+
+| Pin | Equation | Pin level |
+| --- | --- | --- |
+| `Y` | `Y = A * B` | high when `A * B` |
+| `/Y` | `Y = A * B` | low when `A * B` |
+| `Y` | `/Y = A * B` | low when `A * B` |
+| `/Y` | `/Y = A * B` | high when `A * B` |
+
+This is how CUPL reads `PIN 19 = !Y;` and `!Y = A & B;`, so the CUPL
+source keeps every slash as a `!`. On a device whose outputs have a fixed
+polarity (PAL16L8, PAL16R8) the compiler applies DeMorgan's theorem when
+the equation and the output polarity disagree, as it does for CUPL
+designs. Signals used in expressions are always the true signals: `AS`
+in the example is true when pin 5 is low.
+
+A registered output keeps the slash too: `/Q := A * B` becomes
+`!Q.d = A & B;`, and the register holds `A * B`. The registers of a
+22V10 or a GAL power up and reset to 0, so such a signal is true after
+power-up and reset, whatever the polarity of its pin.
+
+## Equations
+
+| PALASM | CUPL | Meaning |
+| --- | --- | --- |
+| `Y = expr` | `Y = expr;` | combinational output |
+| `Q := expr` | `Q.d = expr;` | registered output |
+| `Y.TRST = expr` | `Y.oe = expr;` | output enable |
+| `Q.CLKF = expr` | `Q.ck = expr;` | clock, for devices with a clock term |
+| `Q.RSTF = expr` | `Q.ar = expr;` | reset (`.sr` where the reset is synchronous) |
+| `Q.SETF = expr` | `Q.ap = expr;` | preset (`.sp` where the preset is synchronous, as on the 22V10) |
+| `GLOBAL.RSTF = expr` | `Q.ar = expr;` for every register | the shared reset (and `.SETF` preset) of a 22V10 |
+
+`GLOBAL` is declared as the name after the last pin of a pin list, or as
+a node (`NODE 1 GLOBAL`).
+
+The operators are `/` (NOT), `*` (AND), `+` (OR), `:+:` (XOR) and `:*:`
+(XNOR), in this order of precedence: `A + B :+: C` is `(A + B) :+: C`, the
+form the PAL20X devices use. `VCC`, `GND`, `#b0` and `#b1` are constants.
+An equation may continue over several lines; a `;` starts a comment.
+`MINIMIZE_ON` and `MINIMIZE_OFF` are accepted and change nothing: every
+equation is minimized. A slash on a functional equation (`/Q.CLKF`)
+repeats the polarity of the output and does not complement the clock,
+enable, reset or preset.
+
+An output that is always registered (the PAL16R8 outputs) or that has a
+`.CLKF` equation is registered also when its equation is written with
+`=`.
+
+A `.CLKF` equation that names the dedicated clock pin of the device and a
+`.TRST` equation of a registered output that names its dedicated enable
+pin (pin 11 of a PAL16R8 or GAL16V8, pin 13 of a PAL20R8) describe what
+the device does anyway and are left out of the CUPL source. A `.TRST`
+equation for an output without an enable term is left out with a warning.
+
+## Devices
+
+The `CHIP` line names the device by its CUPL mnemonic (`g22v10`) or by a
+part number: `PAL16R4`, `PAL16L8A-2`, `AmPAL22V10`, `PALCE16V8`,
+`GAL22V10D`, `ATF16V8B`, or just `22V10`. Speed and power grades are
+dropped. A device given on the command line replaces the one of the
+`CHIP` line, for example for a PLCC package (`g22v10lcc`).
+
+A GAL16V8 or GAL20V8 design without registers and enables normally gets
+the simple mode, which has no inputs on two of its outputs. A design that
+reads one of these pins as an input is compiled in the mode with output
+enables instead.
+
+## PALASM and MachXL designs
+
+`.pds` is also the extension of MachXL designs. `cupl` compiles PALASM
+designs for PAL and GAL devices. A `.pds` file whose `CHIP` line names a
+MACH device is a MachXL design; `machxl` from
+[OpenMACHXL](https://github.com/reinauer/OpenMachXL) compiles those, and
+`cupl` says so instead of compiling it. The MACH flows of OpenMACHXL are
+unchanged.
+
+## Not supported
+
+`STRING`, `GROUP`, `CASE`, `IF`, `STATE` segments, vectors (`D[0..7]`),
+pins without a number (`PIN ?`) and functional equations other than the
+ones above stop the translation with an error. A `SIGNATURE` is not
+written to the JEDEC file, and the `SIMULATION` section is not translated
+(warnings).
+
+Designs in the older format without keywords (a device line, a pattern
+line and the pin list, no `CHIP` and `EQUATIONS`) are not read.
+
+## Other differences
+
+- `cupl -c` writes `<design>.pds`, which is the source here; the option
+  is ignored for PALASM designs, with a message.
+- The minimization is the compiler's: the fuse map has the function of the
+  design, but its product terms can differ from another compiler's.
+- Outputs of devices with programmable polarity keep the polarity the
+  design gives. When an equation needs more product terms than the output
+  has, writing it complemented (`/Y = ...` for `Y`, or the other way
+  round) can make it fit.
