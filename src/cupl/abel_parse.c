@@ -9,17 +9,59 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <dirent.h>
+#include <strings.h>
+#endif
 
-enum { SYM_SIGNAL, SYM_CONST };
+enum { SYM_SIGNAL, SYM_CONST, SYM_INST, SYM_SREG, SYM_STATE };
 
 typedef struct {
     char *name;
     int kind;
-    int sig;                    /* SYM_SIGNAL */
+    int sig;                    /* SYM_SIGNAL; SYM_INST: the instance;
+                                 * SYM_SREG, SYM_STATE: the state register */
     abel_val val;               /* SYM_CONST */
 } sym;
 
+/* a port of an interface statement, with its default value (-1 none) */
 typedef struct {
+    char *name;
+    int dflt;
+} port;
+
+/* an interface declaration of a lower-level module */
+typedef struct {
+    char *module;
+    port *ports;
+    int nports;
+} iface;
+
+/* a symbolic state register and its states */
+typedef struct {
+    char *name;
+    unsigned attrs;
+    int *states;                /* symbols of its states */
+    long *values;               /* their values, -1 until encoded */
+    int nstates, capstates;
+    int nbits;                  /* 0 until encoded */
+    int *bits;                  /* the register's signals, most significant first */
+    const char *file;
+    int line;
+} sreg;
+
+/* a default value of an input port, used when nothing drives it */
+typedef struct {
+    int sig;
+    int value;
+} port_default;
+
+typedef struct parser parser;
+
+struct parser {
+    parser *root;               /* the parser of the top module */
+    int inst;                   /* instance being read, 0 for the top module */
+    int depth;
     abel_lexer *lx;
     abel_tok tok, peek;
     int have_peek;
@@ -35,7 +77,20 @@ typedef struct {
     int collect_items;
     abel_val *items;
     int nitems;
-} parser;
+    /* hierarchy */
+    iface *ifaces;              /* interface declarations of lower-level modules */
+    int nifaces, capifaces;
+    port *own_ports;            /* the module's own interface statement */
+    int nown_ports;
+    port_default *dflts;        /* root: defaults of input ports */
+    int ndflts, capdflts;
+    /* symbolic states */
+    sreg *sregs;
+    int nsregs, capsregs;
+    /* inside instance.[...]: names are looked up as instance.name first */
+    const char *prefix;
+    const char *last_port;      /* the last instance.name read */
+};
 
 /* ---------------------------------------------------------------- tokens */
 
@@ -200,7 +255,8 @@ static sym *sym_add(parser *p, const char *name)
     return s;
 }
 
-static int add_signal(parser *p, const char *name, const char *file, int line)
+/* a signal of the design; with sym, also a name of the module */
+static int new_signal(parser *p, const char *name, int with_sym, const char *file, int line)
 {
     abel_design *d = p->d;
     if (d->nsigs == d->capsigs) {
@@ -215,13 +271,30 @@ static int add_signal(parser *p, const char *name, const char *file, int line)
     }
     abel_signal *s = &d->sigs[d->nsigs];
     memset(s, 0, sizeof(*s));
-    s->name = abel_arena_strdup(p->c->arena, name);
+    if (p->inst) {
+        /* signals of a functional block are named instance/name */
+        const char *path = d->insts[p->inst].path;
+        size_t len = strlen(path) + strlen(name) + 2;
+        char *full = abel_arena_alloc(p->c->arena, len);
+        snprintf(full, len, "%s/%s", path, name);
+        s->name = full;
+    } else {
+        s->name = abel_arena_strdup(p->c->arena, name);
+    }
+    s->inst = p->inst;
     s->file = file;
     s->line = line;
-    sym *y = sym_add(p, name);
-    y->kind = SYM_SIGNAL;
-    y->sig = d->nsigs;
+    if (with_sym) {
+        sym *y = sym_add(p, name);
+        y->kind = SYM_SIGNAL;
+        y->sig = d->nsigs;
+    }
     return d->nsigs++;
+}
+
+static int add_signal(parser *p, const char *name, const char *file, int line)
+{
+    return new_signal(p, name, 1, file, line);
 }
 
 int abel_find_signal(const abel_design *d, const char *name)
@@ -382,15 +455,119 @@ static abel_val postfix(parser *p, abel_val v)
     }
 }
 
+/* the values of the states of a symbolic state register and the
+ * registers that hold them, made when the register is first used */
+static void encode_states(parser *p, int r)
+{
+    sreg *g = &p->sregs[r];
+    if (g->nbits) return;
+    /* states without a value take the lowest free values in order */
+    long next = 0, max = 0;
+    for (int i = 0; i < g->nstates; i++) {
+        if (g->values[i] >= 0) continue;
+        for (;;) {
+            int used = 0;
+            for (int j = 0; j < g->nstates && !used; j++)
+                if (g->values[j] == next) used = 1;
+            if (!used) break;
+            next++;
+        }
+        g->values[i] = next++;
+    }
+    for (int i = 0; i < g->nstates; i++)
+        if (g->values[i] > max) max = g->values[i];
+    int nbits = 1;
+    while (nbits < 31 && (max >> nbits)) nbits++;
+    if (!g->nstates)
+        abel_error(p->diag, g->file, g->line, "the state register %s has no states", g->name);
+    g->nbits = nbits;
+    g->bits = abel_arena_alloc(p->c->arena, sizeof(int) * (size_t)nbits);
+    for (int b = 0; b < nbits; b++) {
+        char name[ABEL_NAME_MAX + 16];
+        snprintf(name, sizeof(name), "%s_%d", g->name, nbits - 1 - b);
+        int s = new_signal(p, name, 0, g->file, g->line);
+        abel_signal *sg = &p->d->sigs[s];
+        sg->is_node = 1;
+        sg->attrs = (g->attrs & ~(unsigned)AA_COM) | AA_REG;
+        g->bits[b] = s;
+    }
+    for (int i = 0; i < g->nstates; i++)
+        p->syms[g->states[i]].val = abel_v_num(abel_num_from((uint64_t)g->values[i]));
+}
+
+static abel_val sreg_value(parser *p, int r)
+{
+    encode_states(p, r);
+    sreg *g = &p->sregs[r];
+    abel_val v = abel_v_set(p->c, g->nbits);
+    for (int b = 0; b < g->nbits; b++) v.bits[b] = abel_n_ref(p->c->net, g->bits[b], AX_NONE);
+    return v;
+}
+
 static abel_val signal_value(parser *p, const char *name)
 {
-    int s = sym_find(p, name);
+    int s = -1;
+    if (p->prefix) {
+        char full[2 * ABEL_NAME_MAX + 2];
+        snprintf(full, sizeof(full), "%s%s", p->prefix, name);
+        s = sym_find(p, full);
+    }
+    if (s < 0) s = sym_find(p, name);
     if (s < 0) {
         abel_error(p->diag, p->c->file, p->c->line, "%s is not declared", name);
         return abel_v_error();
     }
-    if (p->syms[s].kind == SYM_CONST) return p->syms[s].val;
-    return abel_v_bit(p->c, abel_n_ref(p->c->net, p->syms[s].sig, AX_NONE));
+    switch (p->syms[s].kind) {
+    case SYM_CONST:
+        return p->syms[s].val;
+    case SYM_INST:
+        abel_error(p->diag, p->c->file, p->c->line,
+                   "%s is a functional block: name its signals as %s.signal", name, name);
+        return abel_v_error();
+    case SYM_SREG:
+        return sreg_value(p, p->syms[s].sig);
+    case SYM_STATE:
+        encode_states(p, p->syms[s].sig);
+        return p->syms[s].val;
+    default:
+        return abel_v_bit(p->c, abel_n_ref(p->c->net, p->syms[s].sig, AX_NONE));
+    }
+}
+
+static abel_val parse_set(parser *p);
+
+/* instance.signal or instance.[signals]; the names of an instance are
+ * declared in the module that uses it as instance.name */
+static abel_val instance_port(parser *p, const char *inst)
+{
+    char full[2 * ABEL_NAME_MAX + 2];
+    if (!accept_op(p, AO_DOT)) {
+        abel_error(p->diag, p->c->file, p->c->line,
+                   "%s is a functional block: name its signals as %s.signal", inst, inst);
+        return abel_v_error();
+    }
+    if (is_op(&p->tok, AO_LBRACK)) {
+        /* a name inside is the instance's, or else this module's */
+        const char *outer = p->prefix;
+        snprintf(full, sizeof(full), "%s.", inst);
+        p->prefix = abel_arena_strdup(p->c->arena, full);
+        abel_val v = parse_set(p);
+        p->prefix = outer;
+        return v;
+    }
+    if (p->tok.type != AT_IDENT) {
+        error_at(p, "a signal of the functional block expected");
+        return abel_v_error();
+    }
+    snprintf(full, sizeof(full), "%s.%s", inst, p->tok.text);
+    next(p);
+    if (sym_find(p, full) < 0) {
+        abel_error(p->diag, p->c->file, p->c->line, "the functional block %s has no signal %s",
+                   inst, full + strlen(inst) + 1);
+        return abel_v_error();
+    }
+    p->last_port = abel_arena_strdup(p->c->arena, full);
+    return signal_value(p, full);
 }
 
 /* append the elements of v to a growing list */
@@ -454,8 +631,39 @@ static abel_val parse_set(parser *p)
                     }
                 }
             } else {
+                p->last_port = NULL;
                 abel_val v = parse_expr(p);
-                if (is_op(&p->tok, AO_RANGE)) {
+                if (is_op(&p->tok, AO_RANGE) && p->last_port) {
+                    /* instance.a7..instance.a0 or instance.a7..a0 */
+                    char first[2 * ABEL_NAME_MAX + 2], last[2 * ABEL_NAME_MAX + 2];
+                    snprintf(first, sizeof(first), "%s", p->last_port);
+                    next(p);
+                    if (p->tok.type == AT_IDENT && is_op(peek(p), AO_DOT)) {
+                        snprintf(last, sizeof(last), "%s.", p->tok.text);
+                        next(p);
+                        next(p);
+                    } else {
+                        snprintf(last, sizeof(last), "%.*s", (int)(strchr(first, '.') - first + 1),
+                                 first);
+                    }
+                    if (p->tok.type != AT_IDENT) {
+                        error_at(p, "a name expected after '..'");
+                        failed = 1;
+                    } else {
+                        size_t len = strlen(last);
+                        snprintf(last + len, sizeof(last) - len, "%s", p->tok.text);
+                        next(p);
+                        char **names;
+                        int count = name_range(p, first, last, &names);
+                        if (!count) failed = 1;
+                        for (int i = 0; i < count; i++) {
+                            abel_val e = signal_value(p, names[i]);
+                            if (abel_v_is_error(e)) failed = 1;
+                            else append_elems(p, &elems, &n, &cap, e);
+                            if (collect && !failed) keep_item(p, items, &nitems, &capitems, e, &items);
+                        }
+                    }
+                } else if (is_op(&p->tok, AO_RANGE)) {
                     error_at(p, "a range of numbers cannot be a set element");
                     failed = 1;
                     next(p);
@@ -500,10 +708,12 @@ static abel_val parse_primary(parser *p)
         snprintf(name, sizeof(name), "%s", p->tok.text);
         next(p);
         if (is_op(&p->tok, AO_LPAREN)) {
-            abel_error(p->diag, p->c->file, p->c->line,
-                       "%s(...) is not a macro; functional blocks are not supported", name);
+            abel_error(p->diag, p->c->file, p->c->line, "%s(...) is not a macro", name);
             return abel_v_error();
         }
+        int k = sym_find(p, name);
+        if (k >= 0 && p->syms[k].kind == SYM_INST && is_op(&p->tok, AO_DOT))
+            return postfix(p, instance_port(p, name));
         return postfix(p, signal_value(p, name));
     }
     case AT_OP:
@@ -693,6 +903,13 @@ static void declare_signals(parser *p, decl_name *names, int count, int is_node)
         sg->active_low = names[i].negated;
         sg->pin = i < n && n == count ? nums[i] : 0;
         sg->attrs = attrs;
+        if (p->inst) {
+            /* the pins of a functional block are its ports; the pins
+             * and nodes of the design are those of the top module */
+            sg->port = !is_node;
+            sg->is_node = 1;
+            sg->pin = 0;
+        }
     }
 }
 
@@ -757,6 +974,28 @@ static int directive_constant(void *ctx, const char *name, long *value)
     return 1;
 }
 
+/* the number of elements of a set constant or signal, for @setsize */
+static int directive_width(void *ctx, const char *name, long *value)
+{
+    parser *p = ctx;
+    int s = sym_find(p, name);
+    if (s < 0) return 0;
+    switch (p->syms[s].kind) {
+    case SYM_SIGNAL:
+        *value = 1;
+        return 1;
+    case SYM_CONST:
+        *value = p->syms[s].val.kind == AV_SET ? p->syms[s].val.n : 1;
+        return 1;
+    case SYM_SREG:
+        encode_states(p, p->syms[s].sig);
+        *value = p->sregs[p->syms[s].sig].nbits;
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 static void skip_braces(parser *p)
 {
     int depth = 0;
@@ -774,6 +1013,11 @@ static void skip_braces(parser *p)
 static void device_statement(parser *p)
 {
     next(p);    /* DEVICE */
+    if (p->inst) {
+        /* the device of a functional block is that of the top module */
+        recover(p);
+        return;
+    }
     if (is_op(&p->tok, AO_SEMI)) {
         /* a device statement without a device */
         next(p);
@@ -796,10 +1040,584 @@ static void device_statement(parser *p)
     accept_op(p, AO_SEMI);
 }
 
+/* ------------------------------------------------------ symbolic states */
+
+/* name STATE_REGISTER [ISTYPE 'attributes'] ; */
+static void declare_state_registers(parser *p, decl_name *names, int count)
+{
+    unsigned attrs = 0;
+    next(p);    /* STATE_REGISTER */
+    if (is_kw(&p->tok, AK_ISTYPE) && !parse_istype(p, &attrs)) {
+        recover(p);
+        return;
+    }
+    if (!expect_op(p, AO_SEMI, ";")) {
+        recover(p);
+        return;
+    }
+    for (int i = 0; i < count; i++) {
+        if (sym_find(p, names[i].name) >= 0) {
+            abel_error(p->diag, names[i].file, names[i].line, "%s is already declared", names[i].name);
+            continue;
+        }
+        if (p->nsregs == p->capsregs) {
+            int cap = p->capsregs ? p->capsregs * 2 : 4;
+            sreg *grown = abel_arena_alloc(p->c->arena, sizeof(sreg) * (size_t)cap);
+            if (p->nsregs) memcpy(grown, p->sregs, sizeof(sreg) * (size_t)p->nsregs);
+            p->sregs = grown;
+            p->capsregs = cap;
+        }
+        sreg *g = &p->sregs[p->nsregs];
+        memset(g, 0, sizeof(*g));
+        g->name = names[i].name;
+        g->attrs = attrs;
+        g->file = names[i].file;
+        g->line = names[i].line;
+        sym *y = sym_add(p, names[i].name);
+        y->kind = SYM_SREG;
+        y->sig = p->nsregs++;
+    }
+}
+
+/* names STATE [values] ; the states of the last state register */
+static void declare_states(parser *p, decl_name *names, int count)
+{
+    long values[4096];
+    int n = 0;
+    next(p);    /* STATE */
+    while (!is_op(&p->tok, AO_SEMI) && !section_start(&p->tok)) {
+        abel_val v = parse_expr(p);
+        long value = -1;
+        if (v.kind == AV_NUM) {
+            value = abel_num_small(v.num);
+        } else if (v.kind == AV_SET) {
+            /* a set of constants such as [1, 0, 1] */
+            value = 0;
+            for (int i = 0; i < v.n && value >= 0; i++) {
+                if (v.bits[i] > 1 || v.n > 30) value = -1;
+                else value = value << 1 | v.bits[i];
+            }
+        }
+        if (value < 0 && !abel_v_is_error(v))
+            abel_error(p->diag, p->c->file, p->c->line, "a state value must be a number");
+        if (n < 4096) values[n] = value;
+        n++;
+        if (!accept_op(p, AO_COMMA)) break;
+    }
+    if (!expect_op(p, AO_SEMI, ";")) {
+        recover(p);
+        return;
+    }
+    if (!p->nsregs) {
+        abel_error(p->diag, names[0].file, names[0].line,
+                   "symbolic states need a state_register declaration before them");
+        return;
+    }
+    if (n && n != count) {
+        abel_error(p->diag, names[0].file, names[0].line, "%d states but %d values", count, n);
+        return;
+    }
+    int r = p->nsregs - 1;
+    sreg *g = &p->sregs[r];
+    if (g->nbits) {
+        abel_error(p->diag, names[0].file, names[0].line,
+                   "the states of %s must be declared before it is used", g->name);
+        return;
+    }
+    for (int i = 0; i < count; i++) {
+        if (sym_find(p, names[i].name) >= 0) {
+            abel_error(p->diag, names[i].file, names[i].line, "%s is already declared", names[i].name);
+            continue;
+        }
+        if (g->nstates == g->capstates) {
+            int cap = g->capstates ? g->capstates * 2 : 16;
+            int *states = abel_arena_alloc(p->c->arena, sizeof(int) * (size_t)cap);
+            long *vals = abel_arena_alloc(p->c->arena, sizeof(long) * (size_t)cap);
+            if (g->nstates) {
+                memcpy(states, g->states, sizeof(int) * (size_t)g->nstates);
+                memcpy(vals, g->values, sizeof(long) * (size_t)g->nstates);
+            }
+            g->states = states;
+            g->values = vals;
+            g->capstates = cap;
+        }
+        sym *y = sym_add(p, names[i].name);
+        y->kind = SYM_STATE;
+        y->sig = r;
+        g->states[g->nstates] = (int)(y - p->syms);
+        g->values[g->nstates] = i < n ? values[i] : -1;
+        g->nstates++;
+    }
+}
+
+/* ASYNC_RESET state : condition ;  SYNC_RESET state : condition ; */
+static void reset_statement(parser *p)
+{
+    int async = is_kw(&p->tok, AK_ASYNC_RESET);
+    const char *file = p->tok.file;
+    int line = p->tok.line;
+    next(p);
+    int k = p->tok.type == AT_IDENT ? sym_find(p, p->tok.text) : -1;
+    if (k < 0 || p->syms[k].kind != SYM_STATE) {
+        error_at(p, "a symbolic state expected");
+        recover(p);
+        return;
+    }
+    int r = p->syms[k].sig;
+    next(p);
+    if (!expect_op(p, AO_COLON, ":")) {
+        recover(p);
+        return;
+    }
+    abel_val v = parse_expr(p);
+    if (!expect_op(p, AO_SEMI, ";")) recover(p);
+    if (abel_v_is_error(v)) return;
+    encode_states(p, r);
+    p->c->file = file;
+    p->c->line = line;
+    int cond = abel_v_to_cond(p->c, v);
+    sreg *g = &p->sregs[r];
+    long value = abel_num_small(p->syms[k].val.num);
+    for (int b = 0; b < g->nbits; b++) {
+        int one = (int)((value >> (g->nbits - 1 - b)) & 1);
+        int target = async ? (one ? AX_ASET : AX_ACLR) : (one ? AX_SET : AX_CLR);
+        add_eqn(p, g->bits[b], target, 0, 0, cond, file, line);
+    }
+}
+
+/* the states of a functional block are numbers to the modules that use it */
+static void settle_states(parser *p)
+{
+    for (int r = 0; r < p->nsregs; r++) {
+        encode_states(p, r);
+        int k = sym_find(p, p->sregs[r].name);
+        if (k >= 0) {
+            p->syms[k].val = sreg_value(p, r);
+            p->syms[k].kind = SYM_CONST;
+        }
+        for (int i = 0; i < p->sregs[r].nstates; i++) p->syms[p->sregs[r].states[i]].kind = SYM_CONST;
+    }
+}
+
+/* ------------------------------------------------------------- hierarchy */
+
+static void push_port(parser *p, port **ports, int *n, int *cap, const char *name)
+{
+    if (*n == *cap) {
+        int ncap = *cap ? *cap * 2 : 16;
+        port *grown = abel_arena_alloc(p->c->arena, sizeof(port) * (size_t)ncap);
+        if (*n) memcpy(grown, *ports, sizeof(port) * (size_t)*n);
+        *ports = grown;
+        *cap = ncap;
+    }
+    (*ports)[*n].name = abel_arena_strdup(p->c->arena, name);
+    (*ports)[*n].dflt = -1;
+    (*n)++;
+}
+
+/* (inputs[=value] -> outputs :> bidirectionals); returns the number of
+ * ports, -1 after an error */
+static int port_list(parser *p, port **out)
+{
+    port *ports = NULL;
+    int n = 0, cap = 0, inputs = 1;
+    if (!expect_op(p, AO_LPAREN, "(")) return -1;
+    while (!is_op(&p->tok, AO_RPAREN)) {
+        if (section_start(&p->tok) || is_op(&p->tok, AO_SEMI)) {
+            error_at(p, "')' expected");
+            return -1;
+        }
+        if (accept_op(p, AO_ARROW) || accept_op(p, AO_REGARROW)) {
+            inputs = 0;
+            continue;
+        }
+        if (accept_op(p, AO_COMMA)) continue;
+        /* a name, a range of names or a set of them */
+        int first = n, bracket = accept_op(p, AO_LBRACK);
+        do {
+            accept_op(p, AO_NOT);
+            if (p->tok.type != AT_IDENT) {
+                error_at(p, "a port name expected");
+                return -1;
+            }
+            char name[ABEL_NAME_MAX];
+            snprintf(name, sizeof(name), "%s", p->tok.text);
+            next(p);
+            if (accept_op(p, AO_RANGE)) {
+                accept_op(p, AO_NOT);
+                if (p->tok.type != AT_IDENT) {
+                    error_at(p, "a port name expected after '..'");
+                    return -1;
+                }
+                char **range;
+                int count = name_range(p, name, p->tok.text, &range);
+                next(p);
+                for (int i = 0; i < count; i++) push_port(p, &ports, &n, &cap, range[i]);
+            } else {
+                push_port(p, &ports, &n, &cap, name);
+            }
+        } while (bracket && accept_op(p, AO_COMMA));
+        if (bracket && !expect_op(p, AO_RBRACK, "]")) return -1;
+        if (accept_op(p, AO_ASSIGN)) {
+            abel_val v = parse_expr(p);
+            if (v.kind == AV_NUM && inputs) {
+                for (int i = first; i < n; i++) ports[i].dflt = abel_num_bit(v.num, n - 1 - i);
+            } else if (!abel_v_is_error(v)) {
+                abel_error(p->diag, p->c->file, p->c->line,
+                           "a default value must be a number given to an input");
+            }
+        }
+    }
+    next(p);    /* ) */
+    *out = ports;
+    return n;
+}
+
+/* module INTERFACE (ports); */
+static void declare_interface(parser *p, decl_name *names, int count)
+{
+    port *ports = NULL;
+    next(p);    /* INTERFACE */
+    int n = port_list(p, &ports);
+    if (n < 0) {
+        recover(p);
+        return;
+    }
+    accept_op(p, AO_SEMI);
+    if (count != 1) {
+        abel_error(p->diag, names[0].file, names[0].line, "an interface declares one module");
+        return;
+    }
+    if (p->nifaces == p->capifaces) {
+        int cap = p->capifaces ? p->capifaces * 2 : 8;
+        iface *grown = abel_arena_alloc(p->c->arena, sizeof(iface) * (size_t)cap);
+        if (p->nifaces) memcpy(grown, p->ifaces, sizeof(iface) * (size_t)p->nifaces);
+        p->ifaces = grown;
+        p->capifaces = cap;
+    }
+    iface *f = &p->ifaces[p->nifaces++];
+    f->module = names[0].name;
+    f->ports = ports;
+    f->nports = n;
+}
+
+static void set_default(parser *p, int sig, int value)
+{
+    parser *r = p->root;
+    for (int i = 0; i < r->ndflts; i++) {
+        if (r->dflts[i].sig == sig) {
+            r->dflts[i].value = value;
+            return;
+        }
+    }
+    if (r->ndflts == r->capdflts) {
+        int cap = r->capdflts ? r->capdflts * 2 : 64;
+        port_default *grown = realloc(r->dflts, sizeof(port_default) * (size_t)cap);
+        if (!grown) {
+            fprintf(stderr, "ABEL-HDL: out of memory\n");
+            exit(1);
+        }
+        r->dflts = grown;
+        r->capdflts = cap;
+    }
+    r->dflts[r->ndflts].sig = sig;
+    r->dflts[r->ndflts].value = value;
+    r->ndflts++;
+}
+
+/* the defaults of a list of ports, looked up among the names of a module */
+static void port_defaults(parser *p, parser *names, const port *ports, int n)
+{
+    for (int i = 0; i < n; i++) {
+        if (ports[i].dflt < 0) continue;
+        int k = sym_find(names, ports[i].name);
+        if (k < 0 || names->syms[k].kind != SYM_SIGNAL) continue;
+        set_default(p, names->syms[k].sig, ports[i].dflt);
+    }
+}
+
+static int name_char(int c) { return isalnum(c) || c == '_' || c == '~'; }
+
+/* does the text of a file declare the module? */
+static int file_declares(const char *path, const char *module)
+{
+    FILE *fp = fopen(path, "rb");
+    if (!fp) return 0;
+    size_t cap = 1 << 16, len = 0;
+    char *text = malloc(cap + 1);
+    size_t got;
+    while (text && (got = fread(text + len, 1, cap - len, fp)) > 0) {
+        len += got;
+        if (len == cap) {
+            char *grown = realloc(text, cap * 2 + 1);
+            if (!grown) break;
+            text = grown;
+            cap *= 2;
+        }
+    }
+    fclose(fp);
+    if (!text) return 0;
+    text[len] = '\0';
+    size_t ml = strlen(module);
+    int found = 0;
+    for (size_t i = 0; i + 6 < len && !found; i++) {
+        if (strncasecmp(text + i, "module", 6) || (i && name_char((unsigned char)text[i - 1])))
+            continue;
+        size_t j = i + 6;
+        if (!isspace((unsigned char)text[j])) continue;
+        while (j < len && isspace((unsigned char)text[j])) j++;
+        if (j + ml <= len && !strncasecmp(text + j, module, ml) &&
+            !name_char((unsigned char)text[j + ml]))
+            found = 1;
+    }
+    free(text);
+    return found;
+}
+
+static int parse_module(parser *p);
+
+/* read the module from a file as the instance inst; 0 if the file has
+ * no such module */
+static int read_block(parser *p, const char *path, const char *module, int inst,
+                      parser *q)
+{
+    abel_design *d = p->d;
+    memset(q, 0, sizeof(*q));
+    q->root = p->root;
+    q->inst = inst;
+    q->depth = p->depth + 1;
+    q->d = d;
+    q->c = p->c;
+    q->diag = p->diag;
+    q->cond = 1;
+    q->lx = abel_lex_open(path, p->diag->out);
+    if (!q->lx) return 0;
+    abel_lex_set_constants(q->lx, directive_constant, q);
+    abel_lex_set_widths(q->lx, directive_width);
+    next(q);
+    int found = 0;
+    while (q->tok.type != AT_EOF && !found) {
+        if (is_kw(&q->tok, AK_MODULE) && peek(q)->type == AT_IDENT &&
+            !strcasecmp(peek(q)->text, module)) {
+            found = 1;
+            parse_module(q);
+        } else {
+            next(q);
+        }
+    }
+    if (!found) {
+        abel_lex_close(q->lx);
+        return 0;
+    }
+    p->diag->errors += abel_lex_errors(q->lx);
+    /* the lexer keeps the file names of the messages */
+    if (d->nsublexers == d->capsublexers) {
+        int cap = d->capsublexers ? d->capsublexers * 2 : 8;
+        abel_lexer **grown = realloc(d->sublexers, sizeof(*grown) * (size_t)cap);
+        if (!grown) {
+            fprintf(stderr, "ABEL-HDL: out of memory\n");
+            exit(1);
+        }
+        d->sublexers = grown;
+        d->capsublexers = cap;
+    }
+    d->sublexers[d->nsublexers++] = q->lx;
+    return 1;
+}
+
+/* the .abl files beside a file, in the order they are searched for a
+ * module: the file named after it first */
+static int candidate_files(const char *file, const char *module, char ***out)
+{
+    char dir[4096];
+    const char *slash = strrchr(file, '/');
+#ifdef _WIN32
+    const char *bslash = strrchr(file, '\\');
+    if (bslash && (!slash || bslash > slash)) slash = bslash;
+#endif
+    if (slash) snprintf(dir, sizeof(dir), "%.*s", (int)(slash - file + 1), file);
+    else dir[0] = '\0';
+    char **names = NULL;
+    int n = 0, cap = 0;
+#ifdef _WIN32
+    char pattern[4200];
+    snprintf(pattern, sizeof(pattern), "%s*", dir);
+    struct _finddata_t fd;
+    intptr_t h = _findfirst(pattern, &fd);
+    if (h != -1) {
+        do {
+            const char *name = fd.name;
+            if (fd.attrib & _A_SUBDIR) continue;
+#else
+    DIR *dp = opendir(dir[0] ? dir : ".");
+    if (dp) {
+        struct dirent *de;
+        while ((de = readdir(dp)) != NULL) {
+            const char *name = de->d_name;
+#endif
+            size_t len = strlen(name);
+            if (len < 5 || strcasecmp(name + len - 4, ".abl")) continue;
+            if (n == cap) {
+                cap = cap ? cap * 2 : 16;
+                char **grown = realloc(names, sizeof(char *) * (size_t)cap);
+                if (!grown) break;
+                names = grown;
+            }
+            size_t plen = strlen(dir) + len + 1;
+            names[n] = malloc(plen);
+            if (!names[n]) break;
+            snprintf(names[n], plen, "%s%s", dir, name);
+            /* the file named after the module goes first */
+            if (len - 4 == strlen(module) && !strncasecmp(name, module, len - 4)) {
+                char *t = names[n];
+                memmove(names + 1, names, sizeof(char *) * (size_t)n);
+                names[0] = t;
+            }
+            n++;
+#ifdef _WIN32
+        } while (_findnext(h, &fd) == 0);
+        _findclose(h);
+    }
+#else
+        }
+        closedir(dp);
+    }
+#endif
+    *out = names;
+    return n;
+}
+
+/* instance FUNCTIONAL_BLOCK module: read the module as signals named
+ * instance/name */
+static void instantiate(parser *p, const char *name, const char *module, const char *file,
+                        int line)
+{
+    abel_design *d = p->d;
+    if (sym_find(p, name) >= 0) {
+        abel_error(p->diag, file, line, "%s is already declared", name);
+        return;
+    }
+    if (p->depth >= 16) {
+        abel_error(p->diag, file, line, "functional blocks are nested too deeply");
+        return;
+    }
+    for (int i = p->inst;; i = d->insts[i].parent) {
+        const char *m = i ? d->insts[i].module : d->module;
+        if (m && !strcasecmp(m, module)) {
+            abel_error(p->diag, file, line, "the module %s contains itself", module);
+            return;
+        }
+        if (!i) break;
+    }
+    if (d->ninsts + 1 >= d->capinsts) {
+        int cap = d->capinsts ? d->capinsts * 2 : 16;
+        abel_inst *grown = realloc(d->insts, sizeof(abel_inst) * (size_t)cap);
+        if (!grown) {
+            fprintf(stderr, "ABEL-HDL: out of memory\n");
+            exit(1);
+        }
+        d->insts = grown;
+        d->capinsts = cap;
+    }
+    if (!d->ninsts) {
+        memset(&d->insts[0], 0, sizeof(d->insts[0]));
+        d->ninsts = 1;
+    }
+    int idx = d->ninsts++;
+    abel_inst *in = &d->insts[idx];
+    const char *parent = p->inst ? d->insts[p->inst].path : NULL;
+    size_t len = (parent ? strlen(parent) + 1 : 0) + strlen(name) + 1;
+    in->path = abel_arena_alloc(p->c->arena, len);
+    snprintf(in->path, len, "%s%s%s", parent ? parent : "", parent ? "/" : "", name);
+    in->module = abel_arena_strdup(p->c->arena, module);
+    in->parent = p->inst;
+
+    /* the module comes from the file that names it, from the file named
+     * after it, or from another .abl file beside them */
+    parser q;
+    const char *here = abel_lex_main_file(p->lx);
+    int found = read_block(p, here, module, idx, &q);
+    if (!found) {
+        char **files = NULL;
+        int n = candidate_files(here, module, &files);
+        for (int i = 0; i < n; i++) {
+            if (!found && strcmp(files[i], here) && file_declares(files[i], module))
+                found = read_block(p, files[i], module, idx, &q);
+            free(files[i]);
+        }
+        free(files);
+    }
+    if (!found) {
+        abel_error(p->diag, file, line,
+                   "the module %s of the functional block %s is not found beside %s",
+                   module, name, here);
+        return;
+    }
+    settle_states(&q);
+    /* default values of inputs: the module's own interface, then the
+     * interface declaration of the module that uses it */
+    port_defaults(p, &q, q.own_ports, q.nown_ports);
+    for (int i = 0; i < p->nifaces; i++)
+        if (!strcasecmp(p->ifaces[i].module, module))
+            port_defaults(p, &q, p->ifaces[i].ports, p->ifaces[i].nports);
+    /* the names of the block, as instance.name */
+    for (int i = 0; i < q.nsyms; i++) {
+        char full[2 * ABEL_NAME_MAX + 2];
+        snprintf(full, sizeof(full), "%s.%s", name, q.syms[i].name);
+        if (sym_find(p, full) >= 0) continue;
+        sym t = q.syms[i];
+        sym *y = sym_add(p, full);
+        char *kept = y->name;
+        *y = t;
+        y->name = kept;
+    }
+    free(q.syms);
+    free(q.hash);
+    sym *y = sym_add(p, name);
+    y->kind = SYM_INST;
+    y->sig = idx;
+}
+
+/* names FUNCTIONAL_BLOCK module ; */
+static void declare_functional_blocks(parser *p, decl_name *names, int count)
+{
+    next(p);    /* FUNCTIONAL_BLOCK */
+    if (p->tok.type != AT_IDENT) {
+        error_at(p, "a module name expected after functional_block");
+        recover(p);
+        return;
+    }
+    char module[ABEL_NAME_MAX];
+    snprintf(module, sizeof(module), "%s", p->tok.text);
+    next(p);
+    if (!expect_op(p, AO_SEMI, ";")) recover(p);
+    for (int i = 0; i < count; i++)
+        instantiate(p, names[i].name, module, names[i].file, names[i].line);
+}
+
+#define MAX_DECL_NAMES 4096
+
+static void declaration_with(parser *p, decl_name *names);
+
+/* the names of a declaration live on the heap: functional blocks read
+ * their modules from inside a declaration */
 static void declaration(parser *p)
 {
-    decl_name names[4096];
+    decl_name *names = malloc(sizeof(decl_name) * MAX_DECL_NAMES);
+    if (!names) {
+        fprintf(stderr, "ABEL-HDL: out of memory\n");
+        exit(1);
+    }
+    declaration_with(p, names);
+    free(names);
+}
+
+static void declaration_with(parser *p, decl_name *names)
+{
     int count = 0;
+
+    /* an empty declaration */
+    if (accept_op(p, AO_SEMI)) return;
 
     if (is_kw(&p->tok, AK_DEVICE)) {
         device_statement(p);
@@ -813,7 +1631,7 @@ static void declaration(parser *p)
     if (is_kw(&p->tok, AK_TITLE)) {
         next(p);
         if (p->tok.type == AT_STRING) {
-            p->d->title = p->tok.str;
+            if (!p->inst) p->d->title = p->tok.str;
             next(p);
         } else {
             error_at(p, "a string expected after title");
@@ -832,9 +1650,20 @@ static void declaration(parser *p)
         return;
     }
     if (is_kw(&p->tok, AK_INTERFACE)) {
-        /* the module's own ports, for modules that use it: nothing to do
-         * when it is compiled by itself */
-        recover(p);
+        /* the module's own ports and the defaults of its inputs, for the
+         * modules that use it: nothing to do when it is compiled by itself */
+        if (!p->inst) {
+            recover(p);
+            return;
+        }
+        next(p);
+        int n = port_list(p, &p->own_ports);
+        if (n < 0) {
+            recover(p);
+            return;
+        }
+        p->nown_ports = n;
+        accept_op(p, AO_SEMI);
         return;
     }
     int bracket = 0, bracket_negated = 0;
@@ -868,14 +1697,14 @@ static void declaration(parser *p)
             char **range;
             int n = name_range(p, first, p->tok.text, &range);
             next(p);
-            for (int i = 0; i < n && count < 4096; i++) {
+            for (int i = 0; i < n && count < MAX_DECL_NAMES; i++) {
                 names[count].name = range[i];
                 names[count].negated = negated;
                 names[count].file = file;
                 names[count].line = line;
                 count++;
             }
-        } else if (count < 4096) {
+        } else if (count < MAX_DECL_NAMES) {
             names[count].name = abel_arena_strdup(p->c->arena, first);
             names[count].negated = negated;
             names[count].file = file;
@@ -910,13 +1739,16 @@ static void declaration(parser *p)
         abel_error(p->diag, p->tok.file, p->tok.line, "macros are not supported");
         while (!is_op(&p->tok, AO_LBRACE) && !section_start(&p->tok)) next(p);
         skip_braces(p);
-    } else if (is_kw(&p->tok, AK_STATE) || is_kw(&p->tok, AK_STATE_REGISTER)) {
-        abel_error(p->diag, p->tok.file, p->tok.line, "symbolic states are not supported");
-        recover(p);
-    } else if (is_kw(&p->tok, AK_INTERFACE) || is_kw(&p->tok, AK_FUNCTIONAL_BLOCK) ||
-               is_kw(&p->tok, AK_EXTERNAL)) {
-        abel_error(p->diag, p->tok.file, p->tok.line,
-                   "interfaces and functional blocks are not supported");
+    } else if (is_kw(&p->tok, AK_STATE_REGISTER)) {
+        declare_state_registers(p, names, count);
+    } else if (is_kw(&p->tok, AK_STATE)) {
+        declare_states(p, names, count);
+    } else if (is_kw(&p->tok, AK_INTERFACE)) {
+        declare_interface(p, names, count);
+    } else if (is_kw(&p->tok, AK_FUNCTIONAL_BLOCK)) {
+        declare_functional_blocks(p, names, count);
+    } else if (is_kw(&p->tok, AK_EXTERNAL)) {
+        abel_error(p->diag, p->tok.file, p->tok.line, "external declarations are not supported");
         recover(p);
     } else {
         error_at(p, "pin, node, istype or '=' expected");
@@ -1364,7 +2196,12 @@ static void state_diagram(parser *p)
     }
     if (assign == AO_ASSIGN)
         for (int i = 0; i < g.next.n; i++) g.next.hold[i] = 0;
-    while (!section_start(&p->tok)) {
+    for (;;) {
+        if (is_kw(&p->tok, AK_ASYNC_RESET) || is_kw(&p->tok, AK_SYNC_RESET)) {
+            reset_statement(p);
+            continue;
+        }
+        if (section_start(&p->tok)) break;
         if (!is_kw(&p->tok, AK_STATE)) {
             error_at(p, "state expected");
             recover(p);
@@ -1434,11 +2271,18 @@ static int vector_signals(parser *p, abel_val v, int **sig, int **neg, const cha
     }
     *sig = abel_arena_alloc(p->c->arena, sizeof(int) * (size_t)v.n);
     *neg = abel_arena_alloc(p->c->arena, sizeof(int) * (size_t)v.n);
+    int warned = 0;
     for (int i = 0; i < v.n; i++) {
         const abel_node *x = abel_net_node(p->c->net, v.bits[i]);
         int inv = 0;
-        if (x->op == AN_DC) {
-            /* a .X. in the header: a column that is not used */
+        if (x->op == AN_DC || x->op == AN_ZERO || x->op == AN_ONE) {
+            /* a .X. in the header: a column that is not used; so is a
+             * constant, such as a symbolic state named in the header */
+            if (x->op != AN_DC && !warned) {
+                abel_warning(p->diag, file, line,
+                             "a constant in the header of the test vectors is not checked");
+                warned = 1;
+            }
             (*sig)[i] = -1;
             (*neg)[i] = 0;
             continue;
@@ -1586,6 +2430,118 @@ static void test_vectors(parser *p)
     p->d->vecs[p->d->nvecs++] = t;
 }
 
+/* XOR_FACTORS: signal = factor; ... The factors guide the reduction for
+ * devices with XOR gates; they do not change the function, and the CUPL
+ * minimizer chooses the implementation, so they are read and not used. */
+static void xor_factors(parser *p)
+{
+    abel_warning(p->diag, p->tok.file, p->tok.line,
+                 "xor_factors do not change the logic and are not used");
+    next(p);
+    accept_op(p, AO_SEMI);
+    while (!section_start(&p->tok)) {
+        abel_val lhs = parse_unary(p);
+        if (!is_op(&p->tok, AO_ASSIGN) && !is_op(&p->tok, AO_REGASSIGN)) {
+            error_at(p, "'=' or ':=' expected");
+            recover(p);
+            continue;
+        }
+        next(p);
+        abel_val rhs = parse_expr(p);
+        if (!expect_op(p, AO_SEMI, ";")) recover(p);
+        (void)lhs;
+        (void)rhs;
+    }
+}
+
+static void add_fuse(parser *p, long fuse, int value)
+{
+    abel_design *d = p->d;
+    for (int i = 0; i < d->nfuses; i++) {
+        if (d->fuse_num[i] == fuse) {
+            d->fuse_val[i] = (unsigned char)value;
+            return;
+        }
+    }
+    if (d->nfuses == d->capfuses) {
+        int cap = d->capfuses ? d->capfuses * 2 : 64;
+        long *num = realloc(d->fuse_num, sizeof(long) * (size_t)cap);
+        if (num) d->fuse_num = num;
+        unsigned char *val = realloc(d->fuse_val, (size_t)cap);
+        if (val) d->fuse_val = val;
+        if (!num || !val) {
+            fprintf(stderr, "ABEL-HDL: out of memory\n");
+            exit(1);
+        }
+        d->capfuses = cap;
+    }
+    d->fuse_num[d->nfuses] = fuse;
+    d->fuse_val[d->nfuses] = (unsigned char)value;
+    d->nfuses++;
+}
+
+/* FUSES: number = value; [numbers] = value; with the fuse numbers of the
+ * device's JEDEC map. A value for several fuses gives the last one its
+ * least significant bit; 1 is a blown fuse. */
+static void fuses(parser *p)
+{
+    if (p->inst) {
+        abel_warning(p->diag, p->tok.file, p->tok.line,
+                     "the fuses of a functional block are not used");
+        skip_section(p);
+        return;
+    }
+    if (!p->d->fuses_file) {
+        p->d->fuses_file = p->tok.file;
+        p->d->fuses_line = p->tok.line;
+    }
+    next(p);
+    accept_op(p, AO_SEMI);
+    while (!section_start(&p->tok)) {
+        long nums[256];
+        int n = 0, failed = 0;
+        int bracket = accept_op(p, AO_LBRACK);
+        do {
+            long a = small_number(p, parse_expr(p), "a fuse number"), b = a;
+            if (accept_op(p, AO_RANGE)) {
+                accept_op(p, AO_DOT);   /* [3478...3491] */
+                b = small_number(p, parse_expr(p), "a fuse number");
+            }
+            if (a < 0 || b < 0) {
+                failed = 1;
+                break;
+            }
+            for (long f = a;; f += a > b ? -1 : 1) {
+                if (n == 256) {
+                    abel_error(p->diag, p->c->file, p->c->line,
+                               "a fuses statement sets at most 256 fuses");
+                    failed = 1;
+                    break;
+                }
+                nums[n++] = f;
+                if (f == b) break;
+            }
+        } while (!failed && bracket && accept_op(p, AO_COMMA));
+        if (!failed && bracket && !expect_op(p, AO_RBRACK, "]")) failed = 1;
+        if (!failed && !expect_op(p, AO_ASSIGN, "=")) failed = 1;
+        if (failed) {
+            recover(p);
+            continue;
+        }
+        abel_val v = parse_expr(p);
+        if (!expect_op(p, AO_SEMI, ";")) recover(p);
+        int bits[256];
+        if (abel_v_is_error(v) || !abel_v_widen(p->c, v, n, bits)) continue;
+        for (int i = 0; i < n; i++) {
+            if (bits[i] > 1) {
+                abel_error(p->diag, p->c->file, p->c->line, "a fuse value must be a number");
+                break;
+            }
+            add_fuse(p, nums[i], bits[i]);
+        }
+    }
+}
+
 /* ---------------------------------------------------------------- module */
 
 static void module_body(parser *p)
@@ -1605,7 +2561,9 @@ static void module_body(parser *p)
                 in_equations = 1;
                 continue;
             case AK_TEST_VECTORS:
-                test_vectors(p);
+                /* those of a functional block test it by itself */
+                if (p->inst) skip_section(p);
+                else test_vectors(p);
                 in_equations = 0;
                 continue;
             case AK_TRACE:
@@ -1623,12 +2581,16 @@ static void module_body(parser *p)
                 state_diagram(p);
                 in_equations = 0;
                 continue;
-            case AK_FUSES:
-            case AK_XOR_FACTORS:
             case AK_ASYNC_RESET:
             case AK_SYNC_RESET:
-                abel_error(p->diag, p->tok.file, p->tok.line, "%s is not supported", p->tok.text);
-                skip_section(p);
+                reset_statement(p);
+                continue;
+            case AK_XOR_FACTORS:
+                xor_factors(p);
+                in_equations = 0;
+                continue;
+            case AK_FUSES:
+                fuses(p);
                 in_equations = 0;
                 continue;
             default:
@@ -1648,7 +2610,8 @@ static int parse_module(parser *p)
         error_at(p, "a module name expected");
         return 0;
     }
-    p->d->module = abel_arena_strdup(p->c->arena, p->tok.text);
+    char *name = abel_arena_strdup(p->c->arena, p->tok.text);
+    if (!p->inst) p->d->module = name;
     next(p);
     if (accept_op(p, AO_LPAREN)) {
         abel_error(p->diag, p->c->file, p->c->line, "module arguments are not supported");
@@ -1660,22 +2623,124 @@ static int parse_module(parser *p)
     if (is_kw(&p->tok, AK_END)) {
         next(p);
         if (p->tok.type == AT_IDENT) {
-            if (strcmp(p->tok.text, p->d->module))
+            if (strcmp(p->tok.text, name))
                 abel_warning(p->diag, p->tok.file, p->tok.line,
-                             "end %s closes the module %s", p->tok.text, p->d->module);
+                             "end %s closes the module %s", p->tok.text, name);
             next(p);
         }
         accept_op(p, AO_SEMI);
     } else {
-        abel_error(p->diag, p->tok.file, p->tok.line, "end of module %s missing", p->d->module);
+        abel_error(p->diag, p->tok.file, p->tok.line, "end of module %s missing", name);
     }
     return 1;
+}
+
+/* Join the functional blocks to the modules that use them. An input
+ * port wired to a signal (instance.in = signal) becomes that signal; an
+ * output port wired to a signal of the module above (out = instance.q)
+ * becomes that signal, which takes its equations and attributes, so a
+ * register of a block is the register of the pin it drives. */
+static int find_alias(int *map, int s)
+{
+    while (map[s] != s) {
+        map[s] = map[map[s]];
+        s = map[s];
+    }
+    return s;
+}
+
+/* the signal an equation copies: x = y, unconditional, -1 if none */
+static int plain_copy(abel_design *d, const abel_eqn *q, int *map)
+{
+    if (q->target != ATG_PIN_COM || q->negate || q->dc || q->cond != 1) return -1;
+    const abel_node *x = abel_net_node(d->ctx.net, q->rhs);
+    if (x->op != AN_REF || x->b != AX_NONE) return -1;
+    return find_alias(map, x->a);
+}
+
+static void link_blocks(parser *p)
+{
+    abel_design *d = p->d;
+    if (d->ninsts < 2) return;
+    int ns = d->nsigs;
+    int *map = malloc(sizeof(int) * (size_t)ns);
+    int *count = calloc((size_t)ns, sizeof(int));
+    int *last = malloc(sizeof(int) * (size_t)ns);
+    if (!map || !count || !last) {
+        fprintf(stderr, "ABEL-HDL: out of memory\n");
+        exit(1);
+    }
+    for (int s = 0; s < ns; s++) map[s] = s;
+    for (int i = 0; i < d->neqns; i++) {
+        count[d->eqns[i].sig]++;
+        last[d->eqns[i].sig] = i;
+    }
+    /* inputs nothing drives take their default values */
+    for (int i = 0; i < p->ndflts; i++) {
+        int s = p->dflts[i].sig;
+        if (count[s]) continue;
+        add_eqn(p, s, ATG_PIN_COM, 0, 0, p->dflts[i].value ? 1 : 0, d->sigs[s].file,
+                d->sigs[s].line);
+        count[s]++;
+        last[s] = d->neqns - 1;
+    }
+    /* signals of the blocks that only copy another signal */
+    for (int s = 0; s < ns; s++) {
+        abel_signal *sg = &d->sigs[s];
+        if (!sg->inst || count[s] != 1 || (sg->attrs & AA_REG)) continue;
+        int y = plain_copy(d, &d->eqns[last[s]], map);
+        if (y < 0 || y == s || find_alias(map, y) == s) continue;
+        map[s] = y;
+        d->eqns[last[s]].sig = -1;
+        count[s] = 0;
+    }
+    /* outputs of the blocks that drive a signal of the top module */
+    for (int x = 0; x < ns; x++) {
+        abel_signal *top = &d->sigs[x];
+        if (top->inst || count[x] != 1) continue;
+        int s = plain_copy(d, &d->eqns[last[x]], map);
+        if (s < 0 || s == x || !d->sigs[s].inst || !count[s] ||
+            d->sigs[s].active_low != top->active_low)
+            continue;
+        abel_signal *sub = &d->sigs[s];
+        /* the attributes of the block's signal decide; the top module's
+         * fill in what it leaves open */
+        unsigned kind = AA_COM | AA_REG | AA_REG_D | AA_REG_G | AA_REG_JK | AA_REG_SR |
+                        AA_REG_T | AA_REG_L;
+        unsigned pol = AA_BUFFER | AA_INVERT;
+        unsigned attrs = sub->attrs | (top->attrs & ~(kind | pol));
+        if (!(sub->attrs & kind)) attrs |= top->attrs & kind;
+        if (!(sub->attrs & pol)) attrs |= top->attrs & pol;
+        top->attrs = attrs;
+        d->eqns[last[x]].sig = -1;
+        map[s] = x;
+        count[x] = count[s];
+        count[s] = 0;
+    }
+    /* move the equations and references */
+    int n = 0;
+    for (int i = 0; i < d->neqns; i++) {
+        if (d->eqns[i].sig < 0) continue;
+        d->eqns[i].sig = find_alias(map, d->eqns[i].sig);
+        d->eqns[n++] = d->eqns[i];
+    }
+    d->neqns = n;
+    for (int s = 0; s < ns; s++) find_alias(map, s);
+    abel_net_remap(d->ctx.net, map, ns);
+    for (int v = 0; v < d->nvecs; v++)
+        for (int i = 0; i < d->vecs[v].nin + d->vecs[v].nout; i++)
+            if (d->vecs[v].sig[i] >= 0 && d->vecs[v].sig[i] < ns)
+                d->vecs[v].sig[i] = map[d->vecs[v].sig[i]];
+    free(map);
+    free(count);
+    free(last);
 }
 
 int abel_parse(const char *path, const char *module, abel_design *d, abel_diag *diag)
 {
     parser p;
     memset(&p, 0, sizeof(p));
+    p.root = &p;
     memset(d, 0, sizeof(*d));
     d->ctx.net = abel_net_new();
     d->ctx.arena = abel_arena_new();
@@ -1691,6 +2756,7 @@ int abel_parse(const char *path, const char *module, abel_design *d, abel_diag *
         return 1;
     }
     abel_lex_set_constants(p.lx, directive_constant, &p);
+    abel_lex_set_widths(p.lx, directive_width);
     next(&p);
     int found = 0;
     while (p.tok.type != AT_EOF) {
@@ -1720,6 +2786,8 @@ int abel_parse(const char *path, const char *module, abel_design *d, abel_diag *
     d->dcset = abel_lex_dcset(p.lx);
     diag->errors += abel_lex_errors(p.lx);
     d->lexer = p.lx;
+    if (!diag->errors) link_blocks(&p);
+    free(p.dflts);
     free(p.syms);
     free(p.hash);
     return diag->errors ? 1 : 0;
@@ -1729,9 +2797,14 @@ void abel_design_free(abel_design *d)
 {
     free(d->sigs);
     free(d->eqns);
+    free(d->fuse_num);
+    free(d->fuse_val);
     for (int i = 0; i < d->nvecs; i++) free(d->vecs[i].vals);
     free(d->vecs);
     abel_lex_close(d->lexer);
+    for (int i = 0; i < d->nsublexers; i++) abel_lex_close(d->sublexers[i]);
+    free(d->sublexers);
+    free(d->insts);
     abel_net_free(d->ctx.net);
     abel_arena_free(d->ctx.arena);
     memset(d, 0, sizeof(*d));

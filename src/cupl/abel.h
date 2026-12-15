@@ -110,6 +110,9 @@ const char *abel_lex_main_file(const abel_lexer *lx);
  * returns 1 and the value if name is a numeric constant */
 void abel_lex_set_constants(abel_lexer *lx, int (*fn)(void *ctx, const char *name, long *value),
                             void *ctx);
+/* for @setsize: returns 1 and the number of elements if name is a set
+ * constant or a signal (called with the context of the constants) */
+void abel_lex_set_widths(abel_lexer *lx, int (*fn)(void *ctx, const char *name, long *value));
 
 /* -------------------------------------------------------------- messages */
 
@@ -167,6 +170,8 @@ int abel_n_special(abel_net *n, int as);
 /* whether a node is .X. or another special constant */
 int abel_n_is_dc(const abel_net *n, int a);
 int abel_n_ref(abel_net *n, int sig, int ext);
+/* make every reference to a signal s < count one to map[s] */
+void abel_net_remap(abel_net *n, const int *map, int count);
 int abel_n_not(abel_net *n, int a);
 int abel_n_and(abel_net *n, int a, int b);
 int abel_n_or(abel_net *n, int a, int b);
@@ -235,6 +240,8 @@ typedef struct {
     int pin;                    /* pin or node number, 0 if none */
     int active_low;
     unsigned attrs;             /* AA_* */
+    int inst;                   /* instance of a functional block (1-based), 0 top */
+    int port;                   /* declared as a pin of its functional block */
     const char *file;
     int line;
 } abel_signal;
@@ -271,6 +278,13 @@ typedef struct {
     int line;
 } abel_vectors;
 
+/* an instance of a functional block: its signals are named path/name */
+typedef struct {
+    char *path;                 /* instance names from the top, joined by '/' */
+    char *module;
+    int parent;                 /* enclosing instance, 0 for the top module */
+} abel_inst;
+
 typedef struct {
     abel_ctx ctx;
     char *module;
@@ -285,7 +299,16 @@ typedef struct {
     int dcset;                  /* @dcset was in effect somewhere */
     abel_vectors *vecs;
     int nvecs, capvecs;
+    long *fuse_num;             /* the fuses section: fuse numbers and values */
+    unsigned char *fuse_val;
+    int nfuses, capfuses;
+    const char *fuses_file;
+    int fuses_line;
+    abel_inst *insts;           /* insts[0] is unused */
+    int ninsts, capinsts;
     abel_lexer *lexer;          /* owns the file names of messages */
+    abel_lexer **sublexers;     /* lexers of the functional blocks */
+    int nsublexers, capsublexers;
 } abel_design;
 
 /* parse one module (the first, or the one named) */

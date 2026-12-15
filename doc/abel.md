@@ -49,7 +49,12 @@ This release covers the core of the language:
 | `truth_table` with `->` and `:>` | yes (see [Truth tables](#truth-tables)) |
 | `state_diagram` with `state`, `goto`, `if`-`then`-`else`, `case`-`endcase`, `with`, state outputs and `-> state_out` | yes (see [State diagrams](#state-diagrams)) |
 | `macro`, `@const`, `@if`, `@ifdef`, `@ifndef`, `@ifb`, `@ifnb`, `@ifiden`, `@ifniden`, `@include`, `@repeat`, `@irp`, `@irpc`, `@expr` | yes (see [Macros and directives](#macros-and-directives)) |
-| `@setsize`, `fuses`, `xor_factors`, `library`, `interface`, `functional_block`, symbolic states (`state_register`, `async_reset`, `sync_reset`) | not supported yet; reported as errors (`library`, `property` and `options` are ignored with a warning) |
+| `interface`, `functional_block` | yes (see [Functional blocks](#functional-blocks)) |
+| symbolic states: `state_register`, `state`, `async_reset`, `sync_reset` | yes (see [Symbolic states](#symbolic-states)) |
+| `@setsize` | yes |
+| `fuses` | yes, on devices without a fitter (see [Fuses](#fuses)) |
+| `xor_factors` | read and not used, with a warning: the factors do not change the logic |
+| `library`, `property`, `options` | ignored with a warning |
 
 ## Macros and directives
 
@@ -83,6 +88,77 @@ both macro (x, y) { (?x & ?y) };
 
 Messages about text from a macro or block give the line where it was
 expanded.
+
+## Functional blocks
+
+A module can use other modules as functional blocks:
+
+```text
+cnt4 interface (clk, rst, en=1 -> q3..q0);
+c1 functional_block cnt4;
+equations
+c1.[clk, rst] = [clk, rst];
+[q3..q0] = c1.[q3..q0];
+```
+
+* The module comes from the same file, from `cnt4.abl` beside it (in
+  any case), or from another `.abl` file beside it that declares it.
+  Blocks may use further blocks.
+* `instance.name` is any pin or node of the block; `instance.[a, b]`
+  and `[instance.a7..instance.a0]` name several. Inside
+  `instance.[...]` a name that is not the block's is the module's own.
+* An input that nothing drives takes the default value of the block's
+  own `interface` statement, or of the `interface` declaration of the
+  module that uses it, which wins. A pin of a block that is used but
+  that nothing drives is an error.
+* The design is flattened: the signals of a block are named
+  `instance/name` (`instance_name` in the CUPL source). An input port
+  wired to a signal becomes that signal. An output port that drives a
+  pin of the top module (`q = c1.q;`) becomes that pin, with the
+  block's equations, dot extensions and attributes, so a register of a
+  block is the register at the pin. Other registered signals of a block
+  are buried registers (`PINNODE`), which only the devices with a fitter
+  have; combinational ones are intermediate variables.
+* The pin and node numbers, the `device` statement and the test vectors
+  of a block are not used.
+
+## Symbolic states
+
+```text
+sreg state_register;
+idle, run, done state;
+equations
+sreg.clk = clk;
+state_diagram sreg
+  async_reset idle: ar;
+  state idle: if go then run;
+  ...
+```
+
+The states take the values given in their declaration, the others the
+lowest free values in the order they are declared: the first state is 0,
+which is where the registers start. The state register becomes buried
+registers named after it (`sreg_1`, `sreg_0`), so it needs a device with
+a fitter. `async_reset state: condition;` resets or presets each of its
+registers to the state's value while the condition holds;
+`sync_reset state: condition;` makes the state the next state. Both may
+stand inside the state diagram or after it. In test vectors, the state
+register is a set of nodes, which are skipped; a state named in the
+header is a constant and its column is not checked.
+
+## Fuses
+
+```text
+fuses
+  [2056..2071] = 'V1';  " the user signature of a GAL16V8
+  3552 = 1;
+```
+
+A `fuses` section sets fuses of the JEDEC fuse map after the equations:
+a value for several fuses gives the last one its least significant bit,
+and 1 is a blown fuse. The front end writes them as CUPL `FUSE()`
+statements, at most 299. The devices with a fitter (ATF150x, XC9500,
+ispMACH 4000) get their fuse map from the fitter and do not take them.
 
 ## Devices
 
@@ -302,8 +378,9 @@ don't-care set is still not used for minimization yet: the outputs are
   `else` right after a `when` equation without its `;`, a `title`
   before `module`, a string opened with `` ` `` and closed with `'`,
   `name property '...';`, the module's own `interface (...)`
-  statement, which is ignored, `in` as a name, `.ck` for `.clk`, and
-  declarations of set names such as `[a3..a0] pin 2..5;`.
+  statement, which is ignored when the module is compiled by itself,
+  `in` as a name, `.ck` for `.clk`, a lone `;` among the declarations,
+  and declarations of set names such as `[a3..a0] pin 2..5;`.
 * `'xor'`, `'keep'`, `'collapse'`, `'retain'`, `'pos'`, `'neg'` and
   `'dc'` do not change the logic; the CUPL minimizer chooses the
   implementation.

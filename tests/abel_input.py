@@ -372,6 +372,118 @@ t0.d = !t1 & !t0 & a # !t1 & t0 & !b;
 y = !a & !b # a & b;
 z = !a & !b;
 '''),
+    # functional blocks: inputs wired, one left to its default, outputs
+    # that become the registers of the pins they drive, an interconnect
+    # between two instances, and a block that uses another block
+    ('hierarchy', 'g22v10', r'''
+module hierarchy
+clk, rst, a, b pin 1, 2, 3, 4;
+q3..q0 pin 23..20 istype 'reg';
+y, z pin 19, 18 istype 'com';
+cnt4 interface (clk, rst, en=1 -> q3..q0);
+cmp2 interface ([x1, x0], [w1, w0] -> eq);
+c1 functional_block cnt4;
+e1, e2 functional_block cmp2;
+equations
+c1.[clk, rst] = [clk, rst];
+[q3..q0] = c1.[q3..q0];
+e1.[x1, x0] = c1.[q1, q0];
+e1.[w1, w0] = [a, b];
+y = e1.eq;
+e2.[x1..x0] = [c1.q3..c1.q2];
+e2.[w1, w0] = [b, a & y];
+z = e2.eq;
+end hierarchy
+
+module cnt4
+interface (clk, rst, en=1 -> q3..q0);
+clk, rst, en pin 1, 2, 3;
+q3..q0 pin 14..17 istype 'reg';
+Q = [q3..q0];
+equations
+Q.clk = clk;
+when rst then Q := 0;
+else when en then Q := Q + 1;
+else Q := Q;
+test_vectors ([clk, rst] -> Q)
+ [.c., 1] -> 0;
+end cnt4
+
+module cmp2
+x1, x0, w1, w0 pin 1, 2, 3, 4;
+eq pin 15 istype 'com';
+bit interface (u, v -> e);
+b1, b0 functional_block bit;
+equations
+b1.[u, v] = [x1, w1];
+b0.[u, v] = [x0, w0];
+eq = b1.e & b0.e;
+end
+
+module bit
+u, v pin 1, 2;
+e pin 19 istype 'com';
+equations
+e = !(u $ v);
+end
+''', r'''
+PIN 1 = clk; PIN 2 = rst; PIN 3 = a; PIN 4 = b;
+PIN [23..20] = [q3..q0]; PIN 19 = y; PIN 18 = z;
+q3.d = !rst & (q3 $ (q2 & q1 & q0));
+q2.d = !rst & (q2 $ (q1 & q0));
+q1.d = !rst & (q1 $ q0);
+q0.d = !rst & !q0;
+y = !(q1 $ a) & !(q0 $ b);
+z = !(q3 $ b) & !(q2 $ (a & y));
+'''),
+    # symbolic states: the first state is 0 and the register buried;
+    # async_reset and sync_reset name a state
+    ('symbolic', 'f1504plcc44', r'''
+module symbolic
+clk, go, ar, sr pin 43, 4, 5, 6;
+busy pin 8 istype 'com';
+sreg state_register;
+idle, run, done state;
+equations
+sreg.clk = clk;
+state_diagram sreg
+  async_reset idle: ar;
+  state idle: if go then run;
+  state run: busy = 1; goto done;
+  state done: busy = 1; if !go then idle else done;
+  sync_reset done: sr;
+end
+''', r'''
+PIN 43 = clk; PIN 4 = go; PIN 5 = ar; PIN 6 = sr;
+PIN 8 = busy;
+PINNODE = s1; PINNODE = s0;
+s1.d = sr # !s1 & s0 # s1 & !s0 & go;
+s0.d = !sr & !s1 & !s0 & go;
+s1.ck = clk; s0.ck = clk;
+s1.ar = ar; s0.ar = ar;
+busy = !s1 & s0 # s1 & !s0;
+'''),
+    # @setsize counts the elements of a set; xor_factors are read and
+    # do not change the logic
+    ('setsize', 'g22v10', r'''
+module setsize
+a7..a0 pin 2..9;
+y3..y0 pin 23..20 istype 'com';
+z pin 19 istype 'com,xor';
+A = [a7..a0];
+high macro (s) {?s[@setsize(?s);-1..@setsize(?s);/2]};
+xor_factors
+z = a0 & a1;
+equations
+[y3..y0] = high(A);
+z = (@setsize [a1, a0, [a3..a2], A[7..5]]; == 7) & (a0 $ a1);
+end
+''', r'''
+PIN [2..9] = [a7..a0];
+PIN [23..20] = [y3..y0]; PIN 19 = z;
+[y3..y0] = [a7..a4];
+z = a0 $ a1;
+'''),
 ]
 
 # (ABEL-HDL source, device or None, expected message)
@@ -395,6 +507,17 @@ ERRORS = [
      'e.abl:7: error: 2 outputs, but a value of 3 elements'),
     ('module e\ndevice \'P22V10\';\na pin 2;\ny pin 23;\nequations\ny = a\nend\n', None,
      "e.abl:7: error: ';' expected, found 'end'"),
+    ('module e\na pin 2;\ny pin 23;\nx functional_block nothere;\nequations\ny = a;\nend\n',
+     'g22v10', 'e.abl:4: error: the module nothere of the functional block x is not found'),
+    ('module e\na pin 2;\ny pin 23;\nx functional_block e;\nequations\ny = a;\nend\n',
+     'g22v10', 'e.abl:4: error: the module e contains itself'),
+    ('module e\na pin 2;\ny pin 23;\nx functional_block f;\nequations\ny = x.v;\nend\n'
+     'module f\nu pin 1;\nv pin 2;\nequations\nv = u;\nend\n',
+     'g22v10', 'error: x/u, a pin of a functional block, is used but nothing drives it'),
+    ('module e\na pin 2;\ny pin 23;\ns0 state;\nequations\ny = a;\nend\n', 'g22v10',
+     'e.abl:4: error: symbolic states need a state_register declaration before them'),
+    ('module e\na pin 2;\ny pin 3 istype \'com\';\nfuses\n3552 = 1;\nequations\ny = a;\nend\n',
+     'f1502plcc44', 'e.abl:4: error: the fitter writes the fuse map of f1502plcc44'),
 ]
 
 
@@ -448,6 +571,39 @@ C0110LHLHZ
 01010NHNNN
 C0010LNNNN
 """
+
+
+def check_fuses(cupl, library, root):
+    """A fuses section sets fuses of the JEDEC map; returns the failures."""
+    work = root / 'fuses'
+    work.mkdir()
+    (work / 'f.abl').write_text("""module f
+device 'P16V8C';
+a, b pin 2, 3;
+y pin 19 istype 'com';
+fuses
+  [2056..2071] = 'V1';
+  [2072, 2073] = [1, 1];
+equations
+y = a & b;
+end
+""")
+    rc, out = run([cupl, '-j', '-u', library, 'f.abl'], work)
+    jed = work / 'f.jed'
+    fuses = {}
+    for field in (jed.read_text() if jed.exists() else '').split('*'):
+        field = field.strip()
+        if field.startswith('L'):
+            start, bits = field[1:].split(None, 1)
+            for i, bit in enumerate(bits.replace('\n', '').replace(' ', '')):
+                fuses[int(start) + i] = bit
+    want = format(0x5631, '016b') + '11'
+    got = ''.join(fuses.get(2056 + i, '?') for i in range(18))
+    if rc != 0 or got != want:
+        print(f'fuses: fuses 2056..2073 are {got}, not {want}\n{out[-2000:]}')
+        return 1
+    print('fuses: set')
+    return 0
 
 
 def check_devices(cupl, library, root):
@@ -601,6 +757,7 @@ def main():
                 print(f'{name}: {out.strip().splitlines()[-1]}')
         failures += check_vectors(cupl, library, root)
         failures += check_devices(cupl, library, root)
+        failures += check_fuses(cupl, library, root)
         for index, (abel, device, expected) in enumerate(ERRORS):
             work = root / f'error{index}'
             work.mkdir()

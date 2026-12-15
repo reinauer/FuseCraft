@@ -289,6 +289,15 @@ int abel_n_special(abel_net *n, int as)
 int abel_n_is_dc(const abel_net *n, int a) { return n->nodes[a].op == AN_DC; }
 int abel_n_ref(abel_net *n, int sig, int ext) { return net_make(n, AN_REF, sig, ext); }
 
+void abel_net_remap(abel_net *n, const int *map, int count)
+{
+    for (int id = 0; id < n->count; id++) {
+        abel_node *x = &n->nodes[id];
+        if (x->op == AN_REF && x->a >= 0 && x->a < count) x->a = map[x->a];
+    }
+    net_rehash(n, n->hcap);
+}
+
 /* a don't care is read as 0 inside logic */
 #define LAST_SPECIAL (2 + AS_SV - 1)
 static int plain(int a) { return a >= 2 && a <= LAST_SPECIAL ? 0 : a; }

@@ -50,6 +50,7 @@ struct abel_lexer {
     char *str;                  /* the last string token */
     int radix;
     int (*constant)(void *ctx, const char *name, long *value);
+    int (*width)(void *ctx, const char *name, long *value);
     void *constant_ctx;
     int alternate;
     int dcset;
@@ -183,6 +184,11 @@ void abel_lex_set_constants(abel_lexer *lx, int (*fn)(void *ctx, const char *nam
 {
     lx->constant = fn;
     lx->constant_ctx = ctx;
+}
+
+void abel_lex_set_widths(abel_lexer *lx, int (*fn)(void *ctx, const char *name, long *value))
+{
+    lx->width = fn;
 }
 
 const char *abel_lex_main_file(const abel_lexer *lx) { return lx->main_file; }
@@ -884,6 +890,93 @@ static long constant_expression(abel_lexer *lx, abel_tok *t)
     return cexpr(lx, t, 0);
 }
 
+/* the number in the name of a range a0..a7 */
+static int range_number(const char *name, size_t *prefix, long *value)
+{
+    size_t n = strlen(name), i = n;
+    while (i > 0 && isdigit((unsigned char)name[i - 1])) i--;
+    if (i == n || i == 0) return 0;
+    *prefix = i;
+    *value = strtol(name + i, NULL, 10);
+    return 1;
+}
+
+static int is_op_tok(const abel_tok *t, int id) { return t->type == AT_OP && t->id == id; }
+
+/* the number of elements of a set, for @setsize: *t is its first token
+ * and is left on the token after it */
+static long set_size(abel_lexer *lx, abel_tok *t, int depth)
+{
+    if (depth > 32) {
+        lex_error(lx, "@setsize: the set is nested too deeply");
+        return 0;
+    }
+    if (is_op_tok(t, AO_LPAREN)) {
+        ctok(lx, t);
+        long v = set_size(lx, t, depth + 1);
+        if (is_op_tok(t, AO_RPAREN)) ctok(lx, t);
+        else lex_error(lx, "')' expected");
+        return v;
+    }
+    if (t->type == AT_IDENT) {
+        char first[ABEL_NAME_MAX];
+        snprintf(first, sizeof(first), "%s", t->text);
+        ctok(lx, t);
+        if (is_op_tok(t, AO_RANGE)) {
+            /* a0..a7 */
+            ctok(lx, t);
+            size_t pa = 0, pb = 0;
+            long a = 0, b = 0;
+            if (t->type != AT_IDENT || !range_number(first, &pa, &a) ||
+                !range_number(t->text, &pb, &b) || pa != pb || strncmp(first, t->text, pa)) {
+                lex_error(lx, "@setsize: a range of names expected");
+                return 0;
+            }
+            ctok(lx, t);
+            return (a > b ? a - b : b - a) + 1;
+        }
+        if (is_op_tok(t, AO_LBRACK)) {
+            /* s[7..4] */
+            ctok(lx, t);
+            long a = cexpr(lx, t, 0), b = a;
+            if (is_op_tok(t, AO_RANGE)) {
+                ctok(lx, t);
+                b = cexpr(lx, t, 0);
+            }
+            if (is_op_tok(t, AO_RBRACK)) ctok(lx, t);
+            else lex_error(lx, "']' expected");
+            return (a > b ? a - b : b - a) + 1;
+        }
+        long v = 1;
+        if (lx->width && lx->width(lx->constant_ctx, first, &v)) return v;
+        lex_error(lx, "@setsize: %s is not a declared set or signal", first);
+        return 0;
+    }
+    if (is_op_tok(t, AO_LBRACK)) {
+        long count = 0;
+        ctok(lx, t);
+        while (!is_op_tok(t, AO_RBRACK) && t->type != AT_EOF) {
+            if (t->type == AT_IDENT || is_op_tok(t, AO_LBRACK) || is_op_tok(t, AO_LPAREN)) {
+                count += set_size(lx, t, depth + 1);
+            } else {
+                /* a number or another single element */
+                count++;
+                ctok(lx, t);
+            }
+            /* the rest of an element, up to the next ',' */
+            while (!is_op_tok(t, AO_COMMA) && !is_op_tok(t, AO_RBRACK) && t->type != AT_EOF)
+                ctok(lx, t);
+            if (is_op_tok(t, AO_COMMA)) ctok(lx, t);
+        }
+        if (is_op_tok(t, AO_RBRACK)) ctok(lx, t);
+        else lex_error(lx, "']' expected");
+        return count;
+    }
+    /* a number or a special constant is one element */
+    ctok(lx, t);
+    return 1;
+}
+
 /* the {block} after an expression: *t is its '{' */
 static char *block_after(abel_lexer *lx, abel_tok *t, int *line)
 {
@@ -1036,6 +1129,20 @@ static int text_directive(abel_lexer *lx, const char *word)
         }
         free(text);
         free(prefix);
+        return 1;
+    }
+    if (!strcmp(word, "setsize")) {
+        /* the number of elements of a set, as a decimal number */
+        ctok(lx, &t);
+        long v = set_size(lx, &t, 0);
+        if (!(t.type == AT_OP && t.id == AO_SEMI)) {
+            lex_error(lx, "';' expected after @setsize");
+            lx->pending = t;
+            lx->have_pending = 1;
+        }
+        char text[40];
+        snprintf(text, sizeof(text), " ^d%ld ", v);
+        push_copy(lx, text, file, lx->in ? lx->in->line : 0);
         return 1;
     }
     if (!strcmp(word, "repeat")) {
