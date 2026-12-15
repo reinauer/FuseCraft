@@ -17,7 +17,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = json.loads((ROOT / "cmake/macos-qt.json").read_text())
 TOOLS = ("lincupl", "linsim", "cupl", "csim", "cbld", "backpin", "cfitr",
-         "jedinspect", "jededit", "jedcompare", "jedsim", "jed2pld", "jed2svf", "fit1502", "fit1504", "fit1508",
+         "jedinspect", "jededit", "jedcompare", "jedsim", "jed2atf", "jed2pld", "jed2svf", "fit1502", "fit1504", "fit1508",
          "xc95fit", "machfitr")
 MAGIC = {bytes.fromhex(value) for value in
          ("feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca")}

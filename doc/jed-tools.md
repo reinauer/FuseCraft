@@ -3,7 +3,8 @@
 `jedinspect`, `jededit`, `jedcompare`, `jedsim` and `jed2svf` use
 LinCUPL's shared JEDEC reader. `jedcompare` and `jedsim` also use csim's
 device decoder, binder and evaluator. The command-line tools also include the
-`jed2pld` compatibility converter. `jedinspect`, `jedcompare` and `jedsim` never modify
+`jed2pld` compatibility converter and `jed2atf`, which converts MAX 7000
+programming files into ATF150x fuse maps. `jedinspect`, `jedcompare` and `jedsim` never modify
 their input files or create simulation output files; `jededit` writes the
 file it is told to write and nothing else.
 
@@ -1855,6 +1856,8 @@ power; its logic reads as with the bit on.
 Unknown cell modes, conflicting selections and use of reserved JTAG
 pins can prevent recovery. Use `jedinspect --pof` to check the stream
 in that case. There is no native fitter or electrical simulation.
+`jed2atf` converts EPM7032, EPM7064 and EPM7128 designs for the
+ATF150x; see [Converting MAX 7000 programming files](#converting-max-7000-programming-files).
 
 ### Altera MAX 9000
 
@@ -2114,6 +2117,105 @@ is absent. Other devices may need the full library. An explicit
 `-u LIBRARY` must resolve. MAPL128 and MAPL144 support stepping and
 equation export. Native MAPL fitting requires external software.
 
+
+## Converting MAX 7000 programming files
+
+```sh
+jed2atf board.pof                         # board.atf.jed
+jed2atf -o board.jed --slew slow board.pof
+jed2atf --keep work --place free board.pof
+```
+
+The ATF1502, ATF1504 and ATF1508 take the place of an EPM7032, EPM7064
+or EPM7128 in the same package: the pins and the macrocell behind each
+pin are the same, but the fuse maps are not. `jed2atf` reads the
+programming file of the EPM part and writes the fuse map of the ATF150x:
+
+| Input | Output | Packages |
+| --- | --- | --- |
+| EPM7032S, EPM7032AE | ATF1502AS, ATF1502ASV | PLCC44, TQFP44 |
+| EPM7064S, EPM7064AE | ATF1504AS, ATF1504ASV | PLCC44, TQFP44, PLCC84, TQFP100 |
+| EPM7128S, EPM7128AE | ATF1508AS, ATF1508ASV | PLCC84, TQFP100, PQFP100, PQFP160 |
+
+The 5 V S parts become AS parts, the 3.3 V AE parts ASV parts; the two
+versions have the same fuse map, and `--tech` names the one to report.
+The 2.5 V B parts have no ATF150x counterpart and are refused, as are
+the larger dies and the FBGA and TQFP144 packages.
+
+The conversion has three steps:
+1. The [MAX 7000 reader](#altera-max-7000) of `jedsim` decodes the
+   programming file. A cell mode or route it does not know stops the
+   conversion with its message; nothing is guessed.
+2. The logic becomes a cupl design for the ATF150x: every pin keeps its
+   number, and every buried macrocell keeps its number as a `Pinnode`
+   (macrocell n is `Pinnode 600+n` in both families). A cell that drives
+   its own pin is written as that pin. Shared expanders become nodes
+   that the fitter puts on foldback terms or folds into the sums;
+   parallel expanders are part of the sums, which the fitter builds with
+   cascaded product terms where they need more than five. cupl compiles
+   the design and runs the ATF150x fitter. `--place free` lets the
+   fitter choose the buried macrocells; with `--place auto`, the
+   default, it does so only when the design does not fit with the
+   macrocells of the input.
+3. `jedcompare --registers` (see [Matching registers](#matching-registers))
+   proves the new map equivalent to the programming file, from power-up
+   on. Only a proven map is written. `--allow-unproven` writes it
+   anyway, with a warning and exit status 3.
+
+`--keep DIR` keeps the cupl design, the fit report and the cupl log.
+
+The options of the ATF150x take defaults for a replacement:
+
+| Option | Default | |
+| --- | --- | --- |
+| `--jtag auto\|on\|off` | auto | The JTAG port stays, so that the part can be programmed in the circuit, unless the design uses one of its pins: then they are I/O pins as in the input. |
+| `--keeper on\|off` | on | Bus keepers hold the I/O pins, so that pins the design does not drive do not float. |
+| `--power-reset on\|off` | on | The registers start at 0 after power-up, as they do in the EPM part. |
+| `--slew fast\|slow` | fast | Output slew rate of all outputs. |
+| `--security on\|off` | off | The security fuse. |
+| `--cascade on\|off` | on | Cascaded product terms for sums of more than five products. Without the option, a design that does not fit or is not proven with them is fitted again without; the summary then says "no cascades". |
+| `--unused float\|ground` | float | Unused pins that the programming file drives low: left undriven, or driven low as well. |
+
+With the JTAG port kept, TDI and TMS get their pull-ups. Pins that the
+programming file drives low only because the design does not use them
+are left to the bus keepers; the summary lists them, and the proof
+leaves them out unless `--unused ground` drives them low too. Open-drain
+outputs stay open drain. The summary names the target, the macrocells,
+product terms and foldback terms the fit takes, and the proof.
+
+Not carried over: the timing (the ATF150x has its own delays, see the
+path delays of the fit report), slew rates per pin, the bus keepers and
+pull-ups of an AE part and the security setting of the programming file
+(the reader refuses a programming file with security set).
+
+### From an EPM7128S to an ATF1508AS in the circuit
+
+An EPM7128SLC84 design on a board with a JTAG header:
+
+```sh
+jed2atf -o board.jed board.pof
+jed2svf board.jed                         # board.svf
+openocd -f interface/ftdi/um232h.cfg \
+        -c 'transport select jtag; adapter speed 1000' \
+        -c 'jtag newtap atf1508 tap -irlen 10 -expected-id 0x0150803f' \
+        -c 'init; svf -tap atf1508.tap -progress board.svf; shutdown'
+```
+
+`jed2atf` prints, for example:
+
+```text
+board.jed: epm7128splcc84 -> f1508ispplcc84 (ATF1508AS), JTAG on, macrocells as in the input
+  logic cells 112/128, product terms 205, foldbacks 0/128
+  equivalent from power-up: 19 outputs, 34 inputs, registers 90 and 90 (90 matched)
+```
+
+Use the interface configuration of the JTAG adapter at hand. The
+ATF1508ASV answers with the IDCODE `0x0151803f`. The SVF file checks the
+IDCODE, erases the device, programs it and verifies it; see
+[ATF150x files](#atf150x-files). The JTAG port of the EPM part and that
+of the ATF150x are on the same pins, so a board that programmed the EPM
+part in the circuit can program the ATF150x. This sequence has not been
+tried on hardware here.
 
 ## JTAG programming files
 
