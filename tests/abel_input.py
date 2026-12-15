@@ -489,6 +489,47 @@ def check_vectors(cupl, library, root):
     if rc == 0 or 'user expected (H) for y1' not in out + (work / 'vec.so').read_text():
         print(f'vectors: a wrong expectation was not reported\n{out[-3000:]}')
         failures += 1
+    # a .X. in the header is a column that is not used; an input no
+    # vector names is held at 0
+    (work / 'vec2.abl').write_text("""module vec2
+a, b, c pin 2, 3, 4;
+y pin 19 istype 'com';
+X = .X.;
+A = [a, X, b];
+equations
+y = a & b & !c;
+test_vectors (A -> [y])
+ [1, 0, 1] -> 1;
+ [0, 1, 1] -> 0;
+end
+""")
+    rc, out = run([cupl, '-j', '-s', '-u', library, 'g16v8', 'vec2.abl'], work)
+    si2 = work / 'vec2.si'
+    if rc != 0 or 'ORDER: a, b, y, c;' not in (si2.read_text() if si2.exists() else ''):
+        print(f'vectors: a .X. column was not left out\n{out[-3000:]}')
+        failures += 1
+    # .P. preloads registers of any polarity
+    (work / 'vec3.abl').write_text("""module vec3
+clk, a pin 1, 2;
+q1 pin 23 istype 'reg,invert';
+q0 pin 22 istype 'reg,buffer';
+!q2 pin 21 istype 'reg';
+Q = [q2, q1, q0];
+equations
+Q.clk = clk;
+Q := Q;
+test_vectors ([clk, a, Q] -> Q)
+ [.P., 0, 5] -> .X.;
+ [0, 0, .X.] -> 5;
+ [.C., 0, .X.] -> 5;
+ [.P., 0, 2] -> .X.;
+ [.C., 0, .X.] -> 2;
+end
+""")
+    rc, out = run([cupl, '-j', '-s', '-u', library, 'g22v10', 'vec3.abl'], work)
+    if rc != 0:
+        print(f'vectors: preload failed\n{out[-3000:]}\n' + (work / 'vec3.so').read_text()[-2000:])
+        failures += 1
     # without test vectors the generated file goes away
     source.write_text(VECTORS_ABEL.lstrip().split('test_vectors')[0] + 'end vec\n')
     rc, out = run([cupl, '-j', '-u', library, 'g22v10', source], work)

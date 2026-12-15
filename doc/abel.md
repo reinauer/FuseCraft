@@ -257,16 +257,23 @@ test_vectors ([clk, rst] -> [q1, q0])
 | `.C.`, `.K.` | pulse 0-1-0, 1-0-1 | |
 | `.U.`, `.D.` | goes to 1, to 0 | |
 | `.F.` | not driven | |
+| `.P.` | preloads the registers given as inputs of the same vector | |
 
 Values are those of the signals, so an active-low output (`!y pin`)
 expected at 1 is a low pin. A set in the header takes one value for
 the whole set: with `Q = [q1, q0]`, the header `[clk, Q]` takes
 `[.C., 2]`. Several `test_vectors` sections are written
 one after the other, in one set of columns; a signal a section leaves
-out keeps its last input level (unknown before it has one) or is not
-checked. Test vectors check
-pins; nodes in them are skipped with a warning, and `.P.` (preload) is
-not supported.
+out keeps its last input level (0 before it has one) or is not
+checked. Inputs that no vector names are held at 0, like `.X.`
+inputs. A `.X.` in the
+header (`Address = [a15..a12, X, X];`) is a column that is not used. A
+signal that is an input and an output of the same section is checked
+where its output value is given and otherwise driven, if it is a
+combinational output with an output enable. Test vectors
+check pins; nodes in them are skipped with a warning. The registers of
+PALs of fixed polarity start unknown in csim, as in the device, so
+vectors that rely on a power-up state fail there.
 
 A `<name>.si` that was not written from ABEL-HDL is never overwritten:
 the compiler warns and simulates that file. A generated one is removed
