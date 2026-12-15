@@ -16,8 +16,9 @@ fitters and simulation tools handle the resulting design. See
 supported hardware and examples. Yosys synthesizes Verilog; VHDL uses GHDL
 followed by Yosys.
 
-ABEL-HDL modules (`.abl`) compile for the GAL16V8, GAL20V8, GAL22V10 and
-ATF150x through the same compiler; see [ABEL-HDL designs](doc/abel.md).
+ABEL-HDL modules (`.abl`) compile for the GAL16V8, GAL20V8, GAL22V10, the
+PALs of fixed polarity, the ATF150x, XC9500 and ispMACH 4000 through the
+same compiler; see [ABEL-HDL designs](doc/abel.md).
 
 PALASM designs (`.pds`) for PAL and GAL devices compile the same way: cupl
 translates them to CUPL source first. See [PALASM designs](doc/palasm.md).

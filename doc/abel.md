@@ -56,6 +56,9 @@ This release covers the core of the language:
 | GAL20V8 | `g20v8`, `g20v8lcc` and the mode variants | `P20V8`, `P20V8R/C/S/AS/MA/MS`, `GAL20V8`, `ATF20V8B` |
 | GAL22V10 | `g22v10`, `g22v10lcc`, `p22v10`, `p22v10lcc` | `P22V10`, `P22V10G`, `GAL22V10`, `ATF22V10C`; `P22V10GC` and `P22V10LCC` for PLCC |
 | ATF1502/1504/1508 | `f1502...`, `f1504...`, `f1508...` | name the CUPL device, for example `device 'f1504plcc44';` |
+| PALs of fixed polarity | `p16l8`, `p16h8`, `p16r4`, `p16r6`, `p16r8`, `p20l8`, `p20l10`, `p20r4` ... (DIP) | `P16L8`, `P16R4`, `P20R8` ... |
+| XC9500, XC9500XL | `xc9536pc44` ... `xc95288xlpq208` | the CUPL device or the part number, for example `XC9572-7-PC84` |
+| ispMACH 4000 | `lc4032v-tq44` ... `lc4512c-tq176` | the CUPL device or the part number, for example `LC4256V-75T100I` |
 
 A `device` string that is a CUPL device name is used as it is.
 
@@ -95,7 +98,8 @@ the equations translate as follows:
 |---|---|---|
 | GAL22V10 | `'invert'`: inverted; otherwise not inverted | `'invert'` or `'buffer'` if given, else inverted when declared active low |
 | GAL16V8, GAL20V8 | always inverted (`'buffer'` cannot change this) | as on the GAL22V10 |
-| ATF150x | not inverted | not inverted |
+| ATF150x, XC9500, ispMACH 4000 | not inverted | not inverted |
+| PALs of fixed polarity | inverted (R types) | inverted (L and R types), not inverted (H types) |
 
 The choice matters where it is visible: a register resets to 0, so after
 power-up, `.AR` and `.SP` the pin shows *P*.

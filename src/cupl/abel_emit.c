@@ -44,7 +44,7 @@ static const char *const k_cupl_ext[CE_COUNT] = {
     ".ce", ".l", ".le",
 };
 
-enum { FAM_G16V8, FAM_G20V8, FAM_G22V10, FAM_F150X };
+enum { FAM_G16V8, FAM_G20V8, FAM_G22V10, FAM_F150X, FAM_PAL, FAM_CPLD };
 
 typedef struct {
     int family;
@@ -54,6 +54,7 @@ typedef struct {
     int clock_pin;              /* dedicated clock pin of a PAL-type device */
     int oe_pin;                 /* dedicated output enable of registered outputs */
     int ar_node, sp_node;       /* nodes of the global reset and preset terms */
+    int pal_p;                  /* FAM_PAL: the fixed inverter of the outputs, -1 none */
 } dev_traits;
 
 enum { ROLE_UNUSED, ROLE_INPUT, ROLE_COM, ROLE_REG, ROLE_LATCH, ROLE_INTERMEDIATE };
@@ -111,6 +112,7 @@ static const struct {
 static int device_traits(const char *dev, dev_traits *t)
 {
     memset(t, 0, sizeof(*t));
+    t->pal_p = -1;
     int lcc = strstr(dev, "lcc") != NULL;
     if (!strncmp(dev, "g16v8", 5) && !strstr(dev, "z8")) {
         t->family = FAM_G16V8;
@@ -137,6 +139,31 @@ static int device_traits(const char *dev, dev_traits *t)
         }
         return 1;
     }
+    /* XC9500, XC9500XL and ispMACH 4000, fitted by their own fitters */
+    if (!strncmp(dev, "xc95", 4) || !strncmp(dev, "lc4", 3)) {
+        t->family = FAM_CPLD;
+        t->fitter = 1;
+        t->has_io = 1;
+        t->exts = 1u << CE_D | 1u << CE_T | 1u << CE_CK | 1u << CE_OE | 1u << CE_AR |
+                  1u << CE_AP | 1u << CE_CE | 1u << CE_L | 1u << CE_LE;
+        return 1;
+    }
+    /* PALs of fixed polarity: p16l8, p16h8, p16r4, p20l10, p20r8 ... (DIP) */
+    int size = 0, count = 0;
+    char kind = 0, end = 0;
+    if (sscanf(dev, "p%d%c%d%c", &size, &kind, &count, &end) == 3 &&
+        (size == 10 || size == 12 || size == 14 || size == 16 || size == 18 || size == 20) &&
+        (kind == 'l' || kind == 'h' || kind == 'r' || kind == 'p')) {
+        t->family = FAM_PAL;
+        t->exts = 1u << CE_OE;
+        t->pal_p = kind == 'h' ? 0 : kind == 'p' ? -1 : 1;
+        if (kind == 'r') {
+            t->exts |= 1u << CE_D;
+            t->clock_pin = 1;
+            t->oe_pin = size == 20 ? 13 : 11;
+        }
+        return 1;
+    }
     if (!strncmp(dev, "f1502", 5) || !strncmp(dev, "f1504", 5) || !strncmp(dev, "f1508", 5)) {
         t->family = FAM_F150X;
         t->fitter = 1;
@@ -160,6 +187,43 @@ static int library_has(const char *library, const char *dev)
     return found;
 }
 
+/* An ordering code such as XC9572-7-PC84 or LC4256V-75T100I as the CUPL
+ * device (xc9572pc84, lc4256v-tq100); 0 when it is none of them. */
+static int part_number(const char *part, char *out, size_t size)
+{
+    char p[64];
+    size_t n = 0;
+    for (const char *c = part; *c && n + 1 < sizeof(p); c++)
+        if (!isspace((unsigned char)*c)) p[n++] = (char)toupper((unsigned char)*c);
+    p[n] = '\0';
+    int digits = 0, speed = 0, pins = 0;
+    char fam[8] = "", pkg[8] = "";
+    if (!strncmp(p, "XC95", 4)) {
+        const char *c = p + 4;
+        if (sscanf(c, "%d", &digits) != 1) return 0;
+        while (isdigit((unsigned char)*c)) c++;
+        int xl = !strncmp(c, "XL", 2) || !strncmp(c, "XV", 2);
+        if (xl) c += 2;
+        if (*c == '-' && isdigit((unsigned char)c[1])) {
+            c++;
+            while (isdigit((unsigned char)*c)) c++;
+        }
+        if (*c == '-') c++;
+        if (sscanf(c, "%7[A-Z]%d", pkg, &pins) != 2) return 0;
+        for (char *k = pkg; *k; k++) *k = (char)tolower((unsigned char)*k);
+        return snprintf(out, size, "xc95%d%s%s%d", digits, xl ? "xl" : "", pkg, pins) < (int)size;
+    }
+    if (!strncmp(p, "LC4", 3)) {
+        char num[8];
+        if (sscanf(p + 3, "%7[0-9]%7[A-Z]-%d%7[A-Z]%d", num, fam, &speed, pkg, &pins) != 5)
+            return 0;
+        if (strcmp(pkg, "T") && strcmp(pkg, "TN")) return 0;
+        for (char *k = fam; *k; k++) *k = (char)tolower((unsigned char)*k);
+        return snprintf(out, size, "lc4%s%s-tq%d", num, fam, pins) < (int)size;
+    }
+    return 0;
+}
+
 static int choose_device(emitter *e, const char *library, const char *cmdline, char *out,
                          size_t size)
 {
@@ -174,6 +238,10 @@ static int choose_device(emitter *e, const char *library, const char *cmdline, c
         if (!out[0]) {
             snprintf(out, size, "%s", d->device);
             for (char *c = out; *c; c++) *c = (char)tolower((unsigned char)*c);
+            char part[64];
+            if (library_has(library, out) != 1 && part_number(d->device, part, sizeof(part)) &&
+                library_has(library, part) == 1)
+                snprintf(out, size, "%s", part);
             if (library_has(library, out) != 1) {
                 abel_error(e->diag, d->device_file, d->device_line,
                            "unknown device '%s'; select one on the command line", d->device);
@@ -188,8 +256,10 @@ static int choose_device(emitter *e, const char *library, const char *cmdline, c
     if (!device_traits(out, &e->dev)) {
         abel_error(e->diag, d->device_file ? d->device_file : abel_lex_main_file(d->lexer),
                    d->device_line,
-                   "ABEL-HDL input supports the GAL16V8, GAL20V8, GAL22V10 and ATF1502/1504/1508 "
-                   "families; %s is not one of them", out);
+                   "ABEL-HDL input supports the GAL16V8, GAL20V8, GAL22V10, ATF1502/1504/1508, "
+                   "XC9500 and ispMACH 4000 families and the PALs of fixed polarity; "
+                   "%s is not one of them",
+                   out);
         return 0;
     }
     return 1;
@@ -382,13 +452,16 @@ static void classify(emitter *e)
                        "%s mixes the inputs of different flip-flop types", sg->name);
         /* polarity */
         int programmable = 1;
-        if (e->dev.family == FAM_F150X) {
+        if (e->dev.family == FAM_F150X || e->dev.family == FAM_CPLD) {
             programmable = 0;
             in->p = 0;
         } else if ((e->dev.family == FAM_G16V8 || e->dev.family == FAM_G20V8) &&
                    in->role != ROLE_COM && in->role != ROLE_INTERMEDIATE) {
             programmable = 0;
             in->p = 1;
+        } else if (e->dev.pal_p >= 0) {
+            programmable = 0;
+            in->p = e->dev.pal_p;
         }
         if (in->role == ROLE_INTERMEDIATE) {
             in->p = sg->active_low;
