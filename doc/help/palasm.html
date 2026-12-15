@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PALASM designs</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Help</a></p>
+<h1>PALASM designs</h1>
+
+<p>cupl compiles PALASM designs (<tt>.pds</tt>) for PAL and GAL devices.
+It translates the design into CUPL source, <tt>design.cupl</tt> next to
+the <tt>.pds</tt> file, and compiles that with the usual phases, so the
+JEDEC file, the <a href="output-files.html">other outputs</a> and the
+simulator work as they do for a <tt>.pld</tt> design.  The outputs are
+named after the source file (<tt>decoder.pds</tt> gives
+<tt>decoder.jed</tt>); the name on the <tt>CHIP</tt> line is not used for
+file names.  In LinCUPL a <tt>.pds</tt> file opens and compiles like a
+<tt>.pld</tt> file.</p>
+<pre class="shell">cupl -ja decoder.pds            # the device of the CHIP line
+cupl -ja g16v8 decoder.pds      # or the device on the command line</pre>
+
+<h2 id="design">A design</h2>
+<pre>TITLE    Address decoder
+PATTERN  DEC01
+REVISION A
+AUTHOR   J. Smith
+COMPANY  Example
+DATE     12/14/86
+
+CHIP DECODE PAL16L8
+
+; the pin list: one name per pin, in pin order
+A15 A14 A13 A12 /AS RW NC NC NC GND
+NC /ROM /RAM /IO NC NC NC NC NC VCC
+
+EQUATIONS
+
+ROM = A15 * A14 * AS
+RAM = /A15 * AS
+IO  = A15 * /A14 * AS
+IO.TRST = RW</pre>
+<p>The header lines become the CUPL header: <tt>PATTERN</tt> is the part
+number and <tt>AUTHOR</tt> the designer; <tt>TITLE</tt> is kept as a
+comment.  A colon after a header keyword (<tt>TITLE:</tt>) is
+accepted.</p>
+
+<h2 id="pins">Pins</h2>
+<p>The pins follow the <tt>CHIP</tt> line either as a pin list, one name
+for each pin in pin order (<tt>NC</tt> for an unused pin, <tt>GND</tt> and
+<tt>VCC</tt> for the supply pins), or as declarations:</p>
+<pre>PIN  1 CLK
+PIN  2 /RESET
+PIN 19 Q0   REGISTERED
+PIN 18 /Q1  REGISTERED
+PIN 17 Y    COMBINATORIAL
+PIN 10 GND</pre>
+<p>An output is registered when its equation uses <tt>:=</tt> or its
+declaration says <tt>REGISTERED</tt> (or <tt>REG</tt>);
+<tt>COMBINATORIAL</tt> and <tt>LATCHED</tt> are informational.  A pin list may leave out the two supply pins.  Names after
+the last pin of the package in a pin list, and <tt>NODE n name</tt>
+declarations, name buried nodes of the device.  A pin that no equation
+names is left out of the CUPL source as a comment.</p>
+<p>Names are not case sensitive.  A name that is a CUPL keyword
+(<tt>NAME</tt>, <tt>DATE</tt>, <tt>NODE</tt>, ...) gets a trailing
+underscore in the CUPL source, with a warning.</p>
+
+<h2 id="polarity">Polarity</h2>
+<p>A slash in front of a name in the pin list or a <tt>PIN</tt>
+declaration makes the pin active low: the signal is true when the pin is
+low.  A slash on the left side of an equation complements the equation.
+An output whose two slashes agree is active high:</p>
+<table>
+<tr><th>Pin</th><th>Equation</th><th>Pin level</th></tr>
+<tr><td><tt>Y</tt></td><td><tt>Y = A * B</tt></td><td>high when <tt>A * B</tt></td></tr>
+<tr><td><tt>/Y</tt></td><td><tt>Y = A * B</tt></td><td>low when <tt>A * B</tt></td></tr>
+<tr><td><tt>Y</tt></td><td><tt>/Y = A * B</tt></td><td>low when <tt>A * B</tt></td></tr>
+<tr><td><tt>/Y</tt></td><td><tt>/Y = A * B</tt></td><td>high when <tt>A * B</tt></td></tr>
+</table>
+<p>The CUPL source keeps every slash as a <tt>!</tt>
+(<tt>PIN 19 = !Y;</tt>, <tt>!Y = A &amp; B;</tt>), which CUPL reads the
+same way.  On a device with fixed output polarity (PAL16L8, PAL16R8) the
+compiler applies <a href="minimization.html#demorgan">DeMorgan's
+theorem</a> when the equation and the output disagree.  Signals in
+expressions are always the true signals: <tt>AS</tt> in the example is
+true when pin 5 is low.</p>
+<p>A registered output keeps the slash too: <tt>/Q := A * B</tt>
+becomes <tt>!Q.d = A &amp; B;</tt>, and the register holds
+<tt>A * B</tt>.  The registers of a 22V10 or a GAL power up and reset to
+0, so such a signal is true after power-up and reset, whatever the
+polarity of its pin.</p>
+
+<h2 id="equations">Equations</h2>
+<table>
+<tr><th>PALASM</th><th>CUPL</th><th>Meaning</th></tr>
+<tr><td><tt>Y = expr</tt></td><td><tt>Y = expr;</tt></td><td>combinational output</td></tr>
+<tr><td><tt>Q := expr</tt></td><td><tt>Q.d = expr;</tt></td><td>registered output</td></tr>
+<tr><td><tt>Y.TRST = expr</tt></td><td><tt>Y.oe = expr;</tt></td><td>output enable</td></tr>
+<tr><td><tt>Q.CLKF = expr</tt></td><td><tt>Q.ck = expr;</tt></td><td>clock, on devices with a clock term</td></tr>
+<tr><td><tt>Q.RSTF = expr</tt></td><td><tt>Q.ar = expr;</tt></td><td>reset (<tt>.sr</tt> where the reset is synchronous)</td></tr>
+<tr><td><tt>Q.SETF = expr</tt></td><td><tt>Q.ap = expr;</tt></td><td>preset (<tt>.sp</tt> where the preset is synchronous, as on the 22V10)</td></tr>
+<tr><td><tt>GLOBAL.RSTF = expr</tt></td><td><tt>Q.ar = expr;</tt> for each register</td><td>the shared reset (and <tt>.SETF</tt> preset) of a 22V10</td></tr>
+</table>
+<p><tt>GLOBAL</tt> is declared as the name after the last pin of a pin
+list or as a node (<tt>NODE 1 GLOBAL</tt>).  An output that is always
+registered (the PAL16R8 outputs) or that has a <tt>.CLKF</tt> equation is
+registered also when its equation is written with <tt>=</tt>.</p>
+<p>The operators are <tt>/</tt> (NOT), <tt>*</tt> (AND), <tt>+</tt> (OR),
+<tt>:+:</tt> (XOR) and <tt>:*:</tt> (XNOR), in this order of precedence:
+<tt>A + B :+: C</tt> is <tt>(A + B) :+: C</tt>, the form of the PAL20X
+devices.  <tt>VCC</tt>, <tt>GND</tt>, <tt>#b0</tt> and <tt>#b1</tt> are
+constants.  An equation may continue over several lines; a <tt>;</tt>
+starts a comment.  <tt>MINIMIZE_ON</tt> and <tt>MINIMIZE_OFF</tt> are
+accepted and change nothing: every equation is minimized.  A slash on a
+functional equation (<tt>/Q.CLKF</tt>) repeats the polarity of the
+output and does not complement the clock, enable, reset or preset.</p>
+<p>A <tt>.CLKF</tt> equation that names the dedicated clock pin, and a
+<tt>.TRST</tt> equation of a registered output that names the dedicated
+enable pin (pin 11 of a PAL16R8 or GAL16V8, pin 13 of a PAL20R8),
+describe what the device does anyway and are left out of the CUPL
+source.  A <tt>.TRST</tt> equation for an output without an enable term
+is left out with a warning.</p>
+
+<h2 id="devices">Devices</h2>
+<p>The <tt>CHIP</tt> line names the device by its CUPL name
+(<tt>g22v10</tt>) or by a part number: <tt>PAL16R4</tt>,
+<tt>PAL16L8A-2</tt>, <tt>AmPAL22V10</tt>, <tt>PALCE16V8</tt>,
+<tt>GAL22V10D</tt>, <tt>ATF16V8B</tt> or just <tt>22V10</tt>.  Speed and
+power grades are dropped.  A device on the command line replaces the one
+of the <tt>CHIP</tt> line, for example for a PLCC package
+(<tt>g22v10lcc</tt>).  A GAL16V8 or GAL20V8 design that reads one of the
+pins its simple mode has no input for is compiled in the mode with
+output enables.</p>
+<p id="mach">PALASM designs are compiled for PAL and GAL devices.  A
+<tt>.pds</tt> file whose <tt>CHIP</tt> line names a MACH device is a
+MachXL design; <tt>machxl</tt> from OpenMACHXL compiles those, and cupl
+says so instead of compiling it.</p>
+
+<h2 id="unsupported">Not supported</h2>
+<p><tt>STRING</tt>, <tt>GROUP</tt>, <tt>CASE</tt>, <tt>IF</tt>,
+<tt>STATE</tt> segments, vectors (<tt>D[0..7]</tt>), pins without a
+number (<tt>PIN ?</tt>) and other functional equations stop the
+translation with an error.  A <tt>SIGNATURE</tt> is not written to the
+JEDEC file, and the <tt>SIMULATION</tt> section is not translated; both
+give a warning.  Designs in the older format without keywords (no
+<tt>CHIP</tt> and <tt>EQUATIONS</tt>) are not read.</p>
+
+<h2 id="differences">Other differences</h2>
+<ul>
+<li><tt>-c</tt> writes <tt>design.pds</tt>, which is the source here: the
+option is ignored for PALASM designs, with a message.</li>
+<li>The minimization is cupl's: the fuse map has the function of the
+design, but its product terms can differ from those of another
+compiler.</li>
+<li>Outputs with programmable polarity keep the polarity the design
+gives.  When an equation needs more product terms than the output has,
+writing it complemented (<tt>/Y = ...</tt> for <tt>Y</tt>, or the other
+way round) can make it fit.</li>
+</ul>
+</body>
+</html>

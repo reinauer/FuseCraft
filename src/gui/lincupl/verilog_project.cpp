@@ -80,8 +80,12 @@ bool VerilogProject::isSource(const QString &path) {
            suffix.compare(QStringLiteral("sv"), Qt::CaseInsensitive) == 0 || isVhdl(path);
 }
 
+bool VerilogProject::isPalasm(const QString &path) {
+    return QFileInfo(path).suffix().compare(QStringLiteral("pds"), Qt::CaseInsensitive) == 0;
+}
+
 bool VerilogProject::isDesign(const QString &path) {
-    return isSource(path) ||
+    return isSource(path) || isPalasm(path) ||
            QFileInfo(path).suffix().compare(QStringLiteral("pld"), Qt::CaseInsensitive) == 0;
 }
 

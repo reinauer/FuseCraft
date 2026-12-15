@@ -45,7 +45,7 @@ int main(int argc, char *argv[]) {
 
     parser.addPositionalArgument(
         QStringLiteral("files"),
-        QStringLiteral("Optional CUPL, Verilog, VHDL, simulation, or output files to open at startup."),
+        QStringLiteral("Optional CUPL, PALASM, Verilog, VHDL, simulation, or output files to open at startup."),
         QStringLiteral("[files...]"));
 
 #ifdef LINCUPL_APP_STORE

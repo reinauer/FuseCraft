@@ -30,6 +30,7 @@ export interface BrowserPersistence {
 
 const sourceTypes = new Set([
   'pld',
+  'pds',
   'si',
   'inc',
   'dev',
@@ -59,6 +60,7 @@ const textTypes = new Set([
   'edf',
   'synth',
   'rtlmap',
+  'cupl',
   'pla',
 ]);
 const generatedTypes = new Set([
@@ -82,6 +84,7 @@ const generatedTypes = new Set([
   'edf',
   'synth',
   'rtlmap',
+  'cupl',
   'pdf',
 ]);
 const maxFile = 4 * 1024 * 1024;
@@ -106,7 +109,7 @@ function checkedSourcePath(path: string): string {
   checkedPath(path);
   if (!sourceTypes.has(suffix(path)))
     throw new Error(
-      'Choose a CUPL, Verilog, VHDL, vector, include, device, pins or JSON source file',
+      'Choose a CUPL, PALASM, Verilog, VHDL, vector, include, device, pins or JSON source file',
     );
   const directories = path.split('/').slice(0, -1);
   if (

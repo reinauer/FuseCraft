@@ -108,7 +108,7 @@ const useSaved = <T,>(key: string, initial: T) => {
 };
 function FileGlyph({ path }: { path: string }) {
   const ext = extension(path);
-  return ['pld', 'v', 'sv', 'vhd', 'vhdl'].includes(ext) ? (
+  return ['pld', 'pds', 'v', 'sv', 'vhd', 'vhdl'].includes(ext) ? (
     <FileCode2 size={15} className="source-icon" />
   ) : ext === 'si' ? (
     <Activity size={15} className="vector-icon" />
@@ -203,7 +203,13 @@ export default function App({
   const [vectorSource, setVectorSource] = useState('');
   const vectorCompanion = active.replace(
     /\.si$/i,
-    isRtl(target) && designStem(target) === active.replace(/\.si$/i, '') ? '.synth' : '.pld',
+    designStem(target) === active.replace(/\.si$/i, '')
+      ? isRtl(target)
+        ? '.synth'
+        : /\.pds$/i.test(target)
+          ? '.cupl'
+          : '.pld'
+      : '.pld',
   );
   const vectorSourceBuffer = buffers[vectorCompanion]?.text;
   const editorRef = useRef<MonacoEditor.IStandaloneCodeEditor | null>(null);
@@ -286,7 +292,7 @@ export default function App({
       }
       setTabs((t) => (t.includes(path) ? t : [...t, path]));
       setActive(path);
-      if (['pld', 'v', 'sv', 'vhd', 'vhdl'].includes(extension(path))) setTarget(path);
+      if (['pld', 'pds', 'v', 'sv', 'vhd', 'vhdl'].includes(extension(path))) setTarget(path);
       if (['fit', 'tal'].includes(extension(path))) {
         setTimingPath(path);
         setPane('timing');
@@ -335,14 +341,14 @@ export default function App({
         const initial = available.has(stored.active)
           ? stored.active
           : restored[0] ||
-            w.files.find((f) => ['pld', 'v', 'sv', 'vhd', 'vhdl'].includes(extension(f.path)))
+            w.files.find((f) => ['pld', 'pds', 'v', 'sv', 'vhd', 'vhdl'].includes(extension(f.path)))
               ?.path ||
             w.files[0]?.path;
         setTabs(restored);
         setTarget(
           available.has(stored.target)
             ? stored.target
-            : w.files.find((f) => ['pld', 'v', 'sv', 'vhd', 'vhdl'].includes(extension(f.path)))
+            : w.files.find((f) => ['pld', 'pds', 'v', 'sv', 'vhd', 'vhdl'].includes(extension(f.path)))
                 ?.path || '',
         );
         draftsLoaded.current = true;
@@ -600,7 +606,7 @@ export default function App({
         const nextTabs = state.current.tabs.map((tab) => (tab === path ? name : tab));
         const nextTarget =
           state.current.target === path
-            ? /\.(pld|v|sv|vhd|vhdl)$/i.test(name)
+            ? /\.(pld|pds|v|sv|vhd|vhdl)$/i.test(name)
               ? name
               : ''
             : state.current.target;
@@ -992,7 +998,9 @@ export default function App({
                       ? 'VHDL logic project'
                       : isRtl(target)
                         ? 'Verilog logic project'
-                        : 'CUPL logic project'}
+                        : /\.pds$/i.test(target)
+                          ? 'PALASM logic project'
+                          : 'CUPL logic project'}
                   </span>
                 </div>
               </div>

@@ -18,6 +18,7 @@
 #include "phase.h"
 #include "rtl_input.h"
 #include "abel_input.h"
+#include "palasm_input.h"
 
 #ifndef _WIN32
 #include <dirent.h>
@@ -95,6 +96,23 @@ static int has_single_flag(const char *s, char c)
             continue;
         }
         if (s[i] == c) return 1;
+    }
+    return 0;
+}
+
+/* Remove the single flag c; returns 1 if it was there */
+static int remove_single_flag(struct cupl_options *opt, char c)
+{
+    char *s = opt->flags;
+    for (size_t i = 0; s[i] != '\0'; i++) {
+        if (s[i] == 'k' || s[i] == 'm' || s[i] == 'z') {
+            if (s[i + 1] != '\0') i++;
+            continue;
+        }
+        if (s[i] == c) {
+            memmove(s + i, s + i + 1, strlen(s + i));
+            return 1;
+        }
     }
     return 0;
 }
@@ -1131,6 +1149,8 @@ int cupl_driver_run(const struct cupl_options *opt)
     if (!g_rtl_input[0] && cupl_is_abel_source(opt->source) &&
         cupl_prepare_abel(opt, g_rtl_input, sizeof(g_rtl_input), abel_device, sizeof(abel_device)))
         return 1;
+    int palasm = cupl_is_palasm_source(opt->source);
+    if (palasm && cupl_prepare_palasm(opt, g_rtl_input, sizeof(g_rtl_input))) return 1;
     struct cupl_options rtl_options;
     if (g_rtl_input[0]) {
         /* Legacy phases strip .pld when deriving artifact paths. Give them
@@ -1139,7 +1159,7 @@ int cupl_driver_run(const struct cupl_options *opt)
         rtl_options = *opt;
         char *dot = strrchr(rtl_options.source, '.');
         if (!dot || (size_t)(dot - rtl_options.source) + 5 > sizeof(rtl_options.source)) {
-            fprintf(stderr, "Verilog: the design path is too long.\n");
+            fprintf(stderr, "%s: the design path is too long.\n", palasm ? "PALASM" : "Verilog");
             return 1;
         }
         strcpy(dot, ".pld");
@@ -1147,6 +1167,9 @@ int cupl_driver_run(const struct cupl_options *opt)
         rtl_options.flag_n = 1;
         if (abel_device[0])
             snprintf(rtl_options.device, sizeof(rtl_options.device), "%s", abel_device);
+        /* -c writes <design>.pds, which is the source itself here */
+        if (palasm && remove_single_flag(&rtl_options, 'c'))
+            fprintf(stderr, "PALASM: the design is already PALASM source; -c is ignored.\n");
         opt = &rtl_options;
     }
     char local_arg_buf[1024];

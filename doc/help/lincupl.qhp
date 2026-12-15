@@ -32,6 +32,13 @@
                         <section title="Compiler Options dialog" ref="compiler-options.html#dialog"/>
                         <section title="Simulator Options dialog" ref="compiler-options.html#simdialog"/>
                     </section>
+                    <section title="PALASM designs" ref="palasm.html">
+                        <section title="Pins" ref="palasm.html#pins"/>
+                        <section title="Polarity" ref="palasm.html#polarity"/>
+                        <section title="Equations" ref="palasm.html#equations"/>
+                        <section title="Devices" ref="palasm.html#devices"/>
+                        <section title="Not supported" ref="palasm.html#unsupported"/>
+                    </section>
                     <section title="Minimization and DeMorgan" ref="minimization.html">
                         <section title="Minimization levels" ref="minimization.html#levels"/>
                         <section title="The MIN statement" ref="minimization.html#min"/>
@@ -130,6 +137,7 @@
             </section>
         </toc>
         <keywords>
+            <keyword name="PALASM" ref="palasm.html"/>
             <keyword name="NAME" ref="lang-overview.html#header"/>
             <keyword name="PARTNO" ref="lang-overview.html#header"/>
             <keyword name="REVISION" ref="lang-overview.html#header"/>

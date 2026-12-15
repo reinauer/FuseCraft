@@ -486,6 +486,24 @@ bool checkVhdlProject() {
          {2, "\"END \"\"if\"\"\"", 0, "string"}, {2, "X\"FF\"", 0, "number"}, {2, "16#F_F#", 0, "number"},
          {3, "process", 0, "comment"}, {4, "entity", 0, "comment"}, {4, "END", 0, "keyword"},
          {4, "\\entity\\", 0, "plain"}, {4, "'0'", 0, "number"}}, true);
+    const auto palasm = catalog.parseToolOutput(QStringLiteral(
+        "decoder.pds:12:5: error: 'C' is not declared\n"
+        "decoder.pds:20: warning: the SIMULATION section is not translated\n"), source, QString());
+    ok &= check(VerilogProject::isDesign(QStringLiteral("decoder.PDS")) &&
+        VerilogProject::isPalasm(QStringLiteral("decoder.pds")) &&
+        palasm.size() == 2 && palasm[0].line == 12 && palasm[0].column == 5 &&
+        palasm[0].severity == QStringLiteral("Error") && palasm[1].line == 20 &&
+        palasm[1].severity == QStringLiteral("Warning") &&
+        palasm[0].filePath == directory.filePath(QStringLiteral("decoder.pds")),
+        "PALASM sources are designs and their diagnostics name lines and columns");
+    QTemporaryDir palasmDir;
+    for (const char *name : {"alone.pds", "made.pds", "made.pld"}) {
+        QFile file(palasmDir.filePath(QString::fromLatin1(name)));
+        ok &= check(file.open(QIODevice::WriteOnly), "Create a PALASM test file");
+    }
+    ok &= check(!MainWindow::isCompanionOutputExtension(palasmDir.filePath(QStringLiteral("alone.pds"))) &&
+        MainWindow::isCompanionOutputExtension(palasmDir.filePath(QStringLiteral("made.pds"))),
+        "A .pds is read-only only as the PALASM output of a .pld beside it");
     return ok;
 }
 

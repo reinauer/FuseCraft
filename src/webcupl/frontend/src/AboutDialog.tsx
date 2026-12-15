@@ -57,8 +57,8 @@ export default function AboutDialog({
           Design, compile and simulate programmable logic.
         </p>
         <p className="about-features">
-          Write CUPL, Verilog or VHDL, assign device pins and generate JEDEC files for SPLDs and
-          CPLDs.
+          Write CUPL, PALASM, Verilog or VHDL, assign device pins and generate JEDEC files for
+          SPLDs and CPLDs.
         </p>
         {library && (
           <details className="about-library">

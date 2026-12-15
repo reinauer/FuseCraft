@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause
+"""Compile PALASM designs and prove them equal to the same designs in CUPL."""
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+HEADER = '''TITLE    {title}
+PATTERN  P1
+REVISION A
+AUTHOR   LinCUPL tests
+COMPANY  LinCUPL
+DATE     12/14/26
+'''
+
+CASES = [
+    # name, PALASM source, CUPL source, and False for a combinational
+    # proof, 'seq' for a sequential one or the seeds of the registers
+    ('decoder', HEADER.format(title='Address decoder') + '''
+CHIP DECODE PAL16L8A-2      ; speed grade suffixes are dropped
+
+; one name per pin, in pin order
+A15 A14 A13 A12 /AS RW NC NC NC GND
+NC /ROM /RAM /IO NC NC NC NC NC VCC
+
+EQUATIONS
+ROM = A15 * A14 * AS                    ; active low, as the pin list says
+RAM = /A15 * AS
+/IO = /(A15 * /A14 * AS)
+IO.TRST = RW
+''', '''Name decoder; Device p16l8;
+PIN 1 = A15; PIN 2 = A14; PIN 5 = !AS; PIN 6 = RW;
+PIN 12 = !ROM; PIN 13 = !RAM; PIN 14 = !IO;
+ROM = A15 & A14 & AS;
+RAM = !A15 & AS;
+IO = A15 & !A14 & AS;
+IO.oe = RW;
+''', False),
+    ('counter', HEADER.format(title='Counter with carry') + '''
+CHIP COUNT PAL16R4
+CLK EN CLR NC NC NC NC NC NC GND
+/OE CO NC /Q3 /Q2 /Q1 /Q0 NC NC VCC
+EQUATIONS
+Q0 := /CLR * (Q0 :+: EN)
+Q1 := /CLR * (Q1 :+: EN * Q0)
+Q2 := /CLR * Q2 * /(EN * Q0 * Q1)
+    + /CLR * /Q2 * EN * Q0 * Q1
+/Q3 := CLR + Q3 :*: EN * Q0          ; XNOR binds less tightly than +
+CO = Q0 * Q1 * Q2 * Q3 * EN
+CO.TRST = VCC
+Q0.TRST = OE                            ; the dedicated enable pin
+Q0.CLKF = CLK                           ; the dedicated clock pin
+''', '''Name counter; Device p16r4;
+PIN 1 = CLK; PIN 2 = EN; PIN 3 = CLR; PIN 11 = !OE;
+PIN 12 = CO; PIN 14 = !Q3; PIN 15 = !Q2; PIN 16 = !Q1; PIN 17 = !Q0;
+Q0.d = !CLR & (Q0 $ EN);
+Q1.d = !CLR & (Q1 $ (EN & Q0));
+Q2.d = !CLR & (Q2 $ (EN & Q0 & Q1));
+Q3.d = (CLR # Q3) $ (EN & Q0);
+CO = Q0 & Q1 & Q2 & Q3 & EN;
+CO.oe = 'b'1;
+''', 'R14=a,R15=b,R16=c,R17=d'),   # bipolar registers start unknown
+    ('v10', HEADER.format(title='22V10 with reset and preset') + '''
+CHIP V10 AmPAL22V10
+PIN 1  CLK
+PIN 2  A
+PIN 3  B
+pin 4  rst                              ; names are not case sensitive
+PIN 5  SET
+PIN 23 Q0  REGISTERED
+PIN 22 /Q1 REGISTERED
+PIN 21 Y   COMBINATORIAL
+PIN 20 NAME                             ; a CUPL keyword
+EQUATIONS
+Q0 := A * B
+Q0.RSTF = RST
+Q0.SETF = SET
+Q1 = A + B                              ; registered: declared REGISTERED
+Q1.RSTF = RST
+Q1.SETF = SET
+Q0.TRST = VCC
+Q1.TRST = A
+Y = A :+: B + NAME
+Y.TRST = B
+NAME = Q0 :*: Q1
+''', '''Name v10; Device p22v10;
+PIN 1 = CLK; PIN 2 = A; PIN 3 = B; PIN 4 = RST; PIN 5 = SET;
+PIN 23 = Q0; PIN 22 = !Q1; PIN 21 = Y; PIN 20 = N;
+Q0.d = A & B; Q1.d = A # B;
+Q0.ar = RST; Q1.ar = RST; Q0.sp = SET; Q1.sp = SET;
+Q0.oe = 'b'1; Q1.oe = A;
+Y = A $ (B # N); Y.oe = B;
+N = !(Q0 $ Q1);
+''', 'seq'),
+    ('gal', HEADER.format(title='GAL16V8 registered mode') + '''
+CHIP G GAL16V8B
+PIN 1 CLK
+PIN 2 D0
+PIN 3 D1
+PIN 11 /OE
+PIN 19 Q0 REG
+PIN 18 /Q1 REG
+PIN 17 Y
+EQUATIONS
+Q0 := D0
+/Q1 := D1 * Q0
+Y = D0 * /D1 + Q1
+Y.TRST = D1
+Q0.TRST = OE
+''', '''Name gal; Device g16v8;
+PIN 1 = CLK; PIN 2 = D0; PIN 3 = D1; PIN 11 = !OE;
+PIN 19 = Q0; PIN 18 = !Q1; PIN 17 = Y;
+Q0.d = D0; !Q1.d = D1 & Q0;
+Y = D0 & !D1 # Q1; Y.oe = D1;
+''', 'seq'),
+    ('global', HEADER.format(title='GLOBAL reset and preset') + '''
+CHIP GLB PAL22V10
+CLK RST /SET A B NC NC NC NC NC NC GND
+NC NC NC NC NC NC NC NC NC /Q1 Q0 VCC
+GLOBAL                                  ; the node after the last pin
+EQUATIONS
+MINIMIZE_OFF
+GLOBAL.RSTF = RST
+GLOBAL.SETF = SET
+Q0 := A * /Q1 + #b0
+/Q1 := B :+: Q0
+MINIMIZE_ON
+''', '''Name global; Device p22v10;
+PIN 1 = CLK; PIN 2 = RST; PIN 3 = !SET; PIN 4 = A; PIN 5 = B;
+PIN 22 = !Q1; PIN 23 = Q0;
+Q0.d = A & !Q1; !Q1.d = B $ Q0;
+Q0.ar = RST; Q1.ar = RST; Q0.sp = SET; Q1.sp = SET;
+''', 'seq'),
+    ('fixed', HEADER.format(title='Always registered outputs') + '''
+CHIP FIX PAL16R8
+PIN 1 CLK
+PIN 2 X
+PIN 3 Y
+PIN 11 /OE
+PIN 12 A        REGISTERED
+PIN 13 B        REGISTERED
+PIN 14 SPARE                            ; named by no equation
+EQUATIONS
+/A = /X * /Y                            ; "=" on a registered-only output
+B = X :+: A
+''', '''Name fixed; Device p16r8;
+PIN 1 = CLK; PIN 2 = X; PIN 3 = Y; PIN 11 = !OE; PIN 12 = A; PIN 13 = B;
+!A.d = !X & !Y; B.d = X $ A;
+''', 'R12=a,R13=b,R14=c,R15=d,R16=e,R17=f,R18=g,R19=h'),
+    ('mode', HEADER.format(title='GAL16V8 output read as an input') + '''
+CHIP MODE PALCE16V8
+; no supply pins in this list
+A B C NC NC NC NC NC NC NC NC NC NC IN15 NC NC NC Y
+EQUATIONS
+Y = A * IN15 + B * /C
+''', '''Name mode; Device g16v8ma;
+PIN 1 = A; PIN 2 = B; PIN 3 = C; PIN 15 = IN15; PIN 19 = Y;
+Y = A & IN15 # B & !C;
+''', False),
+]
+
+ERRORS = [
+    # name, PALASM source, expected error text
+    ('undeclared', HEADER.format(title='x') + '''CHIP X PAL16L8
+A B NC NC NC NC NC NC NC GND NC NC NC NC NC NC NC NC Y VCC
+EQUATIONS
+Y = A *
+    C
+''', "undeclared.pds:11:5: error: 'C' is not declared"),
+    ('mach', HEADER.format(title='x') + '''CHIP X MACH111
+PIN 2 A
+PIN 3 Y
+EQUATIONS
+Y = A
+''', 'is a MACH device'),
+    ('short', HEADER.format(title='x') + '''CHIP X PAL16L8
+A B NC NC NC NC NC NC NC GND NC NC NC NC NC NC NC Y VCC
+EQUATIONS
+Y = A
+''', 'the pin list has 19 names; the p16l8 has 20 pins'),
+    ('nochip', '''PAL16L8
+P1
+TITLE
+A B NC NC NC NC NC NC NC GND NC NC NC NC NC NC NC NC Y VCC
+Y = A
+''', 'there is no CHIP line'),
+    ('ground', HEADER.format(title='x') + '''CHIP X PAL16L8
+PIN 10 A
+PIN 19 Y
+EQUATIONS
+Y = A
+''', 'pin 10 of the p16l8 is GND'),
+    ('missing', HEADER.format(title='x') + '''CHIP X PAL16L8
+PIN 2 A
+PIN 3 B
+PIN 19 Y
+EQUATIONS
+Y = A B
+''', "expected '=' or ':=' after 'B' but found the end of the equations (is an operator missing?)"),
+    ('twice', HEADER.format(title='x') + '''CHIP X PAL16L8
+PIN 2 A
+PIN 19 Y
+EQUATIONS
+Y = A
+/Y = A
+''', "'Y' already has an equation (line 11)"),
+    ('device', HEADER.format(title='x') + '''CHIP X PAL99Z9
+PIN 2 A
+PIN 19 Y
+EQUATIONS
+Y = A
+''', "the device 'PAL99Z9' is not in the library"),
+]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--bin', required=True, type=Path)
+    parser.add_argument('--library', required=True, type=Path)
+    args = parser.parse_args()
+    suffix = '.exe' if os.name == 'nt' else ''
+    tool = {name: str(args.bin.resolve() / (name + suffix))
+            for name in ('cupl', 'jedcompare')}
+    library = str(args.library.resolve())
+    checks = 0
+
+    def run(command, cwd, expected=0):
+        nonlocal checks
+        result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=120)
+        output = result.stdout + result.stderr
+        assert result.returncode == expected, (command, result.returncode, output[-4000:])
+        checks += 1
+        return output
+
+    with tempfile.TemporaryDirectory(prefix='lincupl palasm ') as directory:
+        root = Path(directory)
+        for name, palasm, cupl, sequential in CASES:
+            print(f'Checking {name}', flush=True)
+            work = root / name
+            (work / 'cupl').mkdir(parents=True)
+            (work / f'{name}.pds').write_text(palasm)
+            (work / 'cupl' / f'{name}.pld').write_text(
+                'PartNo; Revision; Date; Designer; Company; Assembly; Location;\n' + cupl)
+            run([tool['cupl'], '-j', '-u', library, f'{name}.pds'], work)
+            assert (work / f'{name}.cupl').is_file(), name
+            run([tool['cupl'], '-j', '-u', library, f'{name}.pld'], work / 'cupl')
+            device = next(line.split()[1].rstrip(';')
+                          for line in (work / f'{name}.cupl').read_text().splitlines()
+                          if line.startswith('Device'))
+            compare = [tool['jedcompare'], '-u', library, '-d', device]
+            if sequential:
+                compare.append('--sequential')
+            if sequential not in (False, 'seq'):
+                compare += ['--preload-left', sequential, '--preload-right', sequential]
+            run(compare + [str(work / f'{name}.jed'), str(work / 'cupl' / f'{name}.jed')], work)
+
+        print('Checking diagnostics', flush=True)
+        for name, palasm, message in ERRORS:
+            work = root / 'errors'
+            work.mkdir(exist_ok=True)
+            (work / f'{name}.pds').write_text(palasm)
+            output = run([tool['cupl'], '-j', '-u', library, f'{name}.pds'], work, expected=1)
+            assert message in output, (name, output)
+            assert not (work / f'{name}.jed').exists(), name
+
+        print('Checking options and neighbouring files', flush=True)
+        work = root / 'options'
+        work.mkdir()
+        source = CASES[0][1]
+        (work / 'design.pds').write_text(source)
+        (work / 'design.pld').write_text('Unrelated CUPL source; preserve it.\n')
+        output = run([tool['cupl'], '-jc', '-u', library, 'design.pds'], work)
+        assert '-c is ignored' in output, output
+        assert (work / 'design.pds').read_text() == source
+        assert (work / 'design.pld').read_text() == 'Unrelated CUPL source; preserve it.\n'
+        assert (work / 'design.jed').is_file()
+        # The device on the command line replaces the one of the CHIP line.
+        run([tool['cupl'], '-j', '-u', library, 'g16v8', 'design.pds'], work)
+        assert 'Device   g16v8;' in (work / 'design.cupl').read_text()
+        assert 'g16v8' in (work / 'design.jed').read_text()
+        # A keyword used as a name is renamed with a warning.
+        output = run([tool['cupl'], '-j', '-u', library, str(root / 'v10' / 'v10.pds')], work)
+        assert "'NAME' is a CUPL keyword" in output, output
+        # A pin that no equation names stays out of the CUPL source.
+        assert '/* PIN 14 = SPARE; not used */' in (root / 'fixed' / 'fixed.cupl').read_text()
+    print(f'{checks} PALASM checks passed')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
