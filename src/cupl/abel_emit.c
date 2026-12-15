@@ -595,6 +595,8 @@ static int is_pin_signal(emitter *e, int node, int pin, int inverted)
     }
     if (x->op != AN_REF || (x->b != AX_NONE && x->b != AX_PIN)) return 0;
     abel_signal *sg = &e->d->sigs[x->a];
+    /* a pin without a number is reported with the pins */
+    if (!sg->pin && !sg->is_node && e->info[x->a].role == ROLE_INPUT) return 1;
     if (sg->is_node || sg->pin != pin || e->info[x->a].role != ROLE_INPUT) return 0;
     /* the value at the pin is name ^ active_low */
     return (neg ^ sg->active_low) == inverted;
