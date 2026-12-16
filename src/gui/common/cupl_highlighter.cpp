@@ -14,7 +14,10 @@ namespace {
 enum : int {
     kInComment = 1,     // inside /* ... */
     kInVectors = 2,     // .si: after VECTORS:
-    kInResults = 4      // .so: after the first ===== line
+    kInResults = 4,     // .so: after the first ===== line
+    kPalEquations = 8,  // .pds: after EQUATIONS (or a STATE segment)
+    kPalSimulation = 16,    // .pds: after SIMULATION
+    kPalDescription = 32    // .pds: after DESCRIPTION, which is free text
 };
 
 using WordSet = QSet<QString>;
@@ -70,8 +73,88 @@ const WordSet &extensions() {
     return s;
 }
 
+// ABEL-HDL (src/cupl/abel_lex.c): the keyword table, with the words that
+// open or close a section of a module shown as headers
+const WordSet &abelSections() {
+    static const WordSet s = {
+        "module", "title", "declarations", "equations", "test_vectors",
+        "truth_table", "state_diagram", "fuses", "end"
+    };
+    return s;
+}
+
+const WordSet &abelKeywords() {
+    static const WordSet s = {
+        "async_reset", "case", "cycle", "device", "else", "enable", "endcase",
+        "endwith", "external", "flag", "functional_block", "goto", "if", "in",
+        "interface", "istype", "library", "macro", "node", "options", "pin",
+        "property", "state", "state_register", "sync_reset", "then", "trace",
+        "wait", "when", "with", "xor_factors"
+    };
+    return s;
+}
+
+// Words after '@' that the ABEL-HDL preprocessor knows
+const WordSet &abelDirectives() {
+    static const WordSet s = {
+        "alternate", "standard", "dcset", "onset", "dcstate", "page", "radix",
+        "carry", "message", "exit", "const", "expr", "if", "ifdef", "ifndef",
+        "ifb", "ifnb", "ifiden", "ifniden", "include", "setsize", "repeat",
+        "irp", "irpc"
+    };
+    return s;
+}
+
+// ABEL-HDL dot extensions (src/cupl/abel_logic.c), with .C and .CK
+const WordSet &abelExtensions() {
+    static const WordSet s = {
+        "fb", "q", "pin", "com", "d", "t", "j", "k", "s", "r", "clk", "oe", "ar",
+        "ap", "sr", "sp", "ce", "le", "lh", "aclr", "aset", "clr", "set", "pr",
+        "re", "fc", "ld", "c", "ck"
+    };
+    return s;
+}
+
+// PALASM (src/cupl/palasm.c): the title block, which takes the rest of its
+// line as text
+const WordSet &palasmHeaders() {
+    static const WordSet s = {
+        "title", "pattern", "revision", "author", "authors", "company", "date"
+    };
+    return s;
+}
+
+// Declarations, sections, the state machine and the storage of a pin
+const WordSet &palasmKeywords() {
+    static const WordSet s = {
+        "chip", "pin", "node", "nc", "equations", "signature", "string", "group",
+        "simulation", "description", "state", "conditions", "global", "if", "then",
+        "else", "case", "begin", "end", "otherwise", "moore_machine",
+        "mealy_machine", "default_branch", "default_outputs", "hold_state",
+        "next_state", "output_hold", "start_up", "power_up", "outf",
+        "minimize_on", "minimize_off", "combinatorial", "comb", "registered",
+        "reg", "latched", "lat", "input", "output", "io"
+    };
+    return s;
+}
+
+// The SIMULATION section's commands
+const WordSet &palasmSimulation() {
+    static const WordSet s = {
+        "setf", "clockf", "check", "checkq", "trace_on", "trace_off", "for",
+        "while", "do", "to", "vector", "base", "preload", "prldf"
+    };
+    return s;
+}
+
+const WordSet &palasmExtensions() {
+    static const WordSet s = {"trst", "clkf", "rstf", "setf"};
+    return s;
+}
+
 bool isWordStart(QChar c) { return c.isLetter() || c == QLatin1Char('_'); }
 bool isWordChar(QChar c) { return c.isLetterOrNumber() || c == QLatin1Char('_'); }
+bool isHexDigit(QChar c) { return QStringLiteral("0123456789abcdefABCDEF").contains(c); }
 
 int wordEnd(const QString &text, int pos) {
     while (pos < text.size() && isWordChar(text[pos])) {
@@ -151,6 +234,8 @@ CuplHighlighter::Language CuplHighlighter::languageForFile(const QString &filePa
     const QString ext = QFileInfo(filePath).suffix().toLower();
     if (ext == "v" || ext == "sv" || ext == "vh" || ext == "svh") return Language::Verilog;
     if (ext == "vhd" || ext == "vhdl") return Language::Vhdl;
+    if (ext == QLatin1String("abl")) return Language::Abel;
+    if (ext == QLatin1String("pds")) return Language::Palasm;
     if (ext == QLatin1String("si")) {
         return Language::Si;
     }
@@ -447,6 +532,12 @@ void CuplHighlighter::highlightBlock(const QString &text) {
     case Language::Vhdl:
         setCurrentBlockState(scanVhdl(text, state));
         break;
+    case Language::Abel:
+        setCurrentBlockState(scanAbel(text, state));
+        break;
+    case Language::Palasm:
+        setCurrentBlockState(scanPalasm(text, state));
+        break;
     case Language::Pld:
         setCurrentBlockState(scanSource(text, 0, state, false));
         break;
@@ -598,4 +689,201 @@ int CuplHighlighter::scanVhdl(const QString &text, int state) {
         }
     }
     return 0;
+}
+
+// ABEL-HDL, as src/cupl/abel_lex.c reads it: a comment runs from '"' to
+// the next '"' or the end of the line, or from "//" to the end of the
+// line; strings are quoted with ' or `; ^b ^o ^d ^h start numbers, and
+// .X. .C. .Z. ... are special constants.  Nothing spans lines.
+int CuplHighlighter::scanAbel(const QString &text, int) {
+    const int n = text.size();
+    auto abelWordChar = [](QChar c) { return isWordChar(c) || c == QLatin1Char('~'); };
+    int pos = 0;
+    while (pos < n) {
+        const QChar c = text[pos];
+        const QChar next = pos + 1 < n ? text[pos + 1] : QChar();
+        int end = pos + 1;
+        const QTextCharFormat *format = nullptr;
+        if (c.isSpace()) {
+            ++pos;
+            continue;
+        }
+        if (c == QLatin1Char('"')) {
+            const int close = text.indexOf(QLatin1Char('"'), pos + 1);
+            end = close < 0 ? n : close + 1;
+            format = &m_comment;
+        } else if (c == QLatin1Char('/') && next == QLatin1Char('/')) {
+            end = n;
+            format = &m_comment;
+        } else if (c == QLatin1Char('\'') || c == QLatin1Char('`')) {
+            end = pos + 1;
+            while (end < n) {
+                const QChar ch = text[end++];
+                if (ch == QLatin1Char('\\') && end < n) ++end;
+                else if (ch == c || (c == QLatin1Char('`') && ch == QLatin1Char('\''))) break;
+            }
+            format = &m_string;
+        } else if (c == QLatin1Char('@')) {
+            end = pos + 1;
+            while (end < n && isWordChar(text[end])) ++end;
+            if (abelDirectives().contains(text.mid(pos + 1, end - pos - 1).toLower())) format = &m_directive;
+        } else if (c == QLatin1Char('?') && isWordStart(next)) {
+            end = pos + 1;
+            while (end < n && abelWordChar(text[end])) ++end;
+            format = &m_directive;          // a macro's dummy argument
+        } else if (c == QLatin1Char('^') && QStringLiteral("bBoOdDhH").contains(next)) {
+            end = wordEnd(text, pos + 2);
+            format = &m_number;
+        } else if (c.isDigit()) {
+            end = wordEnd(text, pos);
+            format = &m_number;
+        } else if (isWordStart(c)) {
+            end = pos + 1;
+            while (end < n && abelWordChar(text[end])) ++end;
+            const QString word = text.mid(pos, end - pos).toLower();
+            if (abelSections().contains(word)) format = &m_header;
+            else if (abelKeywords().contains(word)) format = &m_keyword;
+        } else if (c == QLatin1Char('.')) {
+            // the lexer tries a special constant before anything else
+            int letters = 0;
+            while (letters < 4 && pos + 1 + letters < n && text[pos + 1 + letters].isLetterOrNumber()) ++letters;
+            const QString word = text.mid(pos + 1, letters).toUpper();
+            const bool closed = letters > 0 && pos + 1 + letters < n && text[pos + 1 + letters] == QLatin1Char('.');
+            if (closed && ((letters == 1 && QStringLiteral("CDFKPUXZ").contains(word)) ||
+                           (letters == 3 && word.startsWith(QLatin1String("SV")) && word[2] >= QLatin1Char('2') &&
+                            word[2] <= QLatin1Char('9')))) {
+                end = pos + letters + 2;
+                format = &m_number;
+            } else if (next == QLatin1Char('.')) {
+                end = pos + 2;
+                format = &m_assign;         // range
+            } else if (pos > 0 && (abelWordChar(text[pos - 1]) || QStringLiteral("])").contains(text[pos - 1])) &&
+                       isWordStart(next)) {
+                end = wordEnd(text, pos + 1);
+                if (abelExtensions().contains(text.mid(pos + 1, end - pos - 1).toLower())) format = &m_extension;
+            }
+        } else if (c == QLatin1Char('!')) {
+            if (next == QLatin1Char('$')) {
+                end = pos + 2;
+                format = &m_logic;
+            } else if (next == QLatin1Char('=')) {
+                end = pos + 2;
+                format = &m_assign;
+            } else {
+                format = &m_logic;
+            }
+        } else if (c == QLatin1Char('&') || c == QLatin1Char('#') || c == QLatin1Char('$')) {
+            format = &m_logic;
+        } else if (c == QLatin1Char(':')) {
+            if (text.mid(pos, 3) == QLatin1String(":+:") || text.mid(pos, 3) == QLatin1String(":*:")) {
+                end = pos + 3;
+                format = &m_logic;          // @alternate XOR and XNOR
+            } else {
+                end = next == QLatin1Char('=') || next == QLatin1Char('>') ? pos + 2 : pos + 1;
+                format = &m_assign;
+            }
+        } else if (c == QLatin1Char('?')) {
+            end = text.mid(pos, 3) == QLatin1String("?:=") ? pos + 3 : next == QLatin1Char('=') ? pos + 2 : pos + 1;
+            format = &m_assign;
+        } else if (c == QLatin1Char('=') || c == QLatin1Char('<') || c == QLatin1Char('>')) {
+            end = next == QLatin1Char('=') || (c != QLatin1Char('=') && next == c) ? pos + 2 : pos + 1;
+            format = &m_assign;
+        } else if (c == QLatin1Char('-') && next == QLatin1Char('>')) {
+            end = pos + 2;
+            format = &m_assign;
+        }
+        if (format != nullptr) setFormat(pos, end - pos, *format);
+        pos = end;
+    }
+    return 0;
+}
+
+// PALASM, as src/cupl/palasm.c reads it: ';' starts a comment that ends
+// with the line; before EQUATIONS a title block word takes the rest of its
+// line as text; SIMULATION has its own commands, and DESCRIPTION ends the
+// design: everything after it is text.
+int CuplHighlighter::scanPalasm(const QString &text, int state) {
+    const int n = text.size();
+    if (state & kPalDescription) {
+        setFormat(0, n, m_comment);
+        return state;
+    }
+    int comment = text.indexOf(QLatin1Char(';'));
+    if (comment < 0) comment = n;
+    else setFormat(comment, n - comment, m_comment);
+
+    // The first word of the line can open a section or a title block line.
+    int pos = skipSpaces(text, 0);
+    if (pos < comment && isWordStart(text[pos])) {
+        const int end = wordEnd(text, pos);
+        const QString word = text.mid(pos, end - pos).toLower();
+        const bool alone = skipSpaces(text, end) >= comment;
+        if (!(state & (kPalEquations | kPalSimulation)) && palasmHeaders().contains(word)) {
+            const int colon = end < comment && text[end] == QLatin1Char(':') ? end + 1 : end;
+            setFormat(pos, colon - pos, m_header);
+            return state;
+        }
+        if (word == QLatin1String("equations") || (word == QLatin1String("state") && alone)) {
+            state = (state & ~kPalSimulation) | kPalEquations;
+        } else if (word == QLatin1String("simulation")) {
+            state = (state & ~kPalEquations) | kPalSimulation;
+        } else if (word == QLatin1String("description")) {
+            setFormat(pos, end - pos, m_keyword);
+            return state | kPalDescription;
+        }
+    }
+
+    const bool simulation = (state & kPalSimulation) != 0;
+    while (pos < comment) {
+        const QChar c = text[pos];
+        const QChar next = pos + 1 < comment ? text[pos + 1] : QChar();
+        int end = pos + 1;
+        const QTextCharFormat *format = nullptr;
+        if (c == QLatin1Char('\'')) {
+            const int close = text.indexOf(QLatin1Char('\''), pos + 1);
+            end = close < 0 || close > comment ? comment : close + 1;
+            format = &m_string;             // the text of a STRING
+        } else if (isWordStart(c)) {
+            end = wordEnd(text, pos);
+            const QString word = text.mid(pos, end - pos).toLower();
+            if (word == QLatin1String("vcc") || word == QLatin1String("gnd")) format = &m_number;
+            else if (simulation && palasmSimulation().contains(word)) format = &m_keyword;
+            else if (palasmKeywords().contains(word)) format = &m_keyword;
+        } else if (c.isDigit()) {
+            end = wordEnd(text, pos);
+            format = &m_number;
+        } else if (c == QLatin1Char('#') && QStringLiteral("bBoOdDhH").contains(next) &&
+                   pos + 2 < comment && isHexDigit(text[pos + 2])) {
+            end = pos + 2;
+            while (end < comment && isHexDigit(text[end])) ++end;
+            format = &m_number;
+        } else if (c == QLatin1Char('.')) {
+            if (next == QLatin1Char('.')) {
+                end = pos + 2;
+                format = &m_assign;         // range
+            } else if (pos > 0 && (isWordChar(text[pos - 1]) || text[pos - 1] == QLatin1Char(']')) && isWordStart(next)) {
+                end = wordEnd(text, pos + 1);
+                if (palasmExtensions().contains(text.mid(pos + 1, end - pos - 1).toLower())) format = &m_extension;
+            }
+        } else if (c == QLatin1Char(':')) {
+            const QString op = text.mid(pos, 3);
+            if (op == QLatin1String(":+:") || op == QLatin1String(":*:")) {
+                end = pos + 3;
+                format = &m_logic;
+            } else {
+                end = next == QLatin1Char('=') ? pos + 2 : pos + 1;
+                format = &m_assign;
+            }
+        } else if (c == QLatin1Char('/') || c == QLatin1Char('*') || c == QLatin1Char('+')) {
+            format = &m_logic;
+        } else if (c == QLatin1Char('=')) {
+            format = &m_assign;
+        } else if (c == QLatin1Char('-') && next == QLatin1Char('>')) {
+            end = pos + 2;
+            format = &m_assign;
+        }
+        if (format != nullptr) setFormat(pos, end - pos, *format);
+        pos = end;
+    }
+    return state;
 }

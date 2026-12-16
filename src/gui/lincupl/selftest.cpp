@@ -524,6 +524,75 @@ bool checkVhdlProject() {
     ok &= check(!MainWindow::isCompanionOutputExtension(palasmDir.filePath(QStringLiteral("alone.abl"))) &&
         MainWindow::isCompanionOutputExtension(palasmDir.filePath(QStringLiteral("alone.synth"))),
         "An .abl source is editable and its .synth translation read-only");
+    ok &= check(CuplHighlighter::languageForFile(QStringLiteral("counter.abl")) == CuplHighlighter::Language::Abel &&
+        CuplHighlighter::languageForFile(QStringLiteral("COUNTER.ABL")) == CuplHighlighter::Language::Abel &&
+        CuplHighlighter::languageForFile(QStringLiteral("decoder.PDS")) == CuplHighlighter::Language::Palasm,
+        "Select ABEL-HDL and PALASM highlighting by extension");
+    ok &= checkHighlighting("ABEL-HDL highlighting of comments, strings, directives and dot extensions",
+        QStringLiteral(
+            "MODULE counter \"a comment with module inside\" x\n"     // 0
+            "title 'Counter with istype';\n"                          // 1
+            "@radix 16; @alternate\n"                                 // 2
+            "Declarations\n"                                          // 3
+            "clk, q1, q0 pin 1, 14, 15 istype 'reg';\n"               // 4
+            "cnt = [q1, q0]; // node in a comment\n"                  // 5
+            "equations\n"                                             // 6
+            "cnt.clk = clk; q0 := !q0 $ q1 & ^b1 # .X.;\n"            // 7
+            "q1.OE = ?en; cnt.fb == 3 -> [.C., 1];\n"                 // 8
+            "END counter\n"),                                         // 9
+        CuplHighlighter::Language::Abel,
+        {
+            {0, "MODULE", 0, "header"}, {0, "counter", 0, "plain"},
+            {0, "\"a comment with module inside\"", 0, "comment"}, {0, "x", 0, "plain"},
+            {1, "title", 0, "header"}, {1, "'Counter with istype'", 0, "string"},
+            {2, "@radix", 0, "directive"}, {2, "16", 0, "number"}, {2, "@alternate", 0, "directive"},
+            {3, "Declarations", 0, "header"},
+            {4, "clk", 0, "plain"}, {4, "pin", 0, "keyword"}, {4, "istype", 0, "keyword"},
+            {4, "'reg'", 0, "string"},
+            {5, "// node in a comment", 0, "comment"},
+            {7, ".clk", 0, "extension"}, {7, ":=", 0, "assign"}, {7, "!", 0, "logic"},
+            {7, "$", 0, "logic"}, {7, "&", 0, "logic"}, {7, "^b1", 0, "number"}, {7, "#", 0, "logic"},
+            {7, ".X.", 0, "number"},
+            {8, ".OE", 0, "extension"}, {8, "?en", 0, "directive"}, {8, ".fb", 0, "extension"},
+            {8, "==", 0, "assign"}, {8, "->", 0, "assign"}, {8, ".C.", 0, "number"},
+            {9, "END", 0, "header"},
+        },
+        true);
+    ok &= checkHighlighting("PALASM highlighting of the title block, sections and comments",
+        QStringLiteral(
+            "TITLE    decoder with EQUATIONS in its title\n"         // 0
+            "Pattern: p1 ; first\n"                                   // 1
+            "CHIP decoder PAL16R4\n"                                  // 2
+            "CLK A B /C NC GND /OE Q0 Q1 VCC ; pin list\n"            // 3
+            "STRING ab 'A * B'\n"                                     // 4
+            "EQUATIONS\n"                                             // 5
+            "Q0 := A * /B + C :+: ab ; a comment with IF\n"           // 6
+            "DATE.TRST = #b1\n"                                       // 7
+            "IF (A) THEN BEGIN Q1 = B END\n"                          // 8
+            "SIMULATION\n"                                            // 9
+            "SETF A /B TRACE_ON Q0\n"                                 // 10
+            "DESCRIPTION\n"                                           // 11
+            "Free text with EQUATIONS and PIN\n"),                    // 12
+        CuplHighlighter::Language::Palasm,
+        {
+            {0, "TITLE", 0, "header"}, {0, "EQUATIONS", 0, "plain"},
+            {1, "Pattern:", 0, "header"}, {1, "p1", 0, "plain"}, {1, "; first", 0, "comment"},
+            {2, "CHIP", 0, "keyword"}, {2, "PAL16R4", 0, "plain"},
+            {3, "CLK", 0, "plain"}, {3, "/", 0, "logic"}, {3, "NC", 0, "keyword"},
+            {3, "GND", 0, "number"}, {3, "; pin list", 0, "comment"},
+            {4, "STRING", 0, "keyword"}, {4, "'A * B'", 0, "string"},
+            {5, "EQUATIONS", 0, "keyword"},
+            {6, ":=", 0, "assign"}, {6, "*", 0, "logic"}, {6, "+", 0, "logic"}, {6, ":+:", 0, "logic"},
+            {6, "; a comment with IF", 0, "comment"},
+            {7, "DATE", 0, "plain"}, {7, ".TRST", 0, "extension"}, {7, "#b1", 0, "number"},
+            {8, "IF", 0, "keyword"}, {8, "THEN", 0, "keyword"}, {8, "BEGIN", 0, "keyword"},
+            {8, "END", 0, "keyword"},
+            {9, "SIMULATION", 0, "keyword"},
+            {10, "SETF", 0, "keyword"}, {10, "TRACE_ON", 0, "keyword"}, {10, "Q0", 0, "plain"},
+            {11, "DESCRIPTION", 0, "keyword"},
+            {12, "Free text with EQUATIONS and PIN", 0, "comment"},
+        },
+        true);
     return ok;
 }
 

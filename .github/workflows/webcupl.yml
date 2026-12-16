@@ -83,6 +83,7 @@ jobs:
           node tests/webcupl_verilog_wasm.mjs build/wasm/bin
           node --experimental-strip-types tests/webcupl_timing.ts
           node --experimental-strip-types tests/webcupl_vcd.ts
+          node --experimental-strip-types tests/webcupl_editor_languages.ts
           node --experimental-strip-types tests/webcupl_timing_stimulus.ts
           node --experimental-strip-types tests/webcupl_timing_diagnostics.ts
           node --experimental-strip-types tests/webcupl_vectors.ts build/native/bin

@@ -13,7 +13,7 @@ import 'monaco-editor/editor/contrib/comment/browser/comment.js';
 import 'monaco-editor/editor/contrib/clipboard/browser/clipboard.js';
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
 import type { Buffer, Diagnostic } from './workspace';
-import { extension } from './workspace';
+import { editorLanguages, languageForPath } from './editor_languages.ts';
 (globalThis as typeof globalThis & { MonacoEnvironment: unknown }).MonacoEnvironment = {
   getWorker: () => new EditorWorker(),
 };
@@ -49,16 +49,7 @@ export default function Editor(props: Props) {
       if (active.current) views.current.set(active.current, ed.saveViewState());
       let model = models.current.get(path);
       if (!model) {
-        model = m.editor.createModel(
-          buffer.text,
-          ['pld', 'si', 'inc', 'dev', 'synth'].includes(extension(path))
-            ? 'cupl'
-            : ['v', 'sv', 'vh', 'svh', 'vo'].includes(extension(path))
-              ? 'verilog'
-              : ['vhd', 'vhdl'].includes(extension(path))
-                ? 'vhdl'
-                : 'plaintext',
-        );
+        model = m.editor.createModel(buffer.text, languageForPath(path));
         models.current.set(path, model);
       }
       switching.current = true;
@@ -101,245 +92,11 @@ export default function Editor(props: Props) {
     void import('monaco-editor/editor/editor.api.js').then((m) => {
       if (disposed || !host.current) return;
       library.current = m;
-      m.languages.register({ id: 'vhdl' });
-      m.languages.setMonarchTokensProvider('vhdl', {
-        ignoreCase: true,
-        keywords: [
-          'library',
-          'use',
-          'entity',
-          'architecture',
-          'is',
-          'of',
-          'begin',
-          'end',
-          'port',
-          'generic',
-          'map',
-          'in',
-          'out',
-          'inout',
-          'buffer',
-          'signal',
-          'constant',
-          'variable',
-          'type',
-          'subtype',
-          'array',
-          'record',
-          'range',
-          'to',
-          'downto',
-          'process',
-          'if',
-          'then',
-          'elsif',
-          'else',
-          'case',
-          'when',
-          'others',
-          'for',
-          'while',
-          'loop',
-          'generate',
-          'function',
-          'procedure',
-          'return',
-          'package',
-          'body',
-          'component',
-          'configuration',
-          'with',
-          'select',
-          'and',
-          'or',
-          'xor',
-          'xnor',
-          'nand',
-          'nor',
-          'not',
-          'mod',
-          'rem',
-          'sll',
-          'srl',
-          'sla',
-          'sra',
-          'rol',
-          'ror',
-          'abs',
-          'all',
-          'assert',
-          'report',
-          'severity',
-          'wait',
-          'until',
-        ],
-        types: [
-          'bit',
-          'bit_vector',
-          'boolean',
-          'integer',
-          'natural',
-          'positive',
-          'std_logic',
-          'std_ulogic',
-          'std_logic_vector',
-          'std_ulogic_vector',
-          'signed',
-          'unsigned',
-        ],
-        tokenizer: {
-          root: [
-            [/--.*/, 'comment'],
-            [/"(?:[^"]|"")*"/, 'string'],
-            [/'[^']'/, 'string'],
-            [/\b\d[\d_]*(?:#[\da-f_.]+#|(?:\.\d[\d_]*)?)(?:e[+-]?\d[\d_]*)?/i, 'number'],
-            [
-              /[a-z][\w]*/i,
-              { cases: { '@keywords': 'keyword', '@types': 'type', '@default': 'identifier' } },
-            ],
-            [/[<>=:+\-*/&]+/, 'operator'],
-          ],
-        },
-      });
-      m.languages.setLanguageConfiguration('vhdl', {
-        comments: { lineComment: '--' },
-        brackets: [['(', ')']],
-        autoClosingPairs: [
-          { open: '(', close: ')' },
-          { open: '"', close: '"' },
-        ],
-      });
-      m.languages.register({ id: 'verilog' });
-      m.languages.setMonarchTokensProvider('verilog', {
-        keywords: [
-          'module',
-          'endmodule',
-          'input',
-          'output',
-          'inout',
-          'wire',
-          'reg',
-          'logic',
-          'assign',
-          'always',
-          'always_ff',
-          'always_comb',
-          'always_latch',
-          'begin',
-          'end',
-          'if',
-          'else',
-          'case',
-          'casex',
-          'casez',
-          'endcase',
-          'default',
-          'posedge',
-          'negedge',
-          'parameter',
-          'localparam',
-          'generate',
-          'endgenerate',
-          'genvar',
-          'for',
-          'integer',
-          'signed',
-          'unsigned',
-          'function',
-          'endfunction',
-          'task',
-          'endtask',
-          'initial',
-        ],
-        tokenizer: {
-          root: [
-            [/\/\*/, 'comment', '@comment'],
-            [/\/\/.*/, 'comment'],
-            [/`[a-zA-Z_]\w*/, 'keyword'],
-            [/[a-zA-Z_$][\w$]*/, { cases: { '@keywords': 'keyword', '@default': 'identifier' } }],
-            [/\d*'[sS]?[bBoOdDhH][a-fA-F0-9xXzZ?_]+|\b\d+\b/, 'number'],
-            [/"([^"\\]|\\.)*"/, 'string'],
-            [/[~!%^&*+=|?:<>\/-]+/, 'operator'],
-          ],
-          comment: [
-            [/[^/*]+/, 'comment'],
-            [/\*\//, 'comment', '@pop'],
-            [/[/*]/, 'comment'],
-          ],
-        },
-      });
-      m.languages.setLanguageConfiguration('verilog', {
-        comments: { lineComment: '//', blockComment: ['/*', '*/'] },
-        brackets: [
-          ['(', ')'],
-          ['[', ']'],
-          ['{', '}'],
-        ],
-        autoClosingPairs: [
-          { open: '(', close: ')' },
-          { open: '[', close: ']' },
-          { open: '{', close: '}' },
-        ],
-      });
-      m.languages.register({ id: 'cupl' });
-      m.languages.setMonarchTokensProvider('cupl', {
-        ignoreCase: true,
-        keywords: [
-          'name',
-          'partno',
-          'date',
-          'revision',
-          'designer',
-          'company',
-          'assembly',
-          'location',
-          'device',
-          'pin',
-          'pinnode',
-          'field',
-          'sequence',
-          'present',
-          'next',
-          'if',
-          'else',
-          'default',
-          'table',
-          'order',
-          'vectors',
-        ],
-        tokenizer: {
-          root: [
-            [/\/\*/, 'comment', '@comment'],
-            [/\/\/.*/, 'comment'],
-            [/\$[a-z_]\w*/, 'keyword'],
-            [/[a-z_]\w*/, { cases: { '@keywords': 'keyword', '@default': 'identifier' } }],
-            [/\.[a-z]+/, 'type'],
-            [/'[hbod]'[a-f\d]+/, 'number'],
-            [/\d+/, 'number'],
-            [/"[^"\n]*"/, 'string'],
-            [/[!#$&=:+<>]/, 'operator'],
-          ],
-          comment: [
-            [/[^/*]+/, 'comment'],
-            [/\*\//, 'comment', '@pop'],
-            [/[/*]/, 'comment'],
-          ],
-        },
-      });
-      m.languages.setLanguageConfiguration('cupl', {
-        comments: { blockComment: ['/*', '*/'] },
-        brackets: [
-          ['[', ']'],
-          ['(', ')'],
-          ['{', '}'],
-        ],
-        autoClosingPairs: [
-          { open: '[', close: ']' },
-          { open: '(', close: ')' },
-          { open: '"', close: '"' },
-        ],
-      });
+      for (const language of editorLanguages) {
+        m.languages.register({ id: language.id });
+        m.languages.setMonarchTokensProvider(language.id, language.tokens);
+        m.languages.setLanguageConfiguration(language.id, language.configuration);
+      }
       m.editor.defineTheme('cupl-dark', {
         base: 'vs-dark',
         inherit: true,
