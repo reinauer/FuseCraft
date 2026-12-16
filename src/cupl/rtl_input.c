@@ -286,6 +286,7 @@ static int find_ghdl(const struct cupl_options *opt, char *out, size_t size)
 
 typedef struct {
     char name[1024];
+    char netlist[1024];
     const char *mode;
     int vector;
     long left, right;
@@ -312,6 +313,111 @@ static int vhdl_metadata_line(FILE *input, char *line, size_t size)
     line[--length] = '\0';
     if (length && line[length - 1] == '\r') line[--length] = '\0';
     return 1;
+}
+
+/* One Verilog identifier at text[*at]: simple, or escaped up to white space.
+ * Returns its length (0 if none) and the offset of its first character. */
+static size_t verilog_identifier(const char *text, size_t length, size_t *at)
+{
+    size_t start = *at, end = start;
+    if (start < length && text[start] == '\\') {
+        end = ++start;
+        while (end < length && !isspace((unsigned char)text[end])) end++;
+    } else {
+        if (start >= length || !(isalpha((unsigned char)text[start]) || text[start] == '_'))
+            return 0;
+        while (end < length && (isalnum((unsigned char)text[end]) ||
+                                text[end] == '_' || text[end] == '$')) end++;
+    }
+    *at = start;
+    return end - start;
+}
+
+static void vhdl_netlist_port(const char *text, size_t from, size_t to,
+                              Vhdl_Port *ports, size_t count)
+{
+    size_t name = 0, name_length = 0;
+    for (size_t i = from; i < to; ) {
+        size_t at = i, n = verilog_identifier(text, to, &at);
+        if (n) { name = at; name_length = n; i = at + n; }
+        else i++;
+    }
+    for (size_t p = 0; name_length && p < count; p++)
+        if (strlen(ports[p].name) == name_length &&
+            !strncasecmp(ports[p].name, text + name, name_length)) {
+            memcpy(ports[p].netlist, text + name, name_length);
+            ports[p].netlist[name_length] = '\0';
+        }
+}
+
+/* GHDL writes module and port names as the source spells them, while the
+ * port metadata holds lower-case identifiers. Verilog names are
+ * case-sensitive, so the instance takes its names from the netlist's
+ * header of the top module; a name the netlist does not show keeps the
+ * metadata form. */
+static void vhdl_netlist_names(const char *verilog, char *top, size_t top_size,
+                               Vhdl_Port *ports, size_t count)
+{
+    FILE *input = fopen(verilog, "rb");
+    char *text = NULL;
+    if (!input || fseek(input, 0, SEEK_END)) goto done;
+    long bytes = ftell(input);
+    if (bytes <= 0 || bytes > 256L * 1024 * 1024 || fseek(input, 0, SEEK_SET)) goto done;
+    size_t length = (size_t)bytes;
+    text = malloc(length + 1);
+    if (!text || fread(text, 1, length, input) != length) goto done;
+    text[length] = '\0';
+    for (size_t line = 0; line < length; ) {
+        size_t i = line;
+        while (i < length && (text[i] == ' ' || text[i] == '\t')) i++;
+        char *newline = memchr(text + line, '\n', length - line);
+        size_t next = newline ? (size_t)(newline - text) + 1 : length;
+        line = next;
+        if (length - i < 7 || strncmp(text + i, "module", 6) || !isspace((unsigned char)text[i + 6]))
+            continue;
+        i += 6;
+        while (i < length && isspace((unsigned char)text[i])) i++;
+        size_t at = i, n = verilog_identifier(text, length, &at);
+        if (!n || n != strlen(top) || strncasecmp(text + at, top, n) || n >= top_size) continue;
+        memcpy(top, text + at, n);
+        top[n] = '\0';
+        i = at + n;
+        while (i < length && isspace((unsigned char)text[i])) i++;
+        if (i >= length || text[i] != '(') break;
+        size_t entry = ++i;
+        int depth = 0;
+        while (i < length) {
+            if (text[i] == '(' && i + 1 < length && text[i + 1] == '*') {
+                size_t from = i;
+                i += 2;
+                while (i + 1 < length && !(text[i] == '*' && text[i + 1] == ')')) {
+                    if (text[i] == '"')
+                        for (i++; i < length && text[i] != '"'; i++)
+                            if (text[i] == '\\') i++;
+                    i++;
+                }
+                i += 2;
+                if (entry == from) entry = i;
+                continue;
+            }
+            if (text[i] == '\\') {
+                while (i < length && !isspace((unsigned char)text[i])) i++;
+                continue;
+            }
+            if (text[i] == '[' || text[i] == '(') depth++;
+            else if ((text[i] == ']' || text[i] == ')') && depth) depth--;
+            else if (text[i] == ',' || text[i] == ')') {
+                vhdl_netlist_port(text, entry, i, ports, count);
+                if (text[i] == ')') break;
+                entry = i + 1;
+            }
+            i++;
+        }
+        break;
+    }
+done:
+    if (input) fclose(input);
+    free(text);
 }
 
 /* The adapter reports elaborated bounds, including generic-dependent ranges.
@@ -372,6 +478,7 @@ static int vhdl_wrapper(const char *metadata, const char *verilog)
         ports[count++] = port;
     }
     if (ferror(input)) goto cleanup;
+    vhdl_netlist_names(verilog, top, sizeof(top), ports, count);
     output = fopen(verilog, "ab");
     if (!output) goto cleanup;
     fputs("\nmodule __lincupl_vhdl_top (\n", output);
@@ -388,7 +495,7 @@ static int vhdl_wrapper(const char *metadata, const char *verilog)
     }
     fprintf(output, ");\n\\%s  __lincupl_vhdl_design (\n", top);
     for (size_t i = 0; i < count; i++) {
-        fprintf(output, "  .\\%s (", ports[i].name);
+        fprintf(output, "  .\\%s (", ports[i].netlist[0] ? ports[i].netlist : ports[i].name);
         if (ports[i].width > 1) fputc('{', output);
         for (unsigned bit = 0; bit < ports[i].width; bit++) {
             fprintf(output, "\\%s", ports[i].name);

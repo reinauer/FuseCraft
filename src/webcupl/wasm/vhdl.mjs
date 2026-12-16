@@ -52,10 +52,68 @@ export function vhdlPortMetadata(data) {
   return { top: header[1], ports };
 }
 
+// GHDL writes module and port names as the source spells them, while the
+// port metadata holds lower-case identifiers. Verilog names are
+// case-sensitive, so the instance takes its names from the netlist's header
+// of the top module; a name the netlist does not show keeps the metadata form.
+export function vhdlNetlistNames(netlist, top, ports) {
+  const names = new Map();
+  const identifier = /\\(\S+)|([A-Za-z_][A-Za-z0-9_$]*)/y;
+  const header = /^[ \t]*module\s+(?:\\(\S+)|([A-Za-z_][A-Za-z0-9_$]*))/gm;
+  let match;
+  while ((match = header.exec(netlist))) {
+    const module = match[1] ?? match[2];
+    if (module.toLowerCase() !== top.toLowerCase()) continue;
+    let i = header.lastIndex;
+    while (/\s/.test(netlist[i] ?? "")) i++;
+    if (netlist[i] !== "(") break;
+    let entry = [], depth = 0;
+    const finish = () => {
+      const name = entry.at(-1);
+      const port = name && ports.find((p) => p.name.toLowerCase() === name.toLowerCase());
+      if (port) names.set(port.name, name);
+      entry = [];
+    };
+    for (i++; i < netlist.length; ) {
+      if (netlist.startsWith("(*", i)) {
+        i += 2;
+        while (i < netlist.length && !netlist.startsWith("*)", i)) {
+          if (netlist[i] === '"')
+            for (i++; i < netlist.length && netlist[i] !== '"'; i++)
+              if (netlist[i] === "\\") i++;
+          i++;
+        }
+        i += 2;
+        continue;
+      }
+      identifier.lastIndex = i;
+      const word = identifier.exec(netlist);
+      if (word) {
+        if (!depth) entry.push(word[1] ?? word[2]);
+        i = identifier.lastIndex;
+        continue;
+      }
+      const ch = netlist[i];
+      if (ch === "[" || ch === "(") depth++;
+      else if ((ch === "]" || ch === ")") && depth) depth--;
+      else if (ch === "," || ch === ")") {
+        finish();
+        if (ch === ")") break;
+      }
+      i++;
+    }
+    return { top: module, names };
+  }
+  return { top, names };
+}
+
 export function wrapVhdlPorts(verilog, metadata) {
   if (!(verilog instanceof Uint8Array))
     throw new Error("VHDL synthesis produced no Verilog netlist");
-  const { top, ports } = vhdlPortMetadata(metadata);
+  const metadataPorts = vhdlPortMetadata(metadata);
+  const ports = metadataPorts.ports;
+  const netlist = text.decode(verilog);
+  const { top, names } = vhdlNetlistNames(netlist, metadataPorts.top, ports);
   // Escaping also handles VHDL identifiers which are Verilog keywords.
   const name = (value) => `\\${value} `;
   // Expose individual escaped bit names. Yosys collapses singleton arrays
@@ -75,10 +133,10 @@ export function wrapVhdlPorts(verilog, metadata) {
   );
   const connections = ports.map((port) => {
     const values = bits(port);
-    return `  .${name(port.name)}(${values.length === 1 ? values[0] : `{${values.join(", ")}}`})`;
+    return `  .${name(names.get(port.name) ?? port.name)}(${values.length === 1 ? values[0] : `{${values.join(", ")}}`})`;
   });
   return new TextEncoder().encode(
-    text.decode(verilog) +
+    netlist +
       `\nmodule __lincupl_vhdl_top (\n${declarations.join(",\n")}\n);\n` +
       `${name(top)} __lincupl_vhdl_design (\n${connections.join(",\n")}\n);\nendmodule\n`,
   );
