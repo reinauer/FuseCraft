@@ -7,15 +7,15 @@
 | `devices/Atmel/*.dev` | 85 | Preserve the catalog's records and order |
 | `devices/cupl/*.dev` | 624 | Preserve the catalog's records, including both `p16l8` entries |
 | `devices/eprom/*.dev` | 6 | 27C64, 27C128 and 27C256 EPROM entries |
-| `devices/cpld/*.dev` | 86 | `f1504a`, `f1504aj`, `f1504at`, `f1504atj`, `mach211`, eleven XC9500XL, sixty ispMACH 4000 and ten MAX 7000S entries |
+| `devices/cpld/*.dev` | 96 | `f1504a`, `f1504aj`, `f1504at`, `f1504atj`, `mach211`, eleven XC9500XL, sixty ispMACH 4000, ten MAX 7000S and ten MAX 7000AE and B entries |
 | `devices/pld/*.dev` | 10 | `p7c335`, `p20cg10lcc`, `p20p10` and seven active-high PALs |
-| `devices/manifest.json` | 762 selected | Atmel precedence; every entry has a family registration |
+| `devices/manifest.json` | 772 selected | Atmel precedence; every entry has a family registration |
 | `devices/families/*.dev` | 453 native/PROM interfaces | Hardware descriptions with the deliberate differences below |
-| `devices/fitters/*.dev` | 309 external-fitter interfaces | Compiler exchange contracts; archival images are exact except `f1502plcc44` and `f1504plcc44` |
+| `devices/fitters/*.dev` | 319 external-fitter interfaces | Compiler exchange contracts; archival images are exact except `f1502plcc44` and `f1504plcc44` |
 
 The normal build compiles and installs `lincupl.dl` from the two complete
 catalogs, the three supplementary catalogs and registered hardware and fitter
-families. The format-5 manifest requires all 762 entries to come from those
+families. The format-5 manifest requires all 772 entries to come from those
 family descriptions; missing registrations fail instead of falling back to archival device images.
 Catalogs retain lookup order, directory flags and reviewed compatibility
 metadata. Hardware models include the connection, feedback, startup and
@@ -83,7 +83,7 @@ in full and still compile independently.
 
 ## External-fitter family contracts
 
-All 309 external-fitter entries are supplied by 62 source families in
+All 319 external-fitter entries are supplied by 68 source families in
 `devices/fitters`. Reusable terminal capabilities produce the ordinary,
 registered, latched and bidirectional input views; explicit pin and internal
 node maps place those capabilities. Shared exchange settings retain extension
@@ -586,6 +586,39 @@ fit report next to it, with the path delays of the data sheet's timing
 model (see the help page of the fitters). The bare name
 of a combinational output with an output enable reads its pin, as on the
 ATF150x; `x.io` reads the pin of any output.
+
+## MAX 7000AE and B entries
+
+The AE and B parts of 32, 64 and 128 macrocells have entries in the
+packages they share with an S part, named as the MAX 7000 reader names
+them:
+
+| Device | Entries | Parts |
+| --- | --- | --- |
+| EPM7032AE | `epm7032aeplcc44`, `epm7032aetqfp44` | EPM7032AELC44, EPM7032AETC44 |
+| EPM7032B | `epm7032btqfp44` | EPM7032BTC44 |
+| EPM7064AE | `epm7064aeplcc44`, `epm7064aetqfp44`, `epm7064aetqfp100` | EPM7064AELC44, EPM7064AETC44, EPM7064AETC100 |
+| EPM7064B | `epm7064btqfp44`, `epm7064btqfp100` | EPM7064BTC44, EPM7064BTC100 |
+| EPM7128AE | `epm7128aetqfp100` | EPM7128AETC100 |
+| EPM7128B | `epm7128btqfp100` | EPM7128BTC100 |
+
+`fitters/epm7032ae.dev`, `epm7032b.dev`, `epm7064ae.dev`, `epm7064b.dev`,
+`epm7128ae.dev` and `epm7128b.dev` describe them, one family per die, with
+the pins of the S entry of the same package. The MAX 7000A data sheet
+(version 4.5, September 2003) and the MAX 7000B data sheet (version 3.5,
+September 2005) give these parts as pin-compatible with the MAX 7000S, and
+their 44-pin diagrams show the same supply, ground, dedicated input and
+JTAG pins. The I/O and dedicated input pins of every entry are those of
+the reader's pad table for the package, which is the S package's table.
+Registers start low, as the design reads them: max7fit makes an AE or B
+register that holds the complement of its signal power up high, so these
+entries, unlike the S entries, need no power-up warning.
+
+The FineLine BGA 100 packages of the EPM7064AE, EPM7064B and EPM7128AE and
+the TQFP 144 packages of the EPM7128AE and EPM7128B have no S twin and no
+entry yet: their supply, ground and no-connect pins come from the Altera
+pin-out files, not the data sheets. `max7fit -p` fits them from the PLA of
+another entry.
 
 ## ATF1504 44-pin aliases
 
@@ -1504,7 +1537,7 @@ The `representation = interface` parser remains available for existing
 input files. Catalog-set formats 3 and 4 can still register those inputs;
 the format-5 default manifest uses only hardware and fitter families.
 
-External-fitter descriptions cover all 309 selected interfaces. They retain
+External-fitter descriptions cover all 319 selected interfaces. They retain
 ports, internal resource declarations, extension aliases, option lists,
 argument ordering and part names. The MACH110/120/130/210/215/220 entries also
 contain native product and connection graphs; those graphs remain intact.
@@ -1594,7 +1627,7 @@ by itself. Attribute resource limits are separate and remain intact.
 | --- | --- | --- |
 | Attributes (3) | 4 | Retained as `compatibility.attribute_4`; nonzero only in `f506`, `f506lcc` and `mapl144` |
 | Attributes (3) | 5, 7, 20 | Retained as `compatibility.attribute_5`, `attribute_7` and `attribute_20`; no circuit meaning established |
-| Attributes (3) | 6, 31–36, 50, 57–60 | Reserved zero regions; zero in all 811 entries, emitted as zero and compared |
+| Attributes (3) | 6, 31–36, 50, 57–60 | Reserved zero regions; zero in all 821 entries, emitted as zero and compared |
 | Pin functions (6) | 9 | Reserved zero byte; zero in every source record, emitted as zero and compared |
 | Node functions (7) | 26 | Retained as `legacy_width`; the historical field label is `width`, distinct from the next byte's `jwidth` |
 | Connections (10) | 4 | Reserved zero byte; zero in every source record, emitted as zero and compared |
@@ -2387,7 +2420,7 @@ and output polarities in ABS and JEDEC modes before any clock edge, including
 output-disable and re-enable transitions. The archival PLCC attribute remains
 unchanged.
 
-`devcatalog_sources` compiles all 811 descriptions and the combined 762-entry
+`devcatalog_sources` compiles all 821 descriptions and the combined 772-entry
 catalog without reference binaries. `devdecompile` decompiles the compiled
 catalogs and reproduces all 810 first-occurrence descriptions byte for byte.
 Independent mutation checks cover all 19 formerly excluded byte offsets in
@@ -2398,8 +2431,8 @@ byte and the native C reader, then checks clock-selection fuses and fitter input
 The combined archival catalog is also compared with a library built by the
 native merger. `devdefault` checks all 453 native/PROM descriptions against
 their family models and compatibility values against their catalogs. Fitter
-coverage compares all 309 contracts byte for byte. Complete registration,
-lookup order and default selection cover all 762 entries without archival
+coverage compares all 319 contracts byte for byte. Complete registration,
+lookup order and default selection cover all 772 entries without archival
 fallback. Tests reject missing or malformed registrations and verify that a
 family-source edit changes the default image. Native graph regressions audit
 all 99 complete images and compare compiler output through standalone,
@@ -2552,7 +2585,7 @@ Some simulator paths read a 16-bit quantity starting at attribute byte 8;
 the catalog retains both bytes 8 and 9. The profile does not reinterpret or
 repair that historical overlap.
 
-The next-state and input triples (51–53 and 54–56) agree in all 811 source
+The next-state and input triples (51–53 and 54–56) agree in all 821 source
 entries. They remain separate fields rather than treating that observation
 as a format requirement. For example, D-register entries normally specify
 `d, none, 1`, SR entries specify `s, r, 2`, and JK entries specify `j, k, 2`.

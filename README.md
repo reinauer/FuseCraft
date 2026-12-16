@@ -57,7 +57,7 @@ and [static hosting setup](doc/webcupl-hosting.md).
 | `jed2svf` | Writes SVF or XSVF files that JTAG players use to program ATF150x, XC9500XL, XC9500 and ispMACH 4000 CPLDs from a fuse map, and the MAX 7000S from its POF, and plays such files back into a fuse map |
 | `fit1502`, `fit1504`, `fit1508` | Fitters for ATF150x CPLDs, accepting truth tables, EDIF and Boolean equations |
 | `xc95fit` | Fitter for XC9500XL CPLDs: fits designs (cupl PLA or Yosys EDIF) and writes their fuse maps and a fit report with path delays, and a Verilog netlist with SDF delays for timing simulation; also writes fuse maps from device configurations |
-| `max7fit` | Fitter for MAX 7000S CPLDs (EPM7032S, EPM7064S, EPM7128S): fits the cupl PLA, writes the POF and a fit report, and reads the POF back to check it |
+| `max7fit` | Fitter for MAX 7000S, AE and B CPLDs (EPM7032S, EPM7064AE, EPM7128B, ...): fits the cupl PLA, writes the POF and a fit report, and reads the POF back to check it |
 | `machfitr` | Fitter for MACH 1, 2, 3 and 4 and ispMACH 4000 CPLDs, from [OpenMACHXL](https://github.com/reinauer/OpenMachXL) |
 | `cbld` | Lists the devices of a device library (`.dl`) and builds libraries |
 | `backpin` | Writes the pins a fitter chose back into the `.pld` file |
@@ -105,8 +105,8 @@ sudo dnf install gcc gcc-c++ cmake qt6-qtbase-devel python3    # Fedora
 
 The build compiles the checked-in descriptions into `lincupl.dl`, the default
 library used by the compiler, simulator and device tools. Reusable hardware
-families supply 453 native/PROM interfaces, and fitter families supply 309
-external-fitter contracts. These cover all 762 selected catalog entries;
+families supply 453 native/PROM interfaces, and fitter families supply 319
+external-fitter contracts. These cover all 772 selected catalog entries;
 the default manifest rejects missing family descriptions. `cmake --install`
 installs it under `<prefix>/share/lincupl`; no library download is required.
 

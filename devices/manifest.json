@@ -1058,6 +1058,46 @@
         "epm7128spqfp160",
         "epm7128stqfp100"
       ]
+    },
+    {
+      "file": "fitters/epm7032ae.dev",
+      "devices": [
+        "epm7032aeplcc44",
+        "epm7032aetqfp44"
+      ]
+    },
+    {
+      "file": "fitters/epm7032b.dev",
+      "devices": [
+        "epm7032btqfp44"
+      ]
+    },
+    {
+      "file": "fitters/epm7064ae.dev",
+      "devices": [
+        "epm7064aeplcc44",
+        "epm7064aetqfp100",
+        "epm7064aetqfp44"
+      ]
+    },
+    {
+      "file": "fitters/epm7064b.dev",
+      "devices": [
+        "epm7064btqfp100",
+        "epm7064btqfp44"
+      ]
+    },
+    {
+      "file": "fitters/epm7128ae.dev",
+      "devices": [
+        "epm7128aetqfp100"
+      ]
+    },
+    {
+      "file": "fitters/epm7128b.dev",
+      "devices": [
+        "epm7128btqfp100"
+      ]
     }
   ]
 }

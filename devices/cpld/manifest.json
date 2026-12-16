@@ -516,6 +516,66 @@
       "occurrence": 1,
       "file": "epm7128stqfp100.dev",
       "flags": 1
+    },
+    {
+      "name": "epm7032aeplcc44",
+      "occurrence": 1,
+      "file": "epm7032aeplcc44.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7032aetqfp44",
+      "occurrence": 1,
+      "file": "epm7032aetqfp44.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7032btqfp44",
+      "occurrence": 1,
+      "file": "epm7032btqfp44.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7064aeplcc44",
+      "occurrence": 1,
+      "file": "epm7064aeplcc44.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7064aetqfp100",
+      "occurrence": 1,
+      "file": "epm7064aetqfp100.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7064aetqfp44",
+      "occurrence": 1,
+      "file": "epm7064aetqfp44.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7064btqfp100",
+      "occurrence": 1,
+      "file": "epm7064btqfp100.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7064btqfp44",
+      "occurrence": 1,
+      "file": "epm7064btqfp44.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7128aetqfp100",
+      "occurrence": 1,
+      "file": "epm7128aetqfp100.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7128btqfp100",
+      "occurrence": 1,
+      "file": "epm7128btqfp100.dev",
+      "flags": 1
     }
   ]
 }
