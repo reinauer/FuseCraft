@@ -52,6 +52,7 @@ This release covers the core of the language:
 | `interface`, `functional_block` | yes (see [Functional blocks](#functional-blocks)) |
 | symbolic states: `state_register`, `state`, `async_reset`, `sync_reset` | yes (see [Symbolic states](#symbolic-states)) |
 | `@setsize` | yes |
+| `@carry` | yes (see [Carry nodes](#carry-nodes)) |
 | `fuses` | yes, on devices without a fitter (see [Fuses](#fuses)) |
 | `xor_factors` | read and not used, with a warning: the factors do not change the logic |
 | `library`, `property`, `options` | ignored with a warning |
@@ -88,6 +89,28 @@ both macro (x, y) { (?x & ?y) };
 
 Messages about text from a macro or block give the line where it was
 expanded.
+
+## Carry nodes
+
+`@carry n;` cuts the carry chains of the adders (`+`, `-`, unary `-`)
+and comparators (`<`, `<=`, `>`, `>=`) that follow it into pieces of n
+bits: the carry out of every n-th bit becomes a combinational node of
+its own, `_carry1`, `_carry2` ... in the CUPL source. The same carry
+used again is the same node. `@carry 0;` turns it off again, which is
+the default; n may be up to 128.
+
+```text
+@carry 1;
+equations
+Fib := Fib + Prev;     " an 8-bit adder: 7 carry nodes
+```
+
+On the devices with a fitter (ATF150x, XC9500, ispMACH 4000, MACH) the
+carry nodes are buried nodes (`PINNODE`): the high sum bits read the
+carry in place of the low bits, and the fitter places the nodes or
+substitutes them where that fits. On the other devices they are
+intermediate variables, which the compiler substitutes into their
+users, as without `@carry`.
 
 ## Functional blocks
 

@@ -11,6 +11,23 @@ import tempfile
 HEADER = ('Name {name}; PartNo 00; Date 01/01/26; Revision 01; Designer t; '
           'Company t; Assembly t; Location t;\nDevice {device};\n')
 
+# an adder and a comparator with @carry 2 (case 'carry', check_carry())
+CARRY_ABEL = r'''
+module carry
+clk, ld pin 5, 1;
+a2..a0 pin 2, 3, 4;
+b2..b0 pin 6, 7, 8;
+s3..s0 pin 11, 12, 13, 14 istype 'reg';
+lt pin 18 istype 'com';
+S = [s3..s0]; A = [0, a2..a0]; B = [0, b2..b0];
+@carry 2;
+equations
+S.clk = clk;
+when ld then S := A; else S := S + B;
+lt = S < A;
+end
+'''
+
 # (name, device, ABEL-HDL source, equivalent CUPL body)
 CASES = [
     ('polarity', 'g22v10', r'''
@@ -621,6 +638,25 @@ y2 = !d3 & d2 & !d1 & d0 # d3 & d2 & !d1 & !d0;
 y1 = !d3 & d2 & d1 & !d0 # d3 & d2 & !d1 & !d0;
 y0 = !d3 & !d2 & !d1 & !d0 # d3 & d2 & !d1 & !d0;
 '''),
+    # @carry 2: the carries of the adder and the comparator after every
+    # two bits are nodes of their own (check_carry() looks for them)
+    ('carry', 'xc9536pc44', CARRY_ABEL, r'''
+PIN 5 = clk; PIN 1 = ld;
+PIN [2..4] = [a2..a0]; PIN [6..8] = [b2..b0];
+PIN [11..14] = [s3..s0]; PIN 18 = lt;
+c1 = s0 & b0;
+c2 = s1 & b1 # (s1 $ b1) & c1;
+c3 = s2 & b2 # (s2 $ b2) & c2;
+s0.d = !ld & (s0 $ b0) # ld & a0;
+s1.d = !ld & (s1 $ b1 $ c1) # ld & a1;
+s2.d = !ld & (s2 $ b2 $ c2) # ld & a2;
+s3.d = !ld & (s3 $ c3);
+[s3..s0].ck = clk;
+l0 = !s0 & a0;
+l1 = !s1 & a1 # !(s1 $ a1) & l0;
+l2 = !s2 & a2 # !(s2 $ a2) & l1;
+lt = !s3 & l2;
+'''),
 ]
 
 # (ABEL-HDL source, device or None, expected message)
@@ -660,6 +696,8 @@ ERRORS = [
      'e.abl:4: error: symbolic states need a state_register declaration before them'),
     ('module e\na pin 2;\ny pin 3 istype \'com\';\nfuses\n3552 = 1;\nequations\ny = a;\nend\n',
      'f1502plcc44', 'e.abl:4: error: the fitter writes the fuse map of f1502plcc44'),
+    ('module e\na, b pin 2, 3;\ny pin 23;\n@carry 200;\nequations\ny = a & b;\nend\n', 'g22v10',
+     'e.abl:4: error: @carry needs a number of bits from 0 to 128'),
 ]
 
 
@@ -846,6 +884,31 @@ end
     return failures
 
 
+def check_carry(cupl, library, root):
+    """@carry makes carry nodes that a fitter places; returns the failures."""
+    failures = 0
+    work = root / 'carrynodes'
+    work.mkdir()
+    pal = (CARRY_ABEL.replace('pin 18', 'pin 19').replace('pin 5, 1;', 'pin 1, 2;')
+           .replace('pin 2, 3, 4;', 'pin 3, 4, 5;').replace('pin 11, 12, 13, 14', 'pin 18, 17, 16, 20')
+           .replace('B = [0, b2..b0];', 'B = [0, 0, b1, b0];'))
+    for name, device, text, want in [
+            ('fitted', 'xc9536pc44', CARRY_ABEL, ['PINNODE = _carry1;', 'PINNODE = _carry2;']),
+            ('none', 'xc9536pc44', CARRY_ABEL.replace('@carry 2;', '@carry 0;'), []),
+            ('pal', 'g22v10', pal, [])]:
+        (work / f'{name}.abl').write_text(text.lstrip())
+        rc, out = run([cupl, '-j', '-u', library, device, f'{name}.abl'], work)
+        synth = work / f'{name}.synth'
+        nodes = [l.strip() for l in (synth.read_text() if synth.exists() else '').splitlines()
+                 if l.startswith('PINNODE = _carry')]
+        if rc != 0 or nodes != want:
+            print(f'carry {name}: carry nodes {nodes}, not {want}\n{out[-2000:]}')
+            failures += 1
+        else:
+            print(f'carry {name}: {len(nodes)} carry nodes')
+    return failures
+
+
 def run(args, cwd):
     result = subprocess.run([str(a) for a in args], cwd=cwd, capture_output=True,
                             text=True, timeout=90)
@@ -902,6 +965,7 @@ def main():
         failures += check_vectors(cupl, library, root)
         failures += check_devices(cupl, library, root)
         failures += check_fuses(cupl, library, root)
+        failures += check_carry(cupl, library, root)
         for index, (abel, device, expected) in enumerate(ERRORS):
             work = root / f'error{index}'
             work.mkdir()

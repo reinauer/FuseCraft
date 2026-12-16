@@ -104,6 +104,8 @@ const char *abel_tok_text(const abel_tok *tok, char *buf, size_t size);
 /* @radix etc. state the parser may query */
 int abel_lex_alternate(const abel_lexer *lx);
 int abel_lex_dcset(const abel_lexer *lx);   /* @dcset (1), @onset (0) */
+/* @carry n: carry chains are cut every n bits (0: not cut) */
+int abel_lex_carry(const abel_lexer *lx);
 int abel_lex_errors(const abel_lexer *lx);
 const char *abel_lex_main_file(const abel_lexer *lx);
 /* constants the module declares, for the expressions of directives:
@@ -204,6 +206,12 @@ typedef struct {
     abel_diag *diag;
     const char *file;           /* position for messages */
     int line;
+    /* @carry: adders, subtracters and comparators make the carry out of
+     * every carry bits a node of its own, through carry_node (which
+     * returns a reference to that node); 0 or no carry_node: they don't */
+    int carry;
+    int (*carry_node)(void *self, int node);
+    void *carry_self;
 } abel_ctx;
 
 abel_val abel_v_num(abel_num v);
@@ -242,6 +250,7 @@ typedef struct {
     unsigned attrs;             /* AA_* */
     int inst;                   /* instance of a functional block (1-based), 0 top */
     int port;                   /* declared as a pin of its functional block */
+    int carry;                  /* a node made for @carry */
     const char *file;
     int line;
 } abel_signal;

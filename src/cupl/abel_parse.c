@@ -90,6 +90,9 @@ struct parser {
     /* inside instance.[...]: names are looked up as instance.name first */
     const char *prefix;
     const char *last_port;      /* the last instance.name read */
+    /* root: the nodes made for @carry and the functions they hold */
+    int *carry_rhs, *carry_ref;
+    int ncarries, capcarries;
 };
 
 /* ---------------------------------------------------------------- tokens */
@@ -119,6 +122,7 @@ static void next(parser *p)
     soften(&p->tok);
     p->c->file = p->tok.file;
     p->c->line = p->tok.line;
+    p->c->carry = abel_lex_carry(p->lx);
 }
 
 static const abel_tok *peek(parser *p)
@@ -327,6 +331,41 @@ static void add_eqn(parser *p, int sig, int target, int negate, int dc, int rhs,
     e->rhs = rhs;
     e->file = file;
     e->line = line;
+}
+
+/* @carry: the carry function node as a combinational node of its own,
+ * made once per function; returns a reference to it */
+static int carry_node(void *self, int node)
+{
+    parser *p = ((parser *)self)->root;
+    for (int i = 0; i < p->ncarries; i++)
+        if (p->carry_rhs[i] == node) return p->carry_ref[i];
+    if (p->ncarries == p->capcarries) {
+        int cap = p->capcarries ? p->capcarries * 2 : 16;
+        int *rhs = realloc(p->carry_rhs, sizeof(int) * (size_t)cap);
+        if (rhs) p->carry_rhs = rhs;
+        int *ref = rhs ? realloc(p->carry_ref, sizeof(int) * (size_t)cap) : NULL;
+        if (!rhs || !ref) {
+            fprintf(stderr, "ABEL-HDL: out of memory\n");
+            exit(1);
+        }
+        p->carry_ref = ref;
+        p->capcarries = cap;
+    }
+    char name[32];
+    snprintf(name, sizeof(name), "_carry%d", p->ncarries + 1);
+    int s = new_signal(p, name, 0, p->c->file, p->c->line);
+    p->d->sigs[s].is_node = 1;
+    p->d->sigs[s].attrs = AA_COM;
+    p->d->sigs[s].carry = 1;
+    int cond = p->cond;
+    p->cond = 1;
+    add_eqn(p, s, ATG_PIN_COM, 0, 0, node, p->c->file, p->c->line);
+    p->cond = cond;
+    int ref = abel_n_ref(p->c->net, s, AX_NONE);
+    p->carry_rhs[p->ncarries] = node;
+    p->carry_ref[p->ncarries++] = ref;
+    return ref;
 }
 
 /* ------------------------------------------------------------ name lists */
@@ -2792,6 +2831,8 @@ int abel_parse(const char *path, const char *module, abel_design *d, abel_diag *
     p.diag = diag;
     p.cond = 1;
     if (!d->ctx.net || !d->ctx.arena) return 1;
+    d->ctx.carry_node = carry_node;
+    d->ctx.carry_self = &p;
     p.lx = abel_lex_open(path, diag->out);
     if (!p.lx) {
         diag->errors++;
@@ -2829,6 +2870,11 @@ int abel_parse(const char *path, const char *module, abel_design *d, abel_diag *
     diag->errors += abel_lex_errors(p.lx);
     d->lexer = p.lx;
     if (!diag->errors) link_blocks(&p);
+    d->ctx.carry = 0;
+    d->ctx.carry_node = NULL;
+    d->ctx.carry_self = NULL;
+    free(p.carry_rhs);
+    free(p.carry_ref);
     free(p.dflts);
     free(p.syms);
     free(p.hash);

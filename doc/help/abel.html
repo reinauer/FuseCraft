@@ -60,7 +60,11 @@ directives (<tt>@const</tt>, <tt>@if</tt>, <tt>@ifdef</tt>,
 <tt>@ifndef</tt>, <tt>@ifb</tt>, <tt>@ifnb</tt>, <tt>@ifiden</tt>,
 <tt>@ifniden</tt>, <tt>@include</tt>, <tt>@repeat</tt>, <tt>@irp</tt>,
 <tt>@irpc</tt>, <tt>@expr</tt>) are expanded as text before the source
-is read, and <tt>@setsize</tt> gives the number of elements of a set.</p>
+is read, and <tt>@setsize</tt> gives the number of elements of a set.
+<tt>@carry n;</tt> makes the carry out of every n-th bit of the adders
+and comparators that follow a node of its own (<tt>_carry1</tt> ...): a
+buried node on the devices with a fitter, which may place it or
+substitute it, an intermediate variable on the others.</p>
 
 <h2 id="hierarchy">Functional blocks</h2>
 <p><tt>name interface (inputs -&gt; outputs);</tt> declares a module and

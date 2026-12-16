@@ -662,7 +662,9 @@ static void classify(emitter *e)
                            "%s is registered: use := or a dot extension such as .D, not =",
                            sg->name);
             }
-        } else if (sg->is_node && !sg->pin) {
+        } else if (sg->is_node && !sg->pin && !(sg->carry && e->dev.fitter)) {
+            /* a node without a number is collapsed into its users; the
+             * carry nodes of @carry stay nodes where a fitter places them */
             in->role = ROLE_INTERMEDIATE;
         } else {
             in->role = ROLE_COM;

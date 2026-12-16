@@ -522,6 +522,16 @@ static int bitwise(abel_ctx *c, int op, int a, int b)
     }
 }
 
+/* @carry: the carry out of bit i (counted from the least significant
+ * end, which is bit 0) of a chain of width bits, as a node of its own
+ * after every c->carry bits; constants stay as they are */
+static int carry_cut(abel_ctx *c, int carry, int i, int width)
+{
+    if (c->carry <= 0 || !c->carry_node || i + 1 >= width || (i + 1) % c->carry) return carry;
+    if (carry == 0 || carry == 1) return carry;
+    return c->carry_node(c->carry_self, carry);
+}
+
 /* sum of two equally wide element lists (most significant first) */
 static void add_bits(abel_ctx *c, const int *a, const int *b, int carry, int width, int *out)
 {
@@ -530,6 +540,7 @@ static void add_bits(abel_ctx *c, const int *a, const int *b, int carry, int wid
         int x = plain(a[i]), y = plain(b[i]);
         int s = abel_n_xor(n, abel_n_xor(n, x, y), carry);
         carry = abel_n_or(n, abel_n_and(n, x, y), abel_n_and(n, carry, abel_n_xor(n, x, y)));
+        carry = carry_cut(c, carry, width - 1 - i, width);
         out[i] = s;
     }
 }
@@ -544,6 +555,7 @@ static int less_bits(abel_ctx *c, const int *a, const int *b, int width)
         /* from the least significant end: lt = !x & y # (x == y) & lt */
         lt = abel_n_or(n, abel_n_and(n, abel_n_not(n, x), y),
                        abel_n_and(n, abel_n_not(n, abel_n_xor(n, x, y)), lt));
+        lt = carry_cut(c, lt, width - 1 - i, width);
     }
     return lt;
 }
