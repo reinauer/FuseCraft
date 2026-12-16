@@ -453,6 +453,7 @@ static void verify(gen *g, const uint8_t *fuses)
     unsigned n = n_words(d);
     uint8_t data[XC95_MAX_FBS], prev[XC95_MAX_FBS];
     unsigned control = is_xl(d) ? 3 : 2, status = is_xl(d) ? 1 : 3;
+    if (!n) return;
     note(g, "Verify");
     sir(g, IR_FVFY);
     for (unsigned w = 0; w <= n; w++) {
