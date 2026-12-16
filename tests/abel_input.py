@@ -937,6 +937,22 @@ def check_families(cupl, library, root):
     return failures
 
 
+def vector_case(cupl, library, work, name, device, abel, error):
+    """Simulate a module: error None if the vectors must pass, else the
+    message of the failure; returns the failures."""
+    (work / (name + '.abl')).write_text(abel)
+    rc, out = run([cupl, '-j', '-s', '-u', library, device, name + '.abl'], work)
+    so = work / (name + '.so')
+    out += so.read_text() if so.exists() else ''
+    if error is None and (rc != 0 or 'user expected' in out):
+        print(f'vectors {name}: the vectors fail\n{out[-3000:]}')
+        return 1
+    if error is not None and (rc == 0 or error not in out):
+        print(f'vectors {name}: expected "{error}"\n{out[-3000:]}')
+        return 1
+    return 0
+
+
 def check_vectors(cupl, library, root):
     """Simulate the test vectors of a module; returns the failures."""
     failures = 0
@@ -999,6 +1015,69 @@ end
     if rc != 0:
         print(f'vectors: preload failed\n{out[-3000:]}\n' + (work / 'vec3.so').read_text()[-2000:])
         failures += 1
+    # bidirectional pins: a vector drives them where the header lists them
+    # as inputs, or checks them as outputs; an output enabled in the same
+    # row keeps the value the pin drives
+    failures += vector_case(cupl, library, work, 'bidir', 'g22v10', """module bidir
+dir pin 2;
+a1, a0 pin 23, 22 istype 'com';
+b1, b0 pin 21, 20 istype 'com';
+A = [a1, a0]; B = [b1, b0];
+equations
+A.oe = dir; B.oe = !dir;
+A = B.pin; B = A.pin;
+test_vectors ([A, B, dir] -> [A, B])
+ [.X., .X., 0] -> [.Z., .X.];
+ [.X., .X., 1] -> [.X., .Z.];
+ [2, .X., 0] -> [.X., 2];
+ [.X., 1, 1] -> [1, .X.];
+test_vectors ([dir, A] -> [A])
+ [0, 3] -> .X.;
+ [1, .X.] -> .X.;
+end
+""", None)
+    failures += vector_case(cupl, library, work, 'bidir', 'g22v10', """module bidir
+dir pin 2;
+a1, a0 pin 23, 22 istype 'com';
+b1, b0 pin 21, 20 istype 'com';
+A = [a1, a0]; B = [b1, b0];
+equations
+A.oe = dir; B.oe = !dir;
+A = B.pin; B = A.pin;
+test_vectors ([A, B, dir] -> [A, B])
+ [2, .X., 0] -> [.X., 1];
+end
+""", 'user expected (H) for b0')
+    # registered outputs read back at their pins while disabled
+    failures += vector_case(cupl, library, work, 'bidirq', 'p32vx10', """module bidirq
+clk, ena pin 1, 4;
+!q1, q0 pin 14, 15 istype 'reg';
+f1, f0 pin 16, 17 istype 'com';
+Q = [q1, q0]; F = [f1, f0];
+equations
+Q.clk = clk; Q.oe = !ena;
+Q := Q + 1;
+F = Q.pin;
+test_vectors ([clk, ena, Q] -> [Q, F])
+ [0, 1, 2] -> [.Z., 2];
+ [0, 1, 1] -> [.Z., 1];
+end
+""", None)
+    # a clock pulse after a vector that left the clock at 1 still clocks,
+    # and a signal may have the name of a simulator keyword
+    failures += vector_case(cupl, library, work, 'clk1', 'g22v10', """module clk1
+clk, Set pin 1, 2;
+q pin 23 istype 'reg,buffer';
+equations
+q := Set; q.clk = clk;
+test_vectors ([clk, Set] -> q)
+ [1, 1] -> .X.;
+ [.C., 1] -> 1;
+ [.C., 0] -> 0;
+ [1, 0] -> 0;
+ [.C., 1] -> 1;
+end
+""", None)
     # without test vectors the generated file goes away
     source.write_text(VECTORS_ABEL.lstrip().split('test_vectors')[0] + 'end vec\n')
     rc, out = run([cupl, '-j', '-u', library, 'g22v10', source], work)
