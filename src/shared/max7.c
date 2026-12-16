@@ -7,11 +7,11 @@
 #include <string.h>
 
 /* Direct routes measured by enabling one pad or selecting one PIA
- * input at a time. Pad and cell numbers are zero based. FBGA and UBGA pin
- * indices count positions in row order, starting with A1. The 48-, 49-
- * and 169-pin and FineLine BGA 256 tables come from fits that drive an
- * output from every I/O pin, with the dedicated inputs as the global
- * clocks, clear and output enable. */
+ * input at a time. Pad and cell numbers are zero based. BGA, FBGA and
+ * UBGA pin indices count positions in row order, starting with A1. The
+ * 48-, 49- and 169-pin, FineLine BGA 256 and BGA 256 tables come from
+ * fits that drive an output from every I/O pin, with the dedicated
+ * inputs as the global clocks, clear and output enable. */
 static const max7_pads_t io032lc44 = {{2, 1, 44, 43}, {4,  5,  6,  7,  8,  9,  11, 12, 13, 14, 16,
                                                        17, 18, 19, 20, 21, 41, 40, 39, 38, 37, 36,
                                                        34, 33, 32, 31, 29, 28, 27, 26, 25, 24}};
@@ -244,6 +244,21 @@ static const max7_pads_t io512fc256 = {
      126, 125, 108, 109, 110, 112, 107, 92, 93, 94, 95, 96, 76, 77, 78, 80, 64, 48, 32, 16, 63, 61,
      47, 31, 15, 30, 14, 29, 13, 45, 60, 44, 28, 12, 75, 59, 43, 11, 27, 90, 74, 58, 42, 10, 138,
      89, 9}};
+/* The BGA256 has 256 balls on a 20 by 20 grid, rows A to Y without I,
+ * O, Q, S and X; its pins count all 400 positions in row order. */
+static const max7_pads_t io512bc256 = {
+    {183, 182, 181, 201},
+    {143, 142, 141, 164, 163, 162, 124, 101, 123, 122, 121, 144, 104, 83, 82, 103, 81, 102, 23, 42,
+     21, 41, 62, 61, 25, 45, 66, 4, 24, 3, 2, 27, 47, 6, 67, 26, 5, 46, 49, 69, 8, 28, 48, 68, 7,
+     11, 10, 30, 70, 50, 9, 29, 72, 52, 32, 12, 71, 51, 31, 54, 34, 14, 73, 53, 33, 13, 36, 55, 17,
+     35, 74, 16, 15, 20, 19, 37, 18, 75, 56, 98, 80, 79, 60, 59, 38, 137, 119, 100, 118, 99, 117,
+     159, 158, 157, 140, 139, 138, 120, 200, 199, 197, 178, 177, 160, 220, 219, 218, 238, 237, 260,
+     259, 258, 257, 280, 279, 278, 300, 277, 299, 320, 298, 319, 318, 297, 340, 339, 360, 380, 378,
+     399, 398, 377, 397, 335, 356, 376, 355, 396, 375, 334, 395, 354, 374, 394, 333, 353, 373, 393,
+     332, 352, 372, 392, 351, 331, 371, 391, 390, 370, 350, 330, 389, 369, 349, 329, 388, 368, 348,
+     328, 387, 367, 347, 386, 327, 366, 385, 346, 365, 345, 326, 384, 364, 383, 382, 363, 361, 341,
+     322, 321, 303, 284, 302, 283, 301, 282, 264, 281, 263, 262, 261, 244, 243, 242, 241, 224, 223,
+     222, 221, 203}};
 static const max7_pads_t io512uc169 = {
     {59, 45, 46, 47},
     {32, 0, 0, 19, 6, 33, 0, 18, 5, 71, 0, 0, 0, 4, 44, 0, 31, 0, 29, 16, 0, 30, 0, 17, 28, 27, 0,
@@ -316,9 +331,11 @@ const max7_part_t max7_parts[] = {
     {"EPM7256BUC169", "epm7256bubga169", 256, 169, 134160, &io256uc169},
     {"EPM7256SQC208", "epm7256spqfp208", 256, 208, 131505, &io256qc208},
     {"EPM7256SRC208", "epm7256srqfp208", 256, 208, 131505, &io256rc208},
+    {"EPM7512AEBC256", "epm7512aebga256", 512, 400, 282952, &io512bc256},
     {"EPM7512AEFC256", "epm7512aefbga256", 512, 256, 282952, &io512fc256},
     {"EPM7512AEQC208", "epm7512aepqfp208", 512, 208, 282952, &io512qc208},
     {"EPM7512AETC144", "epm7512aetqfp144", 512, 144, 282952, &io512tc144},
+    {"EPM7512BBC256", "epm7512bbga256", 512, 400, 286838, &io512bc256},
     {"EPM7512BFC256", "epm7512bfbga256", 512, 256, 286838, &io512fc256},
     {"EPM7512BQC208", "epm7512bpqfp208", 512, 208, 286838, &io512qc208},
     {"EPM7512BTC144", "epm7512btqfp144", 512, 144, 286838, &io512tc144},

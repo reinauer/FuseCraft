@@ -23,8 +23,8 @@ DIES = {
     '7256S': (256, 131505, 'QC208 RC208'),
     '7256AE': (256, 131930, 'FC100 FC256 QC208 TC100 TC144'),
     '7256B': (256, 134160, 'FC256 TC100 TC144'),
-    '7512AE': (512, 282952, 'FC256 QC208 TC144'),
-    '7512B': (512, 286838, 'FC256 QC208 TC144 UC169'),
+    '7512AE': (512, 282952, 'FC256 QC208 TC144 BC256'),
+    '7512B': (512, 286838, 'FC256 QC208 TC144 UC169 BC256'),
 }
 
 # PIA select offsets, input pins, I/O indices, LC indices and output pins.
@@ -55,6 +55,8 @@ ROUTES = {
     (512, 'QC208'): ((2, 44, 86), (68, 53, 89), (0, 2, 3), (0, 8, 10), (173, 175, 176)),
     (512, 'TC144'): ((2, 44, 86), (63, 72, 46), (0, 3, 4), (0, 10, 13), (134, 133, 132)),
     (512, 'UC169'): ((2, 44, 86), (138, 141, 162), (0, 3, 4), (0, 10, 13), (32, 19, 6)),
+    # the FC256 routes; BGA256 pins count 400 positions, 20 to a row
+    (512, 'BC256'): ((2, 43, 86), (258, 278, 158), (0, 1, 2), (0, 4, 8), (143, 142, 141)),
 }
 ROUTES[256, 'RC208'] = ROUTES[256, 'QC208']
 PADS = {32: 32, 64: 64, 128: 96, 160: 100, 192: 120, 256: 160, 512: 208}
@@ -74,7 +76,7 @@ def pad_fields(die):
 def names():
     for die, (_, _, packages) in DIES.items():
         for pkg in packages.split():
-            kind = dict(L='plcc', T='tqfp', Q='pqfp', R='rqfp', F='fbga', U='ubga')[pkg[0]]
+            kind = dict(L='plcc', T='tqfp', Q='pqfp', R='rqfp', F='fbga', U='ubga', B='bga')[pkg[0]]
             yield 'epm'+die.lower()+kind+pkg[2:], die, pkg
 
 
@@ -144,7 +146,7 @@ LAST = {
     160: dict(LC84=74, QC160=123, TC100=77),
     192: dict(QC160=125),
     256: dict(FC100=77, FC256=235, QC208=65, RC208=65, TC100=46, TC144=66),
-    512: dict(FC256=58, QC208=192, TC144=118, UC169=73),
+    512: dict(FC256=58, QC208=192, TC144=118, UC169=73, BC256=241),
 }
 
 
@@ -173,11 +175,12 @@ def last_lab(die, pkg):
     a, b = dict(LC44=(2, 1), LC84=(2, 1), TC44=(40, 39), TC100=(90, 89),
                 QC100=(92, 91), QC160=(142, 141), FC100=(5, 15),
                 TC144=(128, 127), FC256=(57, 73), RC208=(184, 183),
-                QC208=(184, 183), UC169=(59, 45))[pkg]
+                QC208=(184, 183), UC169=(59, 45), BC256=(183, 182))[pkg]
     if n == 256 and pkg in ('FC100', 'TC100', 'TC144'):
         a, b = (6, 16) if pkg == 'FC100' else (a-3, b-1)
     if n == 512:
         # the first and second dedicated inputs: D8 and E8 on the FBGA
+        # (K3 and K2 on the BGA, as above)
         a, b = dict(FC256=(56, 72), QC208=(181, 182)).get(pkg, (a, b))
     line, selector, step = {32: (0, 1, 4), 64: (6, 3, 8), 128: (0, 7, 14), 160: (0, 8, 16),
                             192: (2, 11, 19), 256: (28, 14, 25), 512: (0, 0, 42)}[n]
@@ -348,12 +351,12 @@ def enabled64():
     return bits, meta, [(two, 'global route')]
 
 
-def enabled512(die):
+def enabled512(die, pkg='FC256'):
     """The last-LAB output of a 512-cell FBGA256 enabled by the seventh
     global enable, which selects pin 52 (F4) at position 20 as in
-    MAX+PLUS II fits. The pad's enable field is zero with the bit after
-    it set."""
-    bits, meta = last_lab(die, 'FC256')
+    MAX+PLUS II fits (the same pad is ball A2, pin 2, of the BGA256).
+    The pad's enable field is zero with the bit after it set."""
+    bits, meta = last_lab(die, pkg)
     width = dict(A=14, B=15)[die[4]]
     step = 42 + 2*(die[4] == 'B')
     oe = 512*(440+width)+1152*step+6*step
@@ -362,7 +365,8 @@ def enabled512(die):
     field = len(bits)-end-stride*(nc-1-202)
     bits[field:field+4] = '0001'
     pins = meta['pins']
-    meta.update(pins=dict(a=pins['a'], b=pins['b'], e=52, y=pins['y']), inputs=['a', 'b', 'e'],
+    meta.update(pins=dict(a=pins['a'], b=pins['b'], e=dict(FC256=52, BC256=2)[pkg], y=pins['y']),
+                inputs=['a', 'b', 'e'],
                 steps=['100', '101', '111', '001'], expect=['Z', 'H', 'L', 'L'], portable=False)
     # A second position of the same selector, and a field the set bit
     # leaves unused.
@@ -487,6 +491,7 @@ def fitted():
     yield ('7256AE', 'TC144', *cleared256())
     yield ('7512AE', 'FC256', *enabled512('7512AE'))
     yield ('7512B', 'FC256', *enabled512('7512B'))
+    yield ('7512AE', 'BC256', *enabled512('7512AE', 'BC256'))
     # The settings of the Quartus II fits, on each family; flipping bit 7
     # gives a setting that no fit has produced.
     for die, pkg in (('7032S', 'LC44'), ('7032AE', 'LC44'), ('7032B', 'TC44')):
@@ -588,8 +593,12 @@ def check(tool):
             assert run(pof(die, pkg, bits, high=0)) == g
             run(pof(die, pkg, bits, high=(len(bits) >> 16)+1), error='does not match')
         assert {p['pin'] for p in g['ports']} == set(vectors(die, pkg)['pins'].values())
-        if pkg[0] in 'FU':
+        if pkg[0] in 'FUB':
             assert all(p['ball'] for p in g['ports'])
+        if pkg == 'BC256':
+            # pins past 256: N18 and P18
+            assert {p['pin']: p['ball'] for p in g['ports'] if p['pin'] > 256} == \
+                {258: 'N18', 278: 'P18'}, g['ports']
         last, meta = last_lab(die, pkg)
         g = run(pof(die, pkg, last))
         assert {p['pin'] for p in g['ports']} == set(meta['pins'].values()), (name, g['ports'])
