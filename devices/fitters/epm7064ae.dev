@@ -92,6 +92,53 @@ family FITTER_EPM7064AE {
     }
 }
 
+device epm7064aefbga100 : FITTER_EPM7064AE {
+    package { pins = 100 drawing_style = 1 internal_nodes = 64 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : io { pins = [1..4] }
+        ports group3 : clock { pins = [5, 6] }
+        ports group4 : io { pins = [7..10] }
+        ports group5 : not_connected { pins = [11] }
+        ports group6 : io { pins = [12..14] }
+        ports group7 : input { pins = [15, 16] }
+        ports group8 : io { pins = [17..19] }
+        ports group9 : not_connected { pins = [20, 21] }
+        ports group10 : io { pins = [22] }
+        ports group11 : ground { pins = [23] }
+        ports group12 : io { pins = [24..27] }
+        ports group13 : supply { pins = [28] }
+        ports group14 : not_connected { pins = [29, 30] }
+        ports group15 : io { pins = [31..33] }
+        ports group16 : supply { pins = [34, 35] }
+        ports group17 : ground { pins = [36, 37] }
+        ports group18 : not_connected { pins = [38] }
+        ports group19 : io { pins = [39..42] }
+        ports group20 : not_connected { pins = [43, 44] }
+        ports group21 : ground { pins = [45] }
+        ports group22 : supply { pins = [46] }
+        ports group23 : io { pins = [47..54] }
+        ports group24 : supply { pins = [55] }
+        ports group25 : ground { pins = [56] }
+        ports group26 : io { pins = [57..63] }
+        ports group27 : ground { pins = [64, 65] }
+        ports group28 : supply { pins = [66, 67] }
+        ports group29 : io { pins = [68..70] }
+        ports group30 : not_connected { pins = [71] }
+        ports group31 : io { pins = [72] }
+        ports group32 : supply { pins = [73] }
+        ports group33 : io { pins = [74..77] }
+        ports group34 : ground { pins = [78] }
+        ports group35 : not_connected { pins = [79..82] }
+        ports group36 : io { pins = [83..89] }
+        ports group37 : not_connected { pins = [90, 91] }
+        ports group38 : io { pins = [92..98] }
+        ports group39 : not_connected { pins = [99] }
+        ports group40 : io { pins = [100] }
+        ports group41 : register_feedback { pins = [101..164] }
+    }
+}
+
 device epm7064aeplcc44 : FITTER_EPM7064AE {
 }
 
@@ -179,5 +226,33 @@ device epm7064aetqfp44 : FITTER_EPM7064AE {
         ports group18 : supply { pins = [41] }
         ports group19 : io { pins = [42..44] }
         ports group20 : register_feedback { pins = [45..108] }
+    }
+}
+
+device epm7064aeubga49 : FITTER_EPM7064AE {
+    package { pins = 49 drawing_style = 1 internal_nodes = 64 }
+    portmap {
+        ports group1 : not_connected { pins = [0] }
+        ports group2 : io { pins = [1, 2] }
+        ports group3 : input { pins = [3, 4] }
+        ports group4 : clock { pins = [5] }
+        ports group5 : io { pins = [6..9] }
+        ports group6 : supply { pins = [10] }
+        ports group7 : clock { pins = [11] }
+        ports group8 : ground { pins = [12] }
+        ports group9 : io { pins = [13..15] }
+        ports group10 : ground { pins = [16] }
+        ports group11 : io { pins = [17..19] }
+        ports group12 : supply { pins = [20] }
+        ports group13 : io { pins = [21..29] }
+        ports group14 : supply { pins = [30] }
+        ports group15 : io { pins = [31] }
+        ports group16 : supply { pins = [32] }
+        ports group17 : io { pins = [33] }
+        ports group18 : ground { pins = [34] }
+        ports group19 : io { pins = [35..38] }
+        ports group20 : ground { pins = [39] }
+        ports group21 : io { pins = [40..49] }
+        ports group22 : register_feedback { pins = [50..113] }
     }
 }

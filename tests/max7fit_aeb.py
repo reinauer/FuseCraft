@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """cupl -j fits designs for the MAX 7000AE and B entries with max7fit.
 
-Each entry (epm7032aeplcc44 ... epm7128btqfp100) names the part and the
+Each entry (epm7032aeplcc44 ... epm7128bubga49) names the part and the
 package as the MAX 7000 reader does. Two designs of tests/xc95fit (a
 T flip-flop counter with enable and reset; preset, both clock edges, a
 reset pin and output enables in both polarities) are compiled for every
@@ -14,9 +14,18 @@ part: a design that drives each of them from the dedicated inputs fits.
 A register on a pin declared active low powers up as the design says
 on AE and B (high at the pin, with no warning), where an S part warns.
 
+The FineLine BGA, Ultra FineLine BGA, 48-pin TQFP and 144-pin TQFP
+entries have no ATF150x package. The same two designs fitted for such an
+entry are read as the part of the same die in another package (the
+POF's order code replaced; the programming data is the die's), and
+proven equivalent from power-up to the design fitted for that entry with
+its pins moved to the pins of the same cells. A design that drives every
+I/O pin of each of the two entries gives their pins and cells.
+
 Usage: max7fit_aeb.py <bindir>
 """
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -29,6 +38,20 @@ ENTRIES = [('epm7032aeplcc44', 'f1502plcc44'), ('epm7032aetqfp44', 'f1502tqfp44'
            ('epm7064aetqfp100', 'f1504tqfp100'), ('epm7064aetqfp44', 'f1504tqfp44'),
            ('epm7064btqfp100', 'f1504tqfp100'), ('epm7064btqfp44', 'f1504tqfp44'),
            ('epm7128aetqfp100', 'f1508tqfp100'), ('epm7128btqfp100', 'f1508tqfp100')]
+# entry, entry of the same die that bonds every cell of the first, and
+# its order code
+PACKAGES = [('epm7064aefbga100', 'epm7064aetqfp100', 'EPM7064AETC100'),
+            ('epm7064aeubga49', 'epm7064aetqfp100', 'EPM7064AETC100'),
+            ('epm7064bfbga100', 'epm7064btqfp100', 'EPM7064BTC100'),
+            ('epm7064btqfp48', 'epm7064btqfp100', 'EPM7064BTC100'),
+            ('epm7064bubga49', 'epm7064btqfp100', 'EPM7064BTC100'),
+            ('epm7128aetqfp100', 'epm7128aetqfp144', 'EPM7128AETC144'),
+            ('epm7128aefbga100', 'epm7128aetqfp144', 'EPM7128AETC144'),
+            ('epm7128aeubga169', 'epm7128aetqfp144', 'EPM7128AETC144'),
+            ('epm7128btqfp100', 'epm7128btqfp144', 'EPM7128BTC144'),
+            ('epm7128bfbga100', 'epm7128btqfp144', 'EPM7128BTC144'),
+            ('epm7128bubga169', 'epm7128btqfp144', 'EPM7128BTC144'),
+            ('epm7128bubga49', 'epm7128btqfp144', 'EPM7128BTC144')]
 DESIGNS = ['fit_count', 'fit_xc95']
 
 checks = 0
@@ -78,6 +101,38 @@ def lock(text, pins):
     return re.sub(r'(?im)^\s*pin\s*=\s*([^;]*);', one, text)
 
 
+def report_cells(fit):
+    """pin -> macrocell of every pin with a cell in a max7fit report"""
+    return {int(m.group(1)): int(m.group(2))
+            for m in re.finditer(r'(?m)^\S+\s+(\d+)\s+LC(\d+)\b', fit)}
+
+
+def crc(data):
+    c = 0xffff
+    for byte in data:
+        x = (byte ^ c) & 255
+        x ^= (x << 4) & 255
+        c = (c >> 8) ^ (x << 8) ^ (x << 3) ^ (x >> 4)
+    return c ^ 0xffff
+
+
+def rename(data, order):
+    """a POF with another order code in its device packet"""
+    out, offset = bytearray(data[:12]), 12
+    while offset < len(data):
+        tag, count = struct.unpack_from('<HI', data, offset)
+        body = data[offset + 6:offset + 6 + count]
+        if tag == 2:
+            body = order.encode() + b'\0'
+        if tag == 8:
+            out += struct.pack('<HI', 8, 2)
+            out += struct.pack('<H', crc(out))
+            break
+        out += struct.pack('<HI', tag, len(body)) + body
+        offset += 6 + count
+    return bytes(out)
+
+
 def pof_part(path):
     """the order code a POF names (packet 2)"""
     data = path.read_bytes()
@@ -123,8 +178,30 @@ def prove(bindir, work, name, text, epm, atf):
     checks += 1
 
 
+def moved(bindir, work, name, text, epm, twin, order, cells):
+    """the design fitted for epm, read as the twin package, is the design
+    fitted for the twin on the pins of the same cells"""
+    global checks
+    mw, tw = work / f'moved-{name}-{epm}', work / f'moved-{name}-{epm}-{twin}'
+    mw.mkdir()
+    tw.mkdir()
+    (mw / f'{name}.pld').write_text(device(text, epm))
+    run(bindir, ['cupl', '-jx', f'{name}.pld'], mw)
+    fit = (mw / f'{name}.fit').read_text()
+    assert pof_part(mw / f'{name}.pof').startswith(re.sub(r'(..)\d+$', '', order)), (epm, fit)
+    to_pin = {c: p for p, c in cells[twin].items()}
+    pins = {n: to_pin[cells[epm][p]] for n, p in report_pins(fit).items() if p in cells[epm]}
+    (tw / f'{name}.pld').write_text(device(lock(text, pins), twin))
+    run(bindir, ['cupl', '-jx', f'{name}.pld'], tw)
+    (tw / 'moved.pof').write_bytes(rename((mw / f'{name}.pof').read_bytes(), order))
+    out = run(bindir, ['jedcompare', '--registers', 'moved.pof', f'{name}.pof'], tw)
+    assert 'Equivalent from power-up' in out, (name, epm, twin, out)
+    checks += 1
+
+
 def every_pin(bindir, work, epm):
-    """every I/O pin of the entry is driven from the dedicated inputs"""
+    """every I/O pin of the entry is driven from the dedicated inputs;
+    returns the cell of each"""
     global checks
     roles = portmap(epm)
     ios = [p for p, r in sorted(roles.items()) if r == 'io']
@@ -146,7 +223,10 @@ def every_pin(bindir, work, epm):
     levels = dict(re.findall(r'P(\d+)=([HL])', out.splitlines()[-1] if out else ''))
     for n, p in enumerate(ios):
         assert levels.get(str(p)) == 'L', (epm, p, out)
+    cells = report_cells((w / 'pins.fit').read_text())
+    assert sorted(cells) == ios and len(set(cells.values())) == len(ios), (epm, cells)
     checks += 1
+    return cells
 
 
 def main():
@@ -158,11 +238,19 @@ def main():
             return 77
     with tempfile.TemporaryDirectory(prefix='max7fit-aeb-') as temp:
         work = Path(temp)
+        cells = {}
         for epm, atf in ENTRIES:
             for name in DESIGNS:
                 text = (ROOT / 'tests/xc95fit' / f'{name}.pld').read_text()
                 prove(bindir, work, name, text, epm, atf)
-            every_pin(bindir, work, epm)
+            cells[epm] = every_pin(bindir, work, epm)
+        for epm, twin, order in PACKAGES:
+            for entry in (epm, twin):
+                if entry not in cells:
+                    cells[entry] = every_pin(bindir, work, entry)
+            for name in DESIGNS:
+                text = (ROOT / 'tests/xc95fit' / f'{name}.pld').read_text()
+                moved(bindir, work, name, text, epm, twin, order, cells)
         # a register on an active-low pin: S warns, AE and B power up as designed
         for epm, warn in (('epm7032splcc44', True), ('epm7032aeplcc44', False),
                           ('epm7032btqfp44', False)):
@@ -177,7 +265,8 @@ def main():
                 out = run(bindir, ['jedsim', '-e', f'set P{clk}=0 P{a}=0;step', 'low.pof'], w)
                 assert re.search(rf'#1 .*out: .*P{q}=H', out), (epm, out)
             checks += 1
-    print(f'PASS: {len(ENTRIES)} MAX 7000AE and B entries, {checks} checks')
+    count = len({e for e, _ in ENTRIES} | {e for p in PACKAGES for e in p[:2]})
+    print(f'PASS: {count} MAX 7000AE and B entries, {checks} checks')
     return 0
 
 

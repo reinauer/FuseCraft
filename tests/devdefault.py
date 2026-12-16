@@ -251,13 +251,13 @@ def main():
     data = devcompile.compile_directory(ROOT / 'devices')
     old, actual = catalog.entries(old_data), catalog.entries(data)
     expected = {entry['name']: entry for entry in old}
-    assert len(actual) == len(old) == 772
+    assert len(actual) == len(old) == 784
     assert [(e['name'], e['flags']) for e in actual] == [(e['name'], e['flags']) for e in old]
     manifest = json.loads((ROOT / 'devices/manifest.json').read_text())
     generated = {}
     graph_names, fitter_names = set(), set()
     registered = {}
-    for category, count in (('hardware', 453), ('fitters', 319)):
+    for category, count in (('hardware', 453), ('fitters', 331)):
         names = set()
         for definition in manifest[category]:
             path = ROOT / 'devices' / definition['file']
@@ -764,7 +764,7 @@ def main():
                         (work / 'test.si').write_text('ORDER:clk,a,b,!r,y,q;\nVECTORS:\n' +
                                                       '\n'.join(lines) + '\n')
                         run('csim', ['-fl', 'test'], work)
-    print(f'PASS: 453 hardware and 319 fitter entries cover the complete catalog; '
+    print(f'PASS: 453 hardware and 331 fitter entries cover the complete catalog; '
           f'{len(graph_names)} graph and {len(fitter_names)} fitter images preserve every byte '
           'apart from reviewed corrections; '
           f'{len(models)} geometry/behavior fixtures, metadata and selection checks')

@@ -158,7 +158,7 @@ def main():
         supplementary = {e['name'] for name in ('eprom', 'cpld', 'pld')
                          for e in catalog.entries(devcompile.compile_directory(ROOT / 'devices' / name))}
         assert [e['name'] for e in combined if e['name'] not in supplementary] == merged
-        assert len(supplementary) == 112 and not supplementary & set(merged)
+        assert len(supplementary) == 124 and not supplementary & set(merged)
         (root / 'lincupl.dl').write_bytes(devcompile.compile_directory(ROOT / 'devices', merged, hardware=False))
         for source in paths:
             rebuilt = root / source.name

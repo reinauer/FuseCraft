@@ -15,7 +15,7 @@ synthesis and timing simulation. Keep their directories under
 `share/lincupl` with the application.
 
 The archive includes `share/lincupl/lincupl.dl`, the default device library
-with 772 device mnemonics. The tools find it beside `bin`; no download or
+with 784 device mnemonics. The tools find it beside `bin`; no download or
 Python installation is needed to use the binaries.
 
 To build from source, install Visual Studio 2022 with the C++ desktop

@@ -1075,28 +1075,40 @@
     {
       "file": "fitters/epm7064ae.dev",
       "devices": [
+        "epm7064aefbga100",
         "epm7064aeplcc44",
         "epm7064aetqfp100",
-        "epm7064aetqfp44"
+        "epm7064aetqfp44",
+        "epm7064aeubga49"
       ]
     },
     {
       "file": "fitters/epm7064b.dev",
       "devices": [
+        "epm7064bfbga100",
         "epm7064btqfp100",
-        "epm7064btqfp44"
+        "epm7064btqfp44",
+        "epm7064btqfp48",
+        "epm7064bubga49"
       ]
     },
     {
       "file": "fitters/epm7128ae.dev",
       "devices": [
-        "epm7128aetqfp100"
+        "epm7128aefbga100",
+        "epm7128aetqfp100",
+        "epm7128aetqfp144",
+        "epm7128aeubga169"
       ]
     },
     {
       "file": "fitters/epm7128b.dev",
       "devices": [
-        "epm7128btqfp100"
+        "epm7128bfbga100",
+        "epm7128btqfp100",
+        "epm7128btqfp144",
+        "epm7128bubga169",
+        "epm7128bubga49"
       ]
     }
   ]
