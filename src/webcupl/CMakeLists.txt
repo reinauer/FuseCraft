@@ -93,6 +93,10 @@ add_test(NAME webcupl_timing COMMAND "${WEB_CUPL_NODE}" --experimental-strip-typ
     "${CMAKE_SOURCE_DIR}/tests/webcupl_timing.ts")
 add_test(NAME webcupl_vcd COMMAND "${WEB_CUPL_NODE}" --experimental-strip-types
     "${CMAKE_SOURCE_DIR}/tests/webcupl_vcd.ts")
+# Needs the frontend's node_modules (Monaco's Monarch lexer), which the
+# webcupl target installs.
+add_test(NAME webcupl_editor_languages COMMAND "${WEB_CUPL_NODE}" --experimental-strip-types
+    "${CMAKE_SOURCE_DIR}/tests/webcupl_editor_languages.ts")
 add_test(NAME webcupl_timing_diagnostics COMMAND "${WEB_CUPL_NODE}" --experimental-strip-types
     "${CMAKE_SOURCE_DIR}/tests/webcupl_timing_diagnostics.ts")
 add_test(NAME webcupl_timing_stimulus COMMAND "${WEB_CUPL_NODE}" --experimental-strip-types
