@@ -28,9 +28,11 @@
  *   16 XCOMMENT  text 00
  *   17 XWAIT     s8 e8 t32      go to s, wait t microseconds, go to e
  *
- * The writer takes the commands of an SVF file: a RUNTEST that follows a
- * shift becomes the XRUNTEST before it, instruction scans lose their TDO
- * check (XSIR has none) and comments are left out.  The reader turns the
+ * The writer takes the commands of an SVF file: a RUNTEST in Run-Test/Idle
+ * that follows a shift becomes the XRUNTEST before it, a RUNTEST in
+ * Pause-DR or Pause-IR an XWAIT (its clocks as microseconds at the
+ * FREQUENCY, which the reference player clocks TCK for), instruction scans
+ * lose their TDO check (XSIR has none) and comments are left out.  The reader turns the
  * file back into SVF commands for a sink.
  */
 #include "jtag.h"
@@ -165,9 +167,21 @@ static int xsvf_put(jtag_sink *sink, const jtag_cmd *c)
     start(w);
     if (c->kind == JC_RUNTEST) {
         unsigned long us = micros(w, c);
-        if ((c->run_state >= 0 && c->run_state != JS_IDLE) || (c->end_state >= 0 && c->end_state != JS_IDLE)) {
-            j2s_error("XSVF: RUNTEST outside Run-Test/Idle is not supported");
-            return 0;
+        int run = c->run_state >= 0 ? c->run_state : JS_IDLE;
+        int end = c->end_state >= 0 ? c->end_state : run;
+        if (run != JS_IDLE || end != JS_IDLE) {
+            /* a wait in Pause-DR or Pause-IR: XWAIT, after the shift
+             * before it has ended there (no XRUNTEST) */
+            if (!jtag_state_stable(run) || !jtag_state_stable(end) || run == JS_RESET) {
+                j2s_error("XSVF: RUNTEST in %s is not supported", jtag_state_name(run));
+                return 0;
+            }
+            flush(w, 0);
+            fputc(XWAIT, w->fp);
+            fputc(run, w->fp);
+            fputc(end, w->fp);
+            put_u32(w->fp, us);
+            return !ferror(w->fp);
         }
         if (w->pending) {
             flush(w, us);
