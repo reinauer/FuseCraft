@@ -127,7 +127,7 @@ end;
         drives = dict(zip(inputs, step))
         for name, exp, got in zip(meta['outputs'], expected, actual.upper()):
             if drives.get(name, 'z') == 'z':
-                assert got == {'L': '0', 'H': '1', 'Z': 'Z'}[exp], (
+                assert got == {'L': '0', 'H': '1', 'Z': 'Z', 'X': 'X'}[exp], (
                     jed, i, step, name, expected, actual)
     return len(steps)
 

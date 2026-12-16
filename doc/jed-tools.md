@@ -1883,9 +1883,20 @@ EPM9320A (LC84, RC208, BC356).
 - Register controls:
   - global or product clocks;
   - clock enable;
-  - product clear or preset;
-  - the global clear.
-- Output enable from dedicated input 3, the global enable pin.
+  - product clear or preset, both at once giving an unknown level as
+    in the MAX+PLUS II simulator;
+  - the global clear, also with a product preset.
+- The eleven peripheral control lines: two clocks, seven output
+  enables and two clears. Each is driven by a logic cell through a
+  row channel; the clear lines can also come from dedicated input 0
+  or 3, either polarity.
+- Pads:
+  - output enable from a peripheral line, active low;
+  - outputs without a source, which drive low: with an output enable
+    they act as open drain;
+  - I/O cell registers on inputs and outputs, clocked from dedicated
+    input 1 or 2 or a clock line, cleared from a clear line and
+    enabled from an output enable line or CLR0.
 
 LC84 and RC208 use lead numbers. Grid packages number their balls in
 ball order over the balls present: A1 first, then along each row, with
@@ -1894,10 +1905,9 @@ rows A to Y followed by AA to AF. Graph JSON reports the ball in
 
 **What the reader rejects.**
 
-- output enables from logic, open drain and I/O cell registers;
 - bidirectional pads;
-- simultaneous product clear and preset;
-- unverified LAB line or pad switch options and cell modes;
+- the six LAB line options no fit has used, and unverified cell
+  modes;
 - security and programmed user codes.
 
 Use portable source profiles for refitting. Timing and electrical

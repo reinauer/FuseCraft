@@ -4528,27 +4528,83 @@ inverts the sum.
 
 The decoded cell functions of 121 fits were compared with the
 equations in each report for data, clock, clear, preset and enable,
-on random values of their sources. The LAB line table still lacks 14
-of 198 options. Side-pad and column-pad input switches have five
-unknown entries. The decoder refuses these, as well as any mode
-outside the verified list.
+on random values of their sources. Six of the 198 LAB line options never
+occurred: option 2 of line 18, 1 of line 20, 3 of line 25, 4 of line
+28, 0 of line 31 and 5 of line 32. Each of those lines was used at least 90
+times with its other options in the fits. The
+decoder refuses them, as well as any mode outside the verified list.
 
-An output pad with bit 0 set and bit 1 clear is tri-stated by an output
-enable line, selected by one of bits 2 to 26. With bit 2, dedicated
-input 3 enables the buffer through global bits 67 and 84; the decoder
-requires both. Output enables driven by cells through row channel 89,
-open drain and I/O cell registers use the other bits 2 to 26 and
-further global bits. Those have been located but are not yet decoded.
-`tests/jedsim_max9000.py` builds independent images. They
-cover the direct paths and a routed design that exercises the
-following:
+**Peripheral lines.** Eleven lines reach every pad: clocks CLK0 and
+CLK1, output enables OE0 to OE6, and clears CLR0 and CLR1. Five global
+bits per line select row channel 89 to 93 of one row. Cell 16 of each
+LAB owns one of those channels.
+
+| Line | Row | Global bits |
+|------|-----|-------------|
+| CLK0 | D | 16-20 |
+| CLK1 | C | 21-25 |
+| OE0 | C | 26-30 |
+| OE1 | B | 31-35 |
+| OE2 | A | 36-40 |
+| OE3 | B | 41-45 |
+| OE4 | A | 46-50 |
+| OE5 | D | 51-55 |
+| OE6 | C | 56-60 |
+| CLR0 | A | 62-66 |
+| CLR1 | B | 68-72 |
+
+Bit 61 instead drives CLR0 from dedicated input 0, through bit 73
+directly or bit 74 inverted. Bit 67 drives CLR1 from dedicated input
+3, through bit 83 or 84 inverted. Bits 73 and 74 also carry the
+global clear of the cells.
+
+**Pads.**
+
+- Bits 0 and 1 set make an input. Both clear make an output that
+  always drives. Bit 0 alone enables the output while the line
+  selected by bits 2 to 9 is low: CLR1, then OE0 to OE6.
+- Bit 27 drives the pad from the selected channel and bit 10 from
+  the I/O cell register. Without an output select the pad drives low:
+  open drain under an output enable.
+- Bits 11 and 23 enable the I/O cell register. On an input it takes
+  the pad, and its output replaces the pad on the input switch
+  channel. On an output it takes the selected channel.
+- Bits 19 to 22 clock the register on the rising edge of dedicated
+  input 1, dedicated input 2, CLK0 or CLK1. The dedicated inputs pass
+  through global bit 77 or 80, or inverted through 78 or 81.
+- Bit 26 with bit 25 or 24 clears the register while CLR0 or CLR1
+  is low. Bit 18 with one of bits 12 to 17 enables its clock while
+  OE0 to OE4 or CLR0 is high. The register has no preset.
+- Switch 29 of side pads 2, 4, 5 and 7 drives row channel 0, 2, 3
+  and 7. Switch 30 of column pad 9 drives column channel 36.
+
+**Clear and preset.** With both the clear and the preset product
+true, a cell register is unknown, as in the MAX+PLUS II simulator.
+It takes the other level when one of them is released. The global
+clear may also be combined with a product preset (mode 0x00db).
+
+**Peripheral verification.** 62 pin-locked MAX+PLUS II probes on
+EPM9320RC208 and LC84 vary one source at a time. Two combined
+designs were also fitted on all seven packages. A further 58 fits on
+GC280 and BC356 crowd the 33 lines of one LAB with side pad, column
+pad and remote cell signals. Their routing records gave eight more
+LAB line options and the input switches of side pads 2, 4 and 5 and
+column pad 9. Each fit matches its report equations, an Icarus replay
+of the design source, and the MAX+PLUS II simulation of the fit.
+
+`tests/jedsim_max9000.py` builds independent images. They cover the
+direct paths and a routed design that exercises the following:
 
 - pad and column inputs;
 - the column-to-row and extra-channel switches;
 - expanders, XOR, inversion, T flip-flops and product clocks;
-- the global clear and the dedicated output enable.
+- the global clear and an output enable from dedicated input 3.
 
-The tests replay both designs on all seven package models.
+A third design drives an output enable from a cell, drives an open
+drain and a constant pad, and uses input and output I/O cell
+registers with their clocks, clears and clock enable. A cell register
+in it has a clear and a preset that can be true together. The tests
+replay all three designs on all seven package models.
 
 ### Multi-array MAX 5000
 
