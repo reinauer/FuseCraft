@@ -246,6 +246,13 @@ int main(int argc, char **argv)
         fprintf(stderr, "max7fit: %s: '%s' is not a MAX 7000 device\n", design, head.device);
         return 2;
     }
+    if (part->cells > M7_CELLS) {
+        /* The 512-cell die has ten global enables and wider PIA rows, and
+         * no data sheet gives its timing here. */
+        fprintf(stderr, "max7fit: %s: the %s is not supported (jedsim reads its POF)\n", design,
+                part->order);
+        return 2;
+    }
     M7Options mo = {1, 0, 0, 36, NULL, 1, NULL, 0};
     const char *v = option(&head, jtag, "jtag");
     if (v && (same(v, "off") || same(v, "on"))) mo.jtag = same(v, "on");

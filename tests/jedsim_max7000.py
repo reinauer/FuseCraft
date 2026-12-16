@@ -23,6 +23,8 @@ DIES = {
     '7256S': (256, 131505, 'QC208 RC208'),
     '7256AE': (256, 131930, 'FC100 FC256 QC208 TC100 TC144'),
     '7256B': (256, 134160, 'FC256 TC100 TC144'),
+    '7512AE': (512, 282952, 'FC256 QC208 TC144'),
+    '7512B': (512, 286838, 'FC256 QC208 TC144 UC169'),
 }
 
 # PIA select offsets, input pins, I/O indices, LC indices and output pins.
@@ -49,21 +51,37 @@ ROUTES = {
     (256, 'TC100'): ((15, 39, 66), (78, 90, 68), (4, 5, 6), (7, 8, 10), (2, 1, 100)),
     (256, 'TC144'): ((14, 39, 66), (119, 128, 97), (1, 2, 3), (2, 4, 5), (2, 1, 143)),
     (256, 'QC208'): ((14, 39, 65), (192, 181, 201), (0, 1, 2), (0, 2, 4), (153, 154, 159)),
+    (512, 'FC256'): ((2, 43, 86), (250, 235, 215), (0, 1, 2), (0, 4, 8), (55, 39, 23)),
+    (512, 'QC208'): ((2, 44, 86), (68, 53, 89), (0, 2, 3), (0, 8, 10), (173, 175, 176)),
+    (512, 'TC144'): ((2, 44, 86), (63, 72, 46), (0, 3, 4), (0, 10, 13), (134, 133, 132)),
+    (512, 'UC169'): ((2, 44, 86), (138, 141, 162), (0, 3, 4), (0, 10, 13), (32, 19, 6)),
 }
 ROUTES[256, 'RC208'] = ROUTES[256, 'QC208']
+PADS = {32: 32, 64: 64, 128: 96, 160: 100, 192: 120, 256: 160, 512: 208}
+
+
+def pad_fields(die):
+    """The pads, their stride, and the distance of the last pad's enable
+    field from the end. The 512-cell die has one more bit after the field
+    (set for enables 7 to 10), which a written field clears."""
+    n, _, _ = DIES[die]
+    kind = die[4]
+    wide = n == 512
+    return (PADS[n], dict(S=6, A=7, B=12)[kind] + wide,
+            dict(S=33, A=39, B=55)[kind] + wide, '0' if wide else '')
 
 
 def names():
     for die, (_, _, packages) in DIES.items():
         for pkg in packages.split():
-            kind = dict(L='plcc', T='tqfp', Q='pqfp', R='rqfp', F='fbga')[pkg[0]]
+            kind = dict(L='plcc', T='tqfp', Q='pqfp', R='rqfp', F='fbga', U='ubga')[pkg[0]]
             yield 'epm'+die.lower()+kind+pkg[2:], die, pkg
 
 
 def design(die, pkg, invert=2):
     n, size, _ = DIES[die]
     indices, _, pads, cells, _ = ROUTES[n, pkg]
-    count = {32: 32, 64: 64, 128: 96, 160: 100, 192: 120, 256: 160}[n]
+    count, step, end, hi = pad_fields(die)
     kind = die[4]
     stride = dict(S=13, A=14, B=15)[kind]
     b = list('1' * size)
@@ -81,11 +99,11 @@ def design(die, pkg, invert=2):
         pos += stride
     for j, selector in enumerate(indices):
         b[pos+selector+(2*j if kind == 'B' else 0)] = '0'
-    step = dict(S=6, A=7, B=12)[kind]
-    last = size-dict(S=33, A=39, B=55)[kind]
+    last = size-end
     for j in range(count):
         pos = last-step*(count-1-j)
-        b[pos:pos+3] = '111' if j in pads else '001' if kind == 'S' else '100'
+        field = '111' if j in pads else '001' if kind == 'S' else '100'
+        b[pos:pos+3+len(hi)] = field+hi
         if kind == 'S':
             b[pos+3] = '0'
     if kind == 'S':
@@ -126,6 +144,7 @@ LAST = {
     160: dict(LC84=74, QC160=123, TC100=77),
     192: dict(QC160=125),
     256: dict(FC100=77, FC256=235, QC208=65, RC208=65, TC100=46, TC144=66),
+    512: dict(FC256=58, QC208=192, TC144=118, UC169=73),
 }
 
 
@@ -133,9 +152,8 @@ def last_lab(die, pkg):
     n, size, _ = DIES[die]
     kind = die[4]
     width = dict(S=13, A=14, B=15)[kind]
-    nc = {32: 32, 64: 64, 128: 96, 160: 100, 192: 120, 256: 160}[n]
-    stride = dict(S=6, A=7, B=12)[kind]
-    first = size-dict(S=33, A=39, B=55)[kind]-(nc-1)*stride
+    nc, stride, end, hi = pad_fields(die)
+    first = size-end-(nc-1)*stride
     slot = nc-nc*16//n
     cell = n-16
     if n == 128 and pkg == 'LC84':
@@ -147,7 +165,7 @@ def last_lab(die, pkg):
     bits[pia:first] = '1'*(first-pia)
     for i in range(nc):
         pos = first+stride*i
-        bits[pos:pos+3] = '111' if i == slot else '001' if kind == 'S' else '100'
+        bits[pos:pos+3+len(hi)] = ('111' if i == slot else '001' if kind == 'S' else '100')+hi
     pos = 440*n+width*cell
     bits[pos:pos+13] = '0011110000100'
     # Use one dedicated input directly. On larger parts, select
@@ -155,19 +173,22 @@ def last_lab(die, pkg):
     a, b = dict(LC44=(2, 1), LC84=(2, 1), TC44=(40, 39), TC100=(90, 89),
                 QC100=(92, 91), QC160=(142, 141), FC100=(5, 15),
                 TC144=(128, 127), FC256=(57, 73), RC208=(184, 183),
-                QC208=(184, 183))[pkg]
+                QC208=(184, 183), UC169=(59, 45))[pkg]
     if n == 256 and pkg in ('FC100', 'TC100', 'TC144'):
         a, b = (6, 16) if pkg == 'FC100' else (a-3, b-1)
-    line, selector, step = {32: (0, 1, 4), 64: (6, 3, 8), 128: (0, 7, 14),
-                            160: (0, 8, 16), 192: (2, 11, 19), 256: (28, 14, 25)}[n]
+    if n == 512:
+        # the first and second dedicated inputs: D8 and E8 on the FBGA
+        a, b = dict(FC256=(56, 72), QC208=(181, 182)).get(pkg, (a, b))
+    line, selector, step = {32: (0, 1, 4), 64: (6, 3, 8), 128: (0, 7, 14), 160: (0, 8, 16),
+                            192: (2, 11, 19), 256: (28, 14, 25), 512: (0, 0, 42)}[n]
     if kind == 'B':
         step += 2
     lab = n//16-1
-    other = {128: 9, 160: 9, 192: 10, 256: 20}.get(n, line)
+    other = {128: 9, 160: 9, 192: 10, 256: 20, 512: 9}.get(n, line)
     if n >= 128:
         # Route the local source via its other dedicated tap to avoid
         # selecting the same line for both product inputs.
-        local, tap = {128: (15, 7), 160: (14, 9), 192: (15, 10), 256: (25, 14)}[n]
+        local, tap = {128: (15, 7), 160: (14, 9), 192: (15, 10), 256: (25, 14), 512: (10, 0)}[n]
         bits[pia+(lab*36+other+1)*step-1-(2 if kind == 'B' else 0)] = '0'
         bits[pia+((3 if n == 256 else 0)*36+line)*step+selector] = '0'
     else:
@@ -327,6 +348,31 @@ def enabled64():
     return bits, meta, [(two, 'global route')]
 
 
+def enabled512(die):
+    """The last-LAB output of a 512-cell FBGA256 enabled by the seventh
+    global enable, which selects pin 52 (F4) at position 20 as in
+    MAX+PLUS II fits. The pad's enable field is zero with the bit after
+    it set."""
+    bits, meta = last_lab(die, 'FC256')
+    width = dict(A=14, B=15)[die[4]]
+    step = 42 + 2*(die[4] == 'B')
+    oe = 512*(440+width)+1152*step+6*step
+    bits[oe+20] = bits[oe+41] = '0'        # position 20, not inverted
+    nc, stride, end, _ = pad_fields(die)
+    field = len(bits)-end-stride*(nc-1-202)
+    bits[field:field+4] = '0001'
+    pins = meta['pins']
+    meta.update(pins=dict(a=pins['a'], b=pins['b'], e=52, y=pins['y']), inputs=['a', 'b', 'e'],
+                steps=['100', '101', '111', '001'], expect=['Z', 'H', 'L', 'L'], portable=False)
+    # A second position of the same selector, and a field the set bit
+    # leaves unused.
+    route = bits.copy()
+    route[oe+19] = '0'
+    pad = bits.copy()
+    pad[field:field+4] = '1001'
+    return bits, meta, [(route, 'global route'), (pad, 'pad mode')]
+
+
 def cleared256(die='7256AE', pkg='TC144'):
     """A register of the last LAB of a 256-cell die cleared from GCLRn,
     which is pin 127 of the TQFP144, the third dedicated input in the
@@ -431,6 +477,8 @@ def fitted():
     (die, package, image, metadata, refusals)."""
     yield ('7064S', 'LC44', *enabled64())
     yield ('7256AE', 'TC144', *cleared256())
+    yield ('7512AE', 'FC256', *enabled512('7512AE'))
+    yield ('7512B', 'FC256', *enabled512('7512B'))
     # The settings of the Quartus II fits, on each family; flipping bit 7
     # gives a setting that no fit has produced.
     for die, pkg in (('7032S', 'LC44'), ('7032AE', 'LC44'), ('7032B', 'TC44')):
@@ -532,7 +580,7 @@ def check(tool):
             assert run(pof(die, pkg, bits, high=0)) == g
             run(pof(die, pkg, bits, high=(len(bits) >> 16)+1), error='does not match')
         assert {p['pin'] for p in g['ports']} == set(vectors(die, pkg)['pins'].values())
-        if pkg.startswith('FC'):
+        if pkg[0] in 'FU':
             assert all(p['ball'] for p in g['ports'])
         last, meta = last_lab(die, pkg)
         g = run(pof(die, pkg, last))
@@ -609,7 +657,7 @@ def check(tool):
         kind = die[4]
         width = dict(S=13, A=14, B=15)[kind]
         pia = (440+width)*n
-        pad = len(bits)-dict(S=33, A=39, B=55)[kind]
+        pad = len(bits)-pad_fields(die)[2]
         cell = ROUTES[n, pkg][3][0]
         # A device bit with no known use (on S the last 16 hold the user code).
         for pos, msg in [(-20, 'global'), (440*n+cell*width, 'mode'),
