@@ -278,8 +278,12 @@ test("physical ORDER names resolve to generated netlist symbols without editing 
 });
 
 test("ispMACH 4000 netlists gain preload tasks for the storage that drives pins", () => {
+  // A Windows checkout may turn the fixtures' line ends into CRLF.
   const read = (name: string) =>
-    readFileSync(new URL(`timing/${name}`, import.meta.url), "utf8");
+    readFileSync(new URL(`timing/${name}`, import.meta.url), "utf8").replace(
+      /\r\n/g,
+      "\n",
+    );
   const fitted = read("lc4k_preload.vo");
   // The desktop runner (timing_simulation_test) expects the same text.
   const preloaded = addLc4kPreload(fitted);
