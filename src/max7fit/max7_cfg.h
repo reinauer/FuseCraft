@@ -82,10 +82,15 @@ int max7_pof_write(FILE *fp, const M7Config *cfg, const unsigned char *bits, con
  * of a slot (0 when the package does not bond it). */
 int max7_pad_slot(const max7_part_t *part, int cell);
 int max7_slot_pin(const max7_part_t *part, int slot);
-/* The cell of an I/O pin, -1 for none; the dedicated input index 0..3 of
- * a pin, -1 for none. */
+/* The dedicated inputs by role. The 256-cell dies list them in the
+ * opposite order from the smaller dies (GCLK1, OE1, GCLRn, OE2/GCLK2). */
+enum { M7_OE2_GCLK2, M7_GCLRN, M7_OE1, M7_GCLK1 };
+
+/* The cell of an I/O pin, -1 for none; the role (M7_GCLK1 ...) of a
+ * dedicated input pin, -1 for none; the pin of a role. */
 int max7_pin_cell(const max7_part_t *part, int pin);
 int max7_pin_dedicated(const max7_part_t *part, int pin);
+int max7_dedicated_pin(const max7_part_t *part, int role);
 /* The pad slots of the JTAG port, TDI, TMS, TCK, TDO. */
 void max7_jtag_slots(const max7_part_t *part, int slots[4]);
 

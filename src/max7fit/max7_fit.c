@@ -167,10 +167,10 @@ int max7_cell_rows(const void *part, const XNet *net, const XNode *n, int reg, i
         XBdd r = n->ctl[XC_AR], p = n->ctl[XC_AP], e = n->ctl[XC_CE];
         int neg, d = ctl_input(part, net, n->ctl[XC_CLK], &neg);
         /* GCLK1, also inverted as the second clock; GCLK2 */
-        g1 = (d == 3 || d == -2) && !neg;
-        g2 = d == -2 || (d == 3 && neg) || (d == 0 && !neg);
+        g1 = (d == M7_GCLK1 || d == -2) && !neg;
+        g2 = d == -2 || (d == M7_GCLK1 && neg) || (d == M7_OE2_GCLK2 && !neg);
         d = r == XBDD_NONE || r == XBDD_FALSE ? -3 : ctl_input(part, net, r, &neg);
-        ar = d == -3 ? AR_NONE : (d == 1 || d == -2) && neg ? AR_GCLR : AR_PT;
+        ar = d == -3 ? AR_NONE : (d == M7_GCLRN || d == -2) && neg ? AR_GCLR : AR_PT;
         ap = p != XBDD_NONE && p != XBDD_FALSE;
         ce = (g1 || g2) && e != XBDD_NONE && e != XBDD_TRUE;
     }
@@ -630,12 +630,19 @@ static int settings(F *f, int i)
     XNet *net = f->net;
     XNode *n = &net->node[i];
     NI *ni = &f->ni[i];
-    const unsigned short *ded = f->part->pads->dedicated;
+    int gclk1 = max7_dedicated_pin(f->part, M7_GCLK1);
     ni->reg = n->reg;
     ni->inv = n->inv;
     ni->xor = n->has_xor;
     ni->k = n->sum.n;
     ni->oe_sig = -1;
+    if (n->reg && n->init && f->part->order[7] == 'S' && n->c[XC_AP].kind != XCT_NONE &&
+        n->c[XC_AR].kind == XCT_NONE) {
+        /* a register with a preset that has to start at 1 holds its
+         * complement with a clear, which starts at 0 */
+        f->fit->unfold = i;
+        return msg(f, "%s: has to power up high", sig_name(f, n->sig), 0);
+    }
     if (n->reg && n->init && f->part->order[7] == 'S') {
         /* S registers power up low all the same (AE and B registers
          * power up high); the signal of a register that holds the
@@ -661,11 +668,12 @@ static int settings(F *f, int i)
         ni->ck = CK_PT;
         if (c->kind == XCT_GLOBAL) {
             int pin = f->sig_pin[c->sig];
-            if (pin == ded[3] && !c->inv) ni->ck = CK_G1;
-            else if (pin == ded[3] && (!f->second || f->second == 2)) {
+            if (pin == gclk1 && !c->inv) ni->ck = CK_G1;
+            else if (pin == gclk1 && (!f->second || f->second == 2)) {
                 ni->ck = CK_G2;
                 f->second = 2;
-            } else if (pin == ded[0] && !c->inv && (!f->second || f->second == 1)) {
+            } else if (pin == max7_dedicated_pin(f->part, M7_OE2_GCLK2) && !c->inv &&
+                       (!f->second || f->second == 1)) {
                 ni->ck = CK_G2;
                 f->second = 1;
             }
@@ -673,7 +681,8 @@ static int settings(F *f, int i)
         if (ni->ck == CK_PT && !control_pt(f, n, XC_CLK, &ni->ck_pt)) return 0;
         c = &n->c[XC_AR];
         ni->ar = c->kind == XCT_NONE ? AR_NONE : AR_PT;
-        if (c->kind == XCT_GLOBAL && f->sig_pin[c->sig] == ded[1] && c->inv) ni->ar = AR_GCLR;
+        if (c->kind == XCT_GLOBAL && f->sig_pin[c->sig] == max7_dedicated_pin(f->part, M7_GCLRN) && c->inv)
+            ni->ar = AR_GCLR;
         if (ni->ar == AR_PT && !control_pt(f, n, XC_AR, &ni->ar_pt)) return 0;
         ni->ap = n->c[XC_AP].kind != XCT_NONE;
         if (ni->ap && !control_pt(f, n, XC_AP, &ni->ap_pt)) return 0;
@@ -767,7 +776,6 @@ static int pins(F *f)
     }
     /* input pins the design leaves open that are global clocks, the
      * global clear or output enables: the dedicated inputs */
-    const unsigned short *ded = p->pads->dedicated;
     int *use = xalloc((size_t)net->n_sig * 5 * sizeof(int));
     for (int i = 0; i < net->n_node; i++) {
         const XNode *n = &net->node[i];
@@ -781,9 +789,9 @@ static int pins(F *f)
     }
     /* GCLK1 (a clock, also inverted as the second clock), GCLRn, OE1,
      * then GCLK2/OE2 for another clock or enable */
-    static const int role_pin[4] = {3, 1, 2, 0};
+    static const int role_pin[4] = {M7_GCLK1, M7_GCLRN, M7_OE1, M7_OE2_GCLK2};
     for (int r = 0; r < 4; r++) {
-        int pin = ded[role_pin[r]];
+        int pin = max7_dedicated_pin(p, role_pin[r]);
         int taken = 0;
         for (int s = 0; s < net->n_sig; s++) taken |= f->sig_pin[s] == pin;
         if (taken) continue;
@@ -1186,8 +1194,9 @@ static const unsigned char paired_line[36] = {9,  11, 10, 13, 12, 15, 14, 17, 16
 
 static int partners(const F *f) { return f->part->cells >= 128; }
 
-/* the LAB opposite lab, whose lines pair with its lines */
-static int partner_lab(const F *f, int lab) { return f->labs - 1 - lab; }
+/* the LAB opposite lab, whose lines pair with its lines; the 256-cell
+ * die keeps the low two LAB bits (A with M, E with I, ...) */
+static int partner_lab(const F *f, int lab) { return f->labs == 16 ? lab ^ 12 : f->labs - 1 - lab; }
 
 typedef struct {
     Need nd[2];                 /* side 0: the LAB, side 1: its partner */

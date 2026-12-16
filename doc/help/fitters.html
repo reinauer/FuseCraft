@@ -504,11 +504,14 @@ written.  Its options are set with a PROPERTY statement of class
 <p>Run by hand, <tt>max7fit design.pla -jtag off -slew slow</tt> does the
 same and wins over the property; <tt>-p EPM7128SLC84-15</tt> names the part
 (with a speed grade, which goes into the POF), <tt>-o</tt> the POF.
-<tt>-p</tt> also names the MAX 7000AE and 7000B parts of 32, 64 and 128 cells
-(<tt>epm7064btqfp100</tt>, <tt>EPM7128AETC144-5</tt> and the other packages
-of the jedsim reader); for the packages cupl has no device for (FineLine BGA
-100 and TQFP 144), compile the design for another device and fit its PLA
-again with <tt>-p</tt>.  On these parts the fitter uses only the cell
+<tt>-p</tt> also names the MAX 7000AE and 7000B parts
+(<tt>epm7032aeplcc44</tt>, <tt>epm7064btqfp100</tt>, <tt>EPM7128AETC144-5</tt>,
+<tt>EPM7256BFC256-5</tt> and the other packages of the jedsim reader) and the
+EPM7160S, EPM7192S and EPM7256S (<tt>EPM7160SLC84-6</tt>,
+<tt>epm7256srqfp208</tt>, ...).  For the parts cupl has no device for (FineLine
+BGA 100, TQFP 144 and every part above 128 cells), compile the design for
+an S part and fit its PLA again with <tt>-p</tt>; pins the design gives must
+be pins of the new package.  On the AE and B parts the fitter uses only the cell
 settings that MAX+PLUS&nbsp;II fits of the family have shown, fewer than on
 the S parts, so a design that needs another one does not fit; a register
 that has to start at 1 powers up high.</p>
@@ -523,7 +526,9 @@ such a signal an expander only where that saves cells or product terms; the
 <tt>.fit</tt> report names the LABs that hold each expander and marks the
 signals whose logic goes through one.  Every LAB reads at most 36 signals
 through the programmable interconnect array; on the EPM7128S a line of a
-LAB can also carry a signal selected for the LAB across the die.  The
+LAB can also carry a signal selected for the LAB across the die (on
+the EPM7160S and EPM7192S too; on the 256-cell dies the LAB of the
+other half with the same two low LAB bits, A with M, E with I).  The
 fitter maps the design in several ways (as far as the product terms allow,
 or only where that saves cells) and keeps the fit with the fewest cells,
 then product terms.  The clock of a register is the first global clock
@@ -539,11 +544,17 @@ term uses the product term of the cell next to a global clock; any other
 clock enable, or one on a register clocked by a product term, is built into
 the register's data.  The MAX 7000 has no latch, which becomes logic that
 holds its value through its own feedback.</p>
-<p>The registers of the S parts power up low.  A register whose signal has to start at 0
-but whose cell holds its complement starts at 1: a register on a pin
-declared active low, and a register with a preset that no cell setting
-takes (a product-term clock with a preset, for example), which the fitter
-turns into a register with a clear that holds the complement.  The
+<p>A D register with a product-term clock, clear and preset takes the
+setting of MAX+PLUS&nbsp;II's fits for it (<tt>123e</tt>), whose data is two
+product terms, the second through the XOR input; a wider sum borrows the
+terms of the cells below.</p>
+<p>The registers of the S parts power up low.  A register with a preset
+that has to start at 1 there holds its complement with a clear, which
+starts right, in a cell of its own beside the cell of its pin.  A register
+whose signal has to start at 0 but whose cell holds its complement starts
+at 1: a register on a pin declared active low, and a register with a
+preset that no cell setting takes, which the fitter turns into a register
+with a clear that holds the complement. The
 fitter names these in the build log and the <tt>.fit</tt> report:</p>
 <pre class="output">max7fit: design.pla: warning: q powers up at 1, not 0: MAX 7000 registers power up low</pre>
 <p>Where the level after power-up matters, give such a register a reset or
@@ -557,8 +568,9 @@ combinational cells), tSU and tCO (against the clock pin of each register,
 a global clock or an array clock), tPZX (an output enable turning its pin
 on) and fMAX for the registers of each clock pin, with the signals each
 path starts and ends at.  A path takes the input delay, the PIA delay for
-every signal that reaches a LAB (on the EPM7064S-5, -6 and EPM7128S-6,
-0.1&nbsp;ns more for each further LAB that reads it), the logic array delay
+every signal that reaches a LAB (on the EPM7064S-5, -6, EPM7128S-6,
+EPM7160S-6, -7, EPM7192S-7 and EPM7256S-7, 0.1&nbsp;ns more for each further
+LAB that reads it), the logic array delay
 per cell, the shared expander delay where a term reads an expander, the
 parallel expander delay for each cell a borrowed term passes, and the
 output delay of the pin's slew rate.  The paths are for the speed grade of

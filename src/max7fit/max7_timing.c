@@ -23,8 +23,8 @@ enum {
 };
 
 /* The internal timing parameters of the MAX 7000 data sheet (tables 28,
- * 30 and 32 of version 6.6), with the clock high and low times of its
- * external parameters, in 0.1 ns. fanout: tPIA grows by 0.1 ns for each
+ * 30, 32, 34, 36 and 38 of version 6.6), with the clock high and low
+ * times of its external parameters, in 0.1 ns. fanout: tPIA grows by 0.1 ns for each
  * LAB beyond the first that a signal reaches. */
 typedef struct {
     unsigned cells;
@@ -47,6 +47,16 @@ static const Grade grades[] = {
     {128, "-7", 0, {5, 5, 40, 8, 30, 20, 20, 70, 40, 90, 30, 10, 10, 30, 30, 10, 10, 30, 30, 30, 30}},
     {128, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
     {128, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 80, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
+    {160, "-6", 1, {2, 2, 36, 10, 28, 7, 4, 54, 40, 90, 10, 13, 10, 29, 28, 20, 16, 30, 30, 30, 30}},
+    {160, "-7", 1, {3, 3, 43, 13, 34, 9, 5, 55, 40, 90, 12, 16, 13, 35, 34, 24, 20, 30, 30, 30, 30}},
+    {160, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
+    {160, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 80, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
+    {192, "-7", 1, {3, 3, 42, 12, 31, 9, 5, 55, 40, 90, 11, 14, 12, 32, 31, 25, 24, 30, 30, 30, 30}},
+    {192, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
+    {192, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 70, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
+    {256, "-7", 1, {3, 3, 39, 11, 26, 8, 5, 55, 40, 90, 11, 11, 11, 29, 26, 28, 30, 30, 30, 30, 30}},
+    {256, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
+    {256, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 80, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
 };
 
 enum { NONE = -1 };
@@ -59,7 +69,7 @@ typedef struct {
     int src;                /* the source: an input signal, or a register node (-(node + 1)) */
     int *arr;               /* per node: the arrival at the output of a combinational cell */
     char *state;            /* per node: 0 not seen, 1 being evaluated, 2 done */
-    unsigned char *labs;    /* per signal: the LABs whose PIA lines select it */
+    unsigned short *labs;   /* per signal: the LABs whose PIA lines select it */
 } T;
 
 static void *xalloc(size_t n)
@@ -311,7 +321,7 @@ int max7_timing(const XNet *net, const M7Fit *fit, const M7Config *cfg, const ch
     T t = {net, fit, cfg, g, 0, NULL, NULL, NULL};
     t.arr = xalloc(((size_t)n_node + 1) * sizeof(int));
     t.state = xalloc((size_t)n_node + 1);
-    t.labs = xalloc((size_t)n_sig + 1);
+    t.labs = xalloc(((size_t)n_sig + 1) * sizeof(*t.labs));
     /* the LABs that select each signal: those of the cells that read it,
      * through the shared expanders they hold too */
     for (int i = 0; i < n_node; i++) {
@@ -321,13 +331,13 @@ int max7_timing(const XNet *net, const M7Fit *fit, const M7Config *cfg, const ch
         const XCover *covers[XC_COUNT + 2] = {&n->sum, n->has_xor ? &n->xor_pt : NULL};
         for (int k = 0; k < XC_COUNT; k++) covers[k + 2] = n->c[k].kind == XCT_PT ? &n->c[k].pt : NULL;
         if (n->reg && n->c[XC_CLK].kind == XCT_GLOBAL && (cfg->cell[cell].mode & 0x20))
-            t.labs[n->c[XC_CLK].sig] |= (unsigned char)(1u << (cell / 16));
+            t.labs[n->c[XC_CLK].sig] |= (unsigned short)(1u << (cell / 16));
         for (int q = 0; q < XC_COUNT + 2; q++)
             for (int l = 0; covers[q] && l < xcover_lits(covers[q]); l++) {
                 int s = covers[q]->lit[l] >> 1, j = exp_node(&t, s);
-                if (j < 0) t.labs[s] |= (unsigned char)(1u << (cell / 16));
+                if (j < 0) t.labs[s] |= (unsigned short)(1u << (cell / 16));
                 for (int m = 0; j >= 0 && m < net->node[j].sum.start[1]; m++)
-                    t.labs[net->node[j].sum.lit[m] >> 1] |= (unsigned char)(1u << (cell / 16));
+                    t.labs[net->node[j].sum.lit[m] >> 1] |= (unsigned short)(1u << (cell / 16));
             }
     }
     /* the clock pins: per register the clock pin signal that reaches it */
