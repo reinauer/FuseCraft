@@ -144,11 +144,15 @@ int main(int argc, char **argv) {
 
     // ispMACH 4000: the preload tasks LinCUPL adds to machfitr's netlist,
     // the same text as WebCUPL's (tests/webcupl_timing_stimulus.ts).
+    // A Windows checkout may turn the fixtures' line ends into CRLF.
     const QDir fixtures(QDir(QString::fromLocal8Bit(argv[1])).filePath(QStringLiteral("tests/timing")));
-    const QString lc4kFitted = QString::fromUtf8(get(fixtures.filePath(QStringLiteral("lc4k_preload.vo"))));
+    const auto fixture = [&fixtures](const char *name) {
+        return QString::fromUtf8(get(fixtures.filePath(QString::fromLatin1(name))))
+            .replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+    };
+    const QString lc4kFitted = fixture("lc4k_preload.vo");
     const QString lc4kPreloaded = addLc4kPreload(lc4kFitted);
-    check(!lc4kFitted.isEmpty() &&
-              lc4kPreloaded == QString::fromUtf8(get(fixtures.filePath(QStringLiteral("lc4k_preload_expected.vo")))),
+    check(!lc4kFitted.isEmpty() && lc4kPreloaded == fixture("lc4k_preload_expected.vo"),
           "ispMACH 4000 netlists gain the preload tasks of the storage that drives pins", lc4kPreloaded);
     check(addLc4kPreload(lc4kPreloaded) == lc4kPreloaded && addLc4kPreload(interface) == interface,
           "preload tasks are added once and only to ispMACH 4000 netlists");
