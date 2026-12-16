@@ -70,6 +70,19 @@ def write(directory):
     return count
 
 
+def batches(files, limit=24000):
+    """Split files into runs whose command lines stay under Windows' 32,767 characters."""
+    batch, size = [], 0
+    for name in files:
+        if batch and size + len(name) + 3 > limit:
+            yield batch
+            batch, size = [], 0
+        batch.append(name)
+        size += len(name) + 3
+    if batch:
+        yield batch
+
+
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == '--replay':
         binary = Path(sys.argv[2]).resolve()
@@ -78,10 +91,13 @@ def main():
             count = write(corpus)
             files = sorted(str(p) for p in corpus.iterdir())
             assert count > 100 and len(files) > 100, count
-            out = subprocess.run([binary, *files], capture_output=True, text=True, timeout=1200)
-            sys.stdout.write(out.stdout)
-            sys.stderr.write(out.stderr)
-            return out.returncode
+            status = 0
+            for batch in batches(files):
+                out = subprocess.run([binary, *batch], capture_output=True, text=True, timeout=1200)
+                sys.stdout.write(out.stdout)
+                sys.stderr.write(out.stderr)
+                status = status or out.returncode
+            return status
     if len(sys.argv) == 2:
         print(write(Path(sys.argv[1])), 'seeds')
         return 0
