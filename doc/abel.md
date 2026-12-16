@@ -198,7 +198,9 @@ ispMACH 4000) get their fuse map from the fitter and do not take them.
 | MACH 1xx-4xx | `mach110` ... `mach465` (fitted by `machfitr`) | the CUPL device; `MACH215A` and the like for `mach215` |
 | EPLDs | `ep300`, `ep320`, `ep600`, `ep900`, `ep1800` ... | `E0320`, `E0600`, `E1800` ... |
 | Signetics IFL | `f153`, `f173`, `f100`, `f159`, `f167`, `f105` ... | `F153`, `F82S153`, `F159`, `F82S159` ... |
-| other PALs of the library | `p20ra10`, `p20x4`, `p20x8`, `p20x10`, `p18cv8`, `p16hd8`, `p32vx10`, `p22v10lcc` ... | the CUPL device name |
+| other PALs of the library | `p20ra10`, `p20x4`, `p20x8`, `p20x10`, `p18cv8`, `p16hd8`, `p32vx10`, `p22v10lcc`, `p19r8r`, `p19l8r` ... | the CUPL device name |
+| PALs with shared terms | `p20rs8`, `p20rs10`, `p32r16` ... | `P20RS8`, `P32R16` ... |
+| PROMs | `ra5p8`, `ra8p4`, `ra8p8` ... | `RA5P8`, `RA8P4` ... |
 
 A `device` string that is a CUPL device name is used as it is.
 
@@ -210,7 +212,7 @@ On the GAL22V10, nodes 25 and 26 (29 and 30 in PLCC) are the global
 asynchronous reset and synchronous preset terms: `reset node 25;` with
 `reset = r;` resets every register while `r` is 1.
 
-The devices of the last five rows are described by the device library:
+The devices of the last seven rows are described by the device library:
 each pin offers what the library gives its macrocell. A sum term or
 register of fixed polarity sets *P* (see below), one of programmable
 polarity is chosen as on the GAL22V10. The dot extensions are those of
@@ -218,7 +220,11 @@ the pin: `.CLK` is a product term where the macrocell has one and
 otherwise must be the device's clock pin (EP600: pin 1 for pins 3 to
 10, pin 13 for pins 15 to 22); `.OE` is a product term, and the output
 enable pin, where there is one, is left out of it because it acts on
-the outputs anyway. `.RE` and `.PR` are the asynchronous reset and
+the outputs anyway. The P32R16 clocks the registers of pins 1 to 4 and
+37 to 40 with pin 36, those of pins 17 to 24 with pin 16. Each quadrant
+of the EP1800 has its own clock pin: pin 17 for pins 2 to 13, 19 for 23
+to 34, 51 for 36 to 47 and 53 for 57 to 68; another clock is a product
+term, which takes the place of the output enable. `.RE` and `.PR` are the asynchronous reset and
 preset where the macrocell has them, else the synchronous ones (the
 ATV750 has a synchronous preset). A flip-flop without a D input takes
 the next state through T, J/K or S/R. Where the macrocell has pin
@@ -233,9 +239,27 @@ Buried registers have the device's ABEL-HDL node numbers:
 | ATV2500 | 217..240 (Q1) and 41..64 (Q2) of pins 4..36 | 65..88 and 41..64 |
 | MACH | without numbers, placed by the fitter | |
 
+An input pin declared registered (`istype 'reg'`) on a device with
+input registers (P19R8R, P19L8R and the like) is read through its input
+register (`.dq` in CUPL), clocked by the device's input clock pin. On
+other pins this is an error.
+
+The enable pin of a PROM enables the outputs when it is low, as the
+ABEL-HDL device has it. Compile PROMs with `-h`: they have no JEDEC
+file.
+
 Other numbered nodes of these devices, such as the preset terms of the
-F159 or the input registers of the P19R8R, are reported as not
-supported; so are the PROMs.
+F159, are reported as not supported, and so are the F-series dot
+extensions `.FC`, `.L`, `.M` and `.LD`: the device library does not
+describe these nodes. Input registers given as nodes (`node 29..36`
+with `.D` and `.C`) are not supported; declare the input pin
+registered instead.
+
+The ATV750 and ATV2500 need a number for each pin and node: ABEL-HDL
+placed them with its own fitter, and LinCUPL only places pins and nodes
+on the fitted devices. Devices the library does not have, such as the
+RA10R8 PROM, the EP310, the E22VF10, the F6001 and the P19L8L, are
+reported as unknown.
 
 ## Polarity
 

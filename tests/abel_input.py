@@ -672,7 +672,8 @@ ERRORS = [
      'g22v10', 'e.abl:5: error: 2 signals on the left, 3 elements on the right'),
     ('module e\na pin 2;\ny pin 23;\nequations\ny = a;\nend\n', None, 'error: no device'),
     ('module e\na pin 2;\ny pin;\nequations\ny = a;\nend\n', 'g22v10',
-     'e.abl:3: error: y needs a pin number on this device'),
+     'e.abl:3: error: y needs a pin number on this device (only fitted devices place pins '
+     'and nodes)'),
     ('module e\nclk, a pin 1, 2;\nq pin 23 istype \'reg\';\nequations\nq.oe := a;\nend\n',
      'g22v10', 'e.abl:5: error: use = (not :=) with the dot extension .oe'),
     ('module e\nclk, a, r pin 1, 2, 3;\n!q pin 23 istype \'reg,buffer\';\nequations\n'
@@ -793,7 +794,8 @@ def check_devices(cupl, library, root):
             ('XC9536-10-PC44', 'xc9536pc44', ' 2, 3, 19'), ('LC4032V-75T44I', 'lc4032v-tq44',
             ' 2, 3, 19'), ('P16R4', 'p16r4', ' 2, 3, 19'), ('P750', 'v750', ' 2, 3, 19'),
             ('P2500', 'v2500', ' 2, 3, 4'), ('E0320', 'ep320', ' 2, 3, 19'),
-            ('F82S153', 'f153', ' 2, 3, 19'), ('MACH215A', 'mach215', '')]):
+            ('F82S153', 'f153', ' 2, 3, 19'), ('MACH215A', 'mach215', ''),
+            ('P20RS8', 'p20rs8', ' 2, 3, 23'), ('E1800', 'ep1800', ' 14, 15, 2')]):
         work = root / f'device{index}'
         work.mkdir()
         (work / 'd.abl').write_text(f"module d\ndevice '{part}';\na, b, y pin{pins};\n"
@@ -803,6 +805,135 @@ def check_devices(cupl, library, root):
         if rc != 0 or f'Device   {device};' not in (synth.read_text() if synth.exists() else ''):
             print(f'device {part}: not compiled for {device}\n{out[-2000:]}')
             failures += 1
+    return failures
+
+
+FAMILY_CASES = [
+    # P32R16: pin 36 clocks the registers of pins 1..4 and 37..40, pin 16
+    # those of pins 17..24
+    ('p32r16', """module r16
+device 'P32R16';
+ca, cb, a, b pin 36, 16, 6, 7;
+qa, qb pin 1, 17 istype 'reg';
+equations
+qa := a; qa.clk = ca;
+qb := b; qb.clk = cb;
+test_vectors ([ca, cb, a, b] -> [qa, qb])
+ [.C., 0, 1, 0] -> [1, .X.];
+ [0, .C., 0, 0] -> [1, 0];
+ [.C., .C., 0, 1] -> [0, 1];
+end
+""", '-j', None),
+    ('p32r16 clock', """module r16
+device 'P32R16';
+ca, b pin 36, 7;
+qb pin 17 istype 'reg';
+equations
+qb := b; qb.clk = ca;
+end
+""", '-j', 'qb.clk: the register of pin 17 is clocked by pin 16'),
+    # the enable pin of a PROM enables the outputs when it is low
+    ('prom', """module rom
+device 'RA5P8';
+a4, a3, a2, a1, a0 pin 10, 11, 12, 13, 14;
+y2, y1, y0 pin 3, 2, 1;
+en pin 15;
+A = [a4, a3, a2, a1, a0];
+truth_table (A -> [y2, y1, y0])
+ 0 -> [0, 0, 1];
+ 1 -> [0, 1, 0];
+ 7 -> [1, 1, 1];
+ 31 -> [1, 0, 1];
+test_vectors ([en, A] -> [y2, y1, y0])
+ [0, 0] -> [0, 0, 1];
+ [0, 1] -> [0, 1, 0];
+ [0, 7] -> [1, 1, 1];
+ [0, 31] -> [1, 0, 1];
+ [0, 2] -> [0, 0, 0];
+ [1, 7] -> [.Z., .Z., .Z.];
+end
+""", '-h', None),
+    # an input declared registered is read through its input register
+    ('p19r8r', """module inr
+device 'P19R8R';
+clk, inclk, d pin 1, 14, 3;
+q pin 15 istype 'reg';
+d istype 'reg';
+equations
+q := d; q.clk = clk;
+test_vectors ([inclk, clk, d] -> q)
+ [.C., 0, 1] -> .X.;
+ [0, .C., 0] -> 1;
+ [.C., 0, 0] -> 1;
+ [0, .C., 1] -> 0;
+end
+""", '-j', None),
+    ('p19r8r enable', """module inr
+device 'P19R8R';
+clk, d pin 1, 13;
+q pin 15 istype 'reg';
+d istype 'reg';
+equations
+q := d; q.clk = clk;
+end
+""", '-j', 'd: pin 13 of this device has no input register'),
+    # each quadrant of the EP1800 has its own clock pin, which leaves the
+    # second control term free for the output enable; another quadrant's
+    # clock pin clocks through a product term
+    ('ep1800', """module q4
+device 'E1800';
+d, en, c0, c1, c2, c3 pin 50, 48, 17, 19, 51, 53;
+q0, q1, q2, q3, p0 pin 2, 23, 36, 57, 3 istype 'reg';
+equations
+[q0, q1, q2, q3] := d;
+q0.clk = c0; q1.clk = c1; q2.clk = c2; q3.clk = c3;
+q3.oe = en;
+p0 := d; p0.clk = c1;
+test_vectors ([d, en, c0, c1, c2, c3] -> [q0, q1, q2, q3, p0])
+ [0, 1, .C., .C., .C., .C.] -> [0, 0, 0, 0, 0];
+ [1, 1, .C., 0, 0, 0] -> [1, 0, 0, 0, 0];
+ [1, 1, 0, .C., 0, 0] -> [1, 1, 0, 0, 1];
+ [1, 1, 0, 0, .C., 0] -> [1, 1, 1, 0, 1];
+ [1, 1, 0, 0, 0, .C.] -> [1, 1, 1, 1, 1];
+ [1, 0, 0, 0, 0, 0] -> [1, 1, 1, .Z., 1];
+end
+""", '-j', None),
+    # a pin without a number on a device that is not fitted is reported
+    # once, without errors about the macrocell it does not have
+    ('p750 unnumbered', """module u
+device 'P750';
+clk, a pin 1, 2;
+q pin istype 'reg';
+equations
+q := a; q.clk = clk;
+end
+""", '-j', 'q needs a pin number on this device'),
+]
+
+
+def check_families(cupl, library, root):
+    """Devices beyond the combinational and registered PALs; returns the failures."""
+    failures = 0
+    for index, (name, abel, flag, error) in enumerate(FAMILY_CASES):
+        work = root / f'family{index}'
+        work.mkdir()
+        (work / 'f.abl').write_text(abel)
+        rc, out = run([cupl, flag, '-s', '-u', library, 'f.abl'], work)
+        so = work / 'f.so'
+        out += so.read_text() if so.exists() else ''
+        if error:
+            if rc == 0 or error not in out or 'clock input' in out:
+                print(f'{name}: expected "{error}"\n{out[-2000:]}')
+                failures += 1
+            continue
+        made = work / ('f.hex' if flag == '-h' else 'f.jed')
+        if rc != 0 or 'user expected' in out or not made.exists():
+            synth = work / 'f.synth'
+            print(f'{name}: compile or vectors failed\n{out[-3000:]}\n'
+                  + (synth.read_text() if synth.exists() else ''))
+            failures += 1
+        else:
+            print(f'{name}: vectors pass')
     return failures
 
 
@@ -964,6 +1095,7 @@ def main():
                 print(f'{name}: {out.strip().splitlines()[-1]}')
         failures += check_vectors(cupl, library, root)
         failures += check_devices(cupl, library, root)
+        failures += check_families(cupl, library, root)
         failures += check_fuses(cupl, library, root)
         failures += check_carry(cupl, library, root)
         for index, (abel, device, expected) in enumerate(ERRORS):
