@@ -784,7 +784,10 @@ static int next_state(emitter *e, int s)
     case CE_J: {
         int j = in->val[AX_J] >= 0 ? cupl_of(e, in->val[AX_J]) : 0;
         int k = in->val[AX_K] >= 0 ? cupl_of(e, in->val[AX_K]) : 0;
-        return abel_n_or(n, abel_n_and(n, j, abel_n_not(n, q)), abel_n_and(n, abel_n_not(n, k), q));
+        /* one statement per node: see abel_n_mux */
+        int set = abel_n_and(n, j, abel_n_not(n, q));
+        int hold = abel_n_and(n, abel_n_not(n, k), q);
+        return abel_n_or(n, set, hold);
     }
     case CE_S: {
         int set = in->val[AX_S] >= 0 ? cupl_of(e, in->val[AX_S]) : 0;
@@ -890,9 +893,15 @@ static int cupl_of(emitter *e, int node)
     case AN_ONE: r = 1; break;
     case AN_REF: r = ref_of(e, x.a, x.b); break;
     case AN_NOT: r = abel_n_not(e->net, cupl_of(e, x.a)); break;
-    case AN_AND: r = abel_n_and(e->net, cupl_of(e, x.a), cupl_of(e, x.b)); break;
-    case AN_OR: r = abel_n_or(e->net, cupl_of(e, x.a), cupl_of(e, x.b)); break;
-    default: r = abel_n_xor(e->net, cupl_of(e, x.a), cupl_of(e, x.b)); break;
+    default: {
+        /* one statement per operand: see abel_n_mux */
+        int a = cupl_of(e, x.a);
+        int b = cupl_of(e, x.b);
+        r = x.op == AN_AND ? abel_n_and(e->net, a, b)
+          : x.op == AN_OR ? abel_n_or(e->net, a, b)
+          : abel_n_xor(e->net, a, b);
+        break;
+    }
     }
     if (node >= e->memo_cap) {
         int cap = e->memo_cap ? e->memo_cap : 1024;
@@ -1092,8 +1101,10 @@ static void register_outputs(emitter *e, out_list *l, int s)
         }
         if (ff == CE_D || ff == CE_J || ff == CE_S) {
             int next = next_state(e, s);
-            if (has_sync)
-                next = abel_n_and(n, abel_n_not(n, sync_reset), abel_n_or(n, sync_set, next));
+            if (has_sync) {
+                int released = abel_n_not(n, sync_reset);
+                next = abel_n_and(n, released, abel_n_or(n, sync_set, next));
+            }
             if (ff == CE_D) {
                 add_out(e, l, s, CE_D, next);
             } else {
@@ -1101,11 +1112,18 @@ static void register_outputs(emitter *e, out_list *l, int s)
                 add_out(e, l, s, ff == CE_J ? CE_K : CE_R, abel_n_not(n, next));
             }
         } else if (has_sync) {
-            int next = abel_n_and(n, abel_n_not(n, sync_reset), abel_n_or(n, sync_set, next_state(e, s)));
-            add_out(e, l, s, CE_T, abel_n_xor(n, next, leaf(e, s, CX_VAR, 0)));
+            int released = abel_n_not(n, sync_reset);
+            int next = abel_n_and(n, released, abel_n_or(n, sync_set, next_state(e, s)));
+            int q = leaf(e, s, CX_VAR, 0);
+            add_out(e, l, s, CE_T, abel_n_xor(n, next, q));
         } else {
-            int t = in->val[AX_T] >= 0 ? cupl_of(e, in->val[AX_T])
-                                       : abel_n_xor(n, next_state(e, s), leaf(e, s, CX_VAR, 0));
+            int t;
+            if (in->val[AX_T] >= 0) {
+                t = cupl_of(e, in->val[AX_T]);
+            } else {
+                int next = next_state(e, s);
+                t = abel_n_xor(n, next, leaf(e, s, CX_VAR, 0));
+            }
             add_out(e, l, s, CE_T, t);
         }
     }
@@ -1172,7 +1190,9 @@ static int strip_pin(emitter *e, int node, int pin)
     const abel_node *x = abel_net_node(e->net, node);
     if (x->op != AN_AND) return node;
     int a = x->a, b = x->b;
-    return abel_n_and(e->net, strip_pin(e, a, pin), strip_pin(e, b, pin));
+    a = strip_pin(e, a, pin);           /* one statement each: see abel_n_mux */
+    b = strip_pin(e, b, pin);
+    return abel_n_and(e->net, a, b);
 }
 
 static void output_enable(emitter *e, out_list *l, int s)
@@ -1457,18 +1477,25 @@ static int push_not(emitter *e, int node)
     if (x->op != AN_NOT) return node;
     const abel_node c = *abel_net_node(n, x->a);
     switch (c.op) {
-    case AN_AND:
-        return abel_n_or(n, abel_n_not(n, c.a), abel_n_not(n, c.b));
-    case AN_OR:
-        return abel_n_and(n, abel_n_not(n, c.a), abel_n_not(n, c.b));
+    case AN_AND: {
+        /* one statement per node: see abel_n_mux */
+        int na = abel_n_not(n, c.a);
+        return abel_n_or(n, na, abel_n_not(n, c.b));
+    }
+    case AN_OR: {
+        int na = abel_n_not(n, c.a);
+        return abel_n_and(n, na, abel_n_not(n, c.b));
+    }
     case AN_XOR: {
         /* keep the XOR for XOR PALs: complement an operand instead */
         int nb = push_not(e, abel_n_not(n, c.b));
         if (abel_net_node(n, nb)->op != AN_NOT) return abel_n_xor(n, c.a, nb);
         int na = push_not(e, abel_n_not(n, c.a));
         if (abel_net_node(n, na)->op != AN_NOT) return abel_n_xor(n, na, c.b);
-        return abel_n_or(n, abel_n_and(n, c.a, c.b),
-                         abel_n_and(n, abel_n_not(n, c.a), abel_n_not(n, c.b)));
+        int both = abel_n_and(n, c.a, c.b);
+        int not_a = abel_n_not(n, c.a);
+        int neither = abel_n_and(n, not_a, abel_n_not(n, c.b));
+        return abel_n_or(n, both, neither);
     }
     default:
         return node;

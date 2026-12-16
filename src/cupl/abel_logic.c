@@ -362,9 +362,14 @@ int abel_n_xor(abel_net *n, int a, int b)
     return inv ? abel_n_not(n, r) : r;
 }
 
+/* Node numbers order the operands of AND, OR and XOR, so the nodes of a
+ * function are made one statement at a time: C leaves the order in which
+ * arguments are evaluated open, and compilers differ. */
 int abel_n_mux(abel_net *n, int s, int a, int b)
 {
-    return abel_n_or(n, abel_n_and(n, s, a), abel_n_and(n, abel_n_not(n, s), b));
+    int when = abel_n_and(n, s, a);
+    int otherwise = abel_n_and(n, abel_n_not(n, s), b);
+    return abel_n_or(n, when, otherwise);
 }
 
 /* ------------------------------------------------------------ extensions */
@@ -539,7 +544,9 @@ static void add_bits(abel_ctx *c, const int *a, const int *b, int carry, int wid
     for (int i = width - 1; i >= 0; i--) {
         int x = plain(a[i]), y = plain(b[i]);
         int s = abel_n_xor(n, abel_n_xor(n, x, y), carry);
-        carry = abel_n_or(n, abel_n_and(n, x, y), abel_n_and(n, carry, abel_n_xor(n, x, y)));
+        int generate = abel_n_and(n, x, y);
+        int propagate = abel_n_and(n, carry, abel_n_xor(n, x, y));
+        carry = abel_n_or(n, generate, propagate);
         carry = carry_cut(c, carry, width - 1 - i, width);
         out[i] = s;
     }
@@ -553,8 +560,9 @@ static int less_bits(abel_ctx *c, const int *a, const int *b, int width)
     for (int i = width - 1; i >= 0; i--) {
         int x = plain(a[i]), y = plain(b[i]);
         /* from the least significant end: lt = !x & y # (x == y) & lt */
-        lt = abel_n_or(n, abel_n_and(n, abel_n_not(n, x), y),
-                       abel_n_and(n, abel_n_not(n, abel_n_xor(n, x, y)), lt));
+        int below = abel_n_and(n, abel_n_not(n, x), y);
+        int equal = abel_n_and(n, abel_n_not(n, abel_n_xor(n, x, y)), lt);
+        lt = abel_n_or(n, below, equal);
         lt = carry_cut(c, lt, width - 1 - i, width);
     }
     return lt;
