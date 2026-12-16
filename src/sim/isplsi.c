@@ -569,10 +569,12 @@ static void logic(array_t *a, unsigned index)
     } else {
         unsigned x = 5 * bank;
         if (bank & 1) x += 4;
-        int step = bank & 1 ? -1 : 1;
-        reg = bit(a, g, 3, bank == 2 ? 15 : x + 3 * step);
-        fast = !bit(a, g, 3, x + 2 * step);
-        xor_mode = 2 * bit(a, g, 3, x) + bit(a, g, 3, x + step);
+        /* odd banks count their fuses down from x, even banks up */
+        unsigned x1 = bank & 1 ? x - 1 : x + 1, x2 = bank & 1 ? x - 2 : x + 2;
+        unsigned x3 = bank & 1 ? x - 3 : x + 3;
+        reg = bit(a, g, 3, bank == 2 ? 15 : x3);
+        fast = !bit(a, g, 3, x2);
+        xor_mode = 2 * bit(a, g, 3, x) + bit(a, g, 3, x1);
     }
     sim_eq_equation_t *q = eq_equation(a->e, id, reg ? "d" : "");
     if (fast) {

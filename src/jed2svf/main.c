@@ -546,7 +546,7 @@ static int to_svf(const options *o)
         else close_ok = fflush(ofp) == 0 && close_ok;
         if (!gen_ok || !close_ok) {
             if (gen_ok) j2s_error("%s: write error", out);
-            if (ofp != stdout) remove(out);
+            if (ofp != stdout) lincupl_discard_temp(out, stderr);
             goto done;
         }
     }

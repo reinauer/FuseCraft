@@ -165,7 +165,7 @@ int sim_ise_project(const char *dest, const char *path, const char *library,
         NULL, "recovered.ucf", "recovered.prj", "recovered.xst", "build.sh", "project.json"
     };
     const char *source = vhdl ? "recovered.vhd" : "recovered.v";
-    char stage[PATH_MAX], file[NFILES][PATH_MAX], target[48], part[96], text[2048];
+    char stage[PATH_MAX], file[NFILES][PATH_MAX], target[48] = "", part[96], text[2048];
     int keeper = -1, ok = 0;
     if (size) *error = '\0';
     if (!*dest || !access(dest, F_OK)) {
@@ -189,7 +189,7 @@ int sim_ise_project(const char *dest, const char *path, const char *library,
                  target);
         ok = 0;
     }
-    const char *terminate = !strstr(target, "xl") || keeper < 0 ? "" :
+    const char *terminate = !ok || !strstr(target, "xl") || keeper < 0 ? "" :
                             keeper ? " -terminate keeper" : " -terminate float";
     if (ok) {
         snprintf(text, sizeof(text), "%s work \"%s\"\n", vhdl ? "vhdl" : "verilog", source);
