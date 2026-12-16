@@ -996,6 +996,7 @@ static unsigned long long split_terms(F *f, int i)
                 best_new = fresh;
             }
         }
+        if (best < 0) break;
         keep |= 1ull << best;
         for (int l = sum->start[best]; l < sum->start[best + 1]; l++) has[sum->lit[l] >> 1] = 1;
     }
@@ -2037,6 +2038,7 @@ static int configure(F *f, M7Config *cfg)
         }
         if (ni->pin) {
             int slot = max7_pad_slot(p, cell);
+            if (slot < 0) return msg(f, "%s: placed in a cell without a pin", sig_name(f, n->sig), 0);
             M7Pad *pad = &cfg->pad[slot];
             pad->oe = M7_PAD_ON;
             pad->slow = (unsigned char)f->opt->slow;

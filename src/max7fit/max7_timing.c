@@ -180,6 +180,7 @@ static int sum_arrival(T *t, int i)
 {
     const XNode *n = &t->net->node[i];
     int cell = cell_of(t, i), donors = t->fit->node_donors[i];
+    if (cell < 0) return NONE;      /* not placed */
     int own = sum_rows(t->cfg->cell[cell].mode), a = NONE;
     for (int k = 0; k < n->sum.n; k++) {
         int d = 0, left = k - own;
@@ -231,7 +232,9 @@ static const XCover *control(const XNode *n, int k, XCover *lit)
 static int clock_arrival(T *t, int i)
 {
     const XNode *n = &t->net->node[i];
-    unsigned mode = t->cfg->cell[cell_of(t, i)].mode;
+    int cell = cell_of(t, i);
+    if (cell < 0) return NONE;      /* not placed */
+    unsigned mode = t->cfg->cell[cell].mode;
     if (!(mode & 0x20)) {
         /* a global clock: its dedicated pin */
         const XCtl *c = &n->c[XC_CLK];
