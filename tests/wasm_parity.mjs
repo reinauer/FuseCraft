@@ -402,6 +402,181 @@ async function machParity() {
   );
 }
 
+// ABEL-HDL and PALASM sources go through the same compiler entry point:
+// the translation, its vectors and the fitted results must match.
+async function hdlParity() {
+  const abel = await runPair(
+    "cupl",
+    ["-jalxnm4", "counter.abl"],
+    [
+      {
+        path: "counter.abl",
+        data: Buffer.from(
+          "module counter\n" +
+            "title 'ABEL-HDL counter';\n" +
+            "device 'P16V8C';\n" +
+            "clk, rst pin 1, 2;\n" +
+            "q1, q0 pin 15, 14 istype 'reg';\n" +
+            "cnt = [q1, q0];\n" +
+            "equations\n" +
+            "cnt.clk = clk;\n" +
+            "when rst then cnt := 0; else cnt := cnt + 1;\n" +
+            "test_vectors ([clk, rst] -> cnt)\n" +
+            " [.C., 1] -> 0;\n [.C., 0] -> 1;\n [.C., 0] -> 2;\n" +
+            " [.C., 0] -> 3;\n [.C., 0] -> 0;\n" +
+            "end counter\n",
+        ),
+      },
+    ],
+  );
+  compareArtifacts(abel.native, abel.wasm, "counter", [
+    "abs",
+    "doc",
+    "jed",
+    "lst",
+    "si",
+    "synth",
+  ]);
+  assert.match(file(abel.wasm, "counter.synth").toString(), /Device\s+g16v8;/);
+  const abelSimulated = await runPair(
+    "csim",
+    ["-lnw", "counter"],
+    inputs(abel),
+  );
+  compareArtifacts(abelSimulated.native, abelSimulated.wasm, "counter", [
+    "so",
+    "wo",
+  ]);
+  assert.deepEqual(
+    file(abelSimulated.wasm, "counter.wo")
+      .toString()
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("#V ")),
+    ["C1HH", "C0HL", "C0LH", "C0LL", "C0HH"].map(
+      (vector, index) => `#V ${String(index + 1).padStart(4, "0")} ${vector}`,
+    ),
+  );
+
+  const palasm = await runPair(
+    "cupl",
+    ["-jalxnm4", "sim.pds"],
+    [
+      {
+        path: "sim.pds",
+        data: Buffer.from(
+          "TITLE    Simulation\nPATTERN  P1\nREVISION A\n" +
+            "AUTHOR   LinCUPL tests\nCOMPANY  LinCUPL\nDATE     12/14/26\n" +
+            "CHIP SIM PALCE22V10\n" +
+            "PIN 1 CLK\nPIN 2 A\nPIN 3 /B\nPIN 4 RST\n" +
+            "PIN 23 Q0\nPIN 22 /Q1\nPIN 21 Y\n" +
+            "EQUATIONS\n" +
+            "Q0 := A * /Q0\nQ0.RSTF = RST\nQ1 := Q0\nQ1.RSTF = RST\n" +
+            "Y = A * B\n" +
+            "SIMULATION\n" +
+            "SETF RST /A /B          ; reset\n" +
+            "CHECK /Q0 /Q1 /Y\n" +
+            "SETF /RST A\nCLOCKF CLK\nCHECK Q0 /Q1 /Y\n" +
+            "SETF B\nCLOCKF CLK\nCHECK Q1 /Q0 Y\n",
+        ),
+      },
+    ],
+  );
+  compareArtifacts(palasm.native, palasm.wasm, "sim", [
+    "abs",
+    "doc",
+    "jed",
+    "lst",
+    "si",
+    "cupl",
+  ]);
+  const palasmSimulated = await runPair(
+    "csim",
+    ["-lnw", "sim"],
+    inputs(palasm),
+  );
+  compareArtifacts(palasmSimulated.native, palasmSimulated.wasm, "sim", [
+    "so",
+    "wo",
+  ]);
+  assert.deepEqual(
+    file(palasmSimulated.wasm, "sim.wo")
+      .toString()
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("#V ")),
+    ["X001LLL", "C100LLH", "C110HHL"].map(
+      (vector, index) => `#V ${String(index + 1).padStart(4, "0")} ${vector}`,
+    ),
+  );
+
+  // An ABEL-HDL module for the ispMACH 4000: machfitr fits the translation,
+  // and its timing rerun writes the netlist and SDF the timing simulation
+  // reads.
+  if (!availableFitters.includes("machfitr")) return;
+  const lc4k = await runPair(
+    "cupl",
+    ["-jalxnm4", "lc4k.abl"],
+    [
+      {
+        path: "lc4k.abl",
+        data: Buffer.from(
+          "module lc4k\n" +
+            "device 'LC4032V-75T44I';\n" +
+            "clk, rst pin 43, 2;\n" +
+            "q1, q0 pin 14, 15 istype 'reg';\n" +
+            "cnt = [q1, q0];\n" +
+            "equations\n" +
+            "cnt.clk = clk;\n" +
+            "when rst then cnt := 0; else cnt := cnt + 1;\n" +
+            "test_vectors ([clk, rst] -> cnt)\n" +
+            " [.C., 1] -> 0;\n [.C., 0] -> 1;\n [.C., 0] -> 2;\n" +
+            " [.C., 0] -> 3;\n" +
+            "end lc4k\n",
+        ),
+      },
+    ],
+  );
+  compareArtifacts(lc4k.native, lc4k.wasm, "lc4k", [
+    "abs",
+    "doc",
+    "jed",
+    "lst",
+    "sim",
+    "si",
+    "synth",
+    "pla",
+    "fit",
+  ]);
+  for (const result of Object.values(lc4k))
+    assert.match(output(result), /machfitr/);
+  fixtures.get(lc4k.native).expected.diagnostics = ["machfitr"];
+  const lc4kSimulated = await runPair("csim", ["-lnw", "lc4k"], inputs(lc4k));
+  compareArtifacts(lc4kSimulated.native, lc4kSimulated.wasm, "lc4k", [
+    "so",
+    "wo",
+  ]);
+  assert.deepEqual(
+    file(lc4kSimulated.wasm, "lc4k.wo")
+      .toString()
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("#V ")),
+    ["C1LL", "C0LH", "C0HL", "C0HH"].map(
+      (vector, index) => `#V ${String(index + 1).padStart(4, "0")} ${vector}`,
+    ),
+  );
+  const timed = await runPair(
+    "machfitr",
+    ["lc4k.pla", "-str", "Verilog_sim", "sdf", "-str", "timing_report", "ON"],
+    inputs(lc4k),
+  );
+  compareArtifacts(timed.native, timed.wasm, "lc4k", ["jed", "vo", "sdo"]);
+  const netlist = file(timed.wasm, "lc4k.vo").toString();
+  assert.match(netlist, /lc4k_dff\b/);
+  assert.match(netlist, /P14\$obuf/);
+  console.log(
+    "ABEL-HDL and PALASM: translations, vectors, ispMACH 4000 fit and timing artifacts match",
+  );
+}
+
 async function xc95Parity() {
   for (const registered of [false, true]) {
     const cwd = registered ? "nested/xc95" : "";
@@ -768,6 +943,7 @@ try {
   await atfParity();
   if (availableFitters.includes("xc95fit")) await xc95Parity();
   if (availableFitters.includes("machfitr")) await machParity();
+  await hdlParity();
   await compareParity();
   if (process.argv[4]) {
     const destination = resolve(process.argv[4]);
