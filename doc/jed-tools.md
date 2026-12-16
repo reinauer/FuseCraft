@@ -1835,11 +1835,14 @@ jedinspect --pof logic.pof
 jedsim --equations --format=verilog logic.pof > logic.v
 ```
 
-The POF order code selects the device and package. The 49 entries cover
-EPM7032, 7064, 7128 and 7256 in S, AE and B variants, plus EPM7160S and
-7192S. Use the exact package shown by `--devices` for an explicit `-d`.
-FineLine BGA and Ultra FineLine BGA vector positions count across each
-row from A1 (A1 is 1, B1 is 11 in a 100-ball package, 8 in a 49-ball one).
+The POF order code selects the device and package. The 58 entries cover
+EPM7032, 7064, 7128 and 7256 in S, AE and B variants, EPM7512AE and
+7512B, plus EPM7160S and 7192S. Use the exact package shown by
+`--devices` for an explicit `-d`. BGA, FineLine BGA and Ultra FineLine
+BGA vector positions count across each row from A1 (A1 is 1, B1 is 11
+in a 100-ball package, 8 in a 49-ball one). The BGA 256 of the EPM7512AE
+and B has its 256 balls on a 20 by 20 grid (rows A to Y without I, O,
+Q, S and X), so its positions run from 1 (A1) to 400 (Y20).
 Graph JSON gives the physical coordinate in `ball`.
 
 The decoder follows pin inputs and macrocell feedback through the

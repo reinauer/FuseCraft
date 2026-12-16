@@ -21,8 +21,14 @@ void max7_ball(const char *device, unsigned pin, char *ball, size_t size)
 {
     const max7_part_t *p = max7_part(device);
     if (!p || !strstr(p->name, "bga") || !pin || pin > p->pins) return;
-    unsigned width = p->pins == 49 ? 7 : p->pins == 100 ? 10 : p->pins == 169 ? 13 : 16;
-    snprintf(ball, size, "%c%u", "ABCDEFGHJKLMNPRT"[(pin - 1) / width], 1 + (pin - 1) % width);
+    /* Pins count ball positions in row order; the BGA256 spreads its
+     * balls over 400 positions, 20 to a row. */
+    unsigned width = p->pins == 49    ? 7
+                     : p->pins == 100 ? 10
+                     : p->pins == 169 ? 13
+                     : p->pins == 400 ? 20
+                                      : 16;
+    snprintf(ball, size, "%c%u", "ABCDEFGHJKLMNPRTUVWY"[(pin - 1) / width], 1 + (pin - 1) % width);
 }
 
 static void bad(const char *s) { fatal_error(ERR_JEDEC_DEVICE, s); }
@@ -102,7 +108,8 @@ static int mux_source(const max7_part_t *d, unsigned line, unsigned pos)
 typedef struct {
     int source[32][36];
     unsigned node[512], expander[512], mode[512], out[512];
-    unsigned char reserved[257], driven[257], enable[512], high[512];
+    /* by pin number: up to 400 on the BGA256 */
+    unsigned char reserved[401], driven[401], enable[512], high[512];
     int oe[10], inverted[10];
 } matrix_t;
 
