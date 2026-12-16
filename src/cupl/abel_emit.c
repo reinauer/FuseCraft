@@ -509,6 +509,8 @@ static int choose_device(emitter *e, const char *library, const char *cmdline, c
 
 /* ------------------------------------------------------------- names */
 
+/* the keywords of CUPL and of the simulator's input (ORDER, VECTORS ...),
+ * which a signal name must not be */
 static const char *const k_cupl_keywords[] = {
     "APPEND", "ASSEMBLY", "ASSY", "COMPANY", "CONDITION", "DATE", "DECLARE", "DEFAULT",
     "DEMORGAN", "DESIGNER", "DEVICE", "EXIT", "EXTERN", "FIELD", "FLD", "FORMAT", "FUNCTION",
@@ -516,6 +518,10 @@ static const char *const k_cupl_keywords[] = {
     "NEXT", "NODE", "OUT", "PARTNO", "PIN", "PINNODE", "PRESENT", "PROPERTY",
     "REGISTER_SELECT", "REV", "REVISION", "SEQUENCE", "SEQUENCED", "SEQUENCEJK",
     "SEQUENCERS", "SEQUENCET", "TABLE", "TROFF", "TRON",
+    /* the simulator's */
+    "BASE", "BINARY", "CALL", "COMP", "DECIMAL", "DO", "ELSE", "ENDF", "ENDIF", "ENDW", "FOR",
+    "HEX", "MACRO", "MEND", "OCTAL", "ORDER", "PRELOAD", "REPEAT", "SET", "SIMOFF", "SIMON",
+    "STUCKH", "STUCKL", "TRACE", "UNTIL", "VAR", "VECTORS", "WHILE",
 };
 
 static int cupl_keyword(const char *name)
@@ -1490,13 +1496,23 @@ static int in_inputs(const abel_vectors *t, int s)
     return 0;
 }
 
+/* a pin that is an input while its output enable is off */
+static int is_bidir(const emitter *e, int s)
+{
+    const sig_info *in = &e->info[s];
+    return in->nonconst_oe && !e->d->sigs[s].is_node &&
+           (in->role == ROLE_COM || ((in->role == ROLE_REG || in->role == ROLE_LATCH) &&
+                                     has_io(e, s)));
+}
+
 static void write_vectors(emitter *e, FILE *si, const char *dev, const char *design_name)
 {
     abel_design *d = e->d;
     int *column = malloc(sizeof(int) * (size_t)(d->nsigs ? d->nsigs : 1));
     int *order = malloc(sizeof(int) * (size_t)(d->nsigs ? d->nsigs : 1));
     char *last = malloc((size_t)(d->nsigs ? d->nsigs : 1) + 1);
-    if (!column || !order || !last) {
+    char *prev = malloc((size_t)(d->nsigs ? d->nsigs : 1) + 1);
+    if (!column || !order || !last || !prev) {
         abel_error(e->diag, NULL, 0, "out of memory");
         goto done;
     }
@@ -1550,10 +1566,13 @@ static void write_vectors(emitter *e, FILE *si, const char *dev, const char *des
             char line[1024 + 1];
             char *buf = ncols < 1024 ? line : malloc((size_t)ncols + 1);
             if (!buf) break;
+            memcpy(prev, last, (size_t)ncols);
             /* columns left out keep their last input level, or are
-             * not checked */
+             * not checked; a bidirectional pin is not driven, as it may
+             * be an output now */
             for (int c = 0; c < ncols; c++)
-                buf[c] = last[c] ? last[c] : e->info[order[c]].role == ROLE_INPUT ? '0' : 'N';
+                buf[c] = is_bidir(e, order[c]) ? 'N'
+                       : last[c] ? last[c] : e->info[order[c]].role == ROLE_INPUT ? '0' : 'N';
             /* .P. on an input preloads the registers given as inputs;
              * the other registers keep their state, and nothing is
              * checked */
@@ -1571,8 +1590,9 @@ static void write_vectors(emitter *e, FILE *si, const char *dev, const char *des
                 char ch = row[i];
                 if (i < t->nin) {
                     /* the variable of an input pin has the value of the
-                     * ABEL-HDL signal */
-                    int flip = t->neg[i];
+                     * ABEL-HDL signal; that of a bidirectional pin is
+                     * the register or sum term behind the pin */
+                    int flip = t->neg[i] ^ sg->active_low ^ e->info[s].p;
                     if (preload && e->info[s].role == ROLE_REG) {
                         /* a preload value is the complement of the variable */
                         int v = (ch - '0') ^ t->neg[i] ^ sg->active_low ^ e->info[s].p ^ 1;
@@ -1580,20 +1600,22 @@ static void write_vectors(emitter *e, FILE *si, const char *dev, const char *des
                         last[c] = 0;
                         continue;
                     }
-                    if (ch == 'X') ch = '0';      /* a don't care input is 0 */
+                    /* a don't care input is 0; a bidirectional pin is
+                     * not driven, as it may be an output */
+                    if (ch == 'X' && !is_bidir(e, s)) ch = '0';
+                    else if (ch == 'X') ch = 'N';
                     switch (ch) {
                     case '0': case '1': ch = (char)(flip ? '0' + '1' - ch : ch); break;
                     case 'C': ch = flip ? 'K' : 'C'; break;
                     case 'K': ch = flip ? 'C' : 'K'; break;
                     case 'U': ch = flip ? '0' : '1'; break;
                     case 'D': ch = flip ? '1' : '0'; break;
-                    case 'P': ch = 'P'; break;
+                    case 'P': case 'N': break;
                     default: ch = 'X'; break;    /* .Z. .F. */
                     }
-                    /* only inputs and combinational outputs with an output
-                     * enable can be driven */
-                    if (e->info[s].role != ROLE_INPUT &&
-                        !(e->info[s].role == ROLE_COM && e->info[s].nonconst_oe)) {
+                    /* only inputs and outputs with an output enable can be
+                     * driven */
+                    if (e->info[s].role != ROLE_INPUT && !is_bidir(e, s)) {
                         buf[c] = 'N';
                         last[c] = 0;
                         continue;
@@ -1611,11 +1633,34 @@ static void write_vectors(emitter *e, FILE *si, const char *dev, const char *des
                     /* a signal that is also an input of the section keeps
                      * its input level where it is not checked */
                     if (ch == 'N' && in_inputs(t, s)) continue;
+                    /* a bidirectional pin driven in the same row is
+                     * checked to be off by being driven */
+                    if (ch == 'Z' && (buf[c] == '0' || buf[c] == '1') && in_inputs(t, s) &&
+                        is_bidir(e, s))
+                        continue;
                     buf[c] = ch;
                     last[c] = 0;
                 }
             }
             buf[ncols] = '\0';
+            /* .C. pulses a clock low-high-low and .K. high-low-high from
+             * whatever level it had; the simulator's C and K start at the
+             * pulse level. A clock left at that level is first taken to
+             * the other one, in a vector of its own that checks nothing. */
+            int arm = 0;
+            for (int c = 0; c < ncols; c++)
+                if ((buf[c] == 'C' && prev[c] == '1') || (buf[c] == 'K' && prev[c] == '0'))
+                    arm = 1;
+            if (arm) {
+                for (int c = 0; c < ncols; c++) {
+                    char ch = buf[c];
+                    if (ch == 'C') ch = '0';
+                    else if (ch == 'K') ch = '1';
+                    else if (ch == 'H' || ch == 'L' || ch == 'Z') ch = 'N';
+                    fputc(ch, si);
+                }
+                fputc('\n', si);
+            }
             fprintf(si, "%s\n", buf);
             if (buf != line) free(buf);
         }
@@ -1625,6 +1670,7 @@ done:
     free(column);
     free(order);
     free(last);
+    free(prev);
 }
 
 int abel_emit(abel_design *d, const char *library, const char *device, const char *design_name,

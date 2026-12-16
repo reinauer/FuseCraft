@@ -430,9 +430,17 @@ out keeps its last input level (0 before it has one) or is not
 checked. Inputs that no vector names are held at 0, like `.X.`
 inputs. A `.X.` in the
 header (`Address = [a15..a12, X, X];`) is a column that is not used. A
-signal that is an input and an output of the same section is checked
-where its output value is given and otherwise driven, if it is a
-combinational output with an output enable. Test vectors
+bidirectional pin, an output with an output enable that is not
+constant (a registered one where the device reads it at the pin), is
+driven where the vector gives it a 0 or 1 as an input and checked where
+it gives an output value; `.X.` as an input and a section that leaves
+the pin out neither drive nor check it. A pin driven and expected at
+`.Z.` in the same vector keeps the driven level. A `.C.` after a vector
+that left the clock at 1 (`.K.` after 0) is preceded by a vector that
+takes the clock back first, so the pulse has its edge. Where the
+fitter places pins without numbers, csim simulates the vectors but, as
+in CUPL, the JEDEC file gets none (`jedec vectors cannot be created
+with undefined pin numbers`). Test vectors
 check pins; nodes in them are skipped with a warning. The registers of
 PALs of fixed polarity start unknown in csim, as in the device, so
 vectors that rely on a power-up state fail there.
@@ -453,7 +461,8 @@ don't-care set is still not used for minimization yet: the outputs are
 * Only the first module of a file is compiled; module arguments are not
   supported.
 * Identifiers may contain `~`; in the CUPL source it becomes `_`. Names
-  that are CUPL keywords get a trailing `_`.
+  that are CUPL or simulator keywords (`set`, `order`, `vectors` ...)
+  get a trailing `_`.
 * A combinational output and a registered output are distinct: `q = e;`
   for a signal declared `'reg'` is an error.
 * Forms of older sources are accepted: `wait` and `cycle` as names,
