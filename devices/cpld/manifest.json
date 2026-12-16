@@ -576,6 +576,78 @@
       "occurrence": 1,
       "file": "epm7128btqfp100.dev",
       "flags": 1
+    },
+    {
+      "name": "epm7064aefbga100",
+      "occurrence": 1,
+      "file": "epm7064aefbga100.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7064aeubga49",
+      "occurrence": 1,
+      "file": "epm7064aeubga49.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7064bfbga100",
+      "occurrence": 1,
+      "file": "epm7064bfbga100.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7064btqfp48",
+      "occurrence": 1,
+      "file": "epm7064btqfp48.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7064bubga49",
+      "occurrence": 1,
+      "file": "epm7064bubga49.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7128aefbga100",
+      "occurrence": 1,
+      "file": "epm7128aefbga100.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7128aetqfp144",
+      "occurrence": 1,
+      "file": "epm7128aetqfp144.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7128aeubga169",
+      "occurrence": 1,
+      "file": "epm7128aeubga169.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7128bfbga100",
+      "occurrence": 1,
+      "file": "epm7128bfbga100.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7128btqfp144",
+      "occurrence": 1,
+      "file": "epm7128btqfp144.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7128bubga169",
+      "occurrence": 1,
+      "file": "epm7128bubga169.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7128bubga49",
+      "occurrence": 1,
+      "file": "epm7128bubga49.dev",
+      "flags": 1
     }
   ]
 }
