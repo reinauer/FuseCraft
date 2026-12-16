@@ -837,6 +837,29 @@ def check_devices(cupl, library, root):
         if rc != 0 or f'Device   {device};' not in (synth.read_text() if synth.exists() else ''):
             print(f'device {part}: not compiled for {device}\n{out[-2000:]}')
             failures += 1
+    # the speed grade of a part number reaches the fitter, as the PROPERTY
+    # statement of a CUPL design does, instead of the fastest grade
+    for index, (part, prop, pla, fit) in enumerate([
+            ('LC4032V-75T44I', 'Property lattice { tPD = 7.5 };', '#$ PROPERTY lattice tPD = 7.5',
+             'speed grade -75 (7.5 ns)'),
+            ('LC4032V-10TN44C', 'Property lattice { tPD = 10 };', '#$ PROPERTY lattice tPD = 10',
+             'speed grade -10 (10 ns)'),
+            ('LC4064V-5T44I', 'Property lattice { tPD = 5 };', '#$ PROPERTY lattice tPD = 5',
+             'speed grade -5 (5 ns)'),
+            ('XC9536-10-PC44', 'Property xilinx { tPD = 10 };', '#$ PROPERTY xilinx tPD = 10', None),
+            ('XC9572XL-7-PC44', 'Property xilinx { tPD = 7 };', '#$ PROPERTY xilinx tPD = 7', None)]):
+        work = root / f'grade{index}'
+        work.mkdir()
+        (work / 'd.abl').write_text(f"module d\ndevice '{part}';\na, b, y pin 2, 3, 19;\n"
+                                    f"equations\ny = a & b;\nend\n")
+        rc, out = run([cupl, '-j', '-u', library, 'd.abl'], work)
+        texts = {name: (work / name).read_text() if (work / name).exists() else ''
+                 for name in ('d.synth', 'd.pla', 'd.fit')}
+        if (rc != 0 or prop not in texts['d.synth'] or pla not in texts['d.pla'] or
+                (fit and fit not in texts['d.fit'])):
+            print(f'device {part}: the speed grade does not reach the fitter\n'
+                  f'{texts["d.synth"][:600]}\n{out[-2000:]}')
+            failures += 1
     return failures
 
 

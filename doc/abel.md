@@ -203,6 +203,11 @@ ispMACH 4000) get their fuse map from the fitter and do not take them.
 | PROMs | `ra5p8`, `ra8p4`, `ra8p8` ... | `RA5P8`, `RA8P4` ... |
 
 A `device` string that is a CUPL device name is used as it is.
+A part number with a speed grade keeps the grade, which the CUPL device
+has no room for: the translation gives the fitter its `tPD` in a PROPERTY
+statement, as a CUPL design would (`LC4256V-75T100I` becomes
+`Property lattice { tPD = 7.5 };`, `XC9572-7-PC84`
+`Property xilinx { tPD = 7 };`).
 
 On the PLDs every pin needs a number. On the ATF150x a pin without a
 number is placed by the fitter, and a registered `node` becomes a buried
