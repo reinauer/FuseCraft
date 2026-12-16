@@ -259,10 +259,10 @@ def main():
                     native('csim', ['-fl', '-u', lib, name, 'test'], target)
                     assert [line[6:].replace(' ', '') for line in vector_lines(
                         (target / 'test.so').read_text())] == ['0L', '1H'], (name, lib)
-                    result = native('jedcompare', ['--sequential', '-u', lib, '-d', name,
-                                                   'test.jed', 'test.jed'], target, 2 if 'ext' in name else 0)
-                    if 'ext' in name:
-                        assert 'power-down behavior is not modeled' in result
+                    # EXT power-down is an explored input (doc/device-implementation.md).
+                    used = '2 used inputs' if 'ext' in name else '1 used inputs'
+                    assert used in native('jedcompare', ['--sequential', '-u', lib, '-d', name,
+                                                         'test.jed', 'test.jed'], target)
                 parts = catalog.records(entries[name]['image'])
                 metadata = copy.deepcopy(parts)
                 metadata[3][0][0] ^= 1  # descriptive revision
@@ -274,10 +274,8 @@ def main():
                 native('csim', ['-fl', '-u', metadata_lib, name, 'test'], target)
                 assert [line[6:].replace(' ', '') for line in vector_lines(
                     (target / 'test.so').read_text())] == ['0L', '1H'], name
-                result = native('jedcompare', ['--sequential', '-u', metadata_lib, '-d', name,
-                                               'test.jed', 'test.jed'], target, 2 if 'ext' in name else 0)
-                if 'ext' in name:
-                    assert 'power-down behavior is not modeled' in result
+                native('jedcompare', ['--sequential', '-u', metadata_lib, '-d', name,
+                                      'test.jed', 'test.jed'], target)
                 # A changed input literal, product address or selector must
                 # not silently use the decoder compiled for another model.
                 altered = []

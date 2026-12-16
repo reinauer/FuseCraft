@@ -262,6 +262,15 @@ device ATF750C : ATV750B_LAYOUT {
         default_bit = 0
     }
 
+    # EXT variants: pin-controlled power-down on DIP pin 4 / PLCC pin 5.
+    # ASSUMPTION: the ATF750C data sheet (0776L) does not describe this
+    # option. The WinCUPL 5.216 release notes list v750cext as "pin-
+    # controlled power down" on the same pin, with the same wording, as
+    # the ATF16V8C/20V8C/22V10C power-down types. The simulator therefore
+    # applies their behavior (ATF16V8C data sheet 0425I, section 3.7):
+    # a high control holds outputs, output enables and all register
+    # state, and ignores inputs, clocks and resets until it returns low.
+    # Not yet confirmed on ATF750C hardware. Low is the awake level.
     setting power_down {
         fuse = 14499
         disabled = 0

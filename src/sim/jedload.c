@@ -1700,7 +1700,8 @@ static const devdecode_register_t *model_register(unsigned pin)
 
 /* The option removes the logic input from the compiler contract. Add a
  * reserved simulator input, retaining its physical columns for validation.
- * Its asserted behavior is deliberately not inferred from other devices. */
+ * Its asserted behavior is assumed from the ATF16V8C/22V10C power-down
+ * (core.c); the ATF750C data sheet does not describe it. */
 static void prepare_atf_power(void)
 {
     const devdecode_device_t *d = g_jed.decoder;

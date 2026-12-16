@@ -17,8 +17,6 @@ complement array as intermediate variables, so the new map has other
 fuses and is proved equivalent by jedcompare --sequential.
 
 Not round tripped, and checked for that explicitly:
-  - v750cext: jedcompare does not model its power-down pin, so the
-    dumped design compiles but cannot be compared.
   - devices without a JEDEC decoder (ep300 ...) fail to load.
   - p64r32, p64r32pga: the clocks, enables and resets of four register
     banks are too many inputs for a sequential proof within the
@@ -47,6 +45,8 @@ FAMILIES = [
     ('v750', 1, (2, 3, 4), 22, 23), ('v750b', 1, (2, 3, 4), 22, 23),
     ('v750c', 1, (2, 3, 4), 22, 23), ('v750cppk', 1, (2, 3, 4), 22, 23),
     ('v750clcc', 2, (3, 4, 5), 26, 27),
+    # Pin 4 (PLCC 5) is the EXT power-down control, not a logic input.
+    ('v750cext', 1, (2, 3, 5), 22, 23), ('v750cextlcc', 2, (3, 4, 6), 26, 27),
     ('v2500', 1, (2, 3), 5, 4), ('v2500b', 1, (2, 3), 5, 4), ('v2500c', 1, (2, 3), 5, 4),
     ('v2500clcc', 1, (2, 3), 6, 5),
     ('g24v10ms', 1, (2, 3, 4), 25, 26),
@@ -317,16 +317,6 @@ def pls(runner):
 
 def skipped(runner):
     """The cases that cannot round trip are known, not silently lost."""
-    jed = runner.compile('v750cext', 'pin 1=clk; pin 2=a; pin 3=b; pin 22=y; pin 23=!q;\n'
-                         'y = a & !b;\nq.d = a & !q;\nq.ck = clk;\n', 'v750cext')
-    source = runner.dump(jed, '--pld').stdout
-    work = runner.directory('v750cext-rt')
-    (work / 'd.pld').write_text(source)
-    runner.run('cupl', ['-jxm1', '-u', runner.library, 'd.pld'], work)
-    result = runner.run('jedcompare', ['-u', runner.library, '--sequential', jed,
-                                       work / 'd.jed'], work, code=2)
-    out = result.stdout + result.stderr
-    assert 'power-down' in out, out
     for device, pins in (('p64r32', 'pin 73=clk; pin 1=a; pin 2=b; pin 3=c; pin 29=y; pin 71=!q;'),
                          ('p64r32pga', 'pin 76=clk; pin 1=a; pin 2=b; pin 84=c; pin 30=y; '
                                        'pin 74=!q;')):

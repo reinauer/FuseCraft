@@ -1805,6 +1805,8 @@ bytes to check strict mismatch reports and the existing reference lookup.
 | `p7c335` | Add the `.iockmux` view of pin 16, which the archival entry lacks for this one I/O macrocell. It programs fuse 17065, as `.ckmux` on that pin does. |
 
 ATF750C power-down and keeper options do not alter register feedback paths.
+The asserted power-down behavior is an assumption taken from sibling parts
+(see [ATF750C EXT power-down](#atf750c-ext-power-down)).
 The variant tests check that only their option bits differ for equivalent
 designs. The ATF2500C user row retains its initialized-one behavior; it is
 not exposed as the compiler's part-number signature. Undocumented compatibility
@@ -1920,10 +1922,11 @@ requires regenerating both the library and the decoder and rebuilding tools.
 The ATF750C EXT control is DIP pin 4 or PLCC pin 5. Its option encoding and
 low active level follow the
 [ATF750C compiler release notes](https://www.mikrocontroller.net/attachment/596806/Release_Notes2.pdf#page=3).
-The available description does not define asserted sleep/wake state changes,
-so JEDEC simulation rejects high, X or Z and sequential equivalence cannot
-prove that case. An omitted control is low, including exported JEDEC test
-vectors; the older ABS path has no corresponding reserved pin symbol.
+The available description does not define asserted sleep/wake state changes;
+JEDEC simulation and sequential equivalence assume the ATF16V8C/22V10C
+behavior (see [ATF750C EXT power-down](#atf750c-ext-power-down)). An omitted
+control is low, including exported JEDEC test vectors; the older ABS path has
+no corresponding reserved pin symbol.
 The ATF2500 registered routing table lists `00`, `10` and `11`, but no `01`
 source ([device data sheet, page 10](https://ww1.microchip.com/downloads/en/DeviceDoc/doc0777.pdf#page=10)).
 The generated decoder rejects that undefined encoding instead of assuming
@@ -2322,6 +2325,36 @@ option bits restore ordinary pin-4/pin-5 input behavior. Sequential checks
 prove matching maps, reject opposite output polarity, and retain independent
 saved model states. Power-down stimulation uses JEDEC physical pin names;
 the reserved control has no ordinary source symbol in ABS files.
+
+### ATF750C EXT power-down
+
+The `v750cext`, `v750cextppk`, `v750cextlcc` and `v750cextppklcc`
+interfaces set fuse 14499, which reserves DIP pin 4 (PLCC pin 5) as a
+pin-controlled power-down input. The ATF750C data sheet (0776L) does not
+describe this option. The
+[WinCUPL 5.216 release notes](https://www.mikrocontroller.net/attachment/596806/Release_Notes2.pdf#page=3)
+list `v750cext` as "pin-controlled power down" on the same pins, together
+with, and worded like, the ATF16V8C/20V8C/22V10C power-down types.
+
+**Assumption:** the ATF750C EXT power-down behaves like that of its
+siblings. JEDEC simulation and sequential comparison therefore apply the
+CP model above, from ATF16V8C data sheet 0425I, section 3.7: a high control
+holds outputs, output enables (including high impedance) and the state of
+both registers of every macrocell. Inputs, clocks and asynchronous resets
+are ignored while asleep. On waking, the current inputs reach the logic,
+and a clock now high after its last active low level produces an edge.
+The same rules apply as for the CP interfaces: an omitted control defaults
+low, a high control in the first vector produces unknown outputs, and an
+unknown or high-impedance control makes the held state unknown. The model
+has not been confirmed on ATF750C hardware; timing and keeper behavior while
+asleep are outside it.
+
+With the option bit clear (`v750c`, `v750cppk` and their PLCC packages),
+the pad remains an ordinary logic input. An active product that uses the
+reserved control as logic is rejected. `csim_750_power` checks held
+outputs, registers, enables and ignored clocks and resets with JEDEC
+vectors for all four interfaces, together with unknown controls,
+polarity aliases and sequential comparison.
 
 ## Validation
 

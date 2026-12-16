@@ -1669,10 +1669,8 @@ compiles. Compiling it and comparing the result with `jedcompare` (add
 this for the GAL, PAL, ATV and PLS families and the ATF150x maps. A PLS
 design read back this way has D storage and intermediate variables in
 place of `.j` and `.k`, so its map has other fuses than the original;
-`jedcompare --sequential` proves the two equivalent. It does not work
-for maps whose comparison is not modelled, such as the power-down pin of the
-V750CEXT. On ATF150x maps use `--no-names`: the fitter may move pins away
-from the names in the `.pld`. `--json` gives the description for
+`jedcompare --sequential` proves the two equivalent. On ATF150x maps use
+`--no-names`: the fitter may move pins away from the names in the `.pld`. `--json` gives the description for
 programs: the signals with pin, role and polarity, and the equations as
 lists of products of literals.
 

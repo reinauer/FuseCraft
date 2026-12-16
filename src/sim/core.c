@@ -128,10 +128,13 @@ static int power_down_symbol(void)
     return -1;
 }
 
+/* V8 CP (2195, 2707), 22V10 CP (5893) and ATF750C EXT (14504) maps. The
+ * ATF750C data sheet does not describe EXT; it takes the ATF16V8C/22V10C
+ * behavior as an assumption (doc/device-implementation.md). */
 int sim_power_down_symbol(void)
 {
     unsigned fuses = rd32(dev_header() + 0x15);
-    if (fuses != 2195 && fuses != 2707 && fuses != 5893) return -1;
+    if (fuses != 2195 && fuses != 2707 && fuses != 5893 && fuses != 14504) return -1;
     return power_down_symbol();
 }
 

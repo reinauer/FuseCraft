@@ -663,7 +663,7 @@ int eval_none(int sym, int pass);
 int cell_kind(int sym_index);
 void simulate_vector(void);         /* simulate the values in g_order[].value */
 void reset_simulation(void);        /* back to the power-up state */
-int sim_power_down_symbol(void);    /* V8 CP control, -1 without the option */
+int sim_power_down_symbol(void);    /* V8/22V10 CP or ATF750C EXT control, -1 without */
 int stuck_fault_row(unsigned long id); /* product term row of a fault id (csima only) */
 void jedec_vector(void);            /* V field of the vector just simulated */
 void print_vector(int quiet, int pass);
