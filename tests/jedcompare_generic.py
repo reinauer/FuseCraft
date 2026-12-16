@@ -8,7 +8,6 @@ import re
 import subprocess
 import sys
 import tempfile
-from csim_jed import vector_lines
 
 
 def main():
@@ -82,35 +81,6 @@ def main():
                 values.append('Z' if enable and row[enable] else str(q))
             return values
 
-        def extended_active(left, right, pins, a, b):
-            clock, data, output, _ = pins
-            pd = 5 if clock == 2 else 4
-            diagnostic = f'power-down behavior is not modeled; keep P{pd} low'
-            # Exhaustive comparison reaches asserted PD even for identical
-            # maps. It must report that boundary, not an equivalence proof.
-            for lhs, rhs, first, second in ((left, left, a, a), (left, right, a, b)):
-                text = compare(lhs, rhs, first, second, code=2)
-                assert diagnostic in text and trace(text)[-1][pd] == 1, text
-            # The comparator cannot constrain inputs. Exercise the active
-            # level through independent clock/data histories in csim instead.
-            sequence = [{clock: c, data: d, pd: 0} for c, d in
-                        ((0, 0), (1, 0), (0, 1), (1, 1), (0, 0), (1, 0))]
-            for path, mode in ((left, 'd'), (right, 'not')):
-                expected = oracle(sequence, pins, mode, 0)
-                rows = [''.join(str(row[p]) for p in (clock, data, pd)) + 'LH'[int(value)]
-                        for row, value in zip(sequence, expected)]
-                order = f'ORDER:P{clock},P{data},P{pd},P{output};\nVECTORS:\n'
-                source = path.with_suffix('.si')
-                source.write_text(order + '\n'.join(rows) + '\n')
-                run('csim', ['-fl', path.stem], path.parent)
-                actual = [line[6:].replace(' ', '') for line in vector_lines(path.with_suffix('.so').read_text())]
-                assert actual == rows, (path, actual, rows)
-                wrong = rows[:-1] + [rows[-1][:-1] + ('L' if rows[-1][-1] == 'H' else 'H')]
-                source.write_text(order + '\n'.join(wrong) + '\n')
-                assert 'user expected' in run('csim', ['-fl', path.stem], path.parent, code=1)
-                source.write_text(order + '001X\n')
-                assert diagnostic in run('csim', ['-fl', path.stem], path.parent, code=1)
-
         families = [
             ('g16v8ms', (1, 2, 19, 11)),
             ('g20v8ms', (1, 2, 22, 13)),
@@ -138,16 +108,17 @@ def main():
             right = compile_map(device, pins, 'not', 'q.d=!a;')
             initial = raw_zero(device)
             a, b = preload(left, initial), preload(right, initial)
+            # EXT power-down (P4/P5) is one more explored input. The
+            # shortest counterexample keeps it low.
+            assert 'Equivalent:' in compare(left, left, a, a)
+            text = compare(left, right, a, b, code=1)
+            sequence = trace(text)
             if 'ext' in device:
-                extended_active(left, right, pins, a, b)
-            else:
-                assert 'Equivalent:' in compare(left, left, a, a)
-                text = compare(left, right, a, b, code=1)
-                sequence = trace(text)
-                lhs, rhs = oracle(sequence, pins, 'd', 0), oracle(sequence, pins, 'not', 0)
-                assert lhs[:-1] == rhs[:-1] and lhs[-1] != rhs[-1], (device, text, lhs, rhs)
-                assert f'P{pins[2]} is {lhs[-1]} versus {rhs[-1]}' in text, text
-                assert len(sequence) == 2, (device, text)
+                assert all(row[pins[0] + 3] == 0 for row in sequence), (device, text)
+            lhs, rhs = oracle(sequence, pins, 'd', 0), oracle(sequence, pins, 'not', 0)
+            assert lhs[:-1] == rhs[:-1] and lhs[-1] != rhs[-1], (device, text, lhs, rhs)
+            assert f'P{pins[2]} is {lhs[-1]} versus {rhs[-1]}' in text, text
+            assert len(sequence) == 2, (device, text)
 
             # A complemented initial storage value must be observable before
             # the first edge. This also checks that settling does not clock D.

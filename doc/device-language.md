@@ -136,12 +136,13 @@ it does not install a runtime-loadable decoder. A mismatching library is
 rejected with a diagnostic identifying the mismatched generated model.
 
 ATF750C EXT descriptions include the power-down option and reserved control
-pin. JEDEC simulation supports the active level, low; an omitted control is
-also held low. Asserted or unknown power-down is unsupported, because the
-sleep/wake register, output and clock behavior is not established by the
-description. Sequential comparison reports an inconclusive result when it
-encounters that case. ATF2500 registered routing `01` is likewise rejected:
-the hardware model defines no source for that encoding.
+pin. The ATF750C data sheet does not describe this option, so its asserted
+behavior is an assumption: JEDEC simulation and sequential comparison apply
+the ATF16V8C/20V8C/22V10C power-down model, which WinCUPL lists with the same
+pin and wording (see [device implementation](device-implementation.md#atf750c-ext-power-down)).
+The behavior has not been confirmed on ATF750C hardware. ATF2500 registered
+routing `01` is rejected: the hardware model defines no source for that
+encoding.
 
 ## Fitter families
 

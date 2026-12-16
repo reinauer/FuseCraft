@@ -289,6 +289,12 @@ asleep, logic and clocks stop and outputs retain their last value,
 including high impedance. A cleared option bit leaves that pin available
 for ordinary logic. Wake-up timing and electrical pin keepers are not
 simulated.</li>
+<li><b>ATF750C EXT.</b> The <tt>v750cext</tt> interfaces, with or without
+<tt>ppk</tt> and in either package, reserve DIP pin 4 or PLCC pin 5 for
+power-down and are simulated like the CP devices above. This is an
+assumption: the ATF750C data sheet does not describe the option, and the
+behavior is taken from the ATF16V8C/22V10C, which WinCUPL lists with the
+same pin and wording. It has not been confirmed on ATF750C hardware.</li>
 <li><b>GAL16VP8 and GAL20VP8.</b> Maps have 2202 and 2714 fuses. All
 three V8 modes, product-disable bits and per-output buffer controls are
 decoded. In simple mode a center cell with AC1=1 is an undriven pin
