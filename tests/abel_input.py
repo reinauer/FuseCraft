@@ -754,6 +754,38 @@ C0010LNNNN
 """
 
 
+def check_order(cupl, library, root):
+    """The order of the terms in the CUPL source does not depend on the C
+    compiler: C leaves the order in which function arguments are evaluated
+    open, and the terms appear in the order they were made. Returns the
+    failures."""
+    work = root / 'order'
+    work.mkdir()
+    (work / 'counter.abl').write_text("""module counter
+device 'P16V8C';
+clk, rst, a pin 1, 2, 3;
+q1, q0 pin 15, 14 istype 'reg';
+cnt = [q1, q0];
+q2 pin 16 istype 'com';
+equations
+cnt.clk = clk;
+when rst then cnt := 0; else cnt := cnt + 1;
+q2 = !(q1 & !rst) # (q0 $ a);
+end counter
+""")
+    rc, out = run([cupl, '-j', '-u', library, 'counter.abl'], work)
+    synth = work / 'counter.synth'
+    text = synth.read_text() if synth.exists() else ''
+    want = ['q1.d = rst # !(q1 $ q0);', 'q0.d = rst # !q0;',
+            'q2 = !(!rst & !q1) # !(q0 $ a);']
+    missing = [line for line in want if line not in text.splitlines()]
+    if rc != 0 or missing:
+        print(f'order: expected {missing}\n{out[-2000:]}\n{text}')
+        return 1
+    print('order: as written')
+    return 0
+
+
 def check_fuses(cupl, library, root):
     """A fuses section sets fuses of the JEDEC map; returns the failures."""
     work = root / 'fuses'
@@ -1176,6 +1208,7 @@ def main():
         failures += check_devices(cupl, library, root)
         failures += check_families(cupl, library, root)
         failures += check_fuses(cupl, library, root)
+        failures += check_order(cupl, library, root)
         failures += check_carry(cupl, library, root)
         for index, (abel, device, expected) in enumerate(ERRORS):
             work = root / f'error{index}'
