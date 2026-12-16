@@ -656,11 +656,12 @@ static char **arguments(abel_lexer *lx, int *n)
         if ((c == ',' || c == ')') && depth == 0) {
             char *arg = dup_range(in->text + start, in->pos - start);
             char **grown = realloc(args, sizeof(char *) * (size_t)(count + 1));
+            if (grown) args = grown;
             if (!arg || !grown) {
                 free(arg);
+                lex_error(lx, "out of memory reading the argument list");
                 break;
             }
-            args = grown;
             char *t = trim(arg);
             memmove(arg, t, strlen(t) + 1);
             args[count++] = arg;

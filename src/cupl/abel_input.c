@@ -10,6 +10,7 @@
 #include "locate.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -101,7 +102,9 @@ int cupl_prepare_abel(const struct cupl_options *opt, char *input, size_t size, 
             failed = 1;
         }
     } else if (!failed && si_kind == 1) {
-        remove(si_path);
+        if (remove(si_path) != 0 && errno != ENOENT)
+            fprintf(stderr, "%s: warning: cannot remove the old test vectors %s: %s\n", opt->source,
+                    si_path, strerror(errno));
     }
     if (!failed) {
         failed = abel_emit(&design, opt->library, opt->device, name, out, si, &diag, device,
@@ -109,27 +112,23 @@ int cupl_prepare_abel(const struct cupl_options *opt, char *input, size_t size, 
         if (fclose(out)) failed = 1;
         if (si && fclose(si)) failed = 1;
         if (failed) {
-            remove(temp);
-            if (si) remove(si_temp);
+            lincupl_discard_temp(temp, stderr);
+            if (si) lincupl_discard_temp(si_temp, stderr);
         } else {
-            remove(input);
-            if (rename(temp, input)) {
+            if (lincupl_replace_file(temp, input)) {
                 fprintf(stderr, "ABEL-HDL: cannot write %s.\n", input);
-                remove(temp);
+                lincupl_discard_temp(temp, stderr);
                 failed = 1;
             }
-            if (si) {
-                remove(si_path);
-                if (rename(si_temp, si_path)) {
-                    fprintf(stderr, "ABEL-HDL: cannot write %s.\n", si_path);
-                    remove(si_temp);
-                    failed = 1;
-                }
+            if (si && lincupl_replace_file(si_temp, si_path)) {
+                fprintf(stderr, "ABEL-HDL: cannot write %s.\n", si_path);
+                lincupl_discard_temp(si_temp, stderr);
+                failed = 1;
             }
         }
     } else if (out) {
         fclose(out);
-        remove(temp);
+        lincupl_discard_temp(temp, stderr);
     }
     abel_design_free(&design);
     if (failed) {

@@ -7,6 +7,7 @@
 #include "devdecode.h"
 #include "devlib.h"
 #include "edif.h"
+#include "locate.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -775,11 +776,12 @@ int rtl_edif_to_cupl(const char *edif_path, const char *pins_path,
     if (l->input) fclose(l->input);
     if (l->library) fclose(l->library);
     if (l->pins) fclose(l->pins);
+    FILE *msg = l->reader.msg ? l->reader.msg : stderr;
     ed_release(&l->reader);
     free(l);
     if (failed) {
-        if (wrote_equations) remove(equations_path);
-        if (wrote_map) remove(map_path);
+        if (wrote_equations) lincupl_discard_temp(equations_path, msg);
+        if (wrote_map) lincupl_discard_temp(map_path, msg);
     }
     return failed ? 1 : 0;
 }
