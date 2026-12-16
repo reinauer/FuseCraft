@@ -150,17 +150,17 @@ static void pad_pins(unsigned layout, unsigned *pins)
 
 /* Row channel selected by option k of LAB line l. */
 static const unsigned char line_channel[33][6] = {
-    {0, 16, 32, 48, 64, 80},      {0, 17, 33, NONE, 66, NONE},  {1, 16, 36, 51, NONE, 82},
+    {0, 16, 32, 48, 64, 80},      {0, 17, 33, 50, 66, 81},      {1, 16, 36, 51, 67, 82},
     {3, 20, 32, 53, 69, 86},      {6, 23, 40, 48, 74, 90},      {11, 27, 44, 63, 64, 95},
-    {15, 18, 34, 49, 65, 80},     {2, 17, 47, 49, 70, NONE},    {5, 31, 33, 52, 65, 83},
-    {7, 18, 35, 50, 72, 85},      {9, 19, 34, 55, 66, 91},      {12, 22, 46, NONE, 78, 81},
-    {1, 28, 35, 54, 68, 84},      {2, 29, 36, 56, 76, 93},      {4, 24, 37, 51, 75, NONE},
-    {10, 21, 39, 62, 67, 85},     {14, 26, 43, 58, NONE, 82},   {3, 19, 38, 52, 73, 89},
+    {15, 18, 34, 49, 65, 80},     {2, 17, 47, 49, 70, 84},      {5, 31, 33, 52, 65, 83},
+    {7, 18, 35, 50, 72, 85},      {9, 19, 34, 55, 66, 91},      {12, 22, 46, 60, 78, 81},
+    {1, 28, 35, 54, 68, 84},      {2, 29, 36, 56, 76, 93},      {4, 24, 37, 51, 75, 88},
+    {10, 21, 39, 62, 67, 85},     {14, 26, 43, 58, 77, 82},     {3, 19, 38, 52, 73, 89},
     {4, 20, NONE, 57, 68, 83},    {5, 21, 41, 53, 71, 87},      {13, NONE, 42, 54, 69, 92},
     {8, 25, 37, 59, 70, 86},      {6, 22, 38, 55, 72, 87},      {7, 23, 39, 56, 73, 88},
     {8, 24, 40, 57, 71, 89},      {9, 25, 41, NONE, 74, 94},    {10, 30, 45, 61, 75, 90},
     {11, 26, 42, 60, 76, 91},     {12, 27, 43, 61, NONE, 92},   {13, 28, 44, 62, 77, 93},
-    {14, 29, 45, 63, NONE, 94},   {NONE, 30, 46, 58, 79, 95},   {15, 31, 47, 59, 79, NONE}};
+    {14, 29, 45, 63, 78, 94},     {NONE, 30, 46, 58, 79, 95},   {15, 31, 47, 59, 79, NONE}};
 
 /* Cell m of column c owns row channel base(m) + offset. */
 static const char channel_offset[16][6] = {"03412", "02314", "24031", "20413", "43210", "04231",
@@ -183,17 +183,26 @@ static unsigned extra_channel(unsigned m, unsigned c)
 /* Input switches of the side pads (bits 29 and 30) to row channels
  * and of the column pads to column channels. */
 static const unsigned char side_input[2][16] = {
-    {5, 6, NONE, 1, NONE, NONE, 4, NONE, 58, 59, 70, 71, 82, 83, 85, 86},
+    {5, 6, 0, 1, 2, 3, 4, 7, 58, 59, 70, 71, 82, 83, 85, 86},
     {10, 11, 22, 23, 34, 35, 46, 47, 89, 90, 91, 84, 92, 93, 94, 95}};
 static const unsigned char column_input[2][20] = {
     {1, 6, 2, 4, 5, 7, 8, 10, 11, 13, 14, 16, 19, 22, 25, 28, 17, 18, 20, 23},
-    {26, 29, 30, 32, 35, 38, 31, 33, 34, NONE, 37, 39, 40, 42, 45, 41, 43, 44, 46, 47}};
+    {26, 29, 30, 32, 35, 38, 31, 33, 34, 36, 37, 39, 40, 42, 45, 41, 43, 44, 46, 47}};
 static const unsigned dedicated_channel[4] = {58, 59, 70, 71};
 
 enum { GLOBAL_CLEAR = 73, GLOBAL_CLEAR_INVERTED = 74, GLOBAL_CLOCK = 77 };
-/* Dedicated input 3 drives the first output enable line through
- * both of these global bits. */
-static const unsigned global_enable[2] = {67, 84};
+
+/* Eleven peripheral lines reach every pad: two clocks, seven output
+ * enables and two clears. Each is driven from row channel 89 to 93 of
+ * one row through five global bits starting at line_base, the clears
+ * also from dedicated input 0 or 3 through global bit 61 or 67. */
+enum { CLK0, CLK1, OE0, OE1, OE2, OE3, OE4, OE5, OE6, CLR0, CLR1, LINES };
+static const unsigned char line_base[LINES] = {16, 21, 26, 31, 36, 41, 46, 51, 56, 62, 68};
+static const unsigned char line_row[LINES] = {3, 2, 2, 1, 0, 1, 0, 3, 2, 0, 1};
+/* Lines selected by pad bits 2 to 9 for the output enable and by
+ * bits 12 to 17 for the clock enable of the I/O cell register. */
+static const unsigned char enable_line[8] = {CLR1, OE0, OE1, OE2, OE3, OE4, OE5, OE6};
+static const unsigned char clock_enable_line[6] = {OE0, OE1, OE2, OE3, OE4, CLR0};
 
 static void bad(const char *s) { fatal_error(ERR_JEDEC_DEVICE, s); }
 
@@ -203,6 +212,8 @@ typedef struct {
     const part_t *p;
     unsigned pins[PADS + 4];
     unsigned signal[CELLS], mode[CELLS], expander[CELLS];
+    unsigned ioc[PADS];          /* I/O cell register signal + 1 */
+    sim_eq_literal_t line[LINES]; /* resolved peripheral line + 1 */
     unsigned char active[CELLS], visiting[2][4 * 96];
     unsigned char used[END - CONTROL];
 } array_t;
@@ -259,7 +270,10 @@ static unsigned resolve(array_t *a, driver_t *d, unsigned n, unsigned c)
     case 0: return cell_output(a, d->index);
     case 1: return column_channel(a, d->index, c);
     case 2:
-    case 3: return port(a, d->index, SIM_EQ_INPUT);
+    case 3:
+        /* An input register replaces the pin on its channels. */
+        if (a->ioc[d->index]) return a->ioc[d->index] - 1;
+        return port(a, d->index, SIM_EQ_INPUT);
     default: return port(a, PADS + d->index, SIM_EQ_INPUT);
     }
 }
@@ -426,7 +440,7 @@ static void single(sim_equations_t *e, unsigned id, const char *ext, unsigned so
  * enable of a global clock. Bit 6 selects the global clear, bit 8 a
  * T flip-flop, and bits 10 and 13 bypass the register. */
 static const unsigned short verified_modes[] = {
-    0x008b, 0x008f, 0x009b, 0x009f, 0x00cb, 0x00df, 0x011d, 0x015d, 0x021b, 0x1039, 0x1069,
+    0x008b, 0x008f, 0x009b, 0x009f, 0x00cb, 0x00db, 0x00df, 0x011d, 0x015d, 0x021b, 0x1039, 0x1069,
     0x10ab, 0x10bf, 0x113d, 0x1179, 0x117d, 0x123d, 0x1379, 0x3420, 0x3421, 0x3431, 0x3439,
     0x34bf, 0x3622, 0x3633, 0x363b, 0x363d};
 enum { EXPANDER_ONLY = 0x102b, IDLE = 0x182b };
@@ -507,10 +521,10 @@ static void cell_logic(array_t *a, unsigned i)
         if (normal == inverted) bad("missing MAX 9000 global clear switch");
         take(a, GLOBAL + (normal ? GLOBAL_CLEAR : GLOBAL_CLEAR_INVERTED));
         single(a->e, id, "ar", port(a, PADS, SIM_EQ_INPUT), normal);
-        clear = 1;
     } else if (clear)
         control(a, i, 2, id, "ar");
-    if (clear && preset) bad("unverified MAX 9000 preset and clear priority");
+    /* With both products true the register is unknown, as in the
+     * MAX+PLUS II simulator; the export graph models that. */
     if (preset) control(a, i, 4, id, "ap");
 }
 
@@ -521,11 +535,98 @@ static int ones(const unsigned char *b, unsigned from, unsigned to)
     return 1;
 }
 
+/* The level of a peripheral line, as a signal and an inversion. The
+ * dedicated inputs pass to the clear lines directly through global bit
+ * 73 or 83, or inverted through 74 or 84. */
+static sim_eq_literal_t line(array_t *a, unsigned l)
+{
+    if (a->line[l].signal) {
+        sim_eq_literal_t v = a->line[l];
+        v.signal--;
+        return v;
+    }
+    unsigned sel = NONE, count = 0;
+    for (unsigned k = 0; k < 5; k++)
+        if (on(a, GLOBAL + line_base[l] + k)) {
+            sel = k;
+            count++;
+        }
+    static const unsigned char dedicated[2][4] = {{61, 73, 74, 0}, {67, 83, 84, 3}};
+    const unsigned char *d = l == CLR0 ? dedicated[0] : l == CLR1 ? dedicated[1] : NULL;
+    int direct = d && on(a, GLOBAL + d[0]);
+    if (count + direct > 1) bad("conflicting MAX 9000 peripheral line drivers");
+    if (!count && !direct) bad("undriven MAX 9000 peripheral line");
+    sim_eq_literal_t v;
+    if (direct) {
+        int normal = on(a, GLOBAL + d[1]), inverted = on(a, GLOBAL + d[2]);
+        if (normal == inverted) bad("missing MAX 9000 dedicated input polarity switch");
+        take(a, GLOBAL + d[0]);
+        take(a, GLOBAL + d[normal ? 1 : 2]);
+        v = (sim_eq_literal_t){port(a, PADS + d[3], SIM_EQ_INPUT), (unsigned char)inverted};
+    } else {
+        take(a, GLOBAL + line_base[l] + sel);
+        v = (sim_eq_literal_t){row_channel(a, 89 + sel, line_row[l]), 0};
+    }
+    a->line[l] = v;
+    a->line[l].signal++;
+    return v;
+}
+
+static void control_line(array_t *a, unsigned id, const char *ext, sim_eq_literal_t v, int invert)
+{
+    v.negated ^= (unsigned char)invert;
+    eq_add_term(a->e, eq_equation(a->e, id, ext), 0, &v, 1, 0);
+}
+
+/* One select of a field of pad bits, NONE without any. */
+static unsigned one_of(const unsigned char *b, unsigned from, unsigned to, const char *what)
+{
+    unsigned sel = NONE;
+    for (unsigned i = from; i < to; i++)
+        if (!b[i]) {
+            if (sel != NONE) bad(what);
+            sel = i - from;
+        }
+    return sel;
+}
+
+/* The I/O cell register of pad k: bits 11 and 23 enable it. Bits 19
+ * to 22 clock it from dedicated input 1 or 2 or from line CLK0 or CLK1,
+ * rising. Bit 26 clears it from CLR1 (bit 24) or CLR0 (bit 25) while
+ * the line is low. Bit 18 enables the clock from one of six lines
+ * (bits 12 to 17) while that line is high. */
+static void io_register(array_t *a, unsigned k, const unsigned char *b, unsigned data)
+{
+    if (b[11] || b[23]) bad("unverified MAX 9000 I/O register mode");
+    unsigned id = a->ioc[k] - 1;
+    single(a->e, id, "d", data, 0);
+    unsigned clock = one_of(b, 19, 23, "conflicting MAX 9000 I/O register clocks");
+    if (clock == NONE) bad("unverified MAX 9000 I/O register without a clock");
+    if (clock < 2) {
+        /* Dedicated input 1 or 2, direct through global bit 77 or 80,
+         * inverted through 78 or 81. */
+        unsigned at = clock ? 80 : 77;
+        int normal = on(a, GLOBAL + at), inverted = on(a, GLOBAL + at + 1);
+        if (normal == inverted) bad("missing MAX 9000 global clock switch");
+        take(a, GLOBAL + at + inverted);
+        single(a->e, id, "ck", port(a, PADS + 1 + clock, SIM_EQ_INPUT), inverted);
+    } else
+        control_line(a, id, "ck", line(a, clock == 2 ? CLK0 : CLK1), 0);
+    unsigned clear = one_of(b, 24, 26, "conflicting MAX 9000 I/O register clears");
+    if ((clear == NONE) != b[26]) bad("unverified MAX 9000 I/O register clear");
+    if (clear != NONE) control_line(a, id, "ar", line(a, clear ? CLR0 : CLR1), 1);
+    unsigned enable = one_of(b, 12, 18, "conflicting MAX 9000 I/O register clock enables");
+    if ((enable == NONE) != b[18]) bad("unverified MAX 9000 I/O register clock enable");
+    if (enable != NONE) control_line(a, id, "ce", line(a, clock_enable_line[enable]), 0);
+}
+
 /* Bits 0 and 1 clear for an output buffer that is always enabled,
- * and set for an input. Bit 27 enables the pad, bit 28 selects slow
- * slew on an output. Inputs drive a row or column channel through
- * bits 29 and 30, outputs select one from bit 31. Bits 2 to 26 hold
- * output enable selects and I/O registers. */
+ * and set for an input; bit 0 alone enables the buffer while the
+ * peripheral line selected by one of bits 2 to 9 is low. Bit 27 drives
+ * the pad from the selected channel and bit 10 from the I/O cell
+ * register; without an output select the pad drives low. Bit 28
+ * selects slow slew on an output. Inputs drive a row or column channel
+ * through bits 29 and 30, outputs select one from bit 31. */
 static void pads(array_t *a)
 {
     unsigned outputs = 0;
@@ -539,50 +640,51 @@ static void pads(array_t *a)
             if (b[0] || b[1] || !ones(b, 2, width)) bad("unverified MAX 9000 unbonded pad");
             continue;
         }
+        int registered = a->ioc[k] != 0;
+        if (!registered && !ones(b, 10, 27)) bad("unsupported MAX 9000 I/O register");
         if (b[0] && b[1]) {
-            if (!ones(b, 2, 27)) bad("unsupported MAX 9000 I/O register");
+            if (!ones(b, 2, 11)) bad("unverified MAX 9000 input pad with an output enable");
             if (!b[27] || b[28] || !ones(b, 31, width)) bad("unverified MAX 9000 input pad");
+            if (registered) io_register(a, k, b, port(a, k, SIM_EQ_INPUT));
             continue; /* channels read the input through bits 29 and 30 */
         }
-        /* Bit 1 alone enables the buffer under the control of an
-         * output enable line, selected from bit 2. */
         int enable = b[0] && !b[1];
         if (b[0] != b[1] && !enable) bad("unsupported MAX 9000 output enable");
-        if (!ones(b, 2 + enable, 27)) bad("unsupported MAX 9000 output enable or I/O register");
-        if (enable && b[2]) bad("unsupported MAX 9000 output enable line");
-        if (!b[27]) {
-            if (b[28] || !ones(b, 29, width)) bad("unverified MAX 9000 unused pad");
+        unsigned oe = one_of(b, 2, 10, "conflicting MAX 9000 output enable lines");
+        if (!enable && oe != NONE) bad("unverified MAX 9000 output enable select");
+        if (enable && oe == NONE) bad("missing MAX 9000 output enable line");
+        if (!b[27] && b[10]) {
+            if (b[28] || enable || registered || !ones(b, 29, width))
+                bad("unverified MAX 9000 unused pad");
             continue;
         }
+        if ((b[27] == 0) == (b[10] != 0) || registered == b[10])
+            bad("unverified MAX 9000 output source");
         if (!b[29] || !b[30]) bad("unsupported MAX 9000 bidirectional pad");
-        unsigned sel = NONE;
-        for (unsigned i = 31; i < width; i++)
-            if (!b[i]) {
-                if (sel != NONE) bad("conflicting MAX 9000 output selects");
-                sel = i - 31;
-            }
-        if (sel == NONE) bad("unverified MAX 9000 output without a source");
-        unsigned source;
-        if (column) {
-            unsigned p = (k - SIDE) % 20, c = (k - SIDE) / 20;
-            source = column_channel(a, (20 * sel + p) / 7, c);
-        } else {
-            static const unsigned char group[16] = {0, 0, 1, 1, 2,  2,  3,  3,
-                                                    8, 8, 9, 9, 10, 10, 11, 11};
-            unsigned m = group[k % 16] + 4 * (sel >= 5);
-            source = row_channel(a, channel_base(m) + sel % 5, k / 16);
-        }
+        unsigned sel = one_of(b, 31, width, "conflicting MAX 9000 output selects");
         unsigned out = port(a, k, SIM_EQ_OUTPUT);
-        sim_eq_literal_t lit = {source, 0};
-        eq_add_term(a->e, eq_equation(a->e, out, ""), 0, &lit, 1, 0);
-        if (enable) {
-            for (unsigned i = 0; i < 2; i++) {
-                if (!on(a, GLOBAL + global_enable[i])) bad("missing MAX 9000 output enable switch");
-                take(a, GLOBAL + global_enable[i]);
+        sim_eq_literal_t lit = {0, 0};
+        if (sel != NONE) {
+            if (column) {
+                unsigned p = (k - SIDE) % 20, c = (k - SIDE) / 20;
+                lit.signal = column_channel(a, (20 * sel + p) / 7, c);
+            } else {
+                static const unsigned char group[16] = {0, 0, 1, 1, 2,  2,  3,  3,
+                                                        8, 8, 9, 9, 10, 10, 11, 11};
+                unsigned m = group[k % 16] + 4 * (sel >= 5);
+                lit.signal = row_channel(a, channel_base(m) + sel % 5, k / 16);
             }
-            unsigned oe = port(a, PADS + 3, SIM_EQ_INPUT);
-            single(a->e, out, "oe", oe, 0);
+        } else if (registered)
+            bad("unverified MAX 9000 output register without a source");
+        if (registered) {
+            io_register(a, k, b, lit.signal);
+            lit.signal = a->ioc[k] - 1;
         }
+        /* An output without a select drives low: GND, or open drain
+         * under an output enable. */
+        sim_eq_equation_t *q = eq_equation(a->e, out, "");
+        if (sel != NONE || registered) eq_add_term(a->e, q, 0, &lit, 1, 0);
+        if (enable) control_line(a, out, "oe", line(a, enable_line[oe]), 1);
         outputs++;
     }
     if (!outputs) bad("no supported MAX 9000 output");
@@ -617,6 +719,16 @@ int max9_decode(sim_equations_t *e, const char *part, const char *header, const 
         char name[16];
         snprintf(name, sizeof(name), "LC%u", i + 1);
         a.signal[i] = 1 + eq_signal(e, name, "", 0, SIM_EQ_NODE, 0, 0);
+    }
+    /* I/O cell registers get their signals first: channels and lines
+     * read them while equations are being built. */
+    for (unsigned k = 0; k < PADS; k++) {
+        unsigned base = k >= SIDE ? column_pad(k) : side_pad(k);
+        if (a.pins[k] && !bits[base + 11]) {
+            char name[16];
+            snprintf(name, sizeof(name), "IOC%u", a.pins[k]);
+            a.ioc[k] = 1 + eq_signal(e, name, "", 0, SIM_EQ_NODE, 0, 0);
+        }
     }
     for (unsigned i = 0; i < CELLS; i++)
         if (a.active[i]) expanders(&a, i);

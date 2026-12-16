@@ -24,14 +24,15 @@ def run(tool, *args, expected=0):
     return p.stdout
 
 
-def check(part, image, pins, exhaustive, registered, tristate=False):
+def check(part, image, pins, exhaustive, registered, refusal=None):
+    """refusal: why the portable PLUSASM export refuses the image."""
     opts = ['--equations', '--labels']
     formats = run('jedsim', '--formats', image).decode().splitlines()
     supported = [line.split('\t')[0] for line in formats if '\tyes' in line]
     assert {'graph-json', 'verilog', 'vhdl', 'cupl --profile=portable'} <= set(supported), part
-    if image.startswith('max.') or tristate:
+    if image.startswith('max.') or refusal:
         assert any(row.startswith('plusasm --profile=portable\tno\t') and
-                   'tristate' in row for row in formats), formats
+                   (refusal or 'tristate') in row for row in formats), formats
         run('jedsim', *opts, '--format=plusasm', '--profile=portable', image, expected=2)
     else:
         assert 'plusasm --profile=portable' in supported
@@ -67,7 +68,7 @@ def matrix():
                          (jedsim_max5000, 'max.jed'), (jedsim_max5000, 'max.pof')]:
         for i, (name, meta) in enumerate(module.images()):
             check(name, file, meta['pins'].values(), i == 0, meta.get('registered'),
-                  'Z' in ''.join(meta['expect']))
+                  meta.get('refusal') or ('tristate' if 'Z' in ''.join(meta['expect']) else None))
 
 
 if __name__ == '__main__':

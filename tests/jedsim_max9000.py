@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 import struct
 import subprocess
 import sys
@@ -271,6 +272,186 @@ def stimulus(seed=9):
     return steps
 
 
+# Peripheral design in the first LAB. Inputs: k on dedicated input 1
+# clocks, r on dedicated input 0 and n on dedicated input 3 drive the
+# clear lines CLR0 and CLR1 directly, b reaches line 0 as in the routed
+# design, a reaches line 23 from side pad 7 where that is bonded and
+# line 20 from side pad 12 otherwise, and column pad 22 holds an input
+# register whose output reaches line 16. Cell 15 drives row channel 89
+# into line OE4.
+PERIPHERAL_INPUTS = 'krnabd'
+PERIPHERAL_OUTPUTS = 'yogqpw'
+# Cell, mode, products and output, as in CELLS.
+PERIPHERAL_CELLS = [
+    (15, 0x34bf, {1: 'a b'}, None),                     # OE4, low enables
+    (8, 0x34bf, {1: '!a !b'}, ('side', 8, 1)),          # y, enabled by OE4
+    (5, 0x34bf, {1: 'd'}, ('column', 64+14, 16, 5)),    # q, the input register
+    (6, 0x009f, {1: 'd', 2: 'b', 4: 'a'}, ('column', 64+15, 19, 6)),  # p
+    (3, 0x34bf, {1: 'a !b'}, ('column', 64+6, 9, 3)),   # w, into the output register
+]
+
+
+def peripheral(part, route=None):
+    """The peripheral design. route takes b over another path: a side
+    pad 'side' through an input switch, a column pad 'column' through
+    switch 30 and a column-to-row switch, or a cell of another LAB that
+    copies b onto its own row channel ('cell')."""
+    b = blank(part)
+    pins_of = leads(part)
+    # a: row channel 7 through switch 29 of side pad 7, or row channel
+    # 92 through switch 30 of side pad 12.
+    pad, switch, line, option = (7, 29, 23, 0) if pins_of[7] else (12, 30, 20, 5)
+    lines = {'a': line, 'b': 0, 'd': 16}
+    b_pin = pins_of[64+2]
+    side = PAD + 41*pad
+    b[side:side+28] = b'\1'*28
+    b[side+28] = b[side+switch] = 0
+    b[LOCAL + 6*line + option] = 0
+    col = COLPAD + 48*2                   # b: column channel 2, row channel 0
+    b[col:col+28] = b'\1'*28
+    b[col+28] = b[col+29] = 0
+    b[CONTROL + 17] = 0
+    b[LOCAL + 0] = 0
+    if route and route[0] != 'cell':
+        b[col:col+48] = blank(part)[col:col+48]
+        b[CONTROL + 17] = b[LOCAL + 0] = 1
+    if route and route[0] == 'side':
+        # ('side', pad, switch, line, option)
+        _, pad_b, sw, lines['b'], opt = route
+        base = PAD + 41*pad_b
+        b[base:base+28] = b'\1'*28
+        b[base+28] = b[base+sw] = 0
+        b[LOCAL + 6*lines['b'] + opt] = 0
+        b_pin = pins_of[pad_b]
+    elif route and route[0] == 'column':
+        # ('column', column pad p of column 0, column channel n, line, option):
+        # cell n // 3 of LAB A1 passes it to its own row channel.
+        _, pad_b, n, lines['b'], opt = route
+        base = COLPAD + 48*pad_b
+        b[base:base+28] = b'\1'*28
+        b[base+28] = b[base+30] = 0
+        b[CONTROL + 24*(n // 3) + 15 + n % 3] = 0
+        b[LOCAL + 6*lines['b'] + opt] = 0
+        b_pin = pins_of[64+pad_b]
+    elif route:
+        # ('cell', cell m of LAB A(c+1), line, option): the cell reads b on
+        # line 0 of its own LAB and drives its own row channel.
+        _, m, c, lines['b'], opt = route
+        cell = c*16 + m
+        cfg = CONTROL + 24*cell
+        b[cfg:cfg+14] = [(0x34bf >> i) & 1 for i in range(14)]
+        b[cfg+14] = 0
+        b[cell*570 + 114] = 0
+        b[LOCAL + 198*c] = 0
+        b[LOCAL] = 1
+        b[LOCAL + 6*lines['b'] + opt] = 0
+    # d: column pad 22 through column channel 2 and extra channel 58,
+    # registered in its I/O cell: clock k, clear from CLR0 while r is
+    # low, clock enable from OE4 (high while a and b are).
+    col = COLPAD + 48*22
+    b[col:col+28] = b'\1'*28
+    b[col+28] = b[col+29] = 0
+    for bit in (11, 23, 19, 26, 25, 18, 16):
+        b[col+bit] = 0
+    b[CONTROL + 24*16 + 23] = 0
+    b[LOCAL + 6*16 + 3] = 0
+    b[GLOBAL + 77] = 0                    # dedicated input 1, the clock
+    b[GLOBAL + 61] = b[GLOBAL + 73] = 0   # dedicated input 0 onto CLR0
+    b[GLOBAL + 67] = b[GLOBAL + 83] = 0   # dedicated input 3 onto CLR1
+    b[GLOBAL + 46] = 0                    # row channel 89 onto OE4
+    for cell, mode, terms, out in PERIPHERAL_CELLS:
+        cfg = CONTROL + 24*cell
+        b[cfg:cfg+14] = [(mode >> i) & 1 for i in range(14)]
+        for t, lits in terms.items():
+            row = cell*570 + 114*t
+            for lit in lits.split():
+                b[row + 2*lines[lit.lstrip('!')] + lit.startswith('!')] = 0
+        if cell == 15:
+            b[cfg+14] = 0
+        elif out[0] == 'side':
+            _, k, select = out
+            b[cfg+14] = 0
+            base = PAD + 41*k
+            b[base], b[base+1], b[base+27], b[base+28] = 1, 0, 1, 0
+            b[base+31+select] = 0
+            b[base+2+5] = 0               # output enable from OE4
+        else:
+            _, k, channel, select = out
+            b[cfg+18 + channel - 3*cell] = 0
+            base = COLPAD + 48*(k-64)
+            b[base] = b[base+1] = 0
+            b[base+27], b[base+28] = 1, 0
+            b[base+31+select] = 0
+    # Side pad 13 is open drain: no output select, enabled by OE4.
+    base = PAD + 41*13
+    b[base], b[base+1], b[base+27], b[base+28] = 1, 0, 1, 0
+    b[base+2+5] = 0
+    # Column pad 3 drives low: no output select.
+    base = COLPAD + 48*3
+    b[base+27], b[base+28] = 1, 0
+    # Column pad 6 drives its register: clock k, clear from CLR1.
+    base = COLPAD + 48*6
+    b[base+27] = 0
+    for bit in (10, 11, 23, 19, 26, 24):
+        b[base+bit] = 0
+    names = dict(zip(PERIPHERAL_INPUTS, [pins_of[164+1], pins_of[164], pins_of[164+3],
+                                         pins_of[pad], b_pin, pins_of[64+22]]))
+    names.update(zip(PERIPHERAL_OUTPUTS, [pins_of[8], pins_of[13], pins_of[64+3],
+                                          pins_of[64+14], pins_of[64+15], pins_of[64+6]]))
+    return b, names
+
+
+def peripheral_model(steps):
+    """Expected outputs; X where the clear and preset of cell 6 meet."""
+    q = cell = reg = 0
+    prev = None
+    expect = []
+    for step in steps:
+        v = dict(zip(PERIPHERAL_INPUTS, map(int, step)))
+        k, r, n, a, b, d = (v[x] for x in PERIPHERAL_INPUTS)
+        if prev and not prev['k'] and k:
+            # Each register samples its data from before the edge.
+            q, cell, reg = d if a and b else q, q, int(a and not b)
+        if not r:
+            q = 0
+        if not n:
+            reg = 0
+        if a and b:
+            cell = None
+        elif b or a:
+            cell = int(a)
+        enabled = not (a and b)
+        out = ['LH'[(not a) and (not b)] if enabled else 'Z', 'L' if enabled else 'Z', 'L',
+               'LH'[q], 'X' if cell is None else 'LH'[cell], 'LH'[reg]]
+        expect.append(''.join(out))
+        prev = v
+    return expect
+
+
+def peripheral_stimulus(seed=5):
+    rnd = random.Random(seed)
+    state = [0]*6
+    steps = [''.join(map(str, state))]
+    state[1] = state[2] = 1
+    steps.append(''.join(map(str, state)))
+    for _ in range(120):
+        i = rnd.randrange(6)
+        if i in (1, 2) and rnd.random() < 0.7:
+            i = 0
+        state[i] ^= 1
+        steps.append(''.join(map(str, state)))
+    return steps
+
+
+def peripheral_vectors(part):
+    steps = peripheral_stimulus()
+    names = peripheral(part)[1]
+    return dict(pins=names, inputs=list(PERIPHERAL_INPUTS), outputs=list(PERIPHERAL_OUTPUTS),
+                bidir=[], steps=steps, expect=peripheral_model(steps), registered=True,
+                balls=ball_names(part, names.values()),
+                refusal='simultaneous asynchronous controls')
+
+
 def pof(part, b, security=0):
     name = part.upper() + '-15'
     data = b'POF\0' + struct.pack('<II', 65536, 6)
@@ -319,6 +500,8 @@ def images():
             yield part, vectors(part, controls)
         Path('m9.pof').write_bytes(pof(part, routed(part)[0]))
         yield part, routed_vectors(part)
+        Path('m9.pof').write_bytes(pof(part, peripheral(part)[0]))
+        yield part, peripheral_vectors(part)
 
 
 def check(tool):
@@ -368,7 +551,7 @@ def check(tool):
                 (8*570 + 114 + 2*42, 'unused cell'), (CONTROL+24*0+14, 'conflicting'),
                 (LOCAL+6*20+4, 'line options'), (LOCAL+6*20+5, 'unconnected'),
                 (LOCAL+6*1+3, 'interconnect'), (CONTROL+24*1+11, 'mode'),
-                (GLOBAL+74, 'clear switch'), (GLOBAL+84, 'output enable switch'),
+                (GLOBAL+74, 'clear switch'), (GLOBAL+84, 'polarity switch'),
                 (PAD+41*13+2, 'output enable line'),
                 (3*570 + 114 + 98 + 2, 'unused MAX 9000 expander'),
                 (CONTROL+24*21+21, 'interconnect')]:
@@ -379,16 +562,124 @@ def check(tool):
         b[row:row+114] = b'\1'*114
         run(pof(part, b), error='clear or preset')
         b[row:row+114] = bytes(114)
-        # A LAB line option the decoder has not verified.
+        # A LAB line option no fit has used.
         b[LOCAL + 6*20 + 5] = 1
-        b[LOCAL + 6*1 + 3] = 0
+        b[LOCAL + 6*31 + 0] = 0
         for cell in range(16):
             for t in range(5):
                 row = cell*570 + 114*t + 2*20
                 for phase in (0, 1):
                     if not b[row+phase] and b[row+phase+1-2*phase]:
-                        b[row+phase], b[row+phase-38] = 1, 0
+                        b[row+phase], b[row+phase+22] = 1, 0
         run(pof(part, b), error='LAB line option')
+        check_peripheral(tool, part, run)
+
+
+def equations(data, tool):
+    Path('m9.pof').write_bytes(data)
+    p = subprocess.run([tool, '--equations', 'm9.pof'], text=True, capture_output=True, timeout=10)
+    assert not p.returncode, p.stderr
+    text = p.stdout.split('Expanded Product Terms', 1)[1]
+    return {m[1]: ' '.join(m[2].split())
+            for m in re.finditer(r'^(\S+)\s+=>\n(.*?)\n\n', text, re.M | re.S)}
+
+
+def check_peripheral(tool, part, run):
+    b, names = peripheral(part)
+    g = run(pof(part, b), '--strict')
+    assert len(g['storage']) == 3
+    ports = {p['pin']: p for p in g['ports']}
+    assert set(ports) == set(names.values()), (part, sorted(ports))
+    P = {n: f'P{pin}' for n, pin in names.items()}
+    eqs = eqs_base = equations(pof(part, b), tool)
+    ioc_q, ioc_w = f'IOC{names["d"]}', f'IOC{names["w"]}'
+    want = {
+        P['y'] + '.oe': '!LC16', P['o']: '0', P['o'] + '.oe': '!LC16', P['g']: '0',
+        P['q']: ioc_q, ioc_q + '.d': P['d'], ioc_q + '.ck': P['k'], ioc_q + '.ar': '!' + P['r'],
+        ioc_q + '.ce': 'LC16', P['w']: ioc_w, ioc_w + '.d': 'LC4', ioc_w + '.ck': P['k'],
+        ioc_w + '.ar': '!' + P['n'], 'LC7.d': ioc_q, 'LC7.ar': P['b'], 'LC7.ap': P['a']}
+    for k, v in want.items():
+        assert eqs.get(k) == v, (part, k, eqs.get(k), v)
+    assert P['g'] + '.oe' not in eqs and P['w'] + '.oe' not in eqs
+    # Other routes for b: the LAB line options and pad input switches
+    # found last, each against the equations of the base design.
+    routes = [('cell', 8, 2, 1, 3), ('cell', 13, 4, 1, 5), ('cell', 10, 4, 11, 3),
+              ('cell', 14, 4, 14, 5), ('cell', 13, 1, 30, 4)]
+    leads_of = leads(part)
+    routes += [r for r in [('side', 2, 29, 1, 0), ('side', 4, 29, 13, 0), ('side', 5, 29, 3, 0)]
+               if leads_of[r[1]]]
+    if leads_of[64+9]:
+        routes.append(('column', 9, 36, 9, 4))
+    for route in routes:
+        c, moved = peripheral(part, route)
+        got = equations(pof(part, c), tool)
+        copy = f'LC{route[2]*16 + route[1] + 1}' if route[0] == 'cell' else None
+        # The decoder folds the copying cell into its readers.
+        if copy in got:
+            assert got.pop(copy) == P['b'], (part, route)
+        rename = {f'P{moved["b"]}': P['b']}
+        if copy:
+            rename[copy] = P['b']
+        got = {k: re.sub(r'\b(P\d+|LC\d+)\b', lambda m: rename.get(m[1], m[1]), v)
+               for k, v in got.items()}
+        def norm(eqs):
+            return {k: sorted(sorted(t.split(' & ')) for t in v.split(' # '))
+                    for k, v in eqs.items()}
+        assert norm(got) == norm(eqs_base), (part, route)
+        # The same route with the line on an option no fit has used.
+        if route[0] == 'cell':
+            c[LOCAL + 6*route[3] + route[4]] = 1
+            c[LOCAL + 6*28 + 4] = 0
+            for row in range(0, 16*570, 114):
+                if not c[row + 2*route[3]] or not c[row + 2*route[3] + 1]:
+                    c[row + 56], c[row + 57] = c[row + 2*route[3]], c[row + 2*route[3] + 1]
+                    c[row + 2*route[3]] = c[row + 2*route[3] + 1] = 1
+            run(pof(part, c), error='unverified MAX 9000 LAB line option')
+    # Global clear with a product preset.
+    c = b[:]
+    cfg = CONTROL + 24*6
+    c[cfg:cfg+14] = [(0x00db >> i) & 1 for i in range(14)]
+    c[6*570 + 2*114:6*570 + 3*114] = b'\1'*114
+    eqs = equations(pof(part, c), tool)
+    assert eqs['LC7.ar'] == '!' + P['r'] and eqs['LC7.ap'] == P['a'], (part, eqs)
+    # With a clear product as well, the global clear is refused.
+    c[cfg:cfg+14] = [(0x00df >> i) & 1 for i in range(14)]
+    c[6*570 + 2*114 + 2*0] = 0
+    run(pof(part, c), error='clear combination')
+    oe = PAD + 41*8
+    reg = COLPAD + 48*6
+    inreg = COLPAD + 48*22
+    cases = [
+        # Output enables: no line, two lines, a line on an output that
+        # is always enabled, and the dedicated input or channel drivers.
+        ([(oe+7, 1)], 'missing MAX 9000 output enable line'),
+        ([(oe+3, 0)], 'conflicting MAX 9000 output enable lines'),
+        ([(COLPAD+48*3+2, 0)], 'output enable select'),
+        ([(GLOBAL+46, 1)], 'undriven MAX 9000 peripheral line'),
+        ([(GLOBAL+47, 0)], 'conflicting MAX 9000 peripheral line drivers'),
+        ([(GLOBAL+73, 1)], 'dedicated input polarity switch'),
+        ([(GLOBAL+84, 0)], 'dedicated input polarity switch'),
+        ([(GLOBAL+68, 0)], 'conflicting MAX 9000 peripheral line drivers'),
+        # I/O cell registers.
+        ([(inreg+23, 1)], 'I/O register mode'),
+        ([(inreg+19, 1)], 'without a clock'),
+        ([(inreg+20, 0)], 'conflicting MAX 9000 I/O register clocks'),
+        ([(GLOBAL+77, 1)], 'global clock switch'),
+        ([(inreg+26, 1)], 'I/O register clear'),
+        ([(inreg+24, 0)], 'conflicting MAX 9000 I/O register clears'),
+        ([(inreg+18, 1)], 'I/O register clock enable'),
+        ([(inreg+12, 0)], 'conflicting MAX 9000 I/O register clock enables'),
+        ([(inreg+2, 0)], 'input pad with an output enable'),
+        ([(reg+31+3, 1)], 'output register without a source'),
+        ([(reg+27, 1)], 'output source'),
+        ([(reg+10, 1)], 'unused pad'),
+        ([(COLPAD+48*3+10, 0)], 'unsupported MAX 9000 I/O register'),
+    ]
+    for flips, msg in cases:
+        c = b[:]
+        for pos, v in flips:
+            c[pos] = v
+        run(pof(part, c), error=msg)
 
 
 if __name__ == '__main__':

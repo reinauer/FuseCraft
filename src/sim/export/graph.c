@@ -131,7 +131,7 @@ void graph_from_equations(graph_t *g, const sim_equations_t *e)
             }
         }
         g->regs[i].enable = 1;
-        g->regs[i].reset_first = strncmp(e->device, "epm5", 4) != 0;
+        g->regs[i].reset_first = strncmp(e->device, "epm5", 4) && strncmp(e->device, "epm9320", 7);
     }
     for (unsigned i = 0; i < e->nequations; i++) {
         const sim_eq_equation_t *q = &e->equations[i];
