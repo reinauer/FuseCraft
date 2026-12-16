@@ -400,6 +400,11 @@ PIN 19 Y
 EQUATIONS
 Y = A
 ''', "the device 'PAL99Z9' is not in the library"),
+    ('longname', HEADER.format(title='x') + '''CHIP X PAL16L8
+A[000000000000000000000000000000000000] B NC NC NC NC NC NC NC GND NC NC NC NC NC NC NC NC Y VCC
+EQUATIONS
+Y = B
+''', 'is longer than 31 characters'),
 ]
 
 

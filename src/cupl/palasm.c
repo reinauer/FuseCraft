@@ -462,6 +462,9 @@ static void add_signal(pal_t *p, const char *written, int pin, int node, int lin
     const char *name = written + inverted;
     char upper_name[PAL_NAME_MAX];
     check_name(p, name, line, col);
+    if (strlen(name) >= sizeof(upper_name))
+        fail_at(p, line, col, "the signal name '%s' is longer than %d characters", name,
+                PAL_NAME_MAX - 1);
     strcpy(upper_name, name);
     upper(upper_name);
     if (is_power(upper_name))
