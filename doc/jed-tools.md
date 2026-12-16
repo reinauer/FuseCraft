@@ -1835,11 +1835,12 @@ jedinspect --pof logic.pof
 jedsim --equations --format=verilog logic.pof > logic.v
 ```
 
-The POF order code selects the device and package. The 39 entries cover
+The POF order code selects the device and package. The 49 entries cover
 EPM7032, 7064, 7128 and 7256 in S, AE and B variants, plus EPM7160S and
 7192S. Use the exact package shown by `--devices` for an explicit `-d`.
-FBGA vector positions count across each row from A1. Graph JSON gives
-the physical coordinate in `ball`.
+FineLine BGA and Ultra FineLine BGA vector positions count across each
+row from A1 (A1 is 1, B1 is 11 in a 100-ball package, 8 in a 49-ball one).
+Graph JSON gives the physical coordinate in `ball`.
 
 The decoder follows pin inputs and macrocell feedback through the
 programmable interconnect array (PIA) across logic array blocks (LABs).
@@ -2203,7 +2204,7 @@ programming file of the EPM part and writes the fuse map of the ATF150x:
 The 5 V S parts become AS parts, the 3.3 V AE parts ASV parts; the two
 versions have the same fuse map, and `--tech` names the one to report.
 The 2.5 V B parts have no ATF150x counterpart and are refused, as are
-the larger dies and the FBGA and TQFP144 packages.
+the larger dies and the BGA, TQFP48 and TQFP144 packages.
 
 The conversion has three steps:
 1. The [MAX 7000 reader](#altera-max-7000) of `jedsim` decodes the
