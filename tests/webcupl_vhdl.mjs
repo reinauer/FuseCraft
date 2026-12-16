@@ -158,6 +158,24 @@ test("GHDL port metadata preserves bounds and one-element vector identity", () =
   assert.throws(() => wrapVhdlPorts(undefined, encode(ports)));
 });
 
+test("the VHDL wrapper connects to the netlist's spelling of names", () => {
+  const ports =
+    "LINCUPL_VHDL_PORTS\t1\nTOP\tmixed_top\n" +
+    "PORT\ta\tinput\tvector\t1\t0\n" +
+    "PORT\tdata_out\toutput\tscalar\t0\t0\n" +
+    "PORT\tinput\tinput\tscalar\t0\t0\n";
+  const netlist =
+    "module mixed_top_sub (input x, output y);\nendmodule\n" +
+    'module Mixed_Top\n  ((* LOC="P1, P2" *) input  [1:0] A,\n' +
+    "   (* LOC=\"P3\" *) output Data_Out,\n   input  \\input );\nendmodule\n";
+  const wrapper = decode(wrapVhdlPorts(encode(netlist), encode(ports)));
+  assert.match(wrapper, /\\Mixed_Top  __lincupl_vhdl_design/);
+  assert.match(wrapper, /\.\\A \(\{\\a\[1\] , \\a\[0\] \}\)/);
+  assert.match(wrapper, /\.\\Data_Out \(\\data_out \)/);
+  assert.match(wrapper, /\.\\input \(\\input \)/);
+  assert.match(wrapper, /output \\data_out /);
+});
+
 test("VHDL synthesis orders dependencies and passes generics without shell parsing", async () => {
   const settings = normalizeVerilogProject(
     {

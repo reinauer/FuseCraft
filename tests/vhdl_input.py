@@ -223,6 +223,14 @@ architecture rtl of rtl_top is begin output <= not input; end;
 '''
         path = compile_design('keywords', 'g22v10', keywords, {'input': 2, 'output': 23}, top=None)
         simulate(path, 'g22v10', [2, 23], ['0H', '1L'])
+        # GHDL writes names as the source spells them; the wrapper must
+        # connect to that spelling, while the pins stay case-insensitive.
+        mixed = '''entity Mixed_Top is port (A : in bit_vector(1 downto 0); Data_Out : out bit); end;
+architecture rtl of Mixed_Top is begin Data_Out <= A(1) and not A(0); end;
+'''
+        path = compile_design('mixed_case', 'g22v10', mixed,
+                              {'A[1]': 2, 'a[0]': 3, 'DATA_OUT': 23}, top='mixed_top')
+        simulate(path, 'g22v10', [2, 3, 23], ['00L', '01L', '10H', '11L'])
         pal = '''entity rtl_top is port (a, b : in bit; y : out bit); end;
 architecture rtl of rtl_top is begin y <= a and not b; end;
 '''
