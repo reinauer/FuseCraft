@@ -121,6 +121,7 @@ typedef struct {
     int count_cap;
     char tmp_prefix[16];
     int global_ar, global_sp;   /* CUPL nodes of the global terms, 0 none */
+    char property[64];          /* the speed grade of the part number, "" none */
 } emitter;
 
 /* ------------------------------------------------------------- devices */
@@ -359,9 +360,14 @@ static int library_has(const char *library, const char *dev)
 }
 
 /* An ordering code such as XC9572-7-PC84 or LC4256V-75T100I as the CUPL
- * device (xc9572pc84, lc4256v-tq100); 0 when it is none of them. */
-static int part_number(const char *part, char *out, size_t size)
+ * device (xc9572pc84, lc4256v-tq100); 0 when it is none of them.  The CUPL
+ * device has no speed grade, so the grade of the code goes into property,
+ * as the PROPERTY statement a CUPL design gives the fitter for it ("" when
+ * the code has none). */
+static int part_number(const char *part, char *out, size_t size, char *property,
+                       size_t property_size)
 {
+    property[0] = '\0';
     char p[64];
     size_t n = 0;
     for (const char *c = part; *c && n + 1 < sizeof(p); c++)
@@ -377,11 +383,14 @@ static int part_number(const char *part, char *out, size_t size)
         if (xl) c += 2;
         if (*c == '-' && isdigit((unsigned char)c[1])) {
             c++;
+            speed = atoi(c);
             while (isdigit((unsigned char)*c)) c++;
         }
         if (*c == '-') c++;
         if (sscanf(c, "%7[A-Z]%d", pkg, &pins) != 2) return 0;
         for (char *k = pkg; *k; k++) *k = (char)tolower((unsigned char)*k);
+        /* xc95fit: tPD = 7 for -7 */
+        if (speed > 0) snprintf(property, property_size, "Property xilinx { tPD = %d };", speed);
         return snprintf(out, size, "xc95%d%s%s%d", digits, xl ? "xl" : "", pkg, pins) < (int)size;
     }
     if (!strncmp(p, "LC4", 3)) {
@@ -390,6 +399,12 @@ static int part_number(const char *part, char *out, size_t size)
             return 0;
         if (strcmp(pkg, "T") && strcmp(pkg, "TN")) return 0;
         for (char *k = fam; *k; k++) *k = (char)tolower((unsigned char)*k);
+        /* machfitr: tPD = 7.5 for -75, 2.5 for -25, 5 for -5, 10 for -10 */
+        if (speed >= 10 && speed <= 99 && speed != 10)
+            snprintf(property, property_size, "Property lattice { tPD = %d.%d };", speed / 10,
+                     speed % 10);
+        else if (speed > 0)
+            snprintf(property, property_size, "Property lattice { tPD = %d };", speed);
         return snprintf(out, size, "lc4%s%s-tq%d", num, fam, pins) < (int)size;
     }
     return 0;
@@ -434,10 +449,13 @@ static int choose_device(emitter *e, const char *library, const char *cmdline, c
         if (!out[0]) {
             snprintf(out, size, "%s", d->device);
             for (char *c = out; *c; c++) *c = (char)tolower((unsigned char)*c);
-            char part[64];
-            if (library_has(library, out) != 1 && part_number(d->device, part, sizeof(part)) &&
-                library_has(library, part) == 1)
+            char part[64], property[sizeof(e->property)];
+            if (library_has(library, out) != 1 &&
+                part_number(d->device, part, sizeof(part), property, sizeof(property)) &&
+                library_has(library, part) == 1) {
                 snprintf(out, size, "%s", part);
+                snprintf(e->property, sizeof(e->property), "%s", property);
+            }
             if (library_has(library, out) != 1 && device_alias(d->device, part, sizeof(part)) &&
                 library_has(library, part) == 1)
                 snprintf(out, size, "%s", part);
@@ -1437,6 +1455,7 @@ static void write_header(emitter *e, const char *dev, const char *design_name)
     fprintf(e->out, "Name     %s;\nPartNo   00;\nRevision 01;\nDate     ;\nDesigner ;\n"
                     "Company  ;\nAssembly ;\nLocation ;\nDevice   %s;\n\n",
             design_name, dev);
+    if (e->property[0]) fprintf(e->out, "%s\n\n", e->property);
 }
 
 static int write_pins(emitter *e)
