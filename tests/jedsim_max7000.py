@@ -384,7 +384,15 @@ def quartus(die, pkg, mode):
 # for registers with one control each, a product clock with clear and
 # preset, or a toggle register with clock enable and global clear.
 PROBED = (0x0001, 0x0101, 0x0201, 0x1004, 0x1010, 0x1041, 0x1101, 0x1104, 0x1139, 0x1141,
-          0x1148, 0x1179, 0x1201, 0x123b, 0x123e, 0x127b, 0x1421, 0x1621)
+          0x1148, 0x1179, 0x1201, 0x123b, 0x123e, 0x127b, 0x1421, 0x1621,
+          # and the ones S images of other fitters had shown: registers on
+          # either global clock with clock enable, global or product
+          # clear or product preset, sums of up to five terms, inverted or
+          # through the XOR input
+          0x0000, 0x0009, 0x000d, 0x0041, 0x0049, 0x0100, 0x0109, 0x010d, 0x0141, 0x0202, 0x0203,
+          0x020d, 0x0300, 0x0301, 0x0309, 0x030d, 0x1005, 0x1009, 0x100d, 0x1100, 0x1105, 0x1109,
+          0x110d, 0x1140, 0x1200, 0x1204, 0x1207, 0x1208, 0x120b, 0x120d, 0x1210, 0x1212, 0x1301,
+          0x130d, 0x1623)
 
 
 def probed(die, pkg, mode):
@@ -611,8 +619,9 @@ def check(tool):
         pia = (440+width)*n
         pad = len(bits)-dict(S=33, A=39, B=55)[kind]
         cell = ROUTES[n, pkg][3][0]
-        # A device bit with no known use (on S the last 16 hold the user code).
-        for pos, msg in [(-20, 'global'), (440*n+cell*width, 'mode'),
+        # A device bit with no known use (the last 16 hold the user code on
+        # S, the last 32 on AE and B).
+        for pos, msg in [(-20 if kind == 'S' else -34, 'global'), (440*n+cell*width, 'mode'),
                          (440*cell+176, 'product'), (440*cell+72, 'expander'),
                          (pia, 'PIA'), (pad, 'enable')]:
             mutated = bits.copy()
@@ -623,6 +632,12 @@ def check(tool):
             coded = bits.copy()
             coded[-16:] = f'{0xa5c3:016b}'[::-1]
             assert run(pof(die, pkg, coded)) == run(pof(die, pkg, bits))
+        else:
+            # nor the 32-bit user code of AE and B (12345678 and 0)
+            for code in (0x12345678, 0):
+                coded = bits.copy()
+                coded[-32:] = f'{code:032b}'[::-1]
+                assert run(pof(die, pkg, coded)) == run(pof(die, pkg, bits)), (name, hex(code))
 
 
 if __name__ == '__main__':
