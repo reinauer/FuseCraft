@@ -151,7 +151,7 @@ program. `devices/fitters/*.dev` share capabilities, package mappings and
 exchange settings across package, speed and programming options. These
 sources compile independently and are selected by the `fitters` list in
 catalog-set formats 4 and 5. The default format-5 manifest registers all
-309 fitter contracts alongside 453 native/PROM hardware descriptions.
+319 fitter contracts alongside 453 native/PROM hardware descriptions.
 These contracts retain the input expected by fitting programs; they do not
 implement additional fitters or establish physical fuse maps.
 
@@ -895,7 +895,7 @@ duplicating the hardware topology.
 
 The default `devices/manifest.json` uses `lincupl-device-catalog-set-5`.
 It lists the `Atmel`, `cupl`, `eprom`, `cpld` and `pld` catalogs in precedence
-order, then registers 453 native/PROM descriptions under `hardware` and 309
+order, then registers 453 native/PROM descriptions under `hardware` and 319
 external-fitter contracts under `fitters`. Every selected catalog mnemonic must have exactly
 one family registration. Missing descriptions are errors; there is no
 archival-image fallback or `interfaces` field in this format. Catalogs still
