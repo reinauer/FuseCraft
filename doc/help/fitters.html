@@ -510,15 +510,22 @@ same and wins over the property; <tt>-p EPM7128SLC84-15</tt> names the part
 (with a speed grade, which goes into the POF), <tt>-o</tt> the POF.
 <tt>-p</tt> also names the MAX 7000AE and 7000B parts
 (<tt>epm7032aeplcc44</tt>, <tt>epm7064btqfp100</tt>, <tt>EPM7128AETC144-5</tt>,
-<tt>EPM7256BFC256-5</tt> and the other packages of the jedsim reader) and the
+<tt>EPM7256BFC256-5</tt> and the other packages of the jedsim reader), the
 EPM7160S, EPM7192S and EPM7256S (<tt>EPM7160SLC84-6</tt>,
-<tt>epm7256srqfp208</tt>, ...).  For the parts cupl has no device for (the
-FineLine BGA 256 of the EPM7128AE and B, with more pins than a device
-description holds, and every part above 128 cells), compile the design for
+<tt>epm7256srqfp208</tt>, ...) and the 512-cell EPM7512AE (TQFP144, PQFP208
+and FineLine BGA 256: <tt>EPM7512AETC144-7</tt>, <tt>epm7512aepqfp208</tt>,
+<tt>EPM7512AEFC256-12</tt>) and EPM7512B (TQFP144, Ultra FineLine BGA 169,
+PQFP208 and FineLine BGA 256: <tt>EPM7512BTC144-5</tt>,
+<tt>EPM7512BUC169-7</tt>, <tt>epm7512bpqfp208</tt>, <tt>EPM7512BFC256-10</tt>;
+the BGA 256 of both where the jedsim reader has it, whose pins count the
+balls of its 20 by 20 grid in row order).  For the parts cupl has no
+device for (the FineLine BGA 256 of the EPM7128AE and B, with more pins than
+a device description holds, and every part above 128 cells), compile the design for
 an S part and fit its PLA again with <tt>-p</tt>; pins the design gives must
 be pins of the new package.  The pins of the BGA devices are numbered by
 ball in row order from A1: in a 100-ball package pin 11 is B1, in a 49-ball
-one B1 is pin 8, in a 169-ball one pin 14; the rows skip I.  On the AE and B parts the fitter uses only the cell
+one B1 is pin 8, in a 169-ball one pin 14, in a 256-ball one pin 17; the
+rows skip I.  On the AE and B parts the fitter uses only the cell
 settings that MAX+PLUS&nbsp;II fits of the family have shown, fewer than on
 the S parts, so a design that needs another one does not fit; a register
 that has to start at 1 powers up high.</p>
@@ -535,15 +542,19 @@ signals whose logic goes through one.  Every LAB reads at most 36 signals
 through the programmable interconnect array; on the EPM7128S a line of a
 LAB can also carry a signal selected for the LAB across the die (on
 the EPM7160S and EPM7192S too; on the 256-cell dies the LAB of the
-other half with the same two low LAB bits, A with M, E with I).  The
+other half with the same two low LAB bits, A with M, E with I; on the
+512-cell die the mirror LAB, A with AF, B with AE).  The 512-cell die has 32
+LABs, A to Z and AA to AF.  The
 fitter maps the design in several ways (as far as the product terms allow,
 or only where that saves cells) and keeps the fit with the fewest cells,
 then product terms.  The clock of a register is the first global clock
 (GCLK1), the second one (GCLK2, or GCLK1 inverted for the whole device) or
 a product term; the global clear (GCLRn) clears registers whose reset is
 its pin, active low; other resets and presets are product terms.  An output
-enable is one of six global enables, each a pin or a cell output, either
-polarity; an enable that is not a single signal is refused, and a signal
+enable is one of six global enables (ten on the 512-cell die), each a pin or
+a cell output, either polarity; on the 512-cell die the fitter connects an
+enable only to the sources whose selector MAX+PLUS&nbsp;II fits have shown,
+so a source it does not know there is refused; an enable that is not a single signal is refused, and a signal
 used as an enable in both polarities takes a cell that repeats it.  Pins
 the design leaves to the fitter go to the dedicated inputs where they
 serve as a global clock, clear or enable.  A clock enable of one product
@@ -570,14 +581,17 @@ for the EPM7032S, EPM7064S and EPM7128S; <a href="utilities.html#jed2atf">jed2at
 converts a POF for the pin-compatible ATF150x.</p>
 <p>The <tt>.fit</tt> report ends with the delays of the fit, after the
 timing model of the MAX 7000 data sheet and the internal timing parameters
-it gives for each speed grade: the worst tPD (input to output pin through
+it gives for each speed grade (the data sheet has no EPM7512AE or B: their
+parameters are the delays MAX+PLUS&nbsp;II&nbsp;10.2 writes into the Verilog
+netlists of its fits, at every speed grade, and the report says so): the worst tPD (input to output pin through
 combinational cells), tSU and tCO (against the clock pin of each register,
 a global clock or an array clock), tPZX (an output enable turning its pin
 on) and fMAX for the registers of each clock pin, with the signals each
 path starts and ends at.  A path takes the input delay, the PIA delay for
 every signal that reaches a LAB (on the EPM7064S-5, -6, EPM7128S-6,
-EPM7160S-6, -7, EPM7192S-7 and EPM7256S-7, 0.1&nbsp;ns more for each further
-LAB that reads it), the logic array delay
+EPM7160S-6, -7, EPM7192S-7, EPM7256S-7 and EPM7512AE, 0.1&nbsp;ns more for each
+further LAB that reads it, on the EPM7512B 0.12&nbsp;ns, rounded up to
+0.1&nbsp;ns), the logic array delay
 per cell, the shared expander delay where a term reads an expander, the
 parallel expander delay for each cell a borrowed term passes, and the
 output delay of the pin's slew rate.  The paths are for the speed grade of

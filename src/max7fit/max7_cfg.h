@@ -14,7 +14,13 @@
  * The S, AE and B families are written. AE and B cells have one more
  * bit (and B one more still) after the 13-bit setting, AE and B pads have
  * seven and twelve bits, and on B every PIA selector and global output
- * enable has two more bits, which stay erased.
+ * enable has two more bits, which stay erased. The 512-cell die (EPM7512AE
+ * and EPM7512B) has ten global output enables and one more bit in every
+ * pad, which picks enables 7 to 10.
+ *
+ * The arrays are sized for the largest die: 512 cells (32 LABs), 208
+ * pads and ten enables; a part uses the first part->cells cells,
+ * max7_pad_count() pads and max7_enables() enables.
  */
 #ifndef MAX7_CFG_H
 #define MAX7_CFG_H
@@ -24,7 +30,7 @@
 
 #include "max7.h"
 
-enum { M7_CELLS = 256, M7_LINES = 36, M7_ROWS = 5, M7_OES = 6, M7_PADS = 160 };
+enum { M7_CELLS = 512, M7_LABS = M7_CELLS / 16, M7_LINES = 36, M7_ROWS = 5, M7_OES = 10, M7_PADS = 208 };
 
 /* A literal of a product term: the true or the complemented value of a
  * PIA line. */
@@ -48,7 +54,7 @@ typedef struct {
 enum { M7_PAD_INPUT = -1, M7_PAD_ON = -2, M7_PAD_JTAG_IN = -3, M7_PAD_JTAG_OUT = -4 };
 
 typedef struct {
-    int oe;                         /* M7_PAD_*, or the global enable 0..5 */
+    int oe;                         /* M7_PAD_*, or the global enable 0..max7_enables() - 1 */
     unsigned char slow;             /* slow slew rate */
     unsigned char drain;            /* open drain */
 } M7Pad;
@@ -57,9 +63,9 @@ typedef struct {
     const max7_part_t *part;
     char device[32];                /* order code of the POF, "EPM7128SLC84-15" */
     M7Cell cell[M7_CELLS];
-    int line[M7_CELLS / 16][M7_LINES];  /* selected position, -1 none */
-    unsigned char take[M7_CELLS / 16][M7_LINES];  /* the line carries the selection of its
-                                                   * partner line (EPM7128S) */
+    int line[M7_LABS][M7_LINES];    /* selected position, -1 none */
+    unsigned char take[M7_LABS][M7_LINES];  /* the line carries the selection of its
+                                             * partner line (EPM7128S) */
     int oe[M7_OES];                 /* selected position, -1 none */
     unsigned char oe_inv[M7_OES];   /* the enable is the complement of its source */
     M7Pad pad[M7_PADS];             /* by pad slot */
@@ -79,8 +85,9 @@ int max7_pof_write(FILE *fp, const M7Config *cfg, const unsigned char *bits, con
                    const char *design);
 
 /* Pads: the slot of a cell's pad, or -1 for a cell without one; the pin
- * of a slot (0 when the package does not bond it). */
+ * of a slot (0 when the package does not bond it); the pads of the die. */
 int max7_pad_slot(const max7_part_t *part, int cell);
+int max7_pad_count(const max7_part_t *part);
 int max7_slot_pin(const max7_part_t *part, int slot);
 /* The dedicated inputs by role. The 256-cell dies list them in the
  * opposite order from the smaller dies (GCLK1, OE1, GCLRn, OE2/GCLK2). */
@@ -93,5 +100,7 @@ int max7_pin_dedicated(const max7_part_t *part, int pin);
 int max7_dedicated_pin(const max7_part_t *part, int role);
 /* The pad slots of the JTAG port, TDI, TMS, TCK, TDO. */
 void max7_jtag_slots(const max7_part_t *part, int slots[4]);
+/* The name of LAB lab: A to Z, then AA to AF on the 512-cell die. */
+const char *max7_lab_name(int lab, char name[4]);
 
 #endif

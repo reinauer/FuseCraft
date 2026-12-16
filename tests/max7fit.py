@@ -43,7 +43,7 @@ product-term clock and a preset, which no cell setting takes, holds its
 complement with a clear, and starts at 1, also with a warning. An output named in
 PROPERTY ALTERA { open_drain = ... } leaves its pin to the circuit while
 it is high (jedsim), and the speed grade of max7fit -p is the one the
-POF names. It refuses the 512-cell parts, which jedsim reads.
+POF names. On the EPM7512AE TQFP144 it refuses a pin of the JTAG port.
 
 The PLA of each design of tests/xc95fit, fitted again for an EPM7032AE,
 EPM7064AE and EPM7064B in the package of the S part (max7fit -p), is
@@ -489,9 +489,10 @@ o = q0;
         out = run(bindir, ['jedsim', '-e', 'set P43=0 P4=0;step;set P43=1;step', 'ae.pof'], aw)
         assert re.search(r'#1 .*out: P5=H', out), out
         checks += 2
-        # the 512-cell die is read by jedsim but not fitted
-        out = run(bindir, ['max7fit', 'low.pla', '-p', 'epm7512aetqfp144'], aw, code=2)
-        assert 'EPM7512AETC144 is not supported' in out, out
+        # the 512-cell die is fitted (tests/max7fit_512.py), but pin 4 of
+        # its TQFP144 is TDI
+        out = run(bindir, ['max7fit', 'low.pla', '-p', 'epm7512aetqfp144'], aw, code=1)
+        assert 'a: pin 4 belongs to the JTAG port' in out, out
         checks += 1
         # a register with a term clock and a preset takes 123b and starts
         # at 0 (before that setting was known it held its complement with

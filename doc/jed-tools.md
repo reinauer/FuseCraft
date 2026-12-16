@@ -1864,7 +1864,7 @@ in the last device bits) does not change the logic.
 Unknown cell modes, conflicting selections and use of reserved JTAG
 pins can prevent recovery. Use `jedinspect --pof` to check the stream
 in that case. `max7fit` fits all parts of the three families, of 32 to
-256 cells; there is no electrical simulation. The reader also takes the
+512 cells; there is no electrical simulation. The reader also takes the
 POF header of Quartus II, which leaves the high half of the bit count
 of the 160- to 256-cell parts zero.
 `jed2atf` converts EPM7032, EPM7064 and EPM7128 designs for the

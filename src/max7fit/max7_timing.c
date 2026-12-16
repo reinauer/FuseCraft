@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026, LinCUPL team
  *
- * max7_timing.c - the delays of a design fitted into a MAX 7000S; see
+ * max7_timing.c - the delays of a design fitted into a MAX 7000; see
  * max7_timing.h.
  *
  * Arrival times are found for one source at a time: an input pin (time
@@ -24,9 +24,16 @@ enum {
 
 /* The internal timing parameters of the MAX 7000 data sheet (tables 28,
  * 30, 32, 34, 36 and 38 of version 6.6), with the clock high and low
- * times of its external parameters, in 0.1 ns. fanout: tPIA grows by 0.1 ns for each
- * LAB beyond the first that a signal reaches. */
+ * times of its external parameters, in 0.1 ns. The data sheet has no
+ * EPM7512AE or B: theirs are the delays of the Verilog netlists MAX+PLUS
+ * II writes for their fits (tLAD its AND and XOR gates, tIC its array clock
+ * AND gate and delay, tEN its clock enable gate and the difference of its
+ * enable and data setup). fanout: tPIA grows by fanout/100 ns for each
+ * LAB beyond the first that a signal reaches, rounded up to 0.1 ns.
+ * family: the start of the names of the parts the entry is for, all where
+ * NULL. */
 typedef struct {
+    const char *family;
     unsigned cells;
     const char *grade;
     int fanout;
@@ -34,29 +41,35 @@ typedef struct {
 } Grade;
 
 static const Grade grades[] = {
-    /*                 tIN tIO SEXP PEXP LAD IOE OD1 OD3 ZX1 ZX3 tSU tRD COMB tIC tEN GLOB PIA tCH tCL ACH ACL */
-    {32, "-5", 0, {2, 2, 31, 9, 26, 7, 2, 52, 40, 90, 8, 12, 9, 27, 26, 16, 11, 20, 20, 25, 25}},
-    {32, "-6", 0, {2, 2, 38, 11, 33, 8, 3, 53, 40, 90, 10, 16, 11, 34, 33, 14, 11, 25, 25, 25, 25}},
-    {32, "-7", 0, {3, 3, 46, 14, 40, 10, 4, 54, 40, 90, 13, 19, 14, 42, 40, 17, 14, 30, 30, 30, 30}},
-    {32, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
-    {64, "-5", 1, {2, 2, 31, 9, 26, 7, 2, 52, 40, 90, 8, 12, 9, 27, 26, 16, 11, 20, 20, 25, 25}},
-    {64, "-6", 1, {2, 2, 38, 11, 32, 8, 3, 53, 40, 90, 10, 16, 10, 33, 32, 19, 13, 25, 25, 25, 25}},
-    {64, "-7", 0, {5, 5, 40, 8, 30, 20, 20, 70, 40, 90, 30, 10, 10, 30, 30, 10, 10, 30, 30, 30, 30}},
-    {64, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
-    {128, "-6", 1, {2, 2, 37, 11, 30, 7, 4, 54, 40, 90, 10, 14, 10, 31, 30, 20, 14, 30, 30, 30, 30}},
-    {128, "-7", 0, {5, 5, 40, 8, 30, 20, 20, 70, 40, 90, 30, 10, 10, 30, 30, 10, 10, 30, 30, 30, 30}},
-    {128, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
-    {128, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 80, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
-    {160, "-6", 1, {2, 2, 36, 10, 28, 7, 4, 54, 40, 90, 10, 13, 10, 29, 28, 20, 16, 30, 30, 30, 30}},
-    {160, "-7", 1, {3, 3, 43, 13, 34, 9, 5, 55, 40, 90, 12, 16, 13, 35, 34, 24, 20, 30, 30, 30, 30}},
-    {160, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
-    {160, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 80, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
-    {192, "-7", 1, {3, 3, 42, 12, 31, 9, 5, 55, 40, 90, 11, 14, 12, 32, 31, 25, 24, 30, 30, 30, 30}},
-    {192, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
-    {192, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 70, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
-    {256, "-7", 1, {3, 3, 39, 11, 26, 8, 5, 55, 40, 90, 11, 11, 11, 29, 26, 28, 30, 30, 30, 30, 30}},
-    {256, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
-    {256, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 80, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
+    /*                       tIN tIO SEXP PEXP LAD IOE OD1 OD3 ZX1 ZX3 tSU tRD COMB tIC tEN GLOB PIA tCH tCL ACH ACL */
+    {NULL, 32, "-5", 0, {2, 2, 31, 9, 26, 7, 2, 52, 40, 90, 8, 12, 9, 27, 26, 16, 11, 20, 20, 25, 25}},
+    {NULL, 32, "-6", 0, {2, 2, 38, 11, 33, 8, 3, 53, 40, 90, 10, 16, 11, 34, 33, 14, 11, 25, 25, 25, 25}},
+    {NULL, 32, "-7", 0, {3, 3, 46, 14, 40, 10, 4, 54, 40, 90, 13, 19, 14, 42, 40, 17, 14, 30, 30, 30, 30}},
+    {NULL, 32, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
+    {NULL, 64, "-5", 10, {2, 2, 31, 9, 26, 7, 2, 52, 40, 90, 8, 12, 9, 27, 26, 16, 11, 20, 20, 25, 25}},
+    {NULL, 64, "-6", 10, {2, 2, 38, 11, 32, 8, 3, 53, 40, 90, 10, 16, 10, 33, 32, 19, 13, 25, 25, 25, 25}},
+    {NULL, 64, "-7", 0, {5, 5, 40, 8, 30, 20, 20, 70, 40, 90, 30, 10, 10, 30, 30, 10, 10, 30, 30, 30, 30}},
+    {NULL, 64, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
+    {NULL, 128, "-6", 10, {2, 2, 37, 11, 30, 7, 4, 54, 40, 90, 10, 14, 10, 31, 30, 20, 14, 30, 30, 30, 30}},
+    {NULL, 128, "-7", 0, {5, 5, 40, 8, 30, 20, 20, 70, 40, 90, 30, 10, 10, 30, 30, 10, 10, 30, 30, 30, 30}},
+    {NULL, 128, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
+    {NULL, 128, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 80, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
+    {NULL, 160, "-6", 10, {2, 2, 36, 10, 28, 7, 4, 54, 40, 90, 10, 13, 10, 29, 28, 20, 16, 30, 30, 30, 30}},
+    {NULL, 160, "-7", 10, {3, 3, 43, 13, 34, 9, 5, 55, 40, 90, 12, 16, 13, 35, 34, 24, 20, 30, 30, 30, 30}},
+    {NULL, 160, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
+    {NULL, 160, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 80, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
+    {NULL, 192, "-7", 10, {3, 3, 42, 12, 31, 9, 5, 55, 40, 90, 11, 14, 12, 32, 31, 25, 24, 30, 30, 30, 30}},
+    {NULL, 192, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
+    {NULL, 192, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 70, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
+    {NULL, 256, "-7", 10, {3, 3, 39, 11, 26, 8, 5, 55, 40, 90, 11, 11, 11, 29, 26, 28, 30, 30, 30, 30, 30}},
+    {NULL, 256, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
+    {NULL, 256, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 80, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
+    {"EPM7512AE", 512, "-7", 10, {7, 7, 27, 4, 22, 0, 10, 60, 40, 90, 21, 13, 6, 18, 10, 17, 30, 30, 30, 30, 30}},
+    {"EPM7512AE", 512, "-10", 10, {9, 9, 35, 5, 28, 0, 15, 65, 50, 100, 30, 17, 8, 23, 13, 22, 40, 40, 40, 40, 40}},
+    {"EPM7512AE", 512, "-12", 10, {10, 10, 44, 6, 35, 0, 17, 67, 50, 100, 35, 21, 10, 29, 17, 27, 48, 50, 50, 50, 50}},
+    {"EPM7512B", 512, "-5", 12, {3, 3, 15, 4, 17, 1, 9, 59, 28, 78, 15, 5, 2, 18, 15, 20, 24, 30, 30, 30, 30}},
+    {"EPM7512B", 512, "-7", 12, {3, 3, 21, 5, 23, 2, 12, 62, 38, 88, 20, 7, 3, 24, 20, 28, 34, 30, 30, 30, 30}},
+    {"EPM7512B", 512, "-10", 12, {5, 5, 27, 7, 30, 2, 16, 66, 50, 100, 26, 10, 4, 31, 26, 36, 45, 40, 40, 40, 40}},
 };
 
 enum { NONE = -1 };
@@ -69,7 +82,7 @@ typedef struct {
     int src;                /* the source: an input signal, or a register node (-(node + 1)) */
     int *arr;               /* per node: the arrival at the output of a combinational cell */
     char *state;            /* per node: 0 not seen, 1 being evaluated, 2 done */
-    unsigned short *labs;   /* per signal: the LABs whose PIA lines select it */
+    unsigned *labs;         /* per signal: the LABs whose PIA lines select it (bit l: LAB l) */
 } T;
 
 static void *xalloc(size_t n)
@@ -82,11 +95,16 @@ static void *xalloc(size_t n)
     return p;
 }
 
+static int grade_fits(const Grade *g, const max7_part_t *part)
+{
+    return g->cells == part->cells && (!g->family || !strncmp(part->order, g->family, strlen(g->family)));
+}
+
 int max7_speed_grades(const max7_part_t *part, const char **names, int max)
 {
     int n = 0;
     for (size_t k = 0; k < sizeof(grades) / sizeof(*grades); k++)
-        if (grades[k].cells == part->cells) {
+        if (grade_fits(&grades[k], part)) {
             if (n < max) names[n] = grades[k].grade;
             n++;
         }
@@ -96,7 +114,7 @@ int max7_speed_grades(const max7_part_t *part, const char **names, int max)
 static const Grade *find_grade(const max7_part_t *part, const char *grade)
 {
     for (size_t k = 0; k < sizeof(grades) / sizeof(*grades); k++)
-        if (grades[k].cells == part->cells && !strcmp(grades[k].grade, grade)) return &grades[k];
+        if (grade_fits(&grades[k], part) && !strcmp(grades[k].grade, grade)) return &grades[k];
     return NULL;
 }
 
@@ -129,7 +147,7 @@ static int pia(const T *t, int s)
 {
     int n = 0;
     for (unsigned m = t->labs[s]; m; m &= m - 1) n++;
-    return t->g->t[T_PIA] + (t->g->fanout && n > 1 ? n - 1 : 0);
+    return t->g->t[T_PIA] + (n > 1 ? (t->g->fanout * (n - 1) + 9) / 10 : 0);
 }
 
 static int comb_out(T *t, int i);
@@ -282,7 +300,7 @@ static int enable_arrival(T *t, int i)
     int slot = max7_pad_slot(t->cfg->part, cell_of(t, i));
     if (slot < 0) return NONE;
     int k = t->cfg->pad[slot].oe;
-    if (k < 0 || k >= M7_OES || t->cfg->oe[k] < 0) return NONE;
+    if (k < 0 || k >= (int)max7_enables(t->cfg->part) || t->cfg->oe[k] < 0) return NONE;
     int src = max7_enable_route(t->cfg->part, (unsigned)k, (unsigned)t->cfg->oe[k]);
     const short *g = t->g->t;
     for (int s = 0; s < t->net->n_sig && src > 0; s++) {
@@ -334,13 +352,13 @@ int max7_timing(const XNet *net, const M7Fit *fit, const M7Config *cfg, const ch
         const XCover *covers[XC_COUNT + 2] = {&n->sum, n->has_xor ? &n->xor_pt : NULL};
         for (int k = 0; k < XC_COUNT; k++) covers[k + 2] = n->c[k].kind == XCT_PT ? &n->c[k].pt : NULL;
         if (n->reg && n->c[XC_CLK].kind == XCT_GLOBAL && (cfg->cell[cell].mode & 0x20))
-            t.labs[n->c[XC_CLK].sig] |= (unsigned short)(1u << (cell / 16));
+            t.labs[n->c[XC_CLK].sig] |= 1u << (cell / 16);
         for (int q = 0; q < XC_COUNT + 2; q++)
             for (int l = 0; covers[q] && l < xcover_lits(covers[q]); l++) {
                 int s = covers[q]->lit[l] >> 1, j = exp_node(&t, s);
-                if (j < 0) t.labs[s] |= (unsigned short)(1u << (cell / 16));
+                if (j < 0) t.labs[s] |= 1u << (cell / 16);
                 for (int m = 0; j >= 0 && m < net->node[j].sum.start[1]; m++)
-                    t.labs[net->node[j].sum.lit[m] >> 1] |= (unsigned short)(1u << (cell / 16));
+                    t.labs[net->node[j].sum.lit[m] >> 1] |= 1u << (cell / 16);
             }
     }
     /* the clock pins: per register the clock pin signal that reaches it */
@@ -446,7 +464,10 @@ void max7_timing_report(FILE *fp, const XNet *net, const M7Fit *fit, const M7Con
     const char *grade = dash && find_grade(p, dash) ? dash : names[n - 1];
     M7Timing t;
     if (!max7_timing(net, fit, cfg, grade, &t)) return;
-    fprintf(fp, "\nTiming (the MAX 7000 data sheet model) at speed grade %s%s\n\n", grade,
+    fprintf(fp, "\nTiming (%s) at speed grade %s%s\n\n",
+            find_grade(p, grade)->family ? "the MAX 7000 data sheet model, MAX+PLUS II's delays"
+                                         : "the MAX 7000 data sheet model",
+            grade,
             dash && find_grade(p, dash) ? "" : dash ? ", the slowest: the device names an unknown grade"
                                                     : ", the slowest: the device names none");
     struct {
