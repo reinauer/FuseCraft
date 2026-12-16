@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Run on the complete static site in a dedicated browser profile. No API mocks.
+// tests/webcupl_wasm_browser.cjs runs it with ATF1502 and LC4032V designs.
 async function webcuplTimingWasmBrowserCheck(page, url, source) {
   await page.goto(url);
   await page

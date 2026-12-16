@@ -87,7 +87,7 @@ jobs:
           node --experimental-strip-types tests/webcupl_timing_stimulus.ts
           node --experimental-strip-types tests/webcupl_timing_diagnostics.ts
           node --experimental-strip-types tests/webcupl_vectors.ts build/native/bin
-      - name: Test browser HDL workflows
+      - name: Test browser HDL, parity and timing workflows
         run: |
           npm install --prefix build/browser-tests --no-save --ignore-scripts playwright@1.66.0
           # Playwright runs apt-get through sudo, which drops APT_CONFIG.
@@ -105,6 +105,10 @@ jobs:
           )
           node "$playwright" install chromium firefox
           node tests/webcupl_verilog_browser.cjs build/wasm/site
+          # The parity cases replayed in browser workers, and timing
+          # simulations in the complete site.
+          node tests/wasm_parity.mjs build/native/bin build/wasm/bin build/wasm/parity.json
+          node tests/webcupl_wasm_browser.cjs build/wasm
       - name: Save browser validation screenshots
         if: always()
         uses: actions/upload-artifact@v7
