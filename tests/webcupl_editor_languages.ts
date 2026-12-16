@@ -20,12 +20,18 @@ import {
 } from "../src/webcupl/frontend/src/editor_languages.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const source = (path: string) => readFileSync(root + path, "utf8");
-const monarch =
-  root +
-  "src/webcupl/frontend/node_modules/monaco-editor/esm/vs/editor/standalone/common/monarch/";
-const { compile } = await import(monarch + "monarchCompile.js");
-const { MonarchTokenizer } = await import(monarch + "monarchLexer.js");
+// A Windows checkout may turn the line ends into CRLF.
+const source = (path: string) =>
+  readFileSync(root + path, "utf8").replace(/\r\n/g, "\n");
+// A URL, not a path: on Windows import() takes no drive-letter paths.
+const monarch = new URL(
+  "../src/webcupl/frontend/node_modules/monaco-editor/esm/vs/editor/standalone/common/monarch/",
+  import.meta.url,
+);
+const { compile } = await import(new URL("monarchCompile.js", monarch).href);
+const { MonarchTokenizer } = await import(
+  new URL("monarchLexer.js", monarch).href
+);
 
 const sorted = (words: Iterable<string>) =>
   [...new Set([...words].map((w) => w.toLowerCase()))].sort();
