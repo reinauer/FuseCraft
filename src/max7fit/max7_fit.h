@@ -40,12 +40,13 @@ typedef struct {
     int *node_cell;                 /* per node: its cell, -1 for none */
     int *node_donors;               /* per node: the cells below it that lend terms */
     int *node_mode;                 /* per node: the cell setting */
-    int *node_exp;                  /* per node: M7_EXP_NODE for a shared expander, with
-                                     * bit l set where LAB l holds it; 0 for none */
+    int *node_exp;                  /* per node: M7_EXP_NODE (and M7_EXP_POS) for a shared
+                                     * expander, 0 for none */
+    unsigned *node_exp_labs;        /* per node: bit l set where LAB l holds the expander */
     int *sig_pin;                   /* per signal: its pin, 0 for none */
-    int cells, pterms, donors, inputs[M7_CELLS / 16], labs;
+    int cells, pterms, donors, inputs[M7_LABS], labs;
     int expanders, exp_cells;       /* shared expanders; those in cells that hold nothing else */
-    int lab_exp[M7_CELLS / 16];     /* shared expanders per LAB */
+    int lab_exp[M7_LABS];           /* shared expanders per LAB */
     int oe_used, gclk1, gclk2, gclr;
     int init_high;                  /* registers the design has power up high */
     char init_names[512];           /* their signals, blanks apart */

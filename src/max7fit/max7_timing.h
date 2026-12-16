@@ -1,16 +1,18 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * Copyright (c) 2026, LinCUPL team
  *
- * max7_timing.h - the delays of a design fitted into a MAX 7000S.
+ * max7_timing.h - the delays of a design fitted into a MAX 7000.
  *
  * The timing model of the MAX 7000 data sheet, with the internal timing
  * parameters it lists for each speed grade of the EPM7032S, EPM7064S
- * and EPM7128S (turbo bit on, VCCIO 5.0 V):
+ * and EPM7128S (turbo bit on, VCCIO 5.0 V); the EPM7512AE and EPM7512B,
+ * which it has not got, take the delays of MAX+PLUS II's timing netlists:
  *
  * - a signal from a pin takes the input delay, tIN on a dedicated input
  *   and tIO on an I/O pin, and every signal reaches a LAB through the
- *   PIA (tPIA; on the EPM7064S-5, EPM7064S-6 and EPM7128S-6, 0.1 ns
- *   more for every further LAB that reads it);
+ *   PIA (tPIA; on the EPM7064S-5, EPM7064S-6, EPM7128S-6 and EPM7512AE,
+ *   0.1 ns more for every further LAB that reads it, on the EPM7512B
+ *   0.12 ns, rounded up to 0.1 ns);
  * - a product term takes tLAD (tEN as a clock enable, tIC as a clock),
  *   tSEXP more where it reads a shared expander, and tPEXP more for each
  *   cell its terms pass on the way from the cell that lends them;

@@ -224,6 +224,7 @@ typedef struct {
     const M7Options *opt;
     M7Fit *fit;
     int n, labs, width;
+    int enables;                /* the global output enables of the part: 6, or 10 */
     NI *ni;
     int cell_node[M7_CELLS];    /* the node of a cell (its sum), -1 */
     int cell_lend[M7_CELLS];    /* the node a cell lends its terms to, -1 */
@@ -232,14 +233,14 @@ typedef struct {
     int *sig_pin;               /* per signal: pin (input pins, readbacks), 0 */
     int *slot_in;               /* per pad slot: the input signal on it, -1 */
     int *lab_cnt;               /* [lab * n_sig + sig]: readers in the LAB */
-    int lab_in[M7_CELLS / 16];  /* distinct signals the LAB reads */
+    int lab_in[M7_LABS];        /* distinct signals the LAB reads */
     int *lab_xcnt;              /* [lab * n_node + node]: readers of the shared expander in the LAB */
-    int lab_xn[M7_CELLS / 16];  /* distinct shared expanders the LAB holds */
+    int lab_xn[M7_LABS];        /* distinct shared expanders the LAB holds */
     int *exp_host;              /* [lab * n_node + node]: the cell holding the expander, -1 */
     int host_of[M7_CELLS];      /* the expander node a cell holds in row 0, -1 */
     int second;                 /* the second clock: 0 unused, 1 GCLK2, 2 GCLK1 inverted */
-    int lab_miss[M7_CELLS / 16];/* repair(): the signals of a LAB (or pair) without a line */
-    int fill_order[M7_CELLS / 16];
+    int lab_miss[M7_LABS];      /* repair(): the signals of a LAB (or pair) without a line */
+    int fill_order[M7_LABS];
     int in_lab;                 /* repair(): nodes move within their LAB only */
     /* routing */
     int *src_line;              /* per LAB line: the signal on it, -1 */
@@ -1348,7 +1349,7 @@ static int oe_position(F *f, int v, int k, int *via)
 
 static int oe_augment(F *f, int v, int *at, char *seen)
 {
-    for (int k = 0; k < M7_OES; k++) {
+    for (int k = 0; k < f->enables; k++) {
         if (seen[k] || oe_position(f, v, k, NULL) < 0) continue;
         seen[k] = 1;
         if (at[k] < 0 || oe_augment(f, at[k], at, seen)) {
@@ -1363,7 +1364,7 @@ static int oe_augment(F *f, int v, int *at, char *seen)
 static int route_oe(F *f)
 {
     int at[M7_OES], missing = 0;
-    for (int k = 0; k < M7_OES; k++) at[k] = -1;
+    for (int k = 0; k < f->enables; k++) at[k] = -1;
     for (int v = 0; v < f->n_oe; v++) {
         char seen[M7_OES] = {0};
         f->oe_line[v] = -1;
@@ -1433,9 +1434,9 @@ static void unrouted_message(F *f)
                 snprintf(list + len, sizeof(list) - len, "%s%s", len ? ", " : "", sig_name(f, nd->sig[v]));
             }
             if (list[0]) {
-                char head[200];
-                snprintf(head, sizeof(head), "LAB %c reads %d signals; no PIA line is left for %%s", 'A' + at,
-                         nd->n);
+                char head[200], name[4];
+                snprintf(head, sizeof(head), "LAB %s reads %d signals; no PIA line is left for %%s",
+                         max7_lab_name(at, name), nd->n);
                 msg(f, head, list, 0);
             }
         }
@@ -1443,8 +1444,9 @@ static void unrouted_message(F *f)
     if (list[0]) return;
     for (int lab = 0; lab < f->labs; lab++)
         if (host_deficit(f, lab)) {
+            char name[4];
             snprintf(f->fit->message, sizeof(f->fit->message),
-                     "LAB %c needs %d shared expanders; no cell is left for %d of them", 'A' + lab,
+                     "LAB %s needs %d shared expanders; no cell is left for %d of them", max7_lab_name(lab, name),
                      f->lab_xn[lab], host_deficit(f, lab));
             return;
         }
@@ -1656,7 +1658,7 @@ static unsigned reading_labs(F *f, int s)
  * matched together), until no move gives more signals a line. */
 static void route_cells(F *f)
 {
-    int n_sig = f->net->n_sig, saved[M7_CELLS / 16];
+    int n_sig = f->net->n_sig, saved[M7_LABS];
     int miss, cost = repair_cost(f, &miss, ~0u);
     char *cand = xalloc((size_t)n_sig);
     while (miss > 0) {
@@ -1766,7 +1768,7 @@ static int repair(F *f)
 {
     XNet *net = f->net;
     int miss, cost = repair_cost(f, &miss, ~0u), best = miss, best_cost = cost;
-    int saved[M7_CELLS / 16];
+    int saved[M7_LABS];
     int *open_in = xalloc((size_t)net->n_sig * sizeof(int)), n_open = open_ins(f, open_in);
     int *mov = xalloc((size_t)net->n_node * sizeof(int)), n_mov = 0;
     for (int i = 0; i < net->n_node; i++)
@@ -1907,8 +1909,9 @@ static int place_expanders(F *f)
         for (int j = 0; j < n_node; j++) {
             if (!f->lab_xcnt[lab * n_node + j]) continue;
             if (used == n_slots) {
-                snprintf(f->fit->message, sizeof(f->fit->message),
-                         "LAB %c: no cell is left for the shared expander of %s", 'A' + lab, sig_name(f, f->net->node[j].sig));
+                char name[4];
+                snprintf(f->fit->message, sizeof(f->fit->message), "LAB %s: no cell is left for the shared expander of %s",
+                         max7_lab_name(lab, name), sig_name(f, f->net->node[j].sig));
                 return 0;
             }
             f->host_of[slots[used]] = j;
@@ -2089,6 +2092,7 @@ int max7_fit(XNet *net, const XMapStats *st, const max7_part_t *part, const M7Op
     f.fit = fit;
     f.labs = (int)part->cells / 16;
     f.width = (int)max7_route_width(part);
+    f.enables = (int)max7_enables(part);
     f.rnd = 0x5eed1234u + (unsigned)opt->seed * 7919u;
     f.ni = xalloc((size_t)(net->n_node ? net->n_node : 1) * sizeof(NI));
     f.sig_pin = xalloc((size_t)net->n_sig * sizeof(int) + sizeof(int));
@@ -2135,8 +2139,10 @@ int max7_fit(XNet *net, const XMapStats *st, const max7_part_t *part, const M7Op
             int v;
             for (v = 0; v < f.n_oe && !(f.oe_sig[v] == ni->oe_sig && f.oe_neg[v] == ni->oe_neg); v++) {}
             if (v == f.n_oe) {
-                if (f.n_oe == M7_OES) {
-                    msg(&f, "%s: more than six different output enables", net->sig[n->sig].name, 0);
+                if (f.n_oe == f.enables) {
+                    msg(&f, f.enables == 6 ? "%s: more than six different output enables"
+                                           : "%s: more than ten different output enables",
+                        net->sig[n->sig].name, 0);
                     goto done;
                 }
                 f.oe_sig[f.n_oe] = ni->oe_sig;
@@ -2239,6 +2245,7 @@ done:
         fit->node_donors = xalloc((size_t)(net->n_node + 1) * sizeof(int));
         fit->node_mode = xalloc((size_t)(net->n_node + 1) * sizeof(int));
         fit->node_exp = xalloc((size_t)(net->n_node + 1) * sizeof(int));
+        fit->node_exp_labs = xalloc((size_t)(net->n_node + 1) * sizeof(unsigned));
         fit->sig_pin = xalloc((size_t)(net->n_sig + 1) * sizeof(int));
         fit->cell_of_node_count = net->n_node;
         for (int i = 0; i < net->n_node; i++) {
@@ -2255,7 +2262,7 @@ done:
             if (f.ni[i].live && f.ni[i].exp) fit->node_exp[i] = M7_EXP_NODE | (f.ni[i].exp_pos ? M7_EXP_POS : 0);
             for (int lab = 0; lab < f.labs && result && f.ni[i].exp; lab++)
                 if (f.exp_host[lab * net->n_node + i] >= 0) {
-                    fit->node_exp[i] |= 1 << lab;
+                    fit->node_exp_labs[i] |= 1u << lab;
                     fit->expanders++;
                     fit->pterms++;
                     fit->lab_exp[lab]++;
@@ -2400,6 +2407,7 @@ void max7_fit_free(M7Fit *fit)
     free(fit->node_donors);
     free(fit->node_mode);
     free(fit->node_exp);
+    free(fit->node_exp_labs);
     free(fit->sig_pin);
     memset(fit, 0, sizeof(*fit));
 }
@@ -2637,10 +2645,12 @@ static int reads_expander(const XNet *net, const M7Fit *fit, int i)
         for (int l = 0; covers[q] && l < xcover_lits(covers[q]); l++) {
             /* the complement of the term comes from the expander, the
              * term itself from its literals */
-            int lit = covers[q]->lit[l], e;
+            int lit = covers[q]->lit[l];
             const XSig *sg = &net->sig[lit >> 1];
-            if (sg->kind != XS_NODE || sg->node < 0 || !((e = fit->node_exp[sg->node]) & (1 << lab))) continue;
-            if ((lit & 1) == !!(e & M7_EXP_POS)) return 1;
+            if (sg->kind != XS_NODE || sg->node < 0 || !fit->node_exp[sg->node] ||
+                !(fit->node_exp_labs[sg->node] >> lab & 1))
+                continue;
+            if ((lit & 1) == !!(fit->node_exp[sg->node] & M7_EXP_POS)) return 1;
         }
     return 0;
 }
@@ -2661,14 +2671,15 @@ void max7_fit_report(FILE *fp, const XNet *net, const M7Fit *fit, const M7Config
     fprintf(fp, "Global clocks        GCLK1 %s, second clock %s\n", fit->gclk1 ? "used" : "unused",
             fit->gclk2 == 1 ? "GCLK2" : fit->gclk2 == 2 ? "GCLK1 inverted" : "unused");
     fprintf(fp, "Global clear         %s\n", fit->gclr ? "used" : "unused");
-    fprintf(fp, "Global enables       %d/6\n", fit->oe_used);
+    fprintf(fp, "Global enables       %d/%u\n", fit->oe_used, max7_enables(p));
     if (fit->init_high) fprintf(fp, "Power-up at 1, not 0 %s\n", fit->init_names);
     fprintf(fp, "\n");
     fprintf(fp, "LAB  cells  PIA inputs  shared expanders\n");
     for (int lab = 0; lab < fit->labs; lab++) {
         int used = 0;
+        char name[4];
         for (int c = lab * 16; c < lab * 16 + 16; c++) used += cfg->cell[c].mode != M7_IDLE;
-        fprintf(fp, "%c    %5d  %5d/36   %d\n", 'A' + lab, used, fit->inputs[lab], fit->lab_exp[lab]);
+        fprintf(fp, "%-4s %5d  %5d/36   %d\n", max7_lab_name(lab, name), used, fit->inputs[lab], fit->lab_exp[lab]);
     }
     fprintf(fp, "\nSignal                           Pin  Cell   Setting\n");
     for (int i = 0; i < net->n_node; i++) {
@@ -2689,8 +2700,10 @@ void max7_fit_report(FILE *fp, const XNet *net, const M7Fit *fit, const M7Config
         if (!fit->node_exp || !fit->node_exp[i]) continue;
         fprintf(fp, "%-32s %4s  shared expander", net->sig[net->node[i].sig].name, "-");
         int any = 0;
+        char name[4];
         for (int lab = 0; lab < fit->labs; lab++)
-            if (fit->node_exp[i] & (1 << lab)) fprintf(fp, "%s%c", any++ ? ", " : " in LAB ", 'A' + lab);
+            if (fit->node_exp_labs[i] >> lab & 1)
+                fprintf(fp, "%s%s", any++ ? ", " : " in LAB ", max7_lab_name(lab, name));
         fprintf(fp, "%s\n", any ? "" : ", its literals only");
     }
     for (int s = 0; s < net->n_sig; s++)

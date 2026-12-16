@@ -647,7 +647,8 @@ neither the reader nor cupl has it. The EPM7256 parts have no entries;
 the reader reads the EPM7256B UBGA 169 as well. Nor do the EPM7512AE and
 B; the reader reads all their packages, the BGA 256 with pin numbers up
 to 400 (its balls sit on a 20 by 20 grid), past the 255 pins a device
-description can hold.
+description can hold. `max7fit -p EPM7512AETC144-7` (and the other
+packages the reader reads) fits a PLA compiled for another entry.
 
 ## ATF1504 44-pin aliases
 
