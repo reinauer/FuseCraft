@@ -50,8 +50,8 @@ static void usage(FILE *out)
             "writes to stdout); its extension or --format chooses SVF or XSVF.\n"
             "MODE: program (default: erase, program, verify), verify, erase, blank.\n"
             "--no-erase and --no-verify leave out those steps of program;\n"
-            "--protect sets the read protection after the verify (as does a G1\n"
-            "field in the fuse map).\n"
+            "--protect sets the read protection after the verify (as do a G1\n"
+            "field in the fuse map and the security bit of a POF).\n"
             "--any-revision: the IDCODE check accepts every revision of the device\n"
             "(by default only revision 2 of the XC9500, the revision of the LC4000\n"
             "ZC and ZE parts and one revision bit of the LC4256V/B/C).\n"
@@ -274,7 +274,7 @@ static void put32(uint8_t *p, unsigned long v) { put16(p, (unsigned)(v & 0xffff)
 
 /* the fuses of a MAX 7000S as a POF, for the part (with its package) */
 static int write_pof(const char *path, const char *part, const char *source, const uint8_t *fuses,
-                     unsigned long n)
+                     unsigned long n, int security)
 {
     size_t cap = 256 + strlen(part) + strlen(source) + n / 8, len = 12;
     uint8_t *data = j2s_alloc(cap), *p;
@@ -290,7 +290,7 @@ static int write_pof(const char *path, const char *part, const char *source, con
         put16(data + len, tags[k]);
         put32(data + len + 2, count);
         if (k < 3) memcpy(data + len + 6, texts[k], count);
-        else put16(data + len + 6, 0);
+        else put16(data + len + 6, security ? 1 : 0);
         len += 6 + count;
     }
     put16(data + len, 17);
@@ -364,7 +364,7 @@ static int to_jed(const options *o)
         char part[64];
         snprintf(part, sizeof(part), "%s", t.part);
         for (char *c = part; *c; c++) *c = (char)toupper((unsigned char)*c);
-        if (!write_pof(o->out, part, base ? base + 1 : o->in, fuses, t.nfuses)) goto done;
+        if (!write_pof(o->out, part, base ? base + 1 : o->in, fuses, t.nfuses, info.protect)) goto done;
     } else {
         jed_map_t map;
         jed_write_opts wo = {0, 0, 0, 0};
@@ -483,7 +483,7 @@ static int to_svf(const options *o)
         j2s_error("%s: a POF, but the device is the %s", o->in, t.name);
         goto done;
     }
-    if (t.family == &max7_family && o->mode != J2S_ERASE && !max7_check(&t, map.fuses, (int)pof.security))
+    if (t.family == &max7_family && o->mode != J2S_ERASE && o->mode != J2S_BLANK && !max7_check(&t, map.fuses))
         goto done;
     if (map.nfuses != t.nfuses) {
         j2s_error("%s: %lu fuses; the %s has %lu", o->in, map.nfuses, t.name, t.nfuses);
@@ -496,8 +496,10 @@ static int to_svf(const options *o)
     jo.erase = o->erase;
     jo.verify = o->verify;
     jo.protect = o->protect;
+    if (is_pof && pof.security) jo.protect = jo.protect_from_map = 1;
     for (size_t i = 0; i < map.nfields; i++) {
-        if (jed_field_is(map.fields[i], "G") && strtoul(map.fields[i] + 1, NULL, 10) != 0) jo.protect = 1;
+        if (jed_field_is(map.fields[i], "G") && strtoul(map.fields[i] + 1, NULL, 10) != 0)
+            jo.protect = jo.protect_from_map = 1;
         if (jed_field_is(map.fields[i], "U") && t.family->usercode) {
             if (!usercode_field(map.fields[i], &jo.usercode)) {
                 j2s_error("%s: the U field '%s' is not a 32-bit USERCODE", o->in, map.fields[i]);
@@ -516,11 +518,6 @@ static int to_svf(const options *o)
     else out = with_extension(o->in, o->format && !strcasecmp(o->format, "xsvf") ? ".xsvf" : ".svf");
     if (o->format) xsvf = !strcasecmp(o->format, "xsvf");
     else xsvf = ends_with(out, ".xsvf");
-    if (xsvf && t.family == &max7_family) {
-        j2s_error("%s: the %s files wait in Pause-DR and Pause-IR, which XSVF cannot express; write SVF",
-                  o->in, t.name);
-        goto done;
-    }
     if (!strcmp(out, o->in)) {
         j2s_error("%s: the output would replace the fuse map", out);
         goto done;

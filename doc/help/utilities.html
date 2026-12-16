@@ -111,7 +111,7 @@ device comes from the fuse map or from <tt>-d</tt>; the extension of
 <tr><td><tt>--mode verify</tt></td><td>Only compare the device with the fuse map.</td></tr>
 <tr><td><tt>--mode erase</tt>, <tt>--mode blank</tt></td><td>Erase the device; check that it is erased.</td></tr>
 <tr><td><tt>--no-erase</tt>, <tt>--no-verify</tt></td><td>Leave out those steps.</td></tr>
-<tr><td><tt>--protect</tt></td><td>Set the read protection after the verify.</td></tr>
+<tr><td><tt>--protect</tt></td><td>Set the read protection after the verify (as do a <tt>G1</tt> field and a POF's security bit).</td></tr>
 <tr><td><tt>--any-revision</tt></td><td>Accept every revision of the device in the IDCODE check.</td></tr>
 <tr><td><tt>--to-jed</tt></td><td>Play an SVF or XSVF file through a model of the device and write the fuse map it programs.</td></tr>
 </table>
@@ -121,9 +121,10 @@ jed2svf --to-jed -o check.jed counter.svf</pre>
 <p>A fuse map whose JTAG pins are user I/O (<tt>JTAG OFF</tt>, the default
 of the devices without <tt>isp</tt> in their name) can be programmed over
 JTAG once; jed2svf programs that setting last and says so.  The
-MAX 7000S files follow the published programming files of these
-devices and have not been tried on hardware; jed2svf refuses a POF
-whose bits it cannot place.  See
+MAX 7000S files follow the published programming files and the Jam
+files of these devices, in every mode and as XSVF too, and have not
+been tried on hardware; jed2svf refuses a POF whose bits it cannot
+place.  See
 <tt>doc/jed-tools.md</tt> for the details.</p>
 
 <h2 id="jed2atf">jed2atf: EPM7000 designs in an ATF150x</h2>

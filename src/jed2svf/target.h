@@ -26,6 +26,7 @@ typedef struct j2s_options {
     int erase;          /* J2S_PROGRAM: erase first */
     int verify;         /* J2S_PROGRAM: verify after programming */
     int protect;        /* set the read protection at the end */
+    int protect_from_map; /* the fuse map asks for it (G1, a POF's security bit) */
     const char *source; /* the input file, for the comments */
     unsigned checksum;  /* its fuse checksum */
     int has_usercode;   /* the fuse map has a U field: */
@@ -121,9 +122,7 @@ int max7_by_fuses(unsigned long nfuses, j2s_target *t);
 int max7_by_address_length(unsigned long len, j2s_target *t);
 void max7_list(FILE *fp);
 /* 1 if every bit of the POF has a known place in the device (or holds
- * the value it holds in every published file), the security bit is off
- * and no global output enable of an unconfirmed place is used; else 0
- * after a message */
-int max7_check(const j2s_target *t, const uint8_t *fuses, int security);
+ * the value it holds in every published file); else 0 after a message */
+int max7_check(const j2s_target *t, const uint8_t *fuses);
 
 #endif /* JED2SVF_TARGET_H */

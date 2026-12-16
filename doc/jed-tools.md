@@ -2310,7 +2310,7 @@ count. Devices (`--list-devices`):
 | `--mode verify` | compare the device with the fuse map |
 | `--mode erase` | erase the device |
 | `--mode blank` | check that every word of the device is erased |
-| `--protect` | set the read protection after the verify; a `G1` field in the fuse map does the same |
+| `--protect` | set the read protection after the verify; a `G1` field in the fuse map, or the security bit of a POF, does the same |
 | `--any-revision` | the IDCODE check accepts every revision of the device |
 | `-d DEVICE` | `ATF1504AS`, `ATF1508ASV`, `XC95144XL`, `LC4064ZE`, or a device name such as `f1504plcc84`, `xc95144xl-10-tq100` or `LC4064V-T44` |
 
@@ -2422,6 +2422,8 @@ read protection. These files have not yet been tried on hardware.
 ```sh
 jed2svf design.pof                        # design.svf: erase, program, verify
 jed2svf --mode verify -o check.svf design.pof
+jed2svf --protect -o secure.xsvf design.pof   # the same, then the security bit, as XSVF
+jed2svf --mode blank -o blank.svf design.pof
 jed2svf --to-jed -d EPM7128SLC84 -o back.pof design.svf
 ```
 
@@ -2460,17 +2462,40 @@ them. The user code is programmed, verified and read back with
 
 Some bits of the POF have no known place in the rows. They hold the
 same value in every published file; a POF that sets them otherwise is
-refused, as are:
+refused.
 
-- a POF with the security bit set, and `--protect`: the Jam files
-  program it as a separate step after the image, which has not been
-  traced into SVF;
-- `--mode blank`: no published file checks that the device is erased;
-  the Jam files have a blank check, which reads the rows of the verify
-  but skips two of them, and it has not been traced into SVF;
-- `--no-erase`: no file programs the device without the bulk erase;
-- XSVF output: the file waits in Pause-DR and Pause-IR, which XSVF
-  cannot express.
+The other modes follow the procedures of the Jam files, run the way an
+SVF converter runs them (with the silicon ID compared, not read). Each
+was compared, operation by operation (the erase, every row program
+with its address and data, every read with its expected value and mask,
+the instructions between them), with the Jam files of 94 of the fits
+above and with the Jam files Quartus II wrote for four other designs.
+**None of these modes has been tried on hardware either.** The sequences:
+
+- the security bit (`--protect`, or a POF that sets it): after the
+  verify, the row whose address has only bit n - 109 set (between rows
+  106 and 107) is programmed with zeros, next to an `03E`: before the
+  row with `--protect`, after it when the POF sets the bit (the order
+  of the Jam files' `DO_SECURE`). Played back, the bit comes out as `G1`
+  in a fuse map and as the POF's security field. A verify of such a POF
+  reads as for any other; `--protect` with a mode that does not program
+  is refused;
+- `--mode erase`: the bulk erase, then rows 101 and 102 (bits 0 and 1
+  of every pad) programmed with zeros, as the Jam files' `ERASE` does;
+- `--mode blank`: the reads of the verify, in read mode `03A`,
+  expecting ones, except rows 101 and 102 (`BLANKCHECK`);
+- `--mode verify`: read mode `03A` (`VERIFY`); the verify after a
+  program reads in both `036` and `032`;
+- `--no-erase`: the program sequence without the bulk erase. No Jam file
+  has this; it is meant for a device known to be erased.
+
+Entering and leaving programming mode wait 1 ms, as in the published
+SVF files; the Jam files (of MAX+PLUS II and of Quartus II) wait 10 ms.
+
+XSVF files have the same commands. The waits in Pause-DR and Pause-IR
+after an erase or program pulse are written as `XWAIT` (50 µs at the
+1 MHz of the file; the reference player clocks TCK for each
+microsecond); the others as `XRUNTEST`.
 
 An EPM7128S on a board, with OpenOCD and an FT232H adapter (the TAP
 answers IDCODE 071280DD, read here by OpenOCD, not by the file):

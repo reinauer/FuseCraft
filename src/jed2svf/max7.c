@@ -34,8 +34,24 @@
  *
  * Bits of the POF that neither place (most of the 27 device bits) must
  * hold the value they hold in all of them; a POF that sets them
- * otherwise, or sets the security bit, is refused.  A program always
- * starts with the bulk erase.
+ * otherwise is refused.
+ *
+ * The other sequences follow the procedures of those Jam files, run as an
+ * SVF converter runs them (USE_FIXED_ALGORITHM):
+ *
+ *   security   after the verify, the row whose address has only bit
+ *              n - 109 set (between rows 106 and 107) programmed with
+ *              zeros, and an 03E: before that row, or after it when the
+ *              POF sets the security bit itself (DO_SECURE)
+ *   erase      the bulk erase, then rows 101 and 102 programmed with
+ *              zeros (ERASE)
+ *   blank      the reads of the verify, in read mode 03A, expecting ones,
+ *              without rows 101 and 102 (BLANKCHECK)
+ *   verify     on its own, in read mode 03A (VERIFY); after a program in
+ *              both 036 and 032, as before
+ *
+ * No Jam file programs without the bulk erase; --no-erase leaves it out
+ * of the program sequence.
  */
 #include "target.h"
 
@@ -52,7 +68,9 @@ enum {
     IR_VERIFY_A = 0x036, IR_VERIFY_B = 0x032, IR_READ_LO = 0x022, IR_READ_HI = 0x026,
     IR_LEAVE_A = 0x079, IR_LEAVE_B = 0x03E,
     MAX_ROWS = 163, MAX_WORD = 320, MAX_ADDRESS = 273, ARRAY_ROWS = 88,
-    USER_MC = 3, USER_BIT = 11
+    USER_MC = 3, USER_BIT = 11,
+    /* the rows an erase on its own programs with zeros, and a blank check skips */
+    ERASE_ROW0 = 101, ERASE_ROWS = 2
 };
 
 #define T_ERASE 0.100
@@ -236,6 +254,13 @@ static void id_address(const image *im, uint8_t *a)
     bit_put(a, im->alen - 1, 1);
 }
 
+/* the row of the security bit */
+static void security_address(const image *im, uint8_t *a)
+{
+    memset(a, 0, bit_bytes(im->alen));
+    bit_put(a, im->alen - 109, 1);
+}
+
 /* data register (0: 016, 1: 01A) and bit of LAB lab, macrocell mc, phase p */
 static unsigned reg_pos(const image *im, unsigned lab, unsigned mc, unsigned p, unsigned *bit)
 {
@@ -380,17 +405,12 @@ void max7_list(FILE *fp)
     for (size_t k = 0; k < N_DEVICES; k++) fprintf(fp, " %s", devices[k].name);
 }
 
-int max7_check(const j2s_target *t, const uint8_t *fuses, int security)
+int max7_check(const j2s_target *t, const uint8_t *fuses)
 {
     const max7_dev *d = dev_of(t);
     image im;
     unsigned long bad = 0, first = 0;
     image_init(&im, d);
-    if (security) {
-        j2s_error("the POF sets the security bit; no published file programs it");
-        image_free(&im);
-        return 0;
-    }
     for (unsigned long f = im.cfg; f < d->nfuses; f++)
         if (!im.placed[f - im.cfg] && fuses[f] != unplaced_value(&im, f)) {
             if (!bad) first = f - im.tail;
@@ -492,39 +512,75 @@ static void read_check(gen *g, uint32_t mode, uint32_t reg, const uint8_t *tdo, 
     sdr(g, g->im->read, ones, tdo, mask);
 }
 
+/* program one row: its address, both data words, the pulse */
+static void program_row(gen *g, const uint8_t *address, const uint8_t *lo, const uint8_t *hi)
+{
+    set_address(g, address);
+    sir(g, IR_STEP, T_SHORT);
+    load(g, IR_DATA_LO, lo);
+    load(g, IR_DATA_HI, hi);
+    sir(g, IR_PROGRAM, T_SHORT);
+    sir(g, IR_START, T_PROGRAM);
+    finish_write(g, 0);
+}
+
+/* the reads of row r: every phase of a product term row, phase 0 of the
+ * others; mode 0 reads each in 036 and 032 (after a program), otherwise
+ * in that mode.  want: the two words to expect */
+static void read_row(gen *g, unsigned r, uint32_t mode, const uint8_t *const want[2],
+                     uint8_t sel[5][40])
+{
+    const image *im = g->im;
+    uint8_t a[64], out[8], mask[8];
+    set_address(g, (row_address(im, r, a), a));
+    sir(g, IR_STEP, T_SHORT);
+    load(g, IR_DATA_LO, sel[0]);
+    load(g, IR_DATA_HI, sel[0]);
+    for (unsigned h = 0; h < 2; h++)
+        for (unsigned p = 0; p < (r < ARRAY_ROWS ? 5u : 1u); p++) {
+            if (p) load(g, h ? IR_DATA_HI : IR_DATA_LO, sel[p]);
+            read_word(im, r, h, want[h], p, out, mask);
+            if (mode) {
+                read_check(g, mode, h ? IR_READ_HI : IR_READ_LO, out, mask);
+            } else {
+                read_check(g, IR_VERIFY_A, h ? IR_READ_HI : IR_READ_LO, out, mask);
+                read_check(g, IR_VERIFY_B, h ? IR_READ_HI : IR_READ_LO, out, mask);
+            }
+        }
+}
+
 static int max7_generate(const j2s_target *t, const uint8_t *fuses, const j2s_options *o, jtag_sink *s)
 {
     const max7_dev *d = dev_of(t);
     image im;
     gen g = {s, &im, 1};
-    uint8_t a[64], sel[5][40], w0[MAX_ROWS][40], w1[MAX_ROWS][40], out[8], mask[8], ones[64];
+    uint8_t a[64], sel[5][40], w0[MAX_ROWS][40], w1[MAX_ROWS][40], out[8], mask[8], ones[64], zero[40];
     char text[256];
     static const char *const modes[] = {"program", "verify", "erase", "blank check"};
 
-    if (o->mode == J2S_BLANK) {
-        j2s_error("%s: no published file checks that the device is erased", d->name);
-        return 0;
+    if (o->protect && o->mode != J2S_PROGRAM) {
+        if (o->protect_from_map) {
+            /* the POF's security bit concerns only a program */
+        } else {
+            j2s_error("%s: --protect sets the security bit after programming the device; the Jam files "
+                      "do not set it in a %s", d->name, modes[o->mode]);
+            return 0;
+        }
     }
-    if (o->mode == J2S_PROGRAM && !o->erase) {
-        j2s_error("%s: the published files program only after the bulk erase", d->name);
-        return 0;
-    }
-    if (o->protect) {
-        j2s_error("%s: no published file sets the security bit", d->name);
-        return 0;
-    }
-    if (o->mode != J2S_ERASE && !max7_check(t, fuses, 0)) return 0;
+    if (o->mode != J2S_ERASE && o->mode != J2S_BLANK && !max7_check(t, fuses)) return 0;
     image_init(&im, d);
     for (unsigned p = 0; p < 5; p++) select_word(&im, p, sel[p]);
     for (unsigned r = 0; r < im.rows; r++) row_data(&im, fuses, r, w1[ARRAY_ROWS - 1], w0[r], w1[r]);
     memset(ones, 0xff, sizeof(ones));
+    memset(zero, 0, sizeof(zero));
 
     if (o->mode == J2S_PROGRAM)
-        snprintf(text, sizeof(text), "%s: erase, program%s", t->name, o->verify ? ", verify" : "");
+        snprintf(text, sizeof(text), "%s: %sprogram%s%s", t->name, o->erase ? "erase, " : "",
+                 o->verify ? ", verify" : "", o->protect ? ", set the security bit" : "");
     else
         snprintf(text, sizeof(text), "%s: %s", t->name, modes[o->mode]);
     note(&g, text);
-    if (o->source && o->mode != J2S_ERASE) {
+    if (o->source && o->mode != J2S_ERASE && o->mode != J2S_BLANK) {
         snprintf(text, sizeof(text), "Programming file: %s", o->source);
         note(&g, text);
     }
@@ -552,7 +608,7 @@ static int max7_generate(const j2s_target *t, const uint8_t *fuses, const j2s_op
             read_check(&g, IR_READ_ID, h ? IR_READ_HI : IR_READ_LO, out, mask);
         }
 
-    if (o->mode == J2S_ERASE || o->mode == J2S_PROGRAM) {
+    if (o->mode == J2S_ERASE || (o->mode == J2S_PROGRAM && o->erase)) {
         note(&g, "Bulk erase");
         sir(&g, IR_STEP, T_SHORT);
         set_address(&g, ones);
@@ -563,33 +619,36 @@ static int max7_generate(const j2s_target *t, const uint8_t *fuses, const j2s_op
         memset(a, 0, sizeof(a));
         set_address(&g, a);
     }
+    if (o->mode == J2S_ERASE) {
+        /* as the Jam files' ERASE: two pad rows programmed with zeros */
+        note(&g, "Program rows 101 and 102 with zeros");
+        for (unsigned r = ERASE_ROW0; r < ERASE_ROW0 + ERASE_ROWS; r++)
+            program_row(&g, (row_address(&im, r, a), a), zero, zero);
+    }
     if (o->mode == J2S_PROGRAM) {
         note(&g, "Program the rows");
-        for (unsigned r = 0; r < im.rows; r++) {
-            set_address(&g, (row_address(&im, r, a), a));
-            sir(&g, IR_STEP, T_SHORT);
-            load(&g, IR_DATA_LO, w0[r]);
-            load(&g, IR_DATA_HI, w1[r]);
-            sir(&g, IR_PROGRAM, T_SHORT);
-            sir(&g, IR_START, T_PROGRAM);
-            finish_write(&g, 0);
-        }
+        for (unsigned r = 0; r < im.rows; r++) program_row(&g, (row_address(&im, r, a), a), w0[r], w1[r]);
     }
     if (o->mode == J2S_VERIFY || (o->mode == J2S_PROGRAM && o->verify)) {
         note(&g, "Verify");
         for (unsigned r = 0; r < im.rows; r++) {
-            set_address(&g, (row_address(&im, r, a), a));
-            sir(&g, IR_STEP, T_SHORT);
-            load(&g, IR_DATA_LO, sel[0]);
-            load(&g, IR_DATA_HI, sel[0]);
-            for (unsigned h = 0; h < 2; h++)
-                for (unsigned p = 0; p < (r < ARRAY_ROWS ? 5u : 1u); p++) {
-                    if (p) load(&g, h ? IR_DATA_HI : IR_DATA_LO, sel[p]);
-                    read_word(&im, r, h, h ? w1[r] : w0[r], p, out, mask);
-                    read_check(&g, IR_VERIFY_A, h ? IR_READ_HI : IR_READ_LO, out, mask);
-                    read_check(&g, IR_VERIFY_B, h ? IR_READ_HI : IR_READ_LO, out, mask);
-                }
+            const uint8_t *want[2] = {w0[r], w1[r]};
+            read_row(&g, r, o->mode == J2S_VERIFY ? IR_READ_ID : 0, want, sel);
         }
+    }
+    if (o->mode == J2S_BLANK) {
+        const uint8_t *want[2] = {ones, ones};
+        note(&g, "Blank check (rows 101 and 102, which an erase programs with zeros, are not read)");
+        for (unsigned r = 0; r < im.rows; r++)
+            if (r < ERASE_ROW0 || r >= ERASE_ROW0 + ERASE_ROWS) read_row(&g, r, IR_READ_ID, want, sel);
+    }
+    if (o->mode == J2S_PROGRAM && o->protect) {
+        /* the order of the Jam files' DO_SECURE: an 03E, then the row, or
+         * the row first when the POF sets the security bit */
+        note(&g, "Set the security bit");
+        if (!o->protect_from_map) sir(&g, IR_LEAVE_B, T_SHORT);
+        program_row(&g, (security_address(&im, a), a), zero, zero);
+        if (o->protect_from_map) sir(&g, IR_LEAVE_B, T_SHORT);
     }
     sir(&g, IR_LEAVE_A, T_ENTER);
     sir(&g, IR_LEAVE_B, T_ENTER);
@@ -611,6 +670,7 @@ typedef struct {
     uint32_t ir;
     int program, erase;         /* 006 / 00E since the last 012 */
     int read_mode;              /* 0, IR_READ_ID or a verify */
+    int secured;                /* the security row is programmed */
     /* the erase or program in progress */
     const char *op;
     unsigned long op_where;
@@ -636,16 +696,20 @@ static void op_start(max7_model *a, const char *op, double need)
 }
 
 /* the row of the address register, -1 for none, -2 for the ID address,
- * -3 for all rows */
+ * -3 for all rows, -4 for the security row */
+enum { ADDR_NONE = -1, ADDR_ID = -2, ADDR_ALL = -3, ADDR_SECURITY = -4 };
+
 static int address_row(const max7_model *a)
 {
     const image *im = &a->im;
     uint8_t v[64];
     unsigned n = 0;
     for (unsigned b = 0; b < im->alen; b++) n += (unsigned)bit_get(a->addr, b);
-    if (n == im->alen) return -3;
+    if (n == im->alen) return ADDR_ALL;
     id_address(im, v);
-    if (!memcmp(v, a->addr, bit_bytes(im->alen))) return -2;
+    if (!memcmp(v, a->addr, bit_bytes(im->alen))) return ADDR_ID;
+    security_address(im, v);
+    if (!memcmp(v, a->addr, bit_bytes(im->alen))) return ADDR_SECURITY;
     for (unsigned r = 0; r < im->rows; r++) {
         row_address(im, r, v);
         if (!memcmp(v, a->addr, bit_bytes(im->alen))) return (int)r;
@@ -685,12 +749,22 @@ static void m_update_ir(jtag_model *m, const uint8_t *bits)
     case IR_START: {
         int r = address_row(a);
         op_check(a);
-        if (a->erase && a->program && r == -3) {
-            memset(a->known, 0, sizeof(a->known));
+        if (a->erase && a->program && r == ADDR_ALL) {
+            /* every row erased, the security bit too */
+            memset(a->row, 0xff, sizeof(a->row));
+            memset(a->known, 0xff, sizeof(a->known));
+            a->secured = 0;
             op_start(a, "erase", T_ERASE);
         } else if (a->program && !a->erase && r >= 0) {
             memcpy(a->row[r], a->data, sizeof(a->data));
             memset(a->known[r], 0xff, sizeof(a->known[r]));
+            op_start(a, "program", T_PROGRAM);
+        } else if (a->program && !a->erase && r == ADDR_SECURITY) {
+            unsigned set = 0;
+            for (unsigned b = 0; b < a->im.word; b++)
+                set += (unsigned)bit_get(a->data[0], b) + (unsigned)bit_get(a->data[1], b);
+            if (set) jtag_model_note(m, "the security row programmed with %u bits not 0", set);
+            a->secured = 1;
             op_start(a, "program", T_PROGRAM);
         } else {
             jtag_model_note(m, "00A without an erase of all rows or a program of one row");
@@ -727,7 +801,7 @@ static void m_capture_dr(jtag_model *m, uint8_t *bits, uint8_t *known)
         jtag_model_note(m, "a read with no phase selected in %s", h ? "01A" : "016");
         return;
     }
-    if (a->read_mode == IR_READ_ID && r == -2) {
+    if (a->read_mode == IR_READ_ID && r == ADDR_ID) {
         const max7_dev *d = im->d;
         for (unsigned i = 0; i < d->n_id; i++)
             if (d->id[i].reg == a->ir && d->id[i].phase == (unsigned)p)
@@ -737,7 +811,7 @@ static void m_capture_dr(jtag_model *m, uint8_t *bits, uint8_t *known)
                 }
         return;
     }
-    if ((a->read_mode == IR_VERIFY_A || a->read_mode == IR_VERIFY_B) && r >= 0) {
+    if ((a->read_mode == IR_VERIFY_A || a->read_mode == IR_VERIFY_B || a->read_mode == IR_READ_ID) && r >= 0) {
         for (unsigned k = 0; k < im->read; k++) {
             bit_put(bits, k, bit_get(a->row[r][h], 5 * k + 4 - (unsigned)p));
             bit_put(known, k, bit_get(a->known[r][h], 5 * k + 4 - (unsigned)p));
@@ -747,7 +821,7 @@ static void m_capture_dr(jtag_model *m, uint8_t *bits, uint8_t *known)
         a->captured_phase = p;
         return;
     }
-    jtag_model_note(m, "a read outside the silicon ID check and the verify");
+    jtag_model_note(m, "a read outside the silicon ID check, the verify and the blank check");
 }
 
 static void m_update_dr(jtag_model *m, const uint8_t *bits)
@@ -840,13 +914,21 @@ static void max7_model_free(jtag_model *m)
     free(a);
 }
 
+/* the security bit is no bit of the POF's programming data */
 static void max7_protect(const j2s_target *t, uint8_t *fuses)
 {
     (void)t;
     (void)fuses;
 }
 
+static void max7_model_info(jtag_model *m, j2s_model_info *info)
+{
+    const max7_model *a = (const max7_model *)m;
+    memset(info, 0, sizeof(*info));
+    info->protect = a->secured;
+}
+
 const j2s_family max7_family = {
     "MAX 7000S", max7_generate, max7_model_new, max7_model_fuses, max7_model_free, max7_protect,
-    NULL, 0, 0,
+    max7_model_info, 0, 0,
 };
