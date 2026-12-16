@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Serve build/wasm over HTTP after wasm_parity.mjs generates parity.json.
-// Open that directory in a dedicated Playwright CLI session, then run this file.
+// Open that directory in a dedicated Playwright CLI session, then run this file;
+// tests/webcupl_wasm_browser.cjs does both.
 async function wasmBrowserCheck(page) {
   const origin = new URL(page.url()).origin;
   const requests = [];
