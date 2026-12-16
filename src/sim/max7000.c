@@ -20,8 +20,8 @@ void max7_devices(FILE *out)
 void max7_ball(const char *device, unsigned pin, char *ball, size_t size)
 {
     const max7_part_t *p = max7_part(device);
-    if (!p || !(strstr(p->name, "fbga") || strstr(p->name, "ubga")) || !pin || pin > p->pins) return;
-    unsigned width = p->pins == 100 ? 10 : p->pins == 169 ? 13 : 16;
+    if (!p || !strstr(p->name, "bga") || !pin || pin > p->pins) return;
+    unsigned width = p->pins == 49 ? 7 : p->pins == 100 ? 10 : p->pins == 169 ? 13 : 16;
     snprintf(ball, size, "%c%u", "ABCDEFGHJKLMNPRT"[(pin - 1) / width], 1 + (pin - 1) % width);
 }
 
