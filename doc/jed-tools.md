@@ -1851,9 +1851,10 @@ The S, AE and B families support direct products, sums, inversion,
 XOR, buried logic, shared and parallel expanders, D and toggle
 registers on either global clock (the second one is GCLK2 or GCLK1
 inverted) or a product clock, clock enable, global or product clear,
-product preset, all six global output enables, open-drain and slow-slew
-outputs, and JTAG pins used as I/O. On AE and B a register can power up
-high. A cell whose turbo bit is off runs at low power; its logic reads
+product preset, all six global output enables (ten on the EPM7512, at
+the 363 of their 410 selector positions that MAX+PLUS II fits use),
+open-drain and slow-slew outputs, and JTAG pins used as I/O. On AE and B
+a register can power up high. A cell whose turbo bit is off runs at low power; its logic reads
 as with the bit on. Each family accepts only the cell settings seen in
 fitted images of that family: AE and B accept the settings MAX+PLUS II
 and Quartus II fits of both have shown, and S also 24 that only

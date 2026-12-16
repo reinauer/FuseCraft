@@ -377,6 +377,30 @@ def enabled512(die, pkg='FC256'):
     return bits, meta, [(route, 'global route'), (pad, 'pad mode')]
 
 
+def fed512(die):
+    """The same output enabled by the sixth global enable, whose position
+    32 selects the feedback of LC512, as in MAX+PLUS II fits that lock
+    the enabling register to that cell. LC512 copies the output's logic,
+    so the output drives high or floats."""
+    bits, meta = last_lab(die, 'FC256')
+    width = dict(A=14, B=15)[die[4]]
+    step = 42 + 2*(die[4] == 'B')
+    bits[440*511:440*512] = bits[440*496:440*497]
+    cfg = 512*440
+    bits[cfg+511*width:cfg+512*width] = bits[cfg+496*width:cfg+497*width]
+    oe = 512*(440+width)+1152*step+5*step
+    bits[oe+32] = bits[oe+41] = '0'        # position 32, not inverted
+    nc, stride, end, _ = pad_fields(die)
+    field = len(bits)-end-stride*(nc-1-202)
+    bits[field:field+4] = '0110'           # the sixth enable, in reverse order
+    meta.update(expect=['Z', 'Z', 'H', 'Z'], portable=False)
+    # Position 34 has shown no source yet.
+    route = bits.copy()
+    route[oe+32] = '1'
+    route[oe+34] = '0'
+    return bits, meta, [(route, 'global route')]
+
+
 def cleared256(die='7256AE', pkg='TC144'):
     """A register of the last LAB of a 256-cell die cleared from GCLRn,
     which is pin 127 of the TQFP144, the third dedicated input in the
@@ -489,6 +513,8 @@ def fitted():
     (die, package, image, metadata, refusals)."""
     yield ('7064S', 'LC44', *enabled64())
     yield ('7256AE', 'TC144', *cleared256())
+    yield ('7512AE', 'FC256', *fed512('7512AE'))
+    yield ('7512B', 'FC256', *fed512('7512B'))
     yield ('7512AE', 'FC256', *enabled512('7512AE'))
     yield ('7512B', 'FC256', *enabled512('7512B'))
     yield ('7512AE', 'BC256', *enabled512('7512AE', 'BC256'))
