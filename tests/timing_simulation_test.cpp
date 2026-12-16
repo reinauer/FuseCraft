@@ -7,6 +7,8 @@
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
+#include <QProcess>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTimer>
 
@@ -139,6 +141,23 @@ int main(int argc, char **argv) {
     raw.setPinState(0, QStringLiteral("q"), QLatin1Char('X'));
     check(makeTimingStimulus(raw, mapped, {100000, QStringLiteral("raw.vcd")}, &generated, &error) &&
           generated.verilog.contains(QStringLiteral(".lincupl$preload(19, 1'bx)")), "unknown register preload is retained", error);
+
+    // ispMACH 4000: the preload tasks LinCUPL adds to machfitr's netlist,
+    // the same text as WebCUPL's (tests/webcupl_timing_stimulus.ts).
+    const QDir fixtures(QDir(QString::fromLocal8Bit(argv[1])).filePath(QStringLiteral("tests/timing")));
+    const QString lc4kFitted = QString::fromUtf8(get(fixtures.filePath(QStringLiteral("lc4k_preload.vo"))));
+    const QString lc4kPreloaded = addLc4kPreload(lc4kFitted);
+    check(!lc4kFitted.isEmpty() &&
+              lc4kPreloaded == QString::fromUtf8(get(fixtures.filePath(QStringLiteral("lc4k_preload_expected.vo")))),
+          "ispMACH 4000 netlists gain the preload tasks of the storage that drives pins", lc4kPreloaded);
+    check(addLc4kPreload(lc4kPreloaded) == lc4kPreloaded && addLc4kPreload(interface) == interface,
+          "preload tasks are added once and only to ispMACH 4000 netlists");
+    TimingNetlist lc4kMapped;
+    check(parseTimingNetlist(lc4kPreloaded, &lc4kMapped, &error) && lc4kMapped.preload.size() == 2 &&
+              lc4kMapped.preload[0].pin == 14 && lc4kMapped.preload[0].name == QStringLiteral("q") &&
+              lc4kMapped.preload[1].pin == 15 && lc4kMapped.registers.value(QStringLiteral("A14$latch")) == QStringLiteral("l") &&
+              lc4kMapped.ports.size() == 5,
+          "ispMACH 4000 preload metadata names pins and registers", error);
 
     QTemporaryDir temp;
     check(temp.isValid(), "temporary timing project");
@@ -369,6 +388,74 @@ int main(int argc, char **argv) {
                       lcRecording.valueAt(z[0], 425000) == QStringLiteral("1"),
                   "ispMACH 4000 output enables release and drive the pin");
         } else check(false, "ispMACH 4000 recording published", error);
+
+        // Preload (P) vectors: LinCUPL adds the preload tasks of the pin
+        // registers to the machfitr netlist.  At the end of each vector the
+        // pins are those of the fuse-map simulation (csim -f) of the same
+        // design, with the active-low q2 compared as its pin level.
+        TimingSimulationOptions lp = lc;
+        lp.sourcePath = dir.filePath(QStringLiteral("lcpre.pld"));
+        lp.simulationPath = dir.filePath(QStringLiteral("lcpre.si"));
+        lp.outputPath = dir.filePath(QStringLiteral("lcpre.vcd"));
+        const QByteArray lpDesign("Name lcpre; Device lc4032v-tq44;\n"
+            "pin 43 = clk; pin 2 = rst; pin 3 = en;\npin 14 = q0; pin 15 = q1; pin 16 = !q2;\n"
+            "q0.d = !q0 & !rst; q0.ck = clk;\nq1.d = (q1 $ q0) & !rst; q1.ck = clk;\n"
+            "q2.d = (q2 $ (q1 & q0)) & !rst; q2.ck = clk; q2.oe = en;\n");
+        const QByteArray lpVectors("Name lcpre; Device lc4032v-tq44;\nORDER: clk, rst, en, q0, q1, q2;\nVECTORS:\n"
+            "0 0 1 * * *\nP 0 1 1 0 1\n0 0 1 * * *\nC 0 1 * * *\nC 0 1 * * *\nP 0 1 0 1 0\n"
+            "0 0 1 * * *\nC 0 1 * * *\nC 1 1 * * *\nP 0 0 1 1 X\n0 0 1 * * *\nC 0 1 * * *\n");
+        put(lp.sourcePath, lpDesign);
+        put(lp.simulationPath, lpVectors);
+        SimDocument lpDoc;
+        check(lpDoc.loadSiText(QString::fromLatin1(lpVectors), lp.simulationPath, &error), "load ispMACH 4000 preload vectors", error);
+        const bool lpRun = run(runner, lp, lpDoc, 0, &error);
+        check(lpRun && runner.violations().isEmpty(), "ispMACH 4000 preload vectors simulate", error + runner.log());
+        const QDir functional(dir.filePath(QStringLiteral("lcpre-csim")));
+        dir.mkpath(QStringLiteral("lcpre-csim"));
+        put(functional.filePath(QStringLiteral("lcpre.pld")), lpDesign);
+        put(functional.filePath(QStringLiteral("lcpre.si")), lpVectors);
+        auto tool = [&](const QString &name, const QStringList &args) {
+            QProcess process;
+            process.setWorkingDirectory(functional.path());
+            process.setProcessChannelMode(QProcess::MergedChannels);
+            process.start(QFileInfo(lp.compilerProgram).dir().filePath(name), args);
+            const bool ok = process.waitForFinished(120000) && process.exitStatus() == QProcess::NormalExit &&
+                            process.exitCode() == 0;
+            if (!ok) std::fprintf(stderr, "%s\n", process.readAll().constData());
+            return ok;
+        };
+        const bool fused = tool(QStringLiteral("cupl"), {QStringLiteral("-j"), QStringLiteral("-m4"), QStringLiteral("-u"),
+                                                         options.libraryPath, QStringLiteral("lcpre.pld")}) &&
+                           tool(QStringLiteral("csim"), {QStringLiteral("-fl"), QStringLiteral("-u"), options.libraryPath,
+                                                         QStringLiteral("lcpre")});
+        check(fused, "fuse-map simulation of the preload vectors");
+        QStringList expected;
+        static const QRegularExpression result(QStringLiteral("^\\d{4}: (\\S{6})\\s*$"), QRegularExpression::MultilineOption);
+        for (auto it = result.globalMatch(QString::fromLatin1(get(functional.filePath(QStringLiteral("lcpre.so"))))); it.hasNext();)
+            expected << it.next().captured(1);
+        VcdDocument lpRecording;
+        if (lpRun && fused && expected.size() == lpDoc.vectors.size() && lpRecording.loadFile(lp.outputPath, &error)) {
+            QStringList problems;
+            int compared = 0;
+            for (int row = 0; row < expected.size(); ++row) {
+                if (expected[row].startsWith(QLatin1Char('P'))) continue;
+                const quint64 end = quint64(row + 1) * lp.vectorPeriodPs - 1000;
+                for (int column = 3; column < 6; ++column) {
+                    const QString name = QStringLiteral("q%1").arg(column - 3);
+                    const auto signal = lpRecording.matchingSignals({name});
+                    QChar level = expected[row][column];
+                    if (column == 5 && (level == QLatin1Char('H') || level == QLatin1Char('L')))
+                        level = level == QLatin1Char('H') ? QLatin1Char('L') : QLatin1Char('H');
+                    const QString want = level == QLatin1Char('H') ? QStringLiteral("1")
+                                         : level == QLatin1Char('L') ? QStringLiteral("0") : QStringLiteral("x");
+                    const QString got = signal.isEmpty() ? QString() : lpRecording.valueAt(signal[0], end);
+                    ++compared;
+                    if (got != want) problems << QStringLiteral("vector %1 %2: %3, csim %4").arg(row + 1).arg(name, got, want);
+                }
+            }
+            check(compared == 27 && problems.isEmpty(), "ispMACH 4000 preload matches the fuse-map simulation",
+                  problems.join(QStringLiteral("; ")) + QStringLiteral(" csim: ") + expected.join(QLatin1Char(' ')));
+        } else check(false, "ispMACH 4000 preload recording and csim results", error + expected.join(QLatin1Char(' ')));
     }
     TimingSimulationOptions xc = options;
     xc.sourcePath = dir.filePath(QStringLiteral("xctiming.pld"));

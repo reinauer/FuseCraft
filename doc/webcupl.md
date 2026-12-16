@@ -95,7 +95,10 @@ external fitter required by a selected device.
   clocks do not pulse, and preload is held until the next ordinary vector.
   Other input pins receive raw 0/1/X during preload, C/K retain their level,
   and other tokens release the input. A raw load into an
-  unmapped register or node is reported rather than guessed.
+  unmapped register or node is reported rather than guessed. machfitr's
+  ispMACH 4000 netlists have no preload; WebCUPL adds it for the registers
+  and latches that drive pins (an active asynchronous reset or preset still
+  shows at their outputs).
 - Device attributes come from the installed library. Pin assignments come
   from the compiled design. The diagram is a logical pin map, not a
   physical package drawing.

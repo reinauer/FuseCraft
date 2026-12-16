@@ -3,6 +3,7 @@
 #include "../linsim/SimDocument.h"
 
 #include <QFileInfo>
+#include <QPair>
 #include <QRegularExpression>
 #include <QSet>
 
@@ -103,6 +104,81 @@ bool parseTimingNetlist(const QString &text, TimingNetlist *result, QString *err
     *result = std::move(parsed);
     if (errorOut) errorOut->clear();
     return true;
+}
+
+QString addLc4kPreload(const QString &netlist) {
+    if (netlist.contains(QStringLiteral("LINCUPL_PRELOAD")) || netlist.contains(QStringLiteral("lincupl$preload")))
+        return netlist;
+    // A parameter list may hold one level of parentheses, as in .INIT(1'b0).
+    static const QString parameters = QStringLiteral("\\s*(#\\s*\\((?:[^()]|\\([^()]*\\))*\\))?\\s*");
+    static const QString plain = QStringLiteral("[A-Za-z_][A-Za-z0-9_$]*");
+    static const QRegularExpression storage(QStringLiteral("^[ \\t]*lc4k_(dff|tff|latch)") + parameters +
+                                            QStringLiteral("(") + plain + QStringLiteral(")\\s*\\("),
+                                            QRegularExpression::MultilineOption);
+    static const QRegularExpression buffer(QStringLiteral("^[ \\t]*lc4k_obuf") + parameters +
+                                           QStringLiteral("P([0-9]+)\\$obuf\\s*\\(\\s*\\.i\\(\\s*(") + plain +
+                                           QStringLiteral(")\\s*\\)\\s*,\\s*\\.oe\\([^()]*\\)\\s*,\\s*\\.pad\\(\\s*(\\\\\\S+|") + plain +
+                                           QStringLiteral(")\\s*\\)\\s*\\)\\s*;"),
+                                           QRegularExpression::MultilineOption);
+    static const QRegularExpression checked(QStringLiteral("\\.TIMING_CHECKS\\(\\s*1\\s*\\)"));
+    struct Cell { QString instance; bool clocked; bool checked; };
+    QVector<Cell> cells;
+    QSet<QString> names;
+    for (auto it = storage.globalMatch(netlist); it.hasNext();) {
+        const auto match = it.next();
+        if (names.contains(match.captured(3))) continue;
+        names.insert(match.captured(3));
+        cells.append({match.captured(3), match.captured(1) != QStringLiteral("latch"),
+                      checked.match(match.captured(2)).hasMatch()});
+    }
+    QMap<int, QPair<QString, QString>> pins;     // pin: storage instance, port
+    for (auto it = buffer.globalMatch(netlist); it.hasNext();) {
+        const auto match = it.next();
+        const QString data = match.captured(3);
+        if (!data.endsWith(QStringLiteral("_o")) || !names.contains(data.chopped(2))) continue;
+        bool ok = false;
+        const int pin = match.captured(2).toInt(&ok);
+        if (ok && pin > 0) pins.insert(pin, {data.chopped(2), nameOf(match.captured(4))});
+    }
+    const int end = netlist.lastIndexOf(QStringLiteral("endmodule"));
+    if (pins.isEmpty() || end < 0) return netlist;
+    // While preload vectors last, the state of every register and latch is
+    // forced to a value of its own: clocks, gates and the pins the test
+    // bench releases change nothing, and no timing check sees the changes.
+    const QString hold = QStringLiteral("lincupl$hold$");
+    QStringList lines{QStringLiteral("    // Added by LinCUPL for preload (P) test vectors: the registers and"),
+                      QStringLiteral("    // latches that drive pins, whose state a preload sets.")};
+    for (auto it = pins.cbegin(); it != pins.cend(); ++it)
+        lines << QStringLiteral("    // LINCUPL_PRELOAD %1 %2").arg(it.key()).arg(it.value().second)
+              << QStringLiteral("    // LINCUPL_REGISTER %1 %2").arg(it.value().first, it.value().second);
+    for (const Cell &cell : cells) lines << QStringLiteral("    reg %1%2;").arg(hold, cell.instance);
+    lines << QStringLiteral("    task lincupl$preload_begin; begin");
+    for (const Cell &cell : cells)
+        lines << QStringLiteral("        %1%2 = %2.s; force %2.s = %1%2;").arg(hold, cell.instance);
+    lines << QStringLiteral("`ifdef LINCUPL_TIMING_CHECKS");
+    for (const Cell &cell : cells)
+        if (cell.checked) lines << QStringLiteral("        force %1.checked.timing_checks.quiet = 1'b0;").arg(cell.instance);
+    lines << QStringLiteral("`endif")
+          << QStringLiteral("    end endtask")
+          << QStringLiteral("    task lincupl$preload; input integer pin; input value; begin")
+          << QStringLiteral("        case (pin)");
+    for (auto it = pins.cbegin(); it != pins.cend(); ++it)
+        lines << QStringLiteral("        %1: %2%3 = value;").arg(it.key()).arg(hold, it.value().first);
+    lines << QStringLiteral("        default: $display(\"LINCUPL_PRELOAD_ERROR invalid pin %0d\", pin);")
+          << QStringLiteral("        endcase")
+          << QStringLiteral("    end endtask")
+          << QStringLiteral("    task lincupl$preload_end; begin");
+    // A register keeps the forced state; the clock level at the end of the
+    // preload is not an edge.
+    for (const Cell &cell : cells)
+        lines << (cell.clocked ? QStringLiteral("        release %1.s; %1.c0 = %1.clk;")
+                               : QStringLiteral("        release %1.s;")).arg(cell.instance);
+    lines << QStringLiteral("`ifdef LINCUPL_TIMING_CHECKS");
+    for (const Cell &cell : cells)
+        if (cell.checked) lines << QStringLiteral("        release %1.checked.timing_checks.quiet;").arg(cell.instance);
+    lines << QStringLiteral("`endif")
+          << QStringLiteral("    end endtask");
+    return netlist.left(end) + lines.join(QLatin1Char('\n')) + QLatin1Char('\n') + netlist.mid(end);
 }
 
 bool makeTimingStimulus(const SimDocument &document, const TimingNetlist &netlist,

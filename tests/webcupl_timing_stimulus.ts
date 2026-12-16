@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: BSD-2-Clause
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import {
+  addLc4kPreload,
   parseTimingNetlist,
   makeTimingStimulus,
   timingFitterCommand,
@@ -273,4 +275,48 @@ test("physical ORDER names resolve to generated netlist symbols without editing 
   assert.match(result.verilog, /vclk/);
   assert.doesNotMatch(result.verilog, /\\P1/);
   assert.equal(vectors, "ORDER: P1,P2,P23;\nVECTORS:\nC1*\nC0*\n");
+});
+
+test("ispMACH 4000 netlists gain preload tasks for the storage that drives pins", () => {
+  const read = (name: string) =>
+    readFileSync(new URL(`timing/${name}`, import.meta.url), "utf8");
+  const fitted = read("lc4k_preload.vo");
+  // The desktop runner (timing_simulation_test) expects the same text.
+  const preloaded = addLc4kPreload(fitted);
+  assert.equal(preloaded, read("lc4k_preload_expected.vo"));
+  assert.equal(addLc4kPreload(preloaded), preloaded);
+  const other = "module gate(a,q); input a; output q;\n    atf150x_dff r (.d(a), .q(q));\nendmodule\n";
+  assert.equal(addLc4kPreload(other), other);
+  const parsed = parseTimingNetlist(preloaded);
+  assert.deepEqual(parsed.preload, [
+    { key: 14, name: "q" },
+    { key: 15, name: "l" },
+  ]);
+  assert.deepEqual(parsed.registers, [
+    { instance: "A13$reg", name: "q" },
+    { instance: "A14$latch", name: "l" },
+  ]);
+  assert.deepEqual(
+    parsed.ports.map((port) => port.name),
+    ["a", "q", "l", "y", "clk"],
+  );
+  const result = makeTimingStimulus(
+    "ORDER: clk,a,q,l,y;\nVECTORS:\n0P10*\nC0HL*\n",
+    "Pin 43 = clk; Pin 2 = a; Pin 14 = q; Pin 15 = l; Pin 16 = y;",
+    parsed,
+  );
+  assert.match(result.verilog, /\.lincupl\$preload\(14, 1'b1\);/);
+  assert.match(result.verilog, /\.lincupl\$preload\(15, 1'b0\);/);
+  // Without storage at a pin there is nothing to preload.
+  assert.throws(
+    () =>
+      makeTimingStimulus(
+        "ORDER: clk,a,y;\nVECTORS:\n0P1\n",
+        "Pin 43 = clk; Pin 2 = a; Pin 16 = y;",
+        parseTimingNetlist(
+          addLc4kPreload(fitted.replace(/P1[45]\$obuf.*\n/g, "")),
+        ),
+      ),
+    /no register preload mappings/,
+  );
 });

@@ -40,6 +40,12 @@ struct TimingStimulus {
 // Reads the scalar-port netlists emitted by the ATF150x, XC9500XL, XC9500 and ispMACH 4000 fitters. This is
 // not a general Verilog parser: unsupported interfaces have an explicit diagnostic.
 bool parseTimingNetlist(const QString &text, TimingNetlist *result, QString *errorOut = nullptr);
+// The ispMACH 4000 netlists of machfitr have no preload metadata.  This adds
+// it, with the lincupl$preload tasks, for each register or latch whose output
+// drives a numbered pin directly: a preload sets its state, as the other
+// fitters' cells do.  Other netlists, and netlists that already have it, are
+// returned unchanged.
+QString addLc4kPreload(const QString &netlist);
 bool makeTimingStimulus(const SimDocument &document, const TimingNetlist &netlist,
                         const TimingStimulusOptions &options, TimingStimulus *result,
                         QString *errorOut = nullptr);

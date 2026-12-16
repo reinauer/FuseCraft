@@ -3,7 +3,12 @@ import { isRtl, isVhdl, designStem, readVerilogProject } from '../../wasm/verilo
 import { parseDesign, parseDiagnostics, parseWaveform, type DeviceCatalog } from './artifacts.ts';
 import type { BrowserToolProject, BrowserFile } from './browser_storage.ts';
 import type { Diagnostic, Job, WorkspaceBackend } from './workspace';
-import { makeTimingStimulus, parseTimingNetlist, timingFitterCommand } from './timing_stimulus.ts';
+import {
+  addLc4kPreload,
+  makeTimingStimulus,
+  parseTimingNetlist,
+  timingFitterCommand,
+} from './timing_stimulus.ts';
 import { timingDiagnostics } from './timing_diagnostics.ts';
 import {
   compilerArgs,
@@ -279,7 +284,13 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     )
       throw new Error('The fitter did not produce a timing netlist and SDF for this device.');
     const recordingPath = stem + '.timing.vcd';
-    const netlist = parseTimingNetlist(decode(files, netlistPath));
+    // machfitr writes no preload tasks; the simulation gets them, the
+    // published netlist stays as the fitter wrote it.
+    const netlistText =
+      invocation.tool === 'machfitr'
+        ? addLc4kPreload(decode(files, netlistPath))
+        : decode(files, netlistPath);
+    const netlist = parseTimingNetlist(netlistText);
     const stimulus = makeTimingStimulus(
       decode(files, stem + '.si'),
       decode(files, designText(active.source, stem)),
@@ -311,9 +322,15 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
       benchPath = unique('timing_tb.v');
     const artifacts = files;
     files = [
-      ...files.filter(
-        (file) => file.path !== recordingPath && file.path !== prefix + 'lincupl_timing_checks.v',
-      ),
+      ...files
+        .filter(
+          (file) => file.path !== recordingPath && file.path !== prefix + 'lincupl_timing_checks.v',
+        )
+        .map((file) =>
+          file.path === netlistPath
+            ? { ...file, data: new TextEncoder().encode(netlistText) }
+            : file,
+        ),
       {
         path: prefix + 'lincupl_timing_checks.v',
         data: new Uint8Array(await checksResponse.arrayBuffer()),

@@ -114,8 +114,10 @@ and their difference. Import errors leave the previous recording open.</p>
 <p><b>Run Timing Simulation</b> compiles a snapshot of the design, generates
 an ATF150x, XC9500XL or ispMACH 4000 Verilog netlist and SDF delay file, and runs
 Icarus Verilog.  An ispMACH 4000 fit keeps the speed grade and the other timing
-options of its <tt>PROPERTY lattice</tt> statement; its netlists have no register
-preload, so P vectors are refused.
+options of its <tt>PROPERTY lattice</tt> statement.  The fitter's netlist has no
+register preload; LinCUPL adds it for the registers and latches whose
+outputs drive pins, so P vectors load those as on the other devices
+(an active asynchronous reset or preset still shows at their outputs).
 The resulting <tt>.vcd</tt> recording opens automatically under
 <b>Waveforms</b>. The command is available in LinCUPL's <b>Run</b> menu,
 LinSim's <b>Simulator</b> menu and WebCUPL's <b>Timing</b> tab. Desktop

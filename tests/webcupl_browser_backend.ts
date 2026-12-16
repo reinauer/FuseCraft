@@ -734,6 +734,9 @@ test("XC9500XL timing uses its fitter and cell library", async () => {
 test("ispMACH 4000 timing refits the PLA with its options and uses the lc4k cells", async () => {
   const f = await fixture();
   try {
+    // A preload vector: machfitr's netlist gets the preload tasks.
+    const vectors = await f.project.read("nested/part.si");
+    await f.project.write("nested/part.si", "ORDER: a,q;\nVECTORS:\nP1\n0H\n", vectors.revision);
     await f.backend.tools.run(sourcePath, "timing");
     await until(() => f.workers.length === 1, "Compiler did not start");
     const compiled = [
@@ -765,15 +768,24 @@ test("ispMACH 4000 timing refits the PLA with its options and uses the lc4k cell
       "timing_report",
       "ON",
     ]);
+    const fitted =
+      "module part(a,q); input a; output q;\n" +
+      "    lc4k_dff #(.INIT(1'b0)) A13$reg (.d(a), .clk(a), .ce(1'b1), .ar(1'b0), .ap(1'b0), .q(A13$reg_o));\n" +
+      "    lc4k_obuf #(.OD(1'b0)) P14$obuf (.i(A13$reg_o), .oe(1'b1), .pad(q));\nendmodule\n";
     f.workers[1].complete([
       ...compiled,
-      {
-        path: "nested/part.vo",
-        data: encode("module part(a,q); input a; output q; endmodule"),
-      },
+      { path: "nested/part.vo", data: encode(fitted) },
       { path: "nested/part.sdo", data: encode("SDF") },
     ]);
     await until(() => f.workers.length === 3, "ispMACH 4000 simulator did not start");
+    const simulated = (path: string) =>
+      new TextDecoder().decode(
+        f.workers[2].request.files.find((file) => file.path === path)!.data,
+      );
+    assert.match(simulated("nested/part.vo"), /\/\/ LINCUPL_PRELOAD 14 q\n/);
+    assert.match(simulated("nested/part.vo"), /14: lincupl\$hold\$A13\$reg = value;/);
+    const bench = f.workers[2].request.files.find((file) => file.path.endsWith("timing_tb.v"));
+    assert.match(new TextDecoder().decode(bench!.data), /\.lincupl\$preload\(14, 1'b1\);/);
     const cells = f.workers[2].request.files.find((file) =>
       file.path.endsWith("timing_cells.v"),
     );
@@ -794,6 +806,8 @@ test("ispMACH 4000 timing refits the PLA with its options and uses the lc4k cell
       (await f.backend.tools.status()).waveform,
       "nested/part.timing.vcd",
     );
+    // The project keeps the netlist as machfitr wrote it.
+    assert.equal((await f.project.read("nested/part.vo")).text, fitted);
   } finally {
     await f.cleanup();
   }

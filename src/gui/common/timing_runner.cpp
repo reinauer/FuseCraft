@@ -506,9 +506,16 @@ bool TimingSimulationRunner::prepareSimulation(QString *errorOut) {
     if (!readFile(netlistPath_, &netlist, errorOut) || !readFile(sdfPath_, &sdf, errorOut)) return false;
     if (!sdf.contains("(IOPATH") || !sdf.contains("(DELAYFILE"))
         return fail(errorOut, QStringLiteral("The delay file does not contain SDF path delays."));
-    const QString netlistText = QString::fromUtf8(netlist);
+    QString netlistText = QString::fromUtf8(netlist);
     const bool xc95 = QRegularExpression(QStringLiteral("^[ \\t]*xc95xl_[a-zA-Z0-9_]+\\s"), QRegularExpression::MultilineOption).match(netlistText).hasMatch();
     const bool lc4k = QRegularExpression(QStringLiteral("^[ \\t]*lc4k_[a-zA-Z0-9_]+\\s"), QRegularExpression::MultilineOption).match(netlistText).hasMatch();
+    if (lc4k) {
+        const QString preloaded = addLc4kPreload(netlistText);
+        if (preloaded != netlistText) {
+            netlistText = preloaded;
+            if (!writeFile(netlistPath_, netlistText.toUtf8(), errorOut)) return false;
+        }
+    }
     const QString cellName = xc95 ? QStringLiteral("xc95xl_cells.v")
                              : lc4k ? QStringLiteral("lc4k_cells.v") : QStringLiteral("atf150x_cells.v");
     const QDir app(QCoreApplication::applicationDirPath());
