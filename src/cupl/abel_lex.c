@@ -54,6 +54,7 @@ struct abel_lexer {
     void *constant_ctx;
     int alternate;
     int dcset;
+    int carry;                  /* @carry: bits of a carry chain piece, 0 none */
     int errors;
 };
 
@@ -178,6 +179,7 @@ void abel_lex_close(abel_lexer *lx)
 
 int abel_lex_alternate(const abel_lexer *lx) { return lx->alternate; }
 int abel_lex_dcset(const abel_lexer *lx) { return lx->dcset; }
+int abel_lex_carry(const abel_lexer *lx) { return lx->carry; }
 int abel_lex_errors(const abel_lexer *lx) { return lx->errors; }
 void abel_lex_set_constants(abel_lexer *lx, int (*fn)(void *ctx, const char *name, long *value),
                             void *ctx)
@@ -1230,7 +1232,10 @@ static void directive(abel_lexer *lx, abel_tok *tok)
     }
     if (!strcmp(word, "carry")) {
         long v = 0;
-        directive_number(lx, &v);
+        if (directive_number(lx, &v)) {
+            if (v >= 0 && v <= 128) lx->carry = (int)v;
+            else lex_error(lx, "@carry needs a number of bits from 0 to 128");
+        }
         return;
     }
     if (!strcmp(word, "message")) {
