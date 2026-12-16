@@ -66,6 +66,16 @@ DESIGNS = ['fit_count', 'fit_bidir', 'fit_wide', 'fit_gsrgts', 'fit_xc95']
 ALT = [('epm7032splcc44', 'epm7032aeplcc44', 'f1502plcc44'),
        ('epm7064stqfp100', 'epm7064aetqfp100', 'f1504tqfp100'),
        ('epm7064stqfp100', 'epm7064btqfp100', 'f1504tqfp100')]
+# Parts of 160 and 256 cells whose package bonds its I/O pins where the
+# EPM7128S and the ATF1508AS of the same package have theirs: the part
+# compiled for, the part, the ATF1508AS
+LARGE = [('epm7128splcc84', 'epm7160splcc84', 'f1508plcc84'),
+         ('epm7128stqfp100', 'epm7160stqfp100', 'f1508tqfp100'),
+         ('epm7128stqfp100', 'epm7256aetqfp100', 'f1508tqfp100'),
+         ('epm7128stqfp100', 'epm7256btqfp100', 'f1508tqfp100')]
+# Parts of 192 and 256 cells with no such twin: max7fit reads the POF back
+OTHER = ['EPM7192SQC160-7', 'EPM7256SQC208-7', 'EPM7256SRC208-10', 'EPM7256AEQC208-5', 'EPM7256AEFC256-5',
+         'EPM7256AETC144-5', 'EPM7256BFC256-5', 'EPM7256BTC144-5']
 
 checks = 0
 
@@ -112,7 +122,7 @@ def lock(text, pins):
             bare = n.lstrip('!')
             out.append(f'pin {pins[bare]} = {n};' if bare in pins else f'pin = {n};')
         return ' '.join(out)
-    return re.sub(r'(?im)^\s*pin\s*=\s*([^;]*);', one, text)
+    return re.sub(r'(?im)^\s*pin\s*=\s*([^;]*);', lambda m: one(m).replace('; pin', ';\npin'), text)
 
 
 def again(bindir, work, name, epm, alt, atf, text):
@@ -129,6 +139,28 @@ def again(bindir, work, name, epm, alt, atf, text):
     run(bindir, ['cupl', '-jx', f'{name}.pld'], aw)
     out = run(bindir, ['jedcompare', '--registers', aw / f'{name}.pof', aw / f'{name}.jed'], work)
     assert 'Equivalent from power-up' in out, (name, alt, out)
+    checks += 1
+    return fit
+
+
+def large(bindir, work, name, epm, part, atf, text):
+    """fit text for epm with cupl, the PLA again for part (a larger die in
+    the same package) with max7fit -p, and prove it equivalent to the
+    ATF1508AS fit with the pins max7fit chose"""
+    global checks
+    cw, mw, aw = work / f'{name}-{epm}-pla', work / f'{name}-{part}', work / f'{name}-{part}-{atf}'
+    for w in (cw, mw, aw):
+        w.mkdir(exist_ok=True)
+    if not (cw / f'{name}.pla').exists():
+        (cw / f'{name}.pld').write_text(device(text, epm))
+        run(bindir, ['cupl', '-jx', f'{name}.pld'], cw, code=None)
+    run(bindir, ['max7fit', cw / f'{name}.pla', '-p', part, '-o', mw / f'{name}.pof'], mw)
+    fit = (mw / f'{name}.fit').read_text()
+    assert part.upper()[:10] in fit.upper(), fit
+    (aw / f'{name}.pld').write_text(device(lock(text, report_pins(fit)), atf))
+    run(bindir, ['cupl', '-jx', f'{name}.pld'], aw)
+    out = run(bindir, ['jedcompare', '--registers', mw / f'{name}.pof', aw / f'{name}.jed'], work)
+    assert 'Equivalent from power-up' in out, (name, part, out)
     checks += 1
     return fit
 
@@ -210,6 +242,40 @@ q.ce = a & !h;
 """
 
 
+# 48 registers in a ring, each also reading the register 16 places on:
+# spread over all LABs of the larger dies, whose LABs read many of their
+# signals through the lines of their partner LAB
+SPREAD = '\n'.join(
+    ['Name spread; Partno none; Date 12/15/26; Revision 01; Designer LinCUPL; Company LinCUPL;',
+     'Assembly none; Location none;', 'Device epm7128stqfp100;', 'pin = clk;', 'pin = !clr;',
+     'pin = [a0..7];', 'pin = [q0..47];'] +
+    [f'q{i}.d = q{(i + 47) % 48} $ (a{i % 8} & q{(i + 16) % 48});' for i in range(48)] +
+    ['[q0..47].ck = clk;', '[q0..47].ar = clr;']) + '\n'
+
+# Registers with a product-term clock, clear and preset (never active
+# together, which jedcompare cannot compare): a D register takes the
+# setting of MAX+PLUS II's fits (123e, its data rows 0 and 1, the second
+# through the XOR input), a wider sum the terms of the cell below, and a
+# T register 113d
+TERMCLK = """Name termclk; Partno none; Date 12/15/26; Revision 01; Designer LinCUPL; Company LinCUPL;
+Assembly none; Location none;
+Device epm7032splcc44;
+pin = [a, b, c, d, e, k];
+pin = [y, z, w];
+y.d = a & b # c & !d # !a & e;
+y.ck = k & e;
+y.ar = a & c & d;
+y.ap = !a & b & e;
+z.d = a & !b;
+z.ck = k & !e;
+z.ar = c & d;
+z.ap = b & !c;
+w.t = a & b # c & !d;
+w.ck = k & d;
+w.ar = a & !b;
+w.ap = !a & c & e;
+"""
+
 TIMED_GLOBAL = """Name timed;
 Device epm7032splcc44;
 pin = clk; pin = [a, b, en]; pin = [y, q0, q1];
@@ -234,6 +300,13 @@ DATASHEET = {
                        '-7': (7.5, 6.0, 4.5, 125.0, 3.0, 7.5), '-10': (10.0, 7.0, 5.0, 100.0, 2.0, 10.0)},
     'epm7128splcc84': {'-6': (6.0, 3.4, 4.0, 147.1, 0.9, 6.5), '-7': (7.5, 6.0, 4.5, 125.0, 3.0, 7.5),
                        '-10': (10.0, 7.0, 5.0, 100.0, 2.0, 10.0), '-15': (15.0, 11.0, 8.0, 76.9, 4.0, 15.0)},
+    # fitted again with -p from the PLA of the EPM7128S
+    'epm7160splcc84': {'-6': (6.0, 3.4, 3.9, 149.3, 0.9, 6.4), '-7': (7.5, 4.2, 4.8, 122.0, 1.1, 7.9),
+                       '-10': (10.0, 7.0, 5.0, 100.0, 2.0, 10.0), '-15': (15.0, 11.0, 8.0, 76.9, 4.0, 15.0)},
+    'epm7192spqfp160': {'-7': (7.5, 4.1, 4.7, 125.0, 1.0, 7.8), '-10': (10.0, 7.0, 5.0, 100.0, 2.0, 10.0),
+                        '-15': (15.0, 11.0, 8.0, 76.9, 4.0, 15.0)},
+    'epm7256srqfp208': {'-7': (7.5, 3.9, 4.7, 128.2, 0.8, 7.8), '-10': (10.0, 7.0, 5.0, 100.0, 2.0, 10.0),
+                        '-15': (15.0, 11.0, 8.0, 76.9, 4.0, 15.0)},
 }
 
 
@@ -264,6 +337,75 @@ def main():
             for epm, alt, atf in ALT:
                 again(bindir, work, name, epm, alt, atf, text)
         print(f'{len(DESIGNS)} designs on {len(ALT)} AE and B parts proven equal to the ATF150x fits')
+
+        # the dies of 160, 192 and 256 cells
+        for name in DESIGNS + ['spread']:
+            text = SPREAD if name == 'spread' else (ROOT / 'tests/xc95fit' / f'{name}.pld').read_text()
+            for epm, part, atf in LARGE:
+                fit = large(bindir, work, name, epm, part, atf, text)
+                if name == 'spread':
+                    labs = re.findall(r'(?m)^[A-P]\s+(\d+)\s+\d+/36', fit)
+                    assert len(labs) == int(part[4:7]) // 16 and sum(n != '0' for n in labs) >= 5, fit
+                    checks += 1
+        print(f'{len(DESIGNS) + 1} designs on {len(LARGE)} parts of 160 and 256 cells proven equal to the '
+              'ATF1508AS fits')
+        sw = work / 'spread-epm7128stqfp100-pla'
+        for part in OTHER:
+            out = run(bindir, ['max7fit', 'spread.pla', '-p', part, '-o', f'{part}.pof'], sw)
+            assert f'{part}, 48/{part[4:7]} logic cells' in out, out
+            assert part.encode() + b'\0' in (sw / f'{part}.pof').read_bytes()
+            checks += 1
+        # a pin that the EPM7128SLC84 bonds and the EPM7160SLC84 does not
+        pla = (work / 'fit_count-epm7128splcc84' / 'fit_count.pla').read_text()
+        (work / 'p6.pla').write_text(re.sub(r'(#\$ PINS +\d+ \w+\+):\d+', r'\1:6', pla, count=1))
+        out = run(bindir, ['max7fit', 'p6.pla', '-p', 'epm7160splcc84'], work, code=1)
+        assert 'pin 6 is not an' in out and not (work / 'p6.pof').exists(), out
+        checks += 1
+
+        # a product-term clock with clear and preset
+        for epm, atf, alt in (('epm7032splcc44', 'f1502plcc44', 'epm7032aeplcc44'),
+                              ('epm7128splcc84', 'f1508plcc84', None)):
+            fit, out = prove(bindir, work, 'termclk', TERMCLK, epm, atf)
+            assert re.search(r'(?m)^z\s+\d+\s+LC\d+\s+123e$', fit), fit
+            assert re.search(r'(?m)^y\s+\d+\s+LC\d+\s+123e, terms of', fit), fit
+            assert re.search(r'(?m)^w\s+\d+\s+LC\d+\s+113d, terms of', fit), fit
+            checks += 1
+            if alt:
+                again(bindir, work, 'termclk', epm, alt, atf, TERMCLK)
+                again(bindir, work, 'termclk', epm, 'epm7032btqfp44', 'f1502tqfp44', TERMCLK)
+        # a register with a preset that has to start at 1 on S (its pin is
+        # the complement of a cleared register) holds its complement with
+        # a clear, which starts right, though 123e would take it
+        nq = ('Name nq;\nDevice epm7032splcc44;\npin 1 = nclr;\npin = [a, b, c];\npin = y;\npinnode = r;\n'
+              'r.d = a;\nr.ck = b & c;\nr.ar = !nclr;\ny = !r;\n')
+        fit, out = prove(bindir, work, 'nq', nq, 'epm7032splcc44', 'f1502plcc44')
+        assert 'powers up' not in out and re.search(r'(?m)^y\$reg\s+-\s+LC\d+', fit), fit
+        checks += 1
+        # the cell that lends y its third term is one more cell: with 30
+        # other registers the EPM7032S is full, with 31 the design does
+        # not fit
+        for n, fits in ((30, True), (31, False)):
+            tw = work / f'termclk-full{n}'
+            tw.mkdir()
+            ring = '\n'.join(f'q{i}.d = q{(i + n - 1) % n} $ (a & q{(i + 3) % n});' for i in range(n))
+            (tw / 'f.pld').write_text(f"""Name full; Device epm7032splcc44;
+pin = [a, b, c, d, e, k]; pin = [y, o];
+pinnode = [q0..{n - 1}];
+y.d = a & b # c & !d # !a & e;
+y.ck = k & e;
+y.ar = a & c & d;
+y.ap = !a & b & e;
+{ring}
+[q0..{n - 1}].ck = k;
+o = q0;
+""")
+            out = run(bindir, ['cupl', '-jx', 'f.pld'], tw, code=None)
+            if fits:
+                fit = (tw / 'f.fit').read_text()
+                assert '32/32 logic cells' in out and re.search(r'(?m)^y\s+\d+\s+LC\d+\s+123e, terms', fit), out
+            else:
+                assert not (tw / 'f.pof').exists() and 'does not fit the EPM7032SLC44' in out, out
+            checks += 1
 
         fit, out = prove(bindir, work, 'locked', LOCKED, 'epm7128splcc84', 'f1508plcc84')
         assert 'GCLK1 used, second clock GCLK1 inverted' in fit, fit
@@ -347,17 +489,18 @@ def main():
         out = run(bindir, ['jedsim', '-e', 'set P43=0 P4=0;step;set P43=1;step', 'ae.pof'], aw)
         assert re.search(r'#1 .*out: P5=H', out), out
         checks += 2
-        # a register with a term clock and a preset holds its complement
-        # with a clear, and so starts at 1
+        # a register with a term clock and a preset takes 123b and starts
+        # at 0 (before that setting was known it held its complement with
+        # a clear, and so started at 1)
         uw = work / 'unfold'
         uw.mkdir()
         (uw / 'uf.pld').write_text('Name uf; Device epm7032splcc44;\n'
                                    'pin 4 = a; pin 5 = b; pin 6 = c; pin 8 = d; pin 9 = q;\n'
-                                   'q.d = a;\nq.ck = b & c;\nq.ap = d;\n')
+                                   'q.d = a # !c & !d;\nq.ck = b & c;\nq.ap = d;\n')
         out = run(bindir, ['cupl', '-jx', 'uf.pld'], uw)
-        assert 'warning: q powers up at 1, not 0' in out, out
+        assert 'powers up' not in out, out
         fit = (uw / 'uf.fit').read_text()
-        assert re.search(r'(?m)^q\$reg\s+-\s+LC\d+', fit), fit
+        assert re.search(r'(?m)^q\s+9\s+LC\d+\s+123b, terms of', fit), fit
         out = run(bindir, ['jedsim', '-e', 'set P8=1;step;set P8=0 P4=0 P5=1 P6=1;step', 'uf.pof'], uw)
         assert re.search(r'#1 .*out: P9=H', out) and re.search(r'#2 .*out: P9=L', out), out
         checks += 1
@@ -381,10 +524,15 @@ def main():
         for part, grades in DATASHEET.items():
             for clocking, text in (('global', TIMED_GLOBAL), ('array', TIMED_ARRAY)):
                 tw = work / f'timed-{clocking}-{part}'
-                tw.mkdir()
-                (tw / 't.pld').write_text(device(text, part))
-                run(bindir, ['cupl', '-jx', 't.pld'], tw)
-                table = timing_table((tw / 't.fit').read_text())
+                if int(part[4:7]) > 128:
+                    pla = work / f'timed-{clocking}-epm7128splcc84' / 't.pla'
+                    run(bindir, ['max7fit', pla, '-p', part, '-o', work / f'{part}-{clocking}.pof'], work)
+                    table = timing_table((work / f'{part}-{clocking}.fit').read_text())
+                else:
+                    tw.mkdir()
+                    (tw / 't.pld').write_text(device(text, part))
+                    run(bindir, ['cupl', '-jx', 't.pld'], tw)
+                    table = timing_table((tw / 't.fit').read_text())
                 assert sorted(table) == sorted(grades), (part, table)
                 for grade, (tpd, tsu, tco, fcnt, tasu, taco) in grades.items():
                     want = (tpd, tsu, tco, fcnt) if clocking == 'global' else (None, tasu, taco, None)

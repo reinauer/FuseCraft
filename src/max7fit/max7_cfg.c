@@ -104,8 +104,13 @@ int max7_pin_cell(const max7_part_t *p, int pin)
 int max7_pin_dedicated(const max7_part_t *p, int pin)
 {
     for (int k = 0; k < 4; k++)
-        if (pin > 0 && p->pads->dedicated[k] == pin) return k;
+        if (pin > 0 && p->pads->dedicated[k] == pin) return p->cells == 256 ? 3 - k : k;
     return -1;
+}
+
+int max7_dedicated_pin(const max7_part_t *p, int role)
+{
+    return p->pads->dedicated[p->cells == 256 ? 3 - role : role];
 }
 
 void max7_jtag_slots(const max7_part_t *p, int slots[4])

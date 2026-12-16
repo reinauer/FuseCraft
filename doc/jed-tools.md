@@ -1852,12 +1852,14 @@ outputs, and JTAG pins used as I/O. On AE and B a register can power up
 high. A cell whose turbo bit is off runs at low power; its logic reads
 as with the bit on. Each family accepts only the cell settings seen in
 fitted images of that family: the S list is the longest, and AE and B
-accept the settings MAX+PLUS II fits of both have shown.
+accept the settings MAX+PLUS II and Quartus II fits of both have shown.
 
 Unknown cell modes, conflicting selections and use of reserved JTAG
 pins can prevent recovery. Use `jedinspect --pof` to check the stream
-in that case. `max7fit` fits the 32-, 64- and 128-cell parts of all
-three families; there is no electrical simulation.
+in that case. `max7fit` fits all parts of the three families, of 32 to
+256 cells; there is no electrical simulation. The reader also takes the
+POF header of Quartus II, which leaves the high half of the bit count
+of the 160- to 256-cell parts zero.
 `jed2atf` converts EPM7032, EPM7064 and EPM7128 designs for the
 ATF150x; see [Converting MAX 7000 programming files](#converting-max-7000-programming-files).
 

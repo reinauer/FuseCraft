@@ -7,7 +7,8 @@
  *   max7fit <design.pla> [-p <part>] [-o <file.pof>]
  *
  * cupl starts it with the PLA it writes for an EPM7032S, EPM7064S or
- * EPM7128S; -p names another part, the AE and B parts too. It maps the design with the mapping of xc95fit, fits it
+ * EPM7128S; -p names another part of 32 to 256 cells, of the S, AE or B
+ * family. It maps the design with the mapping of xc95fit, fits it
  * (max7_fit.c), writes the POF and a fit report (.fit) beside it and reads
  * the POF back to compare it with the design.
  */
@@ -26,8 +27,8 @@ static void usage(FILE *fp)
     fprintf(fp,
             "usage: max7fit <design.pla> [-p <part>] [-o <file.pof>] [options]\n"
             "\n"
-            "Fitter for the MAX 7000S, AE and B CPLDs of 32, 64 and 128 macrocells\n"
-            "(EPM7032S, EPM7064AE, EPM7128B, ...). It fits the PLA cupl writes and\n"
+            "Fitter for the MAX 7000S, AE and B CPLDs of 32 to 256 macrocells\n"
+            "(EPM7032S, EPM7064AE, EPM7256B, ...). It fits the PLA cupl writes and\n"
             "writes the POF and a fit report (.fit) next to it; the part comes from\n"
             "the design or -p (epm7128splcc84, epm7064aetqfp100 or EPM7128SLC84-15).\n"
             "The POF is read back and compared with the design.\n"
@@ -243,11 +244,6 @@ int main(int argc, char **argv)
     const max7_part_t *part = head.device[0] ? max7_part(head.device) : NULL;
     if (!part) {
         fprintf(stderr, "max7fit: %s: '%s' is not a MAX 7000 device\n", design, head.device);
-        return 2;
-    }
-    if (part->cells > 128) {
-        fprintf(stderr, "max7fit: %s: %s cannot be fitted; max7fit fits the EPM7032, EPM7064 and "
-                        "EPM7128 in the S, AE and B families\n", design, part->order);
         return 2;
     }
     M7Options mo = {1, 0, 0, 36, NULL, 1, NULL, 0};
