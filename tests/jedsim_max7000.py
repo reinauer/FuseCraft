@@ -3,6 +3,7 @@
 from pathlib import Path
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -94,12 +95,14 @@ def design(die, pkg, invert=2):
     return b
 
 
-def pof(die, pkg, bits, design=b'\0'):
+def pof(die, pkg, bits, design=b'\0', high=None):
+    """high replaces the high half of the bit count that MAX+PLUS II
+    writes beside the count (Quartus II writes 0)"""
     data = b'POF\0'+struct.pack('<II', 65536, 6)
     data += packet(1, b'test\0')+packet(2, ('EPM'+die+pkg+'-10\0').encode())
     data += packet(3, design)+packet(5, b'\0\0')
     raw = int(''.join(reversed(bits)), 2).to_bytes((len(bits)+7)//8, 'little')
-    data += packet(17, struct.pack('<IHIH', 0, len(bits) >> 16, len(bits), 1)+raw)+struct.pack('<HI', 8, 2)
+    data += packet(17, struct.pack('<IHIH', 0, len(bits) >> 16 if high is None else high, len(bits), 1)+raw)+struct.pack('<HI', 8, 2)
     return data+struct.pack('<H', crc(data))
 
 
@@ -342,11 +345,113 @@ def cleared256(die='7256AE', pkg='TC144'):
     return bits, meta, [(other, 'mode')]
 
 
+def quartus(die, pkg, mode):
+    """LC17 of a 32-cell die in a setting of the Quartus II fits of one
+    design on S, AE and B parts. Line 0 is pin a (GCLK2), line 9 pin b
+    (GCLRn): the registers count on GCLK1 with a clear from b."""
+    bits, meta = last_lab(die, pkg)
+    width = dict(S=13, A=14, B=15)[die[4]]
+    cfg = 440*32+width*16
+    bits[cfg:cfg+13] = f'{mode:013b}'[::-1]
+    none, true = '0'*88, '1'*88
+    pins = meta['pins']
+    clk = dict(LC44=43, TC44=37)[pkg]
+    rows, update = {
+        # XOR of row 1 with the sum of the others
+        0x1622: ((none, term(0), term(9), none, none), dict(expect=list('LHHL'))),
+        # sum of rows 1 and 4
+        0x142d: ((true, term(0), none, true, term(9)), dict(expect=list('LHHH'))),
+        # T register, rows 1 and 4 its data, row 3 the clock enable
+        0x114d: ((true, term(0), none, true, none),
+                 dict(pins=dict(a=pins['a'], nclr=pins['b'], clk=clk, y=pins['y']),
+                      inputs=['a', 'nclr', 'clk'], registered=True,
+                      steps='010 110 111 010 011 001 011 010 110 111 101'.split(),
+                      expect=list('LLHHHLLLLHL'))),
+        # T register toggling while row 3 enables it
+        0x11cf: ((true, true, none, term(0), none),
+                 dict(pins=dict(en=pins['a'], nclr=pins['b'], clk=clk, y=pins['y']),
+                      inputs=['en', 'nclr', 'clk'], registered=True,
+                      steps='110 111 110 111 010 011 010 110 111 101 111'.split(),
+                      expect=list('LHHLLLLLHLL'))),
+    }[mode]
+    bits[440*16:440*17] = ''.join(rows)
+    meta.update(update)
+    return bits, meta
+
+
+# Settings MAX+PLUS II fits produced on S, AE and B parts alike for
+# sums that fill all five terms, inverted or through the XOR input, and
+# for registers with one control each, a product clock with clear and
+# preset, or a toggle register with clock enable and global clear.
+PROBED = (0x0001, 0x0101, 0x0201, 0x1004, 0x1010, 0x1041, 0x1101, 0x1104, 0x1139, 0x1141,
+          0x1148, 0x1179, 0x1201, 0x123b, 0x123e, 0x127b, 0x1421, 0x1621)
+
+
+def probed(die, pkg, mode):
+    """LC17 of a 32-cell die in setting mode, every row reading pin a,
+    and the controls the setting gives its register"""
+    bits, _ = last_lab(die, pkg)
+    width = dict(S=13, A=14, B=15)[die[4]]
+    cfg = 440*32+width*16
+    bits[cfg:cfg+13] = f'{mode:013b}'[::-1]
+    bits[440*16:440*17] = term(0)*5
+    if mode & 0x400:
+        return bits, set()
+    ext = {'t' if mode & 0x100 else 'd', 'ck'}
+    if mode & 8 and not mode & 0x20:
+        ext.add('ce')
+    if mode & 0x10:
+        ext.add('ap')
+    if mode & 0x44:
+        ext.add('ar')
+    return bits, ext
+
+
+def lender(die, pkg):
+    """LC17 of a 32-cell die lends its rows to the sum of LC18, which
+    drives the pin of LC18, in the setting of the Quartus II fits."""
+    bits, meta = last_lab(die, pkg)
+    kind = die[4]
+    width = dict(S=13, A=14, B=15)[kind]
+    for cell, mode in ((16, 0x10a1), (17, 0x1420)):
+        cfg = 440*32+width*cell
+        bits[cfg:cfg+13] = f'{mode:013b}'[::-1]
+    bits[440*16:440*18] = '1'*88+term(0)+'0'*264 + term(9)+'0'*352
+    stride = dict(S=6, A=7, B=12)[kind]
+    first = len(bits)-dict(S=33, A=39, B=55)[kind]-31*stride
+    bits[first+stride*16:first+stride*16+3] = '001' if kind == 'S' else '100'
+    bits[first+stride*17:first+stride*17+3] = '111'
+    meta['pins']['y'] = dict(LC44=40, TC44=34)[pkg]
+    meta.update(expect=list('LHHH'))
+    return bits, meta
+
+
 def fitted():
     """Controls from MAX+PLUS II fits, each with a refused neighbour:
     (die, package, image, metadata, refusals)."""
     yield ('7064S', 'LC44', *enabled64())
     yield ('7256AE', 'TC144', *cleared256())
+    # The settings of the Quartus II fits, on each family; flipping bit 7
+    # gives a setting that no fit has produced.
+    for die, pkg in (('7032S', 'LC44'), ('7032AE', 'LC44'), ('7032B', 'TC44')):
+        width = dict(S=13, A=14, B=15)[die[4]]
+        for mode in (0x1622, 0x142d, 0x114d, 0x11cf):
+            bits, meta = quartus(die, pkg, mode)
+            other = bits.copy()
+            cfg = 440*32+width*16
+            other[cfg:cfg+13] = f'{mode ^ 0x80:013b}'[::-1]
+            yield die, pkg, bits, meta, [(other, 'mode')]
+            if width == 15 and mode == 0x1622:
+                # Quartus II clears the last bit of a combinational B cell
+                # (a register keeps it erased, see control() below)
+                bits = bits.copy()
+                bits[cfg+14] = '0'
+                yield die, pkg, bits, meta, []
+        bits, meta = lender(die, pkg)
+        other = bits.copy()
+        cfg = 440*32+width*16
+        other[cfg:cfg+13] = f'{0x10a1 ^ 0x100:013b}'[::-1]
+        yield die, pkg, bits, meta, [(other, 'mode')]
     for die, pkg in (('7032AE', 'LC44'), ('7032B', 'TC44')):
         width = dict(A=14, B=15)[die[4]]
         cfg = 440*32+width*16
@@ -422,6 +527,10 @@ def check(tool):
         g = run(image, '--strict')
         assert g == run(image, '-d', name) == run(image, '-d', 'EPM'+die+pkg)
         assert g['device'] == name and not g['storage']
+        if len(bits) >> 16:
+            # the header of Quartus II, and a count that is neither
+            assert run(pof(die, pkg, bits, high=0)) == g
+            run(pof(die, pkg, bits, high=(len(bits) >> 16)+1), error='does not match')
         assert {p['pin'] for p in g['ports']} == set(vectors(die, pkg)['pins'].values())
         if pkg.startswith('FC'):
             assert all(p['ball'] for p in g['ports'])
@@ -432,6 +541,19 @@ def check(tool):
         g = run(pof(die, pkg, direct))
         assert {p['pin'] for p in g['ports']} == set(meta['pins'].values())
         assert len(g['storage']) == int(DIES[die][0] == 256)
+        if (die, pkg) in (('7032S', 'LC44'), ('7032AE', 'LC44'), ('7032B', 'TC44')):
+            width = dict(S=13, A=14, B=15)[die[4]]
+            for mode in PROBED:
+                cell, ext = probed(die, pkg, mode)
+                Path('m7.pof').write_bytes(pof(die, pkg, cell))
+                p = subprocess.run([tool, '--equations', 'm7.pof'], text=True, capture_output=True, timeout=10)
+                assert not p.returncode, (name, hex(mode), p.stderr)
+                got = set(re.findall(r'(?m)^LC17\.(\w+)\s+=>', p.stdout))
+                assert got == ext, (name, hex(mode), got, ext)
+                # bit 7 flipped: a setting no fit has produced
+                cfg = 440*32+width*16
+                cell[cfg:cfg+13] = f'{mode ^ 0x80:013b}'[::-1]
+                run(pof(die, pkg, cell), error='mode')
         if (die, pkg) == ('7032S', 'LC44'):
             # Zeros may pad a text; nothing else may follow its end.
             assert run(pof(die, pkg, bits, b'\0\0\0\0')) == run(image)

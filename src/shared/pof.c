@@ -93,8 +93,11 @@ static const char *unpack(const unsigned char *data, size_t len, jed_map_t *map,
             if (count != 2 || rd16(p) > 1) return "invalid POF security field";
             info->security = rd16(p);
         } else if (tag == 17) {
+            /* MAX+PLUS II writes the high half of a MAX 7000 bit count
+             * beside the count, Quartus II leaves it zero */
             if (!part || count != 12 + (part->bits + 7)/8 || rd32(p) ||
-                rd16(p + 4) != part->selector || rd32(p + 6) != part->bits || rd16(p + 10) != 1)
+                (rd16(p + 4) != part->selector && !(part == &max7 && !rd16(p + 4))) ||
+                rd32(p + 6) != part->bits || rd16(p + 10) != 1)
                 return "POF programming data does not match the device";
             bits = p + 12;
         } else {
