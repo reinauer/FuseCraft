@@ -71,11 +71,97 @@ export function parseTimingNetlist(text: string): TimingNetlist {
   const registers: TimingNetlist['registers'] = [];
   for (const match of text.matchAll(/^\s*\/\/ LINCUPL_REGISTER (\S+) (.+?)\s*$/gm)) {
     const name = nameOf(match[2]);
-    if (!/^(?:MC\d+|FB\d+_\d+)\$reg$/.test(match[1]) || !validName(name))
+    if (!/^(?:MC\d+|FB\d+_\d+|[A-Z]\d+)\$(?:reg|latch)$/.test(match[1]) || !validName(name))
       throw new Error('Invalid register mapping');
     registers.push({ instance: match[1], name });
   }
   return { module, ports, preload, registers };
+}
+/**
+ * The ispMACH 4000 netlists of machfitr have no preload metadata.  This adds
+ * it, with the lincupl$preload tasks, for each register or latch whose output
+ * drives a numbered pin directly: a preload sets its state, as the other
+ * fitters' cells do.  Other netlists, and netlists that already have it, are
+ * returned unchanged.  (src/gui/common/timing_stimulus.cpp does the same.)
+ */
+export function addLc4kPreload(netlist: string): string {
+  if (netlist.includes('LINCUPL_PRELOAD') || netlist.includes('lincupl$preload')) return netlist;
+  // A parameter list may hold one level of parentheses, as in .INIT(1'b0).
+  const parameters = String.raw`\s*(#\s*\((?:[^()]|\([^()]*\))*\))?\s*`;
+  const plain = '[A-Za-z_][A-Za-z0-9_$]*';
+  const cells = new Map<string, { clocked: boolean; checked: boolean }>();
+  for (const match of netlist.matchAll(
+    new RegExp(String.raw`^[ \t]*lc4k_(dff|tff|latch)` + parameters + `(${plain})\\s*\\(`, 'gm'),
+  ))
+    if (!cells.has(match[3]))
+      cells.set(match[3], {
+        clocked: match[1] !== 'latch',
+        checked: /\.TIMING_CHECKS\(\s*1\s*\)/.test(match[2] ?? ''),
+      });
+  const pins = new Map<number, { instance: string; port: string }>();
+  for (const match of netlist.matchAll(
+    new RegExp(
+      String.raw`^[ \t]*lc4k_obuf` +
+        parameters +
+        String.raw`P([0-9]+)\$obuf\s*\(\s*\.i\(\s*(` +
+        plain +
+        String.raw`)\s*\)\s*,\s*\.oe\([^()]*\)\s*,\s*\.pad\(\s*(\\\S+|` +
+        plain +
+        String.raw`)\s*\)\s*\)\s*;`,
+      'gm',
+    ),
+  )) {
+    const pin = Number(match[2]),
+      data = match[3];
+    if (!data.endsWith('_o') || !cells.has(data.slice(0, -2)) || !(pin > 0)) continue;
+    pins.set(pin, { instance: data.slice(0, -2), port: nameOf(match[4]) });
+  }
+  const end = netlist.lastIndexOf('endmodule');
+  if (!pins.size || end < 0) return netlist;
+  // While preload vectors last, the state of every register and latch is
+  // forced to a value of its own: clocks, gates and the pins the test bench
+  // releases change nothing, and no timing check sees the changes.
+  const hold = 'lincupl$hold$';
+  const sorted = [...pins].sort(([a], [b]) => a - b);
+  const storage = [...cells];
+  const checked = storage.filter(([, cell]) => cell.checked).map(([instance]) => instance);
+  const lines = [
+    '    // Added by LinCUPL for preload (P) test vectors: the registers and',
+    '    // latches that drive pins, whose state a preload sets.',
+    ...sorted.flatMap(([pin, { instance, port }]) => [
+      `    // LINCUPL_PRELOAD ${pin} ${port}`,
+      `    // LINCUPL_REGISTER ${instance} ${port}`,
+    ]),
+    ...storage.map(([instance]) => `    reg ${hold}${instance};`),
+    '    task lincupl$preload_begin; begin',
+    ...storage.map(
+      ([instance]) =>
+        `        ${hold}${instance} = ${instance}.s; force ${instance}.s = ${hold}${instance};`,
+    ),
+    '`ifdef LINCUPL_TIMING_CHECKS',
+    ...checked.map((instance) => `        force ${instance}.checked.timing_checks.quiet = 1'b0;`),
+    '`endif',
+    '    end endtask',
+    '    task lincupl$preload; input integer pin; input value; begin',
+    '        case (pin)',
+    ...sorted.map(([pin, { instance }]) => `        ${pin}: ${hold}${instance} = value;`),
+    '        default: $display("LINCUPL_PRELOAD_ERROR invalid pin %0d", pin);',
+    '        endcase',
+    '    end endtask',
+    '    task lincupl$preload_end; begin',
+    // A register keeps the forced state; the clock level at the end of the
+    // preload is not an edge.
+    ...storage.map(([instance, cell]) =>
+      cell.clocked
+        ? `        release ${instance}.s; ${instance}.c0 = ${instance}.clk;`
+        : `        release ${instance}.s;`,
+    ),
+    '`ifdef LINCUPL_TIMING_CHECKS',
+    ...checked.map((instance) => `        release ${instance}.checked.timing_checks.quiet;`),
+    '`endif',
+    '    end endtask',
+  ];
+  return netlist.slice(0, end) + lines.join('\n') + '\n' + netlist.slice(end);
 }
 export function makeTimingStimulus(
   vectors: string,

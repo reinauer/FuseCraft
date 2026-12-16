@@ -1,0 +1,16 @@
+// An ispMACH 4000 netlist in the form machfitr writes, for the preload
+// tasks LinCUPL adds: a register (A13) and a latch (A14) drive pins 14 and
+// 15, a combinatorial cell pin 16.  The expected result is
+// lc4k_preload_expected.vo, for the desktop and the browser alike.
+module m (a, q, l, y, clk);
+    input a;   // pin 2
+    output q;   // pin 14
+    output l;   // pin 15
+    output y;   // pin 16
+    input clk;   // pin 43
+    lc4k_dff #(.INIT(1'b0), .TIMING_CHECKS(1), .SETUP_PS(1420)) A13$reg (.d(a), .clk(clk), .ce(1'b1), .ar(1'b0), .ap(1'b0), .q(A13$reg_o));
+    lc4k_latch #(.INIT(1'b1), .TIMING_CHECKS(0)) A14$latch (.d(a), .g(clk), .ar(1'b0), .ap(1'b0), .q(A14$latch_o));
+    lc4k_obuf #(.OD(1'b0)) P15$obuf (.i(A14$latch_o), .oe(1'b1), .pad(l));
+    lc4k_obuf #(.OD(1'b0)) P14$obuf (.i(A13$reg_o), .oe(1'b1), .pad(q));
+    lc4k_obuf #(.OD(1'b0)) P16$obuf (.i(A15$comb_o), .oe(1'b1), .pad(y));
+endmodule

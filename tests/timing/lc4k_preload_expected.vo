@@ -1,0 +1,45 @@
+// An ispMACH 4000 netlist in the form machfitr writes, for the preload
+// tasks LinCUPL adds: a register (A13) and a latch (A14) drive pins 14 and
+// 15, a combinatorial cell pin 16.  The expected result is
+// lc4k_preload_expected.vo, for the desktop and the browser alike.
+module m (a, q, l, y, clk);
+    input a;   // pin 2
+    output q;   // pin 14
+    output l;   // pin 15
+    output y;   // pin 16
+    input clk;   // pin 43
+    lc4k_dff #(.INIT(1'b0), .TIMING_CHECKS(1), .SETUP_PS(1420)) A13$reg (.d(a), .clk(clk), .ce(1'b1), .ar(1'b0), .ap(1'b0), .q(A13$reg_o));
+    lc4k_latch #(.INIT(1'b1), .TIMING_CHECKS(0)) A14$latch (.d(a), .g(clk), .ar(1'b0), .ap(1'b0), .q(A14$latch_o));
+    lc4k_obuf #(.OD(1'b0)) P15$obuf (.i(A14$latch_o), .oe(1'b1), .pad(l));
+    lc4k_obuf #(.OD(1'b0)) P14$obuf (.i(A13$reg_o), .oe(1'b1), .pad(q));
+    lc4k_obuf #(.OD(1'b0)) P16$obuf (.i(A15$comb_o), .oe(1'b1), .pad(y));
+    // Added by LinCUPL for preload (P) test vectors: the registers and
+    // latches that drive pins, whose state a preload sets.
+    // LINCUPL_PRELOAD 14 q
+    // LINCUPL_REGISTER A13$reg q
+    // LINCUPL_PRELOAD 15 l
+    // LINCUPL_REGISTER A14$latch l
+    reg lincupl$hold$A13$reg;
+    reg lincupl$hold$A14$latch;
+    task lincupl$preload_begin; begin
+        lincupl$hold$A13$reg = A13$reg.s; force A13$reg.s = lincupl$hold$A13$reg;
+        lincupl$hold$A14$latch = A14$latch.s; force A14$latch.s = lincupl$hold$A14$latch;
+`ifdef LINCUPL_TIMING_CHECKS
+        force A13$reg.checked.timing_checks.quiet = 1'b0;
+`endif
+    end endtask
+    task lincupl$preload; input integer pin; input value; begin
+        case (pin)
+        14: lincupl$hold$A13$reg = value;
+        15: lincupl$hold$A14$latch = value;
+        default: $display("LINCUPL_PRELOAD_ERROR invalid pin %0d", pin);
+        endcase
+    end endtask
+    task lincupl$preload_end; begin
+        release A13$reg.s; A13$reg.c0 = A13$reg.clk;
+        release A14$latch.s;
+`ifdef LINCUPL_TIMING_CHECKS
+        release A13$reg.checked.timing_checks.quiet;
+`endif
+    end endtask
+endmodule

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 import assert from 'node:assert/strict';
-import { pathToFileURL } from 'node:url';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 const { runTiming } = await import(pathToFileURL(resolve(process.argv[2], 'timing.mjs')));
@@ -51,4 +52,46 @@ const invalid = await runTiming({ files: [encode('bad.v', 'not a Verilog module'
 assert.notEqual(invalid.status, 0, 'compiler failures are preserved');
 assert.equal(invalid.files.length, 0, 'failed jobs do not publish stale waveforms');
 await assert.rejects(runTiming({ files, sources: ['../outside.v'] }), /Invalid/);
+
+// An ispMACH 4000 netlist with the preload tasks LinCUPL adds: a preload
+// holds the register and latch against a clock edge and their timing checks,
+// and normal operation resumes after it.
+const cells = resolve(process.argv[2], 'lc4k_cells.v');
+if (existsSync(cells)) {
+  const source = (path) => readFileSync(path);
+  const fixture = fileURLToPath(new URL('timing/lc4k_preload_expected.vo', import.meta.url));
+  const preload = await runTiming({
+    files: [
+      { path: 'lc4k/part.vo', data: source(fixture) },
+      { path: 'lc4k/lc4k_cells.v', data: source(cells) },
+      { path: 'lc4k/lincupl_timing_checks.v', data: source(resolve(process.argv[2], 'lincupl_timing_checks.v')) },
+      encode('lc4k/tb.v', `
+\`timescale 1ps/1ps
+module lincupl_tb;
+  reg a = 0, clk = 0;
+  wire q, l, y;
+  m dut (.a(a), .q(q), .l(l), .y(y), .clk(clk));
+  initial begin
+    #10000 dut.lincupl$preload_begin; dut.lincupl$preload(14, 1'b1); dut.lincupl$preload(15, 1'b0);
+    a = 1; clk = 1;
+    #10000 if (q !== 1'b1 || l !== 1'b0) $display("LINCUPL_PRELOAD_BAD load q=%b l=%b", q, l);
+    dut.lincupl$preload_end; a = 0; clk = 0;
+    #10000 if (q !== 1'b1 || l !== 1'b0) $display("LINCUPL_PRELOAD_BAD hold q=%b l=%b", q, l);
+    clk = 1;
+    #10000 if (q !== 1'b0 || l !== 1'b0) $display("LINCUPL_PRELOAD_BAD clock q=%b l=%b", q, l);
+    $display("LINCUPL_PRELOAD_DONE");
+    $finish;
+  end
+endmodule
+`)],
+    // As WebCUPL stages them: the checks library is there for includes.
+    sources: ['lc4k/lc4k_cells.v', 'lc4k/part.vo', 'lc4k/tb.v'],
+    cwd: 'lc4k',
+  });
+  const log = [...preload.stdout, ...preload.stderr].join('\n');
+  assert.equal(preload.status, 0, log);
+  assert.match(log, /LINCUPL_PRELOAD_DONE/);
+  assert.doesNotMatch(log, /LINCUPL_PRELOAD_BAD|LINCUPL_PRELOAD_ERROR|LINCUPL_TIMING_VIOLATION/);
+  console.log('Browser Icarus: ispMACH 4000 preload holds storage without timing violations');
+}
 console.log('Browser Icarus: SDF delays, VCD output and failure handling passed');
