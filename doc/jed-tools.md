@@ -1851,8 +1851,10 @@ product preset, all six global output enables, open-drain and slow-slew
 outputs, and JTAG pins used as I/O. On AE and B a register can power up
 high. A cell whose turbo bit is off runs at low power; its logic reads
 as with the bit on. Each family accepts only the cell settings seen in
-fitted images of that family: the S list is the longest, and AE and B
-accept the settings MAX+PLUS II and Quartus II fits of both have shown.
+fitted images of that family: AE and B accept the settings MAX+PLUS II
+and Quartus II fits of both have shown, and S also 24 that only
+Quartus II S images use. The user code (16 bits on S, 32 on AE and B,
+in the last device bits) does not change the logic.
 
 Unknown cell modes, conflicting selections and use of reserved JTAG
 pins can prevent recovery. Use `jedinspect --pof` to check the stream
