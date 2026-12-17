@@ -350,12 +350,25 @@ def random_design(rng, family):
     return chip, device, bool(registered), '\n'.join(lines) + '\n'
 
 
+def repository_plds():
+    """The repository's .pld files, in a fixed order. Build trees in it (a
+    CMakeCache.txt; CI builds in ROOT/build) are skipped: they hold copies
+    of the sources, such as the help's examples, and files that tests
+    running at the same time write and remove."""
+    found = []
+    for directory, subdirectories, files in os.walk(ROOT):
+        if 'CMakeCache.txt' in files and Path(directory) != ROOT:
+            subdirectories[:] = []
+            continue
+        subdirectories[:] = [d for d in subdirectories if d not in ('third_party', '.git')]
+        found += [Path(directory) / f for f in files if f.endswith('.pld')]
+    return sorted(found)
+
+
 def repository_designs():
     """The repository's CUPL designs for the four GALs."""
     found = []
-    for path in sorted(ROOT.glob('**/*.pld')):
-        if 'third_party' in path.parts:
-            continue
+    for path in repository_plds():
         text = path.read_text(errors='replace')
         match = re.search(r'^\s*device\s+([A-Za-z0-9_]+)', text, re.I | re.M)
         if not match:
@@ -373,9 +386,8 @@ def repository_designs():
 
 def cupl_sources():
     """CUPL sources of the repository and of the defect tests."""
-    for path in sorted(ROOT.glob('**/*.pld')):
-        if 'third_party' not in path.parts:
-            yield str(path.relative_to(ROOT)), path.read_bytes()
+    for path in repository_plds():
+        yield str(path.relative_to(ROOT)), path.read_bytes()
     for path in sorted((ROOT / 'tests' / 'defects').glob('*.json')):
         case = json.loads(path.read_text(encoding='utf-8-sig'))
         for index, variant in enumerate(case.get('variants', [])):
@@ -470,18 +482,21 @@ def main():
 
         print('Checking round trips through jed2pld --format=galette', flush=True)
         designs = []
+        # Named by their paths: designs in two folders may share a name,
+        # and on Windows and macOS names that differ in case are one folder.
         for path, chip, device in repository_designs():
-            designs.append((path.stem, chip, device, None, path))
+            designs.append((path.relative_to(ROOT).with_suffix('').as_posix(), chip, device,
+                            None, path))
         rng = random.Random(args.seed)
         for family in FAMILIES:
             for index in range(args.random):
                 chip, device, sequential, text = random_design(rng, family)
-                designs.append((f'{family}-{index}', chip, device, text, None))
+                designs.append((f'random/{family}-{index}', chip, device, text, None))
         counts = {'compared': 0, 'not compiled': 0, 'refused by jed2pld': 0, 'not provable': 0}
         refusals = {}
         unprovable = []
         for name, chip, device, text, path in designs:
-            work = root / 'roundtrip' / name
+            work = root / 'roundtrip' / (name if path is None else 'repository/' + name)
             work.mkdir(parents=True)
             original = work / 'original.pld'
             if path is not None:
