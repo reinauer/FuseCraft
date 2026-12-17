@@ -1807,6 +1807,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/machfitr_lc4k.py"
             "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(machfitr_lc4k PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+    add_test(NAME jedsim_project_lc4k
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project_lc4k.py"
+            "$<TARGET_FILE_DIR:jedsim>")
+    set_tests_properties(jedsim_project_lc4k PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
     add_test(NAME max7fit
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/max7fit.py"
             "$<TARGET_FILE_DIR:cupl>")

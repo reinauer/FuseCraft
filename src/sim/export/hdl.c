@@ -9,6 +9,7 @@
 #include "sim_seq.h"
 #include "devlib.h"
 #include "locate.h"
+#include "../../lc4k/lc4k_dev.h"
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -487,6 +488,12 @@ int export_labels(graph_t *g, sim_equations_t *e, char **notes, const char *pins
 
 void cupl_device_name(sim_equations_t *e)
 {
+    /* ispMACH 4000: the part name of the map ("LC4032V-T44") becomes
+     * the catalog name ("lc4032v-tq44"). */
+    const Lc4kPackage *package = NULL;
+    const Lc4kDevice *part = (!strncasecmp(e->device, "lc4", 3) || !strncasecmp(e->device, "la4", 3)) ?
+                             lc4k_device_by_name(e->device, 0, &package) : NULL;
+    if (part && package) lc4k_short_name(part, package, e->device, sizeof(e->device));
     /* In the CUPL catalog the 100-lead PQFP is called qfp100. */
     if (!strncmp(e->device, "f150", 4) &&
         !strcmp(e->device+5, "pqfp100"))
@@ -557,7 +564,10 @@ static int write_equations(FILE *out, const char *path, const char *library, con
                  strncmp(e.device, "epm7", 4) ? "requires a MAX fitter" : "has no CUPL device entry");
         ok = 0;
     }
-    if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "epm7", 4)) sim_max7_complement(&e);
+    /* max7fit and machfitr start every register low. */
+    if (ok && format == SIM_EQ_PLD && (!strncmp(e.device, "epm7", 4) || !strncasecmp(e.device, "lc4", 3) ||
+                                       !strncasecmp(e.device, "la4", 3)))
+        sim_max7_complement(&e);
     if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "xc2c", 4)) {
         snprintf(error, size, "%s needs a CoolRunner-II fitter, use --profile=portable", e.device);
         ok = 0;
