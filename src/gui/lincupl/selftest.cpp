@@ -4,6 +4,7 @@
 
 #include "../common/cupl_highlighter.h"
 #include "../common/help_window.h"
+#include "../common/source_tree.h"
 #include "../common/timing_runner.h"
 #include "../linsim/TimedWaveformView.h"
 #include "code_editor.h"
@@ -1425,9 +1426,8 @@ int run() {
         QStringList dirs;
         const QString env = qEnvironmentVariable("LINCUPL_SELFTEST_DESIGNS");
         if (!env.isEmpty()) dirs << env;
-#ifdef LINCUPL_SOURCE_ROOT
-        dirs << QDir(QStringLiteral(LINCUPL_SOURCE_ROOT)).filePath(QStringLiteral("tests/gui_designs"));
-#endif
+        if (!SourceTree::root().isEmpty())
+            dirs << QDir(SourceTree::root()).filePath(QStringLiteral("tests/gui_designs"));
         for (const QString &dir : dirs) {
             if (QFileInfo::exists(QDir(dir).filePath(QStringLiteral("COUNT10.PLD"))))
                 return QFileInfo(dir).canonicalFilePath();

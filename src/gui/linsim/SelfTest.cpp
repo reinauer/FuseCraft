@@ -6,6 +6,7 @@
 #include "../common/timing_widget.h"
 #include "../common/timing_runner.h"
 #include "../common/project_access.h"
+#include "../common/source_tree.h"
 #include "../lincupl/verilog_project.h"
 
 #include <QAction>
@@ -68,9 +69,9 @@ QString locateSelfTestDesignsDir() {
     if (!env.isEmpty()) {
         candidates.append(env);
     }
-#ifdef LINSIM_SOURCE_ROOT
-    candidates.append(QDir(QStringLiteral(LINSIM_SOURCE_ROOT)).filePath(QStringLiteral("tests/gui_designs")));
-#endif
+    if (!SourceTree::root().isEmpty()) {
+        candidates.append(QDir(SourceTree::root()).filePath(QStringLiteral("tests/gui_designs")));
+    }
     for (const QString &cand : candidates) {
         QDir d(cand);
         if (d.exists() && QFileInfo::exists(d.filePath(QStringLiteral("COUNT10.SI")))) {

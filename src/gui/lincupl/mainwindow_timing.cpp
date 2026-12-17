@@ -7,6 +7,7 @@
 #include "../common/timing_runner.h"
 #include "../common/timing_widget.h"
 #include "../common/project_access.h"
+#include "../common/source_tree.h"
 #include "../linsim/WaveformView.h"
 #include "../linsim/TimedWaveformView.h"
 
@@ -304,9 +305,8 @@ bool MainWindow::startTimingSimulation(quint64 vectorPeriodPs, QString *error,
         QDir(QFileInfo(options.libraryPath).absolutePath()).filePath(QStringLiteral("verilog/atf150x_cells.v"))
     };
 #ifndef LINCUPL_APP_STORE
-#ifdef LINCUPL_SOURCE_ROOT
-    cellLibraries << QDir(QStringLiteral(LINCUPL_SOURCE_ROOT)).filePath(QStringLiteral("src/fit150x/atf150x_cells.v"));
-#endif
+    if (!SourceTree::root().isEmpty())
+        cellLibraries << QDir(SourceTree::root()).filePath(QStringLiteral("src/fit150x/atf150x_cells.v"));
 #endif
     for (const QString &path : cellLibraries) {
         if (QFileInfo(path).isFile()) {

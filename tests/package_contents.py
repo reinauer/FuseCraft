@@ -5,6 +5,8 @@
 Every entry of the installed share/lincupl must be one that LinCUPL makes
 or bundles (ALLOWED), and no file may come from WinCUPL (tools/vendor_data.py),
 even when wincupl-extract-data has filled share/lincupl of the source tree.
+In a build without debug information, LinCUPL and LinSim may not hold the
+path of the source tree (tools/source_paths.py).
 
 usage: package_contents.py BUILD_DIR [CONFIG]
 """
@@ -15,6 +17,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import source_paths  # noqa: E402
 import vendor_data  # noqa: E402
 
 # The top level of the installed share/lincupl, and where each entry comes from.
@@ -27,6 +30,14 @@ ALLOWED = {
     "yosys": "bundled Yosys (LINCUPL_YOSYS_PREFIX)",
     "ghdl": "bundled GHDL (LINCUPL_GHDL_PREFIX)",
 }
+
+
+def cache_value(build, name):
+    """A value of the build's CMakeCache.txt, "" if it has none."""
+    for line in (build / "CMakeCache.txt").read_text(errors="replace").splitlines():
+        if line.startswith(name + ":"):
+            return line.split("=", 1)[1]
+    return ""
 
 
 def main():
@@ -45,6 +56,14 @@ def main():
         digests = vendor_data.local_digests()
         found = vendor_data.find(prefix, digests)
         assert not found, f"WinCUPL files in the installation: {found}"
+        # Debug information records the source files.  Otherwise LinCUPL and
+        # LinSim must not hold the source tree's path: only run from the
+        # build tree do they look there (src/gui/common/source_tree.cmake).
+        build_type = config or cache_value(build, "CMAKE_BUILD_TYPE")
+        source = cache_value(build, "CMAKE_HOME_DIRECTORY")
+        if build_type in ("Release", "MinSizeRel") and source:
+            held = source_paths.find(prefix / "bin", source_paths.spellings(source))
+            assert not held, f"installed GUI programs that hold the source path: {held}"
         present = sorted(entry.name for entry in share.iterdir())
         checked = "names, places and contents" if digests else "names and places"
         print(f"PASS: share/lincupl holds {', '.join(present)}; no WinCUPL files ({checked} checked)")

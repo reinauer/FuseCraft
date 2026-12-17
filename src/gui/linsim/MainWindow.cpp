@@ -8,6 +8,7 @@
 #include "../common/desktop_theme.h"
 #include "../common/help_window.h"
 #include "../common/library_setting.h"
+#include "../common/source_tree.h"
 #include "../common/timing_widget.h"
 #include "../common/timing_runner.h"
 #include "../lincupl/pin_diagram.h"
@@ -325,11 +326,11 @@ QString MainWindow::findCliBinary(const QString &toolName) {
         QDir::current().filePath(QStringLiteral("build/bin/") + name),
         QDir::current().filePath(QStringLiteral("build/") + name),
     };
-#ifdef LINSIM_SOURCE_ROOT
-    const QString srcRoot = QStringLiteral(LINSIM_SOURCE_ROOT);
-    candidates.append(QDir(srcRoot).filePath(QStringLiteral("build/bin/") + name));
-    candidates.append(QDir(srcRoot).filePath(QStringLiteral("build/") + name));
-#endif
+    const QString srcRoot = SourceTree::root();
+    if (!srcRoot.isEmpty()) {
+        candidates.append(QDir(srcRoot).filePath(QStringLiteral("build/bin/") + name));
+        candidates.append(QDir(srcRoot).filePath(QStringLiteral("build/") + name));
+    }
 
     for (const QString &cand : candidates) {
         QFileInfo fi(cand);
@@ -352,10 +353,10 @@ QStringList MainWindow::discoverLibraryCandidates() {
     dirs.append(QDir(appDir).filePath(QStringLiteral("../Shared")));
     dirs.append(QDir::current().filePath(QStringLiteral("share/lincupl")));
     dirs.append(QDir::current().filePath(QStringLiteral("../share/lincupl")));
-#ifdef LINSIM_SOURCE_ROOT
-    dirs.append(QDir(QStringLiteral(LINSIM_SOURCE_ROOT)).filePath(QStringLiteral("build/share/lincupl")));
-    dirs.append(QDir(QStringLiteral(LINSIM_SOURCE_ROOT)).filePath(QStringLiteral("share/lincupl")));
-#endif
+    if (!SourceTree::root().isEmpty()) {
+        dirs.append(QDir(SourceTree::root()).filePath(QStringLiteral("build/share/lincupl")));
+        dirs.append(QDir(SourceTree::root()).filePath(QStringLiteral("share/lincupl")));
+    }
 
     QStringList out;
     const QString envLib = qEnvironmentVariable("LIBCUPL");

@@ -22,14 +22,13 @@ else()
     endif()
 endif()
 
-get_filename_component(LINCUPL_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
-
 set(LINCUPL_SOURCES
     main.cpp
     ../common/desktop_theme.cpp
     ../common/desktop_theme.h
     ../common/library_setting.cpp
     ../common/library_setting.h
+    ../common/source_tree.h
     tool_paths.h
     tool_paths.cpp
     command_line_tools.h
@@ -135,9 +134,10 @@ set_target_properties(lincupl PROPERTIES
 target_include_directories(lincupl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
 target_compile_definitions(lincupl PRIVATE
-    LINCUPL_SOURCE_ROOT="${LINCUPL_REPO_ROOT}"
     LINCUPL_VERSION="${LINCUPL_VERSION}"
 )
+include(../common/source_tree.cmake)
+lincupl_source_tree_file(lincupl)
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(lincupl PRIVATE -Wall -Wextra)
