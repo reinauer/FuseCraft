@@ -1,0 +1,209 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause
+"""jedsim --project for MAX 7000 programming files: refit with max7fit.
+
+Designs of tests/xc95fit are fitted by cupl -j and max7fit for S, AE and
+B entries. jedsim --project --validate reads each POF back into a CUPL
+project, which validate.py compiles with cupl -j (max7fit again) and
+proves equivalent to the original, device options included: JTAG off,
+slow slew, open-drain outputs, and AE and B registers that power up
+high, which the project writes as active-low nodes. A part without a
+CUPL entry (EPM7512AE) is refused, and so are options max7fit cannot
+set (here a mixed slew rate).
+
+Usage: jedsim_project_max7.py <bindir>
+"""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+ENTRIES = ['epm7032splcc44', 'epm7064stqfp100', 'epm7128splcc84', 'epm7032aeplcc44',
+           'epm7064btqfp100', 'epm7128aetqfp100']
+DESIGNS = ['fit_count', 'fit_xc95']
+SMALL = """Name small; Partno x; Date x; Revision x; Designer x; Company x; Assembly x; Location x;
+Device %s;
+pin 4 = a; pin 5 = b; pin 6 = c; pin 43 = clk;
+pin 24 = y; pin 25 = z; pin 26 = q;
+y = a $ b $ c;
+z = (a # b) & (b # c);
+q.d = a & !q; q.ck = clk;
+%s
+"""
+
+checks = 0
+
+
+class Tools:
+    def __init__(self, bindir, root):
+        self.bindir = bindir
+        self.library = bindir.parent / 'share/lincupl/lincupl.dl'
+        self.env = dict(os.environ, LINCUPL_SHARE=str(self.library.parent))
+        self.env.pop('LIBCUPL', None)
+        self.root = root
+        self.serial = 0
+
+    def run(self, tool, args, cwd, code=0):
+        global checks
+        suffix = '.exe' if os.name == 'nt' else ''
+        p = subprocess.run([str(self.bindir / (tool + suffix)), *map(str, args)], cwd=cwd, env=self.env,
+                           capture_output=True, text=True, timeout=900)
+        if code is not None:
+            assert p.returncode == code, (tool, args, p.returncode, (p.stdout + p.stderr)[-3000:])
+        checks += 1
+        return p
+
+    def fit(self, text, label):
+        self.serial += 1
+        work = self.root / f'{self.serial:03d}-{label}'
+        work.mkdir()
+        name = re.search(r'(?im)^\s*Name\s+(\w+)', text).group(1)
+        (work / f'{name}.pld').write_text(text)
+        self.run('cupl', ['-jxm1', '-u', self.library, f'{name}.pld'], work)
+        return work / f'{name}.pof'
+
+    def options(self, pof):
+        out = self.run('jedsim', ['-u', self.library, '--options', pof], pof.parent).stdout
+        return dict(line.rsplit(' ', 1) for line in out.splitlines())
+
+    def project(self, pof, label, code=0):
+        dest = self.root / f'project {label}'
+        out = self.run('jedsim', ['-u', self.library, '--project', dest, '--validate', pof], self.root,
+                       code=code)
+        manifest = json.loads((dest / 'project.json').read_text())
+        assert out.stdout.strip() == manifest['validation'], (out.stdout, manifest)
+        return dest, manifest
+
+
+def device(text, name):
+    return re.sub(r'(?im)^\s*Device\s+[^;]*;', f'Device {name};', text)
+
+
+def main(bindir, root):
+    t = Tools(bindir, root)
+    for entry in ENTRIES:
+        for design in DESIGNS:
+            text = device((ROOT / 'tests/xc95fit' / f'{design}.pld').read_text(), entry)
+            pof = t.fit(text, f'{entry}-{design}')
+            dest, manifest = t.project(pof, f'{entry} {design}')
+            assert manifest['family'] == 'max7000' and manifest['device'] == entry, manifest
+            assert manifest['output'] == 'recovered.pof' and manifest['original'] == 'original.pof'
+            assert manifest['validation'].startswith('PASS: recovered.pof is equivalent'), manifest
+            assert (dest / 'original.pof').read_bytes() == pof.read_bytes()
+    # Options max7fit sets: JTAG off, slow slew, open-drain outputs.
+    variants = [('PROPERTY ALTERA {jtag = off};', 'jtag', 'off'),
+                ('PROPERTY ALTERA {slew = slow};', 'pin 24 slew', 'slow'),
+                ('PROPERTY ALTERA {open_drain = y z};', 'pin 25 open-drain', 'on')]
+    for n, (extra, key, value) in enumerate(variants):
+        for entry in ('epm7032splcc44', 'epm7032aeplcc44'):
+            pof = t.fit(SMALL % (entry, extra), f'option{n}-{entry}')
+            assert t.options(pof)[key] == value, (extra, t.options(pof))
+            dest, manifest = t.project(pof, f'option{n} {entry}')
+            assert manifest['validation'].startswith('PASS'), (extra, manifest['validation'])
+            assert manifest['not carried'] == [], manifest
+    # An AE register that powers up high: max7fit sets bit 13 of every
+    # register cell (power up low); the bit of q's cell is cleared. The
+    # project declares the node active low and writes its complement.
+    pof = t.fit(SMALL % ('epm7032aeplcc44', 'q.ar = c;'), 'high')
+    high = pof.with_name('high.pof')
+    high.write_bytes(power_up_high(t, pof, pof.read_bytes()))
+    dest, manifest = t.project(high, 'high')
+    assert manifest['validation'].startswith('PASS'), manifest['validation']
+    text = (dest / 'recovered.pld').read_text()
+    assert re.search(r'^Pinnode = !LC\d+;', text, re.M) and re.search(r'^LC\d+\.ap = ', text, re.M), text
+    # A mixed slew rate: max7fit has one rate for all outputs. The slow
+    # slew bit of pin 25 (bit 0 of its pad on AE) is set by hand.
+    pof = t.fit(SMALL % ('epm7032aeplcc44', ''), 'mixed')
+    opts = t.options(pof)
+    assert opts['pin 25 slew'] == 'fast' and opts['jtag'] == 'on', opts
+    assert opts['user-code'] == '0xFFFFFFFF' and opts['pin 25 power'] == 'standard', opts
+    mixed = pof.with_name('mixed.pof')
+    mixed.write_bytes(flip_pad_bit(t, pof, pof.read_bytes(), 25))
+    assert t.options(mixed)['pin 25 slew'] == 'slow', t.options(mixed)
+    dest, manifest = t.project(mixed, 'mixed', code=1)
+    assert set(manifest['not carried']) == {'pin 24 slew', 'pin 25 slew', 'pin 26 slew'}, manifest
+    assert 'pin 25 slew slow became fast (the project cannot set it)' in manifest['validation'], manifest
+    # No CUPL entry: max7fit -p fits a PLA of another entry for the
+    # EPM7512AE, which a project cannot name.
+    free = re.sub(r'pin \d+ =', 'pin =', SMALL)
+    pof = t.fit(free % ('epm7128aetqfp144', ''), 'big')
+    t.run('max7fit', [pof.with_suffix('.pla').name, '-p', 'EPM7512AETC144', '-o', 'big.pof'], pof.parent)
+    dest = root / 'refused'
+    out = t.run('jedsim', ['-u', t.library, '--project', dest, pof.with_name('big.pof')], root, code=2)
+    assert 'epm7512aetqfp144 has no CUPL device entry' in out.stderr, out.stderr
+    assert not dest.exists() and not list(root.glob('*.tmp.*'))
+    print(f'{checks} checks passed')
+
+
+def set_bit(data, index, value=1):
+    """data, a POF, with bit index of its programming stream set to value and the CRC renewed."""
+    data = bytearray(data)
+    offset, crc_at = 12, None
+    while offset + 6 <= len(data):
+        tag = int.from_bytes(data[offset:offset + 2], 'little')
+        count = int.from_bytes(data[offset + 2:offset + 6], 'little')
+        payload = offset + 6
+        if tag == 17:
+            data[payload + 12 + index // 8] &= ~(1 << (index % 8)) & 0xff
+            data[payload + 12 + index // 8] |= value << (index % 8)
+        if tag == 8:
+            crc_at = payload
+        offset = payload + count
+    crc = 0xffff
+    for byte in data[:crc_at]:
+        for k in range(8):
+            feedback = (crc & 1) ^ ((byte >> k) & 1)
+            crc >>= 1
+            if feedback:
+                crc ^= 0x8408
+    data[crc_at:crc_at + 2] = (crc ^ 0xffff).to_bytes(2, 'little')
+    return bytes(data)
+
+
+def power_up_high(t, pof, data):
+    """data with the power-up bit (bit 13 of the 14 settings bits of an
+    AE cell, after 32 cells of 440 term bits) of the register cleared."""
+    probe = pof.with_name('probe.pof')
+    for cell in range(32):
+        probe.write_bytes(set_bit(data, 32 * 440 + 14 * cell + 13, 0))
+        out = t.run('jedsim', ['-u', t.library, '--equations', '--json', probe], pof.parent).stdout
+        if any(s.get('initial') == 1 for s in json.loads(out)['signals']):
+            return probe.read_bytes()
+    raise AssertionError('no register cell found')
+
+
+def flip_pad_bit(t, pof, data, pin):
+    """The EPM7032AE map with the slow slew bit (bit 0) of pin's pad set.
+
+    The pads of 7 bits come before the 36 device bits at the end of the
+    stream; the pad of pin is found by trying each in turn."""
+    total = len(bit_stream(data))
+    probe = pof.with_name('probe.pof')
+    for slot in range(1, 64):
+        probe.write_bytes(set_bit(data, total - 36 - 7 * slot))
+        if t.options(probe).get(f'pin {pin} slew') == 'slow':
+            return probe.read_bytes()
+    raise AssertionError('no pad found for pin %d' % pin)
+
+
+def bit_stream(data):
+    offset = 12
+    while offset + 6 <= len(data):
+        tag = int.from_bytes(data[offset:offset + 2], 'little')
+        count = int.from_bytes(data[offset + 2:offset + 6], 'little')
+        if tag == 17:
+            return range(int.from_bytes(data[offset + 12:offset + 16], 'little'))
+        offset += 6 + count
+    raise AssertionError('no programming stream')
+
+
+if __name__ == '__main__':
+    if not (Path(sys.argv[1]) / ('max7fit' + ('.exe' if os.name == 'nt' else ''))).is_file():
+        print('max7fit was not built')
+        sys.exit(77)
+    with tempfile.TemporaryDirectory() as tmp:
+        main(Path(sys.argv[1]).resolve(), Path(tmp))

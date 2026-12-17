@@ -141,6 +141,7 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/export/boolean.c
     src/sim/export/devices.c
     src/sim/export/graph.c
+    src/sim/export/max7opts.c
     src/sim/export/options.c
     src/sim/export/project.c
     src/sim/export/sequence.c
@@ -1838,6 +1839,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/max7fit_512.py"
             "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(max7fit_512 PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+    add_test(NAME jedsim_project_max7
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project_max7.py"
+            "$<TARGET_FILE_DIR:jedsim>")
+    set_tests_properties(jedsim_project_max7 PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
     add_test(NAME max7fit_fallback
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/max7fit_fallback.py"
             "$<TARGET_FILE_DIR:cupl>")
