@@ -417,6 +417,8 @@ void MainWindow::buildMenusAndToolbars() {
         lincuplIcon(QStringLiteral("new")),
         QStringLiteral("&New Project..."), QKeySequence::New,
         this, &MainWindow::actionNewProject);
+    fileMenu->addAction(QStringLiteral("New Project from &JED/POF..."), this,
+                        &MainWindow::actionNewProjectFromFuseMap);
     fileMenu->addAction(QStringLiteral("New &Empty PLD"), this, &MainWindow::actionNewEmptyPld);
     QAction *actNewSi = fileMenu->addAction(
         lincuplIcon(QStringLiteral("new-si")),

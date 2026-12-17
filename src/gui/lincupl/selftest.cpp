@@ -16,6 +16,7 @@
 #include "font_settings.h"
 #include "mainwindow.h"
 #include "pin_diagram.h"
+#include "recover_project.h"
 #include "tool_paths.h"
 #include "user_tools.h"
 
@@ -39,6 +40,7 @@
 #include <QPushButton>
 #include <QMessageBox>
 #include <QPalette>
+#include <QProcess>
 #include <QPixmap>
 #include <QRadioButton>
 #include <QPlainTextEdit>
@@ -984,6 +986,259 @@ bool checkNewProjectCompiles(MainWindow &win, const QString &folder, const NewDe
                                   NewDesignDialog::generateTemplate(named));
     win.closeProject();
     return result;
+}
+
+// Compiles `text` (a CUPL design named by its Name field) with cupl -jxm1
+// in folder; returns the fuse map it wrote, or an empty path. extra runs
+// one more program on it (machfitr with another part).
+QString compileFuseMap(const QString &folder, const QString &file, const QString &text,
+                       const QString &library, const QStringList &extra = QStringList()) {
+    QDir().mkpath(folder);
+    QFile source(QDir(folder).filePath(file));
+    if (!source.open(QIODevice::WriteOnly) || source.write(text.toUtf8()) < 0) return QString();
+    source.close();
+    auto runTool = [&](const QString &tool, const QStringList &args) {
+        QProcess p;
+        p.setWorkingDirectory(folder);
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("LIBCUPL"), library);
+        p.setProcessEnvironment(env);
+        p.setProcessChannelMode(QProcess::MergedChannels);
+        p.start(ToolPaths::findExecutable(tool), args);
+        return p.waitForFinished(120000) && p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0;
+    };
+    if (!runTool(QStringLiteral("cupl"), {QStringLiteral("-jxm1"), QStringLiteral("-u"), library, file})) return QString();
+    if (!extra.isEmpty() && !runTool(extra.first(), extra.mid(1))) return QString();
+    static const QRegularExpression nameField(QStringLiteral("(?im)^\\s*Name\\s+(\\w+)"));
+    const QString name = nameField.match(text).captured(1);
+    for (const QString &entry : QDir(folder).entryList(QDir::Files)) {
+        const QFileInfo info(entry);
+        const QString suffix = info.suffix().toLower();
+        if (info.completeBaseName().compare(name, Qt::CaseInsensitive) == 0 &&
+            (suffix == QStringLiteral("jed") || suffix == QStringLiteral("pof")))
+            return QDir(folder).filePath(entry);
+    }
+    return QString();
+}
+
+// Waits for the job of a File > New Project from JED/POF report window.
+bool waitForRecovery(RecoverReportDialog *dialog, int timeoutMs = 300000) {
+    if (!dialog || !dialog->job()) return false;
+    RecoverJob *job = dialog->job();
+    if (job->isRunning()) {
+        QEventLoop loop;
+        QTimer timer;
+        timer.setSingleShot(true);
+        QObject::connect(&timer, &QTimer::timeout, &loop, &QEventLoop::quit);
+        QObject::connect(job, &RecoverJob::finished, &loop, &QEventLoop::quit);
+        timer.start(timeoutMs);
+        loop.exec();
+    }
+    QApplication::processEvents();
+    return !job->isRunning();
+}
+
+// File > New Project from JED/POF on a fuse map compiled from `text`: the
+// project files exist, its source opens as the project and the validation
+// passes.
+bool checkRecoveredProject(MainWindow &win, const QString &folder, const QString &label,
+                           const QString &file, const QString &text, const QString &library,
+                           const QStringList &projectFiles, const QString &device = QString()) {
+    const QString work = QDir(folder).filePath(label + QStringLiteral(" src"));
+    const QString map = compileFuseMap(work, file, text, library);
+    const QByteArray desc = QStringLiteral("New Project from JED/POF: %1 project validates").arg(label).toUtf8();
+    if (map.isEmpty()) return check(false, desc.constData(), QStringLiteral("cupl wrote no fuse map"));
+    RecoverRequest request;
+    request.fuseMap = map;
+    request.folder = RecoverJob::defaultFolder(map);
+    request.device = device;
+    RecoverReportDialog *dialog = win.startRecoverProject(request);
+    const bool done = waitForRecovery(dialog);
+    const RecoverResult result = dialog->job()->result();
+    QStringList missing;
+    for (const QString &name : projectFiles)
+        if (!QFileInfo::exists(QDir(request.folder).filePath(name))) missing << name;
+    QFile manifest(QDir(request.folder).filePath(QStringLiteral("project.json")));
+    const QJsonObject recorded = manifest.open(QIODevice::ReadOnly)
+        ? QJsonDocument::fromJson(manifest.readAll()).object() : QJsonObject();
+    CodeEditor *editor = win.currentEditor();
+    const bool ok = done && result.outcome == RecoverResult::Outcome::Project && missing.isEmpty() &&
+                    result.validation.startsWith(QStringLiteral("PASS:")) &&
+                    recorded.value(QStringLiteral("validation")).toString() == result.validation &&
+                    QFileInfo::exists(QDir(request.folder).filePath(QStringLiteral("validate.log"))) &&
+                    editor && QFileInfo(editor->filePath()) == QFileInfo(result.source) &&
+                    QFileInfo(win.projectPath()) == QFileInfo(result.source) &&
+                    dialog->reportText().contains(QStringLiteral("PASS")) &&
+                    (device.isEmpty() || recorded.value(QStringLiteral("decoder")).toString() == device);
+    const bool passed = check(ok, desc.constData(),
+                              QStringLiteral("outcome %1, missing [%2], validation '%3', error '%4', editor '%5'\n%6")
+                                  .arg(int(result.outcome)).arg(missing.join(QLatin1Char(' ')), result.validation,
+                                       result.error, editor ? editor->filePath() : QString(), dialog->reportText()));
+    dialog->close();
+    win.closeProject();
+    return passed;
+}
+
+bool checkRecoverProjects(MainWindow &win, const QString &examplesDir, const QString &library) {
+    bool ok = true;
+    QTemporaryDir temp;
+    // A folder with a space, as in "My Designs".
+    const QString folder = QDir(temp.path()).filePath(QStringLiteral("fuse maps"));
+    QDir().mkpath(folder);
+
+    // The default folder is <name>-recovered beside the map, then
+    // <name>-recovered-2 when that has files; a file or a folder with files
+    // is refused.
+    const QString map = QDir(folder).filePath(QStringLiteral("board.jed"));
+    const QString first = QDir(folder).filePath(QStringLiteral("board-recovered"));
+    QDir().mkpath(first);
+    const bool emptyOk = RecoverJob::defaultFolder(map) == first && RecoverJob::folderProblem(first).isEmpty();
+    QFile marker(QDir(first).filePath(QStringLiteral("keep.txt")));
+    if (marker.open(QIODevice::WriteOnly)) marker.close();
+    ok &= check(emptyOk && !RecoverJob::folderProblem(first).isEmpty() &&
+                    !RecoverJob::folderProblem(marker.fileName()).isEmpty() &&
+                    RecoverJob::defaultFolder(map) == QDir(folder).filePath(QStringLiteral("board-recovered-2")),
+                "New Project from JED/POF picks a new or empty folder beside the map");
+    {
+        RecoverRequest initial;
+        initial.fuseMap = QDir(folder).filePath(QStringLiteral("other.pof"));
+        RecoverProjectDialog dialog(&win.deviceLibrary(), initial, &win);
+        const RecoverRequest r = dialog.request();
+        ok &= check(r.folder == QDir(folder).filePath(QStringLiteral("other-recovered")) && r.validate &&
+                        r.device.isEmpty() && dialog.findChild<QLineEdit *>(QStringLiteral("RecoverDevice")),
+                    "New Project from JED/POF dialog proposes the folder and validates by default", r.folder);
+    }
+
+    // A GAL: a CUPL project with test vectors.
+    QFile barrel(QDir(examplesDir).filePath(QStringLiteral("BARREL22.PLD")));
+    if (barrel.open(QIODevice::ReadOnly)) {
+        ok &= checkRecoveredProject(win, folder, QStringLiteral("g22v10"), QStringLiteral("BARREL22.PLD"),
+                                    QString::fromUtf8(barrel.readAll()), library,
+                                    {QStringLiteral("recovered.pld"), QStringLiteral("recovered.si"),
+                                     QStringLiteral("original.jed"), QStringLiteral("project.json"),
+                                     QStringLiteral("validate.py"), QStringLiteral("recovered.jed")});
+    } else {
+        ok &= check(false, "BARREL22.PLD for New Project from JED/POF");
+    }
+
+    static const char header[] = "Name %1; Partno 00; Date 01/01/26; Revision 01; Designer test; "
+                                 "Company LinCUPL; Assembly none; Location none;\nDevice %2;\n";
+    // A PAL map without a header needs its device: jedsim's message, then
+    // the project with -d.
+    if (!ToolPaths::findExecutable(QStringLiteral("csim")).isEmpty()) {
+        const QString work = QDir(folder).filePath(QStringLiteral("pal src"));
+        const QString pal = compileFuseMap(work, QStringLiteral("pal.pld"),
+            QString::fromLatin1(header).arg(QStringLiteral("pal"), QStringLiteral("p16l8")) +
+                QStringLiteral("pin 2 = a; pin 3 = b; pin 4 = c; pin 17 = y; pin 18 = z;\n"
+                               "y = a & b # !c;\nz = a $ c;\n"), library);
+        QFile in(pal);
+        QByteArray stripped;
+        if (in.open(QIODevice::ReadOnly)) {
+            for (const QByteArray &line : in.readAll().split('\n'))
+                if (!line.startsWith("Device") && !line.startsWith("N DEVICE")) stripped += line + '\n';
+        }
+        const QString headerless = QDir(work).filePath(QStringLiteral("headerless.jed"));
+        QFile out(headerless);
+        if (out.open(QIODevice::WriteOnly)) out.write(stripped);
+        out.close();
+        RecoverRequest request;
+        request.fuseMap = headerless;
+        request.folder = RecoverJob::defaultFolder(headerless);
+        RecoverReportDialog *dialog = win.startRecoverProject(request);
+        const bool done = waitForRecovery(dialog);
+        auto *retry = dialog->findChild<QPushButton *>(QStringLiteral("RecoverRetry"));
+        const RecoverResult result = dialog->job()->result();
+        ok &= check(!pal.isEmpty() && done && result.outcome == RecoverResult::Outcome::Failed &&
+                        result.error.contains(QStringLiteral("jedsim")) && retry && retry->isVisible() &&
+                        dialog->reportText().contains(QStringLiteral("choose the device")) &&
+                        !QFileInfo::exists(request.folder),
+                    "New Project from JED/POF shows jedsim's error for a PAL map without a device",
+                    result.error + QLatin1Char('\n') + dialog->reportText());
+        dialog->close();
+        // The same map read as a p16l8.
+        RecoverRequest named = request;
+        named.fuseMap = headerless;
+        named.device = QStringLiteral("p16l8");
+        named.folder = RecoverJob::defaultFolder(named.fuseMap);
+        RecoverReportDialog *again = win.startRecoverProject(named);
+        const bool againDone = waitForRecovery(again);
+        const RecoverResult second = again->job()->result();
+        ok &= check(againDone && second.outcome == RecoverResult::Outcome::Project &&
+                        second.validation.startsWith(QStringLiteral("PASS:")) &&
+                        second.manifest.value(QStringLiteral("decoder")).toString() == QStringLiteral("p16l8"),
+                    "New Project from JED/POF reads a PAL map as the chosen device",
+                    second.validation + second.error);
+        again->close();
+        win.closeProject();
+        // Cancel stops the job at once.
+        named.folder = RecoverJob::defaultFolder(named.fuseMap);
+        RecoverReportDialog *stopped = win.startRecoverProject(named);
+        auto *cancel = stopped->findChild<QPushButton *>(QStringLiteral("RecoverCancel"));
+        if (cancel && cancel->isVisible()) cancel->click();
+        QApplication::processEvents();
+        ok &= check(cancel && !stopped->job()->isRunning() &&
+                        stopped->job()->result().outcome == RecoverResult::Outcome::Cancelled &&
+                        stopped->reportText().contains(QStringLiteral("Cancelled")),
+                    "Cancel stops New Project from JED/POF", stopped->reportText());
+        stopped->close();
+    }
+
+    // An ATF1502 (fit1502) and, if max7fit is there, a MAX 7000 design.
+    static const char logic[] = "pin = a; pin = b; pin = c; pin = clk;\npin = y; pin = z; pin = q;\n"
+                                "y = a $ b $ c;\nz = (a # b) & (b # c);\nq.d = a & !q; q.ck = clk;\n";
+    const QStringList cuplFiles = {QStringLiteral("recovered.pld"), QStringLiteral("original.jed"),
+                                   QStringLiteral("project.json"), QStringLiteral("recovered.jed")};
+    if (!ToolPaths::findExecutable(QStringLiteral("fit1502")).isEmpty()) {
+        ok &= checkRecoveredProject(win, folder, QStringLiteral("f1502"), QStringLiteral("cpld.pld"),
+                                    QString::fromLatin1(header).arg(QStringLiteral("cpld"), QStringLiteral("f1502plcc44")) +
+                                        QString::fromLatin1(logic), library, cuplFiles);
+    }
+    if (!ToolPaths::findExecutable(QStringLiteral("max7fit")).isEmpty()) {
+        ok &= checkRecoveredProject(win, folder, QStringLiteral("epm7032s"), QStringLiteral("max.pld"),
+                                    QString::fromLatin1(header).arg(QStringLiteral("max"), QStringLiteral("epm7032splcc44")) +
+                                        QString::fromLatin1(logic), library,
+                                    {QStringLiteral("recovered.pld"), QStringLiteral("original.pof"),
+                                     QStringLiteral("project.json"), QStringLiteral("recovered.pof")});
+    }
+
+    // A part without a project target: the LC4032ZC in the 56-ball BGA,
+    // which has no CUPL entry. The report offers HDL; Export Verilog writes
+    // it into the folder and opens it.
+    if (!ToolPaths::findExecutable(QStringLiteral("machfitr")).isEmpty()) {
+        const QString work = QDir(folder).filePath(QStringLiteral("bga src"));
+        const QString bga = compileFuseMap(work, QStringLiteral("small.pld"),
+            QString::fromLatin1(header).arg(QStringLiteral("small"), QStringLiteral("lc4032zc-tq48")) +
+                QString::fromLatin1(logic), library,
+            {QStringLiteral("machfitr"), QStringLiteral("small.pla"), QStringLiteral("-dev"), QStringLiteral("LC4032ZC-M56")});
+        RecoverRequest request;
+        request.fuseMap = bga;
+        request.folder = QDir(folder).filePath(QStringLiteral("bga recovered"));
+        RecoverReportDialog *dialog = win.startRecoverProject(request);
+        bool done = waitForRecovery(dialog);
+        auto *verilog = dialog->findChild<QPushButton *>(QStringLiteral("RecoverExportVerilog"));
+        const RecoverResult refused = dialog->job()->result();
+        const bool offered = !bga.isEmpty() && done && refused.outcome == RecoverResult::Outcome::Refused &&
+                             verilog && verilog->isVisible() && refused.error.contains(QStringLiteral("no CUPL device entry")) &&
+                             dialog->reportText().contains(QStringLiteral("no CUPL device entry"));
+        ok &= check(offered, "New Project from JED/POF offers HDL for a map without a project target",
+                    refused.error + QLatin1Char('\n') + dialog->reportText());
+        if (offered) {
+            verilog->click();
+            done = waitForRecovery(dialog);
+            const RecoverResult hdl = dialog->job()->result();
+            QFile written(hdl.source);
+            const bool read = written.open(QIODevice::ReadOnly);
+            CodeEditor *editor = win.currentEditor();
+            ok &= check(done && hdl.outcome == RecoverResult::Outcome::Hdl && read &&
+                            written.readAll().contains("module") &&
+                            QFileInfo(hdl.source).absolutePath() == QFileInfo(request.folder).absoluteFilePath() &&
+                            editor && QFileInfo(editor->filePath()) == QFileInfo(hdl.source),
+                        "Export Verilog writes the HDL into the folder and opens it",
+                        hdl.source + hdl.error);
+        }
+        dialog->close();
+    }
+    return ok;
 }
 
 // The pins of a File > New Project dialog for `device` with `outputs`
@@ -2042,6 +2297,21 @@ int run() {
                 allOk &= checkNewProjectCompiles(win, newDir.path(), fitted);
             }
             if (!previousProject.isEmpty()) win.openProject(previousProject);
+        }
+
+        // 7e. File > New Project from JED/POF: fuse maps compiled here
+        // become validated projects; a map without a project target
+        // offers HDL.
+        if (!examplesDir.isEmpty() && !ToolPaths::findExecutable(QStringLiteral("jedsim")).isEmpty() &&
+            !ToolPaths::findExecutable(QStringLiteral("jedcompare")).isEmpty()) {
+            const QString previousProject = win.projectPath();
+            win.closeProject();
+            const QString library = win.deviceLibrary().libraryPath().isEmpty()
+                ? ToolPaths::activeDeviceLibrary() : win.deviceLibrary().libraryPath();
+            allOk &= checkRecoverProjects(win, examplesDir, library);
+            if (!previousProject.isEmpty()) win.openProject(previousProject);
+        } else {
+            std::fprintf(stdout, "[INFO] jedsim, jedcompare or the test designs missing; skipped New Project from JED/POF.\n");
         }
 
         // 8. Test Wizard-generated .PLD + .SI with Device-Independent Compile & Simulate + Backpin -f

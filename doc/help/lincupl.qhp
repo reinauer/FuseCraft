@@ -16,6 +16,7 @@
                         <section title="Simulating" ref="getting-started.html#simulate"/>
                         <section title="Waveforms" ref="getting-started.html#linsim"/>
                         <section title="New Project" ref="getting-started.html#new-project"/>
+                        <section title="New Project from JED/POF" ref="getting-started.html#from-fuse-map"/>
                         <section title="Projects" ref="getting-started.html#projects"/>
                         <section title="Device library, paths and fonts" ref="getting-started.html#settings"/>
                         <section title="Tools menu" ref="getting-started.html#tools"/>
@@ -155,6 +156,7 @@
             </section>
         </toc>
         <keywords>
+            <keyword name="New Project from JED/POF" ref="getting-started.html#from-fuse-map"/>
             <keyword name="PALASM" ref="palasm.html"/>
             <keyword name="GALasm" ref="galasm.html"/>
             <keyword name="galette" ref="galasm.html"/>

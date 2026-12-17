@@ -2141,6 +2141,12 @@ family of the map selects the target:
 | GAL, PAL and other maps that export as native CUPL | CUPL, compiled by `cupl -jxm1` and checked by `csim -f` with test vectors |
 | any other (MAX 5000 and 9000, ispLSI, FLASH370, XC7300, CoolRunner-II, classic EPLDs, ATF150x BE) | refused; export HDL with `--equations --format=vhdl --profile=portable` |
 
+In the IDE, **File > New Project from JED/POF** runs this command, then
+the checks of `validate.py` with the programs that come with LinCUPL (no
+Python needed), shows the result and opens the recovered source; for a
+refused family it offers the HDL export
+(`doc/help/getting-started.html`, *New Project from JED/POF*).
+
 The older forms `--equations --pld --project` and `--equations
 --format=vhdl --profile=native --project` still work. `--labels` and
 `--pins FILE` name the pins as for an export.
