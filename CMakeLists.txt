@@ -708,6 +708,9 @@ add_test(NAME macos_cli_install COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT
 add_test(NAME package_contents COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/package_contents.py" "${CMAKE_BINARY_DIR}" "$<CONFIG>")
 set_tests_properties(package_contents PROPERTIES TIMEOUT 300)
+# LinCUPL's error message catalog explains every message the tools print.
+add_test(NAME error_catalog COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/error_catalog.py")
 if(LINCUPL_BUILD_WEB)
     add_subdirectory(src/webcupl)
 endif()

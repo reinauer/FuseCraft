@@ -576,7 +576,6 @@ void EnvironmentPathsDialog::refreshDetectedTools() {
     lines << fmt(QStringLiteral("backpin"), ToolPaths::findExecutable(QStringLiteral("backpin")));
     lines << fmt(QStringLiteral("linsim"), ToolPaths::findExecutable(QStringLiteral("linsim")));
     lines << fmt(QStringLiteral("Atmel.cat"), ToolPaths::findAtmelCat());
-    lines << fmt(QStringLiteral("CuplErr.txt"), ToolPaths::findCuplErrTxt());
     m_statusLabel->setText(lines.join(QStringLiteral("<br/>")));
 
     ToolPaths::setCustomBinDir(prevBin);

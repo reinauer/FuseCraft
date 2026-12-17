@@ -1173,7 +1173,7 @@ int run() {
 
         const DeviceInfo g16 = mergedLib.findDevice(QStringLiteral("g16v8a"));
         allOk &= check(g16.isValid() && g16.pins == 20 && g16.fuses == 2194 && g16.productTerms == 64,
-                       "lincupl.dl g16v8a metadata (20 pins, 2194 fuses, 64 pterms, GAL DIP)",
+                       "lincupl.dl g16v8a metadata (20 pins, 2194 fuses, 64 pterms)",
                        QStringLiteral("pins=%1 fuses=%2 pterms=%3 cat=%4 pkg=%5")
                            .arg(g16.pins).arg(g16.fuses).arg(g16.productTerms)
                            .arg(g16.category, g16.packageGroup));
@@ -1205,20 +1205,20 @@ int run() {
         }
     }
 
-    // 2. Verify CuplErr.txt catalog loading & diagnostic parsing
-    const QString errTxtPath = ToolPaths::findCuplErrTxt();
-    allOk &= check(!errTxtPath.isEmpty(), "Locate CuplErr.txt error catalog", errTxtPath);
+    // 2. Verify the built-in error catalog (LinCUPL's own, error_catalog.txt)
     ErrorCatalog errCat;
     {
         QString err;
-        allOk &= check(errCat.loadCatalog(errTxtPath, &err) && errCat.entries().size() >= 100,
-                       "Load CuplErr.txt entries (>= 100)",
+        allOk &= check(errCat.loadBuiltinCatalog(&err) && errCat.entries().size() >= 150,
+                       "Load the built-in error catalog (>= 150 entries)",
                        err.isEmpty() ? QString::number(errCat.entries().size()) : err);
         const CuplErrorEntry e07 = errCat.lookup(QStringLiteral("0007ca"));
         const CuplErrorEntry e19 = errCat.lookup(QStringLiteral("0019sa"));
-        const CuplErrorEntry ek7 = errCat.lookup(QStringLiteral("[0007w]"));
-        allOk &= check(e07.isValid() && e19.isValid() && ek7.isValid() && ek7.code == QStringLiteral("0007ck"),
-                       "Lookup compiler, simulator, and kernel shorthand error codes");
+        const CuplErrorEntry ek5 = errCat.lookup(QStringLiteral("[0005f]"));
+        const CuplErrorEntry eInt = errCat.lookup(QStringLiteral("1034ca"));
+        allOk &= check(e07.isValid() && e19.isValid() && ek5.isValid() && ek5.code == QStringLiteral("0005ck") &&
+                           eInt.isValid() && eInt.severity == QStringLiteral("Fatal"),
+                       "Lookup compiler, simulator, kernel shorthand and internal error codes");
     }
 
     // 3. Verify Compiler & Simulator option flag generation
@@ -2079,9 +2079,15 @@ int run() {
                 if (d.name == QStringLiteral("T7442") && d.params.size() == 14) hasT7442 = true;
                 if (d.name == QStringLiteral("Ten_Bit_Counter") && d.params.size() == 10) hasCounter = true;
             }
-            allOk &= check(hasT7442 && hasCounter,
-                           "Discover shipped Macro/*.MAC libraries (T7442/14, Ten_Bit_Counter/10)",
-                           QString::number(shipped.size()));
+            // WinCUPL's macro libraries, there when wincupl-extract-data
+            // has put them in share/lincupl/Macro
+            if (ToolPaths::findMacroDir().isEmpty()) {
+                std::fprintf(stdout, "[INFO] no Macro/*.MAC libraries; macro discovery check skipped\n");
+            } else {
+                allOk &= check(hasT7442 && hasCounter,
+                               "Discover Macro/*.MAC libraries (T7442/14, Ten_Bit_Counter/10)",
+                               QString::number(shipped.size()));
+            }
 
             const QString tmPld = QDir(tempDir.path()).filePath(QStringLiteral("TBLMAC.PLD"));
             QFile tf(tmPld);

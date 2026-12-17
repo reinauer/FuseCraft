@@ -1,0 +1,1277 @@
+LinCUPL error catalog
+
+The explanations below were written for LinCUPL from its own messages and
+the code that reports them. Each entry starts with the message number and
+module letters the tools print in square brackets, followed by the message
+text exactly as it appears in LinCUPL's message tables. The test
+tests/error_catalog.py keeps this file in step with the sources: it fails
+when a message is added, removed or reworded without a matching change
+here.
+
+Modules: cx preprocessor, ca parser, cb expander, cm minimizer, cc fuse
+map and output files, ck compiler driver (fitters), sa simulator, sk
+simulator driver, bp backpin, ba cbld. Numbers of 1000 and more are
+internal checks and are listed once per module as 10xx.
+
+0001cx  could not open:
+Fatal. The preprocessor could not open the file named after the message:
+the design source, one of its work files (.mx, the CA temporary file,
+fuse.tmp) or a file named by $INCLUDE. An $INCLUDE file that is missing
+is reported without stopping the preprocessor; the other cases stop it.
+Hint: Check the file name and that the file exists. Bare $INCLUDE names
+are looked for next to the design and in the library directories. Make
+sure the design directory is writable.
+
+0002cx  could not execute program:
+Fatal. LinCUPL's preprocessor runs no other program and does not report
+this number; the text is kept so that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug with the design attached.
+
+0003cx  no label given for command
+Error. A $DEFINE, $UNDEF, $IFDEF, $IFNDEF or $INCLUDE directive has no
+name after it. The directive is ignored.
+Hint: Put the symbol or file name on the same line as the directive.
+
+0004cx  already defined:
+Error. $DEFINE names a symbol that is already defined. The new
+definition is ignored and the first one stays in effect.
+Hint: Remove the second $DEFINE, or $UNDEF the symbol before defining it
+again.
+
+0005cx  string error
+Fatal. A text buffer of the preprocessor overflowed: the body of a
+$MACRO or $REPEAT, the text of a macro expansion, or the combined text of
+all $DEFINE names and values is too long.
+Hint: Split large $REPEAT or $MACRO bodies, or use fewer or shorter
+$DEFINE values.
+
+0006cx  $else without $ifdef
+Error. A $ELSE appears outside a $IFDEF or $IFNDEF block, or after the
+block already had one. The directive is ignored.
+Hint: Check that every $ELSE belongs to an open $IFDEF or $IFNDEF.
+
+0007cx  $endif without $ifdef
+Fatal. A $ENDIF appears with no open $IFDEF or $IFNDEF block.
+Hint: Remove the extra $ENDIF or add the missing $IFDEF.
+
+0008cx  $ifdef nesting too deep
+Error. Conditional blocks are nested more than 12 levels deep. The extra
+level is ignored, so the text that follows may be kept or dropped
+differently than intended.
+Hint: Flatten the conditions, for example by combining them in one
+$DEFINE.
+
+0009cx  missing $endif
+Error. The file ended while a $IFDEF or $IFNDEF block was still open.
+Hint: Add the $ENDIF that closes the block.
+
+0010cx  invalid preprocessor command:  $
+Error. A word that starts with $ is not a directive the preprocessor
+knows. The detail shows the word without its $.
+Hint: Check the spelling. LinCUPL knows $DEFINE, $UNDEF, $IFDEF, $IFNDEF,
+$ELSE, $ENDIF, $INCLUDE, $REPEAT, $REPEND, $MACRO and $MEND.
+
+0011cx  disk write error:
+Fatal. Writing the preprocessor output (the named temporary file)
+failed.
+Hint: Check that the disk is not full and that the design directory is
+writable.
+
+0012cx  out of memory:
+Fatal. The preprocessor could not allocate memory for the task named in
+the detail.
+Hint: Close other programs or simplify large macros and repeats.
+
+0013cx  illegal character:
+Fatal. The source contains a byte the preprocessor does not accept, such
+as a character outside 7-bit ASCII; the detail shows it. Outside macro
+text some control characters are reported without stopping the
+preprocessor, with their hexadecimal code.
+Hint: Remove the character or save the file as plain ASCII text.
+
+0014cx  unexpected symbol:
+Fatal. A $MACRO, $REPEAT, FUSE statement or arithmetic expression does
+not have the form the preprocessor expects; the detail shows the word
+it found.
+Hint: Check the syntax of the statement at the reported line.
+
+0015cx  Repeat nesting too deep
+Fatal. More than two $REPEAT loops are nested.
+Hint: Use at most two nested $REPEAT loops; write a macro for deeper
+structures.
+
+0016cx  duplicate Macro function name:
+Error. LinCUPL's preprocessor does not report this number at present;
+the text is kept so that the numbering stays the same.
+Hint: Give every $MACRO a different name.
+
+0017cx  missing Macro name
+Fatal. A $MACRO line has no name for the macro.
+Hint: Write the name, and then any parameters, after $MACRO.
+
+0018cx  incorrect number of parameters
+Fatal. A macro call passes more arguments than the macro has parameters.
+Hint: Compare the call with the parameter list of the $MACRO.
+
+0019cx  out of range
+Fatal. A list of the preprocessor is full: either the design has more
+FUSE statements than the preprocessor keeps, or a $REPEAT variable has
+too many values.
+Hint: Use fewer FUSE statements or smaller $REPEAT ranges.
+
+0020cx  internal stack overflow
+Fatal. An arithmetic expression in a $REPEAT or macro body is nested too
+deeply to evaluate.
+Hint: Simplify the expression.
+
+0021cx  expression contains undefined symbol:
+Fatal. An arithmetic expression uses a name that is not a $REPEAT
+variable (LOG is the only function allowed).
+Hint: Check the spelling of the variable, and that the expression is
+inside the $REPEAT that declares it.
+
+0022cx  invalid library access key
+Fatal. The preprocessor does not read the device library and does not
+report this number; the text is kept so that the numbering stays the
+same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0023cx  invalid library interface
+Fatal. Not reported by LinCUPL's preprocessor; kept for numbering only.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0024cx  bad library file:
+Fatal. Not reported by LinCUPL's preprocessor; kept for numbering only.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0025cx  unexpected end-of-file
+Fatal. The file ended inside a statement the preprocessor was reading,
+such as a $MACRO or $REPEAT body or a macro call.
+Hint: Add the missing $MEND or $REPEND, or the end of the statement.
+
+0026cx  reached end-of-file before ending comment
+Fatal. A comment opened with /* is never closed.
+Hint: Add the */ that ends the comment; the reported line is where the
+preprocessor was when the file ended.
+
+0027cx  invalid syntax for preprocessor command:
+Fatal. A $REPEAT line has text the preprocessor does not accept after
+its value list.
+Hint: Write the line as $REPEAT name = [values] with only a comment
+after it.
+
+0028cx  too many defined parameters for macro (max 30):
+Fatal. A $MACRO declares more than 30 parameters.
+Hint: Split the macro, or pass fewer parameters.
+
+10xxcx  program error:
+Fatal. The preprocessor found its own state inconsistent. The number
+tells which check failed; most of them stop the preprocessor.
+Hint: This is a LinCUPL bug. Report it with the design that causes it.
+
+0001ca  could not open:
+Fatal. The parser could not open the file named after the message: the
+preprocessed source, the device library, the listing, the .oed file or
+declare.def. Failure to create its own output file is reported as an
+error.
+Hint: Check that the file exists and that the design directory is
+writable. For the library, check the library path in the settings.
+
+0002ca  invalid number:
+Error. A number has a digit that is not valid in its base, or the index
+of a name in a [name0..7] range is not a number.
+Hint: Check the base prefix ('b', 'o', 'd', 'h') and the digits.
+
+0003ca  invalid library access key
+Fatal. The device library file is protected with an access key that
+LinCUPL does not accept.
+Hint: Use a library built for LinCUPL, such as lincupl.dl.
+
+0004ca  invalid library interface
+Fatal. LinCUPL's parser does not report this number; the text is kept so
+that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0005ca  bad library file:
+Fatal. The device library could not be read: its header is not that of
+a device library or a device entry is damaged.
+Hint: Check that the library path names a .dl device library and that
+the file is complete.
+
+0006ca  device not in library:
+Fatal. The device named in the DEVICE statement or on the command line
+is not in the device library.
+Hint: Check the device mnemonic, or choose another library.
+
+0007ca  invalid syntax:
+Error. The statement does not follow the CUPL grammar at the marked
+place; the detail shows the word found there. Some cases, such as an
+unexpected end of the file, stop the parser.
+Hint: Check the statement for a missing operator, semicolon or bracket.
+
+0008ca  too many errors
+Fatal. One source line produced so many messages that the parser
+gave up.
+Hint: Fix the first message on the line; the others often follow from
+it.
+
+0009ca  missing symbol:
+Error. The grammar needs a symbol here that is not there, such as ';'
+or '='; the detail names it.
+Hint: Add the missing symbol at the marked place.
+
+0010ca  vector too wide
+Error. LinCUPL's parser does not report this number; the text is kept so
+that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0011ca  expression already assigned to:
+Error. The variable already has an equation; a second one would replace
+it.
+Hint: Combine the equations, or write APPEND before the second one to
+OR it with the first.
+
+0012ca  vector size mismatch:
+Error. The two sides do not have the same number of elements: a PIN or
+NODE statement lists more or fewer numbers than names, or a list is
+assigned a value of another width.
+Hint: Count the elements on both sides.
+
+0013ca  undefined function:
+Error. An expression calls a FUNCTION that is not declared, or that has
+no body.
+Hint: Declare the function before the call, and check its spelling.
+
+0014ca  variable already declared:
+Error. A name (with this extension) is declared twice.
+Hint: Remove or rename the second declaration.
+
+0015ca  out of memory:
+Fatal. The parser could not allocate memory. The same message appears
+when declare.def ends in the middle of an entry.
+Hint: Simplify the design, or check declare.def if the design uses
+DECLARE.
+
+0016ca  invalid number of function arguments:
+Error. A FUNCTION call passes fewer arguments than the function body
+uses (detail 1) or more than it uses (detail 2).
+Hint: Compare the call with the function's parameter list.
+
+0017ca  disk write error:
+Fatal. Writing the parser output or the listing failed.
+Hint: Check that the disk is not full and that the directory is
+writable.
+
+0018ca  intermediate var not assigned an expression:
+Error. An equation uses a variable that never gets an equation of its
+own.
+Hint: Give the variable an equation, or use a pin or node instead.
+
+0019ca  indexed and non-indexed vars in range or match expression
+Warning. A range or match compares a list that mixes indexed names (A0,
+A1) with plain names. The bits are taken in list order.
+Hint: Use only indexed names, or only plain names, in such lists.
+
+0020ca  index too large for range or match operation
+Error. A name in a range or match has an index above 31.
+Hint: Use names with indexes from 0 to 31 in range and match
+expressions.
+
+0021ca  header item already declared
+Error. A header statement (such as NAME, DATE or DEVICE) appears twice.
+Hint: Keep one of each header item.
+
+0022ca  missing header item(s)
+Warning. One or more of the standard header items (such as PARTNO, DATE,
+DESIGNER or COMPANY) are missing. LinCUPL writes xxxxxx in their place
+in the output files.
+Hint: Add the missing items to the header.
+
+0023ca  invalid range arguments:
+Error. The values of a range or match cannot be used. "match" means the
+list gives no bit to compare; "always true (in range)" means the range
+covers every value.
+Hint: Check the list and the bounds of the range.
+
+0024ca  range or match number larger than variable list
+Error. LinCUPL's parser does not report this number; the text is kept so
+that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0025ca  range minimization error
+Error. Reducing a range to product terms left no usable term, for
+example because it covers every value.
+Hint: Check the bounds of the range.
+
+0026ca  invalid table statement
+Error. A TABLE row gives more than one output value, or the TABLE has no
+input or output values.
+Hint: Write each row as input => output, with one value on each side.
+
+0027ca  invalid present state number
+Error. PRESENT is not followed by exactly one state number.
+Hint: Write one number after PRESENT.
+
+0028ca  invalid next state number
+Error. NEXT is not followed by exactly one state number.
+Hint: Write one number after NEXT.
+
+0029ca  invalid flip-flop type for sequence statement:
+Error. The state register named in the detail uses a register type that
+a SEQUENCE statement of this kind cannot drive.
+Hint: Use SEQUENCE, SEQUENCED, SEQUENCEJK, SEQUENCERS or SEQUENCET to
+match the register type of the device.
+
+0030ca  intermediate dependent on itself:
+Fatal. A variable is defined, directly or through other variables, in
+terms of itself.
+Hint: Break the loop, for example by using a node or a register.
+
+0031ca  invalid minimization level:
+Error. The m option has no digit after it, or one outside 0 to 4.
+Hint: Use -m0 to -m4.
+
+0032ca  invalid next state:  'h'
+Error. A NEXT names a state (shown in hexadecimal) for which the
+SEQUENCE has no PRESENT block.
+Hint: Add the state or correct the number.
+
+0033ca  multiple asynchronous defaults for state:  'h'
+Error. The state (hexadecimal) has more than one default for its
+asynchronous outputs.
+Hint: Keep one DEFAULT for the state.
+
+0034ca  multiple synchronous defaults for state:  'h'
+Error. The state (hexadecimal) has more than one default next state.
+Hint: Keep one DEFAULT for the state.
+
+0035ca  multiple unconditional statements for state:  'h'
+Error. The state (hexadecimal) has more than one unconditional
+statement, or one together with a default.
+Hint: Keep one unconditional NEXT or OUT per state.
+
+0036ca  device does not support synchronous state machines:
+Fatal. The design has a SEQUENCE statement, but the device has no
+registers that can hold the state.
+Hint: Choose a registered device, or write the logic as equations.
+
+0037ca  duplicate present state:  'h'
+Error. Two PRESENT blocks name the same state (hexadecimal).
+Hint: Merge the two blocks.
+
+0038ca  target device not specified
+Fatal. No device was given in the source or on the command line.
+Hint: Add a DEVICE statement or choose a device for the project.
+
+0039ca  line exceeds maximum length
+Fatal. A source line is longer than 256 columns (tabs counted as spaces
+up to the next multiple of eight), or a name or string is too long.
+Hint: Break the line.
+
+0040ca  invalid or duplicate header name:
+Fatal. The NAME is missing, cannot be used as a file name, or is the
+name of another design in the same source. The parser stops.
+Hint: Give the design a NAME that is a valid file name.
+
+0041ca  don't care(s) not allowed for decimal number, treated as 0
+Warning. A decimal number contains X. Don't-care digits are only allowed
+in binary, octal and hexadecimal numbers; the X is read as 0.
+Hint: Write the number in binary or hexadecimal.
+
+0042ca  range or match list completely don't cared, decoded to 0
+Warning. Every bit of the value in a range or match is a don't care, so
+the term matches nothing useful and is decoded as 0.
+Hint: Check the value; at least one bit must be 0 or 1.
+
+0043ca  invalid GROUP name:
+Error. LinCUPL's parser does not report this number; the text is kept so
+that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0044ca  unexpected end-of-file
+Fatal. LinCUPL reports an early end of the file as invalid syntax
+instead, so this number does not appear at present.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0045ca  reached end-of-file before ending comment
+Fatal. A comment opened with /* is never closed.
+Hint: Add the */ that ends the comment.
+
+0046ca  invalid DeMorgan level
+Error. A DEMORGAN statement gives no level, or one other than 0, 1 or 2.
+Hint: Use a level from 0 to 2.
+
+0047ca  vector size mismatch in comparison vector:
+Fatal. The two sides of an equality comparison have different numbers
+of elements.
+Hint: Make both lists the same width.
+
+0048ca  fixed polarity device, reset DeMorgan level to 0:
+Warning. A DeMorgan level was asked for an output whose polarity the
+device fixes, so the level is set to 0.
+Hint: Remove the DEMORGAN setting for this output, or choose a device
+with programmable polarity.
+
+0049ca  unknown DECLARE entity:
+Fatal. The entity of a DECLARE statement is not among those listed for
+it in declare.def.
+Hint: Check the spelling of the entity.
+
+0050ca  invalid register type conversion:
+Warning. A REGISTER_SELECT asks for a register type the device does not
+have. The setting is dropped.
+Hint: Choose a register type the device supports.
+
+0051ca  invalid Register_Select level
+Error. A REGISTER_SELECT statement gives no level, or one above 5.
+Hint: Use a level from 0 to 5.
+
+10xxca  program error:
+Fatal. The parser found its own state inconsistent. The number tells
+which check failed; nearly all of them stop the parser.
+Hint: This is a LinCUPL bug. Report it with the design that causes it.
+
+0001cb  could not open:
+Fatal. The expander could not open the device library or its output
+file. If the listing cannot be opened the expander goes on without it.
+Hint: Check the library path in the settings and that the design
+directory is writable.
+
+0002cb  could not execute program:
+Fatal. LinCUPL's expander does not report this number; the text is kept
+so that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0003cb  invalid file:
+Fatal. The intermediate file written by the parser is not in the
+expected format.
+Hint: Compile again. If it persists, report it as a LinCUPL bug.
+
+0004cb  missing or mismatched parentheses:
+Error. An expression read from the parser's intermediate file has
+unbalanced parentheses.
+Hint: Check the parentheses of the equation. If the source is correct,
+report it as a LinCUPL bug.
+
+0005cb  invalid library access key
+Fatal. The device library is protected with an access key that LinCUPL
+does not accept.
+Hint: Use a library built for LinCUPL, such as lincupl.dl.
+
+0006cb  invalid library interface
+Fatal. LinCUPL's expander does not report this number; the text is kept
+so that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0007cb  bad library file:
+Fatal. The device library, or the entry of the device in it, could not
+be read.
+Hint: Check that the library file is complete and is a .dl device
+library.
+
+0008cb  device not in library:
+Fatal. The device is not in the device library.
+Hint: Check the device mnemonic, or choose another library.
+
+0009cb  redeclared:
+Error. Two signals claim the same pin or node function of the device,
+usually because the same pin number is given twice.
+Hint: Give each signal its own pin or node.
+
+0010cb  invalid output:
+Error. An equation is written for a pin or node that has no output
+function in the device, such as an input-only pin.
+Hint: Move the output to a pin that can be an output.
+
+0011cb  unknown extension:
+Error. The extension is not defined for this device.
+Hint: Check the extension; the device's valid extensions can be listed
+with cbld -e.
+
+0012cb  invalid usage:
+Fatal. The pin or node number does not exist in the device, or the
+device has no function for this pin used with this extension.
+Hint: Check the pin number and extension against the device.
+
+0013cb  invalid output extension or usage:
+Error. The output cannot be used with this extension, or in this way, on
+this device.
+Hint: Check which extensions the pin supports.
+
+0014cb  invalid input:
+Error. The signal cannot be an input of this equation: the device has no
+path from it to this output, for example a feedback or clock that the
+architecture does not offer here.
+Hint: Use another pin, or change the output's architecture.
+
+0015cb  device not yet fully supported:
+Fatal. The library entry of the device is marked as not usable.
+Hint: Choose another device.
+
+0016cb  no expression assigned to:
+Error. The device needs an equation for this function and the design
+gives none. Printed as a note ("Please note") when the function only
+takes its default value, which does not stop the compile.
+Hint: Write an equation for the function, or check that the default is
+what you want.
+
+0017cb  out of memory:
+Fatal. The expander could not allocate memory.
+Hint: Simplify the design or close other programs.
+
+0018cb  missing flip-flop expression for:
+Error. A JK or SR flip-flop has an equation for only one of its two
+inputs. On the PAL22VP10 the message also appears when the register
+feedback of a pin is used while the pin is combinational.
+Hint: Give both inputs (for example .J and .K) an equation.
+
+0019cb  DeMorgan's theorem invoked for:
+Warning. The polarity of a JK or SR flip-flop input had to be inverted,
+so LinCUPL applied De Morgan's theorem to its equation.
+Hint: Check that the inverted equation is what you intend.
+
+0020cb  invalid mix of banked outputs:
+Error. Outputs of one bank must all use the same function (for example
+all registered), and this one differs.
+Hint: Move the output to another bank or make the bank consistent.
+
+0021cb  no expression allowed for:
+Error. The design gives an equation to a function that this device
+fixes, because the resource is already used for another output.
+Hint: Remove the equation, or move one of the outputs.
+
+0022cb  conflicting input architectures:
+Error. A pin is used both as a pin input and as register feedback where
+the device can select only one of them.
+Hint: Use only one form of the signal in the equations.
+
+0023cb  disk write error:
+Fatal. Writing the expander output failed.
+Hint: Check that the disk is not full and the directory is writable.
+
+0024cb  output defined for node which does not exist:
+Error. A NODE has no matching node in the device, or the node is already
+taken.
+Hint: Check the node declarations against the device.
+
+0025cb  output mutually excluded by previous output:
+Error. This output uses a resource that an earlier output already uses
+in a way that excludes it, such as the registered and combinational
+form of the same macrocell.
+Hint: Use only one of the two outputs.
+
+0026cb  disk read error, unexpected end of file:
+Fatal. The parser's intermediate file ended too early.
+Hint: Compile again. If it persists, report it as a LinCUPL bug.
+
+0027cb  Invalid output pin:
+Error. An equation is written for a pin that the device has as a
+dedicated input or clock pin.
+Hint: Move the output to an I/O pin.
+
+0028cb  shared term of %s acts on:
+Warning. LinCUPL only; it follows [0016cb] for the same output. The
+device has a single product term for this function (for example the one
+asynchronous reset and the one synchronous preset term of a GAL22V10)
+and the equation of the output named in the message drives it, so it
+acts on this output too.
+Hint: Give every output that shares the term the same equation, or none,
+to make this explicit.
+
+0029cb  no .ckmux, register clocks from pin %u:
+Warning. LinCUPL only. The PAL26V12 register has no .ckmux equation, so
+its clock selector picks the second clock pin (pin 4, CLK2/I3), in the
+fuse map as in the device. Older simulators clocked such registers from
+pin 1.
+Hint: Add a .ckmux equation naming pin 1 to clock the register from pin
+1, or one naming pin 4 to keep pin 4.
+
+10xxcb  program  error:
+Error. The expander found its own state inconsistent. The number tells
+which check failed; some stop the expander at once, the others end the
+compile with an error.
+Hint: This is a LinCUPL bug. Report it with the design that causes it.
+
+0000cm  program error:
+Fatal. The product-term sections of the intermediate file do not agree
+with their row counts or sizes.
+Hint: This is a LinCUPL bug. Report it with the design that causes it.
+
+0001cm  could not open:
+Fatal. The minimizer could not open the device library or one of its
+work files. If the listing cannot be opened it goes on without it.
+Hint: Check the library path in the settings and that the design
+directory is writable.
+
+0002cm  could not execute program:
+Fatal. LinCUPL's minimizer does not report this number; the text is kept
+so that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0003cm  invalid file:
+Fatal. The intermediate file written by the expander is not in the
+expected format.
+Hint: Compile again. If it persists, report it as a LinCUPL bug.
+
+0004cm  out of memory:
+Fatal. The minimizer could not allocate memory.
+Hint: Use a lower minimization level, simplify the design, or close
+other programs.
+
+0005cm  disk write error:
+Fatal. Writing the minimizer output failed.
+Hint: Check that the disk is not full and the directory is writable.
+
+0006cm  invalid library access key
+Fatal. The device library could not be opened for a reason other than a
+missing or damaged file, for example an access key LinCUPL does not
+accept.
+Hint: Use a library built for LinCUPL, such as lincupl.dl.
+
+0007cm  invalid library interface
+Fatal. LinCUPL's minimizer does not report this number; the text is kept
+so that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0008cm  bad library file:
+Fatal. The device library, or the device's entry in it, could not be
+read.
+Hint: Check that the library file is complete and is a .dl device
+library.
+
+0009cm  device not in library:
+Fatal. The device is not in the device library.
+Hint: Check the device mnemonic, or choose another library.
+
+0010cm  design too complex for this minimization level
+Fatal. LinCUPL's minimizer does not report this number; the text is kept
+so that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0011cm  disk read error, unexpected end of file:
+Fatal. The expander's intermediate file ended too early.
+Hint: Compile again. If it persists, report it as a LinCUPL bug.
+
+10xxcm  program error:
+Fatal. The minimizer found its own state inconsistent, or the check of a
+minimized cover against the original equations failed. The number tells
+which check failed.
+Hint: This is a LinCUPL bug. Try another minimization level and report
+the design that causes it.
+
+0001cc  could not open:
+Fatal. The fuse-map phase could not open its input, the device library
+or one of the output files (.jed, .abs, .doc, .pla, .hex and so on).
+Hint: Check that the design directory is writable and that no other
+program holds the output file open.
+
+0002cc  invalid file:
+Fatal. The intermediate file from the minimizer is not in the expected
+format.
+Hint: Compile again. If it persists, report it as a LinCUPL bug.
+
+0003cc  invalid library access key
+Fatal. The device library could not be opened because of its access
+key, or for another reason than a missing or damaged file.
+Hint: Use a library built for LinCUPL, such as lincupl.dl.
+
+0004cc  invalid library interface
+Fatal. LinCUPL does not report this number; the text is kept so that the
+numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0005cc  bad library file:
+Fatal. The device library, or the device's entry in it, could not be
+read or does not fit the design.
+Hint: Check that the library file is complete and is a .dl device
+library.
+
+0006cc  excessive number of product terms:
+Error. After minimization the output named in the message needs more
+product terms than the device gives it. When no minimization level was
+chosen, LinCUPL first retries with Espresso (-m4) and reports this only
+if the output still does not fit.
+Hint: Simplify the equation, try another polarity or DeMorgan level, or
+move the output to a pin with more product terms.
+
+0007cc  invalid download format:
+Warning. The device does not support the output format named in the
+detail (jedec, hl, ascii-hex or xnf), so that file is not written.
+Hint: Choose a format the device supports.
+
+0008cc  pin can not be used as input:
+Error. An equation uses the signal as an input, but the device cannot
+feed this pin back into the array.
+Hint: Use another pin for the signal.
+
+0009cc  header name undefined, using no_name
+Warning. The design has no NAME, so the output file named in the detail
+is called no_name.
+Hint: Add a NAME statement to the header.
+
+0010cc  disk write error:
+Fatal. Writing an output file failed.
+Hint: Check that the disk is not full and the directory is writable.
+
+0011cc  out of memory:
+Fatal. The fuse-map phase could not allocate memory.
+Hint: Simplify the design or close other programs.
+
+0012cc  disk read error, unexpected end of file:
+Fatal. The minimizer's intermediate file ended too early.
+Hint: Compile again. If it persists, report it as a LinCUPL bug.
+
+0013cc  conflicting usage of pinnode:
+Error. Two signals need the same fuses or the same shared resource with
+different contents, for example two outputs that share one sum of
+products but have different equations.
+Hint: Give the outputs that share the resource the same equation, or
+move one of them.
+
+0014cc  unknown extension encountered:
+Warning. While writing the fitter input, an extension had no name in the
+fitter's terms and was written as it is.
+Hint: Check the extension; the fitter may reject it.
+
+0015cc  invalid local feedback
+Error. The equation uses a local feedback path the device does not have
+between the two signals named in the message (for example across
+quadrants of an ATV5000).
+Hint: Move one of the signals, or let the signal use global feedback.
+
+0016cc  exceeded number of expander product terms
+Fatal. The design needs more expander product terms than the device
+has.
+Hint: Reduce the number of product terms of the large outputs.
+
+0017cc  global feedback in local product term:
+Error. A product term that can only use local feedback uses a global
+signal.
+Hint: Move the output or its inputs so that the term needs only local
+feedback.
+
+0018cc  couldn't find XILINX symbol:
+Error. LinCUPL does not report this number; the text is kept so that the
+numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0019cc  couldn't map CUPL symbol to XILINX symbol:
+Error. LinCUPL does not report this number; the text is kept so that the
+numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0020cc  couldn't find CUPL macro symbol:
+Error. LinCUPL does not report this number; the text is kept so that the
+numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0021cc  Error found in OED file
+Error. The .oed file that the parser writes for PROPERTY and DECLARE
+statements could not be read back while the fitter input was written.
+Hint: Check the PROPERTY and DECLARE statements of the design.
+
+0022cc  unsupported extension:
+Error. LinCUPL does not report this number; the text is kept so that the
+numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0023cc  incorrect number of variables in DECLARE statement:
+Warning. A DECLARE statement gives a different number of values than the
+entity expects.
+Hint: Check the DECLARE statement.
+
+0024cc  too many XOR gates defined for output:
+Fatal. The output needs more XOR gates than the fitter input can
+describe for it.
+Hint: Rewrite the equation with fewer XOR operators, or let LinCUPL
+multiply them out.
+
+0025cc  feature not supported by this device:
+Error. The equation asks for something the device cannot do, such as a
+bank output enable that is not one of the forms the device offers.
+Hint: Rewrite the equation in a form the device supports.
+
+10xxcc  program error:
+Error. The fuse-map phase found its own state inconsistent. The number
+tells which check failed; some stop the phase at once, the others end
+the compile with an error.
+Hint: This is a LinCUPL bug. Report it with the design that causes it.
+
+0002ck  could not execute program:
+Fatal. The fitter named in the message was found but could not be
+started. The same number is printed with "fitter command line is too
+long" when the fitter command from the device library does not fit, and
+with "invalid fitter command arguments for" when its arguments cannot be
+split.
+Hint: Check that the fitter is executable; a Windows fitter needs Wine
+($LINCUPL_WINE or wine on the PATH).
+
+0005ck  could not find program:
+Fatal. The fitter the device needs was not found: not next to the LinCUPL
+programs, not on the PATH, and as a Windows fitter not in
+$LINCUPL_FITTERS, the design directory or a Fitters directory near the
+device library. A Windows fitter also needs Wine.
+Hint: Install the fitter, or set LINCUPL_FITTERS to its directory.
+
+0010ck  Fitter could not fit design
+Fatal. The fitter ended with an error status; its own messages above
+give the reason.
+Hint: Read the fitter's report (.fit), and reduce the design or change
+pin assignments.
+
+0011ck  Fatal fitter error during processing
+Fatal. The fitter ended abnormally, for example by crashing.
+Hint: Run the fitter again; if it keeps failing, report the design to
+the fitter's maintainers.
+
+0013ck  could not restore the files of the XOR form
+Fatal. The design was fitted twice, once keeping its XOR gates and once
+with them multiplied out, and the first result was better, but its
+saved files could not be written back.
+Hint: Check that the design directory is writable and compile again.
+
+0001sa  could not open:
+Fatal. The simulator could not open a file it needs: the test vector
+file (.si), the compiled design (.abs), the fuse map (.jed), the device
+library or an output file.
+Hint: Compile the design first and check that the files exist and the
+directory is writable.
+
+0002sa  invalid number:
+Error. A number in the test vector file has a digit that is not valid in
+its base, or a name in an indexed list has no valid index.
+Hint: Check the base prefix and the digits.
+
+0003sa  invalid file format:
+Fatal. The .abs file is not a compiled design file.
+Hint: Compile the design again.
+
+0004sa  invalid library access key
+Fatal. The device library is protected with an access key that LinCUPL
+does not accept.
+Hint: Use a library built for LinCUPL, such as lincupl.dl.
+
+0005sa  invalid library interface
+Fatal. LinCUPL's simulator does not report this number; the text is kept
+so that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0006sa  bad library file:
+Fatal. The device library, or the device's entry in it, could not be
+read.
+Hint: Check that the library file is complete and is a .dl device
+library.
+
+0007sa  device not in library:
+Fatal. The device of the design is not in the device library.
+Hint: Use the same library as for compiling.
+
+0008sa  invalid output format:
+Error. A $MSG or output line would be longer than the simulator writes,
+or contains an item it cannot format.
+Hint: Shorten the message or the ORDER list.
+
+0009sa  invalid syntax:
+Fatal. A statement of the test vector file does not have the expected
+form; the detail says what is wrong (for example a misplaced ENDIF or a
+bad condition).
+Hint: Check the statement at the reported line.
+
+0010sa  expecting device:
+Fatal. The device given for the simulation is not the device the design
+was compiled for, which the detail names.
+Hint: Simulate with the device of the compiled design, or compile again
+for the other device.
+
+0011sa  unknown symbol:
+Fatal. The test vector file uses a name that is neither a signal of the
+design nor a simulator variable.
+Hint: Check the spelling against the PIN and NODE names of the design.
+
+0012sa  too many symbols
+Fatal. The ORDER statement lists more entries than the design has
+signals.
+Hint: Check the ORDER list for duplicates and stray names.
+
+0013sa  excessive test value:
+Error. A vector has more values than the ORDER statement has entries.
+Hint: Check the vector against the ORDER list.
+
+0014sa  insufficient test values
+Fatal. A vector has fewer values than the ORDER statement has entries.
+Hint: Check the vector against the ORDER list.
+
+0015sa  field already defined:
+Error. A FIELD with this name is already defined.
+Hint: Rename one of the fields.
+
+0016sa  too many errors
+Fatal. One line produced so many messages that the simulator gave up.
+Hint: Fix the first message on the line; the others often follow from
+it.
+
+0017sa  missing symbol:
+Error. The statement needs a symbol here that is not there; the detail
+names it.
+Hint: Add the missing symbol.
+
+0018sa  out of memory:
+Fatal. The simulator could not allocate memory.
+Hint: Use fewer vectors or close other programs.
+
+0019sa  user expected (%s) for %s
+Error. The simulated value of the signal differs from the value the
+vector expects; the first item is the expected value, the second the
+signal.
+Hint: Check the design and the vector; the .so file shows the
+simulated values.
+
+0020sa  unstable output:
+Error. The signal did not settle: its value kept changing through
+combinational feedback, or a clock fed back on itself.
+Hint: Check the feedback paths of the design.
+
+0021sa  invalid test value:
+Error. The value is not allowed for this signal, for example a test
+value for an input given on an output-only pin. Simulating a virtual
+device, the message names the value and the signal.
+Hint: Check the value against the pin type of the signal: inputs take
+values that drive them, outputs take values that are tested.
+
+0022sa  bad fault id:
+Error. The fault named in the statement does not exist in the design.
+Hint: Check the fault number.
+
+0023sa  could not read file:
+Fatal. Reading the file named in the detail failed, for example a fuse
+map that ends early or a test vector file that cannot be positioned for
+a loop.
+Hint: Check that the file is complete.
+
+0024sa  could not write file:
+Fatal. Writing an output file (the .so, .wo or .jed) failed.
+Hint: Check that the disk is not full and the directory is writable.
+
+0025sa  inconsistent header information
+Warning. A header item of the test vector file differs from the same
+item of the design source.
+Hint: Make the header of the .si file match the .pld file.
+
+0026sa  missing header item(s)
+Warning. The test vector file lacks one or more header items.
+Hint: Copy the header of the .pld file into the .si file.
+
+0027sa  old absolute file format:
+Fatal. The .abs file was written by another version of the compiler.
+Hint: Compile the design again.
+
+0028sa  statement too long
+Fatal. A statement of the test vector file is longer than the simulator
+accepts.
+Hint: Split the statement.
+
+0029sa  invalid trace level:
+Error. The TRACE level is above 4.
+Hint: Use a TRACE level from 0 to 4.
+
+0030sa  invalid character:
+Error. The test vector file contains a character the simulator does not
+accept; the detail shows its hexadecimal code.
+Hint: Remove the character or save the file as plain ASCII text.
+
+0031sa  disk read error, unexpected end of file:
+Fatal. The .abs file, or another input, ended too early.
+Hint: Compile the design again.
+
+0032sa  feedback usage of undefined output:
+Fatal. The design uses the feedback of an output that the simulator
+cannot find in the compiled design.
+Hint: Compile again; if it persists, report it as a LinCUPL bug.
+
+0033sa  pin number is undefined for:
+Fatal. A signal that the vectors drive or test has no pin number. With a
+virtual device this is a note instead: JEDEC test vectors are not
+written, as they need pin numbers.
+Hint: Assign pin numbers to the signals.
+
+0034sa  possible undefined register type:
+Warning. Simulating a virtual device, a signal has a clock but no
+register type.
+Hint: Give the output a register extension such as .d.
+
+0035sa  invalid JEDEC file:
+Fatal. The fuse map contradicts itself or uses an encoding the device
+model does not define; the detail says what.
+Hint: Check that the .jed file belongs to the device and is complete.
+
+0036sa  no device for JEDEC file:
+Fatal. LinCUPL could not tell from the fuse map which device it is for;
+the detail says why.
+Hint: Give the device name explicitly.
+
+0037sa  device cannot be simulated from a JEDEC file:
+Fatal. The device, or a feature the fuse map uses, cannot be simulated
+from a fuse map.
+Hint: Simulate the compiled design (.abs) instead.
+
+0038sa  mode fuses of the JEDEC file select another mode than device:
+Fatal. The mode fuses of the fuse map choose a different operating mode
+than the device given. Depending on how the device was chosen, this is
+printed as a note and the simulation goes on.
+Hint: Give the device that matches the fuse map.
+
+0039sa  product terms without effect, the fuse map makes an input of pin:
+Warning. The fuse map makes this pin an input, so the product terms of
+its macrocell do not drive anything.
+Hint: Check the output enable of the pin in the design.
+
+10xxsa  program error:
+Fatal. The simulator found its own state inconsistent. The number tells
+which check failed; most of them stop the simulation.
+Hint: This is a LinCUPL bug. Report it with the design and vectors.
+
+0000sk  program  error:
+Fatal. The simulator driver got a result it did not expect while
+checking the compiled design against the device library.
+Hint: Compile the design again. If it persists, report it as a LinCUPL
+bug.
+
+0001sk  could not open:
+Fatal. The device library or the compiled design (.abs) could not be
+opened.
+Hint: Compile the design first, and check the library path in the
+settings.
+
+0002sk  could not execute program:
+Fatal. A simulator phase could not be run. LinCUPL runs the simulator
+inside csim, so this should not appear.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0003sk  could not find PATH in ENVIRONMENT
+Fatal. LinCUPL's simulator driver does not report this number; the text
+is kept so that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0004sk  could not find LIBCUPL in ENVIRONMENT
+Fatal. LinCUPL's simulator driver does not report this number; the text
+is kept so that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0005sk  could not find program:
+Fatal. LinCUPL's simulator driver does not report this number; the text
+is kept so that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0006sk  insufficient memory to execute program:
+Fatal. LinCUPL's simulator driver does not report this number; the text
+is kept so that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0007sk  invalid flag:
+Fatal. LinCUPL's simulator driver does not report this number; the text
+is kept so that the numbering stays the same.
+Hint: Run csim without arguments to see its options.
+
+0008sk  out of memory:
+Fatal. The simulator driver could not allocate memory while reading the
+device library.
+Hint: Close other programs and try again.
+
+0009sk  file read error, unexpected end of file:
+Fatal. The header of the compiled design (.abs) could not be read.
+Hint: Compile the design again.
+
+0010sk  invalid library access key
+Fatal. The device library is protected with an access key that LinCUPL
+does not accept.
+Hint: Use a library built for LinCUPL, such as lincupl.dl.
+
+0011sk  invalid library interface
+Fatal. Not normally reported by LinCUPL; kept for numbering.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0012sk  bad library file:
+Fatal. The device library, or the device's entry in it, could not be
+read.
+Hint: Check that the library file is complete and is a .dl device
+library.
+
+0013sk  device not in library:
+Fatal. The device is not in the device library.
+Hint: Use the same library as for compiling.
+
+0014sk  target device not specified
+Fatal. The compiled design, or the command line, names no device.
+Hint: Compile the design with a device, or give one for the simulation.
+
+0001bp  could not open:
+Fatal. backpin could not open a file it needs: the design source, its
+backup, the fitter's placement file (.plc or .ppn), the log file or the
+device library.
+Hint: Run the fitter first, so that the placement file exists next to
+the source, and check that the directory is writable.
+
+0002bp  could not execute program:
+Fatal. backpin runs no other program and does not report this number;
+the text is kept so that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0003bp  disk write error:
+Fatal. Writing the backup or the new source failed. The source is only
+replaced once the new text is complete.
+Hint: Check that the disk is not full and the directory is writable.
+
+0004bp  out of memory:
+Fatal. backpin could not allocate memory, or a statement is longer than
+it can hold.
+Hint: Split very long PIN statements.
+
+0005bp  illegal character:
+Fatal. backpin does not report this number at present; the text is kept
+so that the numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0006bp  unexpected symbol:
+Fatal. A PIN, PINNODE or NODE statement, or a line of the placement
+file, does not have the form backpin expects; the detail shows the word
+it found. The source is left unchanged.
+Hint: Check the statement at the reported line.
+
+0007bp  invalid flag:
+Fatal. The option is not one backpin knows.
+Hint: Run backpin without arguments to see its options.
+
+0008bp  missing semi-colon on line above
+Fatal. A PIN, PINNODE or NODE statement does not end with a semicolon.
+Hint: Add the semicolon.
+
+0009bp  unexpected end-of-line
+Fatal. A pin statement ends in the middle, before its name or number.
+Hint: Keep each pin statement complete, or continue it correctly on the
+next line.
+
+0010bp  existing pin number has been changed:
+Warning. The fitter placed the signal on another pin than the source
+assigned, and backpin wrote the new number into the source.
+Hint: Check the new assignment, or lock the pin if it must not move.
+
+0011bp  pin number out of bounds for:
+Warning. The placement file gives the signal a pin number backpin cannot
+store; the signal is skipped.
+Hint: Check the placement file.
+
+0012bp  could not find LIBCUPL in ENVIRONMENT
+Fatal. No device library was given with -u and none was found in the
+default places.
+Hint: Give the library with -u, or set the library path in the settings.
+
+0013bp  invalid library access key
+Fatal. The device library is protected with an access key that LinCUPL
+does not accept.
+Hint: Use a library built for LinCUPL, such as lincupl.dl.
+
+0014bp  invalid library interface
+Fatal. backpin does not report this number; the text is kept so that the
+numbering stays the same.
+Hint: If you see it, report it as a LinCUPL bug.
+
+0015bp  bad library file:
+Fatal. The device library, or the device's entry in it, could not be
+read.
+Hint: Check that the library file is complete and is a .dl device
+library.
+
+0016bp  device not in library:
+Fatal. The device named on the command line is not in the device
+library.
+Hint: Check the device mnemonic, or choose another library.
+
+0017bp  target device not specified
+Fatal. No device was given on the command line.
+Hint: Name the device before the source file.
+
+0018bp  PGA pin numbers are not supported
+Fatal. A pin is named with a grid position such as A1, as used by PGA
+packages; backpin handles only numbered pins.
+Hint: Assign the pins of such designs by hand.
+
+0019bp  the backup would overwrite the source:
+Fatal. The backup file named with -b is the source file itself, or
+another name of it.
+Hint: Choose a different backup file name.
+
+0001ba  invalid syntax:
+Fatal. The build file has a word where cbld expects another; the detail
+shows it. A build file names a target library and then source libraries
+with the devices to copy.
+Hint: Check the TARGET and SOURCE statements of the build file.
+
+0002ba  could not open:
+Fatal. cbld could not open a library or the build file.
+Hint: Check the file name; use -u to name the library.
+
+0003ba  invalid flag:
+Fatal. The option letter is not one cbld knows.
+Hint: Run cbld without arguments to see its options.
+
+0004ba  invalid library access key for
+Fatal. The library is protected with an access key that LinCUPL does not
+accept.
+Hint: Use a library built for LinCUPL, such as lincupl.dl.
+
+0005ba  invalid library interface
+Fatal. The library could not be opened because its interface is not one
+cbld handles.
+Hint: Use a library built for LinCUPL, such as lincupl.dl.
+
+0006ba  bad library file:
+Fatal. The library, or a device entry in it, could not be read.
+Hint: Check that the file is complete and is a .dl device library.
+
+0007ba  device not in library:
+Warning. A device named on the command line for a listing is not in the
+library. The other devices are listed.
+Hint: Check the device mnemonic.
+
+0008ba  inconsistent library access key
+Warning. A source library has a different access key than the target
+library being built.
+Hint: Build the target from libraries of one kind.
+
+0009ba  inconsistent library rev
+Warning. A source library has a different revision than the target
+library being built.
+Hint: Check that the devices fit together in one library.
+
+0010ba  too many devices for target library:
+Fatal. The target library would hold more than 999 devices.
+Hint: Split the devices over two libraries.
+
+0011ba  device not in library:
+Error. A device that the build file copies is not in the source
+library. The other devices are copied.
+Hint: Check the device mnemonic and the SOURCE library.
+
+0012ba  no default library for
+Fatal. No library was given with -u and none was found in the default
+places.
+Hint: Give the library with -u.
+
+0013ba  too many devices on command line
+Warning. More device names were given for a listing than cbld takes; the
+extra ones are ignored.
+Hint: List the devices in several runs.
+
+0014ba  write error:
+Fatal. Writing the target library failed, or a partly written one could
+not be removed.
+Hint: Check that the disk is not full and the directory is writable.
+
+0015ba  out of memory:
+Fatal. cbld could not allocate memory.
+Hint: Close other programs and try again.
+
+10xxba  program  error:
+Fatal. cbld found its own state inconsistent. The number tells which
+check failed.
+Hint: This is a LinCUPL bug. Report it with the command line and files.
