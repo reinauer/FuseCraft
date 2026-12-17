@@ -1,0 +1,29 @@
+Name     Lookup;
+PartNo   GUI05;
+Date     2026-12-16;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   g16v8a;
+
+ORDER: number, %4, gray, %2, prime;
+
+VECTORS:
+'0'  "0"  L
+'1'  "1"  L
+'2'  "3"  H
+'3'  "2"  H
+'4'  "6"  L
+'5'  "7"  H
+'6'  "5"  L
+'7'  "4"  H
+'8'  "C"  L
+'9'  "D"  L
+'A'  "F"  L
+'B'  "E"  H
+'C'  "A"  L
+'D'  "B"  H
+'E'  "9"  L
+'F'  "8"  L

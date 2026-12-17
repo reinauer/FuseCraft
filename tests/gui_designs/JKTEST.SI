@@ -1,0 +1,21 @@
+Name     JKTest;
+PartNo   GUI09;
+Date     2026-12-16;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   f1504plcc44;
+
+ORDER: CLK, J, K, %2, Q;
+
+VECTORS:
+C 0 1  L  /* clear */
+C 0 0  L  /* hold */
+C 1 0  H  /* set */
+C 0 0  H  /* hold */
+C 1 1  L  /* toggle */
+C 1 1  H  /* toggle */
+0 0 1  H  /* no clock */
+C 0 1  L  /* clear */

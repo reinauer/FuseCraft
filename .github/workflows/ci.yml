@@ -682,8 +682,9 @@ jobs:
           LINCUPL_GHDL: ${{ github.workspace }}/build/ghdl-native/install/bin/ghdl
         run: |
           ctest --test-dir build/macos -R '^(ghdl_native|vhdl_input)$' --output-on-failure --no-tests=error
-          # The self-tests read WinCUPL's category file, error catalog and
-          # examples from share/lincupl of the checkout; the application
+          # The self-tests read WinCUPL's category file and error catalog
+          # from share/lincupl of the checkout (the designs they compile are
+          # LinCUPL's own, in tests/gui_designs); the application
           # takes only LinCUPL's own data from the build (tools/macos-package.py)
           # and tests/macos_package.py checks that none of these files is in it.
           python3 wincupl-extract-data

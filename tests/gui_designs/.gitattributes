@@ -1,0 +1,4 @@
+# CNT10.SI keeps CR LF line ends and Join2500.si ends in a Ctrl-Z;
+# both are part of what the self-tests read.
+CNT10.SI -text
+Join2500.si -text

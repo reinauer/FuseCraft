@@ -1,0 +1,29 @@
+Name     Gates;
+PartNo   GUI02;
+Date     2026-12-16;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   g16v8a;
+
+/* The inputs step through all four combinations as a Gray code, then
+   back again.  A comment may name the sections: the Order: below lists
+   the inputs first, and the Vectors: give the outputs as pin levels. */
+
+ORDER: a, b, %4, inv, %2, and, nand, %2, or, nor, %2, xor, xnor;
+
+VECTORS:
+$MSG "Forward through 00, 01, 11, 10";
+0 0  H  LH  LH  LH
+0 1  H  LH  HL  HL
+1 1  L  HL  HL  LH
+1 0  L  LH  HL  HL
+$MSG "Back through 10, 11, 01, 00";
+1 0  L  LH  HL  HL  /* same as the vector before */
+1 1  L  HL  HL  LH
+0 1  H  LH  HL  HL
+0 0  H  LH  LH  LH
+$MSG "Done";
+0 0  H  LH  LH  LH

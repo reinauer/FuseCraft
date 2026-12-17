@@ -1,0 +1,37 @@
+Name     Cnt10;
+PartNo   GUI10;
+Date     2026-12-16;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   f1502plcc44;
+
+/* Ten-bit binary counter with count enable and asynchronous reset in
+   an ATF1502.  Each bit is a T register that toggles when en is high
+   and all lower bits are 1.  The fitter places the count outputs. */
+
+/* Inputs */
+Pin 43 = clk;
+Pin 4  = rst;
+Pin 5  = en;
+
+/* Outputs */
+Pin = [Q0..9];
+
+field count = [Q9..0];
+
+Q0.t = en;
+Q1.t = en & Q0;
+Q2.t = en & Q0 & Q1;
+Q3.t = en & Q0 & Q1 & Q2;
+Q4.t = en & Q0 & Q1 & Q2 & Q3;
+Q5.t = en & Q0 & Q1 & Q2 & Q3 & Q4;
+Q6.t = en & Q0 & Q1 & Q2 & Q3 & Q4 & Q5;
+Q7.t = en & Q0 & Q1 & Q2 & Q3 & Q4 & Q5 & Q6;
+Q8.t = en & Q0 & Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7;
+Q9.t = en & Q0 & Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7 & Q8;
+
+count.ck = clk;
+count.ar = rst;

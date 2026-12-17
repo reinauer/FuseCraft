@@ -1,0 +1,41 @@
+Name     Barrel22;
+PartNo   GUI04;
+Date     2026-12-16;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   g22v10;
+
+/* Eight-bit barrel rotator in a GAL22V10: at each clock the output
+   register loads the input rotated left by 0 to 7 places.  rst clears
+   the register at once; the outputs are enabled when oe is true. */
+
+/* Inputs */
+Pin 1  = clk;
+Pin 2  = rst;                   /* asynchronous reset */
+Pin [3..5] = [S0..2];           /* places to rotate */
+Pin [6..11] = [D0..5];
+Pin 13 = !oe;                   /* outputs enabled when the pin is low */
+Pin 23 = D6;
+Pin 22 = D7;
+
+/* Outputs */
+Pin [14..21] = [Q0..7];
+
+field shift  = [S2..0];
+field input  = [D7..0];
+field output = [Q7..0];
+
+/* Bit i of the result is bit i - n (modulo 8) of the input */
+$REPEAT i = [0..7]
+Q{i}.d = shift:0 & D{i}         # shift:1 & D{(i+7)%8}
+       # shift:2 & D{(i+6)%8}   # shift:3 & D{(i+5)%8}
+       # shift:4 & D{(i+4)%8}   # shift:5 & D{(i+3)%8}
+       # shift:6 & D{(i+2)%8}   # shift:7 & D{(i+1)%8};
+$REPEND
+
+output.ar = rst;
+output.sp = 'b'0;
+output.oe = oe;

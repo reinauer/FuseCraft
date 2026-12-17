@@ -1,0 +1,33 @@
+Name     Join2500;
+PartNo   GUI08;
+Date     2026-12-16;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   v2500c;
+
+/* A four-bit register joined to a multiplexer in an ATF2500C: q loads
+   d at the clock while load is high; y shows d while sel is high and
+   the register otherwise. */
+
+/* Inputs */
+Pin 1  = clk;
+Pin 2  = load;
+Pin 3  = sel;
+Pin [17..20] = [d0..3];
+
+/* Outputs */
+Pin [4..7]  = [q0..3];
+Pin [12..15] = [y0..3];
+
+field d = [d3..0];
+field q = [q3..0];
+field y = [y3..0];
+
+q.d  = load & d # !load & q;
+q.ck = clk;
+q.ar = 'b'0;
+q.sp = 'b'0;
+y    = sel & d # !sel & q;

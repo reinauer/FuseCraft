@@ -1,0 +1,36 @@
+Name     Count10;
+PartNo   GUI01;
+Date     2026-12-16;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   g16v8a;
+
+/* Decade up/down counter with synchronous clear and three-state
+   outputs.  carry is high at 9 when counting up and at 0 when
+   counting down, so several counters can be cascaded. */
+
+/* Outputs */
+Pin [14..17] = [Q0..3];         /* count, Q0 is the least significant bit */
+Pin 18 = carry;
+
+/* Inputs */
+Pin 1  = clk;                   /* clock of the count register */
+Pin 2  = clr;                   /* synchronous clear to 0 */
+Pin 3  = dir;                   /* 1 counts up, 0 counts down */
+Pin 11 = !oe;                   /* count outputs enabled when the pin is low */
+
+field count = [Q3..0];
+
+/* Q0 toggles on every clock that does not clear */
+Q0.d = !clr & !Q0;
+Q1.d = !clr & ( dir & (count:1 # count:2 # count:5 # count:6)
+              # !dir & (count:3 # count:4 # count:7 # count:8));
+Q2.d = !clr & ( dir & (count:3 # count:4 # count:5 # count:6)
+              # !dir & (count:5 # count:6 # count:7 # count:8));
+Q3.d = !clr & ( dir & (count:7 # count:8)
+              # !dir & (count:0 # count:9));
+
+carry = !clr & (dir & count:9 # !dir & count:0);
