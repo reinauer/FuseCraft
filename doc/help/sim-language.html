@@ -170,6 +170,11 @@ P 0 0 '5' X          /* registers := 101 */
 C 1 0 "6" L</pre>
 <p>With the <a href="virtual.html#use">virtual device</a> a preload sets
 active-high registers to the complement of the given values.</p>
+<p>On the ATF1502, ATF1504 and ATF1508 a register drives its pin
+without an inverter, and a preload puts the given level on the
+register's output, whatever polarity the equations give it: simulated
+from the design's equations or from its fitted JEDEC map, a preload of
+<tt>1</tt> on an output shows <tt>H</tt> at its pin.</p>
 <p>For an ATF150x JEDEC map, preload values are physical storage levels:
 <tt>0</tt> loads zero, <tt>1</tt> loads one, and <tt>X</tt> makes the
 register unknown. Signal-name polarity does not invert these values.
