@@ -34,11 +34,14 @@ GROUPS = [
     'Altera',
     'Xilinx',
     'AMD/Lattice MACH',
-    'Lattice ispLSI',
+    'Lattice ispLSI/GDS',
     'Philips/Signetics',
+    'Texas Instruments',
     'Intel',
     'National MAPL',
     'QuickLogic',
+    'Exel',
+    'PLX Technology',
     'EPROM/PROM',
     'Virtual',
     'Other',
@@ -95,8 +98,10 @@ RULES = [
     # (lc4*, and the automotive la4*).
     ('AMD/Lattice MACH', r'mach[1-4]\d\d|l[ac]4\d+[a-z]*-\w+'),
 
-    # Lattice ispLSI 1000, 2000 and 3000 (fitters/lsi*.dev).
-    ('Lattice ispLSI', r'(isp|p)l(si)?\d{4}c?_\w+|plsi|isplsi'),
+    # Lattice ispLSI 1000, 2000 and 3000 (fitters/lsi*.dev), and the 28-pin
+    # (isp)GDS22 generic digital switch, an 11-by-11 switch matrix (Lattice
+    # 1994 Data Book).
+    ('Lattice ispLSI/GDS', r'(isp|p)l(si)?\d{4}c?_\w+|plsi|isplsi|gds22'),
 
     # Signetics and Philips PLS FPLAs, FPGAs and FPLSs, the PLC16V8,
     # PLC18V8Z, PLC20V8 and PLC42VA12, PLUS405, PLC415, PLHS473, PLHS501,
@@ -105,6 +110,13 @@ RULES = [
     ('Philips/Signetics', r'f16v8[ds]?|f18v8z[ds]?|f20v8[ds]?|f42va12(lcc)?'),
     ('Philips/Signetics', r'f405|f415|f473(lcc)?|f50[12]|f48n22|f2552|f2852'),
 
+    # Texas Instruments TIBPLS506 field-programmable logic sequencer and
+    # TIBPSG507 programmable sequence generator (24-pin DIP, the lcc
+    # entries their 28-pin chip carriers) and the 24-pin TIFPLA839
+    # (SN74PL839) FPLA: TI 1983 Field-Programmable Logic Data Book and
+    # 1990 TI Programmable Logic Data Book.
+    ('Texas Instruments', r'f50[67](lcc)?|f839'),
+
     # Intel 85C224, 85C508 and 85C960 EPLDs and the FLEXlogic iFX740 and
     # iFX780 (flexfit; N is Intel's PLCC prefix, KU its PQFP one).
     ('Intel', r'pc(224|508|960)(lcc)?|(n|ku)fx7[48]0_\d+'),
@@ -112,12 +124,18 @@ RULES = [
     # National MAPL128 and MAPL144, compiled through National's mapl2jed.
     ('National MAPL', r'mapl1(28|44)'),
 
+    # Exel XL78C800, a CMOS PLA-type EEPLD ("ERASIC").
+    ('Exel', r'xl78c800'),
+
+    # PLX Technology 448, a 24-pin high-drive PLD for bus interfaces
+    # (448-25/-35/-45).
+    ('PLX Technology', r'plx448'),
+
     # 27C64 to 27C256 EPROMs and the generic PROM targets.
     ('EPROM/PROM', r'27c\d+(dip|plcc)|ra\d+p\d+'),
 
     # Parts whose maker or family the library's data do not establish.
-    ('Other', r'gds22|plx448|xl78c800|m16v8a[scr]?|pld9000'),
-    ('Other', r'f253|f273|f30k12|f30s16|f50[67](lcc)?|f529|f839|f9800'),
+    ('Other', r'm16v8a[scr]?|pld9000|f253|f273|f30k12|f30s16|f529|f9800'),
 ]
 
 COMPILED = [(group, re.compile(pattern)) for group, pattern in RULES]
