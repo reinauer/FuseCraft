@@ -341,6 +341,24 @@ int runLinSimSelfTest() {
                  QStringLiteral("Parse & serialize local FIELD, BASE: octal, K, P, and $REPEAT"), err);
     }
 
+    // A quoted hex vector value that starts with 0B is hex, as csim reads it
+    {
+        const QString hexSi = QStringLiteral(
+            "Name HexB;\n"
+            "Device g16v8a;\n"
+            "ORDER: D11..D0;\n"
+            "VECTORS:\n"
+            "'0B3F'\n"
+            "'0B'\n");
+        SimDocument hexDoc;
+        QString err;
+        const bool okHex = hexDoc.loadSiText(hexSi, QString(), &err);
+        st.check(okHex && hexDoc.vectors.size() == 2 && !hexDoc.signalsList.isEmpty() &&
+                     hexDoc.formatBusValue(hexDoc.signalsList[0], 0, BusRadix::Hex, false) == QStringLiteral("B3F") &&
+                     hexDoc.formatBusValue(hexDoc.signalsList[0], 1, BusRadix::Hex, false) == QStringLiteral("00B"),
+                 QStringLiteral("Hex vector values '0B3F' and '0B' are hex, not 0b binary literals"), err);
+    }
+
     // 2. End-to-end MainWindow + cupl + csim execution & .WO / .SO loading
     const QString workDir = QDir(tempDir.path()).filePath(QStringLiteral("sim_work"));
     QDir().mkpath(workDir);
@@ -679,7 +697,17 @@ int runLinSimSelfTest() {
             st.check(doc.setBusValueFromString(qBusIdx, 1, 1, QStringLiteral("015"), BusRadix::Decimal, true, &err) &&
                          doc.setBusValueFromString(qBusIdx, 1, 1, QStringLiteral("0A"), BusRadix::Hex, true, &err),
                      QStringLiteral("SetBusValue accepts leading-zero padded values ('015' dec, '0A' hex) on 4-bit bus"), err);
-            st.check(doc.formatBusValue(doc.signalsList[qBusIdx], 1, BusRadix::Hex, false) == QStringLiteral("A") &&
+            // In hex, "0B" is the value 0x0B, not an empty 0b binary literal;
+            // other radices still take 0b as a binary prefix.
+            st.check(doc.setBusValueFromString(qBusIdx, 1, 1, QStringLiteral("0B"), BusRadix::Hex, true, &err) &&
+                         doc.formatBusValue(doc.signalsList[qBusIdx], 1, BusRadix::Hex, false) == QStringLiteral("B") &&
+                         doc.setBusValueFromString(qBusIdx, 1, 1, QStringLiteral("0b0110"), BusRadix::Decimal, true, &err) &&
+                         doc.formatBusValue(doc.signalsList[qBusIdx], 1, BusRadix::Hex, false) == QStringLiteral("6") &&
+                         doc.setBusValueFromString(qBusIdx, 1, 1, QStringLiteral("0x0C"), BusRadix::Hex, true, &err) &&
+                         doc.formatBusValue(doc.signalsList[qBusIdx], 1, BusRadix::Hex, false) == QStringLiteral("C"),
+                     QStringLiteral("SetBusValue reads hex '0B' as 0x0B; '0b' stays binary outside hex"), err);
+            st.check(doc.setBusValueFromString(qBusIdx, 1, 1, QStringLiteral("0A"), BusRadix::Hex, true, &err) &&
+                         doc.formatBusValue(doc.signalsList[qBusIdx], 1, BusRadix::Hex, false) == QStringLiteral("A") &&
                          doc.formatBusValue(doc.signalsList[qBusIdx], 1, BusRadix::Decimal, false) == QStringLiteral("10") &&
                          doc.formatBusValue(doc.signalsList[qBusIdx], 1, BusRadix::Octal, false) == QStringLiteral("12") &&
                          doc.formatBusValue(doc.signalsList[qBusIdx], 1, BusRadix::Binary, false) == QStringLiteral("1010"),
