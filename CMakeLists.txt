@@ -1669,7 +1669,16 @@ if(Python3_EXECUTABLE)
         add_test(NAME cupl_minimize_input
             COMMAND cupl_minimize_input_test "${CMAKE_CURRENT_BINARY_DIR}/share/lincupl/lincupl.dl")
         set_tests_properties(cupl_minimize_input PROPERTIES TIMEOUT 60)
+        add_executable(cupl_library_path_errors_test tests/cupl_library_path_errors.c)
+        target_link_libraries(cupl_library_path_errors_test PRIVATE cupl_phases)
+        target_compile_options(cupl_library_path_errors_test PRIVATE ${_cli_warn_flags})
+        add_test(NAME cupl_library_path_errors COMMAND cupl_library_path_errors_test)
+        set_tests_properties(cupl_library_path_errors PROPERTIES TIMEOUT 60)
     endif()
+    add_test(NAME cupl_library_path
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/cupl_library_path.py"
+                "$<TARGET_FILE_DIR:cupl>")
     add_test(NAME csim_driver_errors
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_driver_errors.py"
             "$<TARGET_FILE_DIR:csim>")

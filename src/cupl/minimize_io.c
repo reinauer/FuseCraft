@@ -104,17 +104,18 @@ static int read_device(dl_handle_t *lib)
 int minimize_load_device_class(void)
 {
     dl_handle_t lib;
+    const char *path = minimize_args[2] != NULL ? minimize_args[2] : "";
     memset(&lib, 0, sizeof(lib));
 
-    switch (open_library(&lib, minimize_args[2])) {
+    switch (open_library(&lib, path)) {
     case DL_OK:
         break;
     case DL_CANNOT_OPEN:
-        minimize_fatal_error(ERR_OPEN, "cupl.dl");
+        minimize_fatal_error(ERR_OPEN, path);
         break;
     case DL_NO_HEADER:
     case DL_BAD_MAGIC:
-        minimize_fatal_error(ERR_BAD_LIBRARY, "cupl.dl");
+        minimize_fatal_error(ERR_BAD_LIBRARY, path);
         break;
     default:
         minimize_fatal_error(ERR_LIB_ACCESS_KEY, "");
