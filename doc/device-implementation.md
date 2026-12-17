@@ -4462,7 +4462,9 @@ in the file. Reject conflicting sources and inactive feedback.
 An unbonded PIA source is harmless until a product selects it.
 An idle cell can supply an inverted shared expander without driving a
 pin. A shared expander can read other expanders of its LAB, as
-Quartus II fits chain them; a loop among expanders is refused. Direct data uses the second product alone, even when the control
+Quartus II EPM7512AE fits and MAX+PLUS II fits of chained EXP buffers
+on S, AE and B parts chain them; a loop among expanders is refused.
+Direct data uses the second product alone, even when the control
 word also sets the bit used by parallel expanders. Only donor cells
 extend the following sum. On 256-cell dies the primary clock uses the
 first dedicated input in the pad map. Smaller dies use the fourth.
@@ -4490,9 +4492,15 @@ high; the last bit of a B cell stays erased. The cell settings have the
 same meaning on all three families, but each family accepts only the
 settings seen in fits of that family, so AE and B accept fewer than S.
 S and AE share 14 settings of Quartus II fits that MAX+PLUS II does not
-produce; AE adds 16 more from Quartus II 13.0 fits of three EPM7512AE
-designs, combinations of controls the other fits had shown separately.
-`max7fit` keeps to the settings of all three families on AE.
+produce. Quartus II 13.0 fits of three EPM7512AE designs added 16
+combinations of controls the other fits had shown separately. Ten of
+them, D and toggle registers on GCLK1 with clock enable (with or
+without a product clear, inverted or through the XOR input), MAX+PLUS
+II also produces, alike on S, AE and B, so every family accepts them.
+The other six, registers on a product clock without bit 12, stay on
+AE: MAX+PLUS II sets bit 12 for the same registers. `max7fit` keeps
+to the settings of all three families on AE, and uses those ten on
+no family.
 MAX+PLUS II 10.2 fits of control probes (both global clocks, inverted
 and product clocks, clock enable, global and product clear, product
 preset, toggle registers, the six global enables, parallel expanders,
@@ -4510,9 +4518,10 @@ and an XOR output. EPM7032AE and EPM7032B images from the same fits
 use the second global clock as GCLK2 and as GCLK1 inverted, power up
 high, enable the last-LAB output through the second global enable and
 drive it as an open drain; an EPM7064SLC44 image enables it through
-the fifth position of the first enable selector, pin 11. The 30
-Quartus II settings of AE are decoded on EPM7032AE, the 16 of AE only
-refused on S, and all 30 refused on B. A chain of two shared expanders
+the fifth position of the first enable selector, pin 11. The ten
+GCLK1 settings are decoded on all three families, the other 20
+Quartus II settings of AE on EPM7032AE, the six of AE only refused on
+S, and all 20 refused on B. A chain of two shared expanders
 feeds a sum on all three families, and the 512-cell unused pad reads
 the same with the bit after its enable field clear or set. Each comes
 with a neighbouring encoding that is refused.

@@ -466,16 +466,19 @@ PROBED = (0x0001, 0x0101, 0x0201, 0x1004, 0x1010, 0x1041, 0x1101, 0x1104, 0x1139
           0x0000, 0x0009, 0x000d, 0x0041, 0x0049, 0x0100, 0x0109, 0x010d, 0x0141, 0x0202, 0x0203,
           0x020d, 0x0300, 0x0301, 0x0309, 0x030d, 0x1005, 0x1009, 0x100d, 0x1100, 0x1105, 0x1109,
           0x110d, 0x1140, 0x1200, 0x1204, 0x1207, 0x1208, 0x120b, 0x120d, 0x1210, 0x1212, 0x1301,
-          0x130d, 0x1623)
+          0x130d, 0x1623,
+          # and ones Quartus II EPM7512AE fits had shown first: registers
+          # on GCLK1 with clock enable, with or without a product clear,
+          # inverted or through the XOR input
+          0x1008, 0x100c, 0x1108, 0x110c, 0x1209, 0x120a, 0x120c, 0x120e, 0x1309, 0x130c)
 
 
 # Settings of Quartus II fits of three EPM7512AE designs that no
 # MAX+PLUS II fit has shown: the first 14 also in Quartus II S fits,
-# the others on AE only.
+# the others, registers on a product clock without bit 12, on AE only.
 QUARTUS_AE = (0x002d, 0x0129, 0x012d, 0x01af, 0x032d, 0x101d, 0x10a0, 0x10a9, 0x10ad, 0x118f,
               0x1429, 0x1629, 0x162b, 0x162d,
-              0x0028, 0x0029, 0x002c, 0x0128, 0x012c, 0x0329, 0x1008, 0x100c, 0x1108, 0x110c,
-              0x1209, 0x120a, 0x120c, 0x120e, 0x1309, 0x130c)
+              0x0028, 0x0029, 0x002c, 0x0128, 0x012c, 0x0329)
 
 
 def probed(die, pkg, mode):
@@ -518,9 +521,10 @@ def lender(die, pkg):
 
 
 def chained(die, pkg):
-    """The shared expander of LC20 reads that of LC19 and pin b, as in
-    Quartus II fits, and LC17 sums LC20's: a or not b. Returns the image,
-    its metadata and the same with LC19 reading LC20 back, a loop."""
+    """The shared expander of LC20 reads that of LC19 and pin b, as
+    MAX+PLUS II and Quartus II fits chain them, and LC17 sums LC20's: a
+    or not b. Returns the image, its metadata and the same with LC19
+    reading LC20 back, a loop."""
     bits, meta = last_lab(die, pkg)
     width = dict(S=13, A=14, B=15)[die[4]]
     for cell in (18, 19):
