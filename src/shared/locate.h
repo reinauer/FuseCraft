@@ -66,7 +66,7 @@ int lincupl_get_exe_dir(char *dir_out, size_t dir_sz);
  * Resolve an explicit library path (e.g. from `-u <lib>` or `LIBCUPL=<lib>`)
  * case-insensitively on POSIX filesystems. Supports either a `.dl` file path
  * (e.g. `/path/to/atmel.dl` -> `/path/to/Atmel.dl`) or a directory containing
- * `lincupl.dl` / `Atmel.dl` / `cupl.dl`. If not found on disk, preserves slash-normalized
+ * `lincupl.dl`, else `Atmel.dl` or `cupl.dl`. If not found on disk, preserves slash-normalized
  * `raw_lib` so error diagnostics report the caller's path verbatim.
  */
 int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz);
@@ -81,8 +81,8 @@ int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz);
  *      ../../share/lincupl, ../Shared)
  *   5. The installed data directory (LINCUPL_DATADIR, from CMake), then the
  *      standard system share prefixes (/usr/local/share/lincupl, /usr/share/lincupl)
- * When probing a directory, prefers lincupl.dl (Atmel.dl's 85 devices, then
- * the 575 that only cupl.dl has), then Atmel.dl, then cupl.dl.
+ * Steps 2 to 5 look for lincupl.dl only: WinCUPL's Atmel.dl and cupl.dl
+ * are used when named with LIBCUPL or -u.
  * Returns 1 when an existing library (or explicit LIBCUPL) is found, 0 otherwise.
  */
 int lincupl_find_default_dl(char *out, size_t out_sz);

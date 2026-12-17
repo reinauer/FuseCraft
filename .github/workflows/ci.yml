@@ -147,6 +147,7 @@ jobs:
           package="lincupl-${version}-${PACKAGE_PLATFORM}"
           cmake --install build --prefix "$PWD/package/$package"
           cp README.md LICENSE wincupl-extract-data "package/$package/"
+          python3 tools/vendor_data.py "package/$package"
           mkdir -p "package/$package/licenses" dist
           cp third_party/espresso/COPYRIGHT "package/$package/licenses/espresso-COPYRIGHT"
           cp third_party/openmachxl/LICENSE "package/$package/licenses/openmachxl-LICENSE"
@@ -662,7 +663,6 @@ jobs:
 
       - name: Build native application and tools
         run: |
-          python3 wincupl-extract-data
           cmake -S . -B build/macos -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
             '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' \
@@ -682,6 +682,11 @@ jobs:
           LINCUPL_GHDL: ${{ github.workspace }}/build/ghdl-native/install/bin/ghdl
         run: |
           ctest --test-dir build/macos -R '^(ghdl_native|vhdl_input)$' --output-on-failure --no-tests=error
+          # The self-tests read WinCUPL's category file, error catalog and
+          # examples from share/lincupl of the checkout; the application
+          # takes only LinCUPL's own data from the build (tools/macos-package.py)
+          # and tests/macos_package.py checks that none of these files is in it.
+          python3 wincupl-extract-data
           build/macos/bin/lincupl --self-test
           build/macos/bin/linsim --self-test
 

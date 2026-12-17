@@ -1131,68 +1131,34 @@ int run() {
                        found);
     }
 
-    // 1. Verify .dl binary parsing on Atmel.dl AND cupl.dl + Atmel.cat grouping
+    // 1. Verify .dl binary parsing on lincupl.dl + Atmel.cat grouping.
+    // Only lincupl.dl, compiled from devices/, is discovered; WinCUPL's
+    // Atmel.dl and cupl.dl are used only when chosen or named by LIBCUPL.
     const QStringList dlFiles = ToolPaths::findDeviceLibraries();
     allOk &= check(!dlFiles.isEmpty(), "Discover .dl device libraries",
                    dlFiles.join(QStringLiteral(", ")));
 
-    QString atmelDl;
-    QString cuplDl;
     QString mergedDl;
+    bool vendorListed = false;
     for (const QString &p : dlFiles) {
         const QString fn = QFileInfo(p).fileName();
-        if (fn.compare(QStringLiteral("Atmel.dl"), Qt::CaseInsensitive) == 0 && atmelDl.isEmpty()) {
-            atmelDl = p;
-        } else if (fn.compare(QStringLiteral("cupl.dl"), Qt::CaseInsensitive) == 0 && cuplDl.isEmpty()) {
-            cuplDl = p;
-        } else if (fn.compare(QStringLiteral("lincupl.dl"), Qt::CaseInsensitive) == 0 && mergedDl.isEmpty()) {
+        if (fn.compare(QStringLiteral("lincupl.dl"), Qt::CaseInsensitive) == 0 && mergedDl.isEmpty()) {
             mergedDl = p;
+        } else if (fn.compare(QStringLiteral("Atmel.dl"), Qt::CaseInsensitive) == 0 ||
+                   fn.compare(QStringLiteral("cupl.dl"), Qt::CaseInsensitive) == 0) {
+            vendorListed = true;
         }
+    }
+    allOk &= check(!mergedDl.isEmpty(), "Discover lincupl.dl", dlFiles.join(QStringLiteral(", ")));
+    if (qEnvironmentVariable("LIBCUPL").isEmpty() &&
+        QSettings().value(QStringLiteral("paths/deviceLibrary")).toString().isEmpty()) {
+        allOk &= check(!vendorListed, "WinCUPL's Atmel.dl and cupl.dl are not discovered",
+                       dlFiles.join(QStringLiteral(", ")));
     }
 
     const QString catPath = ToolPaths::findAtmelCat();
     allOk &= check(!catPath.isEmpty(), "Locate Atmel.cat category file", catPath);
 
-    if (!atmelDl.isEmpty()) {
-        DeviceLibrary lib;
-        QString err;
-        const bool loaded = lib.loadLibrary(atmelDl, &err);
-        allOk &= check(loaded, "Parse Atmel.dl binary library", err);
-        if (!catPath.isEmpty()) {
-            allOk &= check(lib.loadCategories(catPath, &err), "Parse Atmel.cat categories", err);
-        }
-        allOk &= check(lib.devices().size() >= 80, "Atmel.dl device count >= 80",
-                       QString::number(lib.devices().size()));
-
-        const DeviceInfo g16 = lib.findDevice(QStringLiteral("g16v8a"));
-        allOk &= check(g16.isValid() && g16.pins == 20 && g16.fuses == 2194 && g16.productTerms == 64,
-                       "Atmel.dl g16v8a metadata (20 pins, 2194 fuses, 64 pterms, GAL DIP)",
-                       QStringLiteral("pins=%1 fuses=%2 pterms=%3 cat=%4 pkg=%5")
-                           .arg(g16.pins).arg(g16.fuses).arg(g16.productTerms)
-                           .arg(g16.category, g16.packageGroup));
-        allOk &= check(g16.category == QStringLiteral("GAL") &&
-                           g16.packageGroup == QStringLiteral("DIP / Standard"),
-                       "Atmel.cat maps g16v8a to GAL / DIP");
-
-        const DeviceInfo g22lcc = lib.findDevice(QStringLiteral("g22v10lcc"));
-        allOk &= check(g22lcc.isValid() && g22lcc.packageGroup == QStringLiteral("LCC / PLCC"),
-                       "Atmel.cat maps g22v10lcc to LCC / PLCC");
-    }
-
-    if (!cuplDl.isEmpty()) {
-        DeviceLibrary fullLib;
-        QString err;
-        allOk &= check(fullLib.loadLibrary(cuplDl, &err) && fullLib.devices().size() >= 600,
-                       "Parse cupl.dl binary library (>= 600 devices)",
-                       err.isEmpty() ? QString::number(fullLib.devices().size()) : err);
-    }
-
-    // lincupl.dl, made at build time: Atmel.dl's devices, then those only
-    // cupl.dl has; it is the library chosen by default
-    if (!atmelDl.isEmpty() && !cuplDl.isEmpty()) {
-        allOk &= check(!mergedDl.isEmpty(), "Discover lincupl.dl next to Atmel.dl and cupl.dl",
-                       dlFiles.join(QStringLiteral(", ")));
-    }
     if (!mergedDl.isEmpty()) {
         DeviceLibrary mergedLib;
         QString err;
@@ -1200,10 +1166,24 @@ int run() {
         allOk &= check(loaded && mergedLib.devices().size() >= 650,
                        "Parse lincupl.dl binary library (>= 650 devices)",
                        err.isEmpty() ? QString::number(mergedLib.devices().size()) : err);
+        if (!catPath.isEmpty()) {
+            allOk &= check(mergedLib.loadCategories(catPath, &err), "Parse Atmel.cat categories", err);
+        }
+
         const DeviceInfo g16 = mergedLib.findDevice(QStringLiteral("g16v8a"));
+        allOk &= check(g16.isValid() && g16.pins == 20 && g16.fuses == 2194 && g16.productTerms == 64,
+                       "lincupl.dl g16v8a metadata (20 pins, 2194 fuses, 64 pterms, GAL DIP)",
+                       QStringLiteral("pins=%1 fuses=%2 pterms=%3 cat=%4 pkg=%5")
+                           .arg(g16.pins).arg(g16.fuses).arg(g16.productTerms)
+                           .arg(g16.category, g16.packageGroup));
+        allOk &= check(g16.category == QStringLiteral("GAL") &&
+                           g16.packageGroup == QStringLiteral("DIP / Standard"),
+                       "Categories map g16v8a to GAL / DIP");
+        const DeviceInfo g22lcc = mergedLib.findDevice(QStringLiteral("g22v10lcc"));
+        allOk &= check(g22lcc.isValid() && g22lcc.packageGroup == QStringLiteral("LCC / PLCC"),
+                       "Categories map g22v10lcc to LCC / PLCC");
         const DeviceInfo p16 = mergedLib.findDevice(QStringLiteral("p16l8"));
-        allOk &= check(g16.isValid() && g16.fuses == 2194 && p16.isValid() && p16.pins == 20,
-                       "lincupl.dl has g16v8a (Atmel.dl) and p16l8 (cupl.dl)");
+        allOk &= check(p16.isValid() && p16.pins == 20, "lincupl.dl has p16l8 (20 pins)");
         if (qEnvironmentVariable("LIBCUPL").isEmpty()) {
             allOk &= check(QFileInfo(ToolPaths::activeDeviceLibrary()).fileName() == QStringLiteral("lincupl.dl"),
                            "lincupl.dl is the default library", ToolPaths::activeDeviceLibrary());
@@ -1923,11 +1903,11 @@ int run() {
                            win.buildLogText().right(250));
         }
 
-        if (!ToolPaths::findExecutable(QStringLiteral("backpin")).isEmpty() && !atmelDl.isEmpty()) {
+        if (!ToolPaths::findExecutable(QStringLiteral("backpin")).isEmpty() && !mergedDl.isEmpty()) {
             BackpinRequest breq;
             breq.sourcePldPath = wizPldPath;
             breq.deviceMnemonic = QStringLiteral("g16v8a");
-            breq.libraryPath = atmelDl;
+            breq.libraryPath = mergedDl;
             breq.floatAllPins = true;
             win.openFile(wizPldPath, true);
             win.startBackpin(breq);

@@ -5,8 +5,12 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import shutil
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import vendor_data  # noqa: E402
 
 
 def main():
@@ -14,6 +18,8 @@ def main():
     parser.add_argument("app", type=Path)
     parser.add_argument("--architecture", choices=["arm64", "x86_64"])
     args = parser.parse_args()
+    vendor = vendor_data.find(args.app)
+    assert not vendor, f"WinCUPL files in the application: {vendor}"
     with tempfile.TemporaryDirectory(prefix="LinCUPL packaged app ") as temporary:
         root = Path(temporary)
         app = root / "Renamed LinCUPL.app"

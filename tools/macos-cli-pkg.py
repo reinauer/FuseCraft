@@ -90,6 +90,9 @@ def check_payload(root, version=None):
         raise ValueError("The package has no device library")
     if (prefix / "share/lincupl/help").exists():
         raise ValueError("The package carries the GUI help")
+    vendor = package.vendor_data.find(prefix)
+    if vendor:
+        raise ValueError(f"WinCUPL files in the package: {vendor}")
     if (root / PATHS_ENTRY).read_text() != f"/{PREFIX}/bin\n":
         raise ValueError(f"/{PATHS_ENTRY} must name /{PREFIX}/bin")
     # Every program must start (a missing library ends it with a signal).
