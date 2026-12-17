@@ -955,6 +955,104 @@ static int bound_split(Map *m, XBdd f, int own, int var, XBdd *g, XBdd *nf)
     return best_cost < INT_MAX;
 }
 
+/* A split of g, a function of nsup inputs, by its inputs (split()):
+ * from a cover of g the least used inputs (the last of equals) move out
+ * until the rest fits a function's inputs; the terms are grouped by
+ * their part over the kept inputs, and each group reads the sum of its
+ * parts over the moved inputs. g = the sum over the groups of
+ * kept[k] & moved[k]; nodes counts the moved parts that need a node of
+ * their own. Returns 0 if g has no such split. */
+typedef struct {
+    int n, nodes;
+    XBdd *kept, *moved;
+} InputSplit;
+
+static int input_split(Map *m, XBdd g, int nsup, InputSplit *out)
+{
+    XCover cover;
+    xcover_init(&cover);
+    out->n = out->nodes = 0;
+    out->kept = out->moved = NULL;
+    if (xc95_min_cover(g, 4 * m->opt->pterms, &cover) <= 0 || support_size(m, g) != nsup) {
+        xcover_free(&cover);
+        return 0;
+    }
+    int *sup = xmalloc((size_t)nsup * sizeof(int));
+    int *count = xmalloc((size_t)nsup * sizeof(int));
+    memcpy(sup, m->support, (size_t)nsup * sizeof(int));
+    for (int c = 0; c < cover.n; c++)
+        for (int l = cover.start[c]; l < cover.start[c + 1]; l++)
+            for (int s = 0; s < nsup; s++)
+                if (sup[s] == cover.lit[l] >> 1) count[s]++;
+    /* move the least used inputs until it fits */
+    char *moved = xmalloc((size_t)nsup);
+    int n_moved = 0, done = 0;
+    while (!done && n_moved < nsup) {
+        int pick = -1;
+        for (int s = 0; s < nsup; s++)
+            if (!moved[s] && (pick < 0 || count[s] <= count[pick])) pick = s;
+        moved[pick] = 1;
+        n_moved++;
+        /* groups: the cubes by their part over the kept inputs */
+        int groups = 0, kept = nsup - n_moved;
+        for (int c = 0; c < cover.n; c++) {
+            int first = 1;
+            for (int d = 0; d < c && first; d++) {
+                int same = 1;
+                for (int s = 0; s < nsup && same; s++) {
+                    if (moved[s]) continue;
+                    int lc = -1, ld = -1;
+                    for (int l = cover.start[c]; l < cover.start[c + 1]; l++)
+                        if (cover.lit[l] >> 1 == sup[s]) lc = cover.lit[l];
+                    for (int l = cover.start[d]; l < cover.start[d + 1]; l++)
+                        if (cover.lit[l] >> 1 == sup[s]) ld = cover.lit[l];
+                    same = lc == ld;
+                }
+                first = !same;
+            }
+            groups += first;
+        }
+        done = kept + groups <= m->opt->inputs && groups <= cover.n && kept > 0;
+    }
+    if (done) {
+        out->kept = xmalloc((size_t)cover.n * sizeof(XBdd));
+        out->moved = xmalloc((size_t)cover.n * sizeof(XBdd));
+        char *used = xmalloc((size_t)cover.n);
+        for (int c = 0; c < cover.n; c++) {
+            if (used[c]) continue;
+            XBdd kept_part = XBDD_TRUE, part = XBDD_FALSE;
+            for (int l = cover.start[c]; l < cover.start[c + 1]; l++) {
+                int s = 0;
+                while (sup[s] != cover.lit[l] >> 1) s++;
+                if (!moved[s]) kept_part = xbdd_and(kept_part, xbdd_lit(cover.lit[l] >> 1, cover.lit[l] & 1));
+            }
+            for (int d = c; d < cover.n; d++) {
+                XBdd kd = XBDD_TRUE, md = XBDD_TRUE;
+                for (int l = cover.start[d]; l < cover.start[d + 1]; l++) {
+                    int s = 0;
+                    while (sup[s] != cover.lit[l] >> 1) s++;
+                    XBdd lit = xbdd_lit(cover.lit[l] >> 1, cover.lit[l] & 1);
+                    if (moved[s]) md = xbdd_and(md, lit);
+                    else kd = xbdd_and(kd, lit);
+                }
+                if (kd == kept_part) {
+                    used[d] = 1;
+                    part = xbdd_or(part, md);
+                }
+            }
+            out->nodes += part >= 2 && !(xbdd_low(part) <= 1 && xbdd_high(part) <= 1);
+            out->kept[out->n] = kept_part;
+            out->moved[out->n++] = part;
+        }
+        free(used);
+    }
+    free(moved);
+    free(count);
+    free(sup);
+    xcover_free(&cover);
+    return done;
+}
+
 /* Split the data function of node i, which does not fit. Returns 0 if
  * it cannot be split. */
 static int split(Map *m, int i)
@@ -992,101 +1090,41 @@ static int split(Map *m, int i)
         return nf >= 0;
     }
 
-    /* too many inputs: the inputs in the fewest terms go to nodes */
-    XCover cover;
-    xcover_init(&cover);
-    if (nsup > m->opt->inputs && xc95_min_cover(f, 4 * m->opt->pterms, &cover) > 0) {
-        int *sup = xmalloc((size_t)nsup * sizeof(int));
-        int *count = xmalloc((size_t)nsup * sizeof(int));
-        support_size(m, f);
-        memcpy(sup, m->support, (size_t)nsup * sizeof(int));
-        for (int c = 0; c < cover.n; c++)
-            for (int l = cover.start[c]; l < cover.start[c + 1]; l++)
-                for (int s = 0; s < nsup; s++)
-                    if (sup[s] == cover.lit[l] >> 1) count[s]++;
-        /* move the least used inputs (the last of equals) until it fits */
-        char *moved = xmalloc((size_t)nsup);
-        int n_moved = 0, done = 0;
-        while (!done && n_moved < nsup) {
-            int pick = -1;
-            for (int s = 0; s < nsup; s++)
-                if (!moved[s] && (pick < 0 || count[s] <= count[pick])) pick = s;
-            moved[pick] = 1;
-            n_moved++;
-            /* groups: the cubes by their part over the kept inputs */
-            int groups = 0, kept = nsup - n_moved;
-            for (int c = 0; c < cover.n; c++) {
-                int first = 1;
-                for (int d = 0; d < c && first; d++) {
-                    int same = 1;
-                    for (int s = 0; s < nsup && same; s++) {
-                        if (moved[s]) continue;
-                        int lc = -1, ld = -1;
-                        for (int l = cover.start[c]; l < cover.start[c + 1]; l++)
-                            if (cover.lit[l] >> 1 == sup[s]) lc = cover.lit[l];
-                        for (int l = cover.start[d]; l < cover.start[d + 1]; l++)
-                            if (cover.lit[l] >> 1 == sup[s]) ld = cover.lit[l];
-                        same = lc == ld;
-                    }
-                    first = !same;
-                }
-                groups += first;
-            }
-            done = kept + groups <= m->opt->inputs && groups <= cover.n && kept > 0;
+    /* too many inputs: the inputs in the fewest terms go to nodes, from
+     * the cover of f or of its complement, whichever makes fewer nodes */
+    if (nsup > m->opt->inputs) {
+        InputSplit by[2];
+        int ok[2], best = -1;
+        for (int neg = 0; neg < 2; neg++) {
+            ok[neg] = input_split(m, neg ? xbdd_not(f) : f, nsup, &by[neg]);
+            if (ok[neg] && (best < 0 || by[neg].nodes < by[best].nodes ||
+                            (by[neg].nodes == by[best].nodes && by[neg].n < by[best].n)))
+                best = neg;
         }
-        if (!done) {
-            free(moved);
-            free(count);
-            free(sup);
-            xcover_clear(&cover);
-            goto expansion;
-        }
-        /* f = sum over groups of (kept part) & g(moved inputs) */
         XBdd nf = XBDD_FALSE;
-        char *used = xmalloc((size_t)cover.n);
-        for (int c = 0; c < cover.n; c++) {
-            if (used[c]) continue;
-            XBdd kept_part = XBDD_TRUE, g = XBDD_FALSE;
-            for (int l = cover.start[c]; l < cover.start[c + 1]; l++) {
-                int s = 0;
-                while (sup[s] != cover.lit[l] >> 1) s++;
-                if (!moved[s]) kept_part = xbdd_and(kept_part, xbdd_lit(cover.lit[l] >> 1, cover.lit[l] & 1));
-            }
-            for (int d = c; d < cover.n; d++) {
-                XBdd kd = XBDD_TRUE, md = XBDD_TRUE;
-                for (int l = cover.start[d]; l < cover.start[d + 1]; l++) {
-                    int s = 0;
-                    while (sup[s] != cover.lit[l] >> 1) s++;
-                    XBdd lit = xbdd_lit(cover.lit[l] >> 1, cover.lit[l] & 1);
-                    if (moved[s]) md = xbdd_and(md, lit);
-                    else kd = xbdd_and(kd, lit);
-                }
-                if (kd == kept_part) {
-                    used[d] = 1;
-                    g = xbdd_or(g, md);
-                }
-            }
-            XBdd part = g;
-            if (g >= 2 && !(xbdd_low(g) <= 1 && xbdd_high(g) <= 1)) {
-                int node = new_node(m, base, g);
+        for (int g = 0; best >= 0 && g < by[best].n; g++) {
+            XBdd part = by[best].moved[g];
+            if (part >= 2 && !(xbdd_low(part) <= 1 && xbdd_high(part) <= 1)) {
+                int node = new_node(m, base, part);
                 m->st->split_nodes++;
                 part = xbdd_var(net->node[node].sig);
             }
-            nf = xbdd_or(nf, xbdd_and(kept_part, part));
+            nf = xbdd_or(nf, xbdd_and(by[best].kept[g], part));
         }
-        free(used);
-        free(moved);
-        free(count);
-        free(sup);
-        xcover_free(&cover);
-        free(xs);
-        n = &net->node[i];
-        if (n->kind == XN_TFF) nf = xbdd_xor(nf, xbdd_var(own));
-        n->f = nf;
-        return nf >= 0;
+        for (int neg = 0; neg < 2; neg++)
+            if (ok[neg]) {
+                free(by[neg].kept);
+                free(by[neg].moved);
+            }
+        if (best >= 0) {
+            free(xs);
+            if (best) nf = xbdd_not(nf);
+            n = &net->node[i];
+            if (n->kind == XN_TFF) nf = xbdd_xor(nf, xbdd_var(own));
+            n->f = nf;
+            return nf >= 0;
+        }
     }
-expansion:
-    xcover_free(&cover);
 
     /* expansion around the input that divides the terms best: the
      * fewest terms of both cofactors, a cofactor of more than cap terms
