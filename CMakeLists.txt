@@ -731,12 +731,20 @@ if(TARGET Qt6::Widgets)
     add_test(NAME vcd_document COMMAND vcd_document_test
         "${CMAKE_SOURCE_DIR}/tests/waveforms/timed_aliases.vcd")
     add_executable(device_categories_test tests/device_categories.cpp
-        src/gui/lincupl/device_library.cpp src/gui/lincupl/tool_paths.cpp)
+        src/gui/lincupl/device_library.cpp src/gui/lincupl/tool_paths.cpp
+        src/gui/common/library_setting.cpp)
     target_include_directories(device_categories_test PRIVATE src/gui/lincupl)
     target_link_libraries(device_categories_test PRIVATE Qt6::Core)
     target_compile_features(device_categories_test PRIVATE cxx_std_17)
     add_dependencies(device_categories_test lincupl_dl)
     add_test(NAME device_categories COMMAND device_categories_test "${LINCUPL_BUILD_SHARE_DIR}")
+    add_executable(library_setting_test tests/library_setting_test.cpp
+        src/gui/common/library_setting.cpp src/gui/lincupl/tool_paths.cpp)
+    target_include_directories(library_setting_test PRIVATE src/gui/common src/gui/lincupl)
+    target_link_libraries(library_setting_test PRIVATE Qt6::Core)
+    target_compile_features(library_setting_test PRIVATE cxx_std_17)
+    add_dependencies(library_setting_test lincupl_dl)
+    add_test(NAME library_setting COMMAND library_setting_test "${LINCUPL_BUILD_SHARE_DIR}")
     add_executable(timed_waveform_test tests/timed_waveform_test.cpp
         src/gui/common/vcd_document.cpp src/gui/linsim/TimedWaveformView.cpp)
     target_include_directories(timed_waveform_test PRIVATE src/gui/linsim)

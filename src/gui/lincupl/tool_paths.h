@@ -15,7 +15,16 @@ QStringList findDeviceLibraries();
 
 // Return the active .dl library path (honoring QSettings override, LIBCUPL, else lincupl.dl).
 QString activeDeviceLibrary();
+// Store the library the user chose (paths/deviceLibrary): the library that
+// comes with LinCUPL, or an empty path, as "default" (see library_setting.h),
+// another library as its absolute path.
 void setActiveDeviceLibrary(const QString &path);
+// The library the user chose, empty for the default one.  A stored path into
+// a LinCUPL application or disk image is migrated to the default first.
+QString storedDeviceLibrary();
+// The chosen library if it no longer exists (LinCUPL then uses the default
+// library and should say so), else empty.
+QString missingDeviceLibrary();
 
 // Locate Atmel.cat device category file.
 QString findAtmelCat();

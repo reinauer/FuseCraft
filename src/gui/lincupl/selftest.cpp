@@ -1131,7 +1131,7 @@ int run() {
                        found);
     }
 
-    // 1. Verify .dl binary parsing on lincupl.dl + Atmel.cat grouping.
+    // 1. Verify .dl binary parsing on lincupl.dl + lincupl.cat grouping.
     // Only lincupl.dl, compiled from devices/, is discovered; WinCUPL's
     // Atmel.dl and cupl.dl are used only when chosen or named by LIBCUPL.
     const QStringList dlFiles = ToolPaths::findDeviceLibraries();
@@ -1150,14 +1150,15 @@ int run() {
         }
     }
     allOk &= check(!mergedDl.isEmpty(), "Discover lincupl.dl", dlFiles.join(QStringLiteral(", ")));
-    if (qEnvironmentVariable("LIBCUPL").isEmpty() &&
-        QSettings().value(QStringLiteral("paths/deviceLibrary")).toString().isEmpty()) {
+    if (qEnvironmentVariable("LIBCUPL").isEmpty() && ToolPaths::storedDeviceLibrary().isEmpty()) {
         allOk &= check(!vendorListed, "WinCUPL's Atmel.dl and cupl.dl are not discovered",
                        dlFiles.join(QStringLiteral(", ")));
     }
 
-    const QString catPath = ToolPaths::findAtmelCat();
-    allOk &= check(!catPath.isEmpty(), "Locate Atmel.cat category file", catPath);
+    // lincupl.cat, generated from lincupl.dl, comes before WinCUPL's Atmel.cat
+    const QString catPath = ToolPaths::findDeviceCategories();
+    allOk &= check(QFileInfo(catPath).fileName() == QStringLiteral("lincupl.cat"),
+                   "Locate the lincupl.cat category file", catPath);
 
     if (!mergedDl.isEmpty()) {
         DeviceLibrary mergedLib;
@@ -1167,7 +1168,7 @@ int run() {
                        "Parse lincupl.dl binary library (>= 650 devices)",
                        err.isEmpty() ? QString::number(mergedLib.devices().size()) : err);
         if (!catPath.isEmpty()) {
-            allOk &= check(mergedLib.loadCategories(catPath, &err), "Parse Atmel.cat categories", err);
+            allOk &= check(mergedLib.loadCategories(catPath, &err), "Parse the device categories", err);
         }
 
         const DeviceInfo g16 = mergedLib.findDevice(QStringLiteral("g16v8a"));
@@ -1187,6 +1188,20 @@ int run() {
         if (qEnvironmentVariable("LIBCUPL").isEmpty()) {
             allOk &= check(QFileInfo(ToolPaths::activeDeviceLibrary()).fileName() == QStringLiteral("lincupl.dl"),
                            "lincupl.dl is the default library", ToolPaths::activeDeviceLibrary());
+            // A library path that an earlier version stored into the disk
+            // image becomes "default" (tests/library_setting_test.cpp
+            // covers the rules); the bundled library is used.
+            QSettings s;
+            const QVariant before = s.value(QStringLiteral("paths/deviceLibrary"));
+            s.setValue(QStringLiteral("paths/deviceLibrary"),
+                       QStringLiteral("/Volumes/LinCUPL/LinCUPL.app/Contents/Resources/share/lincupl/lincupl.dl"));
+            const QString active = ToolPaths::activeDeviceLibrary();
+            allOk &= check(QFileInfo(active).fileName() == QStringLiteral("lincupl.dl") &&
+                               s.value(QStringLiteral("paths/deviceLibrary")).toString() == QStringLiteral("default") &&
+                               ToolPaths::missingDeviceLibrary().isEmpty(),
+                           "A disk-image library setting is migrated to the default library", active);
+            if (before.isValid()) s.setValue(QStringLiteral("paths/deviceLibrary"), before);
+            else s.remove(QStringLiteral("paths/deviceLibrary"));
         }
     }
 
