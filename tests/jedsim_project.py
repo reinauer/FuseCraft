@@ -78,6 +78,10 @@ q.d = a & !q; q.ck = clk;
 """
 
 
+def same_file(a, b):
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+
 def validated(r, root, jed, label, code=0):
     """jedsim --project --validate; the manifest it leaves."""
     dest = root / ('validated ' + label)
@@ -99,7 +103,15 @@ def options(r, root):
     dest, manifest = validated(r, root, jed, 'plain')
     assert manifest['validation'].startswith('PASS: recovered.jed is equivalent to original.jed'), manifest
     assert manifest['steps'] == [['cupl', '{library}', '-jxm1', 'recovered.pld']]
-    assert manifest['library'] == str(r.library) and (dest / 'validate.py').exists()
+    # The library as an absolute path (on Windows with forward slashes and
+    # perhaps another spelling of the same file): validate.py runs in dest.
+    assert os.path.isabs(manifest['library']) and same_file(manifest['library'], r.library), manifest
+    assert (dest / 'validate.py').exists()
+    # A library named relative to the directory jedsim runs in, too.
+    out = root / 'relative library'
+    r.run('jedsim', ['-u', 'lincupl/lincupl.dl', '--project', out, jed], r.library.parent.parent)
+    library = json.loads((out / 'project.json').read_text())['library']
+    assert os.path.isabs(library) and same_file(library, r.library), library
     # Run again by hand: the script rebuilds and records the same result.
     p = subprocess.run([sys.executable, dest / 'validate.py', '--tools', r.bindir], env=r.env,
                        capture_output=True, text=True)
