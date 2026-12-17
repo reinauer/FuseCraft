@@ -64,6 +64,21 @@ int sim_ise_sources(FILE *hdl, FILE *ucf, const char *path, const char *library,
                     unsigned flags, const char *pins, int vhdl, char *target, size_t target_size,
                     int *keeper, sim_options_t *opts, char *error, size_t size);
 
+/* Quartus II 13.0 project for a MAX 7000 programming file: the
+ * synthesizable HDL, a .qsf with the device, pin locations and device
+ * options, and the command to rebuild it. */
+int sim_quartus_project(const char *dest, const char *path, const char *library,
+                        const char *device, unsigned flags, const char *pins, int vhdl,
+                        const sim_project_env_t *env, char *error, size_t size);
+/* The native HDL and the pin assignments of the .qsf: the location of
+ * every used pad, and the slew rate, open drain and turbo bit of every
+ * output pin, which are marked carried in opts (may be NULL). */
+int sim_quartus_sources(FILE *hdl, FILE *qsf, const char *path, const char *library, const char *device,
+                        unsigned flags, const char *pins, int vhdl, char *target, size_t target_size,
+                        sim_options_t *opts, char *error, size_t size);
+/* Whether the library has a CUPL entry named device. */
+int sim_library_entry(const char *library, const char *device);
+
 /* The source of validate.py, which every project directory receives. */
 extern const char sim_validate_script[];
 

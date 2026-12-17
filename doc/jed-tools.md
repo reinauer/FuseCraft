@@ -2144,6 +2144,7 @@ family of the map selects the target:
 |---|---|
 | ATF150x AS | CUPL, fitted by `cupl -jxm1` |
 | MAX 7000 parts with a CUPL entry | CUPL, fitted by `cupl -jxm1` and `max7fit` |
+| MAX 7000 parts without a CUPL entry (EPM7160S, EPM7192S, EPM7256, EPM7512), or any MAX 7000 part with `--format=vhdl` or `--format=verilog` | Quartus II 13.0, VHDL (`--format=verilog` for Verilog) |
 | ispMACH 4000 parts with a CUPL entry | CUPL, fitted by `cupl -jxm1`, then `machfitr` with `recovered.lci` |
 | XC9500, XC9500XL | Xilinx ISE, VHDL (`--format=verilog` for Verilog) |
 | GAL, PAL and other maps that export as native CUPL | CUPL, compiled by `cupl -jxm1` and checked by `csim -f` with test vectors |
@@ -2179,12 +2180,14 @@ prints one of the following results and records it in `project.json`:
 |---|---|---|
 | `PASS` | 0 | equivalent logic and equal options |
 | `FAIL` | 1 | a build step failed, the logic differs, or an option differs |
-| `INCONCLUSIVE` | 2 | no proof within the limits of `jedcompare` |
-| `NOT RUN` | 3 | a tool is missing, such as Xilinx ISE |
+| `INCONCLUSIVE` | 2 | no proof within the limits of `jedcompare`, or a map it cannot read |
+| `NOT RUN` | 3 | a tool is missing, such as Xilinx ISE (Quartus II: `INCONCLUSIVE`) |
 
 The output of every command goes to `validate.log`. LinCUPL programs
 come from `--tools DIR`, `$LINCUPL_BIN`, the directory of the `jedsim`
-that wrote the project, then `PATH`. Vendor tools come from `PATH`.
+that wrote the project, then `PATH`. Xilinx ISE comes from `PATH`,
+Quartus II from `$LINCUPL_QUARTUS`, then `PATH` (see
+[Recovering a Quartus II project](#recovering-a-quartus-ii-project)).
 `--no-build` compares a map that is already built, for example by ISE
 on another machine. `--validate` runs the script as soon as the project
 is written. Then the exit status of `jedsim` is 0 for `PASS`, 1 for
@@ -2269,10 +2272,9 @@ is not carried over, and the validation fails when the original has
 one. The power mode of a buried cell is not compared: `--options` lists
 the output pins only.
 
-The EPM7160S, EPM7192S, EPM7256 and EPM7512 parts have no CUPL entry,
-so the command refuses them. Export them with `--equations
---format=vhdl --profile=portable`. A Quartus II project for these parts
-is not written yet.
+The EPM7160S, EPM7192S, EPM7256 and EPM7512 parts have no CUPL entry.
+For them the project is a Quartus II project; `--format=cupl` refuses
+them.
 
 ### ispMACH 4000 projects
 
@@ -2375,6 +2377,98 @@ clock pin held low. Hardware and VHDL `rising_edge` do not see this
 edge. A Verilog simulation of the native model can therefore load its
 registers once at time zero. Simulate the VHDL model, or compare the
 refitted map with `jedcompare`.
+
+### Recovering a Quartus II project
+
+```sh
+jedsim --project recovered design.pof
+cd recovered
+quartus_sh --flow compile recovered
+jedcompare --sequential original.pof recovered.pof
+```
+
+A MAX 7000 programming file whose part has no CUPL entry becomes a
+Quartus II 13.0 SP1 project. So does any MAX 7000 file with
+`--format=vhdl` or `--format=verilog`. The project contains these
+files:
+- `recovered.vhd` (or `recovered.v`), a synthesizable model with the
+  top-level entity `recovered`, written as for an ISE project (see
+  below);
+- `recovered.qpf` and `recovered.qsf`, the Quartus II project;
+- `original.pof`, `project.json` and `validate.py`, as for every
+  project. `project.json` names the toolchain `quartus`.
+
+`recovered.qsf` sets the following:
+- `FAMILY` (`MAX7000S`, `MAX7000AE` or `MAX7000B`) and `DEVICE`, the
+  order code with the speed grade, such as `EPM7512AETC144-10`. The
+  speed grade comes from `-d`, as in `-d EPM7512AETC144-10`, or from
+  the device name in the POF, which Quartus II and max7fit `-p` write.
+  Without either, the project uses the slowest grade and
+  `project.json` warns about it. Quartus II 13.0 lacks some packages of
+  the LinCUPL tables, such as the EPM7512B in PQFP 208, and the command
+  refuses them;
+- `set_location_assignment PIN_n -to NAME` for every used pin, with
+  the ball name (`PIN_A1`) on grid arrays;
+- settings that keep the recovered logic and pins:
+  `RESERVE_ALL_UNUSED_PINS "AS INPUT TRI-STATED"` (Quartus II would
+  otherwise drive unused pins low), `ALLOW_POWER_UP_DONT_CARE OFF`,
+  `REMOVE_DUPLICATE_REGISTERS OFF`, `AUTO_OPEN_DRAIN_PINS OFF` and
+  `SLOW_SLEW_RATE OFF`;
+- `MAX7000_OPTIMIZATION_TECHNIQUE AREA`: the recovered logic filled the
+  part once, and optimized for speed a large design may no longer fit
+  ("Can't pack LABs");
+- the device options: `SECURITY_BIT`, `MAX7000_ENABLE_JTAG_BST_SUPPORT`
+  and the user code (`MAX7000S_JTAG_USER_CODE` with 16 bits on S,
+  `MAX7000_JTAG_USER_CODE` with 32 bits on AE and B);
+- `SLOW_SLEW_RATE ON` for each slow output pin.
+
+An open-drain output is an `OPNDRN` primitive in the HDL (library
+`altera`). A register that powers up high has the initial value `'1'`,
+which Quartus II keeps as its power-up level. The turbo bit is
+`AUTO_TURBO_BIT ON` when every output cell has it, and `OFF` when none
+does. When the output cells differ, `AUTO_TURBO_BIT` takes the setting
+of the outputs that are driven by a constant, if those agree, and is
+`ON` otherwise. Each other cell gets `MAX7000_INDIVIDUAL_TURBO_BIT`
+(`ON` or `OFF`). Quartus II takes that assignment for a register or a
+kept node, but not for a pin or a constant. So the assignment names the
+register that drives the pin, or else the net that drives the pin,
+which the HDL marks with the `keep` attribute, and
+`MAX7000_IGNORE_LCELL_BUFFERS OFF` keeps it as a cell. Quartus II may
+still put a register in a buried cell that feeds a separate pin cell;
+that pin cell then keeps the global setting, and `validate.py` reports
+the pin's power mode as a difference.
+
+Quartus II 13.0 SP1 accepted each of these assignment names and
+values. Round trips through it reproduce the options of the original.
+jedsim refuses a POF whose security field is set, so a project never
+has `SECURITY_BIT ON`. Macrocell placement is not preserved. Check
+timing separately.
+
+`validate.py` runs `quartus_sh --flow compile recovered`, then
+compares `recovered.pof` with the original. The Quartus II programs
+come from `$LINCUPL_QUARTUS`, then `PATH`. `LINCUPL_QUARTUS` is either
+the Quartus II `bin` directory or a command that runs the Quartus
+program named by its first argument, such as a Wine wrapper:
+
+```sh
+#!/bin/sh
+# quartus-wine: run a Quartus II program under Wine in the current directory
+program=$1; shift
+exec wine "C:\\altera\\13.0sp1\\quartus\\bin\\$program.exe" "$@"
+```
+
+```sh
+LINCUPL_QUARTUS=/path/to/quartus-wine python3 recovered/validate.py
+```
+
+Without Quartus II, the result is `INCONCLUSIVE: Quartus not available`.
+A compile needs no license: the Web Edition covers MAX 7000.
+
+The decoder reads only the cell settings that it has seen in fits.
+Quartus II uses some settings that MAX+PLUS II and max7fit do not, so
+jedsim refuses some Quartus II files with `unsupported MAX 7000 cell
+mode`. The same can happen to the rebuilt `recovered.pof`. jedcompare
+then cannot read it, and the result is `INCONCLUSIVE`.
 
 ### Fuzzing the readers
 

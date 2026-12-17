@@ -111,10 +111,18 @@ static void native_vhdl_reg(FILE *f, const storage_t *r)
     fputs("    end if;\n  end process;\n", f);
 }
 
-/* The native profile targets the XC9500 families in Xilinx ISE. */
+/* The native profile targets the XC9500 families in Xilinx ISE and
+ * MAX 7000 in Quartus II. */
+enum { PORTABLE, NATIVE_ISE, NATIVE_QUARTUS };
+static int native_vendor(const graph_t *g)
+{
+    return !strncmp(g->device, "xc95", 4) ? NATIVE_ISE : !strncmp(g->device, "epm7", 4) ? NATIVE_QUARTUS : 0;
+}
+
 static int native_check(const graph_t *g, char *error, size_t size)
 {
-    if (strncmp(g->device, "xc95", 4)) {
+    int vendor = native_vendor(g);
+    if (!vendor) {
         snprintf(error, size, "no native HDL profile for %s, use --profile=portable", g->device);
         return 0;
     }
@@ -126,7 +134,8 @@ static int native_check(const graph_t *g, char *error, size_t size)
             return 0;
         }
     }
-    for (unsigned i = 1; i <= g->npins; i++) {
+    /* Quartus II has the OPNDRN primitive; ISE has no such form. */
+    for (unsigned i = 1; i <= g->npins && vendor == NATIVE_ISE; i++) {
         if (g->pins[i].output && g->pins[i].drain) {
             snprintf(error, size, "%s: native HDL cannot express open drain on %s",
                      g->device, g->pins[i].name);
@@ -136,15 +145,21 @@ static int native_check(const graph_t *g, char *error, size_t size)
     return 1;
 }
 
-static void write_hdl(FILE *f, const graph_t *g, int vhdl, int native)
+/* native is PORTABLE, NATIVE_ISE or NATIVE_QUARTUS. keep, NULL or one
+ * flag per net, names the nets that synthesis must keep as cells. */
+static void write_hdl(FILE *f, const graph_t *g, int vhdl, int native, const unsigned char *keep)
 {
     if (native)
-        fprintf(f, "%s %s synthesizable model for Xilinx ISE, package pins\n", vhdl ? "--" : "//",
-                g->device);
+        fprintf(f, "%s %s synthesizable model for %s, package pins\n", vhdl ? "--" : "//",
+                g->device, native == NATIVE_QUARTUS ? "Quartus II" : "Xilinx ISE");
     else
         fprintf(f, "%s %s functional model, package pin levels\n", vhdl ? "--" : "//", g->device);
+    int drains = 0;
+    for (unsigned i = 1; i <= g->npins && native == NATIVE_QUARTUS; i++)
+        drains += g->pins[i].output && g->pins[i].drain;
     if (vhdl)
-        fputs("library ieee;\nuse ieee.std_logic_1164.all;\n\nentity recovered is\n  port (\n", f);
+        fprintf(f, "library ieee;\nuse ieee.std_logic_1164.all;\n%s\nentity recovered is\n  port (\n",
+                drains ? "library altera;\nuse altera.altera_primitives_components.all;\n" : "");
     else
         fputs("module recovered (\n", f);
     int first = 1;
@@ -169,7 +184,8 @@ static void write_hdl(FILE *f, const graph_t *g, int vhdl, int native)
         net_t n = g->nets[i];
         if (!n.op) continue;
         if (vhdl) fprintf(f, "  signal n%u : std_logic", i);
-        else fprintf(f, "  %s n%u", n.op == G_STATE ? "reg" : "wire", i);
+        else fprintf(f, "  %s%s n%u", keep && keep[i] ? "(* keep *) " : "",
+                     n.op == G_STATE ? "reg" : "wire", i);
         if (n.op == G_STATE) {
             int init = g->regs[n.a].init;
             /* An unknown power-up state has no synthesizable form. */
@@ -177,6 +193,15 @@ static void write_hdl(FILE *f, const graph_t *g, int vhdl, int native)
                 fprintf(f, vhdl ? " := '%c'" : " = 1'b%c", init == SIM_SEQ_X ? 'X' : '0'+init);
         }
         fputs(";\n", f);
+    }
+    /* The data of an open-drain buffer with an enable. */
+    for (unsigned i = 1; i <= g->npins && vhdl && drains; i++)
+        if (g->pins[i].output && g->pins[i].drain && g->pins[i].enable != 1)
+            fprintf(f, "  signal od%u : std_logic;\n", i);
+    for (unsigned i = 0, n = 0; vhdl && keep && i < g->count; i++) {
+        if (!keep[i]) continue;
+        if (!n++) fputs("  attribute keep : boolean;\n", f);
+        fprintf(f, "  attribute keep of n%u : signal is true;\n", i);
     }
     if (vhdl) fputs("begin\n", f);
     for (unsigned i = 0; i < g->count; i++) {
@@ -221,7 +246,22 @@ static void write_hdl(FILE *f, const graph_t *g, int vhdl, int native)
     for (unsigned i = 1; i <= g->npins; i++) {
         const pad_t *p = &g->pins[i];
         if (!p->output) continue;
-        if (native && p->enable == 1) {
+        if (native == NATIVE_QUARTUS && p->drain) {
+            /* An open-drain pad drives low when enabled and low, else
+             * floats: OPNDRN floats its output when its input is high. */
+            if (p->enable == 1 && vhdl)
+                fprintf(f, "  od_%s: opndrn port map (a_in => n%u, a_out => %s);\n", p->name, p->drive,
+                        p->name);
+            else if (p->enable == 1)
+                fprintf(f, "  opndrn od_%s (.in(n%u), .out(%s));\n", p->name, p->drive, p->name);
+            else if (vhdl)
+                fprintf(f, "  od%u <= n%u or not n%u;\n"
+                        "  od_%s: opndrn port map (a_in => od%u, a_out => %s);\n",
+                        i, p->drive, p->enable, p->name, i, p->name);
+            else
+                fprintf(f, "  opndrn od_%s (.in(n%u | ~n%u), .out(%s));\n", p->name, p->drive, p->enable,
+                        p->name);
+        } else if (native && p->enable == 1) {
             fprintf(f, vhdl ? "  %s <= n%u;\n" : "  assign %s = n%u;\n", p->name, p->drive);
         } else if (native && vhdl) {
             fprintf(f, "  %s <= n%u when n%u = '1' else 'Z';\n", p->name, p->drive, p->enable);
@@ -645,10 +685,14 @@ int sim_ise_sources(FILE *hdl, FILE *ucf, const char *path, const char *library,
     sim_equations_t e;
     if (!sim_load_export(&g, path, library, device, flags, &e, pins, NULL, error, size)) return 0;
     int ok = prepare_names(&g, error, size) && native_check(&g, error, size);
+    if (ok && native_vendor(&g) != NATIVE_ISE) {
+        snprintf(error, size, "%s is not an XC9500 part", g.device);
+        ok = 0;
+    }
     if (ok) {
         snprintf(target, target_size, "%s", g.device);
         *keeper = -1;
-        write_hdl(hdl, &g, vhdl, 1);
+        write_hdl(hdl, &g, vhdl, NATIVE_ISE, NULL);
         fprintf(ucf, "# %s package pins recovered by jedsim\n", g.device);
         for (unsigned i = 1; i <= g.npins; i++) {
             const pad_t *p = &g.pins[i];
@@ -679,6 +723,122 @@ int sim_ise_sources(FILE *hdl, FILE *ucf, const char *path, const char *library,
     return ok;
 }
 
+/* The option KIND of pin, NULL if opts has none. */
+static sim_option_t *pin_option(sim_options_t *opts, unsigned pin, const char *kind)
+{
+    char key[40];
+    snprintf(key, sizeof(key), "pin %u %s", pin, kind);
+    return opts ? sim_option_find(opts, key) : NULL;
+}
+
+/* The net that names the cell of an output: 0 for a constant, which
+ * Quartus II leaves to AUTO_TURBO_BIT; the register that drives it
+ * through wires; else the drive net itself, which is then kept. (Kept
+ * drive nets of registered pins cost cells: a design that uses nearly
+ * every pin then no longer fits.) */
+static unsigned turbo_net(const graph_t *g, const pad_t *p, unsigned char *keep)
+{
+    unsigned n = p->drive;
+    while (g->nets[n].op == G_WIRE) n = g->nets[n].a;
+    if (g->nets[n].op == G_CONST) return 0;
+    if (g->nets[n].op == G_STATE) return g->regs[g->nets[n].a].q;
+    if (keep) keep[p->drive] = 1;
+    return p->drive;
+}
+
+int sim_quartus_sources(FILE *hdl, FILE *qsf, const char *path, const char *library, const char *device,
+                        unsigned flags, const char *pins, int vhdl, char *target, size_t target_size,
+                        sim_options_t *opts, char *error, size_t size)
+{
+    graph_t g = {0};
+    sim_equations_t e;
+    unsigned char *keep = NULL;
+    if (!sim_load_export(&g, path, library, device, flags, &e, pins, NULL, error, size)) return 0;
+    int ok = prepare_names(&g, error, size) && native_check(&g, error, size);
+    if (ok && native_vendor(&g) != NATIVE_QUARTUS) {
+        snprintf(error, size, "%s is not a MAX 7000 part", g.device);
+        ok = 0;
+    }
+    if (ok && !(keep = calloc(g.count ? g.count : 1, 1))) {
+        snprintf(error, size, "out of memory");
+        ok = 0;
+    }
+    if (ok) {
+        /* The turbo bit: AUTO_TURBO_BIT sets it in every cell or none.
+         * MAX7000_INDIVIDUAL_TURBO_BIT sets it in a cell of its own, which
+         * Quartus II takes for a register or a kept node, not for a pin
+         * or a constant. When the cells differ, the global setting is
+         * that of the outputs driven by a constant if they agree, else
+         * on; the others get a setting of their own. */
+        unsigned outputs = 0, low = 0, fixed = 0, fixed_low = 0;
+        for (unsigned i = 1; i <= g.npins; i++) {
+            sim_option_t *o = g.pins[i].output ? pin_option(opts, i, "power") : NULL;
+            int is_low = o && !strcmp(o->value, "low");
+            int constant = o && !turbo_net(&g, &g.pins[i], NULL);
+            outputs += o != NULL;
+            low += is_low;
+            fixed += constant;
+            fixed_low += constant && is_low;
+        }
+        int mixed = low && low < outputs;
+        int global_low;
+        if (!mixed) global_low = low != 0;
+        else if (fixed && (fixed_low == 0 || fixed_low == fixed)) global_low = fixed_low != 0;
+        else global_low = 0;
+        unsigned *cell = calloc(g.npins + 1, sizeof(*cell));
+        if (!cell) {
+            snprintf(error, size, "out of memory");
+            free(keep);
+            graph_free(&g);
+            return 0;
+        }
+        for (unsigned i = 1; mixed && i <= g.npins; i++) {
+            sim_option_t *o = g.pins[i].output ? pin_option(opts, i, "power") : NULL;
+            if (o && (strcmp(o->value, "low") == 0) != global_low) cell[i] = turbo_net(&g, &g.pins[i], keep);
+        }
+        snprintf(target, target_size, "%s", g.device);
+        write_hdl(hdl, &g, vhdl, NATIVE_QUARTUS, keep);
+        fprintf(qsf, "set_global_assignment -name AUTO_TURBO_BIT %s\n", global_low ? "OFF" : "ON");
+        if (mixed) fputs("set_global_assignment -name MAX7000_IGNORE_LCELL_BUFFERS OFF\n", qsf);
+        fputs("\n# Package pins recovered by jedsim\n", qsf);
+        for (unsigned i = 1; i <= g.npins; i++) {
+            const pad_t *p = &g.pins[i];
+            if (!p->input && !p->output) continue;
+            if (p->ball[0]) fprintf(qsf, "set_location_assignment PIN_%s -to %s\n", p->ball, p->name);
+            else fprintf(qsf, "set_location_assignment PIN_%u -to %s\n", i, p->name);
+        }
+        /* The slew rate, open drain and turbo bit of the output pins. */
+        fputs("\n# Output pin options read from the programming file\n", qsf);
+        for (unsigned i = 1; i <= g.npins; i++) {
+            const pad_t *p = &g.pins[i];
+            sim_option_t *o;
+            if (!p->output) continue;
+            if ((o = pin_option(opts, i, "slew")) != NULL) {
+                if (!strcmp(o->value, "slow"))
+                    fprintf(qsf, "set_instance_assignment -name SLOW_SLEW_RATE ON -to %s\n", p->name);
+                o->carried = 1;
+            }
+            /* The HDL has an OPNDRN for each open-drain pin. */
+            if ((o = pin_option(opts, i, "open-drain")) != NULL)
+                o->carried = (strcmp(o->value, "on") == 0) == (p->drain != 0);
+            if ((o = pin_option(opts, i, "power")) != NULL) {
+                if (cell[i])
+                    fprintf(qsf, "set_instance_assignment -name MAX7000_INDIVIDUAL_TURBO_BIT %s -to n%u\n",
+                            global_low ? "ON" : "OFF", cell[i]);
+                o->carried = (strcmp(o->value, "low") == 0) == global_low || cell[i];
+            }
+        }
+        free(cell);
+        if (ferror(hdl) || ferror(qsf)) {
+            snprintf(error, size, "error writing source");
+            ok = 0;
+        }
+    }
+    free(keep);
+    graph_free(&g);
+    return ok;
+}
+
 int sim_export(FILE *out, const char *path, const char *library, const char *device,
                unsigned flags, const char *format, const char *pins, char *error, size_t size)
 {
@@ -700,11 +860,16 @@ int sim_export(FILE *out, const char *path, const char *library, const char *dev
     }
     if (!sim_load_export(&g, path, library, device, flags, &e, pins, NULL, error, size)) return 0;
     int ok = prepare_names(&g, error, size);
+    /* The Quartus II model is written only into a project. */
+    if (ok && native && native_vendor(&g) != NATIVE_ISE) {
+        snprintf(error, size, "no native HDL profile for %s, use --profile=portable", g.device);
+        ok = 0;
+    }
     if (ok && native) ok = native_check(&g, error, size);
     if (ok) {
         if (boolean) ok = graph_boolean(out, &g, format, error, size);
         else if (json) write_json(out, &g);
-        else write_hdl(out, &g, vhdl, native);
+        else write_hdl(out, &g, vhdl, native ? NATIVE_ISE : PORTABLE, NULL);
         if (ferror(out)) {
             snprintf(error, size, "error writing source");
             ok = 0;

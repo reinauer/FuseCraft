@@ -12,8 +12,9 @@ mode per pin (PROPERTY ALTERA output_fast and mc_power): designs that
 set them are fitted for an EPM7032S, EPM7064S, EPM7128S and EPM7064AE,
 jedsim reads the settings back and the project carries them, also into
 a map whose slow slew bit of one pad is set by hand. A part without a
-CUPL entry (EPM7512AE) is refused, and so are options max7fit cannot
-set (here a user code).
+CUPL entry (EPM7512AE) gets a Quartus II project instead, and a CUPL
+project of it is refused; options max7fit cannot set (here a user code)
+are reported.
 
 Usage: jedsim_project_max7.py <bindir>
 """
@@ -181,14 +182,19 @@ def main(bindir, root):
     assert manifest['not carried'] == ['user-code'], manifest
     assert 'user-code 0x7FFFFFFF became 0xFFFFFFFF (the project cannot set it)' in manifest['validation'], manifest
     # No CUPL entry: max7fit -p fits a PLA of another entry for the
-    # EPM7512AE, which a project cannot name.
+    # EPM7512AE, which a CUPL project cannot name. The project is a
+    # Quartus II project (tests/jedsim_project_quartus.py), and a CUPL
+    # project is refused.
     free = re.sub(r'pin \d+ =', 'pin =', SMALL)
     pof = t.fit(free % ('epm7128aetqfp144', ''), 'big')
     t.run('max7fit', [pof.with_suffix('.pla').name, '-p', 'EPM7512AETC144', '-o', 'big.pof'], pof.parent)
     dest = root / 'refused'
-    out = t.run('jedsim', ['-u', t.library, '--project', dest, pof.with_name('big.pof')], root, code=2)
+    big = pof.with_name('big.pof')
+    out = t.run('jedsim', ['-u', t.library, '--format=cupl', '--project', dest, big], root, code=2)
     assert 'epm7512aetqfp144 has no CUPL device entry' in out.stderr, out.stderr
     assert not dest.exists() and not list(root.glob('*.tmp.*'))
+    t.run('jedsim', ['-u', t.library, '--project', dest, big], root)
+    assert json.loads((dest / 'project.json').read_text())['toolchain'] == 'quartus'
     print(f'{checks} checks passed')
 
 

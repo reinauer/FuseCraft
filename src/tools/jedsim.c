@@ -79,7 +79,9 @@ static void usage(FILE *out)
                  "--project DIR writes an editable project for the family of the map:\n"
                  "  ATF150x AS, MAX 7000, ispMACH 4000, GAL and PAL maps become CUPL\n"
                  "  projects (GAL and PAL with test vectors), XC9500 maps Xilinx ISE\n"
-                 "  projects (VHDL, or Verilog with --format=verilog).\n"
+                 "  projects (VHDL, or Verilog with --format=verilog). MAX 7000 parts\n"
+                 "  without a CUPL entry, or with --format=vhdl or verilog, become\n"
+                 "  Quartus II 13.0 projects.\n"
                  "  The directory also receives the original map and validate.py, which\n"
                  "  rebuilds the design and proves it equal to the original. --validate\n"
                  "  runs that check at once.\n"
@@ -754,10 +756,22 @@ static int write_project(const char *project, const char *path, const char *libr
     int vhdl = !target || !strcmp(target, "vhdl") || !strcmp(target, "vhdl-native");
     int verilog = target && (!strcmp(target, "verilog") || !strcmp(target, "verilog-native"));
     int ok;
-    if (!strcmp(family, "atf150x") || !strcmp(family, "max7000") || !strcmp(family, "ispmach4000")) {
+    /* MAX 7000: a Quartus II project for --format=vhdl or verilog, and
+     * for the parts without a CUPL entry, which max7fit cannot fit. */
+    int quartus = !strcmp(family, "max7000") &&
+                  (target ? vhdl || verilog : !sim_library_entry(library, decoded));
+    if (quartus) {
+        ok = sim_quartus_project(project, path, library, device, flags, pins, !verilog, &env,
+                                 message, sizeof(message));
+    } else if (!strcmp(family, "atf150x") || !strcmp(family, "max7000") || !strcmp(family, "ispmach4000")) {
+        if (target && strcmp(target, "cupl") && family[0] == 'm') {
+            fprintf(stderr, "jedsim: %s: a MAX 7000 project is a CUPL project, or a Quartus II project "
+                            "with --format=vhdl or --format=verilog\n", path);
+            return EXIT_ERROR;
+        }
         if (target && strcmp(target, "cupl")) {
             fprintf(stderr, "jedsim: %s: an %s project is a CUPL project; omit --format\n", path,
-                    family[0] == 'a' ? "ATF150x" : family[0] == 'm' ? "MAX 7000" : "ispMACH 4000");
+                    family[0] == 'a' ? "ATF150x" : "ispMACH 4000");
             return EXIT_ERROR;
         }
         ok = sim_cupl_project(project, path, library, device, flags, pins, &env, message, sizeof(message));
