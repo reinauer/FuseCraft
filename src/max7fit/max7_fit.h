@@ -93,6 +93,14 @@ int max7_listed(const char *list, const char *name);
  * "<name>$reg" that holds its complement, with the preset as its reset,
  * and make node i the combinational complement of it. 0 if it cannot. */
 int max7_unfold(XNet *net, int i);
+
+/* An input pin the design declares with its number and no logic reads
+ * (its logic cancels out, or the design only declares it) keeps its pin,
+ * as an input that reads nothing: no other signal takes it, and the .fit
+ * report lists it. One that cannot be an input (a JTAG pin while the port
+ * is on, no input of the package, or a pin another signal has) is left
+ * out, as one the design does not declare. */
+void max7_declared_inputs(XNet *net, const max7_part_t *part, int jtag);
 void max7_oe_buffers(XNet *net);
 
 /* Compare the logic the bits give, as the MAX 7000 reader decodes them

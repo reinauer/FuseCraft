@@ -2353,6 +2353,32 @@ int max7_split(XNet *net, int i, unsigned long long keep)
     return 1;
 }
 
+void max7_declared_inputs(XNet *net, const max7_part_t *p, int jtag)
+{
+    int slots[4];
+    max7_jtag_slots(p, slots);
+    for (int s = 0; s < net->n_sig; s++) {
+        XSig *x = &net->sig[s];
+        if (x->kind != XS_PAD_IN || !x->pin) continue;
+        int read = 0;
+        for (int i = 0; i < net->n_node && !read; i++) {
+            const XNode *n = &net->node[i];
+            read = n->f >= 2 && xbdd_depends(n->f, s);
+            for (int k = 0; k < XC_COUNT && !read; k++) read = n->ctl[k] >= 2 && xbdd_depends(n->ctl[k], s);
+        }
+        if (read) continue;
+        int pin = x->pin, cell = max7_pin_cell(p, pin), slot = cell >= 0 ? max7_pad_slot(p, cell) : -1;
+        int free = max7_pin_dedicated(p, pin) >= 0 || cell >= 0;
+        for (int k = 0; k < 4 && jtag && slot >= 0; k++) free &= slots[k] != slot;
+        for (int t = 0; t < net->n_sig && free; t++) free = t == s || net->sig[t].pin != pin;
+        if (free) continue;
+        /* no longer a pin: a signal without a node, which nothing reads
+         * or places */
+        x->kind = XS_NODE;
+        x->node = -1;
+    }
+}
+
 int max7_unfold(XNet *net, int i)
 {
     if (i < 0 || i >= net->n_node || net->node[i].dead || !net->node[i].reg) return 0;
