@@ -10,7 +10,7 @@ struct CuplErrorEntry {
     QString moduleCode;  // e.g. "ck", "cx", "ca", "cb", "cm", "cc", "sk", "sa", "bp", "ba"
     QString moduleName;  // Human-readable module name
     QString severity;    // "Fatal", "Error", "Warning"
-    QString summary;     // Headline template from CuplErr.txt
+    QString summary;     // The message as the tool prints it
     QString explanation; // Full multi-line explanation text
 
     bool isValid() const { return !code.isEmpty(); }
@@ -18,7 +18,7 @@ struct CuplErrorEntry {
 
 struct DiagnosticItem {
     QString code;        // e.g. "0009ca"
-    QString lookupCode;  // Normalized CuplErr.txt code (e.g. "0007ck" for "0007w")
+    QString lookupCode;  // Normalized catalog code (e.g. "0005ck" for "0005f")
     QString severity;    // "Fatal", "Error", "Warning"
     QString message;     // Compiler/simulator diagnostic message
     QString filePath;    // Target .pld, .si, .lst, or .so file
@@ -31,6 +31,9 @@ class ErrorCatalog {
 public:
     ErrorCatalog();
 
+    // LinCUPL's catalog (error_catalog.txt, a resource of the program)
+    bool loadBuiltinCatalog(QString *errorOut = nullptr);
+    // A catalog file in the same format
     bool loadCatalog(const QString &filePath, QString *errorOut = nullptr);
     bool isLoaded() const { return !m_entries.isEmpty(); }
     QString catalogPath() const { return m_catalogPath; }
@@ -52,7 +55,6 @@ public:
     static QString moduleDisplayName(const QString &modCode);
 
 private:
-    void addBuiltinToolEntries();
     static int inferLineFromPldText(const QString &pldText,
                                     const QString &code,
                                     const QString &message);

@@ -272,18 +272,12 @@ QString findDeviceCategories() {
     return own.isEmpty() ? findAtmelCat() : own;
 }
 
-QString findCuplErrTxt() {
-    return findDataFile({
-        QStringLiteral("CuplErr.txt"),
-        QStringLiteral("../share/lincupl/CuplErr.txt"),
-        QStringLiteral("share/lincupl/CuplErr.txt"),
-    });
-}
-
 QString findExamplesDir() {
+    // LinCUPL's example designs: share/lincupl/help/examples when installed
+    // or built, doc/help/examples in a source tree
     const QString envShare = qEnvironmentVariable("LINCUPL_SHARE");
     if (!envShare.isEmpty()) {
-        QFileInfo fi(QDir(envShare).filePath(QStringLiteral("Examples/Atmel")));
+        QFileInfo fi(QDir(envShare).filePath(QStringLiteral("help/examples")));
         if (fi.isDir()) {
             return fi.canonicalFilePath();
         }
@@ -291,9 +285,9 @@ QString findExamplesDir() {
     for (const QString &root : candidateRootDirs()) {
         const QDir d(root);
         const QStringList rels = {
-            QStringLiteral("../share/lincupl/Examples/Atmel"),
-            QStringLiteral("share/lincupl/Examples/Atmel"),
-            QStringLiteral("Examples/Atmel"),
+            QStringLiteral("../share/lincupl/help/examples"),
+            QStringLiteral("share/lincupl/help/examples"),
+            QStringLiteral("doc/help/examples"),
         };
         for (const QString &rel : rels) {
             QFileInfo fi(d.filePath(rel));

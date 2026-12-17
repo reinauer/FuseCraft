@@ -1666,13 +1666,13 @@ QString NewSimDialog::generatedSiText() const {
 }
 
 // ===========================================================================
-// 4. ErrorViewerDialog (CuplErr.txt Catalog)
+// 4. ErrorViewerDialog (error message catalog)
 // ===========================================================================
 ErrorViewerDialog::ErrorViewerDialog(const ErrorCatalog *catalog,
                                      const QString &initialCode,
                                      QWidget *parent)
     : QDialog(parent), m_catalog(catalog) {
-    setWindowTitle(QStringLiteral("CUPL && CSIM Error Message Reference (CuplErr.txt)"));
+    setWindowTitle(QStringLiteral("CUPL && CSIM Error Message Reference"));
     resize(840, 540);
 
     auto *root = new QVBoxLayout(this);

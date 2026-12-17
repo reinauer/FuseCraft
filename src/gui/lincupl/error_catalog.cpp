@@ -6,7 +6,11 @@
 #include <QRegularExpression>
 
 ErrorCatalog::ErrorCatalog() {
-    addBuiltinToolEntries();
+    loadBuiltinCatalog();
+}
+
+bool ErrorCatalog::loadBuiltinCatalog(QString *errorOut) {
+    return loadCatalog(QStringLiteral(":/errors/error_catalog.txt"), errorOut);
 }
 
 QString ErrorCatalog::moduleDisplayName(const QString &modCode) {
@@ -24,48 +28,11 @@ QString ErrorCatalog::moduleDisplayName(const QString &modCode) {
     return modCode;
 }
 
-void ErrorCatalog::addBuiltinToolEntries() {
-    auto addExtra = [this](const QString &code, const QString &mod, const QString &sev,
-                           const QString &summary, const QString &expl) {
-        if (m_byCode.contains(code.toLower())) {
-            return;
-        }
-        CuplErrorEntry e;
-        e.code = code.toLower();
-        e.moduleCode = mod.toLower();
-        e.moduleName = moduleDisplayName(mod);
-        e.severity = sev;
-        e.summary = summary;
-        e.explanation = expl;
-        m_byCode.insert(e.code, m_entries.size());
-        m_entries.append(e);
-    };
-
-    addExtra(QStringLiteral("0001bp"), QStringLiteral("bp"), QStringLiteral("Fatal"),
-             QStringLiteral("could not open: \"filename\""),
-             QStringLiteral("Fatal. BACKPIN could not open the specified .PLD, .PLC, or .PPN file. Ensure the fitter placement file exists in the same directory as the source .PLD."));
-    addExtra(QStringLiteral("0006bp"), QStringLiteral("bp"), QStringLiteral("Fatal"),
-             QStringLiteral("unexpected symbol"),
-             QStringLiteral("Fatal. BACKPIN encountered unexpected syntax while scanning PIN/PINNODE declarations or fitter placement output."));
-    addExtra(QStringLiteral("0010bp"), QStringLiteral("bp"), QStringLiteral("Warning"),
-             QStringLiteral("existing pin number has been changed"),
-             QStringLiteral("Warning. BACKPIN updated a previously assigned pin number in the .PLD source to match the fitter placement."));
-    addExtra(QStringLiteral("0016bp"), QStringLiteral("bp"), QStringLiteral("Fatal"),
-             QStringLiteral("device not in library: \"device\""),
-             QStringLiteral("Fatal. The target device mnemonic was not found in the selected .dl device library."));
-    addExtra(QStringLiteral("0028cb"), QStringLiteral("cb"), QStringLiteral("Warning"),
-             QStringLiteral("shared term of \"output.ext\" acts on: \"output.ext\""),
-             QStringLiteral("Warning. LinCUPL only; it follows [0016cb] for the same output. The device has a single product term for this function (for example the one asynchronous reset and the one synchronous preset term of a GAL22V10) and another output's equation drives it, so it acts on this output too. Give every output the same equation, or none, to make this explicit."));
-    addExtra(QStringLiteral("0029cb"), QStringLiteral("cb"), QStringLiteral("Warning"),
-             QStringLiteral("no .ckmux, register clocks from pin \"pin\": \"output\""),
-             QStringLiteral("Warning. LinCUPL only. The PAL26V12 register has no .ckmux equation, so its clock selector picks the second clock pin (pin 4, CLK2/I3), in the fuse map as in the device. WinCUPL's simulator clocked such registers from pin 1. Add a .ckmux equation naming pin 1 to clock the register from pin 1, or one naming pin 4 to keep pin 4."));
-}
-
 bool ErrorCatalog::loadCatalog(const QString &filePath, QString *errorOut) {
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly)) {
         if (errorOut) {
-            *errorOut = QStringLiteral("Could not open CuplErr.txt: %1").arg(filePath);
+            *errorOut = QStringLiteral("Could not open the error catalog: %1").arg(filePath);
         }
         return false;
     }
@@ -121,7 +88,6 @@ bool ErrorCatalog::loadCatalog(const QString &filePath, QString *errorOut) {
         }
     }
     flushCurrent();
-    addBuiltinToolEntries();
     return !m_entries.isEmpty();
 }
 

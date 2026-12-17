@@ -230,7 +230,7 @@ private:
 };
 
 // ---------------------------------------------------------------------------
-// 4. Searchable CuplErr.txt Viewer (Help -> Error Messages...)
+// 4. Searchable error message catalog (Help -> Error Messages...)
 // ---------------------------------------------------------------------------
 class ErrorViewerDialog : public QDialog {
     Q_OBJECT

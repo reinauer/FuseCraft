@@ -96,6 +96,12 @@ include(../common/help.cmake)
 lincupl_help_window(lincupl)
 include(../common/app_sandbox.cmake)
 lincupl_gui_project_access(lincupl)
+# LinCUPL's error message catalog (Help > Error Messages, the Diagnostics
+# explanations), written for LinCUPL; tests/error_catalog.py keeps it in
+# step with the messages of the tools.
+qt_add_resources(lincupl lincupl_errors
+    PREFIX "/errors"
+    FILES error_catalog.txt)
 
 # In-app updates (Sparkle) for the direct-download Mac app. Pass the path of
 # Sparkle.framework; tools/macos-package.py embeds the same framework.

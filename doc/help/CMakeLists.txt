@@ -9,12 +9,15 @@
 # pages and read the contents and index from lincupl.qhp themselves.
 #
 # Everything ends up in share/lincupl/help when installed.  The examples/
-# directory holds the complete designs the pages quote and is not installed.
+# directory holds the complete designs the pages quote; they are LinCUPL's
+# example designs, which LinCUPL's Open dialogs start in, and go to
+# share/lincupl/help/examples.
 
 file(GLOB _help_pages CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.html"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.css"
 )
+file(GLOB _help_examples CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/examples/*")
 set(_help_sources ${_help_pages}
     "${CMAKE_CURRENT_SOURCE_DIR}/lincupl.qhp"
     "${CMAKE_CURRENT_SOURCE_DIR}/lincupl.qhcp"
@@ -48,6 +51,20 @@ if(LINCUPL_HAVE_QTHELP)
     list(APPEND _help_outputs "${_help_stage}/lincupl.qch" "${_help_stage}/lincupl.qhc")
 endif()
 
-add_custom_target(lincupl_help ALL DEPENDS ${_help_outputs})
+set(_examples_staged)
+foreach(_src IN LISTS _help_examples)
+    get_filename_component(_name "${_src}" NAME)
+    add_custom_command(
+        OUTPUT "${_help_stage}/examples/${_name}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${_help_stage}/examples"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${_src}" "${_help_stage}/examples/${_name}"
+        DEPENDS "${_src}"
+        VERBATIM
+    )
+    list(APPEND _examples_staged "${_help_stage}/examples/${_name}")
+endforeach()
+
+add_custom_target(lincupl_help ALL DEPENDS ${_help_outputs} ${_examples_staged})
 
 install(FILES ${_help_outputs} DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/help")
+install(FILES ${_examples_staged} DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/help/examples")

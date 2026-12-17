@@ -138,10 +138,7 @@ void MainWindow::setupDataFiles() {
     if (!catPath.isEmpty()) {
         m_deviceLib.loadCategories(catPath);
     }
-    const QString errPath = ToolPaths::findCuplErrTxt();
-    if (!errPath.isEmpty()) {
-        m_errorCatalog.loadCatalog(errPath);
-    }
+    m_errorCatalog.loadBuiltinCatalog();
 }
 
 void MainWindow::buildUi() {
@@ -324,7 +321,7 @@ void MainWindow::buildUi() {
         m_deviceDock->setVisible(!m_deviceDock->isVisible());
     });
 
-    // Bottom Dock: Diagnostics + CuplErr.txt Explanation + Live Build Log
+    // Bottom Dock: Diagnostics + catalog explanation + Live Build Log
     m_bottomDock = new QDockWidget(QStringLiteral("Build output"), this);
     m_bottomDock->setObjectName(QStringLiteral("BuildDiagnosticsDock"));
     m_bottomTabs = new QTabWidget(m_bottomDock);
@@ -367,7 +364,7 @@ void MainWindow::buildUi() {
 
     m_errorExplainBrowser = new QTextBrowser(explainPane);
     m_errorExplainBrowser->setPlaceholderText(
-        QStringLiteral("Click any compiler or simulator diagnostic on the left to jump to its source line and view its CuplErr.txt explanation here."));
+        QStringLiteral("Click any compiler or simulator diagnostic on the left to jump to its source line and view its explanation from the error message catalog here."));
     explainVBox->addWidget(m_errorExplainBrowser, 1);
     m_explainPane->hide();
 
@@ -2183,7 +2180,7 @@ void MainWindow::showErrorExplanation(const DiagnosticItem &diag) {
                  entry.explanation.toHtmlEscaped()));
     } else {
         m_errorExplainBrowser->setHtml(QStringLiteral(
-            "<h4>[%1] %2</h4><p>No additional entry found in CuplErr.txt for code <code>%1</code>.</p>")
+            "<h4>[%1] %2</h4><p>The error message catalog has no entry for code <code>%1</code>.</p>")
             .arg(diag.code.toHtmlEscaped(), diag.message.toHtmlEscaped()));
     }
 }

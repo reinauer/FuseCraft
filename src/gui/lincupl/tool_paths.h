@@ -33,13 +33,11 @@ QString findAtmelCat();
 // generated with lincupl.dl, else WinCUPL's Atmel.cat.
 QString findDeviceCategories();
 
-// Locate CuplErr.txt compiler/simulator error catalog.
-QString findCuplErrTxt();
-
-// Locate example directory (for New/Open examples and self-test).
+// Locate LinCUPL's example designs (where the Open dialogs start).
 QString findExamplesDir();
 
-// Locate shipped CUPL macro library directory (Macro/*.MAC).
+// Locate a CUPL macro library directory (share/lincupl/Macro); LinCUPL
+// ships none, wincupl-extract-data can put WinCUPL's there.
 QString findMacroDir();
 
 // Optional custom tool directory override in QSettings.

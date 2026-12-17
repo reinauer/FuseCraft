@@ -115,7 +115,9 @@ Linux and Windows archives too) downloads Microchip's WinCUPL 5.0a installer
 and extracts its libraries, catalogs, macros and examples into
 `share/lincupl` of a checkout, where the regression tests that compare
 against them find them. `cmake --install` and the macOS packaging scripts
-take nothing from there.
+take nothing from there. [share/lincupl](doc/share-data.md) lists what the
+packages do contain, where each file comes from, and what LinCUPL does with
+the WinCUPL files when they are there.
 
 The complete catalog sources remain in `devices/Atmel/` and `devices/cupl/`,
 with hardware models in `devices/families/` and fitter contracts in
