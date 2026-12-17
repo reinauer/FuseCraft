@@ -259,6 +259,15 @@ void reset_simulation(void)
     }
 }
 
+/* The equations of an ATF1502, ATF1504 or ATF1508 design (not a fuse
+ * map: jed150x.c simulates those). */
+static int atf150x_equations(void)
+{
+    return !(g_options & OPT_FUSEMAP) && (strncasecmp(g_device_name, "f1502", 5) == 0 ||
+                                          strncasecmp(g_device_name, "f1504", 5) == 0 ||
+                                          strncasecmp(g_device_name, "f1508", 5) == 0);
+}
+
 /* The ATF1502, ATF1504 and ATF1508 hold an undriven I/O pin at the last
  * level it had with their pin keeper. Their fitter switches it on unless
  * the design's PROPERTY ATMEL { pin_keep = off } or the fitter's extended
@@ -267,9 +276,7 @@ void reset_simulation(void)
 static int design_pin_keeper(void)
 {
     const char *mode = getenv("LINCUPL_FIT150X_MODE");
-    if ((g_options & OPT_FUSEMAP) || (strncasecmp(g_device_name, "f1502", 5) != 0 &&
-                                      strncasecmp(g_device_name, "f1504", 5) != 0 &&
-                                      strncasecmp(g_device_name, "f1508", 5) != 0)) {
+    if (!atf150x_equations()) {
         return 0;
     }
     if (mode != NULL && strcmp(mode, "extended") == 0) {
@@ -902,6 +909,26 @@ static void set_vector_input_value(int value, int sym)
     set_input_value(value, sym);
 }
 
+/* The state a preload of `level` (LV_LOW or LV_HIGH) gives the register
+ * of `sym`.  Most devices store the complement, as a PAL or GAL register
+ * that drives its pin through an inverter; a library entry with
+ * preload_polarity = 1 stores the level itself.
+ *
+ * The registers of the ATF1502, ATF1504 and ATF1508 drive their pins
+ * directly, and their fuse maps are preloaded with the physical level
+ * (jed150x.c).  Their library entries, as in Atmel.dl, say 0, which loaded
+ * the complement into a register whose output is not inverted (true_out):
+ * the design's equations started in the other state than its fuse map.
+ * The register takes the state that puts `level` on its output. */
+static int preload_state(int sym, int level)
+{
+    int complement = level == LV_HIGH ? LV_LOW : LV_HIGH;
+    if (atf150x_equations()) {
+        return g_cells[sym].true_out != 0 ? level : complement;
+    }
+    return dev_header()[0x42] == 1 ? level : complement;
+}
+
 /* Apply the test values of the vector to the inputs. */
 static void apply_vector(void)
 {
@@ -1036,7 +1063,7 @@ static void apply_vector(void)
                 break;
             }
             if (g_preload) {
-                g_reg_state[sym] = (dev_header()[0x42] == 1) ? LV_LOW : LV_HIGH;
+                g_reg_state[sym] = (uint8_t)preload_state(sym, LV_LOW);
                 break;
             }
             if (bank_pad(sym)) {
@@ -1061,7 +1088,7 @@ static void apply_vector(void)
                 break;
             }
             if (g_preload) {
-                g_reg_state[sym] = (dev_header()[0x42] == 1) ? LV_HIGH : LV_LOW;
+                g_reg_state[sym] = (uint8_t)preload_state(sym, LV_HIGH);
                 if (!g_preload_pin) {
                     break;
                 }

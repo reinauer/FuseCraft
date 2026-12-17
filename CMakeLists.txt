@@ -2330,6 +2330,10 @@ if(Python3_EXECUTABLE)
                 "$<TARGET_FILE_DIR:csim>" ${_mode})
         set_tests_properties(csim_150x_jed_${_mode} PROPERTIES TIMEOUT 300)
     endforeach()
+    add_test(NAME csim_150x_preload
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_150x_preload.py"
+            "$<TARGET_FILE_DIR:csim>")
+    set_tests_properties(csim_150x_preload PROPERTIES TIMEOUT 300)
     add_test(NAME atf750c_mapping
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/atf750c_mapping.py"
             "$<TARGET_FILE_DIR:csim>")
