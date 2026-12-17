@@ -2132,6 +2132,7 @@ family of the map selects the target:
 |---|---|
 | ATF150x AS | CUPL, fitted by `cupl -jxm1` |
 | MAX 7000 parts with a CUPL entry | CUPL, fitted by `cupl -jxm1` and `max7fit` |
+| ispMACH 4000 parts with a CUPL entry | CUPL, fitted by `cupl -jxm1`, then `machfitr` with `recovered.lci` |
 | XC9500, XC9500XL | Xilinx ISE, VHDL (`--format=verilog` for Verilog) |
 | any other | refused; export HDL with `--equations --format=vhdl --profile=portable` |
 
@@ -2184,7 +2185,10 @@ one `KEY VALUE` per line:
   `termination` (XC9500XL), and for every output pin `slew` and `power`;
 - MAX 7000: `security` (the POF security field), `jtag`, `user-code`,
   and for every output pin `slew`, `open-drain` and `power` (`low` when
-  the turbo bit of its cell is off).
+  the turbo bit of its cell is off);
+- ispMACH 4000: `zero-hold`, `termination` (all pins; on the ZE per pin),
+  and for every used pin `threshold`, for an output pin also `slew` and
+  `open-drain`.
 
 Register power-up states are part of the logic: `jedcompare
 --sequential` checks them.
@@ -2245,6 +2249,34 @@ The EPM7160S, EPM7192S, EPM7256 and EPM7512 parts have no CUPL entry,
 so the command refuses them. Export them with `--equations
 --format=vhdl --profile=portable`. A Quartus II project for these parts
 is not written yet.
+
+### ispMACH 4000 projects
+
+```sh
+jedsim --project recovered design.jed
+cd recovered
+cupl -jxm1 recovered.pld
+machfitr recovered.pla -lci recovered.lci
+jedcompare --sequential original.jed recovered.jed
+```
+
+An ispMACH 4000 fuse map whose part has a CUPL entry (the TQFP
+packages) becomes a CUPL project for that entry. `cupl -j` fits it with
+`machfitr`, which does not read pad settings from the `.pld`. So the
+project also holds `recovered.lci`, a constraint file with the pad
+settings of the map, and the build fits the PLA of cupl again with it:
+- `[PULLUP]`: the termination of all pins (`Default`), or on the ZE of
+  each used pin;
+- `[SLEWRATE]`: the slow and the fast output pins;
+- `[IO TYPES]`: `LVCMOS33` for a pin with the high threshold, `LVCMOS18`
+  for the low one, with `_OD` for an open-drain output.
+
+The zero hold time is `machfitr -sh`. machfitr starts every register
+low, so a register that powers up high (ispLEVER sets one for a preset)
+is written as an active-low node with the logic of its complement, as
+for MAX 7000; `jedsim --equations --pld` does the same. The ball grid
+packages have no CUPL entry, so the command refuses them. Export them with `--equations
+--format=vhdl --profile=portable`.
 
 ### Recovering a Xilinx ISE project
 

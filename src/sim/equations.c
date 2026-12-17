@@ -360,16 +360,26 @@ static void signal_text(char *out, size_t size, const sim_eq_signal_t *s, int fo
                   format == SIM_EQ_PLD && s->role == SIM_EQ_INTERMEDIATE ? '_' : '.', s->ext);
 }
 
-static void print_term(FILE *out, const sim_equations_t *e, const sim_eq_term_t *t, int format)
+/* A wide product continues on the next line after indent: cupl reads
+ * lines of at most 256 characters. indent NULL keeps it on one line. */
+static void print_term(FILE *out, const sim_equations_t *e, const sim_eq_term_t *t, int format,
+                       const char *indent)
 {
     char name[64];
     if (!t->nliterals) {
         fputs(format == SIM_EQ_PLD ? "'b'1" : "1", out);
         return;
     }
+    int column = 0;
     for (unsigned i = 0; i < t->nliterals; i++) {
         signal_text(name, sizeof(name), &e->signals[t->literals[i].signal], format);
-        fprintf(out, "%s%s%s", i ? " & " : "", t->literals[i].negated ? "!" : "", name);
+        const char *gap = i ? " & " : "";
+        if (i && indent && column >= 80) {
+            fprintf(out, " &%s  ", indent);
+            gap = "";
+            column = 0;
+        }
+        column += fprintf(out, "%s%s%s", gap, t->literals[i].negated ? "!" : "", name);
     }
 }
 
@@ -384,7 +394,7 @@ static void print_sum(FILE *out, const sim_equations_t *e, const sim_eq_sum_t *s
     for (unsigned t = 0; t < s->nterms; t++) {
         fputs(t ? indent : first, out);
         if (t) fputs("# ", out);
-        print_term(out, e, &s->terms[t], format);
+        print_term(out, e, &s->terms[t], format, format == SIM_EQ_PLD ? indent : NULL);
         if (s->terms[t].shared) fputs("  /* shared */", out);
     }
 }
