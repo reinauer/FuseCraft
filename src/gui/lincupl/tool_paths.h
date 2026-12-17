@@ -9,10 +9,11 @@ namespace ToolPaths {
 // Checks QSettings custom overrides first, then <appDir>, ../bin, build/bin, and PATH.
 QString findExecutable(const QString &toolName);
 
-// Return all discovered .dl device libraries (e.g., lincupl.dl, Atmel.dl, cupl.dl).
+// Return the device libraries to offer: the saved choice, LIBCUPL and the
+// lincupl.dl files found near the programs.
 QStringList findDeviceLibraries();
 
-// Return the active .dl library path (honoring QSettings override, LIBCUPL, or lincupl.dl/Atmel.dl/cupl.dl).
+// Return the active .dl library path (honoring QSettings override, LIBCUPL, else lincupl.dl).
 QString activeDeviceLibrary();
 void setActiveDeviceLibrary(const QString &path);
 

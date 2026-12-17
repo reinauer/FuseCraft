@@ -34,7 +34,6 @@ python3 tools/macos-build-qt.py
 python3 tools/build_icarus_native.py --jobs 3
 python3 tools/build_yosys_native.py --jobs 3
 python3 tools/build_ghdl_native.py --jobs 3
-python3 wincupl-extract-data
 cmake -S . -B build/macos -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
   '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' \
@@ -61,9 +60,12 @@ The package includes their runtimes, source archives and license notices;
 users can compile Verilog or VHDL and run timing simulation without installing
 additional development tools.
 
-The support-data step stages the device categories, diagnostic descriptions,
-macros and reference examples also used by the desktop Windows package.
 The default `lincupl.dl` is compiled from the checked-in device descriptions.
+The application takes only LinCUPL's own data from the build (`lincupl.dl`,
+the device groups, the Verilog cell libraries and the help pages). Files
+that `wincupl-extract-data` put into `share/lincupl` of the checkout for
+the regression tests are never copied into it; `tools/macos-package.py`
+and `tests/macos_package.py` refuse an application that holds one.
 
 The DMG step uses Finder to save the window background and icon positions.
 macOS may ask for permission to automate Finder. Artwork is committed so

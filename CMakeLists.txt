@@ -693,6 +693,10 @@ add_test(NAME ghdl_runtime COMMAND "${Python3_EXECUTABLE}"
 add_test(NAME macos_signing COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_signing.py")
 add_test(NAME macos_dmg_layout COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_dmg_layout.py")
 add_test(NAME macos_cli_install COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_cli_install.py")
+# Installs the build into a temporary prefix and checks share/lincupl.
+add_test(NAME package_contents COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/package_contents.py" "${CMAKE_BINARY_DIR}" "$<CONFIG>")
+set_tests_properties(package_contents PROPERTIES TIMEOUT 300)
 if(LINCUPL_BUILD_WEB)
     add_subdirectory(src/webcupl)
 endif()
@@ -2316,9 +2320,10 @@ install(TARGETS ${_install_targets}
 install(FILES doc/jed-tools.md doc/device-language.md doc/device-implementation.md
     DESTINATION "${CMAKE_INSTALL_DOCDIR}")
 
-if(EXISTS "${LINCUPL_SOURCE_SHARE_DIR}")
-    install(DIRECTORY "${LINCUPL_SOURCE_SHARE_DIR}/"
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl"
-        PATTERN "lincupl.dl" EXCLUDE
-    )
-endif()
+# Nothing is installed from share/lincupl of the source tree: that is where
+# wincupl-extract-data puts the WinCUPL files the regression tests compare
+# against, and they are not LinCUPL's to distribute.  Each file of the
+# installed share/lincupl has its own install() rule instead: lincupl.dl,
+# the Verilog cell libraries, the help pages (doc/help) and the Icarus, Yosys
+# and GHDL trees (cmake/icarus.cmake, yosys.cmake, ghdl.cmake).
+# tests/package_contents.py installs the build and checks the result.

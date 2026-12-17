@@ -35,15 +35,15 @@ numbers for the same signals.</p>
 <h2 id="libraries">Device libraries</h2>
 <table>
 <tr><th>Library</th><th>Contents</th></tr>
-<tr><td><tt>Atmel.dl</tt></td><td>The Atmel devices: ATF16V8, 20V8, 22V10, 750, 2500 and the ATF150x CPLDs, plus <tt>virtual</tt>.</td></tr>
-<tr><td><tt>cupl.dl</tt></td><td>Several hundred PAL, GAL, PROM and other devices of many makers.</td></tr>
-<tr><td><tt>lincupl.dl</tt></td><td>Both of them in one library: the devices of
-<tt>Atmel.dl</tt>, then those that only <tt>cupl.dl</tt> has.  It is
-made from the two when LinCUPL is built, with cbld.</td></tr>
+<tr><td><tt>lincupl.dl</tt></td><td>LinCUPL's library, compiled from the
+device descriptions in <tt>devices/</tt> when LinCUPL is built: the devices
+of WinCUPL's two libraries and a few more.  It is the only library that
+comes with LinCUPL.</td></tr>
+<tr><td><tt>Atmel.dl</tt></td><td>WinCUPL's library of the Atmel devices: ATF16V8, 20V8, 22V10, 750, 2500 and the ATF150x CPLDs, plus <tt>virtual</tt>.</td></tr>
+<tr><td><tt>cupl.dl</tt></td><td>WinCUPL's library of several hundred PAL, GAL, PROM and other devices of many makers.</td></tr>
 </table>
-<p><tt>Atmel.dl</tt> and <tt>cupl.dl</tt> stay as they came with
-WinCUPL.  A device that is in both comes from <tt>Atmel.dl</tt> in
-<tt>lincupl.dl</tt>, and a design for it gives the same files as with
+<p>A device that is in both WinCUPL libraries is described as in
+<tt>Atmel.dl</tt> in <tt>lincupl.dl</tt>, and a design for it gives the same files as with
 <tt>-u Atmel.dl</tt>.  A device of <tt>cupl.dl</tt> gives the same
 <tt>.jed</tt> as with <tt>-u cupl.dl</tt>; only the <tt>.abs</tt> file,
 which records where the device is in the library, differs.</p>
@@ -53,9 +53,13 @@ which records where the device is in the library, differs.</p>
 <li>the <tt>LIBCUPL</tt> environment variable (a <tt>.dl</tt> file or a directory);</li>
 <li>the <tt>LINCUPL_SHARE</tt> environment variable (a directory);</li>
 <li>the <tt>share/lincupl</tt> directory next to the programs, then the
-installed one.  In a directory, <tt>lincupl.dl</tt> is preferred,
-then <tt>Atmel.dl</tt>, then <tt>cupl.dl</tt>.</li>
+installed one.  These look for <tt>lincupl.dl</tt> only.</li>
 </ol>
+<p>LinCUPL comes with <tt>lincupl.dl</tt> only.  <tt>Atmel.dl</tt> and
+<tt>cupl.dl</tt> are WinCUPL's files: they are used when named with
+<tt>-u</tt> or <tt>LIBCUPL</tt>, or chosen with <b>Browse...</b> in
+LinCUPL, and a directory named there may hold one of them instead of
+<tt>lincupl.dl</tt>.</p>
 <p class="note">The original programs come with <tt>Atmel.dl</tt> as
 the library: a device of <tt>cupl.dl</tt> needs <tt>-u cupl.dl</tt>
 there.  With LinCUPL it can be used without <tt>-u</tt>.</p>

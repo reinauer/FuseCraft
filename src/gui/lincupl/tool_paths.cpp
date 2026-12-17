@@ -175,26 +175,18 @@ QStringList findDeviceLibraries() {
     const QString envLib = qEnvironmentVariable("LIBCUPL");
     addIfValid(envLib);
 
+    // Only LinCUPL's own library is searched for.  WinCUPL's Atmel.dl and
+    // cupl.dl are not part of LinCUPL; they are listed when chosen with
+    // Browse... (paths/deviceLibrary) or named by LIBCUPL.
     const QString envShare = qEnvironmentVariable("LINCUPL_SHARE");
     if (!envShare.isEmpty()) {
-        const QDir sd(envShare);
-        addIfValid(sd.filePath(QStringLiteral("lincupl.dl")));
-        addIfValid(sd.filePath(QStringLiteral("Atmel.dl")));
-        addIfValid(sd.filePath(QStringLiteral("atmel.dl")));
-        addIfValid(sd.filePath(QStringLiteral("cupl.dl")));
-        addIfValid(sd.filePath(QStringLiteral("CUPL.DL")));
+        addIfValid(QDir(envShare).filePath(QStringLiteral("lincupl.dl")));
     }
 
     const QStringList relCandidates = {
         QStringLiteral("lincupl.dl"),
-        QStringLiteral("Atmel.dl"),
-        QStringLiteral("cupl.dl"),
         QStringLiteral("../share/lincupl/lincupl.dl"),
-        QStringLiteral("../share/lincupl/Atmel.dl"),
-        QStringLiteral("../share/lincupl/cupl.dl"),
         QStringLiteral("share/lincupl/lincupl.dl"),
-        QStringLiteral("share/lincupl/Atmel.dl"),
-        QStringLiteral("share/lincupl/cupl.dl"),
     };
 
     for (const QString &root : candidateRootDirs()) {
@@ -219,14 +211,11 @@ QString activeDeviceLibrary() {
         return QFileInfo(envLib).canonicalFilePath();
     }
 
+    // lincupl.dl, compiled from devices/ when LinCUPL is built
     const QStringList libs = findDeviceLibraries();
-    // Prefer lincupl.dl (generated at build time: Atmel.dl's devices, then
-    // those only cupl.dl has), then Atmel.dl, else the first one found
-    for (const QString &name : {QStringLiteral("lincupl.dl"), QStringLiteral("Atmel.dl")}) {
-        for (const QString &lib : libs) {
-            if (QFileInfo(lib).fileName().compare(name, Qt::CaseInsensitive) == 0) {
-                return lib;
-            }
+    for (const QString &lib : libs) {
+        if (QFileInfo(lib).fileName().compare(QStringLiteral("lincupl.dl"), Qt::CaseInsensitive) == 0) {
+            return lib;
         }
     }
     return libs.isEmpty() ? QString() : libs.first();
