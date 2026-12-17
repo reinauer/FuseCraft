@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Stage a native CUPL project beside its destination. No path from
+ * Stage an editable project beside its destination: the recovered
+ * sources, the original map, project.json and validate.py, which
+ * rebuilds the design and compares it with the original. No path from
  * the input or a user-supplied signal is used as an output filename.
  */
 #ifdef __linux__
@@ -37,34 +39,319 @@ static int publish(const char *stage, const char *dest)
 #endif
 }
 
-static int stage_directory(char *stage, size_t size, const char *dest)
-{
-    for (unsigned attempt = 0; attempt < 100; attempt++) {
-        int n = snprintf(stage, size, "%s.tmp.%ld.%u", dest, (long)getpid(), attempt);
-        if (n < 0 || (size_t)n + 16 >= size) return 0;
-#ifdef _WIN32
-        if (!_mkdir(stage)) return 1;
-#else
-        if (!mkdir(stage, 0700)) return 1;
-#endif
-        if (errno != EEXIST) return 0;
-    }
-    return 0;
-}
+/* The staging directory and the files written into it. */
+enum { STAGE_FILES = 12 };
+typedef struct {
+    char dir[PATH_MAX];
+    char files[STAGE_FILES][PATH_MAX];
+    int nfiles;
+} stage_t;
 
-int sim_cupl_project(const char *dest, const char *path, const char *library,
-                     const char *device, unsigned flags, const char *pins,
-                     char *error, size_t size)
+static int stage_open(stage_t *s, const char *dest, char *error, size_t size)
 {
-    char stage[PATH_MAX], source[PATH_MAX], report[PATH_MAX];
+    memset(s, 0, sizeof(*s));
     if (!*dest || !access(dest, F_OK)) {
         snprintf(error, size, "project needs a new directory");
         return 0;
     }
+    for (unsigned attempt = 0; attempt < 100; attempt++) {
+        int n = snprintf(s->dir, sizeof(s->dir), "%s.tmp.%ld.%u", dest, (long)getpid(), attempt);
+        if (n < 0 || (size_t)n + 32 >= sizeof(s->dir)) break;
+#ifdef _WIN32
+        if (!_mkdir(s->dir)) return 1;
+#else
+        if (!mkdir(s->dir, 0700)) return 1;
+#endif
+        if (errno != EEXIST) break;
+    }
+    snprintf(error, size, "cannot stage project beside %s", dest);
+    return 0;
+}
+
+/* The path of a new file NAME in the stage. */
+static const char *stage_file(stage_t *s, const char *name)
+{
+    if (s->nfiles == STAGE_FILES) return NULL;
+    char *path = s->files[s->nfiles++];
+    snprintf(path, PATH_MAX, "%s/%s", s->dir, name);
+    return path;
+}
+
+static int stage_close(stage_t *s, const char *dest, int ok, char *error, size_t size)
+{
+    if (ok) ok = publish(s->dir, dest);
+    if (!ok) {
+        if (!*error) snprintf(error, size, "cannot write or exclusively publish project %s", dest);
+        for (int i = 0; i < s->nfiles; i++) unlink(s->files[i]);
+        rmdir(s->dir);
+    }
+    return ok;
+}
+
+static int write_file(const char *path, const char *text)
+{
+    FILE *f = path ? fopen(path, "wb") : NULL;
+    int ok = f && fputs(text, f) >= 0;
+    if (f && fclose(f)) ok = 0;
+    return ok;
+}
+
+/* The original map, byte for byte: the reference of validate.py. */
+static int copy_original(stage_t *s, const char *path, const char **name)
+{
+    const char *dot = strrchr(path, '.');
+    *name = dot && (!strcmp(dot, ".pof") || !strcmp(dot, ".POF")) ? "original.pof" : "original.jed";
+    const char *copy = stage_file(s, *name);
+    FILE *in = fopen(path, "rb"), *out = copy ? fopen(copy, "wb") : NULL;
+    int ok = in && out;
+    char buffer[8192];
+    size_t n;
+    while (ok && (n = fread(buffer, 1, sizeof(buffer), in)) > 0)
+        ok = fwrite(buffer, 1, n, out) == n;
+    if (in && ferror(in)) ok = 0;
+    if (in) fclose(in);
+    if (out && fclose(out)) ok = 0;
+    return ok;
+}
+
+static int write_script(stage_t *s)
+{
+    const char *path = stage_file(s, "validate.py");
+    int ok = write_file(path, sim_validate_script);
+#ifndef _WIN32
+    if (ok) chmod(path, 0755);
+#endif
+    return ok;
+}
+
+static void json_string(FILE *out, const char *text)
+{
+    fputc('"', out);
+    for (const unsigned char *p = (const unsigned char *)text; *p; p++) {
+        if (*p == '"' || *p == '\\') fprintf(out, "\\%c", *p);
+        else if (*p < 0x20 || *p >= 0x7f) fprintf(out, "\\u%04x", *p);
+        else fputc(*p, out);
+    }
+    fputc('"', out);
+}
+
+static void json_list(FILE *out, const char *const *items)
+{
+    fputc('[', out);
+    for (int i = 0; items && items[i]; i++) {
+        if (i) fputs(", ", out);
+        json_string(out, items[i]);
+    }
+    fputc(']', out);
+}
+
+/* What project.json says. Steps are NULL-terminated argument vectors
+ * that validate.py runs in the project directory; "{library}" stands
+ * for -u LIBRARY when jedsim had one. */
+enum { MAX_STEPS = 6, MAX_NOTES = 6 };
+typedef struct {
+    const char *device, *part, *target, *tool, *source, *constraints, *original, *output;
+    const char *command, *profile;
+    const char *environment;    /* NAME=VALUE for the steps, or NULL */
+    const char *const *steps[MAX_STEPS];
+    const char *preserved[MAX_NOTES], *warnings[MAX_NOTES];
+} manifest_t;
+
+static void json_key(FILE *out, const char *key, const char *value)
+{
+    if (!value) return;
+    fprintf(out, "  \"%s\": ", key);
+    json_string(out, value);
+    fputs(",\n", out);
+}
+
+static int write_manifest(stage_t *s, const manifest_t *m, const sim_options_t *o,
+                          const sim_project_env_t *env)
+{
+    FILE *out = fopen(stage_file(s, "project.json"), "wb");
+    if (!out) return 0;
+    fputs("{\n", out);
+    json_key(out, "device", m->device);
+    json_key(out, "family", o->family);
+    json_key(out, "part", m->part);
+    json_key(out, "target", m->target);
+    json_key(out, "tool", m->tool);
+    json_key(out, "source", m->source);
+    json_key(out, "constraints", m->constraints);
+    json_key(out, "profile", m->profile);
+    json_key(out, "command", m->command);
+    json_key(out, "original", m->original);
+    json_key(out, "output", m->output);
+    fputs("  \"steps\": [", out);
+    for (int i = 0; i < MAX_STEPS && m->steps[i]; i++) {
+        fputs(i ? ",\n    " : "\n    ", out);
+        json_list(out, m->steps[i]);
+    }
+    fputs("\n  ],\n", out);
+    if (m->environment) {
+        const char *eq = strchr(m->environment, '=');
+        fprintf(out, "  \"environment\": {\"%.*s\": ", (int)(eq - m->environment), m->environment);
+        json_string(out, eq + 1);
+        fputs("},\n", out);
+    }
+    json_key(out, "tools", env && env->tools ? env->tools : NULL);
+    json_key(out, "library", env && env->library ? env->library : NULL);
+    fputs("  \"preserved\": ", out);
+    json_list(out, m->preserved);
+    fputs(",\n  \"options\": {", out);
+    for (unsigned i = 0; i < o->count; i++) {
+        fputs(i ? ",\n    " : "\n    ", out);
+        json_string(out, o->items[i].key);
+        fputs(": ", out);
+        json_string(out, o->items[i].value);
+    }
+    fputs(o->count ? "\n  },\n" : "},\n", out);
+    fputs("  \"not carried\": [", out);
+    for (unsigned i = 0, n = 0; i < o->count; i++) {
+        if (o->items[i].carried) continue;
+        fputs(n++ ? ", " : "", out);
+        json_string(out, o->items[i].key);
+    }
+    fputs("],\n  \"warnings\": ", out);
+    json_list(out, m->warnings);
+    fputs(",\n  \"validation\": \"not run: python3 validate.py rebuilds the design and compares it"
+          " with the original\"\n}\n", out);
+    int ok = !ferror(out);
+    if (fclose(out)) ok = 0;
+    return ok;
+}
+
+/* Add a warning for the options that the target cannot set. */
+static void lost_options(manifest_t *m, const sim_options_t *o, char *text, size_t size)
+{
+    size_t n = 0;
+    *text = '\0';
+    for (unsigned i = 0; i < o->count && n + 1 < size; i++) {
+        if (o->items[i].carried) continue;
+        int w = snprintf(text + n, size - n, "%s%s %s", n ? ", " : "Not carried over: ",
+                         o->items[i].key, o->items[i].value);
+        if (w < 0) break;
+        n += (size_t)w < size - n ? (size_t)w : size - n - 1;
+    }
+    if (!*text) return;
+    for (int i = 0; i < MAX_NOTES - 1; i++)
+        if (!m->warnings[i]) {
+            m->warnings[i] = text;
+            break;
+        }
+}
+
+/* ---- ATF150x: a CUPL project fitted by fit150x ---- */
+
+static const char *pin_signal(const sim_equations_t *e, unsigned pin)
+{
+    for (unsigned i = 0; i < e->nsignals; i++)
+        if (e->signals[i].pin == pin && e->signals[i].role != SIM_EQ_NODE &&
+            e->signals[i].role != SIM_EQ_INTERMEDIATE) return e->signals[i].name;
+    return NULL;
+}
+
+static int option_is(sim_options_t *o, const char *key, const char *value)
+{
+    sim_option_t *item = sim_option_find(o, key);
+    return item && !strcmp(item->value, value);
+}
+
+static void carry(sim_options_t *o, const char *key)
+{
+    sim_option_t *item = sim_option_find(o, key);
+    if (item) item->carried = 1;
+}
+
+/* One PROPERTY ATMEL statement per option that differs from what
+ * cupl -j gives a design without properties. */
+static void atmel_properties(FILE *out, const sim_equations_t *e, sim_options_t *o)
+{
+    fputs("\n/* Device options read from the fuse map */\n", out);
+    if (option_is(o, "security", "on")) fputs("PROPERTY ATMEL {security = on};\n", out);
+    carry(o, "security");
+    carry(o, "jtag");           /* the device mnemonic */
+    if (option_is(o, "pin-keep", "off")) fputs("PROPERTY ATMEL {pin_keep = off};\n", out);
+    carry(o, "pin-keep");
+    if (option_is(o, "power-reset", "on")) fputs("PROPERTY ATMEL {power_reset = on};\n", out);
+    carry(o, "power-reset");
+    if (option_is(o, "tdi-pullup", "on")) fputs("PROPERTY ATMEL {TDI_pullup = on};\n", out);
+    carry(o, "tdi-pullup");
+    if (option_is(o, "tms-pullup", "on")) fputs("PROPERTY ATMEL {TMS_pullup = on};\n", out);
+    carry(o, "tms-pullup");
+    carry(o, "power-down");     /* the project check refuses it */
+    sim_option_t *itd = sim_option_find(o, "input-transition-detection");
+    if (itd && !strchr(itd->value, ',')) {
+        fprintf(out, "PROPERTY ATMEL {GCK_ITD = %s};\n", itd->value);
+        itd->carried = 1;
+    } else if (itd && !strcmp(itd->value, "gck0,gck1,gck2")) {
+        itd->carried = 1;
+    }
+    if (option_is(o, "user-code", "0xFFFF")) carry(o, "user-code");
+
+    /* Pin lists: slew rate, power mode and open drain. */
+    unsigned outputs = 0, fast = 0, low = 0, drain = 0;
+    for (unsigned i = 0; i < o->count; i++) {
+        unsigned pin;
+        char what[24];
+        if (sscanf(o->items[i].key, "pin %u %23s", &pin, what) != 2 || !pin_signal(e, pin)) continue;
+        if (!strcmp(what, "slew")) {
+            outputs++;
+            if (!strcmp(o->items[i].value, "fast")) fast++;
+        }
+        if (!strcmp(what, "power") && !strcmp(o->items[i].value, "low")) low++;
+        if (!strcmp(what, "open-drain") && !strcmp(o->items[i].value, "on")) drain++;
+    }
+    /* fit150x reads every name of an output_fast list as the token
+     * after the list, so only all or none can be fast. */
+    int slew = fast == outputs || !fast;
+    if (fast && fast == outputs) fputs("PROPERTY ATMEL {output_fast = on};\n", out);
+    else if (!fast) fputs("PROPERTY ATMEL {output_fast = off};\n", out);
+    const char *names[2] = {"mc_power", "open_collector"};
+    unsigned counts[2] = {low, drain};
+    const char *kinds[2] = {"power", "open-drain"}, *values[2] = {"low", "on"};
+    for (int k = 0; k < 2; k++) {
+        if (!counts[k]) continue;
+        fprintf(out, "PROPERTY ATMEL {%s = ", names[k]);
+        for (unsigned i = 0, n = 0; i < o->count; i++) {
+            unsigned pin;
+            char what[24];
+            if (sscanf(o->items[i].key, "pin %u %23s", &pin, what) == 2 && !strcmp(what, kinds[k]) &&
+                !strcmp(o->items[i].value, values[k]) && pin_signal(e, pin))
+                fprintf(out, "%s%s", n++ ? ", " : "", pin_signal(e, pin));
+        }
+        fputs("};\n", out);
+    }
+    for (unsigned i = 0; i < o->count; i++) {
+        unsigned pin;
+        char what[24];
+        if (sscanf(o->items[i].key, "pin %u %23s", &pin, what) != 2 || !pin_signal(e, pin)) continue;
+        if (strcmp(what, "slew") || slew) o->items[i].carried = 1;
+    }
+}
+
+int sim_cupl_project(const char *dest, const char *path, const char *library,
+                     const char *device, unsigned flags, const char *pins,
+                     const sim_project_env_t *env, char *error, size_t size)
+{
+    static const char *const fit[] = {"cupl", "{library}", "-jxm1", "recovered.pld", NULL};
+    stage_t stage;
+    sim_options_t options;
     sim_equations_t e;
     eq_metadata_t meta = {0};
+    char lost[512];
+    const char *original = NULL;
+    if (size) *error = '\0';
+    if (!*dest || !access(dest, F_OK)) {
+        snprintf(error, size, "project needs a new directory");
+        return 0;
+    }
+    if (!sim_load_options(path, library, device, flags, &options, error, size)) return 0;
     if (!sim_load_export(NULL, path, library, device, flags | SIM_EXPORT_PROJECT,
-                         &e, pins, &meta, error, size)) return 0;
+                         &e, pins, &meta, error, size)) {
+        sim_options_free(&options);
+        return 0;
+    }
     int ok = 0;
     for (unsigned i = 0; i < e.nequations; i++) {
         if (e.equations[i].truncated) {
@@ -73,41 +360,40 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
             goto done;
         }
     }
-    if (!stage_directory(stage, sizeof(stage), dest)) {
-        snprintf(error, size, "cannot stage project beside %s", dest);
-        goto done;
-    }
+    if (!stage_open(&stage, dest, error, size)) goto done;
     cupl_device_name(&e);
+    /* The isp mnemonics reserve the JTAG pins (fit150x -str JTAG ON). */
+    if (option_is(&options, "jtag", "on") && !strncmp(e.device, "f150", 4) && strlen(e.device) + 3 < sizeof(e.device)) {
+        memmove(e.device + 8, e.device + 5, strlen(e.device + 5) + 1);
+        memcpy(e.device + 5, "isp", 3);
+    }
     strcpy(e.name, "recovered");
-    snprintf(source, sizeof(source), "%s/recovered.pld", stage);
-    snprintf(report, sizeof(report), "%s/project.json", stage);
-    FILE *file = fopen(source, "wb");
+    FILE *file = fopen(stage_file(&stage, "recovered.pld"), "wb");
     ok = file && print_labeled_equations(file, &e, SIM_EQ_PLD, &meta);
-    if (file && fclose(file)) ok = 0;
-    if (ok) {
-        file = fopen(report, "wb");
-        ok = file && fprintf(file,
-            "{\n  \"device\": \"%s\",\n  \"positions\": %u,\n"
-            "  \"source\": \"recovered.pld\",\n  \"profile\": \"native\",\n"
-            "  \"command\": \"cupl -jxm1 recovered.pld\",\n"
-            "  \"preserved\": [\"digital logic\", \"pin assignments\"],\n"
-            "  \"warnings\": [\"Check electrical options, security and timing separately\"],\n"
-            "  \"validation\": \"decoded only, fit and compare before programming\"\n}\n",
-            e.device, e.npins) > 0;
-        if (file && fclose(file)) ok = 0;
-    }
-    if (ok) ok = publish(stage, dest);
-    if (!ok) {
-        snprintf(error, size, "cannot write or exclusively publish project %s", dest);
-        unlink(source);
-        unlink(report);
-        rmdir(stage);
-    }
+    if (ok) atmel_properties(file, &e, &options);
+    if (file && (ferror(file) || fclose(file))) ok = 0;
+    manifest_t m = {
+        .device = e.device, .target = "cupl", .tool = "LinCUPL", .source = "recovered.pld",
+        .profile = "native", .command = "cupl -jxm1 recovered.pld", .output = "recovered.jed",
+        /* The legacy fitter mode can set every option the .pld names:
+         * the extended mode cannot turn the pin keeper on. */
+        .environment = "LINCUPL_FIT150X_MODE=legacy", .steps = {fit},
+        .preserved = {"digital logic", "pin assignments", "device options"},
+        .warnings = {"Check timing separately"}
+    };
+    lost_options(&m, &options, lost, sizeof(lost));
+    if (ok) ok = copy_original(&stage, path, &original);
+    m.original = original;
+    if (ok) ok = write_script(&stage) && write_manifest(&stage, &m, &options, env);
+    ok = stage_close(&stage, dest, ok, error, size);
 done:
     free(meta.labels);
     sim_equations_free(&e);
+    sim_options_free(&options);
     return ok;
 }
+
+/* ---- XC9500: a Xilinx ISE project ---- */
 
 /* "XC9536-15-PC44" names TARGET ("xc9536pc44") with a speed grade.
  * Writes the ISE part name, "xc9536-15-PC44", to part. */
@@ -148,40 +434,32 @@ static int ise_speed(const char *device, const char *path, const char *target,
     return ok;
 }
 
-static int write_file(const char *path, const char *text)
-{
-    FILE *f = fopen(path, "wb");
-    int ok = f && fputs(text, f) >= 0;
-    if (f && fclose(f)) ok = 0;
-    return ok;
-}
-
 int sim_ise_project(const char *dest, const char *path, const char *library,
                     const char *device, unsigned flags, const char *pins, int vhdl,
-                    char *error, size_t size)
+                    const sim_project_env_t *env, char *error, size_t size)
 {
-    enum { HDL, UCF, PRJ, XST, BUILD, REPORT, NFILES };
-    static const char *const names[NFILES] = {
-        NULL, "recovered.ucf", "recovered.prj", "recovered.xst", "build.sh", "project.json"
-    };
     const char *source = vhdl ? "recovered.vhd" : "recovered.v";
-    char stage[PATH_MAX], file[NFILES][PATH_MAX], target[48] = "", part[96], text[2048];
+    char target[48] = "", part[96], text[2048], terminate[24] = "", usercode[16] = "", lost[512];
+    char ngdbuild_part[96], hprep6_code[16];
     int keeper = -1, ok = 0;
+    stage_t stage;
+    sim_options_t options;
+    const char *original = NULL;
     if (size) *error = '\0';
     if (!*dest || !access(dest, F_OK)) {
         snprintf(error, size, "project needs a new directory");
         return 0;
     }
-    if (!stage_directory(stage, sizeof(stage), dest)) {
-        snprintf(error, size, "cannot stage project beside %s", dest);
+    if (!sim_load_options(path, library, device, flags, &options, error, size)) return 0;
+    if (!stage_open(&stage, dest, error, size)) {
+        sim_options_free(&options);
         return 0;
     }
-    for (int i = 0; i < NFILES; i++)
-        snprintf(file[i], sizeof(file[i]), "%s/%s", stage, i == HDL ? source : names[i]);
-    FILE *hdl = fopen(file[HDL], "wb"), *ucf = fopen(file[UCF], "wb");
+    const char *hdl_path = stage_file(&stage, source), *ucf_path = stage_file(&stage, "recovered.ucf");
+    FILE *hdl = fopen(hdl_path, "wb"), *ucf = fopen(ucf_path, "wb");
     if (!hdl || !ucf) snprintf(error, size, "cannot write project %s", dest);
     else ok = sim_ise_sources(hdl, ucf, path, library, device, flags, pins,
-                              vhdl, target, sizeof(target), &keeper, error, size);
+                              vhdl, target, sizeof(target), &keeper, &options, error, size);
     if (hdl && fclose(hdl)) ok = 0;
     if (ucf && fclose(ucf)) ok = 0;
     if (ok && !ise_speed(device, path, target, part, sizeof(part))) {
@@ -189,44 +467,75 @@ int sim_ise_project(const char *dest, const char *path, const char *library,
                  target);
         ok = 0;
     }
-    const char *terminate = !ok || !strstr(target, "xl") || keeper < 0 ? "" :
-                            keeper ? " -terminate keeper" : " -terminate float";
+    /* ISE writes neither security nor protection: the programmer sets
+     * them. Unset, the refit has them as the original. */
+    static const char *const unset[] = {"security", "read-protection", "write-protection"};
+    for (int i = 0; i < 3; i++)
+        if (option_is(&options, unset[i], "off")) carry(&options, unset[i]);
+    /* Termination and user code are options of cpldfit and hprep6. */
+    sim_option_t *term = sim_option_find(&options, "termination");
+    if (term) {
+        snprintf(terminate, sizeof(terminate), "%s", term->value);
+        term->carried = 1;
+    }
+    /* hprep6 -n takes the user code as four characters. */
+    sim_option_t *code = sim_option_find(&options, "user-code");
+    unsigned long value = code ? strtoul(code->value, NULL, 16) : 0;
+    int printable = code != NULL;
+    for (int i = 0; i < 4; i++) {
+        int c = (int)(value >> (24 - 8 * i) & 0xff);
+        if (c < 0x20 || c > 0x7e || c == '"' || c == '\\' || c == '$' || c == '`') printable = 0;
+        usercode[i] = (char)c;
+    }
+    usercode[printable ? 4 : 0] = '\0';
+    if (printable) code->carried = 1;
+    snprintf(ngdbuild_part, sizeof(ngdbuild_part), "%s", ok ? part : "");
+    snprintf(hprep6_code, sizeof(hprep6_code), "%s", usercode);
+    const char *xst[] = {"xst", "-ifn", "recovered.xst", "-ofn", "recovered.syr", NULL};
+    const char *ngdbuild[] = {"ngdbuild", "-p", ngdbuild_part, "-aul", "-uc", "recovered.ucf",
+                              "recovered.ngc", "recovered.ngd", NULL};
+    const char *cpldfit[8] = {"cpldfit", "-p", ngdbuild_part, "-keepio"};
+    int n = 4;
+    if (*terminate) {
+        cpldfit[n++] = "-terminate";
+        cpldfit[n++] = terminate;
+    }
+    cpldfit[n] = "recovered.ngd";
+    const char *hprep6[] = {"hprep6", "-i", "recovered.vm6", *usercode ? "-n" : NULL, hprep6_code, NULL};
     if (ok) {
         snprintf(text, sizeof(text), "%s work \"%s\"\n", vhdl ? "vhdl" : "verilog", source);
-        ok = write_file(file[PRJ], text);
+        ok = write_file(stage_file(&stage, "recovered.prj"), text);
     }
     if (ok) {
         snprintf(text, sizeof(text), "run\n-ifn recovered.prj\n-ifmt mixed\n-ofn recovered\n"
                  "-ofmt NGC\n-p %s\n-top recovered\n", part);
-        ok = write_file(file[XST], text);
+        ok = write_file(stage_file(&stage, "recovered.xst"), text);
     }
     if (ok) {
         snprintf(text, sizeof(text),
                  "#!/bin/sh\n# Rebuild the recovered %s design with Xilinx ISE.\nset -e\n"
                  "xst -ifn recovered.xst -ofn recovered.syr\n"
                  "ngdbuild -p %s -aul -uc recovered.ucf recovered.ngc recovered.ngd\n"
-                 "cpldfit -p %s -keepio%s recovered.ngd\n"
-                 "hprep6 -i recovered.vm6\n", target, part, part, terminate);
-        ok = write_file(file[BUILD], text);
+                 "cpldfit -p %s -keepio%s%s recovered.ngd\n"
+                 "hprep6 -i recovered.vm6%s%s%s\n", target, part, part,
+                 *terminate ? " -terminate " : "", terminate,
+                 *usercode ? " -n \"" : "", usercode, *usercode ? "\"" : "");
+        ok = write_file(stage_file(&stage, "build.sh"), text);
     }
-    if (ok) {
-        snprintf(text, sizeof(text),
-                 "{\n  \"device\": \"%s\",\n  \"part\": \"%s\",\n  \"source\": \"%s\",\n"
-                 "  \"constraints\": \"recovered.ucf\",\n  \"profile\": \"native\",\n"
-                 "  \"tool\": \"Xilinx ISE\",\n  \"command\": \"sh build.sh\",\n"
-                 "  \"output\": \"recovered.jed\",\n"
-                 "  \"preserved\": [\"digital logic\", \"register power-up states\", \"pin assignments\"%s],\n"
-                 "  \"warnings\": [\"Macrocell placement, slew rate, power mode, user code and "
-                 "security are not preserved\"],\n"
-                 "  \"validation\": \"decoded only, fit and compare before programming\"\n}\n",
-                 target, part, source, *terminate ? ", \"input termination\"" : "");
-        ok = write_file(file[REPORT], text);
-    }
-    if (ok) ok = publish(stage, dest);
-    if (!ok) {
-        if (!*error) snprintf(error, size, "cannot write or exclusively publish project %s", dest);
-        for (int i = 0; i < NFILES; i++) unlink(file[i]);
-        rmdir(stage);
-    }
+    manifest_t m = {
+        .device = target, .part = part, .target = vhdl ? "ise-vhdl" : "ise-verilog",
+        .tool = "Xilinx ISE", .source = source, .constraints = "recovered.ucf",
+        .profile = "native", .command = "sh build.sh", .output = "recovered.jed",
+        .steps = {xst, ngdbuild, cpldfit, hprep6},
+        .preserved = {"digital logic", "register power-up states", "pin assignments",
+                      "device options"},
+        .warnings = {"Macrocell placement is not preserved"}
+    };
+    lost_options(&m, &options, lost, sizeof(lost));
+    if (ok) ok = copy_original(&stage, path, &original);
+    m.original = original;
+    if (ok) ok = write_script(&stage) && write_manifest(&stage, &m, &options, env);
+    ok = stage_close(&stage, dest, ok, error, size);
+    sim_options_free(&options);
     return ok;
 }

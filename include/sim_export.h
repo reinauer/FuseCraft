@@ -12,21 +12,60 @@ size_t sim_builtin_device(const char *name, unsigned char *image);
 void sim_set_builtin_reader(sim_image_reader_t reader);
 
 void sim_export_devices(FILE *out);
+
+/* The device options of a fuse map that the logic does not show:
+ * security, user code, JTAG pins, termination, and slew rate, power
+ * mode and open drain of each output pin. One item per setting, e.g.
+ * "security" = "off" or "pin 12 slew" = "fast". A project target sets
+ * carried for every item its sources reproduce. */
+typedef struct {
+    char key[40], value[72];
+    int carried;
+} sim_option_t;
+typedef struct {
+    sim_option_t *items;
+    unsigned count, capacity;
+    char family[24];            /* "atf150x", "xc9500xl", ..., "" if unknown */
+    char device[48];            /* the decoded device */
+} sim_options_t;
+int sim_option_add(sim_options_t *o, const char *key, const char *format, ...)
+#if defined(__GNUC__) || defined(__clang__)
+    __attribute__((format(printf, 3, 4)))
+#endif
+    ;
+sim_option_t *sim_option_find(sim_options_t *o, const char *key);
+void sim_options_free(sim_options_t *o);
+/* Decode the options of a map; 0 with a message if it cannot be read. */
+int sim_load_options(const char *path, const char *library, const char *device, unsigned flags,
+                     sim_options_t *options, char *error, size_t size);
+/* "KEY VALUE" lines, in decoding order. */
+int sim_print_options(FILE *out, const sim_options_t *o);
+
+/* Where validate.py of a project finds the LinCUPL programs first. */
+typedef struct {
+    const char *tools;          /* directory of the LinCUPL programs, or NULL */
+    const char *library;        /* the -u library given to jedsim, or NULL */
+} sim_project_env_t;
+
 int sim_cupl_project(const char *dest, const char *path, const char *library,
                      const char *device, unsigned flags, const char *pins,
-                     char *error, size_t size);
+                     const sim_project_env_t *env, char *error, size_t size);
 
 /* Xilinx ISE project for an XC9500 or XC9500XL map: synthesizable
  * HDL, pin locks and the commands to rebuild it. */
 int sim_ise_project(const char *dest, const char *path, const char *library,
                     const char *device, unsigned flags, const char *pins, int vhdl,
-                    char *error, size_t size);
+                    const sim_project_env_t *env, char *error, size_t size);
 /* The native HDL and UCF pin locks of one design. target receives the
  * decoded device; keeper is 1 for keeper termination, 0 for float and
- * -1 when no pad is used. */
+ * -1 when no pad is used. Pin options of opts that the UCF sets are
+ * marked carried; opts may be NULL. */
 int sim_ise_sources(FILE *hdl, FILE *ucf, const char *path, const char *library, const char *device,
                     unsigned flags, const char *pins, int vhdl, char *target, size_t target_size,
-                    int *keeper, char *error, size_t size);
+                    int *keeper, sim_options_t *opts, char *error, size_t size);
+
+/* The source of validate.py, which every project directory receives. */
+extern const char sim_validate_script[];
 
 /* Load one design and write only after all target checks have passed. */
 int sim_export(FILE *out, const char *path, const char *library, const char *device,

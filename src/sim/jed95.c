@@ -1549,6 +1549,38 @@ void jed95_equations(sim_equations_t *e)
     }
 }
 
+/* The device options of the map: user code, protection, termination
+ * and the slew rate and power mode of each output pin. */
+void jed95_options(sim_options_t *o)
+{
+    const Xc95FamilyDesc *f = family();
+    const Xc95Device *d = chip->device;
+    int read = 0, write = 0;
+    snprintf(o->family, sizeof(o->family), "%s", f->name);
+    for (int fb = 0; fb < d->n_fbs; fb++) {
+        if (xc95_field_bits(chip->fuses, d, &f->block.read_prot, fb, -1)) read = 1;
+        if (f->block.read_prot_b.n_bits && xc95_field_bits(chip->fuses, d, &f->block.read_prot_b, fb, -1))
+            read = 1;
+        if (xc95_field_bits(chip->fuses, d, &f->block.write_prot, fb, -1)) write = 1;
+    }
+    sim_option_add(o, "read-protection", "%s", read ? "on" : "off");
+    sim_option_add(o, "write-protection", "%s", write ? "on" : "off");
+    sim_option_add(o, "user-code", "0x%08X",
+                   (unsigned)xc95_field_bits(chip->fuses, d, &f->global.usercode, 0, -1));
+    if (f->global.term_mode.n_bits) sim_option_add(o, "termination", "%s", chip->keeper ? "keeper" : "float");
+    for (int pin = 1; pin <= chip->package->n_pins; pin++) {
+        if (chip->pin_mc[pin] < 0 || !chip->output_used[pin]) continue;
+        const xmc_t *m = &chip->mc[chip->pin_mc[pin]];
+        char key[40];
+        int slew = xc95_field_value(chip->fuses, d, &f->mc.iob_slew, m->fb, m->mc);
+        snprintf(key, sizeof(key), "pin %d slew", pin);
+        sim_option_add(o, key, "%s", slew == XC95_V_SLOW ? "slow" : "fast");
+        snprintf(key, sizeof(key), "pin %d power", pin);
+        sim_option_add(o, key, "%s",
+                       xc95_field_bits(chip->fuses, d, &f->mc.sum_hp, m->fb, m->mc) ? "standard" : "low");
+    }
+}
+
 /* Export the live gates before the diagnostic equation walker expands
  * them into products. Unused configuration bits do not create logic. */
 void jed95_graph(graph_t *g)

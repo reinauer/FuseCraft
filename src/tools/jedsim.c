@@ -11,6 +11,7 @@
 #include "sim_pld.h"
 #include "locate.h"
 #include "cli.h"
+#include "runfit.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -46,6 +47,9 @@ static void usage(FILE *out)
     fprintf(out, "Usage: jedsim [-u LIBRARY] [-d DEVICE] [--no-names] [--strict] [-e COMMANDS] FILE.jed\n"
                  "       jedsim [-u LIBRARY] [-d DEVICE] [--no-names] [--strict] --equations [--pld | --json | --format=NAME]\n"
                  "              FILE.jed\n"
+                 "       jedsim [-u LIBRARY] [-d DEVICE] [--labels | --pins FILE] [--format=NAME]\n"
+                 "              --project DIR [--validate] FILE.jed\n"
+                 "       jedsim [-u LIBRARY] [-d DEVICE] --options FILE.jed\n"
                  "Step the fuse map of a JEDEC file with the csim -f device model.\n"
                  "Commands come from -e (separated by ';') or from stdin, one per line:\n"
                  "  set PIN=V ...   drive a pin with 0, 1 or X; leave an input undriven\n"
@@ -72,8 +76,13 @@ static void usage(FILE *out)
                  "Inputs start at 0, output pins as '*'. The first transition settles\n"
                  "power-up without a clock edge. Levels are pin levels.\n"
                  "--devices lists decoder models. --formats FILE checks the selected image.\n"
-                 "--project DIR creates an ATF150x AS project with --equations --pld,\n"
-                 "  or an XC9500 ISE project with --format=vhdl or verilog --profile=native.\n"
+                 "--project DIR writes an editable project for the family of the map:\n"
+                 "  ATF150x AS maps become CUPL projects, XC9500 maps Xilinx ISE projects\n"
+                 "  (VHDL, or Verilog with --format=verilog). The directory also receives\n"
+                 "  the original map and validate.py, which rebuilds the design and proves\n"
+                 "  it equal to the original. --validate runs that check at once.\n"
+                 "--options prints the device options of the map (security, user code,\n"
+                 "  termination, slew rate, ...), one per line.\n"
                  "--profile=portable enables generic abel, ahdl, plusasm and virtual cupl.\n"
                  "--profile=native writes synthesizable XC9500 verilog or vhdl for ISE.\n"
                  "--package CODE qualifies -d PART. HDL uses --profile=portable.\n"
@@ -673,6 +682,80 @@ static int export_design(const char *path, const char *library, const char *devi
     return any && !fflush(stdout) && !ferror(stdout) ? 0 : EXIT_ERROR;
 }
 
+/* Run validate.py of a new project; the exit status of jedsim. */
+static int run_validation(const char *project, const char *tools)
+{
+    char script[PATH_MAX];
+    if (snprintf(script, sizeof(script), "%s/validate.py", project) >= (int)sizeof(script)) {
+        fprintf(stderr, "jedsim: project path too long\n");
+        return EXIT_ERROR;
+    }
+    char *args[] = {(char *)"python3", script, (char *)"--tools", (char *)tools, NULL};
+    if (!*tools) args[2] = NULL;
+    static const char *const python[] = {"python3", "python", "py", NULL};
+    fflush(stdout);
+    int status = runfit_spawn(python, args, NULL);
+    if (status == 0 || status == 1) return status;
+    if (status < 0 || status > 3) {
+        fprintf(stderr, "jedsim: validation not run: no Python 3 found; run python3 %s\n", script);
+    }
+    return EXIT_ERROR;
+}
+
+/* --project: the target follows from the family of the map. target is
+ * the --format or --pld choice, NULL for none. */
+static int write_project(const char *project, const char *path, const char *library,
+                         const char *explicit_library, const char *device, unsigned flags,
+                         const char *pins, const char *target, const char *profile, int validate)
+{
+    char message[512], tools[PATH_MAX] = "";
+    sim_options_t found;
+    if (profile && !strcmp(profile, "portable")) {
+        fprintf(stderr, "jedsim: a project uses the native profile\n");
+        return EXIT_ERROR;
+    }
+    if (!sim_load_options(path, library, device, flags, &found, message, sizeof(message))) {
+        fprintf(stderr, "jedsim: %s: %s\n", path, message);
+        return EXIT_ERROR;
+    }
+    char family[sizeof(found.family)], decoded[sizeof(found.device)];
+    snprintf(family, sizeof(family), "%s", found.family);
+    snprintf(decoded, sizeof(decoded), "%s", found.device);
+    sim_options_free(&found);
+    if (!lincupl_get_exe_dir(tools, sizeof(tools))) tools[0] = '\0';
+    sim_project_env_t env = {*tools ? tools : NULL, explicit_library};
+    int vhdl = !target || !strcmp(target, "vhdl") || !strcmp(target, "vhdl-native");
+    int verilog = target && (!strcmp(target, "verilog") || !strcmp(target, "verilog-native"));
+    int ok;
+    if (!strcmp(family, "atf150x")) {
+        if (target && strcmp(target, "cupl")) {
+            fprintf(stderr, "jedsim: %s: an ATF150x project is a CUPL project; omit --format\n", path);
+            return EXIT_ERROR;
+        }
+        ok = sim_cupl_project(project, path, library, device, flags, pins, &env, message, sizeof(message));
+    } else if (!strcmp(family, "xc9500") || !strcmp(family, "xc9500xl")) {
+        if (!vhdl && !verilog) {
+            fprintf(stderr, "jedsim: %s: an XC9500 project is a Xilinx ISE project; "
+                            "use --format=vhdl or --format=verilog\n", path);
+            return EXIT_ERROR;
+        }
+        ok = sim_ise_project(project, path, library, device, flags, pins, vhdl, &env,
+                             message, sizeof(message));
+    } else if (!strcmp(family, "atf150x-be")) {
+        fprintf(stderr, "jedsim: %s: ATF150x BE projects need a BE fitter profile\n", path);
+        return EXIT_ERROR;
+    } else {
+        fprintf(stderr, "jedsim: %s: no project target for %s; export HDL with "
+                        "--equations --format=vhdl --profile=portable\n", path, *decoded ? decoded : "this map");
+        return EXIT_ERROR;
+    }
+    if (!ok) {
+        fprintf(stderr, "jedsim: %s: %s\n", path, message);
+        return EXIT_ERROR;
+    }
+    return validate ? run_validation(project, tools) : 0;
+}
+
 int main(int argc, char **argv)
 {
     lincupl_init_file_mode();
@@ -682,7 +765,7 @@ int main(int argc, char **argv)
     char *script = NULL;
     size_t script_len = 0;
     const char *target = NULL, *pins = NULL;
-    int alternate = 0, list = 0;
+    int alternate = 0, list = 0, validate = 0, show_options = 0;
     const char *package = NULL, *profile = NULL, *project = NULL;
     if (argc == 2 && !strcmp(argv[1], "--devices")) {
         sim_export_devices(stdout);
@@ -715,6 +798,10 @@ int main(int argc, char **argv)
             list = 1;
         } else if (options && !strcmp(arg, "--project") && !project && i+1 < argc) {
             project = argv[++i];
+        } else if (options && !strcmp(arg, "--validate")) {
+            validate = 1;
+        } else if (options && !strcmp(arg, "--options")) {
+            show_options = 1;
         } else if (options && !strcmp(arg, "--package") && !package && i+1 < argc) {
             package = argv[++i];
         } else if (options && !strncmp(arg, "--profile=", 10) && !profile) {
@@ -755,7 +842,12 @@ int main(int argc, char **argv)
             path = arg;
         }
     }
+    /* A project is an export: --equations is implied. */
+    if (project) equations = 1;
+    int chosen = target != NULL;
     if (!path || strlen(device) >= sizeof(device_name) || (equations && script) ||
+        (validate && !project) ||
+        (show_options && (equations || list || script || target || profile || alternate)) ||
         (list && (equations || target || script || alternate || profile)) ||
         (!equations && (target || profile || (pins && !list) || alternate)) ||
         ((flags & SIM_EXPORT_LABELS) && (!(flags & SIM_LOAD_PLD_NAMES) || (!equations && !list))) ||
@@ -797,20 +889,20 @@ int main(int argc, char **argv)
     } else if (!lincupl_find_default_dl(library, sizeof(library)) || !lincupl_is_reg_file(library)) {
         library[0] = 0;
     }
-    if (project) {
-        int ise = !strcmp(target, "vhdl-native") || !strcmp(target, "verilog-native");
-        if (!equations || (strcmp(target, "cupl") && !ise)) {
-            fprintf(stderr, "jedsim: --project requires --equations with --format=cupl, "
-                            "or vhdl or verilog with --profile=native\n");
-            free(script);
+    if (show_options) {
+        sim_options_t found;
+        if (!sim_load_options(path, library, device_name, flags, &found, message, sizeof(message))) {
+            fprintf(stderr, "jedsim: %s: %s\n", path, message);
             return EXIT_ERROR;
         }
-        if (ise ? sim_ise_project(project, path, library, device_name, flags, pins,
-                                  !strcmp(target, "vhdl-native"), message, sizeof(message)) :
-                  sim_cupl_project(project, path, library, device_name, flags, pins, message, sizeof(message)))
-            return 0;
-        fprintf(stderr, "jedsim: %s: %s\n", path, message);
-        return EXIT_ERROR;
+        int ok = sim_print_options(stdout, &found);
+        sim_options_free(&found);
+        return ok && !fflush(stdout) ? 0 : EXIT_ERROR;
+    }
+    if (project) {
+        free(script);
+        return write_project(project, path, library, lib_arg ? library : NULL, device_name, flags,
+                             pins, chosen ? target : NULL, profile, validate);
     }
     if (equations || list)
         return export_design(path, library, device_name, flags, target, pins,

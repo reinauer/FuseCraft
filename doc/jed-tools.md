@@ -2077,34 +2077,112 @@ bank voltage compatibility have not been qualified. Use portable HDL
 for simulation. These paths provide no ISE placement or programming
 file generation.
 
-### Recovering a native CUPL project
+### Recovering an editable project
 
 ```sh
-jedsim --equations --pld --no-names --project recovered original.jed
-cd recovered
-cupl -jxm1 recovered.pld
-jedcompare ../original.jed recovered.jed
+jedsim --project recovered original.jed
+jedsim --project recovered --validate original.jed
+python3 recovered/validate.py
 ```
 
-Use a new directory. For supported ATF150x AS maps the command writes
-`recovered.pld` and `project.json` together. The report identifies the
-target and rebuild command. Use `jedcompare --sequential` for registers.
-The project writer refuses BE maps, reserved JTAG pins, power-down
-controls, open-drain outputs and hold loops. Check electrical options
-and timing before programming a part.
+`--project DIR` writes an editable project into a new directory. The
+family of the map selects the target:
+
+| Family | Project |
+|---|---|
+| ATF150x AS | CUPL, fitted by `cupl -jxm1` |
+| XC9500, XC9500XL | Xilinx ISE, VHDL (`--format=verilog` for Verilog) |
+| any other | refused; export HDL with `--equations --format=vhdl --profile=portable` |
+
+The older forms `--equations --pld --project` and `--equations
+--format=vhdl --profile=native --project` still work. `--labels` and
+`--pins FILE` name the pins as for an export.
+
+Every project directory contains the following files:
+- the recovered sources;
+- `original.jed`, a copy of the input;
+- `project.json`, which lists the target, the build steps, the decoded
+  device options and the options the target cannot set;
+- `validate.py`, which needs Python 3.
+
+`validate.py` runs the build steps and proves the rebuilt map
+equivalent to the original with `jedcompare`. It tries `--sequential`,
+then `--registers`, then `--sequential --max-inputs 20`. Then it
+compares the device options of the two maps (`jedsim --options`). It
+prints one of the following results and records it in `project.json`:
+
+| Result | Exit status | Meaning |
+|---|---|---|
+| `PASS` | 0 | equivalent logic and equal options |
+| `FAIL` | 1 | a build step failed, the logic differs, or an option differs |
+| `INCONCLUSIVE` | 2 | no proof within the limits of `jedcompare` |
+| `NOT RUN` | 3 | a tool is missing, such as Xilinx ISE |
+
+The output of every command goes to `validate.log`. LinCUPL programs
+come from `--tools DIR`, `$LINCUPL_BIN`, the directory of the `jedsim`
+that wrote the project, then `PATH`. Vendor tools come from `PATH`.
+`--no-build` compares a map that is already built, for example by ISE
+on another machine. `--validate` runs the script as soon as the project
+is written. Then the exit status of `jedsim` is 0 for `PASS`, 1 for
+`FAIL` and 2 for the other results.
+
+### Device options
+
+```sh
+jedsim --options design.jed
+```
+
+`--options` prints the settings of a map that its logic does not show,
+one `KEY VALUE` per line:
+- `security` comes from the G field of a JEDEC file;
+- ATF150x: `jtag`, `pin-keep`, `power-reset`, `tdi-pullup` and
+  `tms-pullup` (with JTAG), `input-transition-detection`, `power-down`,
+  `user-code`, and for every output pin `slew`, `open-drain` and
+  `power`;
+- XC9500: `read-protection`, `write-protection`, `user-code`,
+  `termination` (XC9500XL), and for every output pin `slew` and `power`.
+
+Register power-up states are part of the logic: `jedcompare
+--sequential` checks them.
+
+### ATF150x projects
+
+The project is `recovered.pld`. Its device options are `PROPERTY ATMEL`
+statements at the end of the file. A map with JTAG on gets the `isp`
+mnemonic, such as `f1502ispplcc44`, which reserves the JTAG pins.
+
+```sh
+cd recovered
+cupl -jxm1 recovered.pld
+jedcompare --sequential original.jed recovered.jed
+```
+
+`validate.py` runs the fitter in the legacy mode
+(`LINCUPL_FIT150X_MODE=legacy`), as `project.json` says. The extended
+mode cannot turn the pin keeper on.
+
+The following options are not carried over, and the validation fails
+when the original has them:
+- a user code (UES) other than `0xFFFF`: cupl has no property for it;
+- a slew rate that is fast on some output pins and slow on others: the
+  `output_fast` property sets all output pins or none;
+- input transition detection on exactly two of the three clock pins.
+
+The project writer refuses BE maps, power-down controls and
+combinational hold loops. Check timing before programming a part.
 
 ### Recovering a Xilinx ISE project
 
 ```sh
-jedsim --equations --format=vhdl --profile=native --project recovered original.jed
+jedsim --project recovered original.jed
 cd recovered
 sh build.sh
-jedcompare --sequential ../original.jed recovered.jed
+python3 validate.py --no-build
 ```
 
-For XC9500 and XC9500XL maps, `--profile=native` writes synthesizable
-VHDL or Verilog for Xilinx ISE. The model differs from the functional
-model in three places:
+For XC9500 and XC9500XL maps, the project contains synthesizable VHDL
+or Verilog for Xilinx ISE (`--profile=native`). The model differs from
+the functional model in three places:
 - pads are read directly;
 - storage uses asynchronous clear before preset and the rising edge;
 - an output without an enable is driven unconditionally.
@@ -2113,19 +2191,22 @@ An unknown power-up state has no initial value. Latches, dual-edge
 storage, synchronous set and open drain are refused. The XC9500
 decoder produces none of them.
 
-With `--project`, the command also writes the following files:
+The project also contains the following files:
 - `recovered.ucf` with one `LOC` per used pad (the ball name on CS and
-  BG packages);
+  BG packages), and `SLEW` and `PWR_MODE` for every output pin;
 - the XST project and script;
-- `build.sh`, which runs `xst`, `ngdbuild`, `cpldfit` and `hprep6`;
-- `project.json`.
+- `build.sh`, which runs `xst`, `ngdbuild`, `cpldfit` and `hprep6`.
+  `validate.py` runs the same four commands.
 
 ISE needs a speed grade in the part name. It comes from `-d`, as in
 `-d XC95144XL-10-TQ100`, or from the `N DEVICE` note that ISE writes
 into its maps. Without either, the command refuses. On XC9500XL parts
 `cpldfit` gets the decoded input termination, `-terminate keeper` or
-`-terminate float`. Macrocell placement, slew rate, power mode, user
-code and security are not preserved.
+`-terminate float`. `hprep6 -n` gets the user code as four characters;
+a user code with other bytes is not carried over. ISE does not write
+read or write protection into a map: the programmer sets it, so a
+protected original fails the validation. Macrocell placement is not
+preserved.
 
 A Verilog simulator treats the time-zero change of a clock net from
 X to 1 as a `posedge`. This happens, for example, with an inverted
@@ -2133,8 +2214,6 @@ clock pin held low. Hardware and VHDL `rising_edge` do not see this
 edge. A Verilog simulation of the native model can therefore load its
 registers once at time zero. Simulate the VHDL model, or compare the
 refitted map with `jedcompare`.
-
-Other native project formats are unavailable.
 
 ### Fuzzing the readers
 
