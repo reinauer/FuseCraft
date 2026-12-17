@@ -168,7 +168,16 @@ bool DeviceLibrary::loadCategories(const QString &catPath, QString *errorOut) {
         return false;
     }
 
-    const QString content = QString::fromLatin1(file.readAll());
+    // Lines starting with '#' are comments (lincupl.cat has a header;
+    // WinCUPL's Atmel.cat has none)
+    QString content;
+    const QStringList lines = QString::fromLatin1(file.readAll()).split(QLatin1Char('\n'));
+    for (const QString &line : lines) {
+        if (!line.trimmed().startsWith(QLatin1Char('#'))) {
+            content += line;
+            content += QLatin1Char('\n');
+        }
+    }
     m_categoryPath = QFileInfo(catPath).canonicalFilePath();
     if (m_categoryPath.isEmpty()) {
         m_categoryPath = catPath;
@@ -252,7 +261,8 @@ void DeviceLibrary::applyCategoriesToDevices() {
             dev.packageGroup = it->packageGroup;
             dev.categoryOrder = it->order;
         } else {
-            dev.category = QStringLiteral("CUPL Extended");
+            // not named by the category file
+            dev.category = QStringLiteral("Other");
             dev.packageGroup = inferPackageGroup(dev.mnemonic);
             dev.categoryOrder = 100000 + dev.directoryIndex;
         }

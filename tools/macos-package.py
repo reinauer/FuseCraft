@@ -330,7 +330,8 @@ def verify(app):
             raise RuntimeError(f"Missing bundled timing simulator: {tool}")
     if not os.access(contents / "Resources/share/lincupl/ghdl/bin/ghdl", os.X_OK):
         raise RuntimeError("Missing bundled VHDL synthesis runtime")
-    for resource in ("LinCUPL.icns", "share/lincupl/lincupl.dl", "share/lincupl/help/index.html",
+    for resource in ("LinCUPL.icns", "share/lincupl/lincupl.dl", "share/lincupl/lincupl.cat",
+                     "share/lincupl/help/index.html",
                      "share/lincupl/verilog/atf150x_cells.v", "share/lincupl/verilog/xc95xl_cells.v",
                      "share/lincupl/verilog/lc4k_cells.v",
                      "share/lincupl/verilog/lincupl_timing_checks.v",

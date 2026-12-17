@@ -245,6 +245,16 @@ QString findAtmelCat() {
     });
 }
 
+QString findDeviceCategories() {
+    // Search every location for lincupl.cat before falling back to Atmel.cat
+    const QString own = findDataFile({
+        QStringLiteral("lincupl.cat"),
+        QStringLiteral("../share/lincupl/lincupl.cat"),
+        QStringLiteral("share/lincupl/lincupl.cat"),
+    });
+    return own.isEmpty() ? findAtmelCat() : own;
+}
+
 QString findCuplErrTxt() {
     return findDataFile({
         QStringLiteral("CuplErr.txt"),

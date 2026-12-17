@@ -543,7 +543,18 @@ add_custom_command(
     COMMENT "Compiling lincupl.dl from device descriptions"
     VERBATIM
 )
-add_custom_target(lincupl_dl ALL DEPENDS "${LINCUPL_MERGED_DL}" "${LINCUPL_DECODERS}")
+# The device browser's groups, worked out from the names in lincupl.dl
+set(LINCUPL_DEVICE_CATEGORIES "${LINCUPL_BUILD_SHARE_DIR}/lincupl.cat")
+add_custom_command(
+    OUTPUT "${LINCUPL_DEVICE_CATEGORIES}"
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/devcategories.py"
+            "${LINCUPL_MERGED_DL}" -o "${LINCUPL_DEVICE_CATEGORIES}"
+    DEPENDS "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/devcategories.py"
+    COMMENT "Grouping the devices of lincupl.dl"
+    VERBATIM
+)
+add_custom_target(lincupl_dl ALL
+    DEPENDS "${LINCUPL_MERGED_DL}" "${LINCUPL_DECODERS}" "${LINCUPL_DEVICE_CATEGORIES}")
 target_sources(lincupl_shared PRIVATE "${LINCUPL_DECODERS}")
 set(_jed_models "${CMAKE_BINARY_DIR}/generated/jed_models.c")
 add_custom_command(
@@ -575,8 +586,8 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
     list(APPEND _device_install_depends BUILD_DEPENDS lincupl_dl)
 endif()
 if(NOT EMSCRIPTEN)
-    install(FILES "${LINCUPL_MERGED_DL}" DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl"
-            ${_device_install_depends})
+    install(FILES "${LINCUPL_MERGED_DL}" "${LINCUPL_DEVICE_CATEGORIES}"
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl" ${_device_install_depends})
 endif()
 
 # Cell libraries of the Verilog netlists the ATF150x fitters, xc95fit and
@@ -715,6 +726,13 @@ if(TARGET Qt6::Widgets)
     target_compile_features(vcd_document_test PRIVATE cxx_std_17)
     add_test(NAME vcd_document COMMAND vcd_document_test
         "${CMAKE_SOURCE_DIR}/tests/waveforms/timed_aliases.vcd")
+    add_executable(device_categories_test tests/device_categories.cpp
+        src/gui/lincupl/device_library.cpp src/gui/lincupl/tool_paths.cpp)
+    target_include_directories(device_categories_test PRIVATE src/gui/lincupl)
+    target_link_libraries(device_categories_test PRIVATE Qt6::Core)
+    target_compile_features(device_categories_test PRIVATE cxx_std_17)
+    add_dependencies(device_categories_test lincupl_dl)
+    add_test(NAME device_categories COMMAND device_categories_test "${LINCUPL_BUILD_SHARE_DIR}")
     add_executable(timed_waveform_test tests/timed_waveform_test.cpp
         src/gui/common/vcd_document.cpp src/gui/linsim/TimedWaveformView.cpp)
     target_include_directories(timed_waveform_test PRIVATE src/gui/linsim)
@@ -844,6 +862,9 @@ if(Python3_EXECUTABLE)
                 "$<TARGET_FILE_DIR:cupl>")
     add_test(NAME devcompile
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devcompile.py")
+    add_test(NAME devcategories
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/devcategories.py"
+                "${LINCUPL_BUILD_SHARE_DIR}")
     add_test(NAME devdecoders
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devdecoders.py" "$<TARGET_FILE_DIR:csim>")
     set_tests_properties(devdecoders PROPERTIES TIMEOUT 300)
@@ -2320,5 +2341,6 @@ if(EXISTS "${LINCUPL_SOURCE_SHARE_DIR}")
     install(DIRECTORY "${LINCUPL_SOURCE_SHARE_DIR}/"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl"
         PATTERN "lincupl.dl" EXCLUDE
+        PATTERN "lincupl.cat" EXCLUDE
     )
 endif()

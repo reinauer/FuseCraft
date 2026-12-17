@@ -64,8 +64,17 @@ Tool Paths</b> with <tt>-u</tt>; the status bar shows it.</p>
 
 <h2 id="choose">Choosing a device in LinCUPL</h2>
 <p><b>Options &gt; Devices</b> lists the devices of the library with their
-pins, product terms and fuses.  The list can be filtered by package and
-by name, and <b>Inspect with cbld</b> shows the details and extensions of
+pins, product terms and fuses, grouped by maker and family: Atmel, GAL,
+PAL, ICT PEEL, Cypress, Altera, Xilinx, AMD/Lattice MACH (with the
+ispMACH 4000), Lattice ispLSI, Philips/Signetics, Intel, National MAPL,
+QuickLogic, EPROM/PROM and the virtual targets.  Parts whose maker the
+library does not establish are under Other.  The groups come from
+<tt>lincupl.cat</tt>, installed with <tt>lincupl.dl</tt>; without it
+LinCUPL uses WinCUPL's <tt>Atmel.cat</tt>, and the devices that file does
+not name are under Other.  The list can be filtered by package (the
+<b>LCC / PLCC</b> entries are the chip-carrier pinouts, named
+<tt>&hellip;lcc</tt>, of parts that also have a DIP entry) and by name,
+and <b>Inspect with cbld</b> shows the details and extensions of
 the selected device.  The chosen device is written into the
 <tt>Device</tt> line of the design, or set as a device override that is
 passed to cupl instead of the design's device (and kept with the

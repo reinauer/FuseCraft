@@ -121,6 +121,13 @@ entries that the complete catalogs lack.
 and [implementation notes](doc/device-implementation.md) for compilation,
 validation and deliberate differences.
 
+Next to `lincupl.dl` the build writes `lincupl.cat`, the device groups of the
+GUI's device browser (Atmel, GAL, PAL, Altera, Xilinx, ...).
+`tools/devcategories.py` works them out from the device names with a table
+of naming rules, so a new device that follows its family's naming lands in
+its group; the `devcategories` test fails for a name that no rule places.
+The GUI reads WinCUPL's `Atmel.cat` only when `lincupl.cat` is missing.
+
 ## Usage
 
 For Verilog synthesis with Yosys and direct ATF150x fitting, see

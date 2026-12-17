@@ -237,7 +237,7 @@ void DeviceBrowserDialog::onLibraryComboChanged(int index) {
         QMessageBox::warning(this, QStringLiteral("Library Load Error"), err);
         return;
     }
-    const QString cat = ToolPaths::findAtmelCat();
+    const QString cat = ToolPaths::findDeviceCategories();
     if (!cat.isEmpty()) {
         m_library->loadCategories(cat);
     }

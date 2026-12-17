@@ -114,7 +114,7 @@ void MainWindow::setupDataFiles() {
     if (!dlPath.isEmpty()) {
         m_deviceLib.loadLibrary(dlPath);
     }
-    const QString catPath = ToolPaths::findAtmelCat();
+    const QString catPath = ToolPaths::findDeviceCategories();
     if (!catPath.isEmpty()) {
         m_deviceLib.loadCategories(catPath);
     }
@@ -1493,7 +1493,7 @@ void MainWindow::actionEnvironmentPaths() {
             if (!ProjectAccess::ensureFile(dlg.selectedLibraryPath(), this)) return;
             ToolPaths::setActiveDeviceLibrary(dlg.selectedLibraryPath());
             m_deviceLib.loadLibrary(dlg.selectedLibraryPath());
-            const QString cat = ToolPaths::findAtmelCat();
+            const QString cat = ToolPaths::findDeviceCategories();
             if (!cat.isEmpty()) m_deviceLib.loadCategories(cat);
         }
         updateWindowTitleAndStatus();
