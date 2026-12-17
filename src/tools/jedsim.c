@@ -708,13 +708,30 @@ static int run_validation(const char *project, const char *tools)
     return EXIT_ERROR;
 }
 
+/* The absolute path of an existing file, with forward slashes: validate.py
+ * runs its steps in the project directory, so a library named relative to
+ * the directory jedsim ran in would not be found there. */
+static void absolute_path(const char *path, char *out, size_t size)
+{
+    char full[PATH_MAX];
+#ifdef _WIN32
+    if (_fullpath(full, path, sizeof(full))) {
+#else
+    if (realpath(path, full)) {
+#endif
+        lincupl_normalize_slashes(full, out, size);
+    } else {
+        snprintf(out, size, "%s", path);
+    }
+}
+
 /* --project: the target follows from the family of the map. target is
  * the --format or --pld choice, NULL for none. */
 static int write_project(const char *project, const char *path, const char *library,
                          const char *explicit_library, const char *device, unsigned flags,
                          const char *pins, const char *target, const char *profile, int validate)
 {
-    char message[512], tools[PATH_MAX] = "";
+    char message[512], tools[PATH_MAX] = "", absolute[PATH_MAX];
     sim_options_t found;
     if (profile && !strcmp(profile, "portable")) {
         fprintf(stderr, "jedsim: a project uses the native profile\n");
@@ -729,6 +746,10 @@ static int write_project(const char *project, const char *path, const char *libr
     snprintf(decoded, sizeof(decoded), "%s", found.device);
     sim_options_free(&found);
     if (!lincupl_get_exe_dir(tools, sizeof(tools))) tools[0] = '\0';
+    if (explicit_library) {
+        absolute_path(explicit_library, absolute, sizeof(absolute));
+        explicit_library = absolute;
+    }
     sim_project_env_t env = {*tools ? tools : NULL, explicit_library};
     int vhdl = !target || !strcmp(target, "vhdl") || !strcmp(target, "vhdl-native");
     int verilog = target && (!strcmp(target, "verilog") || !strcmp(target, "verilog-native"));
