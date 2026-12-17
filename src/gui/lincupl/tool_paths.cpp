@@ -1,6 +1,7 @@
 #include "tool_paths.h"
 
 #include "../common/library_setting.h"
+#include "../common/source_tree.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -42,9 +43,8 @@ QStringList candidateRootDirs() {
         addAncestors(envShare);
     }
 
-#ifdef LINCUPL_SOURCE_ROOT
-    addAncestors(QStringLiteral(LINCUPL_SOURCE_ROOT));
-#endif
+    // Run from the build tree: the source tree and its build/ directory
+    addAncestors(SourceTree::root());
     return roots;
 }
 

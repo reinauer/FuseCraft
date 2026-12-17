@@ -9,6 +9,16 @@ project under that project's licence. None of them comes from WinCUPL.
 into a temporary prefix and checks it, and the packaging steps check their
 archives the same way with `tools/vendor_data.py`.
 
+Run from the build tree, LinCUPL and LinSim also look in the source tree:
+for the self-test designs in `tests/gui_designs/` and for the tools and
+data of a `build/` directory there. They read its path from
+`lincupl.source-tree` and `linsim.source-tree`, which the build writes
+beside them. The path is not compiled into the programs, and the files are
+neither installed nor packaged, so an installed or packaged LinCUPL or
+LinSim never looks in the source tree of the machine that built it.
+`tests/package_contents.py` (in Release builds) and `tests/macos_package.py`
+check that neither program holds that path.
+
 | Path | Comes from | Used by |
 | --- | --- | --- |
 | `lincupl.dl` | Compiled at build time from `devices/` by `tools/devcompile.py` | cupl, csim, cbld, backpin and the device tools (default library); LinCUPL and LinSim |

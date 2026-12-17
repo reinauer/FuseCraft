@@ -30,14 +30,13 @@ if(NOT Qt6PrintSupport_FOUND)
     find_package(Qt6 COMPONENTS PrintSupport QUIET)
 endif()
 
-get_filename_component(_LINSIM_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
-
 set(LINSIM_SOURCES
     main.cpp
     ../common/desktop_theme.cpp
     ../common/desktop_theme.h
     ../common/library_setting.cpp
     ../common/library_setting.h
+    ../common/source_tree.h
     SimDocument.h
     SimDocument.cpp
     ColorTheme.h
@@ -88,9 +87,10 @@ lincupl_gui_project_access(linsim)
 target_include_directories(linsim PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
 target_compile_definitions(linsim PRIVATE
-    LINSIM_SOURCE_ROOT="${_LINSIM_REPO_ROOT}"
     LINCUPL_VERSION="${LINCUPL_VERSION}"
 )
+include(../common/source_tree.cmake)
+lincupl_source_tree_file(linsim)
 
 target_link_libraries(linsim PRIVATE Qt6::Widgets)
 
