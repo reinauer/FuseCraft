@@ -152,6 +152,7 @@ enum { MAX_STEPS = 6, MAX_NOTES = 6 };
 typedef struct {
     const char *device, *part, *target, *tool, *source, *constraints, *original, *output;
     const char *command, *profile;
+    const char *decoder;        /* the -d DEVICE that reads the original, or NULL */
     const char *environment;    /* NAME=VALUE for the steps, or NULL */
     const char *const *steps[MAX_STEPS];
     const char *preserved[MAX_NOTES], *warnings[MAX_NOTES];
@@ -181,6 +182,7 @@ static int write_manifest(stage_t *s, const manifest_t *m, const sim_options_t *
     json_key(out, "profile", m->profile);
     json_key(out, "command", m->command);
     json_key(out, "original", m->original);
+    json_key(out, "decoder", m->decoder);
     json_key(out, "output", m->output);
     fputs("  \"steps\": [", out);
     for (int i = 0; i < MAX_STEPS && m->steps[i]; i++) {
@@ -439,6 +441,7 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
     static const char *const fit[] = {"cupl", "{library}", "-jxm1", "recovered.pld", NULL};
     static const char *const refit[] = {"machfitr", "recovered.pla", "-lci", "recovered.lci", NULL};
     static const char *const refit_hold[] = {"machfitr", "recovered.pla", "-lci", "recovered.lci", "-sh", NULL};
+    static const char *const simulate[] = {"csim", "{library}", "-f", "recovered", NULL};
     stage_t stage;
     sim_options_t options;
     sim_equations_t e;
@@ -452,6 +455,10 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
     }
     if (!sim_load_options(path, library, device, flags, &options, error, size)) return 0;
     int max7 = !strcmp(options.family, "max7000"), lc4k = !strcmp(options.family, "ispmach4000");
+    /* Any other family: a GAL, PAL or other PLD whose map the caller has
+     * found to export as native CUPL. */
+    int pld = strcmp(options.family, "atf150x") && !max7 && !lc4k;
+    if (pld) snprintf(options.family, sizeof(options.family), "pld");
     if (max7 && !sim_library_entry(library, options.device)) {
         /* TODO: a Quartus II 13.0 project (VHDL and a .qsf with the pin
          * locks) for the MAX 7000 parts without a CUPL entry. */
@@ -463,7 +470,8 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
     /* The ATF150x decoder checks what a project cannot preserve. The
      * ispMACH 4000 open drain goes to recovered.lci. */
     jed4k_native_drain(lc4k);
-    int loaded = sim_load_export(NULL, path, library, device, flags | (max7 || lc4k ? 0u : SIM_EXPORT_PROJECT),
+    int loaded = sim_load_export(NULL, path, library, device,
+                                 flags | (max7 || lc4k || pld ? 0u : SIM_EXPORT_PROJECT),
                                  &e, pins, &meta, error, size);
     jed4k_native_drain(0);
     if (!loaded) {
@@ -495,8 +503,25 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
     FILE *file = fopen(stage_file(&stage, "recovered.pld"), "wb");
     ok = file && print_labeled_equations(file, &e, SIM_EQ_PLD, &meta);
     if (ok && max7) altera_properties(file, &e, &options);
-    else if (ok && !lc4k) atmel_properties(file, &e, &options);
+    else if (ok && !lc4k && !pld) atmel_properties(file, &e, &options);
     if (file && (ferror(file) || fclose(file))) ok = 0;
+    /* GAL and PAL: test vectors with the levels of the original, which
+     * csim -f checks the rebuilt map against. */
+    char why[256] = "", vectors_note[300] = "";
+    int vectors = 0;
+    if (ok && pld) {
+        /* cupl writes no G field: an unsecured map is rebuilt as it was. */
+        if (option_is(&options, "security", "off")) carry(&options, "security");
+        const char *partno = !meta.signature[0] ? "00" : meta.printable ? meta.partno : "";
+        const char *si_path = stage_file(&stage, "recovered.si");
+        FILE *si = si_path ? fopen(si_path, "wb") : NULL;
+        vectors = si && sim_write_vectors(si, path, library, device, flags, &e, partno, why, sizeof(why));
+        if (si && (ferror(si) || fclose(si))) vectors = 0;
+        if (!vectors) {
+            if (si_path) remove(si_path);
+            snprintf(vectors_note, sizeof(vectors_note), "No test vectors: %s", *why ? why : "cannot write recovered.si");
+        }
+    }
     int hold = 0;
     if (ok && lc4k) {
         FILE *lci = fopen(stage_file(&stage, "recovered.lci"), "wb");
@@ -506,18 +531,18 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
     }
     manifest_t m = {
         .device = e.device, .target = "cupl", .tool = "LinCUPL", .source = "recovered.pld",
-        .profile = "native",
+        .decoder = device && *device ? device : NULL, .profile = "native",
         .command = !lc4k ? "cupl -jxm1 recovered.pld" : hold ?
                    "cupl -jxm1 recovered.pld && machfitr recovered.pla -lci recovered.lci -sh" :
                    "cupl -jxm1 recovered.pld && machfitr recovered.pla -lci recovered.lci",
         .output = max7 ? "recovered.pof" : "recovered.jed",
         /* The legacy fitter mode can set every option the .pld names:
          * the extended mode cannot turn the pin keeper on. */
-        .environment = max7 || lc4k ? NULL : "LINCUPL_FIT150X_MODE=legacy",
-        .steps = {fit, lc4k ? (hold ? refit_hold : refit) : NULL},
+        .environment = max7 || lc4k || pld ? NULL : "LINCUPL_FIT150X_MODE=legacy",
+        .steps = {fit, lc4k ? (hold ? refit_hold : refit) : vectors ? simulate : NULL},
         .constraints = lc4k ? "recovered.lci" : NULL,
         .preserved = {"digital logic", "pin assignments", "device options"},
-        .warnings = {"Check timing separately"}
+        .warnings = {"Check timing separately", *vectors_note ? vectors_note : NULL}
     };
     lost_options(&m, &options, lost, sizeof(lost));
     if (ok) ok = copy_original(&stage, path, &original);
@@ -662,7 +687,8 @@ int sim_ise_project(const char *dest, const char *path, const char *library,
     }
     manifest_t m = {
         .device = target, .part = part, .target = vhdl ? "ise-vhdl" : "ise-verilog",
-        .tool = "Xilinx ISE", .source = source, .constraints = "recovered.ucf",
+        .decoder = device && *device ? device : NULL, .tool = "Xilinx ISE",
+        .source = source, .constraints = "recovered.ucf",
         .profile = "native", .command = "sh build.sh", .output = "recovered.jed",
         .steps = {xst, ngdbuild, cpldfit, hprep6},
         .preserved = {"digital logic", "register power-up states", "pin assignments",
