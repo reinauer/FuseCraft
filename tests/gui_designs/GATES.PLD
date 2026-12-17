@@ -1,0 +1,32 @@
+Name     Gates;
+PartNo   GUI02;
+Date     2026-12-16;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   g16v8a;
+
+/* The basic gates of two inputs, one per output */
+
+/* Inputs */
+Pin 2 = a;
+Pin 3 = b;
+
+/* Outputs */
+Pin 12 = inv;                   /* NOT a */
+Pin 13 = and;
+Pin 14 = nand;
+Pin 15 = or;
+Pin 16 = nor;
+Pin 17 = xor;
+Pin 18 = !xnor;                 /* active low: the pin is low when a and b agree */
+
+inv  = !a;
+and  = a & b;
+nand = !(a & b);
+or   = a # b;
+nor  = !(a # b);
+xor  = a $ b;
+xnor = !(a $ b);

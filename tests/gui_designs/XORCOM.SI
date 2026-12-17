@@ -1,0 +1,26 @@
+Name     XorCom;
+PartNo   GUI06;
+Date     2026-12-16;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   g16v8a;
+
+ORDER: /* the two numbers compared */
+       A3..A0, %2, B3..B0, %4,
+       /* the bits that differ */
+       X3..X0, %2,
+       /* true when no bit differs */
+       equal;
+
+VECTORS:
+0000 0000  LLLL H
+0101 0101  LLLL H
+0101 0100  LLLH L
+1111 0000  HHHH L
+1000 0000  HLLL L
+1100 1010  LHHL L
+1111 1111  LLLL H
+0011 1100  HHHH L

@@ -1,0 +1,40 @@
+Name     Count10;
+PartNo   GUI01;
+Date     2026-12-16;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   g16v8a;
+
+/* Decade up/down counter: clear, count up through 9, outputs off and
+   on again, count down through 0, clear again. */
+
+ORDER: clk, %2, clr, %2, dir, %2, !oe, %4, Q3..Q0, %4, carry;
+
+VECTORS:
+C 1 1 0  LLLL L  /* synchronous clear, count up */
+C 0 1 0  LLLH L
+C 0 1 0  LLHL L
+C 0 1 0  LLHH L
+C 0 1 0  LHLL L
+C 0 1 0  LHLH L
+C 0 1 0  LHHL L
+C 0 1 0  LHHH L
+C 0 1 0  HLLL L
+C 0 1 0  HLLH H  /* 9: carry out counting up */
+C 0 1 0  LLLL L  /* wraps to 0 */
+C 0 1 0  LLLH L
+C 0 1 1  ZZZZ L  /* outputs off, the count goes on */
+C 0 1 1  ZZZZ L
+C 0 1 1  ZZZZ L
+0 0 1 0  LHLL L  /* outputs on again at 4 */
+0 0 0 0  LHLL L  /* count down */
+C 0 0 0  LLHH L
+C 0 0 0  LLHL L
+C 0 0 0  LLLH L
+C 0 0 0  LLLL H  /* 0: carry out counting down */
+C 0 0 0  HLLH L  /* wraps to 9 */
+C 1 0 0  LLLL L  /* clear */
+0 0 1 0  LLLL L

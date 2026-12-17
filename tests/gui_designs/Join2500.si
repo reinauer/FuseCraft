@@ -1,0 +1,30 @@
+Name     Join2500;
+PartNo   GUI08;
+Date     2026-12-16;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   v2500c;
+
+/* Two ORDER: sections: the first loads the register, the second
+   switches the multiplexer.  The file ends in a Ctrl-Z, as files of
+   old DOS editors do. */
+
+ORDER: clk, load, %2, d, %2, q;
+
+VECTORS:
+C 1  '5'  "5"  /* load 5 */
+C 0  'A'  "5"  /* load off: q holds */
+C 1  'A'  "A"  /* load A */
+0 1  '3'  "A"  /* no clock */
+
+ORDER: sel, %2, d, %2, q, %2, y;
+
+VECTORS:
+0  '3'  "A"  "A"  /* y shows the register */
+1  '3'  "A"  "3"  /* y shows d */
+1  'C'  "A"  "C"
+0  'C'  "A"  "A"
+

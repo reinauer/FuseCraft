@@ -1,0 +1,27 @@
+Name     XorCom;
+PartNo   GUI06;
+Date     2026-12-16;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   g16v8a;
+
+/* Four-bit comparator built from XOR gates: diff shows the bits in
+   which a and b differ, equal is true when they agree in all four. */
+
+/* Inputs */
+Pin [2..5] = [A0..3];
+Pin [6..9] = [B0..3];
+
+/* Outputs */
+Pin [13..16] = [X0..3];
+Pin 17 = !equal;                /* active low: the pin is low when a = b */
+
+field a    = [A3..0];
+field b    = [B3..0];
+field diff = [X3..0];
+
+diff  = a $ b;
+equal = !(X0 # X1 # X2 # X3);

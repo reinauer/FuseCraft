@@ -60,25 +60,16 @@ struct TestStats {
     }
 };
 
-QString locateAtmelExamplesDir() {
-    const QString envShare = qEnvironmentVariable("LINCUPL_SHARE");
-    const QString appDir = QCoreApplication::applicationDirPath();
+// LinCUPL's own designs and test vectors for the self-tests:
+// $LINCUPL_SELFTEST_DESIGNS, else tests/gui_designs of the source tree.
+QString locateSelfTestDesignsDir() {
     QStringList candidates;
-    if (!envShare.isEmpty()) {
-        candidates.append(QDir(envShare).filePath(QStringLiteral("Examples/Atmel")));
+    const QString env = qEnvironmentVariable("LINCUPL_SELFTEST_DESIGNS");
+    if (!env.isEmpty()) {
+        candidates.append(env);
     }
-    candidates.append({
-        QDir(appDir).filePath(QStringLiteral("../share/lincupl/Examples/Atmel")),
-        QDir(appDir).filePath(QStringLiteral("share/lincupl/Examples/Atmel")),
-        QDir(appDir).filePath(QStringLiteral("../../share/lincupl/Examples/Atmel")),
-        QDir::current().filePath(QStringLiteral("share/lincupl/Examples/Atmel")),
-        QDir::current().filePath(QStringLiteral("../share/lincupl/Examples/Atmel")),
-    });
 #ifdef LINSIM_SOURCE_ROOT
-    candidates.append(QDir(QStringLiteral(LINSIM_SOURCE_ROOT))
-                          .filePath(QStringLiteral("build/share/lincupl/Examples/Atmel")));
-    candidates.append(QDir(QStringLiteral(LINSIM_SOURCE_ROOT))
-                          .filePath(QStringLiteral("share/lincupl/Examples/Atmel")));
+    candidates.append(QDir(QStringLiteral(LINSIM_SOURCE_ROOT)).filePath(QStringLiteral("tests/gui_designs")));
 #endif
     for (const QString &cand : candidates) {
         QDir d(cand);
@@ -132,16 +123,16 @@ int runLinSimSelfTest() {
     const QString cuplBin = MainWindow::findCliBinary(QStringLiteral("cupl"));
     const QString csimBin = MainWindow::findCliBinary(QStringLiteral("csim"));
     const QStringList libs = MainWindow::discoverLibraryCandidates();
-    const QString examplesDir = locateAtmelExamplesDir();
+    const QString examplesDir = locateSelfTestDesignsDir();
 
     st.check(!cuplBin.isEmpty(), QStringLiteral("Locate sibling 'cupl' compiler binary"), cuplBin);
     st.check(!csimBin.isEmpty(), QStringLiteral("Locate sibling 'csim' simulator binary"), csimBin);
     st.check(!libs.isEmpty(), QStringLiteral("Locate CUPL device library (.dl)"),
              libs.isEmpty() ? QStringLiteral("none") : libs.first());
-    st.check(!examplesDir.isEmpty(), QStringLiteral("Locate Atmel reference .SI/.PLD examples"), examplesDir);
+    st.check(!examplesDir.isEmpty(), QStringLiteral("Locate self-test designs (.PLD/.SI)"), examplesDir);
 
     if (cuplBin.isEmpty() || csimBin.isEmpty() || libs.isEmpty() || examplesDir.isEmpty()) {
-        std::fprintf(stderr, "Self-test aborted due to missing required tools/examples.\n");
+        std::fprintf(stderr, "Self-test aborted due to missing required tools/designs.\n");
         return 1;
     }
 
@@ -169,7 +160,7 @@ int runLinSimSelfTest() {
                  err.isEmpty() ? QString::fromLatin1(back.toPercentEncoding()) : err);
     }
 
-    // 1. Parser validation across ALL 26 real Atmel .SI files, synthetic edge cases & corrupt inputs
+    // 1. Parser validation across all self-test .SI files, synthetic edge cases & corrupt inputs
     {
         SimDocument missingDoc;
         QString err;
@@ -180,7 +171,7 @@ int runLinSimSelfTest() {
         st.check(!binaryDoc.loadFile(libs.first(), &err),
                  QStringLiteral("Reject binary .dl file cleanly without crash"));
 
-        // Sweep every single .SI/.si file in share/lincupl/Examples/Atmel/
+        // Sweep every .SI/.si file of the self-test designs
         QDir exDir(examplesDir);
         const QStringList allSiFiles = exDir.entryList(
             {QStringLiteral("*.si"), QStringLiteral("*.SI")}, QDir::Files | QDir::Readable, QDir::Name);
@@ -195,7 +186,7 @@ int runLinSimSelfTest() {
             if (d.loadFile(fullPath, &sErr) && !d.signalsList.isEmpty() && !d.vectors.isEmpty()) {
                 ++parsedSiCount;
 
-                // Also verify serializeSi -> loadSiText round-trip across ALL 26 files (including GATES.SI & ROULETTE.si)
+                // Also verify serializeSi -> loadSiText round-trip across all of them (including GATES.SI & ROULETTE.si)
                 SimDocument rtDoc;
                 QString rErr;
                 const QString serialized = d.serializeSi(fullPath);
@@ -228,12 +219,12 @@ int runLinSimSelfTest() {
             }
         }
         st.check(!allSiFiles.isEmpty() && parsedSiCount == allSiFiles.size(),
-                 QStringLiteral("Parse 100%% of Atmel reference .SI files (%1/%2)")
+                 QStringLiteral("Parse 100%% of self-test .SI files (%1/%2)")
                      .arg(parsedSiCount)
                      .arg(allSiFiles.size()),
                  firstSweepErr);
         st.check(!allSiFiles.isEmpty() && roundTripSiCount == allSiFiles.size(),
-                 QStringLiteral("Round-trip serializeSi -> loadSiText on 100%% of Atmel .SI files (%1/%2)")
+                 QStringLiteral("Round-trip serializeSi -> loadSiText on 100%% of self-test .SI files (%1/%2)")
                      .arg(roundTripSiCount)
                      .arg(allSiFiles.size()),
                  firstRtErr);
@@ -280,7 +271,7 @@ int runLinSimSelfTest() {
                          barrel.signalsList[4].isBus() && barrel.signalsList[4].width() == 8 &&
                          barrel.signalsList[5].isBus() && barrel.signalsList[5].width() == 8,
                      QStringLiteral("BARREL22.si resolves PLD FIELDs (shift[3], input[8], output[8])"));
-            // Vector 1 is: C00000 '80' "80" /* shift 0 */
+            // Vector 1 is: C 0 1  '0' '80'  "80"   /* shift 0 */
             st.check(barrel.vectors.size() >= 2 &&
                          barrel.pinState(1, QStringLiteral("D7")) == QLatin1Char('1') &&
                          barrel.pinState(1, QStringLiteral("D0")) == QLatin1Char('0') &&

@@ -1,0 +1,38 @@
+Name     Adder;
+PartNo   GUI03;
+Date     2026-12-16;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   g16v8a;
+
+/* Four-bit ripple-carry adder: Z = X + Y.  Each bit is a call of the
+   function adder_slice(), which gives the sum as its value and the
+   carry through its last parameter.  The carries between the bits
+   are outputs too. */
+
+/* Inputs */
+Pin [2..5] = [X1..4];
+Pin [6..9] = [Y1..4];
+
+/* Outputs */
+Pin 19 = Z4;
+Pin 18 = C3;
+Pin 17 = Z3;
+Pin 16 = C2;
+Pin 15 = Z2;
+Pin 14 = C1;
+Pin 13 = Z1;
+Pin 12 = Carry;
+
+function adder_slice(x, y, cin, cout) {
+    cout = x & y # x & cin # y & cin;
+    adder_slice = x $ y $ cin;
+}
+
+Z1 = adder_slice(X1, Y1, 'b'0, C1);
+Z2 = adder_slice(X2, Y2, C1, C2);
+Z3 = adder_slice(X3, Y3, C2, C3);
+Z4 = adder_slice(X4, Y4, C3, Carry);

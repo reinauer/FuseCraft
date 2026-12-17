@@ -1339,8 +1339,21 @@ int run() {
     };
     captureWorkspace(QStringLiteral("lincupl-welcome.png"));
 
-    // Copy real COUNT10 example (or fallback to wizard design) into tempDir
-    const QString examplesDir = ToolPaths::findExamplesDir();
+    // Copy LinCUPL's COUNT10 self-test design (or fallback to wizard design) into tempDir.
+    // The designs are in $LINCUPL_SELFTEST_DESIGNS, else in tests/gui_designs of the source tree.
+    const QString examplesDir = [] {
+        QStringList dirs;
+        const QString env = qEnvironmentVariable("LINCUPL_SELFTEST_DESIGNS");
+        if (!env.isEmpty()) dirs << env;
+#ifdef LINCUPL_SOURCE_ROOT
+        dirs << QDir(QStringLiteral(LINCUPL_SOURCE_ROOT)).filePath(QStringLiteral("tests/gui_designs"));
+#endif
+        for (const QString &dir : dirs) {
+            if (QFileInfo::exists(QDir(dir).filePath(QStringLiteral("COUNT10.PLD"))))
+                return QFileInfo(dir).canonicalFilePath();
+        }
+        return QString();
+    }();
     const QString tempPldPath = QDir(tempDir.path()).filePath(QStringLiteral("COUNT10.PLD"));
     const QString tempSiPath = QDir(tempDir.path()).filePath(QStringLiteral("COUNT10.SI"));
 

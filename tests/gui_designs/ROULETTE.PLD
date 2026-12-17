@@ -1,0 +1,28 @@
+Name     Roulette;
+PartNo   GUI07;
+Date     2026-12-16;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   f1504plcc44;
+
+/* A ring of 20 lamps with one lamp lit.  While spin is high the lit
+   lamp moves on by one at each clock; rst lights lamp 0.  The lamps
+   are active low: a lit lamp pulls its pin low. */
+
+/* Inputs */
+Pin 43 = clk;
+Pin 4  = rst;                   /* synchronous: lamp 0 at the next clock */
+Pin 5  = spin;
+
+/* Outputs, placed by the fitter */
+Pin = ![L0..19];
+
+L0.d = rst # !rst & (spin & L19 # !spin & L0);
+$REPEAT i = [1..19]
+L{i}.d = !rst & (spin & L{i-1} # !spin & L{i});
+$REPEND
+
+[L0..19].ck = clk;

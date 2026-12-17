@@ -1,0 +1,22 @@
+Name     JKTest;
+PartNo   GUI09;
+Date     2026-12-16;
+Revision 01;
+Designer LinCUPL;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   f1504plcc44;
+
+/* A JK flip-flop in an ATF1504: J sets Q, K clears it, both together
+   toggle it, at the rising edge of CLK.  The macrocell has a D or T
+   register, so the compiler makes the JK register from one of them. */
+
+Pin 43 = CLK;
+Pin 4  = J;
+Pin 5  = K;
+Pin 24 = Q;
+
+Q.j  = J;
+Q.k  = K;
+Q.ck = CLK;
