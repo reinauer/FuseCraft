@@ -77,7 +77,7 @@ static void usage(FILE *out)
                  "power-up without a clock edge. Levels are pin levels.\n"
                  "--devices lists decoder models. --formats FILE checks the selected image.\n"
                  "--project DIR writes an editable project for the family of the map:\n"
-                 "  ATF150x AS maps become CUPL projects, XC9500 maps Xilinx ISE projects\n"
+                 "  ATF150x AS and MAX 7000 maps become CUPL projects, XC9500 maps Xilinx ISE projects\n"
                  "  (VHDL, or Verilog with --format=verilog). The directory also receives\n"
                  "  the original map and validate.py, which rebuilds the design and proves\n"
                  "  it equal to the original. --validate runs that check at once.\n"
@@ -731,9 +731,10 @@ static int write_project(const char *project, const char *path, const char *libr
     int vhdl = !target || !strcmp(target, "vhdl") || !strcmp(target, "vhdl-native");
     int verilog = target && (!strcmp(target, "verilog") || !strcmp(target, "verilog-native"));
     int ok;
-    if (!strcmp(family, "atf150x")) {
+    if (!strcmp(family, "atf150x") || !strcmp(family, "max7000")) {
         if (target && strcmp(target, "cupl")) {
-            fprintf(stderr, "jedsim: %s: an ATF150x project is a CUPL project; omit --format\n", path);
+            fprintf(stderr, "jedsim: %s: an %s project is a CUPL project; omit --format\n", path,
+                    family[0] == 'a' ? "ATF150x" : "MAX 7000");
             return EXIT_ERROR;
         }
         ok = sim_cupl_project(project, path, library, device, flags, pins, &env, message, sizeof(message));

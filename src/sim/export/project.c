@@ -330,6 +330,51 @@ static void atmel_properties(FILE *out, const sim_equations_t *e, sim_options_t 
     }
 }
 
+/* The pins whose option KIND has VALUE: their count, and the names
+ * written to out (separated by sep) when out is not NULL. */
+static unsigned pin_list(FILE *out, const sim_equations_t *e, const sim_options_t *o, const char *kind,
+                         const char *value, const char *sep)
+{
+    unsigned n = 0;
+    for (unsigned i = 0; i < o->count; i++) {
+        unsigned pin;
+        char what[24];
+        if (sscanf(o->items[i].key, "pin %u %23s", &pin, what) != 2 || strcmp(what, kind) ||
+            strcmp(o->items[i].value, value) || !pin_signal(e, pin)) continue;
+        if (out) fprintf(out, "%s%s", n ? sep : "", pin_signal(e, pin));
+        n++;
+    }
+    return n;
+}
+
+/* MAX 7000: PROPERTY ALTERA statements for max7fit, which has a JTAG
+ * switch, one slew rate for all outputs and a list of open-drain pins.
+ * It writes every cell with the turbo bit on and the user code erased. */
+static void altera_properties(FILE *out, const sim_equations_t *e, sim_options_t *o)
+{
+    fputs("\n/* Device options read from the fuse map */\n", out);
+    if (option_is(o, "security", "off")) carry(o, "security");
+    if (option_is(o, "jtag", "off")) fputs("PROPERTY ALTERA {jtag = off};\n", out);
+    carry(o, "jtag");
+    sim_option_t *code = sim_option_find(o, "user-code");
+    if (code && (!strcmp(code->value, "0xFFFF") || !strcmp(code->value, "0xFFFFFFFF"))) code->carried = 1;
+    unsigned slow = pin_list(NULL, e, o, "slew", "slow", ""), fast = pin_list(NULL, e, o, "slew", "fast", "");
+    if (slow && !fast) fputs("PROPERTY ALTERA {slew = slow};\n", out);
+    if (pin_list(NULL, e, o, "open-drain", "on", "")) {
+        fputs("PROPERTY ALTERA {open_drain = ", out);
+        pin_list(out, e, o, "open-drain", "on", " ");
+        fputs("};\n", out);
+    }
+    for (unsigned i = 0; i < o->count; i++) {
+        unsigned pin;
+        char what[24];
+        if (sscanf(o->items[i].key, "pin %u %23s", &pin, what) != 2 || !pin_signal(e, pin)) continue;
+        if (!strcmp(what, "open-drain") || (!strcmp(what, "slew") && !(slow && fast)) ||
+            (!strcmp(what, "power") && !strcmp(o->items[i].value, "standard")))
+            o->items[i].carried = 1;
+    }
+}
+
 int sim_cupl_project(const char *dest, const char *path, const char *library,
                      const char *device, unsigned flags, const char *pins,
                      const sim_project_env_t *env, char *error, size_t size)
@@ -347,7 +392,17 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
         return 0;
     }
     if (!sim_load_options(path, library, device, flags, &options, error, size)) return 0;
-    if (!sim_load_export(NULL, path, library, device, flags | SIM_EXPORT_PROJECT,
+    int max7 = !strcmp(options.family, "max7000");
+    if (max7 && !sim_library_entry(library, options.device)) {
+        /* TODO: a Quartus II 13.0 project (VHDL and a .qsf with the pin
+         * locks) for the MAX 7000 parts without a CUPL entry. */
+        snprintf(error, size, "%s has no CUPL device entry, so max7fit cannot fit a .pld for it; "
+                 "export HDL with --equations --format=vhdl --profile=portable", options.device);
+        sim_options_free(&options);
+        return 0;
+    }
+    /* The ATF150x decoder checks what a project cannot preserve. */
+    if (!sim_load_export(NULL, path, library, device, flags | (max7 ? 0u : SIM_EXPORT_PROJECT),
                          &e, pins, &meta, error, size)) {
         sim_options_free(&options);
         return 0;
@@ -362,6 +417,7 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
     }
     if (!stage_open(&stage, dest, error, size)) goto done;
     cupl_device_name(&e);
+    if (max7) sim_max7_complement(&e);
     /* The isp mnemonics reserve the JTAG pins (fit150x -str JTAG ON). */
     if (option_is(&options, "jtag", "on") && !strncmp(e.device, "f150", 4) && strlen(e.device) + 3 < sizeof(e.device)) {
         memmove(e.device + 8, e.device + 5, strlen(e.device + 5) + 1);
@@ -370,14 +426,16 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
     strcpy(e.name, "recovered");
     FILE *file = fopen(stage_file(&stage, "recovered.pld"), "wb");
     ok = file && print_labeled_equations(file, &e, SIM_EQ_PLD, &meta);
-    if (ok) atmel_properties(file, &e, &options);
+    if (ok && max7) altera_properties(file, &e, &options);
+    else if (ok) atmel_properties(file, &e, &options);
     if (file && (ferror(file) || fclose(file))) ok = 0;
     manifest_t m = {
         .device = e.device, .target = "cupl", .tool = "LinCUPL", .source = "recovered.pld",
-        .profile = "native", .command = "cupl -jxm1 recovered.pld", .output = "recovered.jed",
+        .profile = "native", .command = "cupl -jxm1 recovered.pld",
+        .output = max7 ? "recovered.pof" : "recovered.jed",
         /* The legacy fitter mode can set every option the .pld names:
          * the extended mode cannot turn the pin keeper on. */
-        .environment = "LINCUPL_FIT150X_MODE=legacy", .steps = {fit},
+        .environment = max7 ? NULL : "LINCUPL_FIT150X_MODE=legacy", .steps = {fit},
         .preserved = {"digital logic", "pin assignments", "device options"},
         .warnings = {"Check timing separately"}
     };
