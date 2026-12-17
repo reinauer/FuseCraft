@@ -420,8 +420,8 @@ def cleared256(die='7256AE', pkg='TC144'):
 
 
 def quartus(die, pkg, mode):
-    """LC17 of a 32-cell die in a setting of the Quartus II fits of one
-    design on S, AE and B parts. Line 0 is pin a (GCLK2), line 9 pin b
+    """LC17 of a 32-cell die in a setting of the Quartus II fits of
+    designs on S, AE and B parts. Line 0 is pin a (GCLK2), line 9 pin b
     (GCLRn): the registers count on GCLK1 with a clear from b."""
     bits, meta = last_lab(die, pkg)
     width = dict(S=13, A=14, B=15)[die[4]]
@@ -447,6 +447,13 @@ def quartus(die, pkg, mode):
                       inputs=['en', 'nclr', 'clk'], registered=True,
                       steps='110 111 110 111 010 011 010 110 111 101 111'.split(),
                       expect=list('LHHLLLLLHLL'))),
+        # T register toggling while row 3 enables it, row 4 a preset
+        # from b
+        0x119f: ((none, none, none, term(0), term(9)),
+                 dict(pins=dict(a=pins['a'], pre=pins['b'], clk=clk, y=pins['y']),
+                      inputs=['a', 'pre', 'clk'], registered=True,
+                      steps='000 010 000 101 100 101 001 000 001 100 101 111 110'.split(),
+                      expect=list('LHHLLHHHHHLHH'))),
     }[mode]
     bits[440*16:440*17] = ''.join(rows)
     meta.update(update)
@@ -473,12 +480,22 @@ PROBED = (0x0001, 0x0101, 0x0201, 0x1004, 0x1010, 0x1041, 0x1101, 0x1104, 0x1139
           0x1008, 0x100c, 0x1108, 0x110c, 0x1209, 0x120a, 0x120c, 0x120e, 0x1309, 0x130c)
 
 
-# Settings of Quartus II fits of three EPM7512AE designs that no
-# MAX+PLUS II fit has shown: the first 14 also in Quartus II S fits,
-# the others, registers on a product clock without bit 12, on AE only.
-QUARTUS_AE = (0x002d, 0x0129, 0x012d, 0x01af, 0x032d, 0x101d, 0x10a0, 0x10a9, 0x10ad, 0x118f,
-              0x1429, 0x1629, 0x162b, 0x162d,
-              0x0028, 0x0029, 0x002c, 0x0128, 0x012c, 0x0329)
+# Settings of Quartus II fits that no MAX+PLUS II fit has shown. Those
+# of Quartus II S and AE fits; then, an inverted toggle register on a
+# product clock without bit 12, that of an EPM7512AE fit only.
+QUARTUS_SA = (0x0129, 0x01af, 0x032d, 0x10a0)
+QUARTUS_AE = (0x0329,)
+# Those that Quartus II 13.0 fits of probe designs showed on S, AE and
+# B parts alike: registers on GCLK1, the second global clock or a
+# product clock with global or product clear, product preset or clock
+# enable, sums of one to five products, plain, inverted or through the
+# XOR input, direct toggles, lending cells and combinational outputs.
+QUARTUS_ALL = (0x002d, 0x012d, 0x018f, 0x0228, 0x101d, 0x10a9, 0x10ad, 0x118f, 0x1429, 0x1629,
+               0x162b, 0x162d,
+               0x0004, 0x0005, 0x0008, 0x000c, 0x0028, 0x0029, 0x002c, 0x0038, 0x0039, 0x003c,
+               0x003d, 0x0040, 0x0104, 0x0128, 0x012c, 0x0140, 0x0149, 0x019f, 0x01cf, 0x0200,
+               0x0208, 0x0209, 0x020e, 0x0210, 0x0219, 0x0229, 0x022b, 0x022c, 0x022d, 0x022e,
+               0x023d, 0x023e, 0x0240, 0x0242, 0x0243, 0x024d, 0x119f, 0x1202, 0x1203, 0x1241)
 
 
 def probed(die, pkg, mode):
@@ -580,7 +597,7 @@ def fitted():
     # gives a setting that no fit has produced.
     for die, pkg in (('7032S', 'LC44'), ('7032AE', 'LC44'), ('7032B', 'TC44')):
         width = dict(S=13, A=14, B=15)[die[4]]
-        for mode in (0x1622, 0x142d, 0x114d, 0x11cf):
+        for mode in (0x1622, 0x142d, 0x114d, 0x11cf, 0x119f):
             bits, meta = quartus(die, pkg, mode)
             other = bits.copy()
             cfg = 440*32+width*16
@@ -709,7 +726,7 @@ def check(tool):
                 cfg = 440*32+width*16
                 cell[cfg:cfg+13] = f'{mode ^ 0x80:013b}'[::-1]
                 run(pof(die, pkg, cell), error='mode')
-            for i, mode in enumerate(QUARTUS_AE):
+            for mode in QUARTUS_SA + QUARTUS_AE + QUARTUS_ALL:
                 cell, ext = probed(die, pkg, mode)
                 if mode & 0x400:
                     # a combinational cell ties row 2 low and leaves
@@ -720,7 +737,8 @@ def check(tool):
                         cell[440*16+264:440*16+352] = '1'*88
                 Path('m7.pof').write_bytes(pof(die, pkg, cell))
                 p = subprocess.run([tool, '--equations', 'm7.pof'], text=True, capture_output=True, timeout=10)
-                if die[4] == 'B' or (die[4] == 'S' and i >= 14):
+                if not (mode in QUARTUS_ALL or (die[4] != 'B' and mode in QUARTUS_SA) or
+                        (die[4] == 'A' and mode in QUARTUS_AE)):
                     # not seen on that family
                     assert p.returncode == 2 and 'mode' in p.stderr, (name, hex(mode), p.stderr)
                     continue

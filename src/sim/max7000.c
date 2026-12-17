@@ -771,39 +771,60 @@ static const unsigned short shared[] = {
 static const unsigned short enabled[] = {0x1008, 0x100c, 0x1108, 0x110c, 0x1209,
                                          0x120a, 0x120c, 0x120e, 0x1309, 0x130c};
 
+/* Seen on all three families in Quartus II 13.0 SP1 fits of probe
+ * designs on S, AE and B parts, each replayed against its design, and
+ * before that in Quartus II S fits (and AE fits, all but 018f and
+ * 0228); MAX+PLUS II does not produce them: D and toggle registers on
+ * a product clock without bit 12 or on GCLK1, direct toggles, a
+ * register with a product clear, clock enable and preset, lending
+ * cells, and combinational sums, XOR and single rows. */
+static const unsigned short quartus_all[] = {0x002d, 0x012d, 0x018f, 0x0228, 0x101d, 0x10a9,
+                                             0x10ad, 0x118f, 0x1429, 0x1629, 0x162b, 0x162d};
+
+/* Seen only in those probe fits, on all three families (0028, 0029,
+ * 002c, 0128 and 012c also in Quartus II EPM7512AE fits): D and toggle
+ * registers on GCLK1, on the second global clock (GCLK2 or GCLK1
+ * inverted) or on a product clock, with the global or a product clear,
+ * a product preset or both, or a clock enable, with sums of one to
+ * five products, plain, inverted or through the XOR input, and direct
+ * toggles with a preset or the global clear. */
+static const unsigned short probed[] = {
+    0x0004, 0x0005, 0x0008, 0x000c, 0x0028, 0x0029, 0x002c, 0x0038, 0x0039, 0x003c,
+    0x003d, 0x0040, 0x0104, 0x0128, 0x012c, 0x0140, 0x0149, 0x019f, 0x01cf, 0x0200,
+    0x0208, 0x0209, 0x020e, 0x0210, 0x0219, 0x0229, 0x022b, 0x022c, 0x022d, 0x022e,
+    0x023d, 0x023e, 0x0240, 0x0242, 0x0243, 0x024d, 0x119f, 0x1202, 0x1203, 0x1241};
+
 static int supported_mode(unsigned mode, int family)
 {
     /* Seen on S and AE: Quartus II fits of either, in forms MAX+PLUS II
-     * does not produce on any family (a product clock without bit 12, a
-     * lender with register bits, rows 2 or 3 skipped while row 4 holds a
-     * term, a direct toggle or a single row that is neither direct nor
-     * inverted). */
-    static const unsigned short quartus[] = {
-        0x002d, 0x0129, 0x012d, 0x01af, 0x032d, 0x101d, 0x10a0, 0x10a9, 0x10ad, 0x118f, 0x1429,
-        0x1629, 0x162b, 0x162d};
-    /* Seen on S only: Quartus II S fits, in the same forms. */
-    static const unsigned short s_only[] = {0x004d, 0x0068, 0x006d, 0x0168, 0x0169,
-                                            0x016d, 0x018f, 0x0228, 0x026d, 0x104d};
-    /* Seen on AE only: Quartus II EPM7512AE fits of D and toggle
-     * registers on a product clock without bit 12, some inverted or with
-     * a product clear. MAX+PLUS II sets bit 12 for the same registers on
-     * every family. */
-    static const unsigned short ae_only[] = {0x0028, 0x0029, 0x002c, 0x0128, 0x012c, 0x0329};
+     * does not produce on any family (toggle registers on a product
+     * clock without bit 12, and a lender with register bits). */
+    static const unsigned short quartus[] = {0x0129, 0x01af, 0x032d, 0x10a0};
+    /* Seen on S only: Quartus II S fits. */
+    static const unsigned short s_only[] = {0x004d, 0x0068, 0x006d, 0x0168,
+                                            0x0169, 0x016d, 0x026d, 0x104d};
+    /* Seen on AE only: a Quartus II EPM7512AE fit of an inverted toggle
+     * register on a product clock without bit 12. MAX+PLUS II sets bit
+     * 12 for such registers on every family. */
+    static const unsigned short ae_only[] = {0x0329};
     static const unsigned short b_only[] = {0xffff}; /* none yet */
 #define LISTED(a) listed(a, sizeof(a) / sizeof(*(a)), mode)
-    if (LISTED(shared) || LISTED(enabled)) return 1;
+    if (LISTED(shared) || LISTED(enabled) || LISTED(quartus_all) || LISTED(probed)) return 1;
     if (family == 'B') return LISTED(b_only);
     return LISTED(quartus) || (family == 'S' ? LISTED(s_only) : LISTED(ae_only));
 #undef LISTED
 }
 
-/* max7fit keeps to the settings it was checked with: on AE those of
- * all three families, not those only Quartus II fits use, and on no
- * family the GCLK1 settings of enabled[]. */
+/* max7fit keeps to the settings it was checked with: on AE and B those
+ * of all three families in shared[], on S also those Quartus II S fits
+ * had shown, and on no family the GCLK1 settings of enabled[] or the
+ * settings of probed[]. */
 int max7_known_mode(unsigned mode, int family)
 {
-    if (listed(enabled, sizeof(enabled) / sizeof(*enabled), mode)) return 0;
-    if (family == 'A') return listed(shared, sizeof(shared) / sizeof(*shared), mode);
+    if (listed(enabled, sizeof(enabled) / sizeof(*enabled), mode) ||
+        listed(probed, sizeof(probed) / sizeof(*probed), mode))
+        return 0;
+    if (family != 'S') return listed(shared, sizeof(shared) / sizeof(*shared), mode);
     return supported_mode(mode, family);
 }
 
