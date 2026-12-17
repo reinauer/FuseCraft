@@ -70,8 +70,12 @@ int main(int argc, char **argv) {
     const QString appDir = QCoreApplication::applicationDirPath();
     check(LibrarySetting::forStorage(QString(), appDir).isEmpty(), "forStorage(empty)");
     check(LibrarySetting::forStorage(bundled, appDir) == QStringLiteral("default"), "forStorage(bundled)", bundled);
-    check(LibrarySetting::forStorage(QStringLiteral("/home/me/libs/Atmel.dl"), appDir) ==
-              QStringLiteral("/home/me/libs/Atmel.dl"), "forStorage(outside)");
+    // An absolute path on this system: on Windows /home/... lacks a drive.
+    const QString outside = QDir::rootPath() + QStringLiteral("home/me/libs/Atmel.dl");
+    check(LibrarySetting::forStorage(outside, appDir) == outside, "forStorage(outside)",
+          LibrarySetting::forStorage(outside, appDir));
+    check(QDir::isAbsolutePath(LibrarySetting::forStorage(QStringLiteral("/home/me/libs/Atmel.dl"), appDir)),
+          "forStorage(rooted) is absolute");
     check(QDir::isAbsolutePath(LibrarySetting::forStorage(QStringLiteral("libs/Atmel.dl"), appDir)),
           "forStorage(relative) is absolute");
 
