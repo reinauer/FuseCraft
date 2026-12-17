@@ -1852,6 +1852,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/max7fit_512.py"
             "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(max7fit_512 PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
+    add_test(NAME fit_complement_split
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fit_complement_split.py"
+            "$<TARGET_FILE_DIR:cupl>")
+    set_tests_properties(fit_complement_split PROPERTIES TIMEOUT 300)
     add_test(NAME jedsim_project_max7
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project_max7.py"
             "$<TARGET_FILE_DIR:jedsim>")
