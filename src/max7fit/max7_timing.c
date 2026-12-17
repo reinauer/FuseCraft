@@ -19,7 +19,7 @@
 
 enum {
     T_IN, T_IO, T_SEXP, T_PEXP, T_LAD, T_IOE, T_OD1, T_OD3, T_ZX1, T_ZX3, T_SU, T_RD, T_COMB, T_IC, T_EN,
-    T_GLOB, T_PIA, T_CH, T_CL, T_ACH, T_ACL, T_COUNT
+    T_GLOB, T_PIA, T_CH, T_CL, T_ACH, T_ACL, T_LPA, T_COUNT
 };
 
 /* The internal timing parameters of the MAX 7000 data sheet (tables 28,
@@ -31,7 +31,8 @@ enum {
  * enable and data setup). fanout: tPIA grows by fanout/100 ns for each
  * LAB beyond the first that a signal reaches, rounded up to 0.1 ns.
  * family: the start of the names of the parts the entry is for, all where
- * NULL. */
+ * NULL. LPA, the low-power adder, is -1 where the delays do not give
+ * it (the EPM7512AE and B). */
 typedef struct {
     const char *family;
     unsigned cells;
@@ -41,35 +42,35 @@ typedef struct {
 } Grade;
 
 static const Grade grades[] = {
-    /*                       tIN tIO SEXP PEXP LAD IOE OD1 OD3 ZX1 ZX3 tSU tRD COMB tIC tEN GLOB PIA tCH tCL ACH ACL */
-    {NULL, 32, "-5", 0, {2, 2, 31, 9, 26, 7, 2, 52, 40, 90, 8, 12, 9, 27, 26, 16, 11, 20, 20, 25, 25}},
-    {NULL, 32, "-6", 0, {2, 2, 38, 11, 33, 8, 3, 53, 40, 90, 10, 16, 11, 34, 33, 14, 11, 25, 25, 25, 25}},
-    {NULL, 32, "-7", 0, {3, 3, 46, 14, 40, 10, 4, 54, 40, 90, 13, 19, 14, 42, 40, 17, 14, 30, 30, 30, 30}},
-    {NULL, 32, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
-    {NULL, 64, "-5", 10, {2, 2, 31, 9, 26, 7, 2, 52, 40, 90, 8, 12, 9, 27, 26, 16, 11, 20, 20, 25, 25}},
-    {NULL, 64, "-6", 10, {2, 2, 38, 11, 32, 8, 3, 53, 40, 90, 10, 16, 10, 33, 32, 19, 13, 25, 25, 25, 25}},
-    {NULL, 64, "-7", 0, {5, 5, 40, 8, 30, 20, 20, 70, 40, 90, 30, 10, 10, 30, 30, 10, 10, 30, 30, 30, 30}},
-    {NULL, 64, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
-    {NULL, 128, "-6", 10, {2, 2, 37, 11, 30, 7, 4, 54, 40, 90, 10, 14, 10, 31, 30, 20, 14, 30, 30, 30, 30}},
-    {NULL, 128, "-7", 0, {5, 5, 40, 8, 30, 20, 20, 70, 40, 90, 30, 10, 10, 30, 30, 10, 10, 30, 30, 30, 30}},
-    {NULL, 128, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
-    {NULL, 128, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 80, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
-    {NULL, 160, "-6", 10, {2, 2, 36, 10, 28, 7, 4, 54, 40, 90, 10, 13, 10, 29, 28, 20, 16, 30, 30, 30, 30}},
-    {NULL, 160, "-7", 10, {3, 3, 43, 13, 34, 9, 5, 55, 40, 90, 12, 16, 13, 35, 34, 24, 20, 30, 30, 30, 30}},
-    {NULL, 160, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
-    {NULL, 160, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 80, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
-    {NULL, 192, "-7", 10, {3, 3, 42, 12, 31, 9, 5, 55, 40, 90, 11, 14, 12, 32, 31, 25, 24, 30, 30, 30, 30}},
-    {NULL, 192, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
-    {NULL, 192, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 70, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
-    {NULL, 256, "-7", 10, {3, 3, 39, 11, 26, 8, 5, 55, 40, 90, 11, 11, 11, 29, 26, 28, 30, 30, 30, 30, 30}},
-    {NULL, 256, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40}},
-    {NULL, 256, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 80, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60}},
-    {"EPM7512AE", 512, "-7", 10, {7, 7, 27, 4, 22, 0, 10, 60, 40, 90, 21, 13, 6, 18, 10, 17, 30, 30, 30, 30, 30}},
-    {"EPM7512AE", 512, "-10", 10, {9, 9, 35, 5, 28, 0, 15, 65, 50, 100, 30, 17, 8, 23, 13, 22, 40, 40, 40, 40, 40}},
-    {"EPM7512AE", 512, "-12", 10, {10, 10, 44, 6, 35, 0, 17, 67, 50, 100, 35, 21, 10, 29, 17, 27, 48, 50, 50, 50, 50}},
-    {"EPM7512B", 512, "-5", 12, {3, 3, 15, 4, 17, 1, 9, 59, 28, 78, 15, 5, 2, 18, 15, 20, 24, 30, 30, 30, 30}},
-    {"EPM7512B", 512, "-7", 12, {3, 3, 21, 5, 23, 2, 12, 62, 38, 88, 20, 7, 3, 24, 20, 28, 34, 30, 30, 30, 30}},
-    {"EPM7512B", 512, "-10", 12, {5, 5, 27, 7, 30, 2, 16, 66, 50, 100, 26, 10, 4, 31, 26, 36, 45, 40, 40, 40, 40}},
+    /*                       tIN tIO SEXP PEXP LAD IOE OD1 OD3 ZX1 ZX3 tSU tRD COMB tIC tEN GLOB PIA tCH tCL ACH ACL LPA */
+    {NULL, 32, "-5", 0, {2, 2, 31, 9, 26, 7, 2, 52, 40, 90, 8, 12, 9, 27, 26, 16, 11, 20, 20, 25, 25, 120}},
+    {NULL, 32, "-6", 0, {2, 2, 38, 11, 33, 8, 3, 53, 40, 90, 10, 16, 11, 34, 33, 14, 11, 25, 25, 25, 25, 100}},
+    {NULL, 32, "-7", 0, {3, 3, 46, 14, 40, 10, 4, 54, 40, 90, 13, 19, 14, 42, 40, 17, 14, 30, 30, 30, 30, 100}},
+    {NULL, 32, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40, 110}},
+    {NULL, 64, "-5", 10, {2, 2, 31, 9, 26, 7, 2, 52, 40, 90, 8, 12, 9, 27, 26, 16, 11, 20, 20, 25, 25, 120}},
+    {NULL, 64, "-6", 10, {2, 2, 38, 11, 32, 8, 3, 53, 40, 90, 10, 16, 10, 33, 32, 19, 13, 25, 25, 25, 25, 110}},
+    {NULL, 64, "-7", 0, {5, 5, 40, 8, 30, 20, 20, 70, 40, 90, 30, 10, 10, 30, 30, 10, 10, 30, 30, 30, 30, 100}},
+    {NULL, 64, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40, 110}},
+    {NULL, 128, "-6", 10, {2, 2, 37, 11, 30, 7, 4, 54, 40, 90, 10, 14, 10, 31, 30, 20, 14, 30, 30, 30, 30, 110}},
+    {NULL, 128, "-7", 0, {5, 5, 40, 8, 30, 20, 20, 70, 40, 90, 30, 10, 10, 30, 30, 10, 10, 30, 30, 30, 30, 100}},
+    {NULL, 128, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40, 110}},
+    {NULL, 128, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 80, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60, 130}},
+    {NULL, 160, "-6", 10, {2, 2, 36, 10, 28, 7, 4, 54, 40, 90, 10, 13, 10, 29, 28, 20, 16, 30, 30, 30, 30, 110}},
+    {NULL, 160, "-7", 10, {3, 3, 43, 13, 34, 9, 5, 55, 40, 90, 12, 16, 13, 35, 34, 24, 20, 30, 30, 30, 30, 100}},
+    {NULL, 160, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40, 110}},
+    {NULL, 160, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 80, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60, 130}},
+    {NULL, 192, "-7", 10, {3, 3, 42, 12, 31, 9, 5, 55, 40, 90, 11, 14, 12, 32, 31, 25, 24, 30, 30, 30, 30, 100}},
+    {NULL, 192, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40, 110}},
+    {NULL, 192, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 70, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60, 130}},
+    {NULL, 256, "-7", 10, {3, 3, 39, 11, 26, 8, 5, 55, 40, 90, 11, 11, 11, 29, 26, 28, 30, 30, 30, 30, 30, 100}},
+    {NULL, 256, "-10", 0, {5, 5, 50, 8, 50, 20, 15, 55, 50, 90, 20, 20, 20, 50, 50, 10, 10, 40, 40, 40, 40, 110}},
+    {NULL, 256, "-15", 0, {20, 20, 80, 10, 60, 30, 40, 80, 60, 100, 40, 10, 10, 60, 60, 10, 20, 50, 50, 60, 60, 130}},
+    {"EPM7512AE", 512, "-7", 10, {7, 7, 27, 4, 22, 0, 10, 60, 40, 90, 21, 13, 6, 18, 10, 17, 30, 30, 30, 30, 30, -1}},
+    {"EPM7512AE", 512, "-10", 10, {9, 9, 35, 5, 28, 0, 15, 65, 50, 100, 30, 17, 8, 23, 13, 22, 40, 40, 40, 40, 40, -1}},
+    {"EPM7512AE", 512, "-12", 10, {10, 10, 44, 6, 35, 0, 17, 67, 50, 100, 35, 21, 10, 29, 17, 27, 48, 50, 50, 50, 50, -1}},
+    {"EPM7512B", 512, "-5", 12, {3, 3, 15, 4, 17, 1, 9, 59, 28, 78, 15, 5, 2, 18, 15, 20, 24, 30, 30, 30, 30, -1}},
+    {"EPM7512B", 512, "-7", 12, {3, 3, 21, 5, 23, 2, 12, 62, 38, 88, 20, 7, 3, 24, 20, 28, 34, 30, 30, 30, 30, -1}},
+    {"EPM7512B", 512, "-10", 12, {5, 5, 27, 7, 30, 2, 16, 66, 50, 100, 26, 10, 4, 31, 26, 36, 45, 40, 40, 40, 40, -1}},
 };
 
 enum { NONE = -1 };
@@ -122,6 +123,13 @@ static int later(int a, int b) { return a > b ? a : b; }
 
 static int cell_of(const T *t, int i) { return i >= 0 ? t->fit->node_cell[i] : -1; }
 
+/* tLPA where node i (a cell, or a shared expander) runs at low power;
+ * the data sheet adds it to tLAD, tSEXP, tIC, tEN and tACL */
+static int lpa(const T *t, int i)
+{
+    return i >= 0 && t->fit->node_low && t->fit->node_low[i] && t->g->t[T_LPA] > 0 ? t->g->t[T_LPA] : 0;
+}
+
 static int is_reg(const T *t, int i)
 {
     int c = cell_of(t, i);
@@ -165,7 +173,7 @@ static int lit_arrival(T *t, int lit, int depth)
         for (int k = 0; k < c->start[1]; k++) a = later(a, lit_arrival(t, c->lit[k], depth + 1));
         int pos = (t->fit->node_exp[j] & M7_EXP_POS) != 0;
         int as_term = pos ? !(lit & 1) : (lit & 1);
-        if (a != NONE && !as_term && c->start[1] > 1) a += t->g->t[T_SEXP];
+        if (a != NONE && !as_term && c->start[1] > 1) a += t->g->t[T_SEXP] + lpa(t, j);
         return a;
     }
     const XSig *x = &t->net->sig[s];
@@ -209,11 +217,11 @@ static int sum_arrival(T *t, int i)
         int at = NONE;
         for (int q = n->sum.start[k]; q < n->sum.start[k + 1]; q++) at = later(at, lit_arrival(t, n->sum.lit[q], 0));
         if (n->sum.start[k] == n->sum.start[k + 1] && t->src == -(i + 1)) at = 0;
-        if (at != NONE) a = later(a, at + t->g->t[T_LAD] + d * t->g->t[T_PEXP]);
+        if (at != NONE) a = later(a, at + t->g->t[T_LAD] + lpa(t, i) + d * t->g->t[T_PEXP]);
     }
     if (n->has_xor) {
         int x = cover_arrival(t, &n->xor_pt);
-        if (x != NONE) a = later(a, x + t->g->t[T_LAD]);
+        if (x != NONE) a = later(a, x + t->g->t[T_LAD] + lpa(t, i));
     }
     return a;
 }
@@ -264,7 +272,7 @@ static int clock_arrival(T *t, int i)
     one.start = starts;
     one.lit = lits;
     int a = cover_arrival(t, control(n, XC_CLK, &one));
-    return a == NONE ? NONE : a + t->g->t[T_IC];
+    return a == NONE ? NONE : a + t->g->t[T_IC] + lpa(t, i);
 }
 
 /* the arrival of the data and clock enable of register i */
@@ -274,7 +282,7 @@ static int data_arrival(T *t, int i)
     int a = sum_arrival(t, i);
     if (n->c[XC_CE].kind == XCT_PT) {
         int e = cover_arrival(t, &n->c[XC_CE].pt);
-        if (e != NONE) a = later(a, e + t->g->t[T_EN]);
+        if (e != NONE) a = later(a, e + t->g->t[T_EN] + lpa(t, i));
     }
     return a;
 }
@@ -427,7 +435,7 @@ int max7_timing(const XNet *net, const M7Fit *fit, const M7Config *cfg, const ch
                 out->n_clock++;
             }
             int global = !(cfg->cell[cell_of(&t, i)].mode & 0x20);
-            int floor = global ? g->t[T_CH] + g->t[T_CL] : g->t[T_ACH] + g->t[T_ACL];
+            int floor = global ? g->t[T_CH] + g->t[T_CL] : g->t[T_ACH] + g->t[T_ACL] + lpa(&t, i);
             int period = clk_at[r] + d + g->t[T_SU] - clk_at[i];
             take(&out->fmax[k], period > floor ? period : floor, net->node[r].sig, net->node[i].sig, clk_pin[r]);
         }
@@ -474,6 +482,9 @@ void max7_timing_report(FILE *fp, const XNet *net, const M7Fit *fit, const M7Con
         const char *what;
         const M7Path *path;
     } rows[] = {{"tPD ", &t.tpd}, {"tSU ", &t.tsu}, {"tCO ", &t.tco}, {"tPZX", &t.tpzx}};
+    if (fit->low_cells && find_grade(p, grade)->t[T_LPA] < 0)
+        fprintf(fp, "The low-power adder tLPA of this part is not known: low-power cells are timed as turbo "
+                    "cells.\n\n");
     for (size_t k = 0; k < sizeof(rows) / sizeof(*rows); k++) {
         const M7Path *q = rows[k].path;
         if (q->value < 0) continue;

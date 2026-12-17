@@ -349,9 +349,33 @@ static unsigned pin_list(FILE *out, const sim_equations_t *e, const sim_options_
     return n;
 }
 
+/* PROPERTY ALTERA {name = ...} with the pins whose option KIND has
+ * VALUE, in statements of up to 160 characters (cupl reads lines of 256;
+ * max7fit joins the statements). */
+static void altera_list(FILE *out, const sim_equations_t *e, const sim_options_t *o, const char *name,
+                        const char *kind, const char *value)
+{
+    size_t line = 0;
+    for (unsigned i = 0; i < o->count; i++) {
+        unsigned pin;
+        char what[24];
+        if (sscanf(o->items[i].key, "pin %u %23s", &pin, what) != 2 || strcmp(what, kind) ||
+            strcmp(o->items[i].value, value) || !pin_signal(e, pin)) continue;
+        const char *signal = pin_signal(e, pin);
+        if (line && line + strlen(signal) > 160) {
+            fputs("};\n", out);
+            line = 0;
+        }
+        if (!line) line = (size_t)fprintf(out, "PROPERTY ALTERA {%s =", name);
+        line += (size_t)fprintf(out, " %s", signal);
+    }
+    if (line) fputs("};\n", out);
+}
+
 /* MAX 7000: PROPERTY ALTERA statements for max7fit, which has a JTAG
- * switch, one slew rate for all outputs and a list of open-drain pins.
- * It writes every cell with the turbo bit on and the user code erased. */
+ * switch, a slew rate for all outputs or a list of fast ones
+ * (output_fast), a list of low-power cells (mc_power) and one of
+ * open-drain pins. It leaves the user code erased. */
 static void altera_properties(FILE *out, const sim_equations_t *e, sim_options_t *o)
 {
     fputs("\n/* Device options read from the fuse map */\n", out);
@@ -362,17 +386,18 @@ static void altera_properties(FILE *out, const sim_equations_t *e, sim_options_t
     if (code && (!strcmp(code->value, "0xFFFF") || !strcmp(code->value, "0xFFFFFFFF"))) code->carried = 1;
     unsigned slow = pin_list(NULL, e, o, "slew", "slow", ""), fast = pin_list(NULL, e, o, "slew", "fast", "");
     if (slow && !fast) fputs("PROPERTY ALTERA {slew = slow};\n", out);
-    if (pin_list(NULL, e, o, "open-drain", "on", "")) {
-        fputs("PROPERTY ALTERA {open_drain = ", out);
-        pin_list(out, e, o, "open-drain", "on", " ");
-        fputs("};\n", out);
-    }
+    if (slow && fast) altera_list(out, e, o, "output_fast", "slew", "fast");
+    /* every output at low power: MAX+PLUS II's TURBO_BIT = OFF for the
+     * whole design, so the buried cells too */
+    unsigned low = pin_list(NULL, e, o, "power", "low", ""), standard = pin_list(NULL, e, o, "power", "standard", "");
+    if (low && !standard) fputs("PROPERTY ALTERA {mc_power = on};\n", out);
+    else if (low) altera_list(out, e, o, "mc_power", "power", "low");
+    altera_list(out, e, o, "open_drain", "open-drain", "on");
     for (unsigned i = 0; i < o->count; i++) {
         unsigned pin;
         char what[24];
         if (sscanf(o->items[i].key, "pin %u %23s", &pin, what) != 2 || !pin_signal(e, pin)) continue;
-        if (!strcmp(what, "open-drain") || (!strcmp(what, "slew") && !(slow && fast)) ||
-            (!strcmp(what, "power") && !strcmp(o->items[i].value, "standard")))
+        if (!strcmp(what, "open-drain") || !strcmp(what, "slew") || !strcmp(what, "power"))
             o->items[i].carried = 1;
     }
 }

@@ -5,7 +5,7 @@
  *
  * The timing model of the MAX 7000 data sheet, with the internal timing
  * parameters it lists for each speed grade of the EPM7032S, EPM7064S
- * and EPM7128S (turbo bit on, VCCIO 5.0 V); the EPM7512AE and EPM7512B,
+ * and EPM7128S (VCCIO 5.0 V); the EPM7512AE and EPM7512B,
  * which it has not got, take the delays of MAX+PLUS II's timing netlists:
  *
  * - a signal from a pin takes the input delay, tIN on a dedicated input
@@ -20,6 +20,8 @@
  *   clock after tRD, and its data and enable must arrive tSU before the
  *   clock does, which is tIN + tGLOB after the edge at a global clock
  *   pin, or the arrival of an array clock;
+ * - a cell at low power (turbo bit off) adds tLPA to tLAD, tSEXP, tIC,
+ *   tEN and tACL (not known for the EPM7512AE and B, which leave it out);
  * - an output adds tOD1 (tOD3 at slow slew rate); an output enable
  *   turns the pin on tZX1 (tZX3) after it reaches the pad: tIN + tGLOB
  *   after the edge at a dedicated enable pin, tPIA + tIOE after the

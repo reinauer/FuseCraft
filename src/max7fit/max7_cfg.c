@@ -7,8 +7,9 @@
  * per cell (two bits per PIA line, 01 the line, 10 its complement, 11
  * neither; then one bit per shared expander of the LAB, 0 where the term
  * reads it; a term erased to all 0 is absent), the 13-bit setting of
- * every cell (S; AE adds a bit whose 0 makes the register power up high,
- * B that bit and one more), the PIA (per LAB and line one selector bit
+ * every cell, whose bit 11 set turns the turbo bit off (S; AE adds a
+ * bit whose 0 makes the register power up high, B that bit and one
+ * more), the PIA (per LAB and line one selector bit
  * per source, 0 selecting it, and on the larger dies a switch bit, 1
  * keeping the line's own selection; B adds two bits), the six global
  * output enables (selector bits and an inversion bit; B adds two bits),
@@ -235,7 +236,7 @@ int max7_cfg_encode(const M7Config *cfg, unsigned char *bits, char *err, size_t 
     memset(bits, 1, p->bits);
     for (unsigned i = 0; i < n; i++) {
         const M7Cell *c = &cfg->cell[i];
-        put(bits, n * CELL_BITS + cw * i, MODE_BITS, c->mode);
+        put(bits, n * CELL_BITS + cw * i, MODE_BITS, c->mode | (c->low ? 0x800u : 0u));
         if (c->high) {
             if (cw == 13 || (c->mode & 0x400)) {
                 snprintf(err, size, "cell %u cannot power up high", i + 1);

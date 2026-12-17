@@ -47,6 +47,7 @@ typedef struct {
 typedef struct {
     unsigned mode;                  /* M7_IDLE: an idle cell, all rows erased */
     unsigned char high;             /* the register powers up high (AE and B only) */
+    unsigned char low;              /* low power: the turbo bit (bit 11 of the setting) off */
     M7Row row[M7_ROWS];
 } M7Cell;
 

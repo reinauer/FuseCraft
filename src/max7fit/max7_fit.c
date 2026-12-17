@@ -1949,6 +1949,17 @@ int max7_listed(const char *list, const char *name)
     return 0;
 }
 
+int max7_low_power(const M7Options *opt, const char *name)
+{
+    if (opt->low_all) return 1;
+    if (max7_listed(opt->low, name)) return 1;
+    const char *dollar = strchr(name, '$');
+    if (!dollar || dollar == name) return 0;
+    char base[256];
+    snprintf(base, sizeof(base), "%.*s", (int)(dollar - name), name);
+    return max7_listed(opt->low, base);
+}
+
 static int configure(F *f, M7Config *cfg)
 {
     XNet *net = f->net;
@@ -2008,6 +2019,7 @@ static int configure(F *f, M7Config *cfg)
         const Profile *pr = f->host_of[cell] >= 0 ? ni->ph : ni->p;
         mc->mode = pr->mode;
         mc->high = n->reg && n->init && f->part->order[7] != 'S';
+        mc->low = (unsigned char)max7_low_power(f->opt, sig_name(f, n->sig));
         memset(mc->row, 0, sizeof(mc->row));
         /* the sum: the cell's own rows, then the lenders' (row 0 of a
          * lender that holds a shared expander excepted) */
@@ -2019,6 +2031,7 @@ static int configure(F *f, M7Config *cfg)
             M7Cell *lc = &cfg->cell[cell - d];
             int host = f->host_of[cell - d] >= 0;
             lc->mode = donor_mode(f->part, host);
+            lc->low = mc->low;      /* its terms belong to the node */
             if (!lc->mode)
                 return msg(f, "%s: a cell that holds a shared expander cannot lend product terms on this die",
                            sig_name(f, n->sig), 0);
@@ -2044,7 +2057,8 @@ static int configure(F *f, M7Config *cfg)
             if (slot < 0) return msg(f, "%s: placed in a cell without a pin", sig_name(f, n->sig), 0);
             M7Pad *pad = &cfg->pad[slot];
             pad->oe = M7_PAD_ON;
-            pad->slow = (unsigned char)f->opt->slow;
+            pad->slow = (unsigned char)(f->opt->fast ? !max7_listed(f->opt->fast, sig_name(f, n->sig))
+                                                     : f->opt->slow);
             pad->drain = (unsigned char)max7_listed(f->opt->drains, sig_name(f, n->sig));
             if (ni->oe_sig >= 0)
                 for (int v = 0; v < f->n_oe; v++)
@@ -2059,6 +2073,7 @@ static int configure(F *f, M7Config *cfg)
         M7Cell *mc = &cfg->cell[c];
         if (mc->mode == M7_IDLE) {
             mc->mode = EXP_MODE;
+            mc->low = (unsigned char)max7_low_power(f->opt, sig_name(f, f->net->node[j].sig));
             memset(mc->row, 0, sizeof(mc->row));
         }
         if (!put_lits(f, lab_of(c), f->ni[j].cube, f->ni[j].n_cube, &mc->row[0])) return 0;
@@ -2246,13 +2261,17 @@ done:
         fit->node_mode = xalloc((size_t)(net->n_node + 1) * sizeof(int));
         fit->node_exp = xalloc((size_t)(net->n_node + 1) * sizeof(int));
         fit->node_exp_labs = xalloc((size_t)(net->n_node + 1) * sizeof(unsigned));
+        fit->node_low = xalloc((size_t)net->n_node + 1);
         fit->sig_pin = xalloc((size_t)(net->n_sig + 1) * sizeof(int));
         fit->cell_of_node_count = net->n_node;
         for (int i = 0; i < net->n_node; i++) {
             fit->node_cell[i] = f.ni[i].live && !f.ni[i].exp ? f.ni[i].cell : -1;
             fit->node_donors[i] = f.ni[i].donors;
             fit->node_mode[i] = f.ni[i].p ? (int)f.ni[i].p->mode : 0;
-            if (result && fit->node_cell[i] >= 0) fit->node_mode[i] = (int)cfg->cell[fit->node_cell[i]].mode;
+            if (result && fit->node_cell[i] >= 0) {
+                fit->node_mode[i] = (int)cfg->cell[fit->node_cell[i]].mode;
+                fit->node_low[i] = cfg->cell[fit->node_cell[i]].low;
+            }
             if (f.ni[i].live && f.ni[i].cell >= 0) {
                 fit->cells += 1 + f.ni[i].donors;
                 fit->donors += f.ni[i].donors;
@@ -2268,8 +2287,11 @@ done:
                     fit->lab_exp[lab]++;
                 }
         }
-        for (int c = 0; c < (int)part->cells && result; c++)
+        for (int c = 0; c < (int)part->cells && result; c++) {
             fit->exp_cells += f.host_of[c] >= 0 && f.cell_node[c] < 0 && f.cell_lend[c] < 0;
+            if (f.host_of[c] >= 0 && cfg->cell[c].low) fit->node_low[f.host_of[c]] = 1;
+            fit->low_cells += cfg->cell[c].mode != M7_IDLE && cfg->cell[c].low;
+        }
         for (int s = 0; s < net->n_sig; s++) {
             fit->sig_pin[s] = f.sig_pin[s];
             if (net->sig[s].kind != XS_PAD_IN && net->sig[s].node >= 0) fit->sig_pin[s] = f.ni[net->sig[s].node].pin;
@@ -2408,6 +2430,7 @@ void max7_fit_free(M7Fit *fit)
     free(fit->node_mode);
     free(fit->node_exp);
     free(fit->node_exp_labs);
+    free(fit->node_low);
     free(fit->sig_pin);
     memset(fit, 0, sizeof(*fit));
 }
@@ -2673,6 +2696,7 @@ void max7_fit_report(FILE *fp, const XNet *net, const M7Fit *fit, const M7Config
     fprintf(fp, "Global clear         %s\n", fit->gclr ? "used" : "unused");
     fprintf(fp, "Global enables       %d/%u\n", fit->oe_used, max7_enables(p));
     if (fit->init_high) fprintf(fp, "Power-up at 1, not 0 %s\n", fit->init_names);
+    if (fit->low_cells) fprintf(fp, "Low-power cells      %d (turbo bit off)\n", fit->low_cells);
     fprintf(fp, "\n");
     fprintf(fp, "LAB  cells  PIA inputs  shared expanders\n");
     for (int lab = 0; lab < fit->labs; lab++) {
@@ -2692,6 +2716,9 @@ void max7_fit_report(FILE *fp, const XNet *net, const M7Fit *fit, const M7Config
         if (fit->node_donors[i])
             fprintf(fp, ", terms of LC%d..LC%d", fit->node_cell[i] + 1 - fit->node_donors[i], fit->node_cell[i]);
         if (reads_expander(net, fit, i)) fprintf(fp, ", through a shared expander");
+        if (fit->node_low[i]) fprintf(fp, ", low power");
+        int slot = n->pad ? max7_pad_slot(p, fit->node_cell[i]) : -1;
+        if (slot >= 0 && cfg->pad[slot].slow) fprintf(fp, ", slow slew");
         fprintf(fp, "\n");
     }
     /* the nodes that are shared expanders: the LABs that hold them (a

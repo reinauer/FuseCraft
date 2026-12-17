@@ -36,6 +36,9 @@ static void usage(FILE *fp)
             "Options (also PROPERTY ALTERA { name = value; } in the design):\n"
             "  -jtag on|off      keep the JTAG port (default on); off frees its pins\n"
             "  -slew fast|slow   slew rate of the outputs (default fast)\n"
+            "  output_fast = a b (PROPERTY only) these outputs fast, the others slow\n"
+            "  mc_power = a b    (PROPERTY only) the cells of these signals at low power\n"
+            "                    (turbo bit off); mc_power = on: all cells\n"
             "  open_drain = a b  (PROPERTY only) these outputs drive low only\n"
             "  -nocheck          do not read the POF back\n");
 }
@@ -64,6 +67,45 @@ static char *with_ext(const char *input, const char *ext)
 static const char *option(const XNet *net, const char *cli, const char *name)
 {
     return cli ? cli : xnet_prop(net, name);
+}
+
+/* The names of every PROPERTY ALTERA statement of a list option, blanks
+ * apart; NULL for none. */
+static char *list_option(const XNet *net, const char *name)
+{
+    size_t n = 1;
+    for (int i = 0; i < net->n_prop; i++)
+        if (same(net->prop[2 * i], name)) n += strlen(net->prop[2 * i + 1]) + 1;
+    if (n == 1) return NULL;
+    char *list = malloc(n);
+    if (!list) exit(2);
+    list[0] = 0;
+    for (int i = 0; i < net->n_prop; i++)
+        if (same(net->prop[2 * i], name)) {
+            strcat(list, " ");
+            strcat(list, net->prop[2 * i + 1]);
+        }
+    return list;
+}
+
+/* Warn about the names of a list option that are no signal of the design
+ * (pins: no output pin). */
+static void check_list(const XNet *net, const char *design, const char *option, const char *list, int pins)
+{
+    for (const char *p = list; p && *p;) {
+        p += strspn(p, " \t,");
+        size_t k = strcspn(p, " \t,");
+        if (!k) break;
+        char name[256];
+        snprintf(name, sizeof(name), "%.*s", (int)k, p);
+        p += k;
+        int s = xnet_find_sig(net, name), found = 0;
+        for (int i = 0; s >= 0 && i < net->n_node && !found; i++)
+            found = net->node[i].sig == s && (!pins || net->node[i].pad);
+        if (!found)
+            fprintf(stderr, "max7fit: %s: warning: %s names %s, which is no %s of the design\n", design, option,
+                    name, pins ? "output pin" : "node or output");
+    }
 }
 
 /* The bare name of a combinational output with an output enable, or of an
@@ -248,7 +290,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "max7fit: %s: '%s' is not a MAX 7000 device\n", design, head.device);
         return 2;
     }
-    M7Options mo = {1, 0, 0, 36, NULL, 1, NULL, 0};
+    M7Options mo = {1, 0, 0, 36, NULL, 1, NULL, 0, NULL, NULL, 0};
     const char *v = option(&head, jtag, "jtag");
     if (v && (same(v, "off") || same(v, "on"))) mo.jtag = same(v, "on");
     else if (v) {
@@ -261,10 +303,34 @@ int main(int argc, char **argv)
         fprintf(stderr, "max7fit: %s: slew must be fast or slow\n", design);
         return 2;
     }
-    mo.drains = xnet_prop(&head, "open_drain");
+    /* output_fast and mc_power as fit1500 has them for the ATF150x: on,
+     * off, or the signals they apply to; -slew overrides output_fast */
+    char *fast = slew ? NULL : list_option(&head, "output_fast");
+    if (fast && xnet_prop(&head, "slew")) {
+        fprintf(stderr, "max7fit: %s: give slew or output_fast, not both\n", design);
+        return 2;
+    }
+    if (fast && same(fast + 1, "on")) {
+        mo.slow = 0;
+    } else if (fast && same(fast + 1, "off")) {
+        mo.slow = 1;
+    } else if (fast) {
+        mo.fast = fast;
+        check_list(&head, design, "output_fast", fast, 1);
+    }
+    char *low = list_option(&head, "mc_power");
+    if (low && same(low + 1, "on")) {
+        mo.low_all = 1;
+    } else if (low && !same(low + 1, "off")) {
+        mo.low = low;
+        check_list(&head, design, "mc_power", low, 0);
+    }
+    char *drains = list_option(&head, "open_drain");
+    mo.drains = drains;
     for (int i = 0; i < head.n_prop; i++)
         if (!same(head.prop[2 * i], "jtag") && !same(head.prop[2 * i], "slew") &&
-            !same(head.prop[2 * i], "open_drain"))
+            !same(head.prop[2 * i], "open_drain") && !same(head.prop[2 * i], "output_fast") &&
+            !same(head.prop[2 * i], "mc_power"))
             fprintf(stderr, "max7fit: %s: warning: PROPERTY ALTERA %s is not known and ignored\n", design,
                     head.prop[2 * i]);
 
@@ -355,6 +421,9 @@ int main(int argc, char **argv)
     free(bits);
     free(out);
     free(design_name);
+    free(fast);
+    free(low);
+    free(drains);
     max7_fit_free(fit);
     return status;
 }
