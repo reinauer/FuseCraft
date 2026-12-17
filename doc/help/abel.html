@@ -141,6 +141,25 @@ pin when the signal has an output enable and the device has pin feedback
 for it.  <tt>.FB</tt> is the register as seen at the pin, <tt>.Q</tt> the
 register itself and <tt>.PIN</tt> the pin.</p>
 
+<h2 id="output">ABEL-HDL output</h2>
+<p><tt>cupl -za design.pld</tt> (Compiler Options, Output, <b>ABEL-HDL
+source (.abl)</b>) writes <tt>design.abl</tt>: the compiled equations as
+ABEL-HDL for the same device, which compiles back to the same fuse map
+or one <tt>jedcompare</tt> proves equivalent.  The equations are those
+after minimization, before any fitter.  The device keeps its CUPL name in lower
+case; registered outputs are <tt>'reg,invert'</tt> when declared active
+low, else <tt>'reg,buffer'</tt>; <tt>.d</tt> becomes <tt>:=</tt>,
+<tt>.io</tt> <tt>.PIN</tt>, and the other extensions their ABEL-HDL
+names.</p>
+
+<p>Nothing is written, and a warning says why, for an extension without
+an ABEL-HDL counterpart (such as <tt>.ckmux</tt> of the MACH devices), T,
+JK or SR inputs written as a complement, an active-low registered output
+of the ATF150x and the CPLDs (it would power up low), an output enable of
+a buried node, a node without an ABEL-HDL number, a name ABEL-HDL cannot use, and the <tt>virtual</tt> device.  An
+existing <tt>.abl</tt> file that <tt>-za</tt> did not write is not
+overwritten.</p>
+
 <p>The full description, with the device table and the differences from
 other ABEL-HDL compilers, is in <tt>doc/abel.md</tt> of the LinCUPL
 sources.</p>

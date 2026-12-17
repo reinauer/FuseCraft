@@ -117,6 +117,22 @@ static int remove_single_flag(struct cupl_options *opt, char c)
     return 0;
 }
 
+/* Remove the flag pair c1 c2 (k, m or z and its letter); 1 if it was there */
+static int remove_flag_pair(struct cupl_options *opt, char c1, char c2)
+{
+    char *s = opt->flags;
+    for (size_t i = 0; s[i] != '\0'; i++) {
+        if (s[i] == 'k' || s[i] == 'm' || s[i] == 'z') {
+            if (s[i] == c1 && s[i + 1] == c2) {
+                memmove(s + i, s + i + 2, strlen(s + i + 1));
+                return 1;
+            }
+            if (s[i + 1] != '\0') i++;
+        }
+    }
+    return 0;
+}
+
 /* Is the pair c1 c2 (k, m or z and its letter) in s? */
 static int has_flag_pair(const char *s, char c1, char c2)
 {
@@ -214,11 +230,13 @@ static int parse_flag_arg(struct cupl_options *opt, const char *p, int *has_u)
             break;
         case 'z':
             next = tolower((unsigned char)p[1]);
-            if (next != 'q' && next != 'x') {
+            if (next != 'a' && next != 'q' && next != 'x') {
                 return 0;
             }
             add_flag(opt, 'z', (char)next);
-            opt->run_fitter = 1;
+            if (next != 'a') {
+                opt->run_fitter = 1;
+            }
             p++;
             break;
         default:
@@ -1146,7 +1164,8 @@ int cupl_driver_run(const struct cupl_options *opt)
     g_rtl_input[0] = '\0';
     if (cupl_prepare_rtl(opt, g_rtl_input, sizeof(g_rtl_input))) return 1;
     char abel_device[sizeof(opt->device)] = "";
-    if (!g_rtl_input[0] && cupl_is_abel_source(opt->source) &&
+    int abel = !g_rtl_input[0] && cupl_is_abel_source(opt->source);
+    if (abel &&
         cupl_prepare_abel(opt, g_rtl_input, sizeof(g_rtl_input), abel_device, sizeof(abel_device)))
         return 1;
     int palasm = cupl_is_palasm_source(opt->source);
@@ -1171,6 +1190,9 @@ int cupl_driver_run(const struct cupl_options *opt)
         /* -c writes <design>.pds, which is the source itself here */
         if (palasm && remove_single_flag(&rtl_options, 'c'))
             fprintf(stderr, "PALASM: the design is already PALASM source; -c is ignored.\n");
+        /* -za writes <design>.abl, the source itself for ABEL-HDL designs */
+        if (abel && remove_flag_pair(&rtl_options, 'z', 'a'))
+            fprintf(stderr, "ABEL-HDL: the design is already ABEL-HDL source; -za is ignored.\n");
         opt = &rtl_options;
     }
     char local_arg_buf[1024];

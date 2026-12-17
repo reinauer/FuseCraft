@@ -61,6 +61,7 @@
                         <section title="Truth tables and state diagrams" ref="abel.html#tables"/>
                         <section title="Test vectors" ref="abel.html#vectors"/>
                         <section title="Pins and registers" ref="abel.html#polarity"/>
+                        <section title="ABEL-HDL output" ref="abel.html#output"/>
                     </section>
                     <section title="Devices and libraries" ref="devices.html">
                         <section title="Device names" ref="devices.html#names"/>

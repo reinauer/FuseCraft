@@ -435,47 +435,14 @@ static int device_alias(const char *abel, char *out, size_t size)
     return 0;
 }
 
-static int choose_device(emitter *e, const char *library, const char *cmdline, char *out,
-                         size_t size)
+/* The traits of a CUPL device that ABEL-HDL input compiles for: one, or
+ * zero for the devices it does not support. */
+static int supported_traits(const char *library, const char *out, dev_traits *t)
 {
-    abel_design *d = e->d;
-    if (cmdline && cmdline[0]) {
-        snprintf(out, size, "%s", cmdline);
-    } else if (d->device) {
-        out[0] = '\0';
-        for (size_t i = 0; i < sizeof(k_device_names) / sizeof(k_device_names[0]); i++)
-            if (!strcasecmp(d->device, k_device_names[i].abel))
-                snprintf(out, size, "%s", k_device_names[i].cupl);
-        if (!out[0]) {
-            snprintf(out, size, "%s", d->device);
-            for (char *c = out; *c; c++) *c = (char)tolower((unsigned char)*c);
-            char part[64], property[sizeof(e->property)];
-            if (library_has(library, out) != 1 &&
-                part_number(d->device, part, sizeof(part), property, sizeof(property)) &&
-                library_has(library, part) == 1) {
-                snprintf(out, size, "%s", part);
-                snprintf(e->property, sizeof(e->property), "%s", property);
-            }
-            if (library_has(library, out) != 1 && device_alias(d->device, part, sizeof(part)) &&
-                library_has(library, part) == 1)
-                snprintf(out, size, "%s", part);
-            if (library_has(library, out) != 1) {
-                abel_error(e->diag, d->device_file, d->device_line,
-                           "unknown device '%s': the device library has no such device; select "
-                           "one on the command line", d->device);
-                return 0;
-            }
-        }
-    } else {
-        abel_error(e->diag, abel_lex_main_file(d->lexer), 0,
-                   "no device: add a device statement or select one on the command line");
-        return 0;
-    }
-    if (device_traits(out, &e->dev)) return 1;
+    if (device_traits(out, t)) return 1;
     lib_image li;
     int ok = 0;
     if (read_lib_image(library, out, &li)) {
-        dev_traits *t = &e->dev;
         int family = lib_family(&li);
         if (family == 9 && !strncmp(out, "mach", 4)) {
             /* MACH 1xx-4xx, fitted by machfitr */
@@ -515,7 +482,53 @@ static int choose_device(emitter *e, const char *library, const char *cmdline, c
         }
         free(li.image);
     }
-    if (ok) return 1;
+    return ok;
+}
+
+static int choose_device(emitter *e, const char *library, const char *cmdline, char *out,
+                         size_t size)
+{
+    abel_design *d = e->d;
+    if (cmdline && cmdline[0]) {
+        snprintf(out, size, "%s", cmdline);
+    } else if (d->device) {
+        out[0] = '\0';
+        /* a CUPL device name in lower case is that device ('p22v10'), while
+         * 'P22V10' is the ABEL-HDL name of the GAL22V10 */
+        int lower = 1;
+        for (const char *c = d->device; *c; c++)
+            if (isupper((unsigned char)*c)) lower = 0;
+        if (lower && library_has(library, d->device) == 1)
+            snprintf(out, size, "%s", d->device);
+        for (size_t i = 0; !out[0] && i < sizeof(k_device_names) / sizeof(k_device_names[0]); i++)
+            if (!strcasecmp(d->device, k_device_names[i].abel))
+                snprintf(out, size, "%s", k_device_names[i].cupl);
+        if (!out[0]) {
+            snprintf(out, size, "%s", d->device);
+            for (char *c = out; *c; c++) *c = (char)tolower((unsigned char)*c);
+            char part[64], property[sizeof(e->property)];
+            if (library_has(library, out) != 1 &&
+                part_number(d->device, part, sizeof(part), property, sizeof(property)) &&
+                library_has(library, part) == 1) {
+                snprintf(out, size, "%s", part);
+                snprintf(e->property, sizeof(e->property), "%s", property);
+            }
+            if (library_has(library, out) != 1 && device_alias(d->device, part, sizeof(part)) &&
+                library_has(library, part) == 1)
+                snprintf(out, size, "%s", part);
+            if (library_has(library, out) != 1) {
+                abel_error(e->diag, d->device_file, d->device_line,
+                           "unknown device '%s': the device library has no such device; select "
+                           "one on the command line", d->device);
+                return 0;
+            }
+        }
+    } else {
+        abel_error(e->diag, abel_lex_main_file(d->lexer), 0,
+                   "no device: add a device statement or select one on the command line");
+        return 0;
+    }
+    if (supported_traits(library, out, &e->dev)) return 1;
     abel_error(e->diag, d->device_file ? d->device_file : abel_lex_main_file(d->lexer),
                d->device_line,
                "ABEL-HDL input supports the PAL, GAL, EPLD and IFL devices of the library and "
@@ -523,6 +536,33 @@ static int choose_device(emitter *e, const char *library, const char *cmdline, c
                "one of them",
                out);
     return 0;
+}
+
+/* Does ABEL-HDL input compile for the CUPL device?  The compiler's ABEL-HDL
+ * output (-za) asks before it writes a module. */
+int abel_device_supported(const char *library, const char *device, int *pin_level_registers)
+{
+    dev_traits t;
+    memset(&t, 0, sizeof(t));
+    int ok = supported_traits(library, device, &t);
+    if (pin_level_registers) *pin_level_registers = t.family == FAM_F150X || t.family == FAM_CPLD;
+    free(t.lib.fn);
+    free(t.lib.pol_com);
+    free(t.lib.pol_reg);
+    free(t.lib.inreg);
+    free(t.lib.enable);
+    return ok;
+}
+
+/* The ABEL-HDL number of CUPL node n of the device, 0 if it has none. */
+int abel_node_number(const char *device, int n)
+{
+    if (!strncmp(device, "v750", 4)) return n >= 25 && n <= 34 ? n + 1 : 0;
+    if (!strncmp(device, "v2500", 5)) {
+        if (n >= 65 && n <= 88) return n + 152;
+        return n >= 41 && n <= 64 ? n : 0;
+    }
+    return n;
 }
 
 /* ------------------------------------------------------------- names */
@@ -1154,7 +1194,10 @@ static void register_outputs(emitter *e, out_list *l, int s)
 
     /* clock */
     if (in->val[AX_CLK] >= 0) {
-        int clock = clock_pin_of(e, s);
+        /* a macrocell with a clock term takes the clock there, also from
+         * the clock pin (ATV750B/C), except on the EP1800, whose quadrant
+         * clock pins leave the term to the output enable */
+        int clock = has_ext(e, s, CE_CK) && !e->dev.quadrants ? 0 : clock_pin_of(e, s);
         if (e->dev.family == FAM_LIB && clock &&
             is_pin_signal(e, in->val[AX_CLK], clock, 0)) {
             /* the register's dedicated clock pin */

@@ -1499,6 +1499,8 @@ static void parse_flags(const char *p)
                 g.opt_fitter = 1;
             } else if (*p == 'x') {
                 g.opt_xnf = 1;
+            } else if (*p == 'a') {
+                g.opt_abel = 1;
             }
             break;
         default:
@@ -1725,6 +1727,9 @@ static int process_device(void)
     }
     if (g.opt_edif) {
         write_edif();
+    }
+    if (g.opt_abel) {
+        write_abel();
     }
     if (g.opt_xnf && strncmp(g.device_name, "ga", 2) != 0) {
         report_warning(ERR_DOWNLOAD_FORMAT, "xnf");

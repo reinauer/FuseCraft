@@ -353,6 +353,7 @@ struct cuplc_state {
     int quiet_format;               /* 'q' flag, compiler-style messages */
     int opt_edif;                   /* 't' flag */
     int opt_xnf;                    /* 'zx' flag */
+    int opt_abel;                   /* 'za' flag: <design>.abl */
     int opt_fitter;                 /* 'zq' flag */
     int opt_share;                  /* 'ks' flag */
     const int *line_ptr;            /* source line for messages (always NULL) */
@@ -543,6 +544,7 @@ const char *header_string(int index);
 #define write_chip_diagram  cuplc_write_chip_diagram
 #define write_palasm        cuplc_write_palasm
 #define write_edif          cuplc_write_edif
+#define write_abel          cuplc_write_abel
 #define write_pla           cuplc_write_pla
 #define write_fitter_pla    cuplc_write_fitter_pla
 #define write_pdif          cuplc_write_pdif
@@ -632,6 +634,7 @@ void write_prom_plot(FILE *fp);
 void net_reset(void);
 void write_palasm(void);
 void write_edif(void);
+void write_abel(void);
 void write_pdif(void);
 
 #endif /* CUPLC_NATIVE_H */

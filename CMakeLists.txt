@@ -114,6 +114,7 @@ set(LINCUPL_PHASE_SOURCES
     src/cupl/doc.c
     src/cupl/jedec.c
     src/cupl/netlist.c
+    src/cupl/abel_output.c
     src/cupl/pla.c
     src/sim/driver.c
     src/sim/sim.c
@@ -652,6 +653,10 @@ add_test(NAME abel_input COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/abel_input.py"
     --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl")
 set_tests_properties(abel_input PROPERTIES TIMEOUT 180)
+add_test(NAME abel_output COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/abel_output.py"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl")
+set_tests_properties(abel_output PROPERTIES TIMEOUT 1800)
 set(_vhdl_test_options)
 if(LINCUPL_GHDL_PREFIX)
     list(APPEND _vhdl_test_options --ghdl "${LINCUPL_GHDL_PREFIX}/bin/ghdl${CMAKE_EXECUTABLE_SUFFIX}")

@@ -203,7 +203,10 @@ ispMACH 4000) get their fuse map from the fitter and do not take them.
 | PALs with shared terms | `p20rs8`, `p20rs10`, `p32r16` ... | `P20RS8`, `P32R16` ... |
 | PROMs | `ra5p8`, `ra8p4`, `ra8p8` ... | `RA5P8`, `RA8P4` ... |
 
-A `device` string that is a CUPL device name is used as it is.
+A `device` string that is a CUPL device name is used as it is; written
+in lower case it means that device even where an ABEL-HDL name of the
+same spelling means another (`'p22v10'` is the PAL22V10, `'P22V10'` the
+GAL22V10).
 A part number with a speed grade keeps the grade, which the CUPL device
 has no room for: the translation gives the fitter its `tPD` in a PROPERTY
 statement, as a CUPL design would (`LC4256V-75T100I` becomes
@@ -461,6 +464,63 @@ when the module no longer has test vectors.
 they are ignored, as in the language definition. With them, the
 don't-care set is still not used for minimization yet: the outputs are
 0 where the don't-care set would have allowed either value.
+
+## ABEL-HDL output
+
+`cupl -za design.pld` writes `design.abl`, the compiled equations of the
+design as ABEL-HDL source for the same device (in the GUI: Compiler
+Options, Output, "ABEL-HDL source (.abl)").  `cupl design.abl` then
+compiles to the same fuse map, or one that `jedcompare` proves
+equivalent.  The source is written after minimization, so it holds the
+minimized product terms, not the original expressions: tables, state
+machines and macros are already expanded.  On the fitted devices it is
+written before the fitter runs; a pin the design left unnumbered stays
+unnumbered.
+
+The device keeps its CUPL name in lower case (`device 'g22v10';`),
+which the ABEL-HDL input takes as that device.  Each pin and node is
+declared with its number and attributes: a registered output is
+`istype 'reg,invert'` when it was declared active low, else
+`'reg,buffer'`, so that the ABEL-HDL input chooses the macrocell polarity
+the compiler chose; outputs are `'com'`.  The buried registers of the
+ATV750 and ATV2500 get their ABEL-HDL numbers (see Devices).  A CUPL name
+that is an ABEL-HDL keyword gets a `_` appended.
+
+| CUPL | ABEL-HDL output |
+|---|---|
+| `y = e;` | `y = e;`, or `!y = e;` when the compiler kept the complement |
+| `q.d = e;` | `q := e;` |
+| `.t`, `.j`, `.k`, `.s`, `.r` | `.T`, `.J`, `.K`, `.S`, `.R` |
+| `.l`, `.le` | `q := e;`, `.LH` |
+| `.oe`, `.ck`, `.ar`, `.ap`, `.sr`, `.sp`, `.ce` | `.OE`, `.CLK`, `.AR`, `.AP`, `.SR`, `.SP`, `.CE` |
+| `$` between two sums | `$` |
+| `q.io` | `q.PIN` |
+| a registered output read where it has an output enable | `q.FB` |
+
+The output names the reason, and writes nothing, for what has no
+counterpart:
+
+- an extension the ABEL-HDL input does not have, such as `.ckmux` of
+  the MACH devices;
+- T, JK or SR inputs written as the complement of a sum;
+- an active-low registered output of the ATF150x and the CPLDs: the
+  ABEL-HDL input puts no inverter after their registers, so the output
+  would power up low instead of high;
+- an output enable of a buried node;
+- reading an extension other than `.io`, such as `.lq`;
+- a buried node without an ABEL-HDL number;
+- a name longer than 31 characters or one that is no ABEL-HDL
+  identifier;
+- the `virtual` device and devices the ABEL-HDL input does not support.
+
+The MACH devices are written but not proved: `jedcompare` cannot
+simulate their fuse maps, and where the clock is a pin without a number
+the ABEL-HDL input gives `machfitr` the clock pin instead of the `.CLK`
+term, so the fitter inputs differ too.
+
+An existing `.abl` file that `-za` did not write is left alone, with a
+warning; so is the source itself when the design is ABEL-HDL (`-za` is
+then ignored).
 
 ## Differences
 

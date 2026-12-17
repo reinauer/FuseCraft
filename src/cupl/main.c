@@ -40,6 +40,7 @@ static void cupl_usage(void) {
     printf(" -kd Demorganize all pins and pinnodes (overrides the DEMORGAN statement)\n");
     printf(" -ks Force product term sharing (enable group reduction)\n");
     printf(" -kx Do not expand XOR equations (virtual or fitter that supports XOR gates)\n");
+    printf(" -za create ABEL-HDL source of the compiled design (.abl)\n");
     printf(" -l create listing file                \n");
     printf(" -m0 NO minimization                   -n use the Logic file Name for the Output\n");
     printf(" -m1 Quick minimization(default)       -o ONE Hot state machine Bit Encoding\n");

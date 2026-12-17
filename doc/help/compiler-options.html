@@ -80,6 +80,7 @@ line.</p>
 <tr><td id="f"><tt>-f</tt></td><td>Adds the fuse plot and the chip diagram of the device to the <tt>.doc</tt> file, and writes that file even without <tt>-x</tt>.  Devices placed by a fitter get neither.</td></tr>
 <tr><td id="b"><tt>-b</tt></td><td>Berkeley PLA file (<tt>.pla</tt>; for fitter devices also the <tt>.tt2</tt>).</td></tr>
 <tr><td id="c"><tt>-c</tt></td><td>PALASM source (<tt>.pds</tt>); devices PALASM does not know get a warning, the file is written anyway.  Ignored when the design is a <a href="palasm.html">PALASM design</a>.</td></tr>
+<tr><td id="za"><tt>-za</tt></td><td>ABEL-HDL source (<tt>.abl</tt>): the compiled equations as an ABEL-HDL module that compiles to the same fuse map (see <a href="abel.html#output">ABEL-HDL output</a>).  Designs that ABEL-HDL cannot express get a warning and no file, and an <tt>.abl</tt> that <tt>-za</tt> did not write is not overwritten.  Ignored when the design is an <a href="abel.html">ABEL-HDL design</a>.</td></tr>
 <tr><td id="e"><tt>-e</tt></td><td>The design after macro expansion (<tt>.mx</tt>).</td></tr>
 <tr><td id="p"><tt>-p</tt></td><td>PDIF netlist (<tt>.pdf</tt>).</td></tr>
 <tr><td id="t"><tt>-t</tt></td><td>EDIF netlist (<tt>.edf</tt>).</td></tr>
@@ -87,7 +88,7 @@ line.</p>
 <tr><td id="i"><tt>-i</tt></td><td>HL download file (<tt>.hl</tt>) for the Signetics IFL devices (e.g. <tt>f153</tt>); other devices get the same note.</td></tr>
 <tr><td id="g"><tt>-g</tt></td><td>Program the security fuse: the JEDEC file gets <tt>G1</tt> instead of <tt>G0</tt>, and a programmed device cannot be read back or verified.  For fitter devices cupl only writes <tt>PROPERTY CUPL SECURITY = ON</tt> into the <tt>.tt2</tt>, which the ATF150x fitters ignore; they take <tt>PROPERTY ATMEL {SECURITY = ON}</tt>.</td></tr>
 <tr><td id="d"><tt>-d</tt></td><td>IFL devices: the OR-array connections of unused product terms are switched off (the <tt>.jed</tt> changes).  No effect on other devices.</td></tr>
-<tr><td id="z"><tt>-zq</tt>, <tt>-zx</tt></td><td><tt>-zq</tt> writes the PLA fitter input and runs the fitter, like <tt>-j</tt> for fitter devices.  <tt>-zx</tt> asks for an XNF netlist, which cupl does not write: it needs the external program <tt>pla2xnf</tt>, and devices other than <tt>ga...</tt> get a note.  <tt>-z</tt> alone prints the usage and stops.</td></tr>
+<tr><td id="z"><tt>-zq</tt>, <tt>-zx</tt></td><td><tt>-za</tt> is the <a href="#za">ABEL-HDL output</a>.  <tt>-zq</tt> writes the PLA fitter input and runs the fitter, like <tt>-j</tt> for fitter devices.  <tt>-zx</tt> asks for an XNF netlist, which cupl does not write: it needs the external program <tt>pla2xnf</tt>, and devices other than <tt>ga...</tt> get a note.  <tt>-z</tt> alone prints the usage and stops.</td></tr>
 </table>
 
 <h2 id="logic">Logic options</h2>
@@ -140,8 +141,9 @@ groups follow the options dialog of WinCUPL.  The default is
 <tr><td>Keep XOR equations</td><td><a href="#kx"><tt>-kx</tt></a></td></tr>
 <tr><td>Product-term sharing</td><td><a href="#ks"><tt>-ks</tt></a></td></tr>
 <tr><td>Never share product terms</td><td><a href="#r"><tt>-r</tt></a></td></tr>
-<tr><td rowspan="7">Output</td><td>EDIF netlist (.edf)</td><td><a href="#t"><tt>-t</tt></a></td></tr>
+<tr><td rowspan="8">Output</td><td>EDIF netlist (.edf)</td><td><a href="#t"><tt>-t</tt></a></td></tr>
 <tr><td>PALASM source (.pds)</td><td><a href="#c"><tt>-c</tt></a></td></tr>
+<tr><td>ABEL-HDL source (.abl)</td><td><a href="#za"><tt>-za</tt></a></td></tr>
 <tr><td>Berkeley PLA (.pla)</td><td><a href="#b"><tt>-b</tt></a></td></tr>
 <tr><td>PDIF netlist (.pdf)</td><td><a href="#p"><tt>-p</tt></a></td></tr>
 <tr><td>Expanded macros (.mx)</td><td><a href="#e"><tt>-e</tt></a></td></tr>

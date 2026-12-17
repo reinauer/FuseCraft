@@ -96,6 +96,10 @@ const QList<CompilerOptions::Box> &CompilerOptions::boxes() {
          &CompilerOptions::edif, false, nullptr},
         {"palasm", "Output", "PALASM source (.pds)", "-c", "The design as PALASM source.",
          &CompilerOptions::palasm, false, nullptr},
+        {"abel", "Output", "ABEL-HDL source (.abl)", "-za",
+         "The compiled equations as an ABEL-HDL module, which compiles to the same "
+         "fuse map; designs ABEL-HDL cannot express get a warning and no file.",
+         &CompilerOptions::abel, true, nullptr},
         {"pla", "Output", "Berkeley PLA (.pla)", "-b",
          "The product terms in Berkeley PLA format.",
          &CompilerOptions::pla, false, nullptr},
