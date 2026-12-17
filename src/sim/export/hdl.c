@@ -601,7 +601,7 @@ static int write_equations(FILE *out, const char *path, const char *library, con
 
 int sim_ise_sources(FILE *hdl, FILE *ucf, const char *path, const char *library, const char *device,
                     unsigned flags, const char *pins, int vhdl, char *target, size_t target_size,
-                    int *keeper, char *error, size_t size)
+                    int *keeper, sim_options_t *opts, char *error, size_t size)
 {
     graph_t g = {0};
     sim_equations_t e;
@@ -618,6 +618,19 @@ int sim_ise_sources(FILE *hdl, FILE *ucf, const char *path, const char *library,
             if (p->ball[0]) fprintf(ucf, "NET \"%s\" LOC = \"%s\";\n", p->name, p->ball);
             else fprintf(ucf, "NET \"%s\" LOC = \"P%u\";\n", p->name, i);
             *keeper = p->termination == 1;
+            /* The slew rate and power mode of an output pin. */
+            char key[40];
+            sim_option_t *o;
+            snprintf(key, sizeof(key), "pin %u slew", i);
+            if (opts && (o = sim_option_find(opts, key)) != NULL) {
+                fprintf(ucf, "NET \"%s\" SLEW = %s;\n", p->name, !strcmp(o->value, "slow") ? "SLOW" : "FAST");
+                o->carried = 1;
+            }
+            snprintf(key, sizeof(key), "pin %u power", i);
+            if (opts && (o = sim_option_find(opts, key)) != NULL) {
+                fprintf(ucf, "NET \"%s\" PWR_MODE = %s;\n", p->name, !strcmp(o->value, "low") ? "LOW" : "STD");
+                o->carried = 1;
+            }
         }
         if (ferror(hdl) || ferror(ucf)) {
             snprintf(error, size, "error writing source");

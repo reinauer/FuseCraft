@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include "sim_equations.h"
 #include "sim_seq.h"
+#include "sim_export.h"
 
 /* Node IDs 0 and 1 are constants. The graph owns all storage, including
  * pin names. IDs stay stable when the decoder's scratch pool goes away. */
@@ -46,6 +47,9 @@ void jed4k_graph(graph_t *g);
 void jed150x_graph(graph_t *g);
 enum { SIM_EXPORT_PROJECT = 1u << 3 };
 void jed150x_project_check(void);
+/* The device options of the active decoder (sim_load_options). */
+void jed150x_options(sim_options_t *o);
+void jed95_options(sim_options_t *o);
 void cupl_device_name(sim_equations_t *e);
 /* Per-signal original labels for names that CUPL cannot use. Keep them
  * outside the public fixed-size equation records. */

@@ -34,6 +34,7 @@
 #include <time.h>
 #include "locate.h"
 #include "strutil.h"
+#include "jedread.h"
 
 /* -------------------------------------------------------------------------
  * Runtime state
@@ -1215,6 +1216,16 @@ static void design_name(const char *path, char *name, size_t size)
     }
 }
 
+/* Set while sim_load_options runs: the decoder's options go there. */
+static sim_options_t *g_options_sink;
+
+static void collect_options(sim_options_t *o)
+{
+    if (jed150x_active()) jed150x_options(o);
+    else if (jed95_active()) jed95_options(o);
+    else if (jed4k_active()) snprintf(o->family, sizeof(o->family), "ispmach4000");
+}
+
 int sim_load_export(graph_t *graph, const char *path, const char *library, const char *device,
                     unsigned flags, sim_equations_t *equations, const char *pins, eq_metadata_t *meta,
                     char *error, size_t size)
@@ -1247,6 +1258,7 @@ int sim_load_export(graph_t *graph, const char *path, const char *library, const
         load_jed_logic(path, JLOAD_PART | JLOAD_COUNTED | ((flags & SIM_LOAD_PLD_NAMES) ? JLOAD_NAMES : 0) |
                               ((flags & SIM_LOAD_STRICT) ? JLOAD_STRICT : 0), equations,
                        (flags & SIM_EXPORT_LABELS) ? &notes : NULL);
+        if (g_options_sink) collect_options(g_options_sink);
         if (flags & SIM_EXPORT_PROJECT) jed150x_project_check();
         design_name(path, equations->name, sizeof(equations->name));
         if (graph && jed150x_active()) {
@@ -1288,6 +1300,47 @@ int sim_load_export(graph_t *graph, const char *path, const char *library, const
     jed95_reset();
     jed4k_reset();
     return result;
+}
+
+int sim_load_options(const char *path, const char *library, const char *device, unsigned flags,
+                     sim_options_t *options, char *error, size_t size)
+{
+    sim_equations_t e;
+    memset(options, 0, sizeof(*options));
+    g_options_sink = options;
+    int ok = sim_load_export(NULL, path, library, device, flags & SIM_LOAD_STRICT, &e, NULL, NULL,
+                             error, size);
+    g_options_sink = NULL;
+    if (!ok) {
+        sim_options_free(options);
+        return 0;
+    }
+    snprintf(options->device, sizeof(options->device), "%s", e.device);
+    sim_equations_free(&e);
+    /* The G field of a JEDEC file; programming files have none. */
+    FILE *fp = fopen(path, "rb");
+    jed_map_t map;
+    char why[128];
+    memset(&map, 0, sizeof(map));
+    if (fp && jed_read(fp, &map, why, sizeof(why))) {
+        const char *security = "off";
+        for (size_t i = 0; i < map.nfields; i++)
+            if (!strcmp(map.fields[i], "G1")) security = "on";
+        ok = sim_option_add(options, "security", "%s", security);
+        if (ok) {
+            /* Security comes first. */
+            sim_option_t item = options->items[options->count - 1];
+            memmove(options->items + 1, options->items, (options->count - 1) * sizeof(item));
+            options->items[0] = item;
+        }
+        jed_free(&map);
+    }
+    if (fp) fclose(fp);
+    if (!ok) {
+        snprintf(error, size, "out of memory");
+        sim_options_free(options);
+    }
+    return ok;
 }
 
 int sim_jed_equations(const char *path, const char *library, const char *device,

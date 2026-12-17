@@ -1626,13 +1626,45 @@ void jed150x_project_check(void)
 {
     if (!chip) bad("native CUPL projects require an ATF150x AS fuse map");
     if (chip->be) bad("ATF150x BE projects need a BE fitter profile");
-    if (chip->jtag) bad("ATF150x project cannot preserve reserved JTAG pins");
     if (chip->power_down) bad("ATF150x project cannot preserve power-down controls");
     if (chip->loops) bad("ATF150x project cannot preserve combinational hold loops");
-    for (int i = 0; i < chip->device->params.n_macrocells; i++) {
-        const jmacro_t *m = &chip->mc[i];
-        if (m->pin && chip->output_used[m->pin] && m->cfg[C_OPEN_DRAIN])
-            bad("ATF150x project cannot preserve open-drain configuration");
+}
+
+/* The device options of the map; the configuration bits are those
+ * fit150x writes (src/fit150x/jed.c, jed_map_device_bits). */
+void jed150x_options(sim_options_t *o)
+{
+    snprintf(o->family, sizeof(o->family), "%s", chip->be ? "atf150x-be" : "atf150x");
+    sim_option_add(o, "jtag", "%s", chip->jtag ? "on" : "off");
+    if (!chip->be) {
+        static const char *const pins[3] = {"gck0", "gck1", "gck2"};
+        char itd[24] = "";
+        sim_option_add(o, "pin-keep", "%s", chip->config[30] ? "off" : "on");
+        sim_option_add(o, "power-reset", "%s", chip->config[6] ? "off" : "on");
+        if (chip->jtag) {
+            sim_option_add(o, "tdi-pullup", "%s", chip->config[7] ? "off" : "on");
+            sim_option_add(o, "tms-pullup", "%s", chip->config[8] ? "off" : "on");
+        }
+        for (int k = 0; k < 3; k++)
+            if (!chip->config[11 - k])
+                snprintf(itd + strlen(itd), sizeof(itd) - strlen(itd), "%s%s", *itd ? "," : "", pins[k]);
+        sim_option_add(o, "input-transition-detection", "%s", *itd ? itd : "off");
+        sim_option_add(o, "power-down", "%s", chip->power_down ? "on" : "off");
+    }
+    unsigned ues = 0;
+    for (int i = 0; i < 16; i++)
+        ues = ues << 1 | (chip->fuses[chip->device->jedec->ues_bits_addr + i] & 1u);
+    sim_option_add(o, "user-code", "0x%04X", ues);
+    for (int p = 1; p <= chip->package->n_pins; p++) {
+        if (chip->pin_mc[p] < 0 || !chip->output_used[p]) continue;
+        const jmacro_t *m = &chip->mc[chip->pin_mc[p]];
+        char key[40];
+        snprintf(key, sizeof(key), "pin %d slew", p);
+        sim_option_add(o, key, "%s", m->cfg[C_SLEW] ? "slow" : "fast");
+        snprintf(key, sizeof(key), "pin %d open-drain", p);
+        sim_option_add(o, key, "%s", m->cfg[C_OPEN_DRAIN] ? "on" : "off");
+        snprintf(key, sizeof(key), "pin %d power", p);
+        sim_option_add(o, key, "%s", m->cfg[C_LOW_POWER] ? "low" : "standard");
     }
 }
 

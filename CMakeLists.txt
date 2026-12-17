@@ -139,6 +139,7 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/export/boolean.c
     src/sim/export/devices.c
     src/sim/export/graph.c
+    src/sim/export/options.c
     src/sim/export/project.c
     src/sim/export/sequence.c
     src/sim/export/hdl.c
@@ -187,7 +188,15 @@ add_custom_command(OUTPUT "${CR2_HEADER}"
         "${CR2_DATABASE}" "${CR2_HEADER}"
     DEPENDS tools/coolrunner2.py "${CR2_DATABASE}"
     VERBATIM)
-target_sources(cupl_phases PRIVATE "${FLASH370_HEADER}" "${CR2_HEADER}")
+# validate.py, the check that jedsim --project writes into every project.
+set(SIM_VALIDATE_SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/generated/validate_script.c")
+add_custom_command(OUTPUT "${SIM_VALIDATE_SCRIPT}"
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_text.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/sim/export/validate.py" "${SIM_VALIDATE_SCRIPT}"
+        sim_validate_script
+    DEPENDS tools/embed_text.py src/sim/export/validate.py
+    VERBATIM)
+target_sources(cupl_phases PRIVATE "${FLASH370_HEADER}" "${CR2_HEADER}" "${SIM_VALIDATE_SCRIPT}")
 target_include_directories(cupl_phases PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 if(CMAKE_LIBRARY_ARCHITECTURE)
     set_property(SOURCE src/cupl/rtl_input.c APPEND PROPERTY COMPILE_DEFINITIONS
