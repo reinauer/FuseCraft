@@ -469,6 +469,15 @@ PROBED = (0x0001, 0x0101, 0x0201, 0x1004, 0x1010, 0x1041, 0x1101, 0x1104, 0x1139
           0x130d, 0x1623)
 
 
+# Settings of Quartus II fits of three EPM7512AE designs that no
+# MAX+PLUS II fit has shown: the first 14 also in Quartus II S fits,
+# the others on AE only.
+QUARTUS_AE = (0x002d, 0x0129, 0x012d, 0x01af, 0x032d, 0x101d, 0x10a0, 0x10a9, 0x10ad, 0x118f,
+              0x1429, 0x1629, 0x162b, 0x162d,
+              0x0028, 0x0029, 0x002c, 0x0128, 0x012c, 0x0329, 0x1008, 0x100c, 0x1108, 0x110c,
+              0x1209, 0x120a, 0x120c, 0x120e, 0x1309, 0x130c)
+
+
 def probed(die, pkg, mode):
     """LC17 of a 32-cell die in setting mode, every row reading pin a,
     and the controls the setting gives its register"""
@@ -477,7 +486,7 @@ def probed(die, pkg, mode):
     cfg = 440*32+width*16
     bits[cfg:cfg+13] = f'{mode:013b}'[::-1]
     bits[440*16:440*17] = term(0)*5
-    if mode & 0x400:
+    if mode & 0x400 or mode & 0x182 == 0x80:
         return bits, set()
     ext = {'t' if mode & 0x100 else 'd', 'ck'}
     if mode & 8 and not mode & 0x20:
@@ -508,6 +517,51 @@ def lender(die, pkg):
     return bits, meta
 
 
+def chained(die, pkg):
+    """The shared expander of LC20 reads that of LC19 and pin b, as in
+    Quartus II fits, and LC17 sums LC20's: a or not b. Returns the image,
+    its metadata and the same with LC19 reading LC20 back, a loop."""
+    bits, meta = last_lab(die, pkg)
+    width = dict(S=13, A=14, B=15)[die[4]]
+    for cell in (18, 19):
+        cfg = 440*32+width*cell
+        bits[cfg:cfg+13] = f'{0x102f:013b}'[::-1]
+
+    def expander(row, cell):
+        return row[:72+cell]+'0'+row[73+cell:]
+
+    bits[440*18:440*19] = term(0)+'1'*352
+    bits[440*19:440*20] = expander(term(9), 2)+'1'*352
+    bits[440*16:440*16+88] = expander('1'*88, 3)
+    meta.update(expect=list('HLHH'))
+    loop = bits.copy()
+    loop[440*18:440*18+88] = expander(term(0), 3)
+    return bits, meta, loop
+
+
+def unused512(die, pkg='TC144'):
+    """A 512-cell image with an unused pad as Quartus II writes it, the
+    bit after the enable field clear, and as MAX+PLUS II does, that bit
+    set; and a pad that sets it with an enable field it leaves unused."""
+    bits = design(die, pkg)
+    nc, stride, end, _ = pad_fields(die)
+    field = len(bits)-end-stride*(nc-1-200)
+    if die[4] == 'B':
+        raw = 0x1fbb                       # enable field from bit 3
+        start = field-3
+    else:
+        raw = 0x77                         # enable field from bit 4
+        start = field-4
+    n = stride
+    quartus = bits.copy()
+    quartus[start:start+n] = f'{raw:0{n}b}'[::-1]
+    maxplus = bits.copy()
+    maxplus[start:start+n] = f'{raw | 1 << (field-start+3):0{n}b}'[::-1]
+    bad = maxplus.copy()
+    bad[field:field+3] = '101'
+    return quartus, maxplus, bad
+
+
 def fitted():
     """Controls from MAX+PLUS II fits, each with a refused neighbour:
     (die, package, image, metadata, refusals)."""
@@ -534,6 +588,8 @@ def fitted():
                 bits = bits.copy()
                 bits[cfg+14] = '0'
                 yield die, pkg, bits, meta, []
+        bits, meta, loop = chained(die, pkg)
+        yield die, pkg, bits, meta, [(loop, 'expander loop')]
         bits, meta = lender(die, pkg)
         other = bits.copy()
         cfg = 440*32+width*16
@@ -614,6 +670,10 @@ def check(tool):
         g = run(image, '--strict')
         assert g == run(image, '-d', name) == run(image, '-d', 'EPM'+die+pkg)
         assert g['device'] == name and not g['storage']
+        if DIES[die][0] == 512 and pkg == 'TC144':
+            quartus, maxplus, bad = unused512(die, pkg)
+            assert run(pof(die, pkg, quartus)) == run(pof(die, pkg, maxplus))
+            run(pof(die, pkg, bad), error='pad mode')
         if len(bits) >> 16:
             # the header of Quartus II, and a count that is neither
             assert run(pof(die, pkg, bits, high=0)) == g
@@ -642,6 +702,27 @@ def check(tool):
                 got = set(re.findall(r'(?m)^LC17\.(\w+)\s+=>', p.stdout))
                 assert got == ext, (name, hex(mode), got, ext)
                 # bit 7 flipped: a setting no fit has produced
+                cfg = 440*32+width*16
+                cell[cfg:cfg+13] = f'{mode ^ 0x80:013b}'[::-1]
+                run(pof(die, pkg, cell), error='mode')
+            for i, mode in enumerate(QUARTUS_AE):
+                cell, ext = probed(die, pkg, mode)
+                if mode & 0x400:
+                    # a combinational cell ties row 2 low and leaves
+                    # row 3 erased when it takes them out of the sum
+                    if mode & 4:
+                        cell[440*16+176:440*16+264] = '0'*88
+                    if mode & 8:
+                        cell[440*16+264:440*16+352] = '1'*88
+                Path('m7.pof').write_bytes(pof(die, pkg, cell))
+                p = subprocess.run([tool, '--equations', 'm7.pof'], text=True, capture_output=True, timeout=10)
+                if die[4] == 'B' or (die[4] == 'S' and i >= 14):
+                    # not seen on that family
+                    assert p.returncode == 2 and 'mode' in p.stderr, (name, hex(mode), p.stderr)
+                    continue
+                assert not p.returncode, (name, hex(mode), p.stderr)
+                got = set(re.findall(r'(?m)^LC17\.(\w+)\s+=>', p.stdout))
+                assert got == ext, (name, hex(mode), got, ext)
                 cfg = 440*32+width*16
                 cell[cfg:cfg+13] = f'{mode ^ 0x80:013b}'[::-1]
                 run(pof(die, pkg, cell), error='mode')
