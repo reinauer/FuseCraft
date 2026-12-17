@@ -7,6 +7,8 @@
 #include "sim_export.h"
 #include "platform.h"
 #include "sim_seq.h"
+#include "devlib.h"
+#include "locate.h"
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -521,6 +523,19 @@ static int virtual_pins(const sim_equations_t *e, eq_metadata_t *meta, char *err
     return 1;
 }
 
+int sim_library_entry(const char *library, const char *device)
+{
+    char path[PATH_MAX];
+    int known = library && *library ? lincupl_resolve_explicit_dl(library, path, sizeof(path)) :
+                                      lincupl_find_default_dl(path, sizeof(path));
+    FILE *fp = known ? fopen(path, "rb") : NULL;
+    uint8_t header[DL_HEADER_SIZE], entry[DL_ENTRY_SIZE];
+    int found = fp && dl_read_header(fp, header) == DL_OK &&
+                dl_find_device(fp, device, DL_IGNORE_CASE, entry);
+    if (fp) fclose(fp);
+    return found;
+}
+
 static int write_equations(FILE *out, const char *path, const char *library, const char *device,
                            unsigned flags, int format, const char *pins, char *error, size_t size)
 {
@@ -535,10 +550,14 @@ static int write_equations(FILE *out, const char *path, const char *library, con
             ok = 0;
         }
     }
-    if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "epm", 3)) {
-        snprintf(error, size, "%s requires a MAX fitter, use --profile=portable", e.device);
+    /* max7fit fits the MAX 7000 parts that have a CUPL entry. */
+    if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "epm", 3) &&
+        (strncmp(e.device, "epm7", 4) || !sim_library_entry(library, e.device))) {
+        snprintf(error, size, "%s %s, use --profile=portable", e.device,
+                 strncmp(e.device, "epm7", 4) ? "requires a MAX fitter" : "has no CUPL device entry");
         ok = 0;
     }
+    if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "epm7", 4)) sim_max7_complement(&e);
     if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "xc2c", 4)) {
         snprintf(error, size, "%s needs a CoolRunner-II fitter, use --profile=portable", e.device);
         ok = 0;

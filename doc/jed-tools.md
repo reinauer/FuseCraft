@@ -1697,7 +1697,7 @@ Use `jed2pld -o FILE` when replacing an existing source file.
 | Format | Result |
 | --- | --- |
 | `text`, `json` | Expanded equations. `--json` selects the JSON form |
-| `cupl` | Same-device CUPL, also selected by `--pld`. Use `--profile=portable` for the virtual device, up to 200 used pins |
+| `cupl` | Same-device CUPL, also selected by `--pld`; for MAX 7000 only the parts with a CUPL entry, which `max7fit` fits (registers that power up high become active-low nodes). Use `--profile=portable` for the virtual device, up to 200 used pins |
 | `graph-json` | Schema 1 with ports, numbered gates and storage. Port data and output enable are separate. Ball names and active-low labels describe physical connections |
 | `verilog`, `vhdl` | Verilog-2001 module or VHDL-93 entity named `recovered`. These are digital simulation models. Check termination, power, timing and programming options separately |
 | `opal` | Boolean equations. `-a` selects `!`, `&`, `#` and `$` operators |
@@ -2091,6 +2091,7 @@ family of the map selects the target:
 | Family | Project |
 |---|---|
 | ATF150x AS | CUPL, fitted by `cupl -jxm1` |
+| MAX 7000 parts with a CUPL entry | CUPL, fitted by `cupl -jxm1` and `max7fit` |
 | XC9500, XC9500XL | Xilinx ISE, VHDL (`--format=verilog` for Verilog) |
 | any other | refused; export HDL with `--equations --format=vhdl --profile=portable` |
 
@@ -2100,7 +2101,7 @@ The older forms `--equations --pld --project` and `--equations
 
 Every project directory contains the following files:
 - the recovered sources;
-- `original.jed`, a copy of the input;
+- `original.jed` or `original.pof`, a copy of the input;
 - `project.json`, which lists the target, the build steps, the decoded
   device options and the options the target cannot set;
 - `validate.py`, which needs Python 3.
@@ -2140,7 +2141,10 @@ one `KEY VALUE` per line:
   `user-code`, and for every output pin `slew`, `open-drain` and
   `power`;
 - XC9500: `read-protection`, `write-protection`, `user-code`,
-  `termination` (XC9500XL), and for every output pin `slew` and `power`.
+  `termination` (XC9500XL), and for every output pin `slew` and `power`;
+- MAX 7000: `security` (the POF security field), `jtag`, `user-code`,
+  and for every output pin `slew`, `open-drain` and `power` (`low` when
+  the turbo bit of its cell is off).
 
 Register power-up states are part of the logic: `jedcompare
 --sequential` checks them.
@@ -2170,6 +2174,37 @@ when the original has them:
 
 The project writer refuses BE maps, power-down controls and
 combinational hold loops. Check timing before programming a part.
+
+### MAX 7000 projects
+
+```sh
+jedsim --project recovered design.pof
+cd recovered
+cupl -jxm1 recovered.pld
+jedcompare --sequential original.pof recovered.pof
+```
+
+A MAX 7000 programming file whose part has a CUPL entry (see the MAX
+7000S, AE and B entries in `doc/device-implementation.md`) becomes a
+CUPL project for that entry, which `cupl -j` fits with `max7fit`. The
+device options are `PROPERTY ALTERA` statements: `jtag = off`, `slew =
+slow` and `open_drain` with the open-drain pins. On AE and B a register
+can power up high, but a cupl register starts low. The project declares
+such a node active low and writes the logic of its complement; max7fit
+then stores the complement, which powers up high.
+
+max7fit writes every cell with the turbo bit on and leaves the user
+code erased, and it has one slew rate for all outputs. So these options
+are not carried over, and the validation fails when the original has
+them:
+- a cell with the turbo bit off (`power low`);
+- a user code other than all ones;
+- a slew rate that is fast on some output pins and slow on others.
+
+The EPM7160S, EPM7192S, EPM7256 and EPM7512 parts have no CUPL entry,
+so the command refuses them. Export them with `--equations
+--format=vhdl --profile=portable`. A Quartus II project for these parts
+is not written yet.
 
 ### Recovering a Xilinx ISE project
 

@@ -1316,6 +1316,15 @@ int sim_load_options(const char *path, const char *library, const char *device, 
         return 0;
     }
     snprintf(options->device, sizeof(options->device), "%s", e.device);
+    if (!options->family[0] && !strncmp(e.device, "epm7", 4)) {
+        snprintf(options->family, sizeof(options->family), "max7000");
+        if (!sim_max7_options(options, path, &e)) {
+            snprintf(error, size, "%s: cannot read the device options", e.device);
+            sim_equations_free(&e);
+            sim_options_free(options);
+            return 0;
+        }
+    }
     sim_equations_free(&e);
     /* The G field of a JEDEC file; programming files have none. */
     FILE *fp = fopen(path, "rb");

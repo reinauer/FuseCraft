@@ -50,6 +50,11 @@ void jed150x_project_check(void);
 /* The device options of the active decoder (sim_load_options). */
 void jed150x_options(sim_options_t *o);
 void jed95_options(sim_options_t *o);
+/* MAX 7000 programming files: from the stream itself (max7opts.c). */
+int sim_max7_options(sim_options_t *o, const char *path, const sim_equations_t *e);
+/* Whether the library has a CUPL entry named device. */
+int sim_library_entry(const char *library, const char *device);
+void sim_max7_complement(sim_equations_t *e);
 void cupl_device_name(sim_equations_t *e);
 /* Per-signal original labels for names that CUPL cannot use. Keep them
  * outside the public fixed-size equation records. */
