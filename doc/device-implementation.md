@@ -4491,16 +4491,28 @@ and B. On AE and B a clear cell bit 13 makes the register power up
 high; the last bit of a B cell stays erased. The cell settings have the
 same meaning on all three families, but each family accepts only the
 settings seen in fits of that family, so AE and B accept fewer than S.
-S and AE share 14 settings of Quartus II fits that MAX+PLUS II does not
-produce. Quartus II 13.0 fits of three EPM7512AE designs added 16
-combinations of controls the other fits had shown separately. Ten of
+Quartus II fits of S and AE parts showed 14 settings that MAX+PLUS II
+does not produce. Quartus II 13.0 fits of three EPM7512AE designs added
+16 combinations of controls the other fits had shown separately. Ten of
 them, D and toggle registers on GCLK1 with clock enable (with or
 without a product clear, inverted or through the XOR input), MAX+PLUS
 II also produces, alike on S, AE and B, so every family accepts them.
-The other six, registers on a product clock without bit 12, stay on
-AE: MAX+PLUS II sets bit 12 for the same registers. `max7fit` keeps
-to the settings of all three families on AE, and uses those ten on
-no family.
+The other six are registers on a product clock without bit 12;
+MAX+PLUS II sets bit 12 for the same registers.
+Quartus II 13.0 fits of probe designs on S parts of 128 and 160 cells,
+AE parts of 128 and 256 and B parts of 128 and 512, each replayed
+against its design, show 52 settings alike on all three families, so
+every family accepts them. Twelve of them S fits had shown before
+(ten of them AE fits too), five only EPM7512AE fits, and 35 no fit:
+D and toggle registers on GCLK1, on the second global clock or on a
+product clock, with the global or a product clear, a product preset
+or both, or a clock enable, with sums of one to five products, plain,
+inverted or through the XOR input, and toggles with a preset or the
+global clear. Of the other Quartus II settings, four stay on S and
+AE, eight on S, and one, an inverted toggle register on a product
+clock, on AE. `max7fit` keeps to the settings of all three families on
+AE and B, and on S also to those of the earlier Quartus II S fits; it
+uses neither the ten GCLK1 settings nor the other 40 of the probes.
 MAX+PLUS II 10.2 fits of control probes (both global clocks, inverted
 and product clocks, clock enable, global and product clear, product
 preset, toggle registers, the six global enables, parallel expanders,
@@ -4519,9 +4531,11 @@ use the second global clock as GCLK2 and as GCLK1 inverted, power up
 high, enable the last-LAB output through the second global enable and
 drive it as an open drain; an EPM7064SLC44 image enables it through
 the fifth position of the first enable selector, pin 11. The ten
-GCLK1 settings are decoded on all three families, the other 20
-Quartus II settings of AE on EPM7032AE, the six of AE only refused on
-S, and all 20 refused on B. A chain of two shared expanders
+GCLK1 settings and the 52 of the Quartus II probes are decoded on all
+three families, the four Quartus II settings of S and AE on EPM7032S
+and EPM7032AE and refused on B, and the one of AE only refused on S
+and B. A toggle register with clock enable and a product preset (119f)
+runs a vector sequence on all three families. A chain of two shared expanders
 feeds a sum on all three families, and the 512-cell unused pad reads
 the same with the bit after its enable field clear or set. Each comes
 with a neighbouring encoding that is refused.
