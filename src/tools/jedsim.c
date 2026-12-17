@@ -77,8 +77,9 @@ static void usage(FILE *out)
                  "power-up without a clock edge. Levels are pin levels.\n"
                  "--devices lists decoder models. --formats FILE checks the selected image.\n"
                  "--project DIR writes an editable project for the family of the map:\n"
-                 "  ATF150x AS, MAX 7000 and ispMACH 4000 maps become CUPL projects, XC9500\n"
-                 "  maps Xilinx ISE projects (VHDL, or Verilog with --format=verilog).\n"
+                 "  ATF150x AS, MAX 7000, ispMACH 4000, GAL and PAL maps become CUPL\n"
+                 "  projects (GAL and PAL with test vectors), XC9500 maps Xilinx ISE\n"
+                 "  projects (VHDL, or Verilog with --format=verilog).\n"
                  "  The directory also receives the original map and validate.py, which\n"
                  "  rebuilds the design and proves it equal to the original. --validate\n"
                  "  runs that check at once.\n"
@@ -747,9 +748,22 @@ static int write_project(const char *project, const char *path, const char *libr
         fprintf(stderr, "jedsim: %s: ATF150x BE projects need a BE fitter profile\n", path);
         return EXIT_ERROR;
     } else {
-        fprintf(stderr, "jedsim: %s: no project target for %s; export HDL with "
-                        "--equations --format=vhdl --profile=portable\n", path, *decoded ? decoded : "this map");
-        return EXIT_ERROR;
+        /* A GAL, PAL or other PLD: a CUPL project if its map exports as
+         * native CUPL. */
+        FILE *spool = tmpfile();
+        char why[256] = "";
+        int native = spool && sim_export(spool, path, library, device, flags, "cupl", pins, why, sizeof(why));
+        if (spool) fclose(spool);
+        if (!native || (target && strcmp(target, "cupl"))) {
+            if (native)
+                fprintf(stderr, "jedsim: %s: a %s project is a CUPL project; omit --format\n", path, decoded);
+            else
+                fprintf(stderr, "jedsim: %s: no project target for %s%s%s; export HDL with "
+                                "--equations --format=vhdl --profile=portable\n", path,
+                        *decoded ? decoded : "this map", *why ? ": " : "", why);
+            return EXIT_ERROR;
+        }
+        ok = sim_cupl_project(project, path, library, device, flags, pins, &env, message, sizeof(message));
     }
     if (!ok) {
         fprintf(stderr, "jedsim: %s: %s\n", path, message);

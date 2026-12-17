@@ -2094,7 +2094,8 @@ family of the map selects the target:
 | MAX 7000 parts with a CUPL entry | CUPL, fitted by `cupl -jxm1` and `max7fit` |
 | ispMACH 4000 parts with a CUPL entry | CUPL, fitted by `cupl -jxm1`, then `machfitr` with `recovered.lci` |
 | XC9500, XC9500XL | Xilinx ISE, VHDL (`--format=verilog` for Verilog) |
-| any other | refused; export HDL with `--equations --format=vhdl --profile=portable` |
+| GAL, PAL and other maps that export as native CUPL | CUPL, compiled by `cupl -jxm1` and checked by `csim -f` with test vectors |
+| any other (MAX 5000 and 9000, ispLSI, FLASH370, XC7300, CoolRunner-II, classic EPLDs, ATF150x BE) | refused; export HDL with `--equations --format=vhdl --profile=portable` |
 
 The older forms `--equations --pld --project` and `--equations
 --format=vhdl --profile=native --project` still work. `--labels` and
@@ -2104,7 +2105,10 @@ Every project directory contains the following files:
 - the recovered sources;
 - `original.jed` or `original.pof`, a copy of the input;
 - `project.json`, which lists the target, the build steps, the decoded
-  device options and the options the target cannot set;
+  device options and the options the target cannot set. When jedsim had
+  `-d DEVICE` (a PAL map, whose fuses do not name the device), its
+  `decoder` entry holds the name, and `validate.py` passes it to
+  `jedcompare` and `jedsim --options`;
 - `validate.py`, which needs Python 3.
 
 `validate.py` runs the build steps and proves the rebuilt map
@@ -2237,6 +2241,36 @@ is written as an active-low node with the logic of its complement, as
 for MAX 7000; `jedsim --equations --pld` does the same. The ball grid
 packages have no CUPL entry, so the command refuses them. Export them with `--equations
 --format=vhdl --profile=portable`.
+
+### GAL and PAL projects
+
+```sh
+jedsim --project recovered design.jed
+cd recovered
+cupl -jxm1 recovered.pld
+csim -f recovered
+jedcompare --sequential original.jed recovered.jed
+```
+
+A map that `jedsim --equations --pld` writes as a `.pld` for its own
+device (GAL, PAL, ATV and the other simple PLDs) becomes a CUPL project.
+The PartNo line carries the signature of the map. The project also
+holds `recovered.si`, test vectors for every used pin. jedsim steps the
+original map with the model of `csim -f` to get their expected levels:
+the first vector holds the inputs low, every second vector after it
+pulses the clocks, and the inputs take every combination for a small
+combinational design, or pseudo-random values otherwise. `csim -f`
+checks the rebuilt map against them before `jedcompare` proves it
+equivalent. When `jedcompare` finds no proof, for example because the
+original reads a floating pin, the `INCONCLUSIVE` result says that the
+rebuilt map passed the vectors. Output columns are expected as csim
+reads them: a disabled output floats. A map with an output that does
+not settle (a latch built from gates, which csim stops at) gets no
+vectors, and the manifest says so. The vectors stay useful as a test bench when the design is
+changed.
+
+cupl writes no G field, so a secured original is reported as not
+carried.
 
 ### Recovering a Xilinx ISE project
 

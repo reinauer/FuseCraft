@@ -141,6 +141,7 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/export/devices.c
     src/sim/export/graph.c
     src/sim/export/max7opts.c
+    src/sim/export/vectors.c
     src/sim/export/options.c
     src/sim/export/project.c
     src/sim/export/sequence.c
@@ -1932,6 +1933,8 @@ if(Python3_EXECUTABLE)
     endif()
     add_test(NAME jedsim_project COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project.py" "$<TARGET_FILE_DIR:jedsim>")
+    add_test(NAME jedsim_project_pld COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project_pld.py" "$<TARGET_FILE_DIR:jedsim>")
     add_test(NAME jedcompare_counted COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_counted.py" "$<TARGET_FILE:jedcompare>")
     add_test(NAME jedsim_packages COMMAND "${Python3_EXECUTABLE}" -B

@@ -40,6 +40,8 @@ class Validation:
         self.dirs = [d for d in (tools, os.environ.get('LINCUPL_BIN'), project.get('tools')) if d]
         library = project.get('library')
         self.library = ['-u', library] if library else []
+        decoder = project.get('decoder')
+        self.decoder = ['-d', decoder] if decoder else []
         self.log = open(HERE / 'validate.log', 'w', encoding='utf-8', errors='replace')
         self.env = dict(os.environ, **project.get('environment', {}))
 
@@ -87,27 +89,28 @@ class Validation:
         original, output = self.project['original'], self.project['output']
         if not self.find('jedcompare'):
             return NOT_RUN, 'jedcompare not found'
-        tried = []
+        tried, reason = [], ''
         for mode in (['--sequential'], ['--registers'], ['--sequential', '--max-inputs', '20']):
-            p = self.run(['jedcompare', '{library}', *mode, original, output])
+            p = self.run(['jedcompare', '{library}', *self.decoder, *mode, original, output])
             tried.append(' '.join(mode))
+            if not reason:
+                reason = ([l for l in p.stdout.splitlines() if l.strip()] or [''])[0]
             if p.returncode == 0:
                 return PASS, f'{output} is equivalent to {original} (jedcompare {" ".join(mode)})'
             if p.returncode == 1:
                 lines = [l for l in p.stdout.splitlines() if l.strip()][:3]
                 return FAIL, f'{output} differs from {original}: ' + '; '.join(lines)
-        p = self.run(['jedcompare', '{library}', '--sample', '200', original, output])
+        p = self.run(['jedcompare', '{library}', *self.decoder, '--sample', '200', original, output])
         if p.returncode == 1:
             lines = [l for l in p.stdout.splitlines() if l.strip()][:3]
             return FAIL, f'{output} differs from {original}: ' + '; '.join(lines)
-        last = [l for l in p.stdout.splitlines() if l.strip()][-1:] or ['no result']
         if p.returncode == 3:
-            return INCONCLUSIVE, (f'no proof ({", ".join(tried)}); 200 random input sequences '
-                                  'found no difference, which is not a proof')
-        return INCONCLUSIVE, f'no proof ({", ".join(tried)}): {last[0]}'
+            return INCONCLUSIVE, (f'no proof ({", ".join(tried)}: {reason}); 200 random input '
+                                  'sequences found no difference, which is not a proof')
+        return INCONCLUSIVE, f'no proof ({", ".join(tried)}): {reason or "no result"}'
 
     def options(self, path):
-        p = self.run(['jedsim', '{library}', '--options', path])
+        p = self.run(['jedsim', '{library}', *self.decoder, '--options', path])
         if p is None or p.returncode:
             return None
         result = {}
@@ -156,6 +159,9 @@ def main():
         status, detail = NOT_RUN, f'{project["output"]} has not been built'
     if status == PASS:
         status, detail = v.compare()
+        steps = [step[0] for step in project.get('steps', [])]
+        if status == INCONCLUSIVE and not args.no_build and 'csim' in steps:
+            detail += '; the rebuilt map passes the test vectors (csim -f)'
         if status in (PASS, INCONCLUSIVE):
             option_status, option_detail = v.compare_options()
             if option_status != PASS or status == PASS:
