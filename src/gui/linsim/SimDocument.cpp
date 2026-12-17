@@ -153,7 +153,9 @@ bool radixStringToStates(const QString &rawStr, int radix, int width, bool drive
         if (errorOut) *errorOut = QStringLiteral("Bus value cannot be empty.");
         return false;
     }
-    // Optional CUPL prefix 'b', 'h', 'o', 'd' or 0x / 0b
+    // Optional CUPL prefix 'b', 'h', 'o', 'd' or 0x / 0b.  In hex, "0B..."
+    // is a value whose top digits are 0 and B, so 0b only means binary in
+    // the other radices, where 'b' cannot be a digit.
     if (s.size() >= 3 && s[0] == QLatin1Char('\'') && s[2] == QLatin1Char('\'')) {
         QChar bc = s[1].toLower();
         if (bc == QLatin1Char('h')) { radix = 16; s = s.mid(3); }
@@ -163,7 +165,7 @@ bool radixStringToStates(const QString &rawStr, int radix, int width, bool drive
     } else if (s.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) {
         radix = 16;
         s = s.mid(2);
-    } else if (s.startsWith(QStringLiteral("0b"), Qt::CaseInsensitive)) {
+    } else if (radix != 16 && s.startsWith(QStringLiteral("0b"), Qt::CaseInsensitive)) {
         radix = 2;
         s = s.mid(2);
     }
