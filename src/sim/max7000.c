@@ -640,11 +640,27 @@ static void matrix_term(array_t *a, matrix_t *m, unsigned cell, unsigned row, si
     for (unsigned j = 0; j < 16; j++)
         if (!term[72 + j]) {
             unsigned id = m->expander[cell / 16 * 16 + j];
-            if (!id || (row == 0 && (m->mode[cell] & 1))) bad("unsupported MAX 7000 expander");
+            if (!id) bad("unsupported MAX 7000 expander");
             lit[n++] = (sim_eq_literal_t){id - 1, 0};
         }
     unsigned mode = m->mode[cell];
     eq_add_term(a->e, q, row == 1 && (mode & 2) && !direct_product(mode), lit, n, 0);
+}
+
+/* A shared expander can read other expanders of its LAB, as in
+ * Quartus II fits, but not through a loop. */
+static void chain(array_t *a, const matrix_t *m, unsigned cell, unsigned char *state)
+{
+    if (state[cell] == 2) return;
+    if (state[cell] == 1) bad("MAX 7000 expander loop");
+    state[cell] = 1;
+    const unsigned char *term = a->bits + 440 * cell;
+    if (memchr(term, 1, 88))
+        for (unsigned j = 0; j < 16; j++) {
+            unsigned source = cell / 16 * 16 + j;
+            if (!term[72 + j] && m->expander[source]) chain(a, m, source, state);
+        }
+    state[cell] = 2;
 }
 
 static void single(sim_equations_t *e, unsigned id, const char *ext, unsigned source, int inv)
@@ -731,42 +747,58 @@ static int listed(const unsigned short *list, size_t n, unsigned mode)
     return 0;
 }
 
+/* Seen on all three families: in MAX+PLUS II fits (among them probes
+ * of five-term sums, of registers with single controls, and of the
+ * settings Quartus II S fits had shown, on either global clock with
+ * clock enable, clear or preset), and (0x10a1, 0x114d, 0x11cf, 0x142d,
+ * 0x1622) in Quartus II fits of one design on S, AE and B parts. */
+static const unsigned short shared[] = {
+    0x0000, 0x0001, 0x0009, 0x000d, 0x0041, 0x0049, 0x008b, 0x009f, 0x0100, 0x0101, 0x0109,
+    0x010d, 0x0141, 0x0201, 0x0202, 0x0203, 0x020d, 0x021b, 0x025b, 0x0300, 0x0301, 0x0309,
+    0x030d, 0x1000, 0x1001, 0x1004, 0x1005, 0x1009, 0x100d, 0x1010, 0x102f, 0x1041, 0x108b,
+    0x108f, 0x109b, 0x109f, 0x10a1, 0x10ab, 0x10bf, 0x10cb, 0x10df, 0x1100, 0x1101, 0x1104,
+    0x1105, 0x1109, 0x110d, 0x1119, 0x111d, 0x1139, 0x113d, 0x1140, 0x1141, 0x1148, 0x114d,
+    0x115d, 0x1179, 0x11cf, 0x1200, 0x1201, 0x1204, 0x1207, 0x1208, 0x120b, 0x120d, 0x1210,
+    0x1212, 0x1217, 0x121b, 0x121d, 0x123b, 0x123e, 0x125b, 0x127b, 0x1301, 0x130d, 0x131d,
+    0x1420, 0x1421, 0x142d, 0x1439, 0x14bf, 0x1620, 0x1621, 0x1622, 0x1623, 0x163b, 0x163d,
+    0x16a0, 0x16b1};
+
 static int supported_mode(unsigned mode, int family)
 {
-    /* Seen on all three families: in MAX+PLUS II fits (among them
-     * probes of five-term sums, of registers with single controls, and
-     * of the settings Quartus II S fits had shown, on either global
-     * clock with clock enable, clear or preset), and (0x10a1, 0x114d,
-     * 0x11cf, 0x142d, 0x1622) in Quartus II fits of one design on S, AE
-     * and B parts. */
-    static const unsigned short shared[] = {
-        0x0000, 0x0001, 0x0009, 0x000d, 0x0041, 0x0049, 0x008b, 0x009f, 0x0100, 0x0101, 0x0109,
-        0x010d, 0x0141, 0x0201, 0x0202, 0x0203, 0x020d, 0x021b, 0x025b, 0x0300, 0x0301, 0x0309,
-        0x030d, 0x1000, 0x1001, 0x1004, 0x1005, 0x1009, 0x100d, 0x1010, 0x102f, 0x1041, 0x108b,
-        0x108f, 0x109b, 0x109f, 0x10a1, 0x10ab, 0x10bf, 0x10cb, 0x10df, 0x1100, 0x1101, 0x1104,
-        0x1105, 0x1109, 0x110d, 0x1119, 0x111d, 0x1139, 0x113d, 0x1140, 0x1141, 0x1148, 0x114d,
-        0x115d, 0x1179, 0x11cf, 0x1200, 0x1201, 0x1204, 0x1207, 0x1208, 0x120b, 0x120d, 0x1210,
-        0x1212, 0x1217, 0x121b, 0x121d, 0x123b, 0x123e, 0x125b, 0x127b, 0x1301, 0x130d, 0x131d,
-        0x1420, 0x1421, 0x142d, 0x1439, 0x14bf, 0x1620, 0x1621, 0x1622, 0x1623, 0x163b, 0x163d,
-        0x16a0, 0x16b1};
-    /* Seen on S only: Quartus II S fits, in forms MAX+PLUS II does not
-     * produce on any family (a product clock without bit 12, a lender
-     * with register bits, rows 2 or 3 skipped while row 4 holds a term,
-     * a direct toggle or a single row that is neither direct nor
+    /* Seen on S and AE: Quartus II fits of either, in forms MAX+PLUS II
+     * does not produce on any family (a product clock without bit 12, a
+     * lender with register bits, rows 2 or 3 skipped while row 4 holds a
+     * term, a direct toggle or a single row that is neither direct nor
      * inverted). */
-    static const unsigned short s_only[] = {
-        0x002d, 0x004d, 0x0068, 0x006d, 0x0129, 0x012d, 0x0168, 0x0169, 0x016d, 0x018f, 0x01af,
-        0x0228, 0x026d, 0x032d, 0x101d, 0x104d, 0x10a0, 0x10a9, 0x10ad, 0x118f, 0x1429, 0x1629,
-        0x162b, 0x162d};
-    static const unsigned short ae_only[] = {0xffff}; /* none yet */
+    static const unsigned short quartus[] = {
+        0x002d, 0x0129, 0x012d, 0x01af, 0x032d, 0x101d, 0x10a0, 0x10a9, 0x10ad, 0x118f, 0x1429,
+        0x1629, 0x162b, 0x162d};
+    /* Seen on S only: Quartus II S fits, in the same forms. */
+    static const unsigned short s_only[] = {0x004d, 0x0068, 0x006d, 0x0168, 0x0169,
+                                            0x016d, 0x018f, 0x0228, 0x026d, 0x104d};
+    /* Seen on AE only: Quartus II EPM7512AE fits, in the same forms and
+     * in combinations of known controls none had shown: D and toggle
+     * registers, inverted or through the XOR input, on a product clock
+     * without bit 12 or on GCLK1 with clock enable, some with a product
+     * clear. */
+    static const unsigned short ae_only[] = {0x0028, 0x0029, 0x002c, 0x0128, 0x012c, 0x0329,
+                                             0x1008, 0x100c, 0x1108, 0x110c, 0x1209, 0x120a,
+                                             0x120c, 0x120e, 0x1309, 0x130c};
     static const unsigned short b_only[] = {0xffff}; /* none yet */
 #define LISTED(a) listed(a, sizeof(a) / sizeof(*(a)), mode)
     if (LISTED(shared)) return 1;
-    return family == 'S' ? LISTED(s_only) : family == 'B' ? LISTED(b_only) : LISTED(ae_only);
+    if (family == 'B') return LISTED(b_only);
+    return LISTED(quartus) || (family == 'S' ? LISTED(s_only) : LISTED(ae_only));
 #undef LISTED
 }
 
-int max7_known_mode(unsigned mode, int family) { return supported_mode(mode, family); }
+/* max7fit keeps to the settings it was checked with: on AE those of
+ * all three families, not those only Quartus II fits use. */
+int max7_known_mode(unsigned mode, int family)
+{
+    if (family == 'A') return listed(shared, sizeof(shared) / sizeof(*shared), mode);
+    return supported_mode(mode, family);
+}
 
 /* Unallocated products can be either erased or tied low. In
  * register modes rows 2 through 4 can instead carry controls. */
@@ -814,7 +846,8 @@ static void routed(array_t *a)
     unsigned tied[208], ties = 0;
     int tristate_unused = 0;
     /* On the 512-cell die one more pad bit, set, selects enables 7 to
-     * 10 by the low two bits of the field, or leaves the pad idle. */
+     * 10 by the low two bits of the field, or leaves the pad idle.
+     * MAX+PLUS II sets it on an unused pad, Quartus II leaves it clear. */
     int wide = d->cells == 512;
     for (unsigned i = 0; i < d->cells; i++) {
         int bonded = max7_bonded(d, i);
@@ -856,7 +889,7 @@ static void routed(array_t *a)
                 if (!unused && (opts | 5) != 15) bad("unsupported MAX 7000 pad mode");
                 if (drain && pad == input) bad("unsupported MAX 7000 pad mode");
             }
-            if (wide && (hi ? pad != 7 && pad > 3 : unused)) bad("unsupported MAX 7000 pad mode");
+            if (hi && pad != 7 && pad > 3) bad("unsupported MAX 7000 pad mode");
             if (hi && pad < 4) pad += 8;
             if (jtag) {
                 for (unsigned k = 0; k < 4; k++)
@@ -941,6 +974,9 @@ static void routed(array_t *a)
         }
     if (slot != a->pads) bad("MAX 7000 pad count mismatch");
     if (!outputs) bad("no supported MAX 7000 output");
+    unsigned char state[512] = {0};
+    for (unsigned i = 0; i < d->cells; i++)
+        if (m.expander[i]) chain(a, &m, i, state);
     for (unsigned i = 0; i < d->cells; i++) logic(a, &m, i);
 }
 

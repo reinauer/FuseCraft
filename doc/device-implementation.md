@@ -4461,7 +4461,8 @@ in the file. Reject conflicting sources and inactive feedback.
 
 An unbonded PIA source is harmless until a product selects it.
 An idle cell can supply an inverted shared expander without driving a
-pin. Direct data uses the second product alone, even when the control
+pin. A shared expander can read other expanders of its LAB, as
+Quartus II fits chain them; a loop among expanders is refused. Direct data uses the second product alone, even when the control
 word also sets the bit used by parallel expanders. Only donor cells
 extend the following sum. On 256-cell dies the primary clock uses the
 first dedicated input in the pad map. Smaller dies use the fourth.
@@ -4470,7 +4471,11 @@ S, AE and B pads occupy six, seven and twelve bits respectively.
 The three-bit enable field starts at bit zero, four or three within
 the pad; on AE and B its bits are in reverse order. The other pad bits
 hold slow slew (bit 3 on S, bit 0 on AE and B) and open drain (bit 5
-clear on S, bit 2 on AE, bit 1 on B). Decode JTAG reservations by die and package,
+clear on S, bit 2 on AE, bit 1 on B). On the 512-cell die one more
+bit follows the enable field: set, it selects enables 7 to 10 by the
+field's low two bits. MAX+PLUS II also sets it on an unused pad,
+Quartus II leaves it clear; an unused pad reads the same either way.
+Decode JTAG reservations by die and package,
 including the separate 208-pin layout for 256 cells. A reserved pad
 whose enable field reads always-on is the JTAG port: its cell, if
 used, is buried. Check the remaining options before admitting a pad
@@ -4484,6 +4489,10 @@ and B. On AE and B a clear cell bit 13 makes the register power up
 high; the last bit of a B cell stays erased. The cell settings have the
 same meaning on all three families, but each family accepts only the
 settings seen in fits of that family, so AE and B accept fewer than S.
+S and AE share 14 settings of Quartus II fits that MAX+PLUS II does not
+produce; AE adds 16 more from Quartus II 13.0 fits of three EPM7512AE
+designs, combinations of controls the other fits had shown separately.
+`max7fit` keeps to the settings of all three families on AE.
 MAX+PLUS II 10.2 fits of control probes (both global clocks, inverted
 and product clocks, clock enable, global and product clear, product
 preset, toggle registers, the six global enables, parallel expanders,
@@ -4501,7 +4510,11 @@ and an XOR output. EPM7032AE and EPM7032B images from the same fits
 use the second global clock as GCLK2 and as GCLK1 inverted, power up
 high, enable the last-LAB output through the second global enable and
 drive it as an open drain; an EPM7064SLC44 image enables it through
-the fifth position of the first enable selector, pin 11. Each comes
+the fifth position of the first enable selector, pin 11. The 30
+Quartus II settings of AE are decoded on EPM7032AE, the 16 of AE only
+refused on S, and all 30 refused on B. A chain of two shared expanders
+feeds a sum on all three families, and the 512-cell unused pad reads
+the same with the bit after its enable field clear or set. Each comes
 with a neighbouring encoding that is refused.
 Fitted traces cover EPM7032S LC44 and TC44, EPM7064S LC44 and
 EPM7128S LC84 and TC100. These comparisons check logic levels,
