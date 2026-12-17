@@ -94,6 +94,9 @@ public:
 
     static QString findCliBinary(const QString &name);
     static QStringList discoverLibraryCandidates();
+    // The library chosen in Simulator Library & Options if it no longer
+    // exists (LinSim then uses the default library), else empty.
+    QString missingLibrary() const;
     QString resolveActiveLibrary() const;
     void setCustomLibraryPath(const QString &libPath) { customLibraryPath_ = libPath; }
 

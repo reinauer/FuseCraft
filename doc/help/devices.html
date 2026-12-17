@@ -64,7 +64,13 @@ LinCUPL, and a directory named there may hold one of them instead of
 the library: a device of <tt>cupl.dl</tt> needs <tt>-u cupl.dl</tt>
 there.  With LinCUPL it can be used without <tt>-u</tt>.</p>
 <p>LinCUPL passes the library chosen in <b>Options &gt; Environment &amp;
-Tool Paths</b> with <tt>-u</tt>; the status bar shows it.</p>
+Tool Paths</b> with <tt>-u</tt>; the status bar shows it.  The library
+that comes with LinCUPL is remembered as the default rather than by its
+path, so it is found again after LinCUPL is moved, updated or started
+from another copy of the disk image.  Another library is remembered by
+its path; when that file is gone, LinCUPL says so and uses the default
+library.  An empty field goes back to the default library.  LinSim's
+<b>Set Library</b> works the same way.</p>
 
 <h2 id="choose">Choosing a device in LinCUPL</h2>
 <p><b>Options &gt; Devices</b> lists the devices of the library with their

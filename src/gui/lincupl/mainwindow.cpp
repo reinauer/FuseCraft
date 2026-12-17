@@ -96,6 +96,26 @@ MainWindow::MainWindow(QWidget *parent)
     restoreState(settings.value(QStringLiteral("ui/workspaceState")).toByteArray());
 
     updateWindowTitleAndStatus();
+
+    // A chosen device library that is gone (a removed file, an unmounted
+    // disk): LinCUPL uses the default library, and says so.
+    const QString missingLibrary = ToolPaths::missingDeviceLibrary();
+    if (!missingLibrary.isEmpty()) {
+        QTimer::singleShot(0, this, [this, missingLibrary]() {
+            auto *box = new QMessageBox(QMessageBox::Warning, QStringLiteral("Device Library Missing"),
+                QStringLiteral("The device library chosen in Options > Environment & Tool Paths "
+                               "does not exist:\n\n%1\n\nLinCUPL uses %2 instead. Choose the "
+                               "library again, or clear the field to use the default library.")
+                    .arg(QDir::toNativeSeparators(missingLibrary),
+                         m_deviceLib.libraryPath().isEmpty()
+                             ? QStringLiteral("no library")
+                             : QDir::toNativeSeparators(m_deviceLib.libraryPath())),
+                QMessageBox::Ok, this);
+            box->setObjectName(QStringLiteral("missingLibraryMessage"));
+            box->setAttribute(Qt::WA_DeleteOnClose);
+            box->open();
+        });
+    }
 }
 
 MainWindow::~MainWindow() {
@@ -1495,6 +1515,11 @@ void MainWindow::actionEnvironmentPaths() {
             m_deviceLib.loadLibrary(dlg.selectedLibraryPath());
             const QString cat = ToolPaths::findAtmelCat();
             if (!cat.isEmpty()) m_deviceLib.loadCategories(cat);
+        } else {
+            // An empty field goes back to the library that comes with LinCUPL
+            ToolPaths::setActiveDeviceLibrary(QString());
+            const QString lib = ToolPaths::activeDeviceLibrary();
+            if (!lib.isEmpty()) m_deviceLib.loadLibrary(lib);
         }
         updateWindowTitleAndStatus();
     }
@@ -2472,6 +2497,15 @@ void MainWindow::updateWindowTitleAndStatus() {
             ? QStringLiteral("Lib: Not found")
             : QStringLiteral("Lib: %1 (%2)").arg(QFileInfo(m_deviceLib.libraryPath()).fileName(),
                                                  m_deviceLib.libraryRevision()));
+    const QString missingLibrary = ToolPaths::missingDeviceLibrary();
+    if (!missingLibrary.isEmpty()) {
+        m_statusLibLabel->setText(m_statusLibLabel->text() + QStringLiteral(" - chosen library missing"));
+    }
+    m_statusLibLabel->setToolTip(missingLibrary.isEmpty()
+        ? QDir::toNativeSeparators(m_deviceLib.libraryPath())
+        : QStringLiteral("The chosen library %1 does not exist; using %2")
+              .arg(QDir::toNativeSeparators(missingLibrary),
+                   QDir::toNativeSeparators(m_deviceLib.libraryPath())));
 }
 
 void MainWindow::setWorkspaceState(const QString &text, const QString &state) {

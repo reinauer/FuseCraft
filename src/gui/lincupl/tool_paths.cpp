@@ -1,5 +1,7 @@
 #include "tool_paths.h"
 
+#include "../common/library_setting.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -79,7 +81,28 @@ QString findDataFile(const QStringList &relativeNames) {
     return QString();
 }
 
+QString applicationDir() {
+    return QCoreApplication::instance() ? QCoreApplication::applicationDirPath() : QString();
+}
+
+const QString kDeviceLibraryKey = QStringLiteral("paths/deviceLibrary");
+
 } // namespace
+
+QString storedDeviceLibrary() {
+    QSettings settings;
+    const QString stored = settings.value(kDeviceLibraryKey).toString().trimmed();
+    const QString migrated = LibrarySetting::migrate(stored, applicationDir());
+    if (migrated != stored) {
+        settings.setValue(kDeviceLibraryKey, migrated);
+    }
+    return LibrarySetting::isDefault(migrated) ? QString() : migrated;
+}
+
+QString missingDeviceLibrary() {
+    const QString stored = storedDeviceLibrary();
+    return !stored.isEmpty() && !QFileInfo(stored).isFile() ? stored : QString();
+}
 
 QString customBinDir() {
     QSettings settings;
@@ -169,8 +192,7 @@ QStringList findDeviceLibraries() {
         }
     };
 
-    QSettings settings;
-    addIfValid(settings.value(QStringLiteral("paths/deviceLibrary")).toString());
+    addIfValid(storedDeviceLibrary());
 
     const QString envLib = qEnvironmentVariable("LIBCUPL");
     addIfValid(envLib);
@@ -200,9 +222,10 @@ QStringList findDeviceLibraries() {
 }
 
 QString activeDeviceLibrary() {
-    QSettings settings;
-    const QString saved = settings.value(QStringLiteral("paths/deviceLibrary")).toString().trimmed();
-    if (!saved.isEmpty() && QFileInfo::exists(saved)) {
+    // A chosen library that is missing falls back to the default one;
+    // missingDeviceLibrary() tells the user.
+    const QString saved = storedDeviceLibrary();
+    if (!saved.isEmpty() && QFileInfo(saved).isFile()) {
         return QFileInfo(saved).canonicalFilePath();
     }
 
@@ -223,7 +246,12 @@ QString activeDeviceLibrary() {
 
 void setActiveDeviceLibrary(const QString &path) {
     QSettings settings;
-    settings.setValue(QStringLiteral("paths/deviceLibrary"), path.trimmed());
+    const QString value = LibrarySetting::forStorage(path, applicationDir());
+    if (value.isEmpty()) {
+        settings.remove(kDeviceLibraryKey);
+    } else {
+        settings.setValue(kDeviceLibraryKey, value);
+    }
 }
 
 QString findAtmelCat() {

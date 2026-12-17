@@ -36,6 +36,8 @@ set(LINSIM_SOURCES
     main.cpp
     ../common/desktop_theme.cpp
     ../common/desktop_theme.h
+    ../common/library_setting.cpp
+    ../common/library_setting.h
     SimDocument.h
     SimDocument.cpp
     ColorTheme.h
