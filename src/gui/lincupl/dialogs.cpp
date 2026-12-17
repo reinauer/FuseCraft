@@ -27,12 +27,15 @@
 #include <QRadioButton>
 #include <QRegularExpression>
 #include <QSet>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QTableWidget>
 #include <QTextBrowser>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace {
 
@@ -66,6 +69,9 @@ bool looksLikeClock(const QString &name, const QString &pin) {
     return lower == QStringLiteral("clk") || lower == QStringLiteral("clock") ||
            (pin == QStringLiteral("1") && lower.contains(QStringLiteral("ck")));
 }
+
+// Marks the pin number of a New Project pin row that the user typed.
+constexpr int kPinEditedRole = Qt::UserRole + 1;
 
 } // namespace
 
@@ -431,6 +437,7 @@ NewDesignDialog::NewDesignDialog(DeviceLibrary *library,
     m_assemblyEdit = new QLineEdit(QStringLiteral("None"), hdrGroup);
     m_locationEdit = new QLineEdit(QStringLiteral("None"), hdrGroup);
     m_deviceEdit = new QLineEdit(QStringLiteral("g16v8a"), hdrGroup);
+    m_deviceEdit->setObjectName(QStringLiteral("NewProjectDevice"));
     auto *devBtn = new QPushButton(QStringLiteral("Devices..."), hdrGroup);
     connect(devBtn, &QPushButton::clicked, this, &NewDesignDialog::browseDevice);
 
@@ -501,6 +508,9 @@ NewDesignDialog::NewDesignDialog(DeviceLibrary *library,
     m_nodeCountSpin = new QSpinBox(pinGroup);
     m_nodeCountSpin->setRange(0, 64);
     m_nodeCountSpin->setValue(0);
+    m_inCountSpin->setObjectName(QStringLiteral("NewProjectInputs"));
+    m_outCountSpin->setObjectName(QStringLiteral("NewProjectOutputs"));
+    m_nodeCountSpin->setObjectName(QStringLiteral("NewProjectNodes"));
 
     cntRow->addWidget(new QLabel(QStringLiteral("Input Pins:"), pinGroup));
     cntRow->addWidget(m_inCountSpin);
@@ -514,6 +524,7 @@ NewDesignDialog::NewDesignDialog(DeviceLibrary *library,
     pinVBox->addLayout(cntRow);
 
     m_pinTable = new QTableWidget(0, 5, pinGroup);
+    m_pinTable->setObjectName(QStringLiteral("NewProjectPinTable"));
     m_pinTable->setHorizontalHeaderLabels({
         QStringLiteral("Type"),
         QStringLiteral("Pin/Node #"),
@@ -557,13 +568,22 @@ NewDesignDialog::NewDesignDialog(DeviceLibrary *library,
 
     for (QLineEdit *le : {m_nameEdit, m_partnoEdit, m_dateEdit, m_revEdit,
                           m_designerEdit, m_companyEdit, m_assemblyEdit,
-                          m_locationEdit, m_deviceEdit}) {
+                          m_locationEdit}) {
         connect(le, &QLineEdit::textChanged, this, &NewDesignDialog::updatePreview);
     }
+    // Another device numbers the pins anew.
+    connect(m_deviceEdit, &QLineEdit::textChanged, this, &NewDesignDialog::syncPinRows);
     connect(m_inCountSpin, &QSpinBox::valueChanged, this, &NewDesignDialog::syncPinRows);
     connect(m_outCountSpin, &QSpinBox::valueChanged, this, &NewDesignDialog::syncPinRows);
     connect(m_nodeCountSpin, &QSpinBox::valueChanged, this, &NewDesignDialog::syncPinRows);
-    connect(m_pinTable, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *) { updatePreview(); });
+    connect(m_pinTable, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item) {
+        // A number typed by the user is kept when the device changes.
+        if (item && item->column() == 1) {
+            const QSignalBlocker block(m_pinTable);
+            item->setData(kPinEditedRole, true);
+        }
+        updatePreview();
+    });
     connect(m_languageCombo, &QComboBox::currentIndexChanged, this, &NewDesignDialog::languageChanged);
 
     syncPinRows();
@@ -595,49 +615,128 @@ void NewDesignDialog::browseSavePath() {
 }
 
 void NewDesignDialog::syncPinRows() {
-    const NewDesignSpec prev = spec();
+    struct Row {
+        NewPinEntry entry;
+        bool edited = false;
+    };
+    enum { Inputs, Outputs, Pinnodes, Groups };
+    const QString kinds[Groups] = {QStringLiteral("Input"), QStringLiteral("Output"),
+                                   QStringLiteral("Pinnode")};
+    const QString prefixes[Groups] = {QStringLiteral("in"), QStringLiteral("out"),
+                                      QStringLiteral("node")};
+    const int counts[Groups] = {m_inCountSpin->value(), m_outCountSpin->value(),
+                                m_nodeCountSpin->value()};
 
-    const int nIn = m_inCountSpin->value();
-    const int nOut = m_outCountSpin->value();
-    const int nNode = m_nodeCountSpin->value();
-    const int total = nIn + nOut + nNode;
+    QList<Row> previous[Groups];
+    for (int r = 0; r < m_pinTable->rowCount(); ++r) {
+        const QString kind = m_pinTable->item(r, 0) ? m_pinTable->item(r, 0)->text() : QString();
+        const int group = static_cast<int>(std::find(kinds, kinds + Groups, kind) - kinds);
+        if (group >= Groups) continue;
+        Row row;
+        const QTableWidgetItem *number = m_pinTable->item(r, 1);
+        row.entry.pinNumber = number ? number->text().trimmed() : QString();
+        row.edited = number && number->data(kPinEditedRole).toBool();
+        row.entry.name = m_pinTable->item(r, 2) ? m_pinTable->item(r, 2)->text().trimmed() : QString();
+        row.entry.activeLow = m_pinTable->item(r, 3) && m_pinTable->item(r, 3)->checkState() == Qt::Checked;
+        row.entry.comment = m_pinTable->item(r, 4) ? m_pinTable->item(r, 4)->text().trimmed() : QString();
+        previous[group].append(row);
+    }
+
+    // Numbers the user typed (and those of pinnodes, which get no default)
+    // stay; the other inputs and outputs take the device's free pins.
+    QList<Row> rows[Groups];
+    QSet<int> taken;
+    int unedited[Groups] = {0, 0, 0};
+    for (int g = 0; g < Groups; ++g) {
+        for (int i = 0; i < counts[g]; ++i) {
+            Row row = i < previous[g].size()
+                          ? previous[g].at(i)
+                          : Row{NewPinEntry{QString(), prefixes[g] + QString::number(i), false, QString()}, false};
+            if (row.edited || g == Pinnodes) {
+                bool numeric = false;
+                const int pin = row.entry.pinNumber.toInt(&numeric);
+                if (numeric) taken.insert(pin);
+            } else {
+                ++unedited[g];
+            }
+            rows[g].append(row);
+        }
+    }
+    const QString deviceName = m_deviceEdit->text().trimmed().isEmpty()
+                                   ? QStringLiteral("g16v8a")
+                                   : m_deviceEdit->text().trimmed();
+    const DeviceInfo device = m_library ? m_library->findDevice(deviceName) : DeviceInfo();
+    QStringList defaults[2];
+    defaultPinNumbers(device, unedited[Inputs], unedited[Outputs], taken, &defaults[Inputs],
+                      &defaults[Outputs]);
+    for (int g = Inputs; g <= Outputs; ++g) {
+        int next = 0;
+        for (Row &row : rows[g]) {
+            if (!row.edited) row.entry.pinNumber = defaults[g].value(next++);
+        }
+    }
 
     m_pinTable->blockSignals(true);
-    m_pinTable->setRowCount(total);
-
-    int row = 0;
-    auto populateGroup = [&](const QString &kind, const QList<NewPinEntry> &oldList,
-                             int count, int defaultStartPin, const QString &prefix) {
-        for (int i = 0; i < count; ++i, ++row) {
-            const NewPinEntry existing = (i < oldList.size())
-                                             ? oldList.at(i)
-                                             : NewPinEntry{
-                                                   defaultStartPin > 0 ? QString::number(defaultStartPin + i) : QString(),
-                                                   QStringLiteral("%1%2").arg(prefix).arg(i),
-                                                   false,
-                                                   QString()};
-
-            auto *typeItem = new QTableWidgetItem(kind);
+    m_pinTable->setRowCount(counts[Inputs] + counts[Outputs] + counts[Pinnodes]);
+    int r = 0;
+    for (int g = 0; g < Groups; ++g) {
+        for (const Row &row : rows[g]) {
+            auto *typeItem = new QTableWidgetItem(kinds[g]);
             typeItem->setFlags(typeItem->flags() & ~Qt::ItemIsEditable);
-            m_pinTable->setItem(row, 0, typeItem);
-            m_pinTable->setItem(row, 1, new QTableWidgetItem(existing.pinNumber));
-            m_pinTable->setItem(row, 2, new QTableWidgetItem(existing.name));
+            m_pinTable->setItem(r, 0, typeItem);
+            auto *numberItem = new QTableWidgetItem(row.entry.pinNumber);
+            numberItem->setData(kPinEditedRole, row.edited);
+            m_pinTable->setItem(r, 1, numberItem);
+            m_pinTable->setItem(r, 2, new QTableWidgetItem(row.entry.name));
 
             auto *lowItem = new QTableWidgetItem();
             lowItem->setFlags(Qt::ItemIsUserCheckable | Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-            lowItem->setCheckState(existing.activeLow ? Qt::Checked : Qt::Unchecked);
-            m_pinTable->setItem(row, 3, lowItem);
+            lowItem->setCheckState(row.entry.activeLow ? Qt::Checked : Qt::Unchecked);
+            m_pinTable->setItem(r, 3, lowItem);
 
-            m_pinTable->setItem(row, 4, new QTableWidgetItem(existing.comment));
+            m_pinTable->setItem(r, 4, new QTableWidgetItem(row.entry.comment));
+            ++r;
         }
-    };
-
-    populateGroup(QStringLiteral("Input"), prev.inputs, nIn, 1, QStringLiteral("in"));
-    populateGroup(QStringLiteral("Output"), prev.outputs, nOut, 12, QStringLiteral("out"));
-    populateGroup(QStringLiteral("Pinnode"), prev.pinnodes, nNode, 0, QStringLiteral("node"));
-
+    }
     m_pinTable->blockSignals(false);
     updatePreview();
+}
+
+void NewDesignDialog::defaultPinNumbers(const DeviceInfo &device, int inputs, int outputs,
+                                        const QSet<int> &taken, QStringList *inputPins,
+                                        QStringList *outputPins) {
+    QList<int> plainInputs, clockInputs, outputPinsFirst, outputPinsLater;
+    for (const DevicePin &p : device.pinRoles) {
+        if (taken.contains(p.pin) || (p.roles & DevicePinReserved)) continue;
+        if (p.roles & DevicePinOutput) {
+            // The template's equations are combinational.
+            ((p.roles & DevicePinCombinational) ? outputPinsFirst : outputPinsLater).append(p.pin);
+        } else if (p.roles & DevicePinInput) {
+            ((p.roles & DevicePinClock) ? clockInputs : plainInputs).append(p.pin);
+        }
+    }
+    const QList<int> outputOrder = outputPinsFirst + outputPinsLater;
+    QSet<int> used;
+    outputPins->clear();
+    for (int i = 0; i < outputs; ++i) {
+        if (i < outputOrder.size()) {
+            used.insert(outputOrder.at(i));
+            outputPins->append(QString::number(outputOrder.at(i)));
+        } else {
+            outputPins->append(QString());
+        }
+    }
+    QList<int> inputOrder = plainInputs + clockInputs;
+    for (const DevicePin &p : device.pinRoles) {
+        if ((p.roles & DevicePinOutput) && (p.roles & DevicePinInput) && !used.contains(p.pin) &&
+            !taken.contains(p.pin)) {
+            inputOrder.append(p.pin);
+        }
+    }
+    inputPins->clear();
+    for (int i = 0; i < inputs; ++i) {
+        inputPins->append(i < inputOrder.size() ? QString::number(inputOrder.at(i)) : QString());
+    }
 }
 
 NewDesignSpec NewDesignDialog::spec() const {

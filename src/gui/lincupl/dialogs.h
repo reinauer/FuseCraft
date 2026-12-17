@@ -6,6 +6,7 @@
 #include <QDialog>
 #include <QHash>
 #include <QList>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <functional>
@@ -128,6 +129,15 @@ public:
     static QString moduleName(const NewDesignSpec &spec);
     // Pins that need a package pin number in the language but have none.
     static QStringList unnumberedPins(const NewDesignSpec &spec);
+    // The default pin numbers of `inputs` input and `outputs` output pins on
+    // a device, from the roles of its pins in the device library: inputs
+    // take the input-only pins (clock and enable inputs last), then the
+    // input/output pins the outputs leave; outputs take the pins with a
+    // macrocell. Pins in `taken`, power, ground and reserved pins are left
+    // out; a pin without a suitable package pin gets an empty number.
+    static void defaultPinNumbers(const DeviceInfo &device, int inputs, int outputs,
+                                  const QSet<int> &taken, QStringList *inputPins,
+                                  QStringList *outputPins);
 
 public slots:
     void accept() override;

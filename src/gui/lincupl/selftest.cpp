@@ -43,6 +43,7 @@
 #include <QPlainTextEdit>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTableWidget>
 #include <QMap>
@@ -929,6 +930,83 @@ bool checkNewProjectCompiles(MainWindow &win, const QString &folder, const NewDe
     return result;
 }
 
+// The pins of a File > New Project dialog for `device` with `outputs`
+// outputs, numbered by the dialog.
+NewDesignSpec newProjectDefaults(DeviceLibrary &library, const QString &device, int outputs) {
+    NewDesignDialog dialog(&library, QDir::tempPath());
+    auto *deviceEdit = dialog.findChild<QLineEdit *>(QStringLiteral("NewProjectDevice"));
+    auto *outputCount = dialog.findChild<QSpinBox *>(QStringLiteral("NewProjectOutputs"));
+    if (!deviceEdit || !outputCount) return NewDesignSpec();
+    outputCount->setValue(outputs);
+    deviceEdit->setText(device);
+    return dialog.spec();
+}
+
+// The default numbers are distinct package pins of the device that can be
+// inputs and outputs, never power, ground or reserved pins.
+bool checkDefaultPins(DeviceLibrary &library, const NewDesignSpec &spec, const QList<int> &power) {
+    const DeviceInfo device = library.findDevice(spec.device);
+    QHash<int, unsigned> roles;
+    for (const DevicePin &p : device.pinRoles) roles.insert(p.pin, p.roles);
+    QSet<int> seen;
+    QStringList numbers[2];
+    bool ok = device.isValid() && !spec.inputs.isEmpty() && !spec.outputs.isEmpty();
+    auto take = [&](const NewPinEntry &e, unsigned role) {
+        numbers[role == DevicePinOutput] << e.pinNumber;
+        bool numeric = false;
+        const int pin = e.pinNumber.toInt(&numeric);
+        ok &= numeric && !seen.contains(pin) && !power.contains(pin) &&
+              (roles.value(pin) & role) && !(roles.value(pin) & DevicePinReserved);
+        seen.insert(pin);
+    };
+    for (const NewPinEntry &e : spec.inputs) take(e, DevicePinInput);
+    for (const NewPinEntry &e : spec.outputs) take(e, DevicePinOutput);
+    const QByteArray desc = QStringLiteral("New Project numbers the pins of %1 from its pin roles (in %2, out %3)")
+                                .arg(spec.device, numbers[0].join(QLatin1Char(',')),
+                                     numbers[1].join(QLatin1Char(',')))
+                                .toUtf8();
+    return check(ok, desc.constData());
+}
+
+// A number the user typed stays when the device or the counts change; the
+// others are numbered anew. Pins the device lacks are left without number.
+bool checkNewProjectPinEdits(DeviceLibrary &library) {
+    NewDesignDialog dialog(&library, QDir::tempPath());
+    auto *deviceEdit = dialog.findChild<QLineEdit *>(QStringLiteral("NewProjectDevice"));
+    auto *inputCount = dialog.findChild<QSpinBox *>(QStringLiteral("NewProjectInputs"));
+    auto *table = dialog.findChild<QTableWidget *>(QStringLiteral("NewProjectPinTable"));
+    if (!check(deviceEdit && inputCount && table, "New Project dialog has its device and pin table")) {
+        return false;
+    }
+    deviceEdit->setText(QStringLiteral("g22v10"));
+    const QString g22v10Input = dialog.spec().inputs.value(1).pinNumber;
+    table->item(0, 1)->setText(QStringLiteral("5"));
+    deviceEdit->setText(QStringLiteral("g16v8a"));
+    NewDesignSpec s = dialog.spec();
+    const NewDesignSpec fresh = newProjectDefaults(library, QStringLiteral("g16v8a"), 1);
+    bool ok = check(s.inputs.size() == 2 && s.inputs[0].pinNumber == QStringLiteral("5") &&
+                        !s.inputs[1].pinNumber.isEmpty() && s.inputs[1].pinNumber != QStringLiteral("5") &&
+                        s.outputs.size() == 1 && s.outputs[0].pinNumber == fresh.outputs.value(0).pinNumber &&
+                        !s.outputs[0].pinNumber.isEmpty(),
+                    "A pin number typed in New Project survives a change of device",
+                    QStringLiteral("g22v10 in1 %1; g16v8a %2, %3 -> %4")
+                        .arg(g22v10Input, s.inputs.value(0).pinNumber, s.inputs.value(1).pinNumber,
+                             s.outputs.value(0).pinNumber));
+    inputCount->setValue(3);
+    s = dialog.spec();
+    ok &= check(s.inputs.size() == 3 && s.inputs[0].pinNumber == QStringLiteral("5") &&
+                    !s.inputs[2].pinNumber.isEmpty() && s.inputs[2].pinNumber != QStringLiteral("5"),
+                "A pin number typed in New Project survives a change of the pin count");
+    inputCount->setValue(30);
+    s = dialog.spec();
+    s.language = NewDesignLanguage::Palasm;
+    const QStringList missing = NewDesignDialog::unnumberedPins(s);
+    ok &= check(s.inputs.size() == 30 && s.inputs[29].pinNumber.isEmpty() && !missing.isEmpty() &&
+                    !missing.contains(QStringLiteral("in0")),
+                "New Project leaves pins the device lacks without a number", missing.join(QStringLiteral(", ")));
+    return ok;
+}
+
 // The design of each language declares the pins of the dialog: the CUPL
 // text is that of the PLD wizard, byte for byte.
 bool checkNewProjectTemplates() {
@@ -1031,6 +1109,7 @@ bool checkNewProjectTemplates() {
                 "New Project makes the design name a module or entity name", vhdlName);
 
     // The dialog: the language is chosen on the page of the device and pins.
+    // Without a device library it cannot know the pins and numbers none.
     NewDesignDialog dialog(nullptr, QDir::tempPath());
     auto *language = dialog.findChild<QComboBox *>(QStringLiteral("NewProjectLanguage"));
     auto *preview = dialog.findChild<QPlainTextEdit *>(QStringLiteral("NewProjectPreview"));
@@ -1045,7 +1124,7 @@ bool checkNewProjectTemplates() {
         language->setCurrentIndex(language->findText(QStringLiteral("VHDL")));
         ok &= check(dialog.spec().language == NewDesignLanguage::Vhdl &&
                         preview->toPlainText().contains(QStringLiteral("entity NewDesign is")) &&
-                        pinText->isVisibleTo(&dialog) && pinText->toPlainText().contains(QStringLiteral("in0 : 1")) &&
+                        pinText->isVisibleTo(&dialog) && pinText->toPlainText().contains(QStringLiteral("# in0 : (choose a package pin)")) &&
                         file->text().endsWith(QStringLiteral("/gates.vhd")),
                     "Choosing VHDL previews an entity and its pin constraints", file->text());
         language->setCurrentIndex(language->findText(QStringLiteral("ABEL-HDL")));
@@ -1863,29 +1942,29 @@ int run() {
             }
         }
 
-        // 7d. File > New Project: each language's template compiles for a
-        // PLD and a CPLD its flow supports. Verilog and VHDL need Yosys and
-        // GHDL, as the RTL workflows below.
+        // 7d. File > New Project: each language's template compiles for
+        // the g22v10, the g16v8a and, but PALASM, a CPLD. Verilog and VHDL
+        // need Yosys and GHDL, as the RTL workflows below.
         {
             const QString previousProject = win.projectPath();
             win.closeProject();
             QTemporaryDir newDir;
-            NewDesignSpec spec;
-            spec.inputs = {{QStringLiteral("2"), QStringLiteral("a"), false, QStringLiteral("Input A")},
-                           {QStringLiteral("3"), QStringLiteral("b"), true, QString()}};
-            spec.outputs = {{QStringLiteral("23"), QStringLiteral("y"), false, QStringLiteral("AND Output")},
-                            {QStringLiteral("22"), QStringLiteral("z"), true, QString()}};
-            NewDesignSpec small = spec;
-            small.device = QStringLiteral("g16v8a");
-            small.outputs[0].pinNumber = QStringLiteral("19");
-            small.outputs[1].pinNumber = QStringLiteral("18");
-            NewDesignSpec cpld = spec;
-            cpld.device = QStringLiteral("f1504plcc44");
-            cpld.inputs[0].pinNumber = QStringLiteral("4");
-            cpld.inputs[1].pinNumber = QStringLiteral("5");
-            cpld.outputs[0].pinNumber = QStringLiteral("24");
-            cpld.outputs[1].pinNumber = QStringLiteral("25");
-            spec.device = QStringLiteral("g22v10");
+            // The pin numbers are the dialog's defaults for each device:
+            // none on power, ground or reserved pins.
+            DeviceLibrary &library = win.deviceLibrary();
+            auto design = [&](const QString &device, const QList<int> &power) {
+                NewDesignSpec s = newProjectDefaults(library, device, 2);
+                allOk &= checkDefaultPins(library, s, power);
+                s.inputs = {{s.inputs.value(0).pinNumber, QStringLiteral("a"), false, QStringLiteral("Input A")},
+                            {s.inputs.value(1).pinNumber, QStringLiteral("b"), true, QString()}};
+                s.outputs = {{s.outputs.value(0).pinNumber, QStringLiteral("y"), false, QStringLiteral("AND Output")},
+                             {s.outputs.value(1).pinNumber, QStringLiteral("z"), true, QString()}};
+                return s;
+            };
+            NewDesignSpec spec = design(QStringLiteral("g22v10"), {12, 24});
+            const NewDesignSpec small = design(QStringLiteral("g16v8a"), {10, 20});
+            const NewDesignSpec cpld = design(QStringLiteral("f1504plcc44"), {3, 10, 15, 22, 23, 30, 35, 42});
+            allOk &= checkNewProjectPinEdits(library);
             struct Case { NewDesignLanguage language; bool run; };
             const Case cases[] = {
                 {NewDesignLanguage::Cupl, true},
@@ -1898,10 +1977,14 @@ int run() {
                 if (!c.run || !newDir.isValid()) continue;
                 spec.language = c.language;
                 allOk &= checkNewProjectCompiles(win, newDir.path(), spec);
+                NewDesignSpec gal = small;
+                gal.language = c.language;
+                allOk &= checkNewProjectCompiles(win, newDir.path(), gal);
                 // PALASM covers PALs and GALs; the others also fit CPLDs.
-                NewDesignSpec second = c.language == NewDesignLanguage::Palasm ? small : cpld;
-                second.language = c.language;
-                allOk &= checkNewProjectCompiles(win, newDir.path(), second);
+                if (c.language == NewDesignLanguage::Palasm) continue;
+                NewDesignSpec fitted = cpld;
+                fitted.language = c.language;
+                allOk &= checkNewProjectCompiles(win, newDir.path(), fitted);
             }
             if (!previousProject.isEmpty()) win.openProject(previousProject);
         }

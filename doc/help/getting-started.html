@@ -116,6 +116,13 @@ shows them as waveforms, lets you edit them and runs the simulator.</p>
 part number, date, revision, designer, company, assembly and location),
 its <b>Language</b> and <b>Device</b>, and its input pins, output pins and
 pinnodes with their pin numbers, active-low marks and descriptions.  The
+pin numbers start out as pins of the device that can take the signal:
+inputs go to the dedicated input pins first (clock and output enable
+pins last), then to input/output pins; outputs go to pins with a
+macrocell; power, ground and reserved pins are never used, nor are
+pinnodes given a number.  Choosing another device or changing the
+counts numbers the pins again, except those whose number you typed.
+Pins the device has no room for are left without a number.  The
 preview shows the design as it will be written.  The languages are:</p>
 <ul>
 <li><b>CUPL</b>: a <tt>.pld</tt> file with the header, the
