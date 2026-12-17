@@ -33,10 +33,17 @@ struct VerilogProject {
     static bool isPalasm(const QString &path);
     // An ABEL-HDL module (.abl) that cupl translates; see doc/abel.md.
     static bool isAbel(const QString &path);
-    // A PALASM or ABEL-HDL source: cupl writes its CUPL text next to it.
+    // A GALasm (galette) source that cupl translates; see doc/galasm.md.
+    // It is a .pld file whose first line that is not blank or a ';' comment
+    // names the GAL, as cupl recognises it.
+    static bool isGalasm(const QString &path);
+    static bool isGalasmText(const QByteArray &text);
+    // A PALASM, GALasm or ABEL-HDL source: cupl writes its CUPL text next to it.
     static bool isTranslated(const QString &path);
+    // "PALASM", "GALasm" or "ABEL-HDL" for a translated source.
+    static QString translatedLanguage(const QString &path);
     // The CUPL text cupl compiles for a design: <name>.synth for RTL and
-    // ABEL-HDL sources, <name>.cupl for PALASM, else the design itself.
+    // ABEL-HDL sources, <name>.cupl for PALASM and GALasm, else the design itself.
     static QString cuplText(const QString &source);
     static QString companion(const QString &source, const QString &suffix);
     static VerilogProject defaults(const QString &source);

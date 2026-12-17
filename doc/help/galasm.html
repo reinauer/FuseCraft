@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GALasm designs</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="nav"><a href="index.html">Help</a></p>
+<h1>GALasm designs</h1>
+
+<p>cupl compiles GALasm designs, the source format of GALasm and
+galette, for the GAL16V8, GAL20V8, GAL22V10 and GAL20RA10.  It
+translates the design into CUPL source, <tt>design.cupl</tt> next to the
+source, and compiles that with the usual phases, so the JEDEC file, the
+<a href="output-files.html">other outputs</a> and the simulator work as
+they do for a CUPL design.  In LinCUPL a GALasm source opens, highlights
+and compiles like a CUPL source.</p>
+<pre class="shell">cupl -ja decoder.pld            # the GAL of the first line
+cupl -ja g16v8a decoder.pld     # or the device on the command line</pre>
+
+<h2 id="detect">Telling GALasm from CUPL</h2>
+<p>GALasm sources use the <tt>.pld</tt> extension, as CUPL sources do.
+A <tt>.pld</tt> file is a GALasm source when its first line that is
+neither blank nor a <tt>;</tt> comment names one of the four GALs and
+holds nothing else (a <tt>;</tt> comment may follow).  No CUPL source
+starts that way.</p>
+
+<h2 id="design">A design</h2>
+<pre>GAL16V8
+Decoder1        ; the signature: the first 8 bytes of this line
+
+A15 A14 A13 /AS RW  NC  NC  NC  NC  GND
+NC  /ROM /RAM /IO Y1 NC NC NC NC  VCC
+
+ROM = A15 * A14 * AS            ; active low, as the pin list says
+RAM = /A15 * AS
+/IO = A15 * /A14 * AS
+    + RW                        ; an equation goes on while an operator follows
+Y1  = A13 + /RW
+
+DESCRIPTION
+Address decoder.</pre>
+<p>The line after the GAL is the signature: its first 8 bytes become the
+<tt>PartNo</tt> of the CUPL source and the user signature of the JEDEC
+file.  Then come the pin names, one for each pin in pin order, over any
+number of lines: <tt>NC</tt> for a pin that is not connected,
+<tt>GND</tt> and <tt>VCC</tt> for the supply pins.  Names are case
+sensitive; a name that is a CUPL keyword gets a trailing underscore in
+the CUPL source.  Everything after <tt>DESCRIPTION</tt> is text.  A
+<tt>;</tt> starts a comment.</p>
+
+<h2 id="equations">Equations</h2>
+<p>An equation is a target, <tt>=</tt> and a sum of products of pin
+names with <tt>/</tt> or <tt>!</tt> (NOT), <tt>*</tt> or <tt>&amp;</tt>
+(AND) and <tt>+</tt> or <tt>#</tt> (OR), without parentheses.
+<tt>VCC</tt> and <tt>GND</tt> stand alone on the right side.  An equation
+ends where a term is not followed by an operator.</p>
+<table>
+<tr><th>GALasm</th><th>CUPL</th><th>Meaning</th></tr>
+<tr><td><tt>Y = ...</tt></td><td><tt>Y = ...;</tt></td><td>output, always enabled</td></tr>
+<tr><td><tt>Y.T = ...</tt></td><td><tt>Y = ...;</tt></td><td>tristate output</td></tr>
+<tr><td><tt>Q.R = ...</tt></td><td><tt>Q.d = ...;</tt></td><td>registered output</td></tr>
+<tr><td><tt>Y.E = ...</tt></td><td><tt>Y.oe = ...;</tt></td><td>output enable of a <tt>.T</tt> or <tt>.R</tt> output</td></tr>
+<tr><td><tt>Q.CLK</tt>, <tt>Q.ARST</tt>, <tt>Q.APRST</tt></td><td><tt>Q.ck</tt>, <tt>Q.ar</tt>, <tt>Q.ap</tt></td><td>clock, reset and preset of a GAL20RA10 register</td></tr>
+<tr><td><tt>AR = ...</tt>, <tt>SP = ...</tt></td><td><tt>Q.ar</tt>, <tt>Q.sp</tt> of every register</td><td>GAL22V10 reset and synchronous preset</td></tr>
+</table>
+
+<h2 id="polarity">Polarity</h2>
+<p>A slash in front of a name in the pin list makes the pin active low,
+as <tt>PIN n = !X;</tt> does in CUPL; a slash on the left side of an
+equation complements it.  On the GAL22V10 the feedback of a registered
+output is the register, in front of the output's polarity: for an
+active-low register the term is the complement of the pin, and the CUPL
+source writes it with a <tt>!</tt>.  The other GALs read their outputs at
+the pin.</p>
+
+<h2 id="devices">Devices</h2>
+<table>
+<tr><th>First line</th><th>CUPL device</th><th>Pins that cannot be terms</th></tr>
+<tr><td><tt>GAL16V8</tt></td><td><tt>g16v8</tt></td><td>complex mode: 12, 19; registered mode: 1, 11</td></tr>
+<tr><td><tt>GAL20V8</tt></td><td><tt>g20v8</tt></td><td>complex mode: 15, 22; registered mode: 1, 13</td></tr>
+<tr><td><tt>GAL22V10</tt></td><td><tt>g22v10</tt></td><td>none</td></tr>
+<tr><td><tt>GAL20RA10</tt></td><td><tt>g20ra10</tt></td><td>1 (/PL), 13 (/OE)</td></tr>
+</table>
+<p>The mode of a GAL16V8 or GAL20V8 follows GALasm: registered with a
+<tt>.R</tt> output, else complex with a <tt>.T</tt> output or a term on
+the middle pins, else simple.  Errors name the line and column of the
+GALasm source, and LinCUPL moves to them.</p>
+</body>
+</html>

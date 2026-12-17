@@ -361,7 +361,7 @@ QList<DiagnosticItem> ErrorCatalog::parseToolOutput(const QString &toolOutput,
         QStringLiteral(R"(^(.+?)\.(v|sv|vh|svh):(\d+)(?:\.(\d+)(?:-\d+\.\d+)?)?:\s*(ERROR|Warning):\s*(.*)$)"),
         QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression vhdlLocation(
-        QStringLiteral(R"(^(.+\.(?:vhd|vhdl|pds|abl)):(\d+)(?::(\d+))?:\s*(?:(warning|error|note):\s*)?(.*)$)"),
+        QStringLiteral(R"(^(.+\.(?:vhd|vhdl|pds|abl|pld)):(\d+)(?::(\d+))?:\s*(?:(warning|error|note):\s*)?(.*)$)"),
         QRegularExpression::CaseInsensitiveOption);
 
     int lastSrcLine = 0;

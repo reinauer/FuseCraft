@@ -3,7 +3,8 @@
 // Syntax highlighting for CUPL design files (.pld, macro files), simulator
 // input files (.si) and the listings made from them (.lst, .so), shared by
 // LinCUPL and LinSim, and for the other design languages LinCUPL compiles:
-// Verilog, VHDL, ABEL-HDL (.abl) and PALASM (.pds).
+// Verilog, VHDL, ABEL-HDL (.abl), PALASM (.pds) and GALasm (.pld files
+// whose first line names the GAL).
 //
 // Each line is scanned once, left to right, so a word is coloured by what
 // it is in context: keywords inside comments or strings stay comments or
@@ -14,7 +15,8 @@
 // src/cupl/preprocess.c), the simulator (src/sim/parse.c) and the pin
 // extensions defined in the Atmel.dl and cupl.dl device libraries.  The
 // ABEL-HDL words are those of src/cupl/abel_lex.c, abel_parse.c and
-// abel_logic.c, the PALASM words those of src/cupl/palasm.c.
+// abel_logic.c, the PALASM words those of src/cupl/palasm.c and the GALasm
+// words those of src/cupl/galasm.c.
 
 #include <QString>
 #include <QSyntaxHighlighter>
@@ -28,6 +30,7 @@ public:
         Vhdl,       // VHDL sources
         Abel,       // ABEL-HDL sources
         Palasm,     // PALASM sources
+        Galasm,     // GALasm (galette) sources
         Pld,        // design and macro files, .doc and .sim files
         Si,         // simulator input
         PldListing, // compiler listing (.lst)
@@ -43,8 +46,9 @@ public:
     explicit CuplHighlighter(QTextDocument *parent, Language language = Language::Pld,
                              Theme theme = Theme::Auto);
 
-    // The language a file is highlighted as, from its extension; a file
-    // without a name is taken to be a new design.
+    // The language a file is highlighted as, from its extension (and for a
+    // .pld file its first line, which names the GAL in a GALasm source); a
+    // file without a name is taken to be a new design.
     static Language languageForFile(const QString &filePath);
 
     void setLanguage(Language language);
@@ -63,6 +67,7 @@ private:
     int scanVhdl(const QString &text, int state);
     int scanAbel(const QString &text, int state);
     int scanPalasm(const QString &text, int state);
+    int scanGalasm(const QString &text, int state);
     int scanSource(const QString &text, int pos, int state, bool si);
     int scanVectors(const QString &text, int pos, int state);
     int scanComment(const QString &text, int pos, int state);

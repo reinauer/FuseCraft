@@ -18,4 +18,20 @@
     <comment>PALASM source</comment>
     <glob pattern="*.pds"/>
   </mime-type>
+  <!-- GALasm (galette) sources share .pld with CUPL; their first line names
+       the GAL. Leading comments are not matched here; cupl reads them all. -->
+  <mime-type type="text/x-galasm">
+    <sub-class-of type="text/x-cupl"/>
+    <comment>GALasm source</comment>
+    <magic priority="60">
+      <match type="string" offset="0" value="GAL16V8\n"/>
+      <match type="string" offset="0" value="GAL16V8\r"/>
+      <match type="string" offset="0" value="GAL20V8\n"/>
+      <match type="string" offset="0" value="GAL20V8\r"/>
+      <match type="string" offset="0" value="GAL22V10\n"/>
+      <match type="string" offset="0" value="GAL22V10\r"/>
+      <match type="string" offset="0" value="GAL20RA10\n"/>
+      <match type="string" offset="0" value="GAL20RA10\r"/>
+    </magic>
+  </mime-type>
 </mime-info>

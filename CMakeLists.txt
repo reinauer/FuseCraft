@@ -85,6 +85,7 @@ set(LINCUPL_PHASE_SOURCES
     src/cupl/abel_emit.c
     src/cupl/rtl_edif.c
     src/cupl/palasm.c
+    src/cupl/galasm.c
     src/cupl/preprocess.c
     src/cupl/parse.c
     src/cupl/parse_tokens.c
@@ -707,6 +708,14 @@ add_test(NAME palasm_input COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/palasm_input.py"
     --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl")
 set_tests_properties(palasm_input PROPERTIES TIMEOUT 120)
+add_executable(galasm_detect_test tests/galasm_detect.c src/cupl/galasm.c)
+target_link_libraries(galasm_detect_test PRIVATE lincupl_shared)
+target_include_directories(galasm_detect_test PRIVATE include)
+add_test(NAME galasm_input COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/galasm_input.py"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl"
+    --detect "$<TARGET_FILE:galasm_detect_test>")
+set_tests_properties(galasm_input PROPERTIES TIMEOUT 300)
 add_test(NAME csim_physical_pins COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_physical_pins.py"
     "$<TARGET_FILE_DIR:cupl>" "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl")

@@ -1,4 +1,5 @@
 #include "cupl_highlighter.h"
+#include "../lincupl/verilog_project.h"
 
 #include <QEvent>
 #include <QFileInfo>
@@ -17,7 +18,9 @@ enum : int {
     kInResults = 4,     // .so: after the first ===== line
     kPalEquations = 8,  // .pds: after EQUATIONS (or a STATE segment)
     kPalSimulation = 16,    // .pds: after SIMULATION
-    kPalDescription = 32    // .pds: after DESCRIPTION, which is free text
+    kPalDescription = 32,   // .pds and GALasm: after DESCRIPTION, which is free text
+    kGalSignature = 64,     // GALasm: the line after the GAL is the signature
+    kGalBody = 128          // GALasm: pins and equations
 };
 
 using WordSet = QSet<QString>;
@@ -236,6 +239,7 @@ CuplHighlighter::Language CuplHighlighter::languageForFile(const QString &filePa
     if (ext == "vhd" || ext == "vhdl") return Language::Vhdl;
     if (ext == QLatin1String("abl")) return Language::Abel;
     if (ext == QLatin1String("pds")) return Language::Palasm;
+    if (ext == QLatin1String("pld") && VerilogProject::isGalasm(filePath)) return Language::Galasm;
     if (ext == QLatin1String("si")) {
         return Language::Si;
     }
@@ -537,6 +541,9 @@ void CuplHighlighter::highlightBlock(const QString &text) {
         break;
     case Language::Palasm:
         setCurrentBlockState(scanPalasm(text, state));
+        break;
+    case Language::Galasm:
+        setCurrentBlockState(scanGalasm(text, state));
         break;
     case Language::Pld:
         setCurrentBlockState(scanSource(text, 0, state, false));
@@ -880,6 +887,62 @@ int CuplHighlighter::scanPalasm(const QString &text, int state) {
             format = &m_assign;
         } else if (c == QLatin1Char('-') && next == QLatin1Char('>')) {
             end = pos + 2;
+            format = &m_assign;
+        }
+        if (format != nullptr) setFormat(pos, end - pos, *format);
+        pos = end;
+    }
+    return state;
+}
+
+// GALasm, as src/cupl/galasm.c reads it: ';' starts a comment that ends
+// with the line; the first other line names the GAL and the next one is
+// the signature, all of whose characters count; then come the pin names
+// and the equations, and DESCRIPTION ends the design.
+int CuplHighlighter::scanGalasm(const QString &text, int state) {
+    static const WordSet suffixes = {"T", "R", "E", "CLK", "ARST", "APRST"};
+    const int n = text.size();
+    if (state & kPalDescription) {
+        setFormat(0, n, m_comment);
+        return state;
+    }
+    if (state & kGalSignature) {
+        setFormat(0, n, m_string);
+        return kGalBody;
+    }
+    int comment = text.indexOf(QLatin1Char(';'));
+    if (comment < 0) comment = n;
+    else setFormat(comment, n - comment, m_comment);
+    int pos = skipSpaces(text, 0);
+    if (!(state & kGalBody)) {
+        if (pos >= comment) return 0;
+        setFormat(pos, wordEnd(text, pos) - pos, m_header);
+        return kGalSignature;
+    }
+    while (pos < comment) {
+        const QChar c = text[pos];
+        int end = pos + 1;
+        const QTextCharFormat *format = nullptr;
+        if (isWordChar(c)) {
+            end = wordEnd(text, pos);
+            const QString word = text.mid(pos, end - pos);
+            if (word.startsWith(QLatin1String("DESCRIPTION"))) {
+                setFormat(pos, 11, m_keyword);
+                if (11 < n - pos) setFormat(pos + 11, n - pos - 11, m_comment);
+                return state | kPalDescription;
+            }
+            if (word == QLatin1String("VCC") || word == QLatin1String("GND")) format = &m_number;
+            else if (word == QLatin1String("NC") || word == QLatin1String("AR") ||
+                     word == QLatin1String("SP")) format = &m_keyword;
+        } else if (c == QLatin1Char('.') && pos > 0 && isWordChar(text[pos - 1])) {
+            end = pos + 1;
+            while (end < comment && text[end].isLetter()) ++end;
+            if (suffixes.contains(text.mid(pos + 1, end - pos - 1)) ||
+                (end > pos + 1 && QStringLiteral("TRE").contains(text[pos + 1])))
+                format = &m_extension;
+        } else if (QStringLiteral("/!*&+#").contains(c)) {
+            format = &m_logic;
+        } else if (c == QLatin1Char('=')) {
             format = &m_assign;
         }
         if (format != nullptr) setFormat(pos, end - pos, *format);

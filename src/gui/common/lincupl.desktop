@@ -7,5 +7,5 @@ Exec=lincupl %F
 Icon=lincupl
 Terminal=false
 Categories=Development;IDE;Electronics;
-Keywords=CUPL;ABEL;PALASM;PLD;CPLD;GAL;JEDEC;
-MimeType=text/x-cupl;text/x-abel;text/x-palasm;text/x-verilog;text/x-svsrc;text/x-vhdl;
+Keywords=CUPL;ABEL;PALASM;GALasm;PLD;CPLD;GAL;JEDEC;
+MimeType=text/x-cupl;text/x-galasm;text/x-abel;text/x-palasm;text/x-verilog;text/x-svsrc;text/x-vhdl;
