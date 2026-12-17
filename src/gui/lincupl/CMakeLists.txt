@@ -58,6 +58,9 @@ set(LINCUPL_SOURCES
     mainwindow.cpp
     mainwindow_fonts.cpp
     mainwindow_project.cpp
+    mainwindow_recover.cpp
+    recover_project.h
+    recover_project.cpp
     mainwindow_verilog.cpp
     verilog_project.cpp
     mainwindow_tools.cpp

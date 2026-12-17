@@ -33,6 +33,8 @@ header and the pin declarations written for you, <b>File &gt; New Empty
 PLD</b> for a blank design, or <b>File &gt; Open</b> for an existing one.
 The <a href="#new-project">New Project</a> dialog writes CUPL by default;
 it also writes the same design in Verilog, VHDL, ABEL-HDL or PALASM.
+<b>File &gt; <a href="#from-fuse-map">New Project from JED/POF</a></b>
+recovers a project from a programmed fuse map.
 A design is a text
 file: a <a href="lang-overview.html#header">header</a> naming the design
 and the device, <a href="lang-pins.html">pin declarations</a> and
@@ -145,6 +147,53 @@ GALs; every pin and node needs a number
 <p>A header field that the language has no statement for is written as a
 comment.  Each output gets a placeholder equation, the first the AND of
 the inputs and the others 0, so the new design compiles at once.</p>
+
+<h2 id="from-fuse-map">New Project from JED/POF</h2>
+<p><b>File &gt; New Project from JED/POF</b> turns a programmed fuse map
+(a <tt>.jed</tt> JEDEC file or a <tt>.pof</tt> MAX 7000 programming file)
+back into an editable project, with <tt>jedsim --project</tt>.  The
+dialog asks for:</p>
+<ul>
+<li><b>Fuse map</b>: the <tt>.jed</tt>, <tt>.jedec</tt> or
+<tt>.pof</tt> file.</li>
+<li><b>Project folder</b>: a new or empty folder; by default
+<tt><i>name</i>-recovered</tt> beside the fuse map.  A folder that holds
+files is refused.</li>
+<li><b>Device</b>: only for a map that does not name its device, such as
+a PAL map without a header.  <b>Choose</b> opens the device browser.</li>
+<li><b>Validate</b> (on by default): rebuild the project and prove the
+result equal to the fuse map.</li>
+</ul>
+<p>GAL, PAL and other simple PLDs, ATF150x, MAX 7000 and ispMACH 4000
+(TQFP) maps become CUPL projects (<tt>recovered.pld</tt>; GAL and PAL maps
+also get test vectors in <tt>recovered.si</tt>), XC9500 maps a Xilinx ISE
+project.  The folder also holds a copy of the original map,
+<tt>project.json</tt>, which lists the device, the build steps and the
+device options that were and were not carried over, and
+<tt>validate.py</tt>.</p>
+<p>The validation runs in the background in a report window, which
+<b>Cancel</b> stops.  It runs the build steps of <tt>project.json</tt>
+with the programs that come with LinCUPL, compares the rebuilt map with the
+original with <tt>jedcompare</tt>, and compares their device options with
+<tt>jedsim --options</tt>, as <tt>validate.py</tt> does, so Python is not
+needed.  The result is <b>PASS</b> (equivalent logic and equal options),
+<b>FAIL</b> (a build step failed, the logic differs or an option the
+project cannot set differs), <b>INCONCLUSIVE</b> (no proof within the
+limits of <tt>jedcompare</tt>, with its reason) or <b>NOT RUN</b> (a tool
+is missing, such as Xilinx ISE for an XC9500 project).  It is recorded in
+<tt>project.json</tt>, and the output of every command in
+<tt>validate.log</tt>.  The report lists the device, what was carried
+over and what was not, and the result.  Then the source opens as the
+project, and the test vectors in a tab, where <b>Run &gt; Simulate</b>
+checks them and LinSim shows them.</p>
+<p>A map whose family has no project target (for example CoolRunner-II,
+MAX 9000, or a part without a CUPL entry) gets no project: the report shows
+why, and <b>Export Verilog</b> or <b>Export VHDL</b> writes the logic of the
+map as portable HDL into the folder and opens it.  When jedsim cannot read
+the map, the report shows its message; <b>Choose Device</b> opens the
+dialog again to name the device.  The command-line form and the
+families are described in <tt>doc/jed-tools.md</tt>, under
+<i>Recovering an editable project</i>.</p>
 
 <h2 id="projects">Projects</h2>
 <p>A project is a design: its <tt>.pld</tt> file together with its

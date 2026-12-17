@@ -6,6 +6,7 @@
 #include "dialogs.h"
 #include "error_catalog.h"
 #include "font_settings.h"
+#include "recover_project.h"
 #include "user_tools.h"
 #include "../linsim/SimDocument.h"
 #include "../common/vcd_document.h"
@@ -60,6 +61,10 @@ public:
     // opens it as the project. Verilog and VHDL designs also get their pin
     // constraints and project settings; existing files are not replaced.
     bool createNewProject(const NewDesignSpec &spec, const QString &path, QString *error = nullptr);
+    // File > New Project from JED/POF (mainwindow_recover.cpp): runs
+    // jedsim --project (and the validation) in the background with a report
+    // window, which it returns; the project's source opens when it is done.
+    RecoverReportDialog *startRecoverProject(const RecoverRequest &request);
     bool saveTab(int tabIndex, bool saveAs = false);
     bool saveCurrentTab();
 
@@ -145,6 +150,7 @@ protected:
 private slots:
     // File menu
     void actionNewProject();
+    void actionNewProjectFromFuseMap();
     void actionVerilogSettings();
     void actionOpenProject();
     void actionCloseProject();
@@ -243,6 +249,8 @@ private:
     void addRecentFile(const QString &path);
     void rebuildRecentFilesMenu();
     void addRecentProject(const QString &path);
+    void runRecoverDialog(const RecoverRequest &initial);
+    void finishRecoverProject(RecoverJob *job);
     bool confirmCompileTarget();
     void rememberProjectDeviceOverride();
     QString projectName() const;
