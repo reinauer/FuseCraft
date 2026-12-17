@@ -51,7 +51,7 @@ and [static hosting setup](doc/webcupl-hosting.md).
 | `jedinspect` | Inspects JEDEC fuse maps, prints fuse ranges and compares fuse states; supports JSON output |
 | `jededit` | Sets, clears or toggles fuses and rewrites JEDEC files in canonical form with fresh checksums |
 | `jedcompare` | Checks combinational or sequential JEDEC pin equivalence, also by matching the registers of two maps, and reports counterexamples |
-| `jedsim` | Steps a fuse map or recovers equations, CUPL, Verilog and VHDL. Use `--formats FILE` to check available outputs |
+| `jedsim` | Steps a fuse map or recovers equations, CUPL, PALASM, ABEL-HDL, Verilog and VHDL. Use `--formats FILE` to check available outputs |
 | `jed2atf` | Converts EPM7032, EPM7064 and EPM7128 programming files into fuse maps for the pin-compatible ATF1502, ATF1504 and ATF1508, and proves each result equivalent |
 | `jed2pld` | Converts JEDEC files to CUPL, OPAL, GALasm and other source formats with pin labels and optional strict validation |
 | `jed2svf` | Writes SVF or XSVF files that JTAG players use to program ATF150x, XC9500XL, XC9500 and ispMACH 4000 CPLDs from a fuse map, and the MAX 7000S from its POF, and plays such files back into a fuse map |

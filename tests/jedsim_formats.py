@@ -115,8 +115,10 @@ def boolean():
 
             actual = ''.join('LH'[evaluate('P%d' % meta['pins'][k])] for k in meta['outputs'])
             assert actual == expected, (opts, step, actual, expected)
-    for fmt in ('ahdl', 'abel', 'plusasm'):
+    for fmt in ('ahdl', 'plusasm'):
         run('jedsim', '--equations', '--format=' + fmt, f, expected=2)
+    # without the profile, abel is the same-device ABEL-HDL source
+    assert "device '" in run('jedsim', '--equations', '--format=abel', f)
     source = run('jedsim', '--equations', '--pld', '--profile=portable', f)
     assert re.search(r'Device\s+virtual;', source, re.I)
     Path('portable.pld').write_text(source)
