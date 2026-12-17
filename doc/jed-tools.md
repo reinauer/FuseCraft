@@ -667,6 +667,13 @@ preloads apply to those ten `R<pin>` storage elements.
 The first input assignment settles the power-up inputs. Subsequent
 assignments use csim's binary-vector transition rules: register updates
 are simultaneous, and derived clocks are processed until the circuit settles.
+A clock pin that changes in an assignment changes after the other inputs:
+a register whose data reads the clock pin loads the level from before the
+edge, as for a `C` pulse in csim (the path through the array is slower
+than the clock, and the registers need no hold time). A loop that holds
+an unknown level is settled; one that leaves a known level and finds no
+other is unstable. As for the CPLD loops, one that starts unknown stays
+`X` until its inputs set it.
 Inputs are simultaneous logical levels, without a timing or hazard model.
 By default the comparison starts at power-up. To select other initial
 storage values, first list the storage decoded from each map:
@@ -1569,7 +1576,8 @@ its signal is true.
 
 Inputs start at 0. The first transition settles power-up without a clock
 edge (`clock` settles first when nothing has run yet). Every transition
-prints a line; an output that does not settle is `~X`, a driven output
+prints a line; an output that does not settle is `~X` (one that holds an
+unknown level through its own feedback is settled, `X`), a driven output
 that the device drives too is marked `(conflict)`:
 
 ```text

@@ -72,7 +72,7 @@ def main():
         api('registered', cpld, 2, 5, 4, 0, storage)
 
         loop = compile_map('loop', 'Name loop; Device g22v10;\nPin 2 = a; Pin 23 = y;\ny = !y # a;\n')
-        api('oscillator', loop, 23)
+        api('oscillator', loop, 23, 2)
         comb = compile_map('comb', 'Name comb; Device g22v10;\nPin 2 = a; Pin 3 = b; Pin 23 = y;\n'
                            'y = a & b;\n')
         api('combinational', comb)

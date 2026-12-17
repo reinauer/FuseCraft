@@ -160,8 +160,11 @@ def main():
                               (0,0,0,1,0,0,0),(1,1,0,0,0,0,0),(0,0,0,1,0,0,0)]
                     for ck,a,b,oe,bypass,reset,preset in sequence:
                         value=ck if dp==1 else a;data_value=value^inverse^b
+                        # a register whose data reads the clock pin loads
+                        # the level before the edge
+                        loaded=(previous if dp==1 else a)^inverse^b
                         if preset:state=1
-                        elif ck and not previous:state=0 if reset else data_value
+                        elif ck and not previous:state=0 if reset else loaded
                         previous=ck
                         values=''.join('Z'if not oe else'LH'[(1^data_value^low[i])if bypass else state]for i in range(10))
                         vectors.append(f'{ck}'+(''if dp==1 else str(a))+f'{b}{oe}{bypass}{reset}{preset}'+values)
