@@ -3,6 +3,7 @@
  * data and register feedback stay separate even on a bidirectional pad.
  */
 #include "graph.h"
+#include "source.h"
 #include "../pld/cupl.h"
 #include "sim_export.h"
 #include "platform.h"
@@ -521,9 +522,15 @@ static int virtual_pins(const sim_equations_t *e, eq_metadata_t *meta, char *err
     return 1;
 }
 
+/* Same-device sources in the other languages cupl reads (source.h); they
+ * take the device checks of the CUPL source. */
+enum { SOURCE_PALASM = 100, SOURCE_ABEL };
+
 static int write_equations(FILE *out, const char *path, const char *library, const char *device,
                            unsigned flags, int format, const char *pins, char *error, size_t size)
 {
+    int language = format;
+    if (format == SOURCE_PALASM || format == SOURCE_ABEL) format = SIM_EQ_PLD;
     sim_equations_t e;
     eq_metadata_t meta = {0};
     if (!sim_load_export(NULL, path, library, device, flags, &e, pins, &meta, error, size)) return 0;
@@ -589,7 +596,9 @@ static int write_equations(FILE *out, const char *path, const char *library, con
         snprintf(error, size, "%s requires an external MAPL fitter", e.device);
         ok = 0;
     }
-    if (ok && !print_labeled_equations(out, &e, format, &meta)) {
+    if (ok && language == SOURCE_PALASM) ok = eq_write_palasm(out, &e, error, size);
+    else if (ok && language == SOURCE_ABEL) ok = eq_write_abel(out, &e, library, error, size);
+    else if (ok && !print_labeled_equations(out, &e, format, &meta)) {
         snprintf(error, size, "error writing equations");
         ok = 0;
     }
@@ -632,7 +641,8 @@ int sim_export(FILE *out, const char *path, const char *library, const char *dev
                unsigned flags, const char *format, const char *pins, char *error, size_t size)
 {
     int view = !strcmp(format, "text") ? SIM_EQ_TEXT : !strcmp(format, "json") ? SIM_EQ_JSON :
-               !strcmp(format, "cupl") ? SIM_EQ_PLD : -1;
+               !strcmp(format, "cupl") ? SIM_EQ_PLD : !strcmp(format, "palasm") ? SOURCE_PALASM :
+               !strcmp(format, "abel-native") ? SOURCE_ABEL : -1;
     if (!strcmp(format, "virtual")) view = -2;
     if (view != -1) return write_equations(out, path, library, device, flags, view, pins, error, size);
     graph_t g = {0};

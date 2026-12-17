@@ -143,6 +143,8 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/export/project.c
     src/sim/export/sequence.c
     src/sim/export/hdl.c
+    src/sim/export/palasm.c
+    src/sim/export/abel.c
     src/sim/pld/convert.c
     src/sim/pld/model.c
     src/sim/pld/cupl.c
@@ -1951,6 +1953,9 @@ if(Python3_EXECUTABLE)
     add_test(NAME jedsim_equations
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_equations.py" "$<TARGET_FILE_DIR:jedsim>")
     set_tests_properties(jedsim_equations PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+    add_test(NAME jedsim_sources
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_sources.py" "$<TARGET_FILE_DIR:jedsim>")
+    set_tests_properties(jedsim_sources PROPERTIES TIMEOUT 1200 SKIP_RETURN_CODE 77)
     add_test(NAME jed95_decode
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jed95_decode.py" "$<TARGET_FILE_DIR:jedsim>")
     set_tests_properties(jed95_decode PROPERTIES TIMEOUT 600)

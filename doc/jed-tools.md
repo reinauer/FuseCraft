@@ -1683,6 +1683,8 @@ jedsim --equations --format=verilog board.jed > recovered.v
 jedsim --equations --format=vhdl --pins board.pins board.jed > recovered.vhd
 jedsim --equations --format=opal -a board.jed > recovered.eqn
 jedsim --equations --format=graph-json board.jed > recovered.json
+jedsim --equations --format=palasm board.jed > recovered.pds
+jedsim --equations --format=abel board.jed > recovered.abl
 jedsim --equations --format=abel --profile=portable board.jed > recovered.abl
 jedsim --equations --format=ahdl --profile=portable board.jed > recovered.tdf
 jedsim --equations --format=plusasm --profile=portable board.jed > RECOVER.PLD
@@ -1702,8 +1704,46 @@ Use `jed2pld -o FILE` when replacing an existing source file.
 | `verilog`, `vhdl` | Verilog-2001 module or VHDL-93 entity named `recovered`. These are digital simulation models. Check termination, power, timing and programming options separately |
 | `opal` | Boolean equations. `-a` selects `!`, `&`, `#` and `$` operators |
 | `galette`, `galasm` | GALasm syntax for representable DIP GAL16V8, GAL20V8, GAL22V10 and GAL20RA10 designs |
-| `abel`, `ahdl` | Experimental Boolean source requiring `--profile=portable`. The generic Boolean writers reject pad readback, transparent latches, nonzero initialization and combined asynchronous controls. Vendor compilation is unverified |
+| `palasm` | PALASM for the same PAL or GAL, which `cupl` reads back (see below) |
+| `abel` | ABEL-HDL for the same device, which `cupl` reads back (see below) |
+| `abel --profile=portable`, `ahdl` | Experimental Boolean source requiring `--profile=portable`. The generic Boolean writers reject pad readback, transparent latches, nonzero initialization and combined asynchronous controls. Vendor compilation is unverified |
 | `plusasm` | Portable XEPLD equations for XACT 5.0 FITEQN. Requires `--profile=portable`. Save as `RECOVER.PLD`. Pin identifiers record source positions. The fitter assigns new positions. No VMF or partition constraints are generated |
+
+`palasm` and `abel` write source in the other two languages `cupl`
+reads, for the same device, so that `cupl recovered.pds` or `cupl
+recovered.abl` compiles the logic back: the fuses come out the same, or
+`jedsim --equations` reads the same equations from them, or
+`jedcompare` proves the maps equivalent. `jed2pld --format=palasm` and
+`--format=abel` write the same files (`.pds`, `.abl`).
+
+- `palasm` writes `CHIP name device` with the CUPL device, `PIN`/`NODE`
+  declarations (`/` for active low, `REGISTERED` or `COMBINATORIAL`),
+  `=` and `:=`, `.TRST`, `.CLKF`, `.RSTF` and `.SETF`, and the operators
+  `/ * + :+:` (see [PALASM designs](palasm.md)). It refuses the MACH
+  devices, the CPLDs and the virtual device, and what PALASM has no
+  words for: the pin of a registered output (`.io`) and other read
+  extensions, T, JK and SR flip-flops, latches, clock enables, `.ckmux`,
+  `.oemux`, `.tec`, `.byp`, input registers, intermediate variables and
+  complemented control equations.
+- `abel` writes a module with `device 'g22v10';` (the CUPL device, in
+  lower case), `pin`/`node` declarations with `istype 'reg,invert'`,
+  `'reg,buffer'` or `'com'`, `:=` for D and latch inputs, the dot
+  extensions `.T .J .K .S .R .LH .OE .CLK .AR .AP .SR .SP .CE`, `.PIN` for
+  `.io` and `.FB` for a registered output behind an output enable (see
+  [ABEL-HDL designs](abel.md)). It refuses devices the ABEL-HDL input
+  does not support, `.ckmux`, `.oemux`, `.tec`, `.byp` and other
+  extensions it has no counterpart for, complemented control equations,
+  and active-low registered outputs of the ATF150x and the CPLDs, which
+  the ABEL-HDL input would power up at the other level.
+
+`tests/jedsim_sources.py` round trips the 89 maps of the equation tests
+(the `tests/csim_jed` designs, one design per device family, GAL, ATV,
+ATF150x and PLS maps): PALASM 60 back and 29 refused, ABEL-HDL 75 back
+(one of them only by 500 random sequences, as the state space is too
+large for a proof) and 14 refused. The generic netlist of
+`--format=abel --profile=portable` stays experimental: the ABEL-HDL input
+compiles only 16 of those maps back, because the netlist gives every
+register its own buried node, which PALs and GALs do not have.
 
 The PLUSASM writer supports Boolean nodes and edge-triggered D storage.
 It rejects tristate or open-drain drivers, pad readback, latches, dual-edge

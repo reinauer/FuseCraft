@@ -61,6 +61,7 @@ typedef struct {
     int used;                       /* appears in an expression */
     int controlled;                 /* has a functional equation */
     int declared_registered;        /* REGISTERED in its PIN or NODE declaration */
+    int declared_combinatorial;     /* COMBINATORIAL in its declaration */
 } pal_signal_t;
 
 enum { E_VAR, E_CONST, E_NOT, E_AND, E_OR, E_XOR, E_XNOR };
@@ -652,6 +653,8 @@ static void parse_pin_declaration(pal_t *p, char *rest, int line, const char *li
         upper(word);
         if (strcmp(word, "REGISTERED") == 0 || strcmp(word, "REG") == 0)
             for (int i = first_signal; i < p->nsignals; i++) p->signals[i].declared_registered = 1;
+        if (strcmp(word, "COMBINATORIAL") == 0 || strcmp(word, "COMB") == 0)
+            for (int i = first_signal; i < p->nsignals; i++) p->signals[i].declared_combinatorial = 1;
         int known = 0;
         for (size_t i = 0; i < sizeof(k_storage) / sizeof(k_storage[0]); i++)
             if (strcmp(word, k_storage[i]) == 0) known = 1;
@@ -2090,7 +2093,8 @@ static void parse_equations(pal_t *p)
 
 /* An output that is declared REGISTERED, that is always registered (the
  * PAL16R8 outputs) or that has a clock term is registered also when its
- * equation is written with "=". */
+ * equation is written with "=".  One declared COMBINATORIAL is left to the
+ * device (the registers of the P32R16 banks can be bypassed). */
 static void registered_outputs(pal_t *p)
 {
     const pal_device_t *d = &p->device;
@@ -2103,7 +2107,8 @@ static void registered_outputs(pal_t *p)
         int clocked = 0;
         for (int j = 0; j < p->nequations; j++)
             if (p->equations[j].signal == eq->signal && p->equations[j].kind == EQ_CLKF) clocked = 1;
-        if (((f & registers) && !(f & (UINT64_C(1) << FN_OE))) || clocked || s->declared_registered) {
+        int always = (f & registers) && !(f & (UINT64_C(1) << FN_OE)) && !s->declared_combinatorial;
+        if (always || clocked || s->declared_registered) {
             eq->kind = EQ_REG;
             s->registered = 1;
         }

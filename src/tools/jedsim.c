@@ -75,9 +75,11 @@ static void usage(FILE *out)
                  "--project DIR creates an ATF150x AS project with --equations --pld,\n"
                  "  or an XC9500 ISE project with --format=vhdl or verilog --profile=native.\n"
                  "--profile=portable enables generic abel, ahdl, plusasm and virtual cupl.\n"
+                 "  Without it, abel writes ABEL-HDL for the same device, as palasm PALASM.\n"
                  "--profile=native writes synthesizable XC9500 verilog or vhdl for ISE.\n"
                  "--package CODE qualifies -d PART. HDL uses --profile=portable.\n"
-                 "--format selects text, cupl, json, opal, galette, verilog, vhdl or graph-json.\n"
+                 "--format selects text, cupl, palasm, abel, json, opal, galette, verilog, vhdl\n"
+                 "  or graph-json.\n"
                  "--labels reads NOTE PINS for export. --pins FILE enables labels and overrides names.\n"
                  "-a selects alternate OPAL operators.\n"
                  "--strict requires framed JEDEC, well-formed fields and valid checksums.\n"
@@ -631,7 +633,8 @@ static int export_design(const char *path, const char *library, const char *devi
                          int alternate, int custom, int list)
 {
     static const char *const formats[] = {
-        "text", "json", "cupl", "graph-json", "verilog", "vhdl", "opal", "galette", "abel", "ahdl", "plusasm", "virtual",
+        "text", "json", "cupl", "palasm", "abel-native", "graph-json", "verilog", "vhdl", "opal", "galette",
+        "abel", "ahdl", "plusasm", "virtual",
         "verilog-native", "vhdl-native"
     };
     int any = 0;
@@ -651,6 +654,7 @@ static int export_design(const char *path, const char *library, const char *devi
         }
         if (list) {
             const char *label = !strcmp(target, "virtual") ? "cupl --profile=portable" :
+                                !strcmp(target, "abel-native") ? "abel" :
                                 !strcmp(target, "abel") ? "abel --profile=portable" :
                                 !strcmp(target, "plusasm") ? "plusasm --profile=portable" :
                                 !strcmp(target, "ahdl") ? "ahdl --profile=portable" :
@@ -769,6 +773,9 @@ int main(int argc, char **argv)
         for (size_t i = 0; i <= strlen(package); i++)
             device_name[n+i] = (char)tolower((unsigned char)package[i]);
     }
+    /* abel without a profile is the same-device source of abel.c */
+    if (!strcmp(target, "abel-native")) goto bad_usage;
+    if (!strcmp(target, "abel") && !profile) target = "abel-native";
     int portable_only = !strcmp(target, "plusasm") || !strcmp(target, "abel") || !strcmp(target, "ahdl");
     if (portable_only && !profile) {
         fprintf(stderr, "jedsim: no native %s profile, use --profile=portable\n", target);
