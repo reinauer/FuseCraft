@@ -117,6 +117,11 @@ typedef struct {
 } xdevice_t;
 
 static xdevice_t *chip;
+/* The equations leave open drain to the pad (a project carries it as
+ * the I/O type), instead of OE = OE & !output. */
+static int g_native_drain;
+
+void jed4k_native_drain(int on) { g_native_drain = on; }
 
 static size_t pin_bytes(size_t slots)
 {
@@ -1565,6 +1570,15 @@ static int registered_low(int pin, int low, int named)
     return low;
 }
 
+/* A node whose register powers up high. cupl and machfitr start every
+ * node low, so the PLD writer complements it (sim_max7_complement). */
+static unsigned node_signal(xwalk_t *w, const char *name, const xreg_t *r)
+{
+    unsigned y = eq_signal(w->e, name, "", 0, SIM_EQ_NODE, 0, 0);
+    if (r && r->used && r->init == LV_HIGH) w->e->signals[y].initial = 1;
+    return y;
+}
+
 static unsigned mc_signal(xwalk_t *w, int cell)
 {
     char name[40];
@@ -1575,7 +1589,7 @@ static unsigned mc_signal(xwalk_t *w, int cell)
         return eq_signal(w->e, name, "", (unsigned)pin, SIM_EQ_OUTPUT, low, named);
     }
     mc_name(cell, name, sizeof(name));
-    return eq_signal(w->e, name, "", 0, SIM_EQ_NODE, 0, 0);
+    return node_signal(w, name, chip->mc[cell].comb ? NULL : &chip->reg[cell]);
 }
 
 static unsigned pad_signal(xwalk_t *w, int pin)
@@ -1601,14 +1615,14 @@ static unsigned q_signal(xwalk_t *w, int r)
     char name[40];
     if (g->cell < 0) {
         reg_name(chip, r, name, sizeof(name));
-        return eq_signal(w->e, name, "", 0, SIM_EQ_NODE, 0, 0);
+        return node_signal(w, name, g);
     }
     if (chip->mc_pin[g->cell] && chip->mc[g->cell].comb) {
         char cell[24];
         mc_name(g->cell, cell, sizeof(cell));
         snprintf(name, sizeof(name), "%sQ", cell);
         eq_note(w->e, "A register behind a combinational output is shown as node A_MnQ.");
-        return eq_signal(w->e, name, "", 0, SIM_EQ_NODE, 0, 0);
+        return node_signal(w, name, g);
     }
     return mc_signal(w, g->cell);
 }
@@ -1763,7 +1777,7 @@ void jed4k_equations(sim_equations_t *e)
             y = eq_signal(e, name, "", (unsigned)p, SIM_EQ_OUTPUT, low, named);
             equation(w, y, "", io->out, 1);
         }
-        if (io->drain) {
+        if (io->drain && !g_native_drain) {
             /* an open-drain output drives only its low level */
             unsigned index = e->nequations;
             eq_note(e, "An open-drain output is shown with OE = OE & !output.");
@@ -1808,6 +1822,51 @@ void jed4k_equations(sim_equations_t *e)
 }
 
 /* Export the live gates for the portable formats. */
+/* The device options of the map: the zero hold time and the termination
+ * of all pins (per pin on the ZE), and per used pin the input threshold,
+ * and on an output pin the slew rate and open drain. */
+void jed4k_options(sim_options_t *o)
+{
+    static const char *const pull[] = {
+        [LC4K_PULL_PULLUP] = "pull-up", [LC4K_PULL_PULLDOWN] = "pull-down",
+        [LC4K_PULL_KEEPER] = "keeper", [LC4K_PULL_FLOAT] = "float"
+    };
+    const Lc4kDie *die = chip->die;
+    const Lc4kPackage *package = chip->package;
+    snprintf(o->family, sizeof(o->family), "ispmach4000");
+    sim_option_add(o, "zero-hold", "%s", globalv(LC4K_XF_ZERO_HOLD) ? "off" : "on");
+    if (!die->ze)
+        sim_option_add(o, "termination", "%s", pull[die->pull[globalv(LC4K_XF_PULL) & 3] & 3]);
+    for (int pin = 1; pin <= package->n_pins; pin++) {
+        const Lc4kPin *q = &package->pins[pin - 1];
+        int out = q->kind == LC4K_PAD_IO && chip->output_used[pin];
+        if (!out && !chip->input_used[pin]) continue;
+        int input = q->kind == LC4K_PAD_CLK ? q->index : 4 + q->index, threshold, term;
+        if (q->kind == LC4K_PAD_IO) {
+            threshold = iov(LC4K_IF_THRESHOLD, q->index);
+            term = die->ze ? iov(LC4K_IF_PULL, q->index) : 0;
+        } else if (q->kind == LC4K_PAD_CLK || q->kind == LC4K_PAD_IN) {
+            threshold = lc4k_input_value(chip->fuses, die, LC4K_INF_THRESHOLD, input);
+            term = die->ze ? lc4k_input_value(chip->fuses, die, LC4K_INF_PULL, input) : 0;
+        } else {
+            continue;
+        }
+        char key[40];
+        if (out) {
+            snprintf(key, sizeof(key), "pin %d slew", pin);
+            sim_option_add(o, key, "%s", iov(LC4K_IF_SLEW, q->index) ? "slow" : "fast");
+            snprintf(key, sizeof(key), "pin %d open-drain", pin);
+            sim_option_add(o, key, "%s", iov(LC4K_IF_DRIVE, q->index) ? "off" : "on");
+        }
+        snprintf(key, sizeof(key), "pin %d threshold", pin);
+        sim_option_add(o, key, "%s", threshold ? "low" : "high");
+        if (die->ze) {
+            snprintf(key, sizeof(key), "pin %d termination", pin);
+            sim_option_add(o, key, "%s", pull[die->pull[term & 3] & 3]);
+        }
+    }
+}
+
 void jed4k_graph(graph_t *g)
 {
     static const enum gate kind[] = {

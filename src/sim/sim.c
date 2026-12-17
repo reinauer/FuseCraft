@@ -1223,7 +1223,7 @@ static void collect_options(sim_options_t *o)
 {
     if (jed150x_active()) jed150x_options(o);
     else if (jed95_active()) jed95_options(o);
-    else if (jed4k_active()) snprintf(o->family, sizeof(o->family), "ispmach4000");
+    else if (jed4k_active()) jed4k_options(o);
 }
 
 int sim_load_export(graph_t *graph, const char *path, const char *library, const char *device,

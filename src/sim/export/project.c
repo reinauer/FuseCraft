@@ -375,11 +375,70 @@ static void altera_properties(FILE *out, const sim_equations_t *e, sim_options_t
     }
 }
 
+/* ispMACH 4000: machfitr takes the pad settings from a constraint file
+ * (-lci) and the zero hold time from -sh. Writes the file; returns 1 if
+ * the zero hold time is on. */
+static int lattice_constraints(FILE *out, const sim_equations_t *e, sim_options_t *o)
+{
+    static const char *const pulls[][2] = {
+        {"pull-up", "UP"}, {"pull-down", "DOWN"}, {"keeper", "HOLD"}, {"float", "OFF"}
+    };
+    fputs("; Pad settings read from the fuse map, for machfitr -lci\n[PULLUP]\n", out);
+    for (unsigned i = 0; i < o->count; i++) {
+        unsigned pin;
+        char what[24];
+        const char *name = "Default";
+        if (sscanf(o->items[i].key, "pin %u %23s", &pin, what) == 2) {
+            if (strcmp(what, "termination") || !(name = pin_signal(e, pin))) continue;
+        } else if (strcmp(o->items[i].key, "termination")) {
+            continue;
+        }
+        for (size_t k = 0; k < sizeof(pulls) / sizeof(pulls[0]); k++)
+            if (!strcmp(o->items[i].value, pulls[k][0])) {
+                fprintf(out, "%s = %s;\n", name, pulls[k][1]);
+                o->items[i].carried = 1;
+            }
+    }
+    fputs("[SLEWRATE]\n", out);
+    if (pin_list(NULL, e, o, "slew", "slow", "")) {
+        fputs("SLOW = ", out);
+        pin_list(out, e, o, "slew", "slow", ", ");
+        fputs(";\n", out);
+    }
+    if (pin_list(NULL, e, o, "slew", "fast", "")) {
+        fputs("FAST = ", out);
+        pin_list(out, e, o, "slew", "fast", ", ");
+        fputs(";\n", out);
+    }
+    /* The I/O type gives the threshold (LVCMOS33 high, LVCMOS18 low)
+     * and open drain (_OD). */
+    fputs("[IO TYPES]\n", out);
+    for (unsigned i = 0; i < o->count; i++) {
+        unsigned pin;
+        char what[24], key[40];
+        const char *name;
+        if (sscanf(o->items[i].key, "pin %u %23s", &pin, what) != 2 || !(name = pin_signal(e, pin))) continue;
+        if (!strcmp(what, "slew")) o->items[i].carried = 1;
+        if (strcmp(what, "threshold")) continue;
+        snprintf(key, sizeof(key), "pin %u open-drain", pin);
+        sim_option_t *drain = sim_option_find(o, key);
+        fprintf(out, "%s = LVCMOS%s%s;\n", name, strcmp(o->items[i].value, "low") ? "33" : "18",
+                drain && !strcmp(drain->value, "on") ? "_OD" : "");
+        o->items[i].carried = 1;
+        if (drain) drain->carried = 1;
+    }
+    if (option_is(o, "security", "off")) carry(o, "security");
+    carry(o, "zero-hold");
+    return option_is(o, "zero-hold", "on");
+}
+
 int sim_cupl_project(const char *dest, const char *path, const char *library,
                      const char *device, unsigned flags, const char *pins,
                      const sim_project_env_t *env, char *error, size_t size)
 {
     static const char *const fit[] = {"cupl", "{library}", "-jxm1", "recovered.pld", NULL};
+    static const char *const refit[] = {"machfitr", "recovered.pla", "-lci", "recovered.lci", NULL};
+    static const char *const refit_hold[] = {"machfitr", "recovered.pla", "-lci", "recovered.lci", "-sh", NULL};
     stage_t stage;
     sim_options_t options;
     sim_equations_t e;
@@ -392,7 +451,7 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
         return 0;
     }
     if (!sim_load_options(path, library, device, flags, &options, error, size)) return 0;
-    int max7 = !strcmp(options.family, "max7000");
+    int max7 = !strcmp(options.family, "max7000"), lc4k = !strcmp(options.family, "ispmach4000");
     if (max7 && !sim_library_entry(library, options.device)) {
         /* TODO: a Quartus II 13.0 project (VHDL and a .qsf with the pin
          * locks) for the MAX 7000 parts without a CUPL entry. */
@@ -401,9 +460,13 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
         sim_options_free(&options);
         return 0;
     }
-    /* The ATF150x decoder checks what a project cannot preserve. */
-    if (!sim_load_export(NULL, path, library, device, flags | (max7 ? 0u : SIM_EXPORT_PROJECT),
-                         &e, pins, &meta, error, size)) {
+    /* The ATF150x decoder checks what a project cannot preserve. The
+     * ispMACH 4000 open drain goes to recovered.lci. */
+    jed4k_native_drain(lc4k);
+    int loaded = sim_load_export(NULL, path, library, device, flags | (max7 || lc4k ? 0u : SIM_EXPORT_PROJECT),
+                                 &e, pins, &meta, error, size);
+    jed4k_native_drain(0);
+    if (!loaded) {
         sim_options_free(&options);
         return 0;
     }
@@ -415,9 +478,14 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
             goto done;
         }
     }
-    if (!stage_open(&stage, dest, error, size)) goto done;
     cupl_device_name(&e);
-    if (max7) sim_max7_complement(&e);
+    if (lc4k && !sim_library_entry(library, e.device)) {
+        snprintf(error, size, "%s has no CUPL device entry, so machfitr cannot fit a .pld for it; "
+                 "export HDL with --equations --format=vhdl --profile=portable", e.device);
+        goto done;
+    }
+    if (!stage_open(&stage, dest, error, size)) goto done;
+    if (max7 || lc4k) sim_max7_complement(&e);
     /* The isp mnemonics reserve the JTAG pins (fit150x -str JTAG ON). */
     if (option_is(&options, "jtag", "on") && !strncmp(e.device, "f150", 4) && strlen(e.device) + 3 < sizeof(e.device)) {
         memmove(e.device + 8, e.device + 5, strlen(e.device + 5) + 1);
@@ -427,15 +495,27 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
     FILE *file = fopen(stage_file(&stage, "recovered.pld"), "wb");
     ok = file && print_labeled_equations(file, &e, SIM_EQ_PLD, &meta);
     if (ok && max7) altera_properties(file, &e, &options);
-    else if (ok) atmel_properties(file, &e, &options);
+    else if (ok && !lc4k) atmel_properties(file, &e, &options);
     if (file && (ferror(file) || fclose(file))) ok = 0;
+    int hold = 0;
+    if (ok && lc4k) {
+        FILE *lci = fopen(stage_file(&stage, "recovered.lci"), "wb");
+        ok = lci != NULL;
+        if (ok) hold = lattice_constraints(lci, &e, &options);
+        if (lci && (ferror(lci) || fclose(lci))) ok = 0;
+    }
     manifest_t m = {
         .device = e.device, .target = "cupl", .tool = "LinCUPL", .source = "recovered.pld",
-        .profile = "native", .command = "cupl -jxm1 recovered.pld",
+        .profile = "native",
+        .command = !lc4k ? "cupl -jxm1 recovered.pld" : hold ?
+                   "cupl -jxm1 recovered.pld && machfitr recovered.pla -lci recovered.lci -sh" :
+                   "cupl -jxm1 recovered.pld && machfitr recovered.pla -lci recovered.lci",
         .output = max7 ? "recovered.pof" : "recovered.jed",
         /* The legacy fitter mode can set every option the .pld names:
          * the extended mode cannot turn the pin keeper on. */
-        .environment = max7 ? NULL : "LINCUPL_FIT150X_MODE=legacy", .steps = {fit},
+        .environment = max7 || lc4k ? NULL : "LINCUPL_FIT150X_MODE=legacy",
+        .steps = {fit, lc4k ? (hold ? refit_hold : refit) : NULL},
+        .constraints = lc4k ? "recovered.lci" : NULL,
         .preserved = {"digital logic", "pin assignments", "device options"},
         .warnings = {"Check timing separately"}
     };
