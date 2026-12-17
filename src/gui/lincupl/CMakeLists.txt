@@ -28,6 +28,8 @@ set(LINCUPL_SOURCES
     main.cpp
     ../common/desktop_theme.cpp
     ../common/desktop_theme.h
+    ../common/library_setting.cpp
+    ../common/library_setting.h
     tool_paths.h
     tool_paths.cpp
     command_line_tools.h

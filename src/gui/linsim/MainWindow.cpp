@@ -7,6 +7,7 @@
 #include "../common/cupl_highlighter.h"
 #include "../common/desktop_theme.h"
 #include "../common/help_window.h"
+#include "../common/library_setting.h"
 #include "../common/timing_widget.h"
 #include "../common/timing_runner.h"
 #include "../lincupl/pin_diagram.h"
@@ -375,7 +376,9 @@ QStringList MainWindow::discoverLibraryCandidates() {
 }
 
 QString MainWindow::resolveActiveLibrary() const {
-    if (!customLibraryPath_.trimmed().isEmpty() && QFileInfo::exists(customLibraryPath_.trimmed())) {
+    // "default" or empty: the library that comes with LinCUPL; a chosen
+    // library that is missing falls back to it too (see missingLibrary()).
+    if (!LibrarySetting::isDefault(customLibraryPath_) && QFileInfo(customLibraryPath_.trimmed()).isFile()) {
         return QFileInfo(customLibraryPath_.trimmed()).absoluteFilePath();
     }
     const QStringList cands = discoverLibraryCandidates();
@@ -1018,7 +1021,11 @@ void MainWindow::loadSharedSettings() {
     }
     refreshAppearance();
 
-    customLibraryPath_ = s.value(QStringLiteral("Simulator/libraryPath")).toString();
+    const QString storedLibrary = s.value(QStringLiteral("Simulator/libraryPath")).toString();
+    customLibraryPath_ = LibrarySetting::migrate(storedLibrary, QCoreApplication::applicationDirPath());
+    if (customLibraryPath_ != storedLibrary.trimmed()) {
+        s.setValue(QStringLiteral("Simulator/libraryPath"), customLibraryPath_);
+    }
     appendVectorsToJedec_ = s.value(QStringLiteral("Simulator/appendJedec"), false).toBool();
     usePldFilename_ = s.value(QStringLiteral("Simulator/usePldName"), false).toBool();
     simulateJedec_ = s.value(QStringLiteral("Simulator/simulateJedec"), false).toBool();
@@ -1028,6 +1035,22 @@ void MainWindow::loadSharedSettings() {
     actPrintColors_->setChecked(s.value(QStringLiteral("Print/colors"), true).toBool());
     refreshLibraryLabel();
     loadingSettings_ = false;
+    const QString missing = missingLibrary();
+    if (!missing.isEmpty()) {
+        QTimer::singleShot(0, this, [this, missing]() {
+            auto *box = new QMessageBox(QMessageBox::Warning, QStringLiteral("Device Library Missing"),
+                QStringLiteral("The device library chosen in Simulator Library & Options does not "
+                               "exist:\n\n%1\n\nLinSim uses %2 instead. Choose the library again, "
+                               "or choose auto-detect to use the default library.")
+                    .arg(QDir::toNativeSeparators(missing),
+                         resolveActiveLibrary().isEmpty() ? QStringLiteral("no library")
+                                                          : QDir::toNativeSeparators(resolveActiveLibrary())),
+                QMessageBox::Ok, this);
+            box->setObjectName(QStringLiteral("missingLibraryMessage"));
+            box->setAttribute(Qt::WA_DeleteOnClose);
+            box->open();
+        });
+    }
 }
 
 void MainWindow::saveSettings() const {
@@ -2263,10 +2286,10 @@ void MainWindow::onColorsDialog() {
 }
 
 void MainWindow::onSetLibraryDialog() {
-    SetLibraryDialog dlg(customLibraryPath_, discoverLibraryCandidates(),
-                         appendVectorsToJedec_, usePldFilename_, this);
+    SetLibraryDialog dlg(LibrarySetting::isDefault(customLibraryPath_) ? QString() : customLibraryPath_,
+                         discoverLibraryCandidates(), appendVectorsToJedec_, usePldFilename_, this);
     if (dlg.exec() == QDialog::Accepted) {
-        customLibraryPath_ = dlg.libraryPath();
+        customLibraryPath_ = LibrarySetting::forStorage(dlg.libraryPath(), QCoreApplication::applicationDirPath());
         appendVectorsToJedec_ = dlg.appendJedecFlag();
         usePldFilename_ = dlg.usePldNameFlag();
         actAppendJed_->setChecked(appendVectorsToJedec_);
@@ -2276,11 +2299,22 @@ void MainWindow::onSetLibraryDialog() {
     }
 }
 
+QString MainWindow::missingLibrary() const {
+    const QString chosen = customLibraryPath_.trimmed();
+    return !LibrarySetting::isDefault(chosen) && !QFileInfo(chosen).isFile() ? chosen : QString();
+}
+
 void MainWindow::refreshLibraryLabel() {
     const QString lib = resolveActiveLibrary();
-    libStatusLabel_->setText(lib.isEmpty()
-                                 ? QStringLiteral("Lib: (not found)")
-                                 : QStringLiteral("Lib: %1").arg(QFileInfo(lib).fileName()));
+    const QString missing = missingLibrary();
+    libStatusLabel_->setText((lib.isEmpty()
+                                  ? QStringLiteral("Lib: (not found)")
+                                  : QStringLiteral("Lib: %1").arg(QFileInfo(lib).fileName())) +
+                             (missing.isEmpty() ? QString() : QStringLiteral(" - chosen library missing")));
+    libStatusLabel_->setToolTip(missing.isEmpty()
+        ? QDir::toNativeSeparators(lib)
+        : QStringLiteral("The chosen library %1 does not exist; using %2")
+              .arg(QDir::toNativeSeparators(missing), QDir::toNativeSeparators(lib)));
 }
 
 void MainWindow::onAssignSimulatorResults() {
