@@ -2246,18 +2246,20 @@ A MAX 7000 programming file whose part has a CUPL entry (see the MAX
 7000S, AE and B entries in `doc/device-implementation.md`) becomes a
 CUPL project for that entry, which `cupl -j` fits with `max7fit`. The
 device options are `PROPERTY ALTERA` statements: `jtag = off`, `slew =
-slow` and `open_drain` with the open-drain pins. On AE and B a register
+slow` (all outputs slow) or `output_fast` with the fast output pins
+(where some are slow), `mc_power` with the output pins whose cells run
+at low power (`mc_power = on` where all of them do, which puts the
+buried cells at low power too, as MAX+PLUS II's `TURBO_BIT = OFF` for a
+whole design does), and `open_drain` with the open-drain pins; long
+lists take several statements. On AE and B a register
 can power up high, but a cupl register starts low. The project declares
 such a node active low and writes the logic of its complement; max7fit
 then stores the complement, which powers up high.
 
-max7fit writes every cell with the turbo bit on and leaves the user
-code erased, and it has one slew rate for all outputs. So these options
-are not carried over, and the validation fails when the original has
-them:
-- a cell with the turbo bit off (`power low`);
-- a user code other than all ones;
-- a slew rate that is fast on some output pins and slow on others.
+max7fit leaves the user code erased, so a user code other than all ones
+is not carried over, and the validation fails when the original has
+one. The power mode of a buried cell is not compared: `--options` lists
+the output pins only.
 
 The EPM7160S, EPM7192S, EPM7256 and EPM7512 parts have no CUPL entry,
 so the command refuses them. Export them with `--equations

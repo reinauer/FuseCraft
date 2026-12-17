@@ -498,15 +498,19 @@ POF back with the MAX 7000 reader of <tt>jedsim</tt> and compares every cell
 and pin with the design; a POF that does not read back as the design is not
 written.  Its options are set with a PROPERTY statement of class
 <tt>altera</tt>:</p>
-<pre class="syntax">property altera { jtag = off; slew = slow; open_drain = irq };</pre>
+<pre class="syntax">property altera { jtag = off; output_fast = d0 d1; mc_power = cnt0 cnt1; open_drain = irq };</pre>
 <table>
 <tr><th>Property</th><th>Values (default first)</th><th>Effect</th></tr>
 <tr><td><tt>jtag</tt></td><td><tt>on</tt>, <tt>off</tt></td><td>Keep the JTAG port, so that the part can be programmed in the circuit.  While it is on, its four pins cannot carry signals of the design; <tt>off</tt> makes them I/O pins.</td></tr>
 <tr><td><tt>slew</tt></td><td><tt>fast</tt>, <tt>slow</tt></td><td>Slew rate of all outputs.</td></tr>
+<tr><td><tt>output_fast</tt></td><td>none, <tt>on</tt>, <tt>off</tt></td><td>Outputs, by name, with the fast slew rate; the other outputs get the slow one.  <tt>on</tt> is <tt>slew = fast</tt>, <tt>off</tt> is <tt>slew = slow</tt>; a list cannot be given together with <tt>slew</tt>.  The same property as on the ATF150x; in MAX+PLUS&nbsp;II and Quartus&nbsp;II an output not in the list has the logic option <tt>SLOW_SLEW_RATE = ON</tt>.</td></tr>
+<tr><td><tt>mc_power</tt></td><td>none, <tt>on</tt>, <tt>off</tt></td><td>Signals, by name (outputs and buried nodes), whose cells run at low power: their turbo bit is off, which saves supply current and adds the low-power adder tLPA of the data sheet to the delays through their product terms.  The cells that lend a signal product terms go with it.  <tt>on</tt> puts every cell at low power.  The same property as on the ATF150x; in MAX+PLUS&nbsp;II and Quartus&nbsp;II the logic option <tt>TURBO_BIT = OFF</tt> (the default there is on, as here).</td></tr>
 <tr><td><tt>open_drain</tt></td><td>none</td><td>Outputs, by name, that drive their pin low only and leave it to the circuit otherwise.  Logic that reads such an output by its bare name reads the pin.</td></tr>
 </table>
-<p>Run by hand, <tt>max7fit design.pla -jtag off -slew slow</tt> does the
-same and wins over the property; <tt>-p EPM7128SLC84-15</tt> names the part
+<p>A name in <tt>output_fast</tt> or <tt>mc_power</tt> that is no output (or
+node) of the design gives a warning.  Several statements of one list
+property add up.  Run by hand, <tt>max7fit design.pla -jtag off -slew slow</tt> does the
+same and wins over the property (<tt>-slew</tt> also over <tt>output_fast</tt>); <tt>-p EPM7128SLC84-15</tt> names the part
 (with a speed grade, which goes into the POF), <tt>-o</tt> the POF.
 <tt>-p</tt> also names the MAX 7000AE and 7000B parts
 (<tt>epm7032aeplcc44</tt>, <tt>epm7064btqfp100</tt>, <tt>EPM7128AETC144-5</tt>,
@@ -604,7 +608,13 @@ further LAB that reads it, on the EPM7512B 0.12&nbsp;ns, rounded up to
 0.1&nbsp;ns), the logic array delay
 per cell, the shared expander delay where a term reads an expander, the
 parallel expander delay for each cell a borrowed term passes, and the
-output delay of the pin's slew rate.  The paths are for the speed grade of
+output delay of the pin's slew rate.  A cell at low power adds tLPA to its
+logic array delay, shared expander delay, array clock delay, clock enable
+delay and the low time of an array clock (the EPM7512AE and B have no such
+parameter in MAX+PLUS&nbsp;II's netlists here, so their low-power cells
+are timed as turbo cells, and the report says so).  The <tt>.fit</tt>
+report counts the low-power cells and marks them, and the outputs with the
+slow slew rate, in its list of signals.  The paths are for the speed grade of
 <tt>-p</tt> (the slowest if it names none); a table gives tPD, tSU, tCO and
 fMAX at every grade of the part.  Clear and preset paths are left out.</p>
 <pre class="output">Timing (the MAX 7000 data sheet model) at speed grade -15

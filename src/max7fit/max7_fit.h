@@ -30,6 +30,11 @@ typedef struct {
     int expanders;                  /* buried nodes of one product term become shared expanders */
     const char *cells;              /* per node, 1: no shared expander (NULL: none) */
     int quick;                      /* place with less search (a fit is at hand) */
+    const char *fast;               /* output pins with a fast slew rate, names apart; the
+                                     * other outputs are slow (NULL: all as slow says) */
+    const char *low;                /* signals whose cells run at low power (turbo bit off),
+                                     * names apart */
+    int low_all;                    /* every cell runs at low power */
 } M7Options;
 
 #define M7_EXP_NODE (1 << 16)
@@ -43,9 +48,12 @@ typedef struct {
     int *node_exp;                  /* per node: M7_EXP_NODE (and M7_EXP_POS) for a shared
                                      * expander, 0 for none */
     unsigned *node_exp_labs;        /* per node: bit l set where LAB l holds the expander */
+    unsigned char *node_low;        /* per node: its cell (for a shared expander, a cell that
+                                     * holds it) runs at low power */
     int *sig_pin;                   /* per signal: its pin, 0 for none */
     int cells, pterms, donors, inputs[M7_LABS], labs;
     int expanders, exp_cells;       /* shared expanders; those in cells that hold nothing else */
+    int low_cells;                  /* cells at low power (turbo bit off) */
     int lab_exp[M7_LABS];           /* shared expanders per LAB */
     int oe_used, gclk1, gclk2, gclr;
     int init_high;                  /* registers the design has power up high */
@@ -88,6 +96,10 @@ int max7_oe_buffer(XNet *net, int sig);
 
 /* name is a word of list (words apart by blanks or commas) */
 int max7_listed(const char *list, const char *name);
+
+/* The cell of signal name runs at low power: opt names it, or the
+ * signal a node the fitter added for it ("<name>$...") stands for. */
+int max7_low_power(const M7Options *opt, const char *name);
 
 /* Move register node i with a preset and no reset into a new node
  * "<name>$reg" that holds its complement, with the preset as its reset,

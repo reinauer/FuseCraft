@@ -47,6 +47,8 @@ the pin high, as on the ATF150x. An output named in
 PROPERTY ALTERA { open_drain = ... } leaves its pin to the circuit while
 it is high (jedsim), and the speed grade of max7fit -p is the one the
 POF names. On the EPM7512AE TQFP144 it refuses a pin of the JTAG port.
+Cells at low power (PROPERTY ALTERA { mc_power = on; }) add the
+low-power adder tLPA of the data sheet to the timing.
 
 The PLA of each design of tests/xc95fit, fitted again for an EPM7032AE,
 EPM7064AE and EPM7064B in the package of the S part (max7fit -p), is
@@ -574,6 +576,30 @@ o = q0;
         run(bindir, ['max7fit', 't.pla', '-slew', 'slow', '-o', 'slow.pof'], tw)
         assert timing_table((tw / 'slow.fit').read_text())['-10'][0] == 14.0
         checks += 3
+        # cells at low power add tLPA (12, 10, 10 and 11 ns on the EPM7032S)
+        # to tLAD, and to tIC of an array clock
+        for clocking, text, want in (
+                ('global', TIMED_GLOBAL, {'-5': (17.0, 14.9, 3.2, 56.5), '-6': (16.0, 14.0, 3.5, 58.8),
+                                          '-7': (17.5, 15.0, 4.3, 53.8), '-10': (21.0, 18.0, 5.0, 47.6)}),
+                ('array', TIMED_ARRAY, {'-5': (None, 0.7, 17.4, None), '-6': (None, 0.9, 16.6, None),
+                                        '-7': (None, 1.1, 18.2, None), '-10': (None, 2.0, 21.0, None)})):
+            lw = work / f'low-{clocking}'
+            lw.mkdir()
+            (lw / 't.pld').write_text(text.replace('\npin', '\nPROPERTY ALTERA { mc_power = on; };\npin', 1))
+            run(bindir, ['cupl', '-jx', 't.pld'], lw)
+            fit = (lw / 't.fit').read_text()
+            assert timing_table(fit) == want, (clocking, timing_table(fit))
+            assert re.search(r'(?m)^Low-power cells +\d+ \(turbo bit off\)$', fit), fit
+            checks += 1
+        # a name that is no output is reported; slew and output_fast exclude each other
+        ow = work / 'drain'
+        (ow / 'f.pld').write_text((ow / 'od.pld').read_text().replace('open_drain = y', 'output_fast = y v'))
+        out = run(bindir, ['cupl', '-jx', 'f.pld'], ow)
+        assert 'warning: output_fast names v, which is no output pin of the design' in out, out
+        (ow / 's.pld').write_text((ow / 'od.pld').read_text().replace('open_drain = y', 'output_fast = y; slew = slow'))
+        out = run(bindir, ['cupl', '-jx', 's.pld'], ow, code=None)
+        assert 'give slew or output_fast, not both' in out, out
+        checks += 2
     print(f'PASS: {checks} max7fit checks')
     return 0
 

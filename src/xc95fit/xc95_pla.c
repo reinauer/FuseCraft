@@ -169,15 +169,19 @@ static void property(XNet *net, const Words *w)
     }
     for (char *p = text; *p; p++)
         if (*p == '{' || *p == '}' || *p == '=') *p = ' ';
+    /* a value may be a long list of names */
+    char *value = malloc(n);
+    if (!value) exit(2);
     for (char *item = strtok(text, ";"); item; item = strtok(NULL, ";")) {
-        char name[64], value[192];
-        int got = sscanf(item, " %63s %191[^\n]", name, value);
+        char name[64];
+        int got = sscanf(item, " %63s %[^\n]", name, value);
         if (got < 1) continue;
         if (got < 2) value[0] = 0;
         size_t len = strlen(value);
         while (len && isspace((unsigned char)value[len - 1])) value[--len] = 0;
         xnet_add_prop(net, name, value);
     }
+    free(value);
     free(text);
 }
 

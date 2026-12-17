@@ -6,10 +6,14 @@ Designs of tests/xc95fit are fitted by cupl -j and max7fit for S, AE and
 B entries. jedsim --project --validate reads each POF back into a CUPL
 project, which validate.py compiles with cupl -j (max7fit again) and
 proves equivalent to the original, device options included: JTAG off,
-slow slew, open-drain outputs, and AE and B registers that power up
-high, which the project writes as active-low nodes. A part without a
+slow slew, open-drain outputs, AE and B registers that power up high,
+which the project writes as active-low nodes, and a slew rate and power
+mode per pin (PROPERTY ALTERA output_fast and mc_power): designs that
+set them are fitted for an EPM7032S, EPM7064S, EPM7128S and EPM7064AE,
+jedsim reads the settings back and the project carries them, also into
+a map whose slow slew bit of one pad is set by hand. A part without a
 CUPL entry (EPM7512AE) is refused, and so are options max7fit cannot
-set (here a mixed slew rate).
+set (here a user code).
 
 Usage: jedsim_project_max7.py <bindir>
 """
@@ -33,6 +37,22 @@ y = a $ b $ c;
 z = (a # b) & (b # c);
 q.d = a & !q; q.ck = clk;
 %s
+"""
+
+# Fast and slow outputs, low-power and turbo cells, a buried one among
+# them (n), with the pins max7fit chooses
+MIXED = """Name mixed; Partno x; Date x; Revision x; Designer x; Company x; Assembly x; Location x;
+Device %s;
+PROPERTY ALTERA {output_fast = y w};
+PROPERTY ALTERA {mc_power = z q n};
+pin = [a, b, c, clk];
+pin = [y, z, q, w];
+pinnode = n;
+n.d = a & b # !a & c; n.ck = clk;
+y = a $ b $ c;
+z = n & (b # c);
+q.d = n $ q; q.ck = clk;
+w = !n & a;
 """
 
 checks = 0
@@ -105,6 +125,31 @@ def main(bindir, root):
             dest, manifest = t.project(pof, f'option{n} {entry}')
             assert manifest['validation'].startswith('PASS'), (extra, manifest['validation'])
             assert manifest['not carried'] == [], manifest
+    # A slew rate and power mode per pin: output_fast and mc_power.
+    for entry in ('epm7032splcc44', 'epm7064stqfp100', 'epm7128splcc84', 'epm7064aetqfp100'):
+        pof = t.fit(MIXED % entry, f'mixed-{entry}')
+        report = pof.with_suffix('.fit').read_text()
+        pins = dict(re.findall(r'(?m)^([yzqw])\s+(\d+)\s+LC', report))
+        assert re.search(r'(?m)^n\s+-\s+LC\d+.*, low power', report), report
+        opts = t.options(pof)
+        for name, slew, power in (('y', 'fast', 'standard'), ('w', 'fast', 'standard'), ('z', 'slow', 'low'),
+                                  ('q', 'slow', 'low')):
+            assert opts[f'pin {pins[name]} slew'] == slew, (entry, name, opts)
+            assert opts[f'pin {pins[name]} power'] == power, (entry, name, opts)
+        dest, manifest = t.project(pof, f'mixed {entry}')
+        assert manifest['validation'].startswith('PASS'), (entry, manifest['validation'])
+        assert manifest['not carried'] == [], manifest
+        text = (dest / 'recovered.pld').read_text()
+        assert re.search(r'(?m)^PROPERTY ALTERA \{output_fast = \w+ \w+\};', text), text
+        assert re.search(r'(?m)^PROPERTY ALTERA \{mc_power = \w+ \w+\};', text), text
+    # Every cell at low power and every output slow.
+    pof = t.fit(SMALL % ('epm7032splcc44', 'PROPERTY ALTERA {mc_power = on; slew = slow};'), 'lowpower')
+    opts = t.options(pof)
+    assert all(opts[f'pin {p} {k}'] == v for p in (24, 25, 26) for k, v in (('slew', 'slow'), ('power', 'low'))), opts
+    dest, manifest = t.project(pof, 'lowpower')
+    assert manifest['validation'].startswith('PASS') and manifest['not carried'] == [], manifest
+    text = (dest / 'recovered.pld').read_text()
+    assert 'PROPERTY ALTERA {mc_power = on};' in text and 'PROPERTY ALTERA {slew = slow};' in text, text
     # An AE register that powers up high: max7fit sets bit 13 of every
     # register cell (power up low); the bit of q's cell is cleared. The
     # project declares the node active low and writes its complement.
@@ -115,18 +160,26 @@ def main(bindir, root):
     assert manifest['validation'].startswith('PASS'), manifest['validation']
     text = (dest / 'recovered.pld').read_text()
     assert re.search(r'^Pinnode = !LC\d+;', text, re.M) and re.search(r'^LC\d+\.ap = ', text, re.M), text
-    # A mixed slew rate: max7fit has one rate for all outputs. The slow
-    # slew bit of pin 25 (bit 0 of its pad on AE) is set by hand.
-    pof = t.fit(SMALL % ('epm7032aeplcc44', ''), 'mixed')
+    # A slow slew rate on one pin, set by hand (bit 0 of its pad on AE):
+    # the project lists the fast ones.
+    pof = t.fit(SMALL % ('epm7032aeplcc44', ''), 'flipped')
     opts = t.options(pof)
     assert opts['pin 25 slew'] == 'fast' and opts['jtag'] == 'on', opts
     assert opts['user-code'] == '0xFFFFFFFF' and opts['pin 25 power'] == 'standard', opts
-    mixed = pof.with_name('mixed.pof')
+    mixed = pof.with_name('flipped-slew.pof')
     mixed.write_bytes(flip_pad_bit(t, pof, pof.read_bytes(), 25))
     assert t.options(mixed)['pin 25 slew'] == 'slow', t.options(mixed)
-    dest, manifest = t.project(mixed, 'mixed', code=1)
-    assert set(manifest['not carried']) == {'pin 24 slew', 'pin 25 slew', 'pin 26 slew'}, manifest
-    assert 'pin 25 slew slow became fast (the project cannot set it)' in manifest['validation'], manifest
+    dest, manifest = t.project(mixed, 'flipped slew')
+    assert manifest['validation'].startswith('PASS') and manifest['not carried'] == [], manifest
+    assert 'PROPERTY ALTERA {output_fast = P26 P24};' in (dest / 'recovered.pld').read_text()
+    # A user code: max7fit leaves it erased. Bit 31 of the AE code is the
+    # last bit of the stream.
+    coded = pof.with_name('coded.pof')
+    coded.write_bytes(set_bit(pof.read_bytes(), len(bit_stream(pof.read_bytes())) - 1, 0))
+    assert t.options(coded)['user-code'] == '0x7FFFFFFF', t.options(coded)
+    dest, manifest = t.project(coded, 'coded', code=1)
+    assert manifest['not carried'] == ['user-code'], manifest
+    assert 'user-code 0x7FFFFFFF became 0xFFFFFFFF (the project cannot set it)' in manifest['validation'], manifest
     # No CUPL entry: max7fit -p fits a PLA of another entry for the
     # EPM7512AE, which a project cannot name.
     free = re.sub(r'pin \d+ =', 'pin =', SMALL)
