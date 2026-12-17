@@ -38,6 +38,7 @@ struct CompilerOptions {
     // Output
     bool edif = false;               // -t: .edf
     bool palasm = false;             // -c: .pds
+    bool abel = false;               // -za: .abl
     bool pla = false;                // -b: .pla
     bool pdif = false;               // -p: .pdf
     bool expandedMacro = false;      // -e: .mx

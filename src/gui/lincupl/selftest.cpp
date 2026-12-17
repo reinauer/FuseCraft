@@ -627,6 +627,7 @@ bool checkCompilerOptions() {
         {"asciiHex", "-h", "ASCII-hex"},
         {"edif", "-t", "EDIF"},
         {"palasm", "-c", "PALASM"},
+        {"abel", "-za", "ABEL-HDL"},
         {"pla", "-b", "PLA"},
         {"pdif", "-p", "PDIF"},
         {"expandedMacro", "-e", "macros"},

@@ -18,4 +18,13 @@ int cupl_prepare_abel(const struct cupl_options *options,
                       char *input_path, size_t input_size,
                       char *device, size_t device_size);
 
+/* One if ABEL-HDL input compiles for the CUPL device of the library.
+ * *pin_level_registers (if not NULL) is set where the input keeps every
+ * register at the level of its pin, with no inverter (ATF150x, CPLDs). */
+int abel_device_supported(const char *library, const char *device, int *pin_level_registers);
+
+/* The ABEL-HDL node number of CUPL node n of the device (ATV750 and
+ * ATV2500 number their buried registers differently), 0 if none. */
+int abel_node_number(const char *device, int n);
+
 #endif

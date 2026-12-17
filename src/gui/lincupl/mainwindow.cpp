@@ -708,8 +708,9 @@ bool MainWindow::isCompanionOutputExtension(const QString &filePath) {
         QStringLiteral("edf"), QStringLiteral("pdf"), QStringLiteral("sim"),
         QStringLiteral("synth"), QStringLiteral("rtlmap"), QStringLiteral("cupl")
     };
-    // A .pds is the PALASM output (-c) of a .pld beside it, else a design.
-    if (ext == QStringLiteral("pds")) {
+    // A .pds or .abl is the PALASM (-c) or ABEL-HDL (-za) output of a .pld
+    // beside it, else a design.
+    if (ext == QStringLiteral("pds") || ext == QStringLiteral("abl")) {
         const QFileInfo info(filePath);
         return QFileInfo::exists(info.dir().filePath(info.completeBaseName() + QStringLiteral(".pld"))) ||
                QFileInfo::exists(info.dir().filePath(info.completeBaseName() + QStringLiteral(".PLD")));
