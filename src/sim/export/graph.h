@@ -57,6 +57,11 @@ int sim_max7_options(sim_options_t *o, const char *path, const sim_equations_t *
 /* Whether the library has a CUPL entry named device. */
 int sim_library_entry(const char *library, const char *device);
 void sim_max7_complement(sim_equations_t *e);
+/* A CUPL .si file for the fuse map at path, with the pin names and
+ * device of e: its expected levels are those of the map. */
+int sim_write_vectors(FILE *out, const char *path, const char *library, const char *device,
+                      unsigned flags, const sim_equations_t *e, const char *partno,
+                      char *error, size_t size);
 void cupl_device_name(sim_equations_t *e);
 /* Per-signal original labels for names that CUPL cannot use. Keep them
  * outside the public fixed-size equation records. */

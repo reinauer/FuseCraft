@@ -6,8 +6,10 @@ proved equal to the original by validate.py (jedsim --validate), device
 options included. XC9500 maps become Xilinx ISE projects; their fit
 needs ISE (LinCUPL-private tests/jedsim/ise_roundtrip.py), so here only
 the sources and the refusal of validate.py without ISE are checked.
+A CoolRunner-II map, which is decoded only, is refused.
 """
 from jedsim_equations import Runner
+import jedsim_cr2
 import gzip
 import json
 import os
@@ -143,12 +145,19 @@ def options(r, root):
 
 
 def refusals(r, root):
-    """No project for a family without a target; nothing is left behind."""
-    jed = r.compile('g22v10', 'pin 1 = clk; pin 2 = a; pin 23 = q;\nq.d = a;\n', 'gal')
+    """No project for a family without a target (a CoolRunner-II map,
+    decoded only); nothing is left behind."""
+    previous = os.getcwd()
+    os.chdir(root)
+    try:
+        name, _ = next(jedsim_cr2.images())
+    finally:
+        os.chdir(previous)
     dest = root / 'no target'
-    out = r.run('jedsim', ['-u', r.library, '--project', dest, jed], root, code=2)
-    assert 'no project target for g22v10' in out.stderr, out.stderr
+    out = r.run('jedsim', ['-u', r.library, '--project', dest, root / 'cr.jed'], root, code=2)
+    assert 'no project target for xc2c' in out.stderr and 'profile=portable' in out.stderr, out.stderr
     assert not dest.exists() and not list(root.glob('*.tmp.*'))
+    jed = r.compile('g22v10', 'pin 1 = clk; pin 2 = a; pin 23 = q;\nq.d = a;\n', 'gal')
     r.run('jedsim', ['-u', r.library, '--validate', jed], root, code=2)
     r.run('jedsim', ['-u', r.library, '--options', '--equations', jed], root, code=2)
 
