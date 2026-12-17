@@ -15,6 +15,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import vendor_data  # noqa: E402
 CONFIG = json.loads((ROOT / "cmake/macos-qt.json").read_text())
 TOOLS = ("lincupl", "linsim", "cupl", "csim", "cbld", "backpin", "cfitr",
          "jedinspect", "jededit", "jedcompare", "jedsim", "jed2atf", "jed2pld", "jed2svf", "fit1502", "fit1504", "fit1508",
@@ -27,6 +29,9 @@ SPARKLE = "Sparkle.framework"
 SPARKLE_LIBRARY = "@rpath/Sparkle.framework/Versions/B/Sparkle"
 SPARKLE_PUBLIC_KEY = ROOT / "packaging/macos/sparkle-public-key.txt"
 UPDATE_FEED = "https://github.com/reinauer/LinCUPL/releases/latest/download/appcast.xml"
+# What the app takes from the build's share/lincupl (tests/package_contents.py
+# lists where each comes from).
+SHARED_DATA = ("lincupl.dl", "lincupl.cat", "verilog", "help")
 
 
 def build_version(build, requested=None):
@@ -345,6 +350,9 @@ def verify(app):
                      "licenses/Icarus/source-manifest.json", "licenses/Icarus/licenses/COPYING"):
         if not (contents / "Resources" / resource).is_file():
             raise RuntimeError(f"Missing resource: {resource}")
+    vendor = vendor_data.find(contents)
+    if vendor:
+        raise RuntimeError(f"WinCUPL files in the application: {vendor}")
     installer = contents / "Resources/install-command-line-tools.sh"
     if info.get("LinCUPLDistributionChannel") == "direct" and not os.access(installer, os.X_OK):
         raise RuntimeError("The direct-download app has no command-line installer")
@@ -470,10 +478,16 @@ def bundle(args):
         directory.mkdir(parents=True, exist_ok=True)
     for name in TOOLS:
         shutil.copy2(build / "bin" / name, binaries / name)
+    # Only LinCUPL's own data: the build's share/lincupl also holds the
+    # WinCUPL files wincupl-extract-data stages for the tests. Icarus, Yosys
+    # and GHDL are copied below from their prefixes.
     shared = build / "share/lincupl"
-    shutil.copytree(shared, resources / "share/lincupl",
-                    ignore=lambda directory, names: ["iverilog", "yosys", "ghdl"]
-                    if Path(directory) == shared else [])
+    (resources / "share/lincupl").mkdir(parents=True)
+    for name in SHARED_DATA:
+        if (shared / name).is_dir():
+            shutil.copytree(shared / name, resources / "share/lincupl" / name)
+        elif (shared / name).is_file():
+            shutil.copy2(shared / name, resources / "share/lincupl" / name)
     icarus = args.icarus.resolve()
     icarus_metadata = json.loads((icarus / "lincupl-icarus.json").read_text())
     if (icarus_metadata.get("target") != "native" or

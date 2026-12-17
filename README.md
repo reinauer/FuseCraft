@@ -110,6 +110,13 @@ external-fitter contracts. These cover all 784 selected catalog entries;
 the default manifest rejects missing family descriptions. `cmake --install`
 installs it under `<prefix>/share/lincupl`; no library download is required.
 
+LinCUPL's packages contain no WinCUPL files. `wincupl-extract-data` (in the
+Linux and Windows archives too) downloads Microchip's WinCUPL 5.0a installer
+and extracts its libraries, catalogs, macros and examples into
+`share/lincupl` of a checkout, where the regression tests that compare
+against them find them. `cmake --install` and the macOS packaging scripts
+take nothing from there.
+
 The complete catalog sources remain in `devices/Atmel/` and `devices/cupl/`,
 with hardware models in `devices/families/` and fitter contracts in
 `devices/fitters/`. The latter describe the compiler's exchange with a fitter;
@@ -234,8 +241,10 @@ The tools look for the device library in this order:
 6. the install prefix's `share/lincupl`, then `/usr/local/share/lincupl` and
    `/usr/share/lincupl`
 
-In a directory, the tools take `lincupl.dl` first, then `Atmel.dl`, then
-`cupl.dl`.
+Steps 3 to 6 look for `lincupl.dl` only. WinCUPL's `Atmel.dl` and
+`cupl.dl` are not part of LinCUPL; to use one, name it with `-u` or
+`LIBCUPL` (a directory given there may hold `Atmel.dl` or `cupl.dl`
+instead of `lincupl.dl`).
 
 **GUI.** Open designs with `lincupl [file.pld …]` and test vectors or
 waveforms with `linsim [file.si | file.wo …]`. The help pages (Help >

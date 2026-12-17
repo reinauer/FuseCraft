@@ -362,16 +362,13 @@ QStringList MainWindow::discoverLibraryCandidates() {
         out.append(QFileInfo(envLib).canonicalFilePath());
     }
 
+    // LinCUPL's own lincupl.dl; WinCUPL's Atmel.dl and cupl.dl are used
+    // only when chosen in Set Library or named by LIBCUPL
     for (const QString &d : dirs) {
-        QDir dir(d);
-        if (!dir.exists()) continue;
-        for (const QString &fn : {QStringLiteral("lincupl.dl"), QStringLiteral("Atmel.dl"), QStringLiteral("cupl.dl"),
-                                  QStringLiteral("atmel.dl"), QStringLiteral("CUPL.DL")}) {
-            const QString p = dir.filePath(fn);
-            if (QFileInfo::exists(p)) {
-                const QString canon = QFileInfo(p).canonicalFilePath();
-                if (!out.contains(canon)) out.append(canon);
-            }
+        const QString p = QDir(d).filePath(QStringLiteral("lincupl.dl"));
+        if (QFileInfo(p).isFile()) {
+            const QString canon = QFileInfo(p).canonicalFilePath();
+            if (!out.contains(canon)) out.append(canon);
         }
     }
     return out;

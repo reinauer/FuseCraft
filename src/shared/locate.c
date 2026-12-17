@@ -305,17 +305,20 @@ int lincupl_get_exe_dir(char *dir_out, size_t dir_sz) {
     return 1;
 }
 
-/* Check `dir` for lincupl.dl (generated at build time: the devices of
- * Atmel.dl, then those only cupl.dl has), then Atmel.dl, then cupl.dl. */
-static int lincupl_probe_dl_in_dir(const char *dir, char *out, size_t out_sz) {
+/* Check `dir` for lincupl.dl, LinCUPL's own library (compiled from
+ * devices/ at build time).  A directory the user names explicitly
+ * (`explicit_dir`) may instead hold WinCUPL's Atmel.dl or cupl.dl, which
+ * are tried after it; the default search never picks them up. */
+static int lincupl_probe_dl_in_dir(const char *dir, int explicit_dir, char *out, size_t out_sz) {
     static const char *const names[] = { "lincupl.dl", "Atmel.dl", "cupl.dl" };
+    const size_t count = explicit_dir ? sizeof(names) / sizeof(names[0]) : 1;
     char dir_res[PATH_MAX];
     if (!dir || !dir[0]) return 0;
     if (lincupl_resolve_ci_path(dir, dir_res, sizeof(dir_res)) != 0 ||
         !lincupl_is_dir(dir_res)) {
         return 0;
     }
-    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+    for (size_t i = 0; i < count; i++) {
         char cand[PATH_MAX];
         char resolved[PATH_MAX];
         int n = snprintf(cand, sizeof(cand), "%s/%s", dir_res, names[i]);
@@ -335,7 +338,7 @@ static int lincupl_probe_dl_in_dir(const char *dir, char *out, size_t out_sz) {
  * Resolve an explicit library path (e.g. from `-u <lib>` or `LIBCUPL=<lib>`)
  * case-insensitively on POSIX filesystems. Supports either a `.dl` file path
  * (e.g. `/path/to/atmel.dl` -> `/path/to/Atmel.dl`) or a directory containing
- * `lincupl.dl` / `Atmel.dl` / `cupl.dl`. If not found on disk, preserves slash-normalized
+ * `lincupl.dl`, else `Atmel.dl` or `cupl.dl`. If not found on disk, preserves slash-normalized
  * `raw_lib` so error diagnostics report the caller's path verbatim.
  */
 int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz) {
@@ -350,7 +353,7 @@ int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz) {
             snprintf(out, out_sz, "%s", resolved);
             return 1;
         }
-        if (lincupl_is_dir(resolved) && lincupl_probe_dl_in_dir(resolved, out, out_sz)) {
+        if (lincupl_is_dir(resolved) && lincupl_probe_dl_in_dir(resolved, 1, out, out_sz)) {
             return 1;
         }
     }
@@ -368,8 +371,8 @@ int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz) {
  *      ../../share/lincupl, ../Shared)
  *   5. The installed data directory (LINCUPL_DATADIR, from CMake), then the
  *      standard system share prefixes (/usr/local/share/lincupl, /usr/share/lincupl)
- * When probing a directory, prefers lincupl.dl (Atmel.dl's 85 devices, then
- * the 575 that only cupl.dl has), then Atmel.dl, then cupl.dl.
+ * Steps 2 to 5 look for lincupl.dl only: WinCUPL's Atmel.dl and cupl.dl
+ * are used when named with LIBCUPL or -u.
  * Returns 1 when an existing library (or explicit LIBCUPL) is found, 0 otherwise.
  */
 int lincupl_find_default_dl(char *out, size_t out_sz) {
@@ -388,7 +391,7 @@ int lincupl_find_default_dl(char *out, size_t out_sz) {
     if (env_share && env_share[0]) {
         char resolved[PATH_MAX];
         if (lincupl_resolve_ci_path(env_share, resolved, sizeof(resolved)) == 0) {
-            if (lincupl_is_dir(resolved) && lincupl_probe_dl_in_dir(resolved, out, out_sz)) {
+            if (lincupl_is_dir(resolved) && lincupl_probe_dl_in_dir(resolved, 0, out, out_sz)) {
                 return 1;
             }
             if (lincupl_is_reg_file(resolved)) {
@@ -410,7 +413,7 @@ int lincupl_find_default_dl(char *out, size_t out_sz) {
         for (size_t i = 0; i < sizeof(rel_dirs) / sizeof(rel_dirs[0]); i++) {
             char dir_cand[PATH_MAX];
             snprintf(dir_cand, sizeof(dir_cand), "%s%s", exe_dir, rel_dirs[i]);
-            if (lincupl_probe_dl_in_dir(dir_cand, out, out_sz)) {
+            if (lincupl_probe_dl_in_dir(dir_cand, 0, out, out_sz)) {
                 return 1;
             }
         }
@@ -430,13 +433,13 @@ int lincupl_find_default_dl(char *out, size_t out_sz) {
             "/usr/share/lincupl"
         };
         for (size_t i = 0; i < sizeof(cwd_dirs) / sizeof(cwd_dirs[0]); i++) {
-            if (lincupl_probe_dl_in_dir(cwd_dirs[i], out, out_sz)) {
+            if (lincupl_probe_dl_in_dir(cwd_dirs[i], 0, out, out_sz)) {
                 return 1;
             }
         }
     }
 
-    snprintf(out, out_sz, "Atmel.dl");
+    snprintf(out, out_sz, "lincupl.dl");
     return 0;
 }
 
