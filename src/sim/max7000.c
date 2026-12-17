@@ -647,8 +647,9 @@ static void matrix_term(array_t *a, matrix_t *m, unsigned cell, unsigned row, si
     eq_add_term(a->e, q, row == 1 && (mode & 2) && !direct_product(mode), lit, n, 0);
 }
 
-/* A shared expander can read other expanders of its LAB, as in
- * Quartus II fits, but not through a loop. */
+/* A shared expander can read other expanders of its LAB, as Quartus II
+ * EPM7512AE fits and MAX+PLUS II fits of chained EXP buffers on S, AE
+ * and B parts do, but not through a loop. */
 static void chain(array_t *a, const matrix_t *m, unsigned cell, unsigned char *state)
 {
     if (state[cell] == 2) return;
@@ -763,6 +764,13 @@ static const unsigned short shared[] = {
     0x1420, 0x1421, 0x142d, 0x1439, 0x14bf, 0x1620, 0x1621, 0x1622, 0x1623, 0x163b, 0x163d,
     0x16a0, 0x16b1};
 
+/* Seen first in Quartus II EPM7512AE fits, then in MAX+PLUS II fits of
+ * S, AE and B parts alike: D and toggle registers on GCLK1 with clock
+ * enable, with or without a product clear, inverted or through the XOR
+ * input. max7fit has not been checked with them. */
+static const unsigned short enabled[] = {0x1008, 0x100c, 0x1108, 0x110c, 0x1209,
+                                         0x120a, 0x120c, 0x120e, 0x1309, 0x130c};
+
 static int supported_mode(unsigned mode, int family)
 {
     /* Seen on S and AE: Quartus II fits of either, in forms MAX+PLUS II
@@ -776,26 +784,25 @@ static int supported_mode(unsigned mode, int family)
     /* Seen on S only: Quartus II S fits, in the same forms. */
     static const unsigned short s_only[] = {0x004d, 0x0068, 0x006d, 0x0168, 0x0169,
                                             0x016d, 0x018f, 0x0228, 0x026d, 0x104d};
-    /* Seen on AE only: Quartus II EPM7512AE fits, in the same forms and
-     * in combinations of known controls none had shown: D and toggle
-     * registers, inverted or through the XOR input, on a product clock
-     * without bit 12 or on GCLK1 with clock enable, some with a product
-     * clear. */
-    static const unsigned short ae_only[] = {0x0028, 0x0029, 0x002c, 0x0128, 0x012c, 0x0329,
-                                             0x1008, 0x100c, 0x1108, 0x110c, 0x1209, 0x120a,
-                                             0x120c, 0x120e, 0x1309, 0x130c};
+    /* Seen on AE only: Quartus II EPM7512AE fits of D and toggle
+     * registers on a product clock without bit 12, some inverted or with
+     * a product clear. MAX+PLUS II sets bit 12 for the same registers on
+     * every family. */
+    static const unsigned short ae_only[] = {0x0028, 0x0029, 0x002c, 0x0128, 0x012c, 0x0329};
     static const unsigned short b_only[] = {0xffff}; /* none yet */
 #define LISTED(a) listed(a, sizeof(a) / sizeof(*(a)), mode)
-    if (LISTED(shared)) return 1;
+    if (LISTED(shared) || LISTED(enabled)) return 1;
     if (family == 'B') return LISTED(b_only);
     return LISTED(quartus) || (family == 'S' ? LISTED(s_only) : LISTED(ae_only));
 #undef LISTED
 }
 
 /* max7fit keeps to the settings it was checked with: on AE those of
- * all three families, not those only Quartus II fits use. */
+ * all three families, not those only Quartus II fits use, and on no
+ * family the GCLK1 settings of enabled[]. */
 int max7_known_mode(unsigned mode, int family)
 {
+    if (listed(enabled, sizeof(enabled) / sizeof(*enabled), mode)) return 0;
     if (family == 'A') return listed(shared, sizeof(shared) / sizeof(*shared), mode);
     return supported_mode(mode, family);
 }

@@ -1858,9 +1858,9 @@ a register can power up high. A cell whose turbo bit is off runs at low power; i
 as with the bit on. Each family accepts only the cell settings seen in
 fitted images of that family: AE and B accept the settings MAX+PLUS II
 and Quartus II fits of both have shown, S also 24 that only Quartus II
-S images use, and AE 30 that Quartus II EPM7512AE images use (14 of
+S images use, and AE 20 that Quartus II EPM7512AE images use (14 of
 them shared with S). A shared expander can read other expanders, as in
-Quartus II fits. The user code (16 bits on S, 32 on AE and B,
+MAX+PLUS II and Quartus II fits. The user code (16 bits on S, 32 on AE and B,
 in the last device bits) does not change the logic.
 
 Unknown cell modes, conflicting selections and use of reserved JTAG
