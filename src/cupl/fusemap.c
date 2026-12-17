@@ -615,14 +615,15 @@ static void open_device_library(void)
 {
     g.lib.rec = NULL;
     g.lib.header = NULL;
-    switch (open_library(g.args[2] != NULL ? g.args[2] : "")) {
+    const char *path = g.args[2] != NULL ? g.args[2] : "";
+    switch (open_library(path)) {
     case DL_OK:
         break;
     case DL_CANNOT_OPEN:
-        fatal_error(ERR_OPEN, "cupl.dl");
+        fatal_error(ERR_OPEN, path);
     case DL_NO_HEADER:
     case DL_BAD_MAGIC:
-        fatal_error(ERR_BAD_LIBRARY, "cupl.dl");
+        fatal_error(ERR_BAD_LIBRARY, path);
     case DL_BAD_KEY:
         fatal_error(ERR_LIB_ACCESS_KEY, "");
     default:

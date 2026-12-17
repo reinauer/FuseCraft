@@ -42,7 +42,7 @@ int main(int argc, char **argv) {
         printf("            Unable to read environment variable: LIBCUPL  \n");
         printf("  Please set this variable to point to the directory where the CUPL library \n");
         printf("  is installed or specify the library with the -u flag. \n");
-        printf("         (e.g. csim -u %s/cupl.dl design). \n", LINCUPL_DATADIR);
+        printf("         (e.g. csim -u %s/lincupl.dl design). \n", LINCUPL_DATADIR);
         return 1;
     case CSIM_OPTIONS_NO_SOURCE:
         printf("Missing input file name\n\n");
