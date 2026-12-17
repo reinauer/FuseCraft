@@ -69,6 +69,13 @@ comes from its <tt>CHIP</tt> line unless one is given on the command
 line.</p>
 <pre class="shell">cupl -jax decoder.pds</pre>
 
+<h2 id="galasm">GALasm sources</h2>
+<p>A <tt>.pld</tt> source whose first line names a GAL16V8, GAL20V8,
+GAL22V10 or GAL20RA10 is a <a href="galasm.html">GALasm design</a>.
+cupl translates it to <tt>design.cupl</tt> and compiles that; the device
+is that GAL unless one is given on the command line.</p>
+<pre class="shell">cupl -ja decoder.pld</pre>
+
 <h2 id="output">Output files</h2>
 <table>
 <tr><th>Flag</th><th>Effect</th></tr>

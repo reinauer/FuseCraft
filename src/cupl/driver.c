@@ -19,6 +19,7 @@
 #include "rtl_input.h"
 #include "abel_input.h"
 #include "palasm_input.h"
+#include "galasm_input.h"
 
 #ifndef _WIN32
 #include <dirent.h>
@@ -1170,6 +1171,10 @@ int cupl_driver_run(const struct cupl_options *opt)
         return 1;
     int palasm = cupl_is_palasm_source(opt->source);
     if (palasm && cupl_prepare_palasm(opt, g_rtl_input, sizeof(g_rtl_input))) return 1;
+    /* a GALasm source is a .pld file that starts with the GAL */
+    if (!g_rtl_input[0] && !palasm && cupl_is_galasm_source(opt->source) &&
+        cupl_prepare_galasm(opt, g_rtl_input, sizeof(g_rtl_input)))
+        return 1;
     const struct cupl_options *palasm_options = opt;  /* names the .pds source */
     struct cupl_options rtl_options;
     if (g_rtl_input[0]) {

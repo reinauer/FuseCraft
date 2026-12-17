@@ -595,6 +595,60 @@ bool checkVhdlProject() {
             {12, "Free text with EQUATIONS and PIN", 0, "comment"},
         },
         true);
+    // GALasm sources share .pld with CUPL; their first line names the GAL.
+    QTemporaryDir galasmDir;
+    const QString galasmPath = galasmDir.filePath(QStringLiteral("chip.pld"));
+    const QString cuplPath = galasmDir.filePath(QStringLiteral("gates.PLD"));
+    const auto writeGalasmTest = [](const QString &path, const QByteArray &text) {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+    };
+    ok &= check(writeGalasmTest(galasmPath, "; leading comment\r\nGAL16V8 ; the GAL\r\nSIG\r\n") &&
+        writeGalasmTest(cuplPath, "/* GAL16V8 */\nName gates; Device g16v8;\n"), "Create the GALasm test files");
+    const auto galasm = catalog.parseToolOutput(QStringLiteral(
+        "chip.pld:7:6: error: 'X' is not the name of a pin\n"
+        "chip.pld:3: warning: the signature has characters that a CUPL header cannot hold\n"),
+        galasmPath, QString());
+    ok &= check(VerilogProject::isGalasm(galasmPath) && VerilogProject::isTranslated(galasmPath) &&
+        VerilogProject::isDesign(galasmPath) && !VerilogProject::isGalasm(cuplPath) &&
+        !VerilogProject::isTranslated(cuplPath) &&
+        VerilogProject::translatedLanguage(galasmPath) == QStringLiteral("GALasm") &&
+        VerilogProject::cuplText(galasmPath) == galasmDir.filePath(QStringLiteral("chip.cupl")) &&
+        VerilogProject::cuplText(cuplPath) == cuplPath &&
+        !VerilogProject::isGalasmText("GAL16V8A\n") && !VerilogProject::isGalasmText("GAL16V8 Name x;\n") &&
+        VerilogProject::isGalasmText("\xEF\xBB\xBFgal22v10\nX\n") &&
+        galasm.size() == 2 && galasm[0].line == 7 && galasm[0].column == 6 &&
+        galasm[0].severity == QStringLiteral("Error") && galasm[1].line == 3 &&
+        galasm[1].severity == QStringLiteral("Warning") && galasm[0].filePath == galasmPath,
+        "GALasm .pld sources are told from CUPL by their first line and their diagnostics name lines");
+    ok &= check(CuplHighlighter::languageForFile(galasmPath) == CuplHighlighter::Language::Galasm &&
+        CuplHighlighter::languageForFile(cuplPath) == CuplHighlighter::Language::Pld,
+        "Select GALasm highlighting for a .pld file that starts with the GAL");
+    ok &= checkHighlighting("GALasm highlighting of the GAL, signature, suffixes and DESCRIPTION",
+        QStringLiteral(
+            "; a comment\n"                                           // 0
+            "GAL22V10\n"                                              // 1
+            "Sig; not\n"                                              // 2
+            "Clock A /B NC GND ; pins\n"                              // 3
+            "Q.R = A * /B + Q\n"                                      // 4
+            "Q.E = A & !B # A\n"                                      // 5
+            "AR = VCC\n"                                              // 6
+            "DESCRIPTION\n"                                           // 7
+            "Free text with Q.R = A\n"),                              // 8
+        CuplHighlighter::Language::Galasm,
+        {
+            {0, "; a comment", 0, "comment"}, {1, "GAL22V10", 0, "header"},
+            {2, "Sig; not", 0, "string"},
+            {3, "Clock", 0, "plain"}, {3, "/", 0, "logic"}, {3, "NC", 0, "keyword"},
+            {3, "GND", 0, "number"}, {3, "; pins", 0, "comment"},
+            {4, ".R", 0, "extension"}, {4, "=", 0, "assign"}, {4, "*", 0, "logic"},
+            {4, "+", 0, "logic"}, {5, ".E", 0, "extension"}, {5, "&", 0, "logic"},
+            {5, "!", 0, "logic"}, {5, "#", 0, "logic"},
+            {6, "AR", 0, "keyword"}, {6, "VCC", 0, "number"},
+            {7, "DESCRIPTION", 0, "keyword"},
+            {8, "Free text with Q.R = A", 0, "comment"},
+        },
+        true);
     return ok;
 }
 

@@ -47,6 +47,12 @@
                         <section title="Not supported" ref="palasm.html#unsupported"/>
                         <section title="Outputs that need too many product terms" ref="palasm.html#complement"/>
                     </section>
+                    <section title="GALasm designs" ref="galasm.html">
+                        <section title="Telling GALasm from CUPL" ref="galasm.html#detect"/>
+                        <section title="Equations" ref="galasm.html#equations"/>
+                        <section title="Polarity" ref="galasm.html#polarity"/>
+                        <section title="Devices" ref="galasm.html#devices"/>
+                    </section>
                     <section title="Minimization and DeMorgan" ref="minimization.html">
                         <section title="Minimization levels" ref="minimization.html#levels"/>
                         <section title="The MIN statement" ref="minimization.html#min"/>
@@ -150,6 +156,8 @@
         </toc>
         <keywords>
             <keyword name="PALASM" ref="palasm.html"/>
+            <keyword name="GALasm" ref="galasm.html"/>
+            <keyword name="galette" ref="galasm.html"/>
             <keyword name="NAME" ref="lang-overview.html#header"/>
             <keyword name="PARTNO" ref="lang-overview.html#header"/>
             <keyword name="REVISION" ref="lang-overview.html#header"/>

@@ -88,13 +88,43 @@ bool VerilogProject::isAbel(const QString &path) {
     return QFileInfo(path).suffix().compare(QStringLiteral("abl"), Qt::CaseInsensitive) == 0;
 }
 
+bool VerilogProject::isGalasmText(const QByteArray &text) {
+    // the rule of cupl_is_galasm_text in src/cupl/galasm.c
+    static const char *const chips[] = {"GAL16V8", "GAL20V8", "GAL22V10", "GAL20RA10"};
+    QByteArray rest = text.startsWith("\xEF\xBB\xBF") ? text.mid(3) : text;
+    for (QByteArray line : rest.replace('\r', '\n').split('\n')) {
+        const QByteArray trimmed = line.trimmed();
+        if (trimmed.isEmpty() || trimmed.startsWith(';')) continue;
+        const int comment = line.indexOf(';');
+        const QByteArray name = (comment >= 0 ? line.left(comment) : line).trimmed();
+        for (const char *chip : chips)
+            if (name.compare(chip, Qt::CaseInsensitive) == 0) return true;
+        return false;
+    }
+    return false;
+}
+
+bool VerilogProject::isGalasm(const QString &path) {
+    if (QFileInfo(path).suffix().compare(QStringLiteral("pld"), Qt::CaseInsensitive) != 0) return false;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return false;
+    return isGalasmText(file.read(65536));
+}
+
 bool VerilogProject::isTranslated(const QString &path) {
-    return isPalasm(path) || isAbel(path);
+    return isPalasm(path) || isAbel(path) || isGalasm(path);
+}
+
+QString VerilogProject::translatedLanguage(const QString &path) {
+    if (isAbel(path)) return QStringLiteral("ABEL-HDL");
+    if (isPalasm(path)) return QStringLiteral("PALASM");
+    if (isGalasm(path)) return QStringLiteral("GALasm");
+    return {};
 }
 
 QString VerilogProject::cuplText(const QString &source) {
     if (isSource(source) || isAbel(source)) return companion(source, QStringLiteral("synth"));
-    if (isPalasm(source)) return companion(source, QStringLiteral("cupl"));
+    if (isPalasm(source) || isGalasm(source)) return companion(source, QStringLiteral("cupl"));
     return source;
 }
 

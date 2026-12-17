@@ -1147,7 +1147,7 @@ void MainWindow::actionNewSimulationWizard() {
         if (!generated.open(QIODevice::ReadOnly)) {
             QMessageBox::information(this, QStringLiteral("New Simulation"),
                 QStringLiteral("Compile the %1 design first to create its simulation signal names.")
-                    .arg(VerilogProject::isAbel(pldPath) ? QStringLiteral("ABEL-HDL") : QStringLiteral("PALASM")));
+                    .arg(VerilogProject::translatedLanguage(pldPath)));
             return;
         }
         pldText = QString::fromLatin1(generated.readAll());
@@ -2055,10 +2055,13 @@ void MainWindow::updateCompanionSidebar() {
     }
     struct CompanionRole { QString ext; QString role; };
     const QList<CompanionRole> specs = {
-        {QStringLiteral("pld"), QStringLiteral("CUPL source")},
+        {QStringLiteral("pld"), VerilogProject::isGalasm(base)
+            ? QStringLiteral("GALasm source") : QStringLiteral("CUPL source")},
         {QStringLiteral("pds"), QStringLiteral("PALASM source")},
         {QStringLiteral("abl"), QStringLiteral("ABEL-HDL source")},
-        {QStringLiteral("cupl"), QStringLiteral("CUPL source translated from PALASM")},
+        {QStringLiteral("cupl"), VerilogProject::isGalasm(base)
+            ? QStringLiteral("CUPL source translated from GALasm")
+            : QStringLiteral("CUPL source translated from PALASM")},
         {QStringLiteral("v"), QStringLiteral("Verilog source")},
         {QStringLiteral("sv"), QStringLiteral("SystemVerilog source")},
         {QStringLiteral("vhd"), QStringLiteral("VHDL source")},

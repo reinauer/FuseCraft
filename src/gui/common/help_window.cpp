@@ -255,11 +255,12 @@ protected:
                 break;
             }
         }
-        // The help describes CUPL: ABEL-HDL and PALASM words such as PIN
-        // mean something else there.
+        // The help describes CUPL: ABEL-HDL, PALASM and GALasm words such as
+        // PIN mean something else there.
         if (hl == nullptr || hl->language() == CuplHighlighter::Language::None ||
             hl->language() == CuplHighlighter::Language::Abel ||
-            hl->language() == CuplHighlighter::Language::Palasm) {
+            hl->language() == CuplHighlighter::Language::Palasm ||
+            hl->language() == CuplHighlighter::Language::Galasm) {
             return false;
         }
         const bool si = hl->language() == CuplHighlighter::Language::Si
