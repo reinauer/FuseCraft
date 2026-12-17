@@ -68,8 +68,10 @@ PIN 10 GND
 ```
 
 An output is registered when its equation uses `:=` or its declaration
-says `REGISTERED` (or `REG`); `COMBINATORIAL` and `LATCHED` are
-informational. A pin list may leave out the
+says `REGISTERED` (or `REG`), and on pins that are always registered (the
+outputs of a PAL16R8) also with `=`. `COMBINATORIAL` (or `COMB`) keeps
+`=` combinational where the device can bypass the register, as on the
+P32R16 banks; `LATCHED` is informational. A pin list may leave out the
 two supply pins. Names after the last pin of the package in a pin list,
 and `NODE n name` declarations, name buried nodes of the device. A pin
 that no equation names is left out of the CUPL source as a comment, so
@@ -335,6 +337,9 @@ line and the pin list, no `CHIP` and `EQUATIONS`) are not read.
   is ignored for PALASM designs, with a message.
 - The minimization is the compiler's: the fuse map has the function of the
   design, but its product terms can differ from another compiler's.
+- `jedsim --equations --format=palasm map.jed` writes PALASM source for
+  the logic of a PAL or GAL fuse map, which compiles back to the same
+  logic (see [the JEDEC tools](jed-tools.md)).
 
 ## Outputs that need too many product terms
 

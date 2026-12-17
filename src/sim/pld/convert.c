@@ -76,7 +76,7 @@ static unsigned warnings;
 static enum output_format output_format;
 static const char *source_format, *library_arg, *profile;
 static const struct { const char *name, *extension; } source_types[] = {
-    {"abel", ".abl"}, {"ahdl", ".tdf"}, {"plusasm", ".pld"}, {"verilog", ".v"}, {"vhdl", ".vhd"}, {"graph-json", ".json"},
+    {"abel", ".abl"}, {"palasm", ".pds"}, {"ahdl", ".tdf"}, {"plusasm", ".pld"}, {"verilog", ".v"}, {"vhdl", ".vhd"}, {"graph-json", ".json"},
     {"json", ".json"}, {"text", ".txt"}, {NULL, NULL}
 };
 static const char *pin_file; /* --pins: names that replace the file's labels */
@@ -1239,7 +1239,8 @@ static void usage(void)
                              "    --pins file  Name pins from file, as name:pin entries.\n"
                              "    -u library   Use an explicit LinCUPL library.\n"
                              "    --profile=portable enables abel, ahdl, plusasm and virtual CUPL.\n"
-                             "    --format=cupl|opal|galette|text|json|graph-json|verilog|vhdl\n"
+                             "                 Without it, abel is ABEL-HDL for the same device.\n"
+                             "    --format=cupl|opal|galette|palasm|abel|text|json|graph-json|verilog|vhdl\n"
                              "                 Write a WinCUPL source file (default) OPAL equations, or galette source.\n"
                              "    --help, --version\n"
                              "                 Show this text or the version.\n\n"
@@ -1297,6 +1298,8 @@ int jed2pld_cli(int argc, char **argv)
         fprintf(errors, "E0013: Expect an argument after %s option on command line.\n", opt.missing);
         return finish(2);
     }
+    /* abel without a profile: ABEL-HDL for the same device */
+    if (source_format && !strcmp(source_format, "abel") && !profile) source_format = "abel-native";
     int portable_only = source_format && (!strcmp(source_format, "abel") ||
                                           !strcmp(source_format, "ahdl") ||
                                           !strcmp(source_format, "plusasm"));

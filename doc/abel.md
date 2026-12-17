@@ -522,6 +522,9 @@ An existing `.abl` file that `-za` did not write is left alone, with a
 warning; so is the source itself when the design is ABEL-HDL (`-za` is
 then ignored).
 
+`jedsim --equations --format=abel map.jed` writes the same kind of
+module from a fuse map (see [the JEDEC tools](jed-tools.md)).
+
 ## Differences
 
 * Only the first module of a file is compiled; module arguments are not

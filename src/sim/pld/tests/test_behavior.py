@@ -247,8 +247,8 @@ def main():
         text = pld.read_text() if pld.exists() else ''
         check('--format=cupl writes a .pld with the CUPL device',
               result.returncode == 0 and eqn is None and 'Device   p16l8;' in text and 'Name     cuplout;' in text)
-        result, eqn = run(work, 'badformat', 'QF2048*F0*L0 0*', '--format=abel')
-        check('unknown output format is an error', result.returncode == 2 and 'abel' in result.stderr)
+        result, eqn = run(work, 'badformat', 'QF2048*F0*L0 0*', '--format=bogus')
+        check('unknown output format is an error', result.returncode == 2 and 'bogus' in result.stderr)
         result, _ = run(work, 'maplcupl', 'QF14833*F1*L58 0*', '--format=cupl', device='MAPL128')
         check('device without a WinCUPL equivalent is an error',
               result.returncode == 2 and 'no WinCUPL device' in result.stderr and
