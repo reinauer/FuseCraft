@@ -400,8 +400,6 @@ void MainWindow::buildMenusAndToolbars() {
         lincuplIcon(QStringLiteral("new")),
         QStringLiteral("&New Project..."), QKeySequence::New,
         this, &MainWindow::actionNewProject);
-    fileMenu->addAction(QStringLiteral("New Verilog Project..."), this, &MainWindow::actionNewVerilogProject);
-    fileMenu->addAction(QStringLiteral("New VHDL Project..."), this, &MainWindow::actionNewVhdlProject);
     fileMenu->addAction(QStringLiteral("New &Empty PLD"), this, &MainWindow::actionNewEmptyPld);
     QAction *actNewSi = fileMenu->addAction(
         lincuplIcon(QStringLiteral("new-si")),

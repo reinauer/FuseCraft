@@ -408,7 +408,7 @@ NewDesignDialog::NewDesignDialog(DeviceLibrary *library,
                                  const QString &defaultDir,
                                  QWidget *parent)
     : QDialog(parent), m_library(library), m_defaultDir(defaultDir) {
-    setWindowTitle(QStringLiteral("New CUPL Design / Project (PLD Wizard)"));
+    setWindowTitle(QStringLiteral("New Project"));
     resize(860, 620);
 
     auto *root = new QVBoxLayout(this);
@@ -419,7 +419,7 @@ NewDesignDialog::NewDesignDialog(DeviceLibrary *library,
     leftLayout->setContentsMargins(0, 0, 6, 0);
 
     // Header group
-    auto *hdrGroup = new QGroupBox(QStringLiteral("PLD Header Information"), leftWidget);
+    auto *hdrGroup = new QGroupBox(QStringLiteral("Design Header, Language && Device"), leftWidget);
     auto *hdrGrid = new QGridLayout(hdrGroup);
 
     m_nameEdit = new QLineEdit(QStringLiteral("NewDesign"), hdrGroup);
@@ -454,15 +454,31 @@ NewDesignDialog::NewDesignDialog(DeviceLibrary *library,
     hdrGrid->addWidget(new QLabel(QStringLiteral("Location:"), hdrGroup), 3, 2);
     hdrGrid->addWidget(m_locationEdit, 3, 3);
 
+    // The language shares the page with the device and the pins: every
+    // language declares the same pins of the same device.
+    m_languageCombo = new QComboBox(hdrGroup);
+    m_languageCombo->setObjectName(QStringLiteral("NewProjectLanguage"));
+    for (NewDesignLanguage language : {NewDesignLanguage::Cupl, NewDesignLanguage::Verilog,
+                                       NewDesignLanguage::Vhdl, NewDesignLanguage::Abel,
+                                       NewDesignLanguage::Palasm}) {
+        m_languageCombo->addItem(languageName(language), static_cast<int>(language));
+    }
+    m_languageCombo->setToolTip(QStringLiteral(
+        "The language of the design source. Verilog and VHDL designs also get a pin "
+        "constraint file (.pins) and project settings (.rtl.json)."));
+    hdrGrid->addWidget(new QLabel(QStringLiteral("Language:"), hdrGroup), 4, 0);
+    hdrGrid->addWidget(m_languageCombo, 4, 1);
+
     auto *devRow = new QHBoxLayout();
     devRow->addWidget(m_deviceEdit, 1);
     devRow->addWidget(devBtn);
-    hdrGrid->addWidget(new QLabel(QStringLiteral("Device:"), hdrGroup), 4, 0);
-    hdrGrid->addLayout(devRow, 4, 1, 1, 3);
+    hdrGrid->addWidget(new QLabel(QStringLiteral("Device:"), hdrGroup), 4, 2);
+    hdrGrid->addLayout(devRow, 4, 3);
 
     auto *fileRow = new QHBoxLayout();
     m_filePathEdit = new QLineEdit(hdrGroup);
-    m_filePathEdit->setPlaceholderText(QStringLiteral("(Optional) Choose path to save .PLD immediately, or leave empty for new tab"));
+    m_filePathEdit->setObjectName(QStringLiteral("NewProjectFile"));
+    m_filePathEdit->setPlaceholderText(QStringLiteral("(Optional) Where to save the design; asked for on OK if empty"));
     auto *fileBtn = new QPushButton(QStringLiteral("Save As..."), hdrGroup);
     connect(fileBtn, &QPushButton::clicked, this, &NewDesignDialog::browseSavePath);
     fileRow->addWidget(m_filePathEdit, 1);
@@ -513,12 +529,22 @@ NewDesignDialog::NewDesignDialog(DeviceLibrary *library,
     auto *rightWidget = new QWidget(splitter);
     auto *rightLayout = new QVBoxLayout(rightWidget);
     rightLayout->setContentsMargins(6, 0, 0, 0);
-    rightLayout->addWidget(new QLabel(QStringLiteral("Generated .PLD Template Preview:"), rightWidget));
+    m_previewLabel = new QLabel(rightWidget);
+    rightLayout->addWidget(m_previewLabel);
     m_previewEdit = new QPlainTextEdit(rightWidget);
+    m_previewEdit->setObjectName(QStringLiteral("NewProjectPreview"));
     m_previewEdit->setReadOnly(true);
     m_previewEdit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    new CuplHighlighter(m_previewEdit->document());
-    rightLayout->addWidget(m_previewEdit, 1);
+    m_previewHighlighter = new CuplHighlighter(m_previewEdit->document());
+    rightLayout->addWidget(m_previewEdit, 3);
+    // Verilog and VHDL take the pin numbers from a constraint file.
+    m_pinsLabel = new QLabel(QStringLiteral("Pin constraints (.pins):"), rightWidget);
+    rightLayout->addWidget(m_pinsLabel);
+    m_pinsEdit = new QPlainTextEdit(rightWidget);
+    m_pinsEdit->setObjectName(QStringLiteral("NewProjectPins"));
+    m_pinsEdit->setReadOnly(true);
+    m_pinsEdit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    rightLayout->addWidget(m_pinsEdit, 1);
 
     splitter->setStretchFactor(0, 3);
     splitter->setStretchFactor(1, 2);
@@ -538,8 +564,10 @@ NewDesignDialog::NewDesignDialog(DeviceLibrary *library,
     connect(m_outCountSpin, &QSpinBox::valueChanged, this, &NewDesignDialog::syncPinRows);
     connect(m_nodeCountSpin, &QSpinBox::valueChanged, this, &NewDesignDialog::syncPinRows);
     connect(m_pinTable, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *) { updatePreview(); });
+    connect(m_languageCombo, &QComboBox::currentIndexChanged, this, &NewDesignDialog::languageChanged);
 
     syncPinRows();
+    languageChanged();
 }
 
 void NewDesignDialog::browseDevice() {
@@ -550,10 +578,12 @@ void NewDesignDialog::browseDevice() {
 }
 
 void NewDesignDialog::browseSavePath() {
-    const QString suggested = QDir(m_defaultDir).filePath(m_nameEdit->text().trimmed() + QStringLiteral(".pld"));
+    const NewDesignLanguage language = spec().language;
+    const QString suggested = QDir(m_defaultDir).filePath(
+        m_nameEdit->text().trimmed() + QLatin1Char('.') + sourceSuffix(language));
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("Save New PLD File"), suggested,
-        QStringLiteral("CUPL Source Files (*.pld *.PLD);;All Files (*)"));
+        this, QStringLiteral("Save New %1 Design").arg(languageName(language)), suggested,
+        sourceFilter(language) + QStringLiteral(";;All Files (*)"));
     if (!path.isEmpty()) {
         ProjectAccess::selectedSaveFile(path);
         m_filePathEdit->setText(path);
@@ -624,6 +654,7 @@ NewDesignSpec NewDesignDialog::spec() const {
     s.location = m_locationEdit->text().trimmed().isEmpty() ? QStringLiteral("None") : m_locationEdit->text().trimmed();
     s.device = m_deviceEdit->text().trimmed().isEmpty() ? QStringLiteral("g16v8a") : m_deviceEdit->text().trimmed();
     s.saveFilePath = m_filePathEdit->text().trimmed();
+    s.language = static_cast<NewDesignLanguage>(m_languageCombo->currentData().toInt());
 
     for (int r = 0; r < m_pinTable->rowCount(); ++r) {
         const QString kind = m_pinTable->item(r, 0) ? m_pinTable->item(r, 0)->text() : QString();
@@ -713,8 +744,446 @@ QString NewDesignDialog::generatePldTemplate(const NewDesignSpec &spec) {
     return lines.join(QLatin1Char('\n'));
 }
 
+namespace {
+
+// A pin as the generated sources name it.
+struct TemplatePin {
+    QString name;
+    QString pin;   // the package pin number, or empty
+    bool activeLow = false;
+    QString comment;
+};
+
+QList<TemplatePin> templatePins(const QList<NewPinEntry> &entries, const QString &prefix) {
+    static const QRegularExpression number(QStringLiteral("^\\d+$"));
+    QList<TemplatePin> pins;
+    for (int i = 0; i < entries.size(); ++i) {
+        const NewPinEntry &e = entries.at(i);
+        pins.append({e.name.isEmpty() ? QStringLiteral("%1%2").arg(prefix).arg(i) : e.name,
+                     number.match(e.pinNumber).hasMatch() ? e.pinNumber : QString(),
+                     e.activeLow, e.comment});
+    }
+    return pins;
+}
+
+// The header fields, one per line, behind a comment marker: Verilog, VHDL
+// and ABEL-HDL have no statements for them.
+QStringList headerComment(const NewDesignSpec &spec, const QString &marker) {
+    const QString date = spec.date.isEmpty()
+                             ? QDate::currentDate().toString(QStringLiteral("MM/dd/yyyy"))
+                             : spec.date;
+    const QList<std::pair<const char *, QString>> fields = {
+        {"Name", spec.name}, {"PartNo", spec.partno}, {"Date", date},
+        {"Revision", spec.revision}, {"Designer", spec.designer}, {"Company", spec.company},
+        {"Assembly", spec.assembly}, {"Location", spec.location}, {"Device", spec.device}};
+    QStringList lines;
+    for (const auto &field : fields) {
+        lines << QStringLiteral("%1 %2 %3").arg(marker, QString::fromLatin1(field.first).leftJustified(8),
+                                               field.second);
+    }
+    return lines;
+}
+
+// A declaration followed by its description as a comment.
+QString withComment(const QString &code, const QString &marker, const QString &comment) {
+    return comment.isEmpty() ? code : QStringLiteral("%1 %2 %3").arg(code.leftJustified(28), marker, comment);
+}
+
+// The placeholder logic every template shares: the first output is the AND
+// of the inputs, the others are 0. Verilog and VHDL ports carry pin levels,
+// so active-low pins are inverted there to keep the CUPL meaning.
+QString andOfInputs(const QList<TemplatePin> &inputs, const QString &op, const QString &notOp,
+                    bool levels) {
+    QStringList terms;
+    for (const TemplatePin &in : inputs) {
+        terms << ((levels && in.activeLow) ? notOp + in.name : in.name);
+    }
+    return terms.join(op);
+}
+
+QString vhdlComment(const TemplatePin &pin) {
+    QStringList notes;
+    if (pin.activeLow) notes << QStringLiteral("active low");
+    if (!pin.comment.isEmpty()) notes << pin.comment;
+    return notes.join(QStringLiteral("; "));
+}
+
+} // namespace
+
+QString NewDesignDialog::languageName(NewDesignLanguage language) {
+    switch (language) {
+    case NewDesignLanguage::Cupl: return QStringLiteral("CUPL");
+    case NewDesignLanguage::Verilog: return QStringLiteral("Verilog");
+    case NewDesignLanguage::Vhdl: return QStringLiteral("VHDL");
+    case NewDesignLanguage::Abel: return QStringLiteral("ABEL-HDL");
+    case NewDesignLanguage::Palasm: return QStringLiteral("PALASM");
+    }
+    return QString();
+}
+
+QString NewDesignDialog::sourceSuffix(NewDesignLanguage language) {
+    switch (language) {
+    case NewDesignLanguage::Cupl: return QStringLiteral("pld");
+    case NewDesignLanguage::Verilog: return QStringLiteral("v");
+    case NewDesignLanguage::Vhdl: return QStringLiteral("vhd");
+    case NewDesignLanguage::Abel: return QStringLiteral("abl");
+    case NewDesignLanguage::Palasm: return QStringLiteral("pds");
+    }
+    return QString();
+}
+
+QString NewDesignDialog::sourceFilter(NewDesignLanguage language) {
+    switch (language) {
+    case NewDesignLanguage::Cupl: return QStringLiteral("CUPL Source Files (*.pld *.PLD)");
+    case NewDesignLanguage::Verilog: return QStringLiteral("Verilog Source Files (*.v *.sv)");
+    case NewDesignLanguage::Vhdl: return QStringLiteral("VHDL Source Files (*.vhd *.vhdl)");
+    case NewDesignLanguage::Abel: return QStringLiteral("ABEL-HDL Source Files (*.abl *.ABL)");
+    case NewDesignLanguage::Palasm: return QStringLiteral("PALASM Source Files (*.pds *.PDS)");
+    }
+    return QString();
+}
+
+QString NewDesignDialog::moduleName(const NewDesignSpec &spec) {
+    const bool vhdl = spec.language == NewDesignLanguage::Vhdl;
+    QString name;
+    for (const QChar c : spec.name) {
+        const bool word = (c >= QLatin1Char('a') && c <= QLatin1Char('z')) ||
+                          (c >= QLatin1Char('A') && c <= QLatin1Char('Z')) ||
+                          (c >= QLatin1Char('0') && c <= QLatin1Char('9'));
+        name += word ? c : QLatin1Char('_');
+    }
+    if (vhdl) {
+        // VHDL identifiers have no leading, trailing or doubled underscores.
+        while (name.contains(QStringLiteral("__"))) name.replace(QStringLiteral("__"), QStringLiteral("_"));
+        while (name.startsWith(QLatin1Char('_'))) name.remove(0, 1);
+        while (name.endsWith(QLatin1Char('_'))) name.chop(1);
+    }
+    if (name.isEmpty() || (name.at(0) >= QLatin1Char('0') && name.at(0) <= QLatin1Char('9'))) {
+        name.prepend(vhdl ? QStringLiteral("d") : QStringLiteral("d_"));
+    }
+    return name;
+}
+
+QStringList NewDesignDialog::unnumberedPins(const NewDesignSpec &spec) {
+    QList<TemplatePin> pins;
+    switch (spec.language) {
+    case NewDesignLanguage::Palasm:
+        pins = templatePins(spec.pinnodes, QStringLiteral("node"));
+        Q_FALLTHROUGH();
+    case NewDesignLanguage::Verilog:
+    case NewDesignLanguage::Vhdl:
+        pins = templatePins(spec.inputs, QStringLiteral("in")) +
+               templatePins(spec.outputs, QStringLiteral("out")) + pins;
+        break;
+    case NewDesignLanguage::Cupl:
+    case NewDesignLanguage::Abel:
+        // A fitter places pins without numbers.
+        break;
+    }
+    QStringList names;
+    for (const TemplatePin &pin : pins) {
+        if (pin.pin.isEmpty()) names << pin.name;
+    }
+    return names;
+}
+
+QString NewDesignDialog::generateTemplate(const NewDesignSpec &spec) {
+    switch (spec.language) {
+    case NewDesignLanguage::Cupl: return generatePldTemplate(spec);
+    case NewDesignLanguage::Verilog: return generateVerilogTemplate(spec);
+    case NewDesignLanguage::Vhdl: return generateVhdlTemplate(spec);
+    case NewDesignLanguage::Abel: return generateAbelTemplate(spec);
+    case NewDesignLanguage::Palasm: return generatePalasmTemplate(spec);
+    }
+    return QString();
+}
+
+QString NewDesignDialog::generateVerilogTemplate(const NewDesignSpec &spec) {
+    const QList<TemplatePin> inputs = templatePins(spec.inputs, QStringLiteral("in"));
+    const QList<TemplatePin> outputs = templatePins(spec.outputs, QStringLiteral("out"));
+    const QString top = moduleName(spec);
+    QStringList lines = headerComment(spec, QStringLiteral("//"));
+    lines << QStringLiteral("//");
+    lines << QStringLiteral("// The project settings (.rtl.json) name the device; the pin");
+    lines << QStringLiteral("// constraints (.pins) give the package pin of each port.");
+    lines << QString();
+
+    QStringList ports;
+    QStringList comments;
+    for (const TemplatePin &in : inputs) {
+        ports << QStringLiteral("input  wire %1").arg(in.name);
+        comments << vhdlComment(in);
+    }
+    for (const TemplatePin &out : outputs) {
+        ports << QStringLiteral("output wire %1").arg(out.name);
+        comments << vhdlComment(out);
+    }
+    if (ports.isEmpty()) {
+        lines << QStringLiteral("module %1;").arg(top);
+    } else {
+        lines << QStringLiteral("module %1 (").arg(top);
+        for (int i = 0; i < ports.size(); ++i) {
+            const QString port = QStringLiteral("    ") + ports.at(i) +
+                                 (i + 1 < ports.size() ? QStringLiteral(",") : QString());
+            lines << withComment(port, QStringLiteral("//"), comments.at(i));
+        }
+        lines << QStringLiteral(");");
+    }
+    lines << QString();
+
+    const QList<TemplatePin> nodes = templatePins(spec.pinnodes, QStringLiteral("node"));
+    if (!nodes.isEmpty()) {
+        lines << QStringLiteral("    // Buried nodes: declare them as wires or registers.");
+        for (const TemplatePin &node : nodes) {
+            lines << withComment(QStringLiteral("    // %1").arg(node.name), QStringLiteral("-"), node.comment);
+        }
+        lines << QString();
+    }
+
+    for (int i = 0; i < outputs.size(); ++i) {
+        QString rhs = QStringLiteral("1'b0");
+        if (i == 0 && !inputs.isEmpty()) rhs = andOfInputs(inputs, QStringLiteral(" & "), QStringLiteral("~"), true);
+        if (outputs.at(i).activeLow) {
+            rhs = (i == 0 && !inputs.isEmpty()) ? QStringLiteral("~(%1)").arg(rhs) : QStringLiteral("1'b1");
+        }
+        lines << QStringLiteral("    assign %1 = %2;").arg(outputs.at(i).name, rhs);
+    }
+    if (!outputs.isEmpty()) lines << QString();
+    lines << QStringLiteral("endmodule");
+    lines << QString();
+    return lines.join(QLatin1Char('\n'));
+}
+
+QString NewDesignDialog::generateVhdlTemplate(const NewDesignSpec &spec) {
+    const QList<TemplatePin> inputs = templatePins(spec.inputs, QStringLiteral("in"));
+    const QList<TemplatePin> outputs = templatePins(spec.outputs, QStringLiteral("out"));
+    const QString top = moduleName(spec);
+    QStringList lines = headerComment(spec, QStringLiteral("--"));
+    lines << QStringLiteral("--");
+    lines << QStringLiteral("-- The project settings (.rtl.json) name the device; the pin");
+    lines << QStringLiteral("-- constraints (.pins) give the package pin of each port.");
+    lines << QString();
+    lines << QStringLiteral("library ieee;");
+    lines << QStringLiteral("use ieee.std_logic_1164.all;");
+    lines << QString();
+    lines << QStringLiteral("entity %1 is").arg(top);
+    QStringList ports;
+    QStringList comments;
+    for (const TemplatePin &in : inputs) {
+        ports << QStringLiteral("%1 : in  std_logic").arg(in.name);
+        comments << vhdlComment(in);
+    }
+    for (const TemplatePin &out : outputs) {
+        ports << QStringLiteral("%1 : out std_logic").arg(out.name);
+        comments << vhdlComment(out);
+    }
+    if (!ports.isEmpty()) {
+        lines << QStringLiteral("    port (");
+        for (int i = 0; i < ports.size(); ++i) {
+            const QString port = QStringLiteral("        ") + ports.at(i) +
+                                 (i + 1 < ports.size() ? QStringLiteral(";") : QString());
+            lines << withComment(port, QStringLiteral("--"), comments.at(i));
+        }
+        lines << QStringLiteral("    );");
+    }
+    lines << QStringLiteral("end entity;");
+    lines << QString();
+    lines << QStringLiteral("architecture rtl of %1 is").arg(top);
+    const QList<TemplatePin> nodes = templatePins(spec.pinnodes, QStringLiteral("node"));
+    if (!nodes.isEmpty()) {
+        lines << QStringLiteral("    -- Buried nodes: declare them as signals.");
+        for (const TemplatePin &node : nodes) {
+            lines << withComment(QStringLiteral("    -- signal %1 : std_logic;").arg(node.name),
+                                 QStringLiteral("-"), node.comment);
+        }
+    }
+    lines << QStringLiteral("begin");
+    for (int i = 0; i < outputs.size(); ++i) {
+        QString rhs = QStringLiteral("'0'");
+        if (i == 0 && !inputs.isEmpty()) {
+            rhs = andOfInputs(inputs, QStringLiteral(" and "), QStringLiteral("not "), true);
+        }
+        if (outputs.at(i).activeLow) {
+            rhs = (i == 0 && !inputs.isEmpty()) ? QStringLiteral("not (%1)").arg(rhs) : QStringLiteral("'1'");
+        }
+        lines << QStringLiteral("    %1 <= %2;").arg(outputs.at(i).name, rhs);
+    }
+    lines << QStringLiteral("end architecture;");
+    lines << QString();
+    return lines.join(QLatin1Char('\n'));
+}
+
+QString NewDesignDialog::generatePinConstraints(const NewDesignSpec &spec) {
+    QStringList lines;
+    lines << QStringLiteral("# Package pins of %1 on %2: one \"port : pin\" per line.")
+                 .arg(moduleName(spec), spec.device);
+    for (const TemplatePin &pin : templatePins(spec.inputs, QStringLiteral("in")) +
+                                      templatePins(spec.outputs, QStringLiteral("out"))) {
+        if (pin.pin.isEmpty()) {
+            lines << QStringLiteral("# %1 : (choose a package pin)").arg(pin.name);
+        } else {
+            lines << QStringLiteral("%1 : %2").arg(pin.name, pin.pin);
+        }
+    }
+    lines << QString();
+    return lines.join(QLatin1Char('\n'));
+}
+
+QString NewDesignDialog::generateAbelTemplate(const NewDesignSpec &spec) {
+    const QList<TemplatePin> inputs = templatePins(spec.inputs, QStringLiteral("in"));
+    const QList<TemplatePin> outputs = templatePins(spec.outputs, QStringLiteral("out"));
+    const QList<TemplatePin> nodes = templatePins(spec.pinnodes, QStringLiteral("node"));
+    // A double quote starts or ends an ABEL-HDL comment; a quote ends a string.
+    NewDesignSpec header = spec;
+    for (QString *field : {&header.name, &header.partno, &header.date, &header.revision,
+                           &header.designer, &header.company, &header.assembly,
+                           &header.location, &header.device}) {
+        field->replace(QLatin1Char('"'), QLatin1Char('\''));
+    }
+    const QString top = moduleName(spec);
+    QString title = spec.name;
+    title.remove(QLatin1Char('\''));
+    QStringList lines;
+    lines << QStringLiteral("module %1").arg(top);
+    lines << QStringLiteral("title '%1'").arg(title);
+    lines << headerComment(header, QStringLiteral("\""));
+    lines << QString();
+    lines << QStringLiteral("declarations");
+    lines << QStringLiteral("    device '%1';").arg(QString(spec.device).remove(QLatin1Char('\'')));
+    lines << QString();
+    auto declare = [&](const TemplatePin &p, const QString &kind, const QString &suffix) {
+        QString code = QStringLiteral("    %1%2 %3").arg(p.activeLow ? QStringLiteral("!") : QString(), p.name, kind);
+        const QString number = p.pin.isEmpty() ? QString() : QStringLiteral(" ") + p.pin;
+        code += number + suffix + QLatin1Char(';');
+        QString comment = p.comment;
+        comment.replace(QLatin1Char('"'), QLatin1Char('\''));
+        lines << withComment(code, QStringLiteral("\""), comment);
+    };
+    lines << QStringLiteral("    \" Input pins");
+    for (const TemplatePin &in : inputs) declare(in, QStringLiteral("pin"), QString());
+    lines << QString();
+    lines << QStringLiteral("    \" Output pins");
+    for (const TemplatePin &out : outputs) declare(out, QStringLiteral("pin"), QStringLiteral(" istype 'com'"));
+    if (!nodes.isEmpty()) {
+        lines << QString();
+        lines << QStringLiteral("    \" Buried nodes");
+        for (const TemplatePin &node : nodes) declare(node, QStringLiteral("node"), QStringLiteral(" istype 'com'"));
+    }
+    lines << QString();
+    lines << QStringLiteral("equations");
+    for (int i = 0; i < outputs.size(); ++i) {
+        const QString rhs = (i == 0 && !inputs.isEmpty())
+                                ? andOfInputs(inputs, QStringLiteral(" & "), QString(), false)
+                                : QStringLiteral("0");
+        lines << QStringLiteral("    %1 = %2;").arg(outputs.at(i).name, rhs);
+    }
+    lines << QString();
+    lines << QStringLiteral("end %1").arg(top);
+    lines << QString();
+    return lines.join(QLatin1Char('\n'));
+}
+
+QString NewDesignDialog::generatePalasmTemplate(const NewDesignSpec &spec) {
+    const QList<TemplatePin> inputs = templatePins(spec.inputs, QStringLiteral("in"));
+    const QList<TemplatePin> outputs = templatePins(spec.outputs, QStringLiteral("out"));
+    const QList<TemplatePin> nodes = templatePins(spec.pinnodes, QStringLiteral("node"));
+    QStringList lines;
+    lines << QStringLiteral("TITLE    %1").arg(spec.name);
+    lines << QStringLiteral("PATTERN  %1").arg(spec.partno);
+    lines << QStringLiteral("REVISION %1").arg(spec.revision);
+    lines << QStringLiteral("AUTHOR   %1").arg(spec.designer);
+    lines << QStringLiteral("COMPANY  %1").arg(spec.company);
+    lines << QStringLiteral("DATE     %1").arg(spec.date.isEmpty()
+                                                    ? QDate::currentDate().toString(QStringLiteral("MM/dd/yyyy"))
+                                                    : spec.date);
+    // PALASM has no header lines for these.
+    lines << QStringLiteral("; Assembly %1").arg(spec.assembly);
+    lines << QStringLiteral("; Location %1").arg(spec.location);
+    lines << QString();
+    lines << QStringLiteral("CHIP %1 %2").arg(moduleName(spec), spec.device);
+    lines << QString();
+    auto declare = [&](const TemplatePin &p, const QString &kind, const QString &suffix) {
+        const QString name = (p.activeLow ? QStringLiteral("/") : QString()) + p.name;
+        if (p.pin.isEmpty()) {
+            lines << QStringLiteral("; %1 ? %2%3 (choose a pin number)").arg(kind, name, suffix);
+            return;
+        }
+        lines << withComment(QStringLiteral("%1 %2 %3%4").arg(kind, p.pin, name, suffix),
+                             QStringLiteral(";"), p.comment);
+    };
+    lines << QStringLiteral("; Input pins");
+    for (const TemplatePin &in : inputs) declare(in, QStringLiteral("PIN"), QString());
+    lines << QString();
+    lines << QStringLiteral("; Output pins");
+    for (const TemplatePin &out : outputs) declare(out, QStringLiteral("PIN"), QStringLiteral(" COMBINATORIAL"));
+    if (!nodes.isEmpty()) {
+        lines << QString();
+        lines << QStringLiteral("; Buried nodes");
+        for (const TemplatePin &node : nodes) declare(node, QStringLiteral("NODE"), QString());
+    }
+    lines << QString();
+    lines << QStringLiteral("EQUATIONS");
+    lines << QString();
+    for (int i = 0; i < outputs.size(); ++i) {
+        if (outputs.at(i).pin.isEmpty()) continue;
+        const QString rhs = (i == 0 && !inputs.isEmpty())
+                                ? andOfInputs(inputs, QStringLiteral(" * "), QString(), false)
+                                : QStringLiteral("GND");
+        lines << QStringLiteral("%1 = %2").arg(outputs.at(i).name, rhs);
+    }
+    lines << QString();
+    return lines.join(QLatin1Char('\n'));
+}
+
+void NewDesignDialog::languageChanged() {
+    const NewDesignLanguage language = spec().language;
+    const bool rtl = language == NewDesignLanguage::Verilog || language == NewDesignLanguage::Vhdl;
+    // A path chosen for another language keeps its folder and name.
+    const QString path = m_filePathEdit->text().trimmed();
+    if (!path.isEmpty()) {
+        const QFileInfo info(path);
+        if (info.suffix().compare(sourceSuffix(language), Qt::CaseInsensitive) != 0 &&
+            !(language == NewDesignLanguage::Verilog && info.suffix().compare(QStringLiteral("sv"), Qt::CaseInsensitive) == 0) &&
+            !(language == NewDesignLanguage::Vhdl && info.suffix().compare(QStringLiteral("vhdl"), Qt::CaseInsensitive) == 0)) {
+            m_filePathEdit->setText(info.dir().filePath(info.completeBaseName() + QLatin1Char('.') +
+                                                        sourceSuffix(language)));
+        }
+    }
+    CuplHighlighter::Language highlight = CuplHighlighter::Language::Pld;
+    switch (language) {
+    case NewDesignLanguage::Cupl: highlight = CuplHighlighter::Language::Pld; break;
+    case NewDesignLanguage::Verilog: highlight = CuplHighlighter::Language::Verilog; break;
+    case NewDesignLanguage::Vhdl: highlight = CuplHighlighter::Language::Vhdl; break;
+    case NewDesignLanguage::Abel: highlight = CuplHighlighter::Language::Abel; break;
+    case NewDesignLanguage::Palasm: highlight = CuplHighlighter::Language::Palasm; break;
+    }
+    m_previewHighlighter->setLanguage(highlight);
+    m_previewLabel->setText(QStringLiteral("Generated %1 Template Preview (.%2):")
+                                .arg(languageName(language), sourceSuffix(language)));
+    m_pinsLabel->setVisible(rtl);
+    m_pinsEdit->setVisible(rtl);
+    updatePreview();
+}
+
+void NewDesignDialog::accept() {
+    const NewDesignSpec s = spec();
+    const QStringList missing = unnumberedPins(s);
+    if (!missing.isEmpty()) {
+        QMessageBox::warning(this, QStringLiteral("New Project"),
+                             QStringLiteral("%1 designs need a package pin number for every pin. "
+                                            "Enter a number for: %2")
+                                 .arg(languageName(s.language), missing.join(QStringLiteral(", "))));
+        return;
+    }
+    QDialog::accept();
+}
+
 void NewDesignDialog::updatePreview() {
-    m_previewEdit->setPlainText(generatePldTemplate(spec()));
+    const NewDesignSpec s = spec();
+    m_previewEdit->setPlainText(generateTemplate(s));
+    if (s.language == NewDesignLanguage::Verilog || s.language == NewDesignLanguage::Vhdl) {
+        m_pinsEdit->setPlainText(generatePinConstraints(s));
+    }
 }
 
 // ===========================================================================

@@ -34,6 +34,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLayout>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QMessageBox>
 #include <QPalette>
@@ -903,6 +904,158 @@ bool checkCommandLineTools() {
 
 } // namespace
 
+// Writes a File > New Project design with the IDE, compiles it as the
+// project and expects its JEDEC file.
+bool checkNewProjectCompiles(MainWindow &win, const QString &folder, const NewDesignSpec &spec) {
+    const QString name = QStringLiteral("%1_%2").arg(NewDesignDialog::sourceSuffix(spec.language), spec.device);
+    const QString path = QDir(folder).filePath(name + QLatin1Char('.') + NewDesignDialog::sourceSuffix(spec.language));
+    NewDesignSpec named = spec;
+    named.name = name;
+    const QString desc = QStringLiteral("New Project %1 template compiles for %2")
+                             .arg(NewDesignDialog::languageName(spec.language), spec.device);
+    QString error;
+    if (!win.createNewProject(named, path, &error)) {
+        return check(false, desc.toUtf8().constData(), error);
+    }
+    win.startCompile();
+    const bool done = win.waitForActiveProcess(120000);
+    const bool ok = done && win.lastRunSucceeded() &&
+                    QFileInfo::exists(QDir(folder).filePath(name + QStringLiteral(".jed")));
+    const QByteArray text = desc.toUtf8();
+    const bool result = check(ok, text.constData(),
+                              win.buildLogText().right(1200) + QStringLiteral("\n--- source ---\n") +
+                                  NewDesignDialog::generateTemplate(named));
+    win.closeProject();
+    return result;
+}
+
+// The design of each language declares the pins of the dialog: the CUPL
+// text is that of the PLD wizard, byte for byte.
+bool checkNewProjectTemplates() {
+    NewDesignSpec spec;
+    spec.name = QStringLiteral("Wiz Gates");
+    spec.date = QStringLiteral("12/16/2026");
+    spec.device = QStringLiteral("g22v10");
+    spec.inputs = {{QStringLiteral("2"), QStringLiteral("a"), false, QStringLiteral("Input A")},
+                   {QStringLiteral("3"), QStringLiteral("b"), true, QString()}};
+    spec.outputs = {{QStringLiteral("23"), QStringLiteral("y"), false, QStringLiteral("AND Output")},
+                    {QStringLiteral("22"), QStringLiteral("z"), true, QString()}};
+    spec.pinnodes = {{QString(), QStringLiteral("t"), false, QString()}};
+    const QString golden = QStringLiteral(
+        "Name     Wiz Gates ;\n"
+        "PartNo   00 ;\n"
+        "Date     12/16/2026 ;\n"
+        "Revision 01 ;\n"
+        "Designer Engineer ;\n"
+        "Company  LinCUPL ;\n"
+        "Assembly None ;\n"
+        "Location None ;\n"
+        "Device   g22v10 ;\n"
+        "\n"
+        "/* *************** INPUT PINS *********************/\n"
+        "PIN 2        = a ; /* Input A */\n"
+        "PIN 3        = !b ;\n"
+        "\n"
+        "/* *************** OUTPUT PINS ********************/\n"
+        "PIN 23       = y ; /* AND Output */\n"
+        "PIN 22       = !z ;\n"
+        "\n"
+        "/* *************** PINNODES ***********************/\n"
+        "PINNODE      = t ;\n"
+        "\n"
+        "/* *************** LOGIC EQUATIONS ****************/\n"
+        "y = a & b ;\n"
+        "z = 'b'0 ;\n");
+    bool ok = check(NewDesignDialog::generatePldTemplate(spec) == golden &&
+                        NewDesignDialog::generateTemplate(spec) == golden,
+                    "New Project CUPL template is the PLD wizard's text", NewDesignDialog::generateTemplate(spec));
+
+    spec.language = NewDesignLanguage::Verilog;
+    const QString verilog = NewDesignDialog::generateTemplate(spec);
+    const QString pins = NewDesignDialog::generatePinConstraints(spec);
+    ok &= check(verilog.contains(QStringLiteral("module Wiz_Gates (")) &&
+                    verilog.contains(QStringLiteral("input  wire b,")) &&
+                    verilog.contains(QStringLiteral("assign y = a & ~b;")) &&
+                    verilog.contains(QStringLiteral("assign z = 1'b1;")) &&
+                    verilog.contains(QStringLiteral("// Designer Engineer")) &&
+                    pins.contains(QStringLiteral("\na : 2\nb : 3\ny : 23\nz : 22\n")),
+                "New Project Verilog module and pin constraints", verilog + pins);
+    spec.language = NewDesignLanguage::Vhdl;
+    const QString vhdl = NewDesignDialog::generateTemplate(spec);
+    ok &= check(vhdl.contains(QStringLiteral("entity Wiz_Gates is")) &&
+                    vhdl.contains(QStringLiteral("y : out std_logic;")) &&
+                    vhdl.contains(QStringLiteral("y <= a and not b;")) &&
+                    vhdl.contains(QStringLiteral("z <= '1';")) &&
+                    vhdl.contains(QStringLiteral("-- Company  LinCUPL")),
+                "New Project VHDL entity", vhdl);
+    spec.language = NewDesignLanguage::Abel;
+    const QString abel = NewDesignDialog::generateTemplate(spec);
+    ok &= check(abel.startsWith(QStringLiteral("module Wiz_Gates\ntitle 'Wiz Gates'\n")) &&
+                    abel.contains(QStringLiteral("device 'g22v10';")) &&
+                    abel.contains(QStringLiteral("!b pin 3;")) &&
+                    abel.contains(QStringLiteral("t node istype 'com';")) &&
+                    abel.contains(QStringLiteral("y = a & b;")) && abel.contains(QStringLiteral("z = 0;")),
+                "New Project ABEL-HDL module", abel);
+    spec.language = NewDesignLanguage::Palasm;
+    const QString palasm = NewDesignDialog::generateTemplate(spec);
+    ok &= check(palasm.contains(QStringLiteral("CHIP Wiz_Gates g22v10")) &&
+                    palasm.contains(QStringLiteral("AUTHOR   Engineer")) &&
+                    palasm.contains(QStringLiteral("; Assembly None")) &&
+                    palasm.contains(QStringLiteral("PIN 3 /b")) &&
+                    palasm.contains(QStringLiteral("y = a * b")) && palasm.contains(QStringLiteral("z = GND")),
+                "New Project PALASM design", palasm);
+
+    // Every language but CUPL and ABEL-HDL needs a number on each pin.
+    NewDesignSpec unnumbered = spec;
+    unnumbered.inputs[0].pinNumber.clear();
+    unnumbered.pinnodes[0].pinNumber.clear();
+    QStringList missing[5];
+    const NewDesignLanguage languages[5] = {NewDesignLanguage::Cupl, NewDesignLanguage::Verilog,
+                                            NewDesignLanguage::Vhdl, NewDesignLanguage::Abel,
+                                            NewDesignLanguage::Palasm};
+    for (int i = 0; i < 5; ++i) {
+        unnumbered.language = languages[i];
+        missing[i] = NewDesignDialog::unnumberedPins(unnumbered);
+    }
+    const QStringList a{QStringLiteral("a")};
+    ok &= check(missing[0].isEmpty() && missing[1] == a && missing[2] == a && missing[3].isEmpty() &&
+                    missing[4] == (QStringList{QStringLiteral("a"), QStringLiteral("t")}),
+                "New Project asks for pin numbers only where the language needs them");
+    NewDesignSpec odd;
+    odd.name = QStringLiteral("4bit__count-");
+    odd.language = NewDesignLanguage::Vhdl;
+    const QString vhdlName = NewDesignDialog::moduleName(odd);
+    odd.language = NewDesignLanguage::Verilog;
+    ok &= check(vhdlName == QStringLiteral("d4bit_count") &&
+                    NewDesignDialog::moduleName(odd) == QStringLiteral("d_4bit__count_"),
+                "New Project makes the design name a module or entity name", vhdlName);
+
+    // The dialog: the language is chosen on the page of the device and pins.
+    NewDesignDialog dialog(nullptr, QDir::tempPath());
+    auto *language = dialog.findChild<QComboBox *>(QStringLiteral("NewProjectLanguage"));
+    auto *preview = dialog.findChild<QPlainTextEdit *>(QStringLiteral("NewProjectPreview"));
+    auto *pinText = dialog.findChild<QPlainTextEdit *>(QStringLiteral("NewProjectPins"));
+    auto *file = dialog.findChild<QLineEdit *>(QStringLiteral("NewProjectFile"));
+    ok &= check(language && preview && pinText && file && language->count() == 5 &&
+                    !pinText->isVisibleTo(&dialog) &&
+                    preview->toPlainText() == NewDesignDialog::generatePldTemplate(dialog.spec()),
+                "New Project dialog starts with a CUPL design");
+    if (language && preview && pinText && file) {
+        file->setText(QDir(QDir::tempPath()).filePath(QStringLiteral("gates.pld")));
+        language->setCurrentIndex(language->findText(QStringLiteral("VHDL")));
+        ok &= check(dialog.spec().language == NewDesignLanguage::Vhdl &&
+                        preview->toPlainText().contains(QStringLiteral("entity NewDesign is")) &&
+                        pinText->isVisibleTo(&dialog) && pinText->toPlainText().contains(QStringLiteral("in0 : 1")) &&
+                        file->text().endsWith(QStringLiteral("/gates.vhd")),
+                    "Choosing VHDL previews an entity and its pin constraints", file->text());
+        language->setCurrentIndex(language->findText(QStringLiteral("ABEL-HDL")));
+        ok &= check(preview->toPlainText().startsWith(QStringLiteral("module NewDesign")) &&
+                        !pinText->isVisibleTo(&dialog) && file->text().endsWith(QStringLiteral("/gates.abl")),
+                    "Choosing ABEL-HDL previews a module", file->text());
+    }
+    return ok;
+}
+
 int run() {
     bool allOk = true;
 
@@ -1096,6 +1249,7 @@ int run() {
     allOk &= check(generatedPld.contains(QStringLiteral("Device   g16v8a")) &&
                        generatedPld.contains(QStringLiteral("y = a & b")),
                    "NewDesignDialog generates valid CUPL .PLD template");
+    allOk &= checkNewProjectTemplates();
 
     const PldDesignSummary parsedSummary = NewSimDialog::parsePldForSimulation(generatedPld);
     const QString generatedSi = NewSimDialog::generateSiTemplate(parsedSummary, 4);
@@ -1699,6 +1853,49 @@ int run() {
                 win.openFile(ablPath, true);
                 win.saveCurrentTab();
             }
+        }
+
+        // 7d. File > New Project: each language's template compiles for a
+        // PLD and a CPLD its flow supports. Verilog and VHDL need Yosys and
+        // GHDL, as the RTL workflows below.
+        {
+            const QString previousProject = win.projectPath();
+            win.closeProject();
+            QTemporaryDir newDir;
+            NewDesignSpec spec;
+            spec.inputs = {{QStringLiteral("2"), QStringLiteral("a"), false, QStringLiteral("Input A")},
+                           {QStringLiteral("3"), QStringLiteral("b"), true, QString()}};
+            spec.outputs = {{QStringLiteral("23"), QStringLiteral("y"), false, QStringLiteral("AND Output")},
+                            {QStringLiteral("22"), QStringLiteral("z"), true, QString()}};
+            NewDesignSpec small = spec;
+            small.device = QStringLiteral("g16v8a");
+            small.outputs[0].pinNumber = QStringLiteral("19");
+            small.outputs[1].pinNumber = QStringLiteral("18");
+            NewDesignSpec cpld = spec;
+            cpld.device = QStringLiteral("f1504plcc44");
+            cpld.inputs[0].pinNumber = QStringLiteral("4");
+            cpld.inputs[1].pinNumber = QStringLiteral("5");
+            cpld.outputs[0].pinNumber = QStringLiteral("24");
+            cpld.outputs[1].pinNumber = QStringLiteral("25");
+            spec.device = QStringLiteral("g22v10");
+            struct Case { NewDesignLanguage language; bool run; };
+            const Case cases[] = {
+                {NewDesignLanguage::Cupl, true},
+                {NewDesignLanguage::Abel, true},
+                {NewDesignLanguage::Palasm, true},
+                {NewDesignLanguage::Verilog, qEnvironmentVariable("LINCUPL_SELFTEST_VERILOG") == QStringLiteral("1")},
+                {NewDesignLanguage::Vhdl, qEnvironmentVariable("LINCUPL_SELFTEST_VHDL") == QStringLiteral("1")}};
+            allOk &= check(newDir.isValid(), "Create New Project workspace");
+            for (const Case &c : cases) {
+                if (!c.run || !newDir.isValid()) continue;
+                spec.language = c.language;
+                allOk &= checkNewProjectCompiles(win, newDir.path(), spec);
+                // PALASM covers PALs and GALs; the others also fit CPLDs.
+                NewDesignSpec second = c.language == NewDesignLanguage::Palasm ? small : cpld;
+                second.language = c.language;
+                allOk &= checkNewProjectCompiles(win, newDir.path(), second);
+            }
+            if (!previousProject.isEmpty()) win.openProject(previousProject);
         }
 
         // 8. Test Wizard-generated .PLD + .SI with Device-Independent Compile & Simulate + Backpin -f

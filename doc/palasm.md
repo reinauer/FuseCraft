@@ -5,7 +5,8 @@ translates the design into CUPL source, `<design>.cupl` next to the
 `.pds` file, and compiles that with the usual compiler phases, so the
 JEDEC file, the `.doc`, `.abs` and `.sim` files and the simulator work as
 they do for a `.pld` design. The IDE and WebCUPL open and compile `.pds`
-files like `.pld` files.
+files like `.pld` files; the IDE's **File > New Project** also writes a
+new `.pds` design for a device and its pins.
 
 ```sh
 cupl -ja decoder.pds            # the device is the one of the CHIP line

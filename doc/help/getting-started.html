@@ -31,6 +31,8 @@ position.</li>
 <p>Choose <b>File &gt; New Project</b> (<kbd>Ctrl+N</kbd>) to have the
 header and the pin declarations written for you, <b>File &gt; New Empty
 PLD</b> for a blank design, or <b>File &gt; Open</b> for an existing one.
+The <a href="#new-project">New Project</a> dialog writes CUPL by default;
+it also writes the same design in Verilog, VHDL, ABEL-HDL or PALASM.
 A design is a text
 file: a <a href="lang-overview.html#header">header</a> naming the design
 and the device, <a href="lang-pins.html">pin declarations</a> and
@@ -109,11 +111,39 @@ output that differs from the expected value.  See
 test vectors of the design in <a href="sim-linsim.html">LinSim</a>, which
 shows them as waveforms, lets you edit them and runs the simulator.</p>
 
+<h2 id="new-project">New Project</h2>
+<p><b>File &gt; New Project</b> asks for the header of the design (name,
+part number, date, revision, designer, company, assembly and location),
+its <b>Language</b> and <b>Device</b>, and its input pins, output pins and
+pinnodes with their pin numbers, active-low marks and descriptions.  The
+preview shows the design as it will be written.  The languages are:</p>
+<ul>
+<li><b>CUPL</b>: a <tt>.pld</tt> file with the header, the
+<tt>PIN</tt> and <tt>PINNODE</tt> declarations and one equation per
+output.</li>
+<li><b>Verilog</b> and <b>VHDL</b>: a <tt>.v</tt> module or <tt>.vhd</tt>
+entity with one port per pin, the pin constraints (<tt>.pins</tt>, shown
+below the preview) and the project settings (<tt>.rtl.json</tt>) that
+name the top-level module and the device.  Every pin needs a pin
+number.  Ports carry pin levels, so the equations of active-low pins are
+inverted.</li>
+<li><b>ABEL-HDL</b>: a <tt>.abl</tt> module with a <tt>device</tt>
+statement, <tt>pin</tt> and <tt>node</tt> declarations and
+equations (<a href="abel.html">ABEL-HDL designs</a>).</li>
+<li><b>PALASM</b>: a <tt>.pds</tt> design with its <tt>CHIP</tt> line,
+<tt>PIN</tt> and <tt>NODE</tt> declarations and equations, for PALs and
+GALs; every pin and node needs a number
+(<a href="palasm.html">PALASM designs</a>).</li>
+</ul>
+<p>A header field that the language has no statement for is written as a
+comment.  Each output gets a placeholder equation, the first the AND of
+the inputs and the others 0, so the new design compiles at once.</p>
+
 <h2 id="projects">Projects</h2>
 <p>A project is a design: its <tt>.pld</tt> file together with its
 <tt>.si</tt> file and output files.  There is no separate project file.
-<b>File &gt; New Project</b> creates a design with the wizard and opens it
-as the project, <b>File &gt; Open Project</b> (<kbd>Ctrl+Shift+O</kbd>)
+<b>File &gt; New Project</b> creates a design with the
+<a href="#new-project">New Project</a> dialog and opens it as the project, <b>File &gt; Open Project</b> (<kbd>Ctrl+Shift+O</kbd>)
 opens an existing design as the project, and <b>File &gt; Close
 Project</b> closes its tabs.  While a project is open, compiling,
 simulating, the file list and the utilities work on the project's design

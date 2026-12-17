@@ -7,7 +7,8 @@ sets, constants and operators, and writes the equations as CUPL source
 write the fuse map, the documentation file and, for CPLDs, run the
 fitter. Simulation, the timing outputs and the JEDEC tools work on the
 result exactly as they do for a `.pld`. The IDE and WebCUPL open and
-compile `.abl` files like `.pld` files; they list `<name>.synth` among
+compile `.abl` files like `.pld` files (the IDE's **File > New Project**
+also writes a new module for a device and its pins); they list `<name>.synth` among
 the generated files and take the device and pins of the design from it.
 
 ```sh

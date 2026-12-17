@@ -228,8 +228,9 @@ bool MainWindow::confirmCompileTarget() {
     return false;
 }
 
-// The design wizard; its result is saved (asking for a file name if the
-// wizard was given none) and opened as the new project.
+// The New Project dialog for every source language; its result is saved
+// (asking for a file name if the dialog was given none) and opened as the
+// new project.
 void MainWindow::actionNewProject() {
     QString defDir = QDir::currentPath();
     if (!m_projectPld.isEmpty()) {
@@ -247,20 +248,80 @@ void MainWindow::actionNewProject() {
     }
     const NewDesignSpec s = dlg.spec();
     QString path = s.saveFilePath;
+    const QString suffix = NewDesignDialog::sourceSuffix(s.language);
     if (path.isEmpty()) {
         path = QFileDialog::getSaveFileName(
             this, QStringLiteral("Save New Project Design"),
-            QDir(defDir).filePath(s.name + QStringLiteral(".pld")),
-            QStringLiteral("Logic Designs (*.pld *.PLD *.pds *.PDS *.abl *.ABL *.v *.sv *.vhd *.vhdl);;All Files (*)"));
+            QDir(defDir).filePath(s.name + QLatin1Char('.') + suffix),
+            NewDesignDialog::sourceFilter(s.language) + QStringLiteral(";;All Files (*)"));
         if (path.isEmpty()) {
             return;
         }
         ProjectAccess::selectedSaveFile(path);
     }
-    createNewTabWithContent(QFileInfo(path).fileName(), NewDesignDialog::generatePldTemplate(s), path);
-    if (QFileInfo(path).isFile()) {
-        openProject(path);
+    // The compiler picks the language by the suffix of the source.
+    bool suffixOk = true;
+    switch (s.language) {
+    case NewDesignLanguage::Cupl: break;
+    case NewDesignLanguage::Verilog:
+        suffixOk = VerilogProject::isSource(path) && !VerilogProject::isVhdl(path);
+        break;
+    case NewDesignLanguage::Vhdl: suffixOk = VerilogProject::isVhdl(path); break;
+    case NewDesignLanguage::Abel: suffixOk = VerilogProject::isAbel(path); break;
+    case NewDesignLanguage::Palasm: suffixOk = VerilogProject::isPalasm(path); break;
     }
+    if (!suffixOk) {
+        path += QLatin1Char('.') + suffix;
+        ProjectAccess::selectedSaveFile(path);
+    }
+    QString error;
+    if (!createNewProject(s, path, &error) && !error.isEmpty()) {
+        QMessageBox::warning(this, QStringLiteral("New Project"), error);
+    }
+}
+
+bool MainWindow::createNewProject(const NewDesignSpec &spec, const QString &path, QString *error) {
+    if (spec.language != NewDesignLanguage::Verilog && spec.language != NewDesignLanguage::Vhdl) {
+        // One source file, which names its device and pins itself.
+        createNewTabWithContent(QFileInfo(path).fileName(), NewDesignDialog::generateTemplate(spec), path);
+        if (!QFileInfo(path).isFile()) {
+            if (error) *error = QStringLiteral("Could not write %1.").arg(path);
+            return false;
+        }
+        return openProject(path);
+    }
+
+    // Verilog and VHDL: the source, its pin constraints and the project
+    // settings that name the top-level module and the device.
+    VerilogProject project = VerilogProject::defaults(path);
+    project.top = NewDesignDialog::moduleName(spec);
+    project.device = spec.device;
+    if (!project.validate(path, error)) return false;
+    const QString pins = VerilogProject::companion(path, QStringLiteral("pins"));
+    const QMap<QString, QByteArray> files = {
+        {path, NewDesignDialog::generateTemplate(spec).toUtf8()},
+        {pins, NewDesignDialog::generatePinConstraints(spec).toUtf8()}};
+    QStringList outputPaths = files.keys();
+    outputPaths.append(VerilogProject::companion(path, QStringLiteral("rtl.json")));
+    for (const QString &file : outputPaths) {
+        if (QFileInfo::exists(file)) {
+            if (error) {
+                *error = QStringLiteral("Choose a new project name. This file already exists:\n%1").arg(file);
+            }
+            return false;
+        }
+    }
+    if (!ProjectAccess::ensureDirectory(QFileInfo(path).absolutePath(), this)) {
+        if (error) error->clear();
+        return false;
+    }
+    for (auto it = files.cbegin(); it != files.cend(); ++it) {
+        if (!ProjectAccess::writeFile(it.key(), it.value(), error)) return false;
+    }
+    if (!project.save(path, error)) return false;
+    const bool opened = openProject(path);
+    openFile(pins, false);
+    return opened;
 }
 
 void MainWindow::actionOpenProject() {
