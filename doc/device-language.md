@@ -33,6 +33,27 @@ are never overwritten. The CMake build uses a temporary file and replaces
 its generated library and decoder source only after both have been generated
 successfully. A failed build does not mark the pair up to date.
 
+From the finished library the build also writes `share/lincupl/lincupl.cat`,
+the groups of the GUI's device browser, and installs it next to
+`lincupl.dl`:
+
+```sh
+python3 tools/devcategories.py /tmp/lincupl.dl -o /tmp/lincupl.cat --strict
+```
+
+The groups follow from the device names through the ordered rules in
+`tools/devcategories.py`; the first matching rule decides, so exceptions
+such as `plsi1016ld4` (an ECL PAL, not an ispLSI) come before their
+family's rule. A rule rests on the library's own data, such as the family
+or fitter description that supplies the entry, or on the maker's part
+naming; parts that neither establishes are listed under Other. The file
+has the format of WinCUPL's category files: each group lists its entries,
+then after a `|` the chip-carrier entries whose names end in `lcc`.
+Without `--strict` a device that no rule places is put under Other with a
+warning; the `devcategories` test runs the rules strictly and checks that
+the file names every device once, and `device_categories` checks how the
+GUI reads it and that it falls back to `Atmel.cat` without it.
+
 The console labels the comparison mode, also returned as `comparison_mode`
 in JSON. `normalized_hardware` uses reviewed rules for named interfaces:
 compatibility metadata is a separate result and those differences alone do

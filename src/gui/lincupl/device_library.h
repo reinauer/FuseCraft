@@ -26,7 +26,7 @@ struct DeviceInfo {
     uint32_t recordOffset = 0;
     uint32_t recordSize = 0;
     QStringList extensions;
-    QString category;       // e.g. "GAL", "Atmel", "PAL 20+", "Other", "CUPL Extended"
+    QString category;       // e.g. "GAL", "Atmel", "Xilinx", "Other"
     QString packageGroup;   // "DIP / Standard" or "LCC / PLCC"
     int categoryOrder = 999999;
 

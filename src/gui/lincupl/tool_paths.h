@@ -19,6 +19,10 @@ void setActiveDeviceLibrary(const QString &path);
 // Locate Atmel.cat device category file.
 QString findAtmelCat();
 
+// Locate the device category file of the device browser: lincupl.cat,
+// generated with lincupl.dl, else WinCUPL's Atmel.cat.
+QString findDeviceCategories();
+
 // Locate CuplErr.txt compiler/simulator error catalog.
 QString findCuplErrTxt();
 
