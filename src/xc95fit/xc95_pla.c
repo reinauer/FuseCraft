@@ -503,6 +503,14 @@ int xc95_read_pla(FILE *fp, const char *file, XNet *net)
     col_order = NULL;
     for (int i = 0; i < n_macro; i++)
         if (macro[i].sig < 0) macro[i].sig = xnet_add_sig(net, macro[i].name, XS_NODE);
+    /* the pins whose logic cancels out or that nothing reads */
+    for (int i = 0; net->keep_inputs && i < n_decl; i++) {
+        const Decl *d = &decl[i];
+        if (!d->is_pin || d->pin <= 0 || find_macro(macro, n_macro, d->name) || xnet_find_sig(net, d->name) >= 0)
+            continue;
+        int s = xnet_add_sig(net, d->name, XS_PAD_IN);
+        net->sig[s].pin = d->pin;
+    }
 
     /* the functions of the outputs */
     out_f = malloc((size_t)(no + 1) * sizeof(XBdd));

@@ -418,7 +418,11 @@ Current proof scope:
 - GAL24V10 maps in simple, complex or registered mode, including maps
   without signature fuses. Use `--sequential` for registers or feedback.
 - Matching physical pin interfaces. A different pin count or input/output
-  role is reported as an interface difference; pins are not remapped.
+  role is reported as an interface difference; pins are not remapped. A
+  pin that one map reads and the other leaves unused is driven for both,
+  and the logic decides: a map whose logic for an input cancels out, so
+  that its fuses do not read the pin, matches one that reads it to no
+  effect.
 - Binary external inputs and logical output levels, including high
   impedance. Timing, hazards, programming/security settings and analog
   behavior are outside the comparison.

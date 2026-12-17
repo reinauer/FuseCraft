@@ -121,10 +121,12 @@ static int run_variant(const char *design, const char *part_name, const max7_par
     XNet *net = &run->net;
     xnet_init(net);
     net->prop_class = "altera";
+    net->keep_inputs = 1;
     int ok = xc95_read_pla(fp, design, net);
     fclose(fp);
     if (!ok) return 0;
     if (part_name) snprintf(net->device, sizeof(net->device), "%s", part_name);
+    max7_declared_inputs(net, part, mo.jtag);
     pad_reads(net, mo.drains);
     XMapOptions opt;
     xc95_map_defaults(&opt);

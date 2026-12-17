@@ -273,6 +273,10 @@ static int compare_views(const sim_seq_view_t *a, const sim_seq_view_t *b,
             }
             continue;
         }
+        /* An input that the other map leaves unused is an undriven pad
+         * in both: it is driven for both, and the logic decides. */
+        if ((ra == SIM_PIN_INPUT && rb == SIM_PIN_NONE) || (ra == SIM_PIN_NONE && rb == SIM_PIN_INPUT))
+            continue;
         if (ra != rb) {
             printf("Different pin interfaces: P%u is %s versus %s\n", p,
                    roles[a->role[p]], roles[b->role[p]]);

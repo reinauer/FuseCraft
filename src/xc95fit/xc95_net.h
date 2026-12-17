@@ -99,6 +99,9 @@ typedef struct {
     char **prop;            /* fitter options of the design: name, value, ... */
     int n_prop;
     const char *prop_class; /* the PROPERTY class read, lower case; NULL: xilinx */
+    int keep_inputs;        /* set before reading: a pin the PLA declares with
+                             * its number that no logic reads is still an
+                             * input signal (MAX 7000) */
 } XNet;
 
 void xnet_init(XNet *net);
