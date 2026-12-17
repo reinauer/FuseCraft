@@ -94,6 +94,9 @@ private:
     void validated(int status, const QString &detail);
     QStringList expandStep(const QJsonArray &step) const;
     QString toolPath(const QString &tool) const;
+    // The program and leading arguments that start tool: a Quartus II
+    // program may run through $LINCUPL_QUARTUS, as in validate.py.
+    QStringList toolCommand(const QString &tool) const;
     void logLine(const QString &text);
 
     RecoverRequest m_request;

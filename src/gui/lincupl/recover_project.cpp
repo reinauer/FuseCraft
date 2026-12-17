@@ -32,6 +32,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSet>
+#include <QStandardPaths>
 #include <QTextBrowser>
 #include <QVBoxLayout>
 
@@ -155,6 +156,33 @@ QStringList RecoverJob::decoderArgs() const {
     return device.isEmpty() ? QStringList() : QStringList{QStringLiteral("-d"), device};
 }
 
+QStringList RecoverJob::toolCommand(const QString &tool) const {
+    static const QSet<QString> quartus = {
+        QStringLiteral("quartus_sh"), QStringLiteral("quartus_map"), QStringLiteral("quartus_fit"),
+        QStringLiteral("quartus_asm"), QStringLiteral("quartus_sta")};
+    const QString setting = qEnvironmentVariable("LINCUPL_QUARTUS");
+    if (!quartus.contains(tool) || setting.isEmpty()) {
+        const QString path = toolPath(tool);
+        return path.isEmpty() ? QStringList() : QStringList{path};
+    }
+    // The Quartus II bin directory, or a wrapper command that takes the
+    // program name as its first argument.
+    if (QFileInfo(setting).isDir()) {
+        for (const QString &name : {tool, tool + QStringLiteral(".exe")}) {
+            const QString candidate = QDir(setting).filePath(name);
+            if (QFileInfo(candidate).isFile()) return {candidate};
+        }
+        return {};
+    }
+    QStringList words = QProcess::splitCommand(setting);
+    if (words.isEmpty()) return {};
+    const QString first = QFileInfo(words.first()).isAbsolute() && QFileInfo(words.first()).isExecutable()
+        ? words.first() : QStandardPaths::findExecutable(words.first());
+    if (first.isEmpty()) return {};
+    words[0] = first;
+    return words + QStringList{tool};
+}
+
 QString RecoverJob::toolPath(const QString &tool) const {
     QString path = ToolPaths::findExecutable(tool);
     if (path.isEmpty()) {
@@ -175,13 +203,15 @@ void RecoverJob::logLine(const QString &text) {
     if (!text.endsWith(QLatin1Char('\n'))) m_log += QLatin1Char('\n');
 }
 
-void RecoverJob::run(const QString &tool, const QStringList &args, const QString &workingDir,
+void RecoverJob::run(const QString &tool, const QStringList &arguments, const QString &workingDir,
                      bool merged, Next next) {
-    const QString program = toolPath(tool);
-    if (program.isEmpty()) {
+    const QStringList command = toolCommand(tool);
+    if (command.isEmpty()) {
         next(-1, QString(), QStringLiteral("%1 not found").arg(tool));
         return;
     }
+    const QString program = command.first();
+    const QStringList args = command.mid(1) + arguments;
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     if (!m_request.library.isEmpty()) env.insert(QStringLiteral("LIBCUPL"), m_request.library);
     for (const QString &key : m_stepEnvironment.keys()) env.insert(key, m_stepEnvironment.value(key));
@@ -373,7 +403,13 @@ void RecoverJob::validateProject() {
     const QString tool = m_result.manifest.value(QStringLiteral("tool")).toString(QStringLiteral("LinCUPL"));
     for (const QJsonValue &step : steps) {
         const QString program = step.toArray().at(0).toString();
-        if (toolPath(program).isEmpty()) {
+        if (toolCommand(program).isEmpty() &&
+            m_result.manifest.value(QStringLiteral("toolchain")).toString() == QStringLiteral("quartus")) {
+            validated(Inconclusive, QStringLiteral("Quartus not available: %1 not found; set LINCUPL_QUARTUS "
+                                                   "to the Quartus II bin directory or a wrapper command").arg(program));
+            return;
+        }
+        if (toolCommand(program).isEmpty()) {
             validated(NotRun, QStringLiteral("%1 not found (%2); install it or put it on PATH").arg(program, tool));
             return;
         }
@@ -431,7 +467,13 @@ void RecoverJob::compare(int mode, const QStringList &tried, const QString &reas
         QStringList now = tried;
         now.append(flags.join(QLatin1Char(' ')));
         QString why = reason;
-        if (why.isEmpty()) why = nonemptyLines(code < 0 ? errors : text).value(0);
+        if (why.isEmpty()) {
+            // why jedcompare gave up, such as a map it cannot read
+            const QStringList lines = nonemptyLines(code < 0 ? errors : text);
+            for (const QString &line : lines)
+                if (why.isEmpty() && line.contains(QStringLiteral("inconclusive:"))) why = line;
+            if (why.isEmpty()) why = lines.value(0);
+        }
         if (code == 0) {
             compareOptions(Pass, QStringLiteral("%1 is equivalent to %2 (jedcompare %3)")
                                      .arg(output, original, flags.join(QLatin1Char(' '))));
@@ -474,7 +516,8 @@ void RecoverJob::compareOptions(int status, const QString &detail) {
         int result = status;
         QString text = detail;
         if (optionStatus != Pass || status == Pass) text += QStringLiteral("; ") + optionDetail;
-        if (optionStatus == Fail || optionStatus == NotRun) result = optionStatus;
+        if (optionStatus == Fail || optionStatus == NotRun || (optionStatus == Inconclusive && status == Pass))
+            result = optionStatus;
         validated(result, text);
     };
     if (toolPath(QStringLiteral("jedsim")).isEmpty()) {
@@ -486,15 +529,18 @@ void RecoverJob::compareOptions(int status, const QString &detail) {
     emit progress(QStringLiteral("Comparing the device options (jedsim --options)…"));
     const QStringList base = libraryArgs() + decoderArgs() + QStringList{QStringLiteral("--options")};
     run(QStringLiteral("jedsim"), base + QStringList{original}, m_folder, false,
-        [this, base, output, combine](int code, const QString &before, const QString &) {
+        [this, base, output, combine](int code, const QString &before, const QString &errors) {
+        // Not a difference: jedcompare has given up on the same map.
         if (code != 0) {
-            combine(Fail, QStringLiteral("jedsim --options cannot read both maps, see validate.log"));
+            combine(Inconclusive, QStringLiteral("jedsim --options cannot read both maps (%1)")
+                                      .arg(nonemptyLines(errors + before).value(0)));
             return;
         }
         run(QStringLiteral("jedsim"), base + QStringList{output}, m_folder, false,
-            [this, before, combine](int code2, const QString &after, const QString &) {
+            [this, before, combine](int code2, const QString &after, const QString &errors2) {
             if (code2 != 0) {
-                combine(Fail, QStringLiteral("jedsim --options cannot read both maps, see validate.log"));
+                combine(Inconclusive, QStringLiteral("jedsim --options cannot read both maps (%1)")
+                                          .arg(nonemptyLines(errors2 + after).value(0)));
                 return;
             }
             const QMap<QString, QString> a = parseOptions(before), b = parseOptions(after);

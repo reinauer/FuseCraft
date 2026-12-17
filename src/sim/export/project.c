@@ -13,6 +13,8 @@
 #include "sim_export.h"
 #include "graph.h"
 #include "jedread.h"
+#include "max7.h"
+#include "pof.h"
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -150,7 +152,7 @@ static void json_list(FILE *out, const char *const *items)
  * for -u LIBRARY when jedsim had one. */
 enum { MAX_STEPS = 6, MAX_NOTES = 6 };
 typedef struct {
-    const char *device, *part, *target, *tool, *source, *constraints, *original, *output;
+    const char *device, *part, *target, *tool, *toolchain, *source, *constraints, *original, *output;
     const char *command, *profile;
     const char *decoder;        /* the -d DEVICE that reads the original, or NULL */
     const char *environment;    /* NAME=VALUE for the steps, or NULL */
@@ -177,6 +179,7 @@ static int write_manifest(stage_t *s, const manifest_t *m, const sim_options_t *
     json_key(out, "part", m->part);
     json_key(out, "target", m->target);
     json_key(out, "tool", m->tool);
+    json_key(out, "toolchain", m->toolchain);
     json_key(out, "source", m->source);
     json_key(out, "constraints", m->constraints);
     json_key(out, "profile", m->profile);
@@ -485,10 +488,9 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
     int pld = strcmp(options.family, "atf150x") && !max7 && !lc4k;
     if (pld) snprintf(options.family, sizeof(options.family), "pld");
     if (max7 && !sim_library_entry(library, options.device)) {
-        /* TODO: a Quartus II 13.0 project (VHDL and a .qsf with the pin
-         * locks) for the MAX 7000 parts without a CUPL entry. */
+        /* jedsim writes a Quartus II project for these parts. */
         snprintf(error, size, "%s has no CUPL device entry, so max7fit cannot fit a .pld for it; "
-                 "export HDL with --equations --format=vhdl --profile=portable", options.device);
+                 "use --format=vhdl for a Quartus II project", options.device);
         sim_options_free(&options);
         return 0;
     }
@@ -719,6 +721,204 @@ int sim_ise_project(const char *dest, const char *path, const char *library,
         .preserved = {"digital logic", "register power-up states", "pin assignments",
                       "device options"},
         .warnings = {"Macrocell placement is not preserved"}
+    };
+    lost_options(&m, &options, lost, sizeof(lost));
+    if (ok) ok = copy_original(&stage, path, &original);
+    m.original = original;
+    if (ok) ok = write_script(&stage) && write_manifest(&stage, &m, &options, env);
+    ok = stage_close(&stage, dest, ok, error, size);
+    sim_options_free(&options);
+    return ok;
+}
+
+/* ---- MAX 7000: a Quartus II 13.0 project ---- */
+
+/* The commercial speed grades of each part in Quartus II 13.0 SP1
+ * (get_part_list), slowest last. Parts that it does not list, such as
+ * the EPM7512B in PQFP 208, get no project. */
+static const struct {
+    const char *order, *speeds;
+} quartus_parts[] = {
+    {"EPM7032AELC44", "4,7,10"}, {"EPM7032AETC44", "4,7,10"}, {"EPM7064AEFC100", "4,7,10"},
+    {"EPM7064AELC44", "4,7,10"}, {"EPM7064AETC44", "4,7,10"}, {"EPM7064AETC100", "4,7,10"},
+    {"EPM7128AEFC100", "5,7,10"}, {"EPM7128AETC100", "5,7,10"}, {"EPM7128AETC144", "5,7,10"},
+    {"EPM7256AEFC100", "5,7,10"}, {"EPM7256AEFC256", "5,7,10"}, {"EPM7256AEQC208", "5,7,10"},
+    {"EPM7256AETC100", "5,7,10"}, {"EPM7256AETC144", "5,7,10"}, {"EPM7512AEBC256", "7,10,12"},
+    {"EPM7512AEFC256", "7,10,12"}, {"EPM7512AEQC208", "7,10,12"}, {"EPM7512AETC144", "7,10,12"},
+    {"EPM7032BTC44", "3,5,7"}, {"EPM7064BFC100", "3,5,7"}, {"EPM7064BTC44", "3,5,7"},
+    {"EPM7064BTC100", "3,5,7"}, {"EPM7128BTC100", "4,7,10"}, {"EPM7128BTC144", "4,7,10"},
+    {"EPM7256BFC256", "5,7,10"}, {"EPM7256BTC100", "5,7,10"}, {"EPM7256BTC144", "5,7,10"},
+    {"EPM7512BFC256", "5,7,10"}, {"EPM7512BTC144", "5,7,10"}, {"EPM7512BUC169", "5,7,10"},
+    {"EPM7032SLC44", "5,6,7,10"}, {"EPM7032STC44", "5,6,7,10"}, {"EPM7064SLC44", "5,6,7,10"},
+    {"EPM7064SLC84", "5,6,7,10"}, {"EPM7064STC44", "5,6,7,10"}, {"EPM7064STC100", "5,6,7,10"},
+    {"EPM7128SLC84", "6,7,10,15"}, {"EPM7128SQC100", "6,7,10,15"}, {"EPM7128SQC160", "6,7,10,15"},
+    {"EPM7128STC100", "6,7,10,15"}, {"EPM7160SLC84", "6,7,10"}, {"EPM7160SQC160", "6,7,10"},
+    {"EPM7160STC100", "6,7,10"}, {"EPM7192SQC160", "7,10,15"}, {"EPM7256SQC208", "7,10,15"},
+    {"EPM7256SRC208", "7,10,15"},
+};
+
+/* The speed grade of NAME ("EPM7512AETC144-10") if it names the part
+ * ORDER, as digits, or "" when NAME has none; NULL for another part. */
+static const char *named_speed(const char *name, const char *order)
+{
+    size_t n = strlen(order);
+    if (!name || strncasecmp(name, order, n)) return NULL;
+    if (!name[n]) return "";
+    return name[n] == '-' && name[n + 1] && strspn(name + n + 1, "0123456789") == strlen(name + n + 1) ?
+           name + n + 1 : NULL;
+}
+
+/* Whether the comma-separated list has the speed grade. */
+static int has_speed(const char *list, const char *speed)
+{
+    size_t n = strlen(speed);
+    for (const char *p = list; *p; p += strcspn(p, ",") + (p[strcspn(p, ",")] == ',')) {
+        if (strcspn(p, ",") == n && !strncmp(p, speed, n)) return 1;
+    }
+    return 0;
+}
+
+/* The Quartus II device ("EPM7512AETC144-10") of the decoded part: the
+ * speed grade from -d, else from the device name in the POF, else the
+ * slowest grade (with a note). 0 with a message if Quartus II 13.0 has
+ * no such part or grade. */
+static int quartus_device(const char *decoded, const char *device, const char *path, char *part,
+                          size_t part_size, char *note, size_t note_size, char *error, size_t size)
+{
+    const max7_part_t *d = max7_part(decoded);
+    const char *list = NULL;
+    for (size_t i = 0; d && i < sizeof(quartus_parts) / sizeof(quartus_parts[0]); i++)
+        if (!strcmp(quartus_parts[i].order, d->order)) list = quartus_parts[i].speeds;
+    if (!list) {
+        snprintf(error, size, "Quartus II 13.0 has no %s; export HDL with --equations --format=vhdl "
+                 "--profile=portable", d ? d->order : decoded);
+        return 0;
+    }
+    char speed[8] = "", named[96] = "";
+    const char *s = d ? named_speed(device, d->order) : NULL;
+    if (s && *s) snprintf(named, sizeof(named), "%s", device);
+    FILE *fp = s && *s ? NULL : fopen(path, "rb");
+    if (fp) {
+        jed_map_t map;
+        pof_info_t info;
+        char why[128];
+        if (pof_read_stream(fp, &map, &info, why, sizeof(why))) {
+            s = named_speed(map.design, d->order);
+            if (s && *s) snprintf(named, sizeof(named), "%s", map.design);
+            jed_free(&map);
+        }
+        fclose(fp);
+    }
+    if (*named) {
+        s = named_speed(named, d->order);
+        snprintf(speed, sizeof(speed), "%s", s);
+        if (strlen(s) >= sizeof(speed) || !has_speed(list, speed)) {
+            snprintf(error, size, "Quartus II 13.0 has no %s-%s; its speed grades are %s", d->order, s, list);
+            return 0;
+        }
+    } else {
+        snprintf(speed, sizeof(speed), "%s", strrchr(list, ',') + 1);
+        snprintf(note, note_size, "The map names no speed grade, so the project uses %s-%s; name the part "
+                 "as in -d %s-%s", d->order, speed, d->order, speed);
+    }
+    snprintf(part, part_size, "%s-%s", d->order, speed);
+    return 1;
+}
+
+int sim_quartus_project(const char *dest, const char *path, const char *library,
+                        const char *device, unsigned flags, const char *pins, int vhdl,
+                        const sim_project_env_t *env, char *error, size_t size)
+{
+    static const char *const compile[] = {"quartus_sh", "--flow", "compile", "recovered", NULL};
+    const char *source = vhdl ? "recovered.vhd" : "recovered.v";
+    char target[48] = "", part[96] = "", speed_note[200] = "", lost[512];
+    int ok = 0;
+    stage_t stage;
+    sim_options_t options;
+    const char *original = NULL;
+    if (size) *error = '\0';
+    if (!*dest || !access(dest, F_OK)) {
+        snprintf(error, size, "project needs a new directory");
+        return 0;
+    }
+    if (!sim_load_options(path, library, device, flags, &options, error, size)) return 0;
+    if (strcmp(options.family, "max7000")) {
+        snprintf(error, size, "a Quartus II project needs a MAX 7000 programming file");
+        sim_options_free(&options);
+        return 0;
+    }
+    if (!quartus_device(options.device, device, path, part, sizeof(part), speed_note, sizeof(speed_note),
+                        error, size) || !stage_open(&stage, dest, error, size)) {
+        sim_options_free(&options);
+        return 0;
+    }
+    /* MAX7000S, MAX7000AE or MAX7000B by the letters after the size. */
+    const char *kind = part + 3 + strspn(part + 3, "0123456789");
+    const char *family = *kind == 'S' ? "MAX7000S" : *kind == 'B' ? "MAX7000B" : "MAX7000AE";
+    const char *hdl_path = stage_file(&stage, source), *qsf_path = stage_file(&stage, "recovered.qsf");
+    FILE *hdl = fopen(hdl_path, "wb"), *qsf = fopen(qsf_path, "wb");
+    if (!hdl || !qsf) {
+        snprintf(error, size, "cannot write project %s", dest);
+    } else {
+        fprintf(qsf, "# Quartus II 13.0 SP1 settings for the %s design recovered by jedsim\n"
+                "set_global_assignment -name FAMILY \"%s\"\n"
+                "set_global_assignment -name DEVICE %s\n"
+                "set_global_assignment -name TOP_LEVEL_ENTITY recovered\n"
+                "set_global_assignment -name %s %s\n"
+                "\n# Keep the recovered logic and pins: no other pin is driven, a register\n"
+                "# without a power-up level starts low, and no output becomes open drain\n"
+                "# or loses the turbo bit unless the programming file says so.\n"
+                "set_global_assignment -name RESERVE_ALL_UNUSED_PINS \"AS INPUT TRI-STATED\"\n"
+                "set_global_assignment -name ALLOW_POWER_UP_DONT_CARE OFF\n"
+                "set_global_assignment -name REMOVE_DUPLICATE_REGISTERS OFF\n"
+                "set_global_assignment -name AUTO_OPEN_DRAIN_PINS OFF\n"
+                "set_global_assignment -name SLOW_SLEW_RATE OFF\n"
+                "\n# The recovered logic filled the part once; optimized for speed it may\n"
+                "# not fit again (\"Can't pack LABs\").\n"
+                "set_global_assignment -name MAX7000_OPTIMIZATION_TECHNIQUE AREA\n",
+                part, family, part, vhdl ? "VHDL_FILE" : "VERILOG_FILE", source);
+        ok = sim_quartus_sources(hdl, qsf, path, library, device, flags, pins, vhdl, target, sizeof(target),
+                                 &options, error, size);
+    }
+    /* Device options: security, JTAG and the user code, 16 bits on S. */
+    if (ok) {
+        sim_option_t *security = sim_option_find(&options, "security");
+        sim_option_t *jtag = sim_option_find(&options, "jtag");
+        sim_option_t *code = sim_option_find(&options, "user-code");
+        fputs("\n# Device options read from the programming file\n", qsf);
+        if (security) {
+            fprintf(qsf, "set_global_assignment -name SECURITY_BIT %s\n",
+                    strcmp(security->value, "on") ? "OFF" : "ON");
+            security->carried = 1;
+        }
+        if (jtag) {
+            fprintf(qsf, "set_global_assignment -name MAX7000_ENABLE_JTAG_BST_SUPPORT %s\n",
+                    strcmp(jtag->value, "on") ? "OFF" : "ON");
+            jtag->carried = 1;
+        }
+        if (code && !strncmp(code->value, "0x", 2)) {
+            fprintf(qsf, "set_global_assignment -name %s %s\n",
+                    *kind == 'S' ? "MAX7000S_JTAG_USER_CODE" : "MAX7000_JTAG_USER_CODE", code->value + 2);
+            code->carried = 1;
+        }
+    }
+    if (hdl && fclose(hdl)) ok = 0;
+    if (qsf && (ferror(qsf) || fclose(qsf))) ok = 0;
+    if (ok) {
+        char text[256];
+        snprintf(text, sizeof(text), "QUARTUS_VERSION = \"13.0\"\nPROJECT_REVISION = \"recovered\"\n");
+        ok = write_file(stage_file(&stage, "recovered.qpf"), text);
+    }
+    manifest_t m = {
+        .device = target, .part = part, .target = vhdl ? "quartus-vhdl" : "quartus-verilog",
+        .decoder = device && *device ? device : NULL, .tool = "Quartus II 13.0 SP1",
+        .toolchain = "quartus", .source = source, .constraints = "recovered.qsf",
+        .profile = "native", .command = "quartus_sh --flow compile recovered",
+        .output = "recovered.pof", .steps = {compile},
+        .preserved = {"digital logic", "register power-up states", "pin assignments",
+                      "device options"},
+        .warnings = {"Macrocell placement is not preserved", "Check timing separately",
+                     *speed_note ? speed_note : NULL}
     };
     lost_options(&m, &options, lost, sizeof(lost));
     if (ok) ok = copy_original(&stage, path, &original);

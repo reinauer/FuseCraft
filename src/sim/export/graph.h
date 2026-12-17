@@ -54,8 +54,6 @@ void jed4k_options(sim_options_t *o);
 void jed4k_native_drain(int on);
 /* MAX 7000 programming files: from the stream itself (max7opts.c). */
 int sim_max7_options(sim_options_t *o, const char *path, const sim_equations_t *e);
-/* Whether the library has a CUPL entry named device. */
-int sim_library_entry(const char *library, const char *device);
 void sim_max7_complement(sim_equations_t *e);
 /* A CUPL .si file for the fuse map at path, with the pin names and
  * device of e: its expected levels are those of the map. */

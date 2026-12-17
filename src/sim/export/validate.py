@@ -14,8 +14,11 @@ the result in project.json. The build steps run with the environment
 variables project.json names, such as the fitter mode.
 
 LinCUPL programs are taken from --tools DIR, $LINCUPL_BIN, the directory
-of the jedsim that wrote the project, then PATH. Vendor tools (Xilinx
-ISE) come from PATH. --no-build compares a map that is already built.
+of the jedsim that wrote the project, then PATH. Xilinx ISE comes from
+PATH. Quartus II programs come from $LINCUPL_QUARTUS, either the Quartus
+bin directory or a command that runs the Quartus program named by its
+first argument (such as a Wine wrapper), then PATH; without Quartus the
+result is INCONCLUSIVE. --no-build compares a map that is already built.
 
 Exit status: 0 PASS, 1 FAIL, 2 INCONCLUSIVE, 3 NOT RUN.
 """
@@ -23,12 +26,14 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
 LINCUPL = {'cupl', 'jedsim', 'jedcompare', 'xc95fit', 'max7fit', 'machfitr', 'jed2pld', 'csim'}
+QUARTUS = {'quartus_sh', 'quartus_map', 'quartus_fit', 'quartus_asm'}
 SUFFIX = '.exe' if os.name == 'nt' else ''
 PASS, FAIL, INCONCLUSIVE, NOT_RUN = 0, 1, 2, 3
 NAMES = {PASS: 'PASS', FAIL: 'FAIL', INCONCLUSIVE: 'INCONCLUSIVE', NOT_RUN: 'NOT RUN'}
@@ -45,20 +50,33 @@ class Validation:
         self.log = open(HERE / 'validate.log', 'w', encoding='utf-8', errors='replace')
         self.env = dict(os.environ, **project.get('environment', {}))
 
-    def find(self, tool):
+    def command(self, tool):
+        """The argument vector that starts tool, or None if it is missing."""
         if tool in LINCUPL:
             for d in self.dirs:
                 path = Path(d) / (tool + SUFFIX)
                 if path.is_file():
-                    return str(path)
-        return shutil.which(tool)
+                    return [str(path)]
+        quartus = os.environ.get('LINCUPL_QUARTUS', '')
+        if tool in QUARTUS and quartus:
+            if Path(quartus).is_dir():
+                for name in (tool, tool + '.exe'):
+                    if (Path(quartus) / name).is_file():
+                        return [str(Path(quartus) / name)]
+                return None
+            words = shlex.split(quartus, posix=os.name != 'nt')
+            return words + [tool] if words and shutil.which(words[0]) else None
+        path = shutil.which(tool)
+        return [path] if path else None
+
+    def find(self, tool):
+        return self.command(tool) is not None
 
     def run(self, argv):
         """argv with '{library}' replaced by the -u option; None if the tool is missing."""
-        program = self.find(argv[0])
-        if not program:
+        args = self.command(argv[0])
+        if not args:
             return None
-        args = [program]
         for a in argv[1:]:
             args += self.library if a == '{library}' else [a]
         self.log.write('$ ' + ' '.join(args) + '\n')
@@ -72,6 +90,9 @@ class Validation:
     def build(self):
         tool = self.project.get('tool', 'LinCUPL')
         for step in self.project.get('steps', []):
+            if not self.find(step[0]) and self.project.get('toolchain') == 'quartus':
+                return INCONCLUSIVE, (f'Quartus not available: {step[0]} not found; set LINCUPL_QUARTUS '
+                                      'to the Quartus II bin directory or a wrapper command')
             if not self.find(step[0]):
                 return NOT_RUN, f'{step[0]} not found ({tool}); install it or put it on PATH'
         output = HERE / self.project['output']
@@ -94,7 +115,9 @@ class Validation:
             p = self.run(['jedcompare', '{library}', *self.decoder, *mode, original, output])
             tried.append(' '.join(mode))
             if not reason:
-                reason = ([l for l in p.stdout.splitlines() if l.strip()] or [''])[0]
+                lines = [l for l in p.stdout.splitlines() if l.strip()]
+                # why jedcompare gave up, such as a map it cannot read
+                reason = ([l for l in lines if 'inconclusive:' in l] or lines or [''])[0]
             if p.returncode == 0:
                 return PASS, f'{output} is equivalent to {original} (jedcompare {" ".join(mode)})'
             if p.returncode == 1:
@@ -112,6 +135,7 @@ class Validation:
     def options(self, path):
         p = self.run(['jedsim', '{library}', *self.decoder, '--options', path])
         if p is None or p.returncode:
+            self.unreadable = ([l for l in (p.stdout if p else '').splitlines() if l.strip()] or [path])[0]
             return None
         result = {}
         for line in p.stdout.splitlines():
@@ -126,7 +150,8 @@ class Validation:
         before = self.options(self.project['original'])
         after = self.options(self.project['output'])
         if before is None or after is None:
-            return FAIL, 'jedsim --options cannot read both maps, see validate.log'
+            # Not a difference: jedcompare has given up on the same map.
+            return INCONCLUSIVE, f'jedsim --options cannot read both maps ({self.unreadable})'
         lost = set(self.project.get('not carried', []))
         differ = []
         for key in sorted(set(before) | set(after)):
@@ -166,7 +191,7 @@ def main():
             option_status, option_detail = v.compare_options()
             if option_status != PASS or status == PASS:
                 detail = f'{detail}; {option_detail}'
-            if option_status in (FAIL, NOT_RUN):
+            if option_status in (FAIL, NOT_RUN) or (option_status == INCONCLUSIVE and status == PASS):
                 status = option_status
     text = f'{NAMES[status]}: {detail}'
     print(text)

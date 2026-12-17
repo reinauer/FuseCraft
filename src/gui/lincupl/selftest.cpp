@@ -1201,6 +1201,39 @@ bool checkRecoverProjects(MainWindow &win, const QString &examplesDir, const QSt
                                      QStringLiteral("project.json"), QStringLiteral("recovered.pof")});
     }
 
+    // A MAX 7000 part without a CUPL entry (max7fit -p fits the EPM7512AE):
+    // a Quartus II project. Without Quartus its validation is INCONCLUSIVE.
+    if (!ToolPaths::findExecutable(QStringLiteral("max7fit")).isEmpty()) {
+        const QString work = QDir(folder).filePath(QStringLiteral("quartus src"));
+        const QString pof = compileFuseMap(work, QStringLiteral("big.pld"),
+            QString::fromLatin1(header).arg(QStringLiteral("big"), QStringLiteral("epm7128aetqfp144")) +
+                QString::fromLatin1(logic), library,
+            {QStringLiteral("max7fit"), QStringLiteral("big.pla"), QStringLiteral("-p"), QStringLiteral("EPM7512AETC144"),
+             QStringLiteral("-o"), QStringLiteral("big.pof")});
+        const QByteArray saved = qgetenv("LINCUPL_QUARTUS");
+        const bool hadSetting = qEnvironmentVariableIsSet("LINCUPL_QUARTUS");
+        qputenv("LINCUPL_QUARTUS", QDir(work).filePath(QStringLiteral("no-quartus")).toLocal8Bit());
+        RecoverRequest request;
+        request.fuseMap = pof;
+        request.folder = RecoverJob::defaultFolder(pof);
+        RecoverReportDialog *dialog = win.startRecoverProject(request);
+        const bool done = waitForRecovery(dialog);
+        if (hadSetting) qputenv("LINCUPL_QUARTUS", saved);
+        else qunsetenv("LINCUPL_QUARTUS");
+        const RecoverResult result = dialog->job()->result();
+        bool files = true;
+        for (const char *name : {"recovered.vhd", "recovered.qsf", "recovered.qpf", "project.json", "validate.log"})
+            files = files && QFileInfo::exists(QDir(request.folder).filePath(QString::fromLatin1(name)));
+        ok &= check(!pof.isEmpty() && done && result.outcome == RecoverResult::Outcome::Project && files &&
+                        result.manifest.value(QStringLiteral("toolchain")).toString() == QStringLiteral("quartus") &&
+                        result.validationStatus == RecoverJob::Inconclusive &&
+                        result.validation.startsWith(QStringLiteral("INCONCLUSIVE: Quartus not available: quartus_sh")),
+                    "New Project from JED/POF writes a Quartus II project for an EPM7512AE",
+                    result.validation + result.error + QLatin1Char('\n') + dialog->reportText());
+        dialog->close();
+        win.closeProject();
+    }
+
     // A part without a project target: the LC4032ZC in the 56-ball BGA,
     // which has no CUPL entry. The report offers HDL; Export Verilog writes
     // it into the folder and opens it.
