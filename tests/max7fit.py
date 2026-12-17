@@ -40,7 +40,10 @@ does not fit (cupl reports it); a register on a pin declared active low
 powers up low at the pin, with a warning, and on an AE part high, as it
 should. A register with a
 product-term clock and a preset, which no cell setting takes, holds its
-complement with a clear, and starts at 1, also with a warning. An output named in
+complement with a clear, and starts at 1, also with a warning. A buried
+register that a pin reads inverted is not taken over by that pin as its
+complement, which would power up high: on S parts it powers up low, and
+the pin high, as on the ATF150x. An output named in
 PROPERTY ALTERA { open_drain = ... } leaves its pin to the circuit while
 it is high (jedsim), and the speed grade of max7fit -p is the one the
 POF names. On the EPM7512AE TQFP144 it refuses a pin of the JTAG port.
@@ -373,14 +376,31 @@ def main():
             if alt:
                 again(bindir, work, 'termclk', epm, alt, atf, TERMCLK)
                 again(bindir, work, 'termclk', epm, 'epm7032btqfp44', 'f1502tqfp44', TERMCLK)
-        # a register with a preset that has to start at 1 on S (its pin is
-        # the complement of a cleared register) holds its complement with
+        # a register with a preset that has to start at 1 on S (a cleared
+        # register on a pin declared active low) holds its complement with
         # a clear, which starts right, though 123e would take it
-        nq = ('Name nq;\nDevice epm7032splcc44;\npin 1 = nclr;\npin = [a, b, c];\npin = y;\npinnode = r;\n'
-              'r.d = a;\nr.ck = b & c;\nr.ar = !nclr;\ny = !r;\n')
+        nq = ('Name nq;\nDevice epm7032splcc44;\npin 1 = nclr;\npin = [a, b, c];\npin = !y;\n'
+              'y.d = a;\ny.ck = b & c;\ny.ar = !nclr;\n')
         fit, out = prove(bindir, work, 'nq', nq, 'epm7032splcc44', 'f1502plcc44')
         assert 'powers up' not in out and re.search(r'(?m)^y\$reg\s+-\s+LC\d+', fit), fit
         checks += 1
+        # a buried register that one pin reads inverted (n, the first)
+        # and one as it is: n does not take it over as its complement,
+        # which would start at 1 where S registers start at 0, but q does;
+        # read by n alone, it keeps a cell of its own
+        for name, more in (('both', 'q = r;\n'), ('alone', '')):
+            text = (f'Name {name};\nDevice epm7032splcc44;\npin 43 = clk;\npin = [a, b];\npin = [n, q];\n'
+                    f'pinnode = r;\nr.d = a & !r # b & r;\nr.ck = clk;\nn = !r;\n{more}')
+            if not more:
+                text = text.replace('pin = [n, q];', 'pin = n;')
+            fit, out = prove(bindir, work, name, text, 'epm7032splcc44', 'f1502plcc44')
+            assert 'Power-up at 1' not in fit and 'Logic: 2 macrocells, 1 registers' in fit, fit
+            assert bool(re.search(r'(?m)^r\s+-\s+LC\d+', fit)) != bool(more), fit
+            pof = work / f'{name}-epm7032splcc44' / f'{name}.pof'
+            pin = report_pins(fit)['n']
+            out = run(bindir, ['jedsim', '-e', 'step', pof], work)
+            assert re.search(rf'#1 .*out: .*P{pin}=H', out), out
+            checks += 1
         # the cell that lends y its third term is one more cell: with 30
         # other registers the EPM7032S is full, with 31 the design does
         # not fit

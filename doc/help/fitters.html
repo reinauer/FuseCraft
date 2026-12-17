@@ -568,7 +568,10 @@ product terms, the second through the XOR input; a wider sum borrows the
 terms of the cells below.</p>
 <p>The registers of the S parts power up low.  A register with a preset
 that has to start at 1 there holds its complement with a clear, which
-starts right, in a cell of its own beside the cell of its pin.  A register
+starts right, in a cell of its own beside the cell of its pin.  A buried
+register that a pin reads inverted (<tt>y = !r;</tt>) keeps a cell of its
+own, or goes into the cell of a pin that reads it as it is: the cell of
+<tt>y</tt> would hold its complement, which starts at 1.  A register
 whose signal has to start at 0 but whose cell holds its complement starts
 at 1: a register on a pin declared active low, and a register with a
 preset that no cell setting takes, which the fitter turns into a register

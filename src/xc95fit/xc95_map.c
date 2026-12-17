@@ -651,6 +651,9 @@ static void absorb(Map *m, IntList *fanin, int *readers)
             ok = ctl[k] != XBDD_FAIL;
         }
         if (!ok) continue;
+        /* the complement of a register that starts at 0 starts at 1,
+         * which a device whose registers power up low cannot give */
+        if (m->opt->init_low && n->kind != XN_COMB && (n->init ^ inv)) continue;
         if (inv && n->kind != XN_TFF) f = xbdd_not(f);  /* T toggles either way */
         if (f < 0) continue;
         if (shared) {
@@ -2369,6 +2372,7 @@ void xc95_map_defaults(XMapOptions *opt)
     opt->cell_rows_ctx = NULL;
     opt->pad_takes = 0;
     opt->ce_term = 0;
+    opt->init_low = 0;
 }
 
 int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)

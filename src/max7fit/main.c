@@ -143,6 +143,8 @@ static int run_variant(const char *design, const char *part_name, const max7_par
     opt.cell_rows_ctx = part;
     opt.pad_takes = variant & 2 ? 2 : 1;
     opt.density = variant & 1;
+    /* S registers power up low (AE and B ones as set) */
+    opt.init_low = part->order[7] == 'S';
     XMapStats st;
     if (!xc95_map(net, &opt, &st)) return 0;
     run->pad_choices = st.pad_choices;

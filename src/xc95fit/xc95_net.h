@@ -151,6 +151,10 @@ typedef struct {
                              * complement costs no macrocell (a shared expander,
                              * MAX 7000): it is collapsed only where its users
                              * need no more macrocells for it */
+    int init_low;           /* registers power up low, whatever they hold (MAX
+                             * 7000S): a pad node does not take a register over
+                             * as its complement where that would have to power
+                             * up high */
 } XMapOptions;
 
 typedef struct {
