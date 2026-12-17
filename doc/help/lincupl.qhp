@@ -15,6 +15,7 @@
                         <section title="Compiling" ref="getting-started.html#compile"/>
                         <section title="Simulating" ref="getting-started.html#simulate"/>
                         <section title="Waveforms" ref="getting-started.html#linsim"/>
+                        <section title="New Project" ref="getting-started.html#new-project"/>
                         <section title="Projects" ref="getting-started.html#projects"/>
                         <section title="Device library, paths and fonts" ref="getting-started.html#settings"/>
                         <section title="Tools menu" ref="getting-started.html#tools"/>
@@ -348,6 +349,7 @@
             <keyword name="Float All Pins and Nodes" ref="utilities.html#pin-menu"/>
             <keyword name="Assign Pins and Pinnodes" ref="utilities.html#pin-menu"/>
             <keyword name="error messages" ref="errors.html"/>
+            <keyword name="New Project" ref="getting-started.html#new-project"/>
             <keyword name="projects" ref="getting-started.html#projects"/>
             <keyword name="Tools menu" ref="getting-started.html#tools"/>
             <keyword name="placeholders" ref="getting-started.html#tools"/>

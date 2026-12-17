@@ -8,8 +8,10 @@ and XC9500XL designs use their existing fitters.
 
 ## Start a project
 
-Choose **VHDL** when creating a project, or open an existing source and
-use **VHDL Project** in LinCUPL or **VHDL settings** in WebCUPL. Select the
+Choose the language **VHDL** in LinCUPL's **File > New Project** to get
+an entity with a port for each pin, its pin constraints and its project
+settings for the chosen device, or open an existing source and use
+**VHDL Project** in LinCUPL or **VHDL settings** in WebCUPL. Select the
 top entity, device and pin file. The architecture is optional; set it
 when an entity has multiple implementations.
 

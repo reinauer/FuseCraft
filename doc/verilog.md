@@ -12,8 +12,10 @@ with GHDL handling VHDL analysis and synthesis.
 
 ## Start a project
 
-Open a Verilog source in LinCUPL and use **Verilog Project**, or use
-**Verilog settings** in WebCUPL, to
+In LinCUPL, **File > New Project** with the language **Verilog** writes
+a module with a port for each pin of the dialog, its pin constraints and
+its project settings for the chosen device. For an existing source, use
+**Verilog Project** in LinCUPL, or **Verilog settings** in WebCUPL, to
 choose the top module, target device, source files and pin constraints.
 The settings are saved beside the primary source as `<name>.rtl.json`.
 Include directories and preprocessor definitions are optional. Paths in

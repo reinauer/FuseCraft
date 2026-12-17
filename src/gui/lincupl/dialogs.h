@@ -22,6 +22,7 @@ class QTableWidget;
 class QTextBrowser;
 class QTreeWidget;
 class CodeEditor;
+class CuplHighlighter;
 
 // ---------------------------------------------------------------------------
 // 1. Device Selection Browser (Options -> Devices...)
@@ -66,8 +67,12 @@ private:
 };
 
 // ---------------------------------------------------------------------------
-// 2. New Design Wizard (File -> New Project / PLD... - frmNewDesign)
+// 2. New Project dialog (File -> New Project... - frmNewDesign)
 // ---------------------------------------------------------------------------
+// The source language of a new project. ABEL-HDL and PALASM are compiled by
+// cupl's own front ends; Verilog and VHDL are synthesized (doc/verilog.md).
+enum class NewDesignLanguage { Cupl, Verilog, Vhdl, Abel, Palasm };
+
 struct NewPinEntry {
     QString pinNumber; // optional pin/node number or range
     QString name;
@@ -86,6 +91,7 @@ struct NewDesignSpec {
     QString location = QStringLiteral("None");
     QString device = QStringLiteral("g16v8a");
     QString saveFilePath;
+    NewDesignLanguage language = NewDesignLanguage::Cupl;
 
     QList<NewPinEntry> inputs;
     QList<NewPinEntry> outputs;
@@ -103,10 +109,34 @@ public:
     NewDesignSpec spec() const;
     static QString generatePldTemplate(const NewDesignSpec &spec);
 
+    // The language's name, the suffix of its source files without the dot
+    // and the file dialog filter for them.
+    static QString languageName(NewDesignLanguage language);
+    static QString sourceSuffix(NewDesignLanguage language);
+    static QString sourceFilter(NewDesignLanguage language);
+    // The source of a new design in its language: generatePldTemplate()
+    // for CUPL.
+    static QString generateTemplate(const NewDesignSpec &spec);
+    static QString generateVerilogTemplate(const NewDesignSpec &spec);
+    static QString generateVhdlTemplate(const NewDesignSpec &spec);
+    static QString generateAbelTemplate(const NewDesignSpec &spec);
+    static QString generatePalasmTemplate(const NewDesignSpec &spec);
+    // The pin constraints (<name>.pins) of a Verilog or VHDL design.
+    static QString generatePinConstraints(const NewDesignSpec &spec);
+    // The name of the Verilog module, VHDL entity or ABEL-HDL module: the
+    // design name made a valid identifier of the language.
+    static QString moduleName(const NewDesignSpec &spec);
+    // Pins that need a package pin number in the language but have none.
+    static QStringList unnumberedPins(const NewDesignSpec &spec);
+
+public slots:
+    void accept() override;
+
 private slots:
     void syncPinRows();
     void browseDevice();
     void browseSavePath();
+    void languageChanged();
     void updatePreview();
 
 private:
@@ -122,13 +152,18 @@ private:
     QLineEdit *m_assemblyEdit = nullptr;
     QLineEdit *m_locationEdit = nullptr;
     QLineEdit *m_deviceEdit = nullptr;
+    QComboBox *m_languageCombo = nullptr;
     QLineEdit *m_filePathEdit = nullptr;
 
     QSpinBox *m_inCountSpin = nullptr;
     QSpinBox *m_outCountSpin = nullptr;
     QSpinBox *m_nodeCountSpin = nullptr;
     QTableWidget *m_pinTable = nullptr;
+    QLabel *m_previewLabel = nullptr;
     QPlainTextEdit *m_previewEdit = nullptr;
+    CuplHighlighter *m_previewHighlighter = nullptr;
+    QLabel *m_pinsLabel = nullptr;
+    QPlainTextEdit *m_pinsEdit = nullptr;
 };
 
 // ---------------------------------------------------------------------------

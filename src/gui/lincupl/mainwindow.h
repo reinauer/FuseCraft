@@ -56,6 +56,10 @@ public:
     void createNewTabWithContent(const QString &titleHint,
                                  const QString &content,
                                  const QString &savePath = QString());
+    // Writes the design of File > New Project in its language to path and
+    // opens it as the project. Verilog and VHDL designs also get their pin
+    // constraints and project settings; existing files are not replaced.
+    bool createNewProject(const NewDesignSpec &spec, const QString &path, QString *error = nullptr);
     bool saveTab(int tabIndex, bool saveAs = false);
     bool saveCurrentTab();
 
@@ -141,8 +145,6 @@ protected:
 private slots:
     // File menu
     void actionNewProject();
-    void actionNewVerilogProject();
-    void actionNewVhdlProject();
     void actionVerilogSettings();
     void actionOpenProject();
     void actionCloseProject();
@@ -228,7 +230,6 @@ private:
     void updateCompanionSidebar();
     void updateDeviceInspector(const QString &mnemonic, CodeEditor *source);
     bool configureVerilogProject(const QString &source);
-    void newRtlProject(bool vhdl);
     bool prepareVerilogProject(const QString &source, VerilogProject *project);
     bool updateVerilogInspector(const QString &source, const QString &mnemonic);
     QString designDevice(const QString &source) const;
