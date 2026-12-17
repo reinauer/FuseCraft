@@ -56,9 +56,13 @@ def main():
                 state=[1]*10;previous=0;vectors=[]
                 for values in steps:
                     external={p:0 for p,c in INPUTS};external.update(values)
-                    data,out,reset,preset=settle(bits,state,external)
+                    # at the edge the array still sees the clock pin
+                    # at its level before it; the preset then follows
+                    # the new level
+                    data,out,reset,preset=settle(bits,state,{**external,1:previous})
                     if preset:state=[1]*10
                     elif external[1]and not previous:state=[0]*10 if reset else data
+                    if settle(bits,state,external)[3]:state=[1]*10
                     previous=external[1]
                     data,out,reset,preset=settle(bits,state,external)
                     vector=''.join('X'if external[p]is None else str(external[p])for p,c in INPUTS)

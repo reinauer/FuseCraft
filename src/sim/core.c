@@ -362,7 +362,7 @@ static int eval_node_cell(int sym, int pass)
     } else {
         r = (int8_t)type->eval(sym, pass);
     }
-    if (r != 0 && g_sig_out[sym] == before && g_sig_out[sym] != LV_UNKNOWN) {
+    if (r != 0 && g_sig_out[sym] == before) {
         r = 0;
     }
     return r;
@@ -1117,19 +1117,61 @@ static void apply_vector(void)
     }
 }
 
+/* A clock pin that the vector drives to its other level with 0 or 1,
+ * not with a C or K pulse: the symbol, and the kind of its pin; -1 for
+ * any other column. Its level of the last vector is in g_sig_saved. */
+static int changing_clock(const order_t *o, int *kind)
+{
+    int sym = o->sym_index;
+    const sym_t *s = &g_syms[sym];
+    int old = g_sig_saved[sym], level = g_vec_level[sym];
+    if ((o->value != T_VAL_0 && o->value != T_VAL_1) || g_sig_is_clock[sym] != 1 || s->pin_rec < 0 ||
+        g_cells[sym].pin_type != 0)
+        return -1;
+    *kind = pin_kind(s);
+    if (*kind != 5 && *kind != 0xc && *kind != 0x16 && *kind != 0x10 && *kind != 0x17) return -1;
+    if ((old != LV_LOW && old != LV_HIGH) || (level != LV_LOW && level != LV_HIGH) || old == level) return -1;
+    return sym;
+}
+
+/* Such a clock pin changes after the other inputs have settled, as a C or
+ * K pulse does: a register that reads the clock pin in its data stores
+ * what the array made of the level before the edge. The path from the
+ * pin through the array to D is slower than the clock path (the hold time
+ * is 0), so the device does the same. The clock keeps its old level until
+ * drive_clocks takes it to the new one in phase 2. */
+static void hold_changing_clocks(void)
+{
+    for (int i = 0; i < g_value_count; i++) {
+        int kind, sym = changing_clock(&g_order[i], &kind);
+        if (sym < 0 || g_sig_value[sym] != g_vec_level[sym]) continue;
+        g_sig_value[sym] = g_sig_saved[sym];
+        if (kind != 5) set_vector_input_value(g_sig_saved[sym], sym);
+    }
+}
+
 /* Drive the clock pins to their level before (phase 2) or after (phase 3)
  * the active edge. */
 static int drive_clocks(int phase)
 {
     int any = 0;
+    for (int i = 0; i < g_value_count && phase == 2 && !g_vsima; i++) {
+        int kind, sym = changing_clock(&g_order[i], &kind);
+        if (sym < 0 || g_sig_value[sym] == g_vec_level[sym]) continue;
+        g_sig_value[sym] = g_vec_level[sym];
+        if (kind != 5) set_vector_input_value(g_vec_level[sym], sym);
+        any = 1;
+    }
     for (int i = 0; i < g_value_count; i++) {
         const order_t *o = &g_order[i];
         int sym = o->sym_index;
         const sym_t *s = &g_syms[sym];
         int kind;
         int value = o->value;
+        /* a pulse of an active-low variable is the inverted pulse of its
+         * pin (apply_vector starts it so), and ends where it started */
         if (((strcmp(g_device_name, "v5000") == 0 && !(g_options & OPT_FUSEMAP)) ||
-             jed150x_active() || jed95_active() || jed4k_active() || matrix_active()) && !o->positive) {
+             (strcmp(g_device_name, "v5000") != 0 && !g_vsima)) && !o->positive) {
             if (value == T_VAL_C) value = T_VAL_K;
             else if (value == T_VAL_K) value = T_VAL_C;
         }
@@ -1278,6 +1320,9 @@ void simulate_vector(void)
             print_trace_title("****** Before Clock ******");
         }
         memset(g_sig_out, 0, g_nsyms);
+        if (!g_vsima && clocked) {
+            hold_changing_clocks();
+        }
         if (!g_vsima) {
             eval_pin_cells(PIN_CELLS_COUNTERS, 0);
         }

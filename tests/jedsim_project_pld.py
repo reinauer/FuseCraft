@@ -118,11 +118,17 @@ def main(bindir, root):
     result = validate(dest, bindir, 1)
     assert result.startswith('FAIL: ') and 'csim' in result, result
     checks += 1
-    # A latch of two gates does not settle from power-up: csim would stop
-    # at it, so the project has no vectors and the proof is inconclusive.
-    jed = t.compile('g16v8', 'latch', 'pin 2 = s; pin 3 = r; pin 17 = q; pin 16 = qn;\n'
-                                       '!q = r # qn; !qn = s # q;\n')
+    # A latch of two gates holds an unknown level from power-up: the proof
+    # is inconclusive, but csim settles at it, and the vectors pass.
+    latch = 'pin 2 = s; pin 3 = r; pin 17 = q; pin 16 = qn;\n!q = r # qn; !qn = s # q;\n'
+    jed = t.compile('g16v8', 'latch', latch)
     dest, manifest = t.project(jed, 'latch', code=2)
+    assert (dest / 'recovered.si').exists() and len(manifest['steps']) == 2, manifest
+    assert 'the rebuilt map passes the test vectors' in manifest['validation'], manifest
+    # A loop that oscillates does not settle: csim would stop at it, so
+    # the project has no vectors.
+    jed = t.compile('g16v8', 'ring', latch + 'pin 15 = o;\no = !o & !s;\n')
+    dest, manifest = t.project(jed, 'ring', code=2)
     assert not (dest / 'recovered.si').exists() and len(manifest['steps']) == 1, manifest
     assert any(w.startswith('No test vectors: ') and 'does not settle' in w for w in manifest['warnings'])
     # The signature of the map is carried by PartNo.

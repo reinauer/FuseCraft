@@ -1487,6 +1487,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_declared_enable.py"
                 "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(csim_declared_enable PROPERTIES TIMEOUT 300)
+    add_test(NAME csim_jedsim_agree
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_jedsim_agree.py"
+                "$<TARGET_FILE_DIR:cupl>")
+    set_tests_properties(csim_jedsim_agree PROPERTIES TIMEOUT 300)
     add_test(NAME devpls159
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devpls159.py"
                 "$<TARGET_FILE_DIR:cupl>")

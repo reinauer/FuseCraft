@@ -178,10 +178,16 @@ static void registered(const char *library, const char *path, unsigned clk,
     CHECK(sim_seq_storage_value(model, state, (unsigned)index) == 'X', "captured X");
 }
 
-/* y = !y does not settle. */
-static void oscillator(const char *library, const char *path, unsigned pin)
+/* y = !y # a: a = 1 sets y; once a is 0 again, y does not settle. From
+ * power-up y is unknown, which it holds. */
+static void oscillator(const char *library, const char *path, unsigned pin, unsigned input)
 {
     load(library, path, 0);
+    CHECK(step(SIM_SEQ_ALLOW_UNKNOWN) && out[pin] == 'X' && !(status[pin] & SIM_SEQ_UNSTABLE),
+          "power-up: %s %c %u", error, out[pin], status[pin]);
+    drive[input] = 1;
+    CHECK(step(0) && out[pin] == '1', "set: %s %c", error, out[pin]);
+    drive[input] = 0;
     CHECK(!step(0), "unstable binary step succeeded");
     CHECK(step(SIM_SEQ_ALLOW_UNKNOWN), "unstable step: %s", error);
     CHECK(out[pin] == 'X' && (status[pin] & SIM_SEQ_UNSTABLE), "P%u %c %u", pin, out[pin], status[pin]);
@@ -245,7 +251,8 @@ int main(int argc, char **argv)
     else if (!strcmp(mode, "registered") && argc == 9)
         registered(library, path, (unsigned)atoi(argv[4]), (unsigned)atoi(argv[5]),
                    (unsigned)atoi(argv[6]), (unsigned)atoi(argv[7]), argv[8]);
-    else if (!strcmp(mode, "oscillator") && argc == 5) oscillator(library, path, (unsigned)atoi(argv[4]));
+    else if (!strcmp(mode, "oscillator") && argc == 6)
+        oscillator(library, path, (unsigned)atoi(argv[4]), (unsigned)atoi(argv[5]));
     else if (!strcmp(mode, "combinational") && argc == 4) combinational(library, path);
     else if (!strcmp(mode, "unnamed") && argc == 4) unnamed(library, path);
     else return 2;

@@ -116,6 +116,26 @@ with the keeper on.</p>
 example by the register before it in a ripple counter
 (<tt>q1.ck = q0;</tt>).  It loads when that signal rises while the
 vector is simulated.</p>
+<p>A register loads at the edge the level its data had just before it.
+This holds also when the data reads the clock pin itself
+(<tt>q.d = clk;</tt> loads 0 at a rising edge), and also when a vector
+takes the clock from <tt>0</tt> to <tt>1</tt> instead of giving it a
+<tt>C</tt> pulse: the clock reaches the register sooner than the new
+level of the pin reaches its data through the array, and the register
+needs no hold time.  A <tt>C</tt> or <tt>K</tt> pulse ends with the input
+where it started, also for a clock declared active low
+(<tt>Pin 1 = !clk;</tt>).  The simulation of the fuse map and jedsim
+follow the same rules.</p>
+<p>Logic that holds its level through its own feedback, such as a latch
+built from gates (<tt>l = d &amp; g # l &amp; !g # d &amp; l;</tt>), is
+stable also while that level is unknown: the output reads <tt>X</tt>
+until the logic sets it.  Logic that leaves a known level and finds no
+other, such as <tt>r = !r &amp; en;</tt> once <tt>en</tt> is 1, is
+reported as an unstable output; one that starts unknown (after power-up,
+or from an unknown input) reads <tt>X</tt> also where it would
+oscillate, as in the simulation of the CPLD fuse maps.  A latch that reads its own pin while its output is
+disabled holds the level the open pin floats to, which the simulation
+does not know: <tt>X</tt>, unless the vector drives the pin.</p>
 <p class="note">The original's simulator for the virtual device and the
 ATF150x CPLDs never clocks such a register; the usual workaround was to
 pass the clock through a <tt>PINNODE</tt>.  LinCUPL does not need

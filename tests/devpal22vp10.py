@@ -139,9 +139,12 @@ def main():
                             for ck,a,ar,sp,en in [(0,0,0,0,1),(1,1,0,0,1),(0,0,0,0,1),(0,1,1,0,1),
                                     (1,0,0,1,1),(0,0,0,0,0),(1,0,0,0,1),(0,1,0,0,1)]:
                                 value=ck if dp==1 else a
+                                # a register whose data reads the clock pin
+                                # loads the level before the edge
+                                loaded=previous if dp==1 else a
                                 for i in range(10):
                                     if ar:states[i]=0
-                                    elif ck and not previous:states[i]=1 if sp else value
+                                    elif ck and not previous:states[i]=1 if sp else loaded
                                 previous=ck
                                 values=''.join('Z' if not en else 'LH'[states[i] if registered[i] else value] for i in range(10))
                                 vectors.append(f'{ck}'+('' if dp==1 else str(a))+f'{ar}{sp}{en}'+values)
