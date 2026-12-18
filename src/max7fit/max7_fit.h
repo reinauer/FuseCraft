@@ -35,6 +35,14 @@ typedef struct {
     const char *low;                /* signals whose cells run at low power (turbo bit off),
                                      * names apart */
     int low_all;                    /* every cell runs at low power */
+    int node_base;                  /* a buried node the design numbers n goes to cell
+                                     * n - node_base (cells from 1, LAB A first): the
+                                     * pins of the design's device; 0: placed freely */
+    int late;                       /* the second try: also the cell settings fits
+                                     * of all three families have shown that
+                                     * max7fit was not first checked with
+                                     * (max7_attested_mode), and a deeper search
+                                     * for the lines of partnered LABs */
 } M7Options;
 
 #define M7_EXP_NODE (1 << 16)
@@ -63,6 +71,10 @@ typedef struct {
     int oe_buffer;                  /* an enable that needs a cell repeating it, -1 */
     int unfold;                     /* a register with a preset no cell setting takes, -1 */
     int no_exp;                     /* a shared expander that would fit better as a cell, -1 */
+    int numbered;                   /* buried nodes placed in the cells their numbers name */
+    int late_cells;                 /* cells with a setting of M7Options.late */
+    int late_useful;                /* without M7Options.late: choices or routings
+                                     * that the second try might serve */
     char message[400];              /* why the design does not fit */
 } M7Fit;
 

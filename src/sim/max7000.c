@@ -733,7 +733,11 @@ static void logic(array_t *a, matrix_t *m, unsigned i)
         single(e, m->out[i] - 1, "", id, 0);
         if (m->enable[i]) {
             unsigned k = m->enable[i] - 1;
-            single(e, m->out[i] - 1, "oe", matrix_input(a, m, m->oe[k]), m->inverted[k]);
+            unsigned from = matrix_input(a, m, m->oe[k]);
+            /* a cell that drives a global enable stays, though it only
+             * repeats a signal: a refit may need it to reach the enable */
+            if (m->oe[k] < 0) e->signals[from].keep = 1;
+            single(e, m->out[i] - 1, "oe", from, m->inverted[k]);
         }
     }
 }
@@ -817,9 +821,9 @@ static int supported_mode(unsigned mode, int family)
 #undef LISTED
 }
 
-/* max7fit keeps to the settings it was checked with: on AE and B those
- * of all three families in shared[], on S also those Quartus II S fits
- * had shown, and on no family the GCLK1 settings of enabled[] or the
+/* The settings max7fit was first checked with: on AE and B those of all
+ * three families in shared[], on S also those Quartus II S fits had
+ * shown, and on no family the GCLK1 settings of enabled[] or the
  * settings of probed[]. */
 int max7_known_mode(unsigned mode, int family)
 {
@@ -828,6 +832,17 @@ int max7_known_mode(unsigned mode, int family)
         return 0;
     if (family != 'S') return listed(shared, sizeof(shared) / sizeof(*shared), mode);
     return supported_mode(mode, family);
+}
+
+/* The settings fits of all three families have shown, which the reader
+ * decodes on all of them: shared[], enabled[] (MAX+PLUS II fits),
+ * quartus_all[] and probed[] (Quartus II probe fits, each replayed
+ * against its design). max7fit takes them where the first ones fail. */
+int max7_attested_mode(unsigned mode)
+{
+#define LISTED(a) listed(a, sizeof(a) / sizeof(*(a)), mode)
+    return LISTED(shared) || LISTED(enabled) || LISTED(quartus_all) || LISTED(probed);
+#undef LISTED
 }
 
 /* Unallocated products can be either erased or tied low. In

@@ -19,6 +19,9 @@ int max7_enable_route(const max7_part_t *d, unsigned k, unsigned pos);
 /* A cell setting (13 bits) the reader decodes for a family: 'S', 'A' (AE)
  * or 'B', apart from those only Quartus II fits of AE parts have shown. */
 int max7_known_mode(unsigned mode, int family);
+/* A cell setting fits of all three families have shown (S, AE and B
+ * alike). */
+int max7_attested_mode(unsigned mode);
 int max7_decode(sim_equations_t *e, const char *part, const char *header, const unsigned char *bits,
                 unsigned count);
 #endif
