@@ -4523,9 +4523,13 @@ clock with a clear, a preset and an enable, and registers on GCLK1
 with the global clear and an enable. A probe design of those forms,
 fitted to the same six parts and replayed against its design (200,000
 output samples each), shows the 38, one more (1249) and 016d alike on
-all three families, so every family accepts these 40.
-Of the other Quartus II settings, four stay on S and AE, seven on S,
-and one, an inverted toggle register on a product clock, on AE.
+all three families, so every family accepts these 40. A second probe
+design (the global clear with a product clear, data through the XOR
+input, inverted toggles), fitted and replayed the same way (120,000
+output samples each), shows six more (0207, 020c, 0215, 1149, 124d,
+1304) and three that were accepted on some families only: 0329 (AE),
+026d (S) and 032d (S and AE). Every family accepts these nine too. Of
+the other Quartus II settings, three stay on S and AE and six on S.
 MAX+PLUS II 10.2 S images of the max7 corpus used 29 settings that no
 probe fit had shown: D and toggle registers on either global clock or a
 product clock with a product clear, a product preset, the global clear
@@ -4536,8 +4540,8 @@ those forms, fitted by MAX+PLUS II 10.2 to S, AE and B parts of 32 to
 three families, so every family accepts them.
 `max7fit` keeps to the settings of all three families on AE and B, and
 on S also to those of the earlier Quartus II S fits; it uses neither
-the ten GCLK1 settings nor the other 84 of the probes, nor the 29 of
-the MAX+PLUS II corpus probes.
+the ten GCLK1 settings nor the other 91 of the Quartus II probes, nor
+the 29 of the MAX+PLUS II corpus probes.
 MAX+PLUS II 10.2 fits of control probes (both global clocks, inverted
 and product clocks, clock enable, global and product clear, product
 preset, toggle registers, the six global enables, parallel expanders,
@@ -4556,10 +4560,10 @@ use the second global clock as GCLK2 and as GCLK1 inverted, power up
 high, enable the last-LAB output through the second global enable and
 drive it as an open drain; an EPM7064SLC44 image enables it through
 the fifth position of the first enable selector, pin 11. The ten
-GCLK1 settings, the 97 of the Quartus II probes and the 29 of the
-MAX+PLUS II corpus probes are decoded on all three families, the four Quartus II settings of S and AE on EPM7032S
-and EPM7032AE and refused on B, and the one of AE only refused on S
-and B. A toggle register with clock enable and a product preset (119f)
+GCLK1 settings, the 106 of the Quartus II probes and the 29 of the
+MAX+PLUS II corpus probes are decoded on all three families, and the
+three Quartus II settings of S and AE on EPM7032S and EPM7032AE and
+refused on B. A toggle register with clock enable and a product preset (119f)
 runs a vector sequence on all three families. A chain of two shared expanders
 feeds a sum on all three families, and the 512-cell unused pad reads
 the same with the bit after its enable field clear or set. Each comes

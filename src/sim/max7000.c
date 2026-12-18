@@ -813,7 +813,11 @@ static const unsigned short corpus[] = {
     0x0015, 0x001d, 0x0059, 0x0069, 0x0105, 0x0110, 0x0138, 0x0139, 0x013c, 0x013d,
     0x0206, 0x020b, 0x022a, 0x0238, 0x0239, 0x023c, 0x024b, 0x0268, 0x026a,
     0x0328, 0x032c, 0x033c, 0x033d, 0x0349, 0x1040, 0x1048, 0x1049, 0x1059, 0x105d,
-    0x1205, 0x1206, 0x1242, 0x1249, 0x124b, 0x1300, 0x1305, 0x1340, 0x1341, 0x1349};
+    0x1205, 0x1206, 0x1242, 0x1249, 0x124b, 0x1300, 0x1305, 0x1340, 0x1341, 0x1349,
+    /* and of a second probe design: the global clear with a product
+     * clear, data through the XOR input, inverted toggles (0329 was
+     * accepted on AE before) */
+    0x0207, 0x020c, 0x0215, 0x0329, 0x1149, 0x124d, 0x1304};
 
 /* Seen in MAX+PLUS II 10.2 S images of the max7 corpus, then in MAX+PLUS
  * II 10.2 fits of control probes on S, AE and B parts of 32 to 512
@@ -837,12 +841,11 @@ static int supported_mode(unsigned mode, int family)
     /* Seen on S only: Quartus II S fits. */
     static const unsigned short s_only[] = {0x004d, 0x0068, 0x006d, 0x0168,
                                             0x0169, 0x016d, 0x026d, 0x104d};
-    /* Seen on AE only: a Quartus II EPM7512AE fit of an inverted toggle
-     * register on a product clock without bit 12. MAX+PLUS II sets bit
-     * 12 for such registers on every family. And on AE and B, 016d of
-     * S: the probe fits of corpus[] show it on all three families. */
-    static const unsigned short ae_only[] = {0x0329, 0x016d};
-    static const unsigned short b_only[] = {0x016d};
+    /* On AE and B also settings of S (016d, 026d) and of S and AE
+     * (032d) that the probe fits of corpus[] show on all three
+     * families. */
+    static const unsigned short ae_only[] = {0x016d, 0x026d};
+    static const unsigned short b_only[] = {0x016d, 0x026d, 0x032d};
 #define LISTED(a) listed(a, sizeof(a) / sizeof(*(a)), mode)
     if (LISTED(shared) || LISTED(enabled) || LISTED(quartus_all) || LISTED(probed) || LISTED(corpus) ||
         LISTED(maxplus))
