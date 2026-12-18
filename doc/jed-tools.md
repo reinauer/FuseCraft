@@ -1878,24 +1878,33 @@ XACT 5.0 MAKEJED headings select the die and package. Give the full
 device with `-d` for MAKEPRG Intel HEX. Use `jedinspect --xepld` to
 check the container even if a design uses unsupported logic.
 
-Readback covers combinational equations in one fast function block
-with fixed enables, up to four data products per output and a subset
-of direct pad routes through the universal interconnect matrix.
+Readback covers the fast function blocks: FB1 to FB4 of the XC7336,
+FB1 and FB2 of the other XC7300 parts. Each cell gives a sum of up to
+four products, optionally XORed with the first product, an output
+inversion, a D flip-flop on fast clock 0 or 1, a preset or reset
+product (preset only on the XC7354, XC7372 and XC73108), an output
+that is always enabled, buried or enabled by FOE0 or FOE1, and
+feedback through the universal interconnect matrix. A cell read back
+by its own block can see its inverted output. Buried cells become
+nodes named `FB<block>_<cell>`.
 
-| Device | Package | Supported function block |
+| Device | Package | Fast function blocks |
 | --- | --- | --- |
-| XC7318 | PC44 | FB2 |
-| XC7336 | PC44 | FB3 |
-| XC7354 | PC44, PC68, PC84 | FB1 |
-| XC7372 | PC68, PC84 | FB1 |
-| XC73108 | PC84, PQ160, PG144, BG225 | FB1 |
-| XC7236A | PC44 | FB2 |
+| XC7318 | PC44 | FB1, FB2 |
+| XC7336 | PC44 | FB1 to FB4 |
+| XC7354 | PC44, PC68, PC84 | FB1, FB2 |
+| XC7372 | PC68, PC84 | FB1, FB2 |
+| XC73108 | PC84, PQ160, PG144, BG225 | FB1, FB2 |
+| XC7236A | PC44 | one cell of FB2 |
 
-The PG144 and BG225 vector numbers follow XACT's bonded pin list.
-Use `ball` in graph JSON for the physical labels. Other blocks,
-feedback, registers, shared products, dynamic enables and unknown
-routes are rejected. Portable exports omit placement, timing and the
-programmer signature. There is no native XEPLD fitter in LinCUPL.
+The PG144 and BG225 vector numbers follow XACT's pin report order,
+the 144 positions of the three outer rings row by row. Use `ball` in
+graph JSON for the physical labels. High-density blocks, shared
+products, products lent to a neighbouring cell, several sources ANDed
+on one interconnect line and pads or routes not seen in the probe fits
+are rejected. Power-up state and the MR pin are not modelled. Portable
+exports omit placement, timing and the programmer signature. There is
+no native XEPLD fitter in LinCUPL.
 
 ### Altera MAX 7000
 

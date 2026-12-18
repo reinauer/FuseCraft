@@ -124,6 +124,100 @@ def images():
                          steps=['00', '01', '10', '11'], expect=list('LHHL'))
 
 
+def control_row(m):
+    return 108-m if m <= 4 else 105-m
+
+
+def product_rows(m, gap):
+    base = 96-8*m if m <= 6 else 24+8*(m-7)
+    return [base] + [base+k+(m == 1 and gap) for k in range(1, 5)]
+
+
+class Fast:
+    """Cells of fast function blocks over the image of design(part)."""
+    def __init__(self, part):
+        """The XC7336 image without its pad-to-pad cell FB3_1 on pin 6."""
+        self.part, self.data = part, design(part)
+        for a in self.data:
+            col, row = divmod(a, 128)
+            if a < 8192 and (row in (88, 90, 91, 92, 93) or row == 107 and col in (13, 14, 15, 17)):
+                self.data[a] ^= self.data[a] & 2 if row < 96 else 2
+            elif a in ((128+32)*64 + 32, (128+24)*64 + 33):
+                self.data[a] &= ~2
+        small = CASES[part][0] in (18, 36)
+        self.blocks = {1: (0, 0), 2: (2, 2), 3: (1, 1), 4: (3, 3)} if small else {1: (0, 3), 2: (1, 2)}
+        self.column, self.gap = (12, True) if small else (0, CASES[part][0] == 72)
+        self.lines = {}
+
+    def put(self, a, lane, on):
+        assert a in self.data, a
+        self.data[a] = self.data[a] | 1 << lane if on else self.data[a] & ~(1 << lane)
+
+    def line(self, b, slot):
+        """The UIM line of block b that reads slot."""
+        used = self.lines.setdefault(b, {})
+        if slot not in used:
+            used[slot] = len(used)
+            self.put((128+slot)*64 + 32 + used[slot], self.blocks[b][0], 1)
+        return used[slot]
+
+    def cell(self, b, m, clear, products):
+        """Clear control bits; products: five lists of (slot, negated), None disconnected."""
+        lane, control = self.blocks[b]
+        for bit in clear:
+            self.put(128*(self.column+bit) + control_row(m), control, 0)
+        for row, lits in zip(product_rows(m, self.gap), products):
+            cols = range(48) if lits is None else [2*self.line(b, s) + (not neg) for s, neg in lits]
+            for col in cols:
+                self.put(128*col + row, self.blocks[b][0], 1)
+
+
+def fast(tool):
+    """Registers, output enables, XOR and both feedback polarities."""
+    f = Fast('xc7336pc44')
+    A, B, R15, R17 = 32, 24, 65, 67   # pins 28 and 42, cells FB1_5 and FB1_7
+    # Control bits are set when idle: buried, registered on clock 1,
+    # inverted, first product presetting. Clearing selects otherwise.
+    # FB1_5, pin 12: D flip-flop on clock 0 (pin 5), reset by /B.
+    f.cell(1, 5, [1, 3, 5, 7, 8], [[(B, True)], [(A, False)], None, None, None])
+    # FB1_6, pin 13: inverted A XOR B under FOE0 (pin 39).
+    f.cell(1, 6, [0, 2, 3, 5, 6], [[(A, False)], [(B, False)], None, None, None])
+    # FB1_7, buried: A * B, read inverted by its own block.
+    f.cell(1, 7, [2, 3, 4, 5, 7], [None, [(A, False), (B, False)], None, None, None])
+    # FB1_8, pin 15: the local feedback of FB1_7, or A.
+    f.cell(1, 8, [1, 2, 3, 5, 7], [None, [(R17, False)], [(A, False)], None, None])
+    # FB4_2, pin 26: register FB1_5 through the UIM, clock 1 (pin 6), preset by B.
+    f.cell(4, 2, [1, 5, 7], [[(B, False)], [(R15, True)], None, None, None])
+    Path('xe.jed').write_bytes(image(f.part, f.data))
+    p = subprocess.run([tool, '--equations', '--format=json', 'xe.jed'], text=True,
+                       capture_output=True, timeout=15)
+    assert not p.returncode, p.stderr
+    got = {}
+    for q in json.loads(p.stdout)['equations']:
+        text = ' $ '.join(' + '.join(' '.join(t['literals']) for t in g) for g in q['groups'])
+        got[q['signal'] + ('.' + q['ext'] if q['ext'] else '')] = (
+            '!(%s)' % text if q['negated'] else text)
+    want = {'P12.d': 'P28', 'P12.ck': 'P5', 'P12.ar': '!P42',
+            'FB1_6': '!(P42 $ P28)', 'P13': 'FB1_6', 'P13.oe': 'P39',
+            'FB1_7': 'P28 P42', 'P15': '!FB1_7 + P28',
+            'P26.d': '!P12', 'P26.ck': 'P6', 'P26.ap': 'P42'}
+    assert got == want, got
+    for fmt in ('verilog', 'vhdl'):
+        p = subprocess.run([tool, '--equations', '--format=' + fmt, 'xe.jed'], text=True,
+                           capture_output=True, timeout=15)
+        assert not p.returncode and 'P26' in p.stdout, p.stderr
+    # Feedback of an unused cell and an unverified local feedback.
+    for clear, err in [([2, 3, 4, 5], None), ([2, 3, 5], 'local feedback'), ([], 'unused cell')]:
+        g = Fast('xc7336pc44')
+        if clear:
+            g.cell(1, 7, clear, [None, [(A, False)], None, None, None])
+        g.cell(1, 8, [1, 2, 3, 5], [None, [(R17, False)], None, None, None])
+        Path('xe.jed').write_bytes(image(g.part, g.data))
+        p = subprocess.run([tool, '--equations', 'xe.jed'], text=True, capture_output=True,
+                           timeout=15)
+        assert (p.returncode == 0) == (err is None) and (err or 'P15') in (p.stderr or p.stdout), p.stderr
+
+
 def check(tool):
     def run(*opts, error=None):
         p = subprocess.run([tool, '--equations', '--format=graph-json', *opts, 'xe.jed'],
@@ -149,7 +243,9 @@ def check(tool):
             assert g == run('-d', part)
             run('-d', 'xc7354pc44', error='MAKEPRG')
             run(error='JEDEC')
-        for addr, err in [(97, 'configuration'), (56, 'block')]:
+        # Lane 3 is the fourth fast block of the XC7336.
+        inactive = 'inactive cell' if part == 'xc7336pc44' else 'block'
+        for addr, err in [(97, 'configuration'), (56, inactive)]:
             d = design(part)
             d[addr] ^= 8
             Path('xe.jed').write_bytes(image(part, d))
@@ -163,5 +259,6 @@ if __name__ == '__main__':
         try:
             os.chdir(tmp)
             check(tool)
+            fast(tool)
         finally:
             os.chdir(previous)
