@@ -2389,7 +2389,7 @@ void MainWindow::onAbout() {
         QStringLiteral("LinSim"), QStringLiteral("linsim"),
         tr("Simulate programmable logic and inspect digital waveforms."),
         tr("Create and edit test vectors, run simulations and compare "
-           "expected outputs for SPLD and CPLD designs."), {}, this);
+           "expected outputs of logic designs."), {}, this);
     // Closing an informational dialog has no accepted/rejected action.
     (void)dialog.exec();
 }
