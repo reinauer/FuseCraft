@@ -690,6 +690,17 @@ static int write_equations(FILE *out, const char *path, const char *library, con
     if (ok && format == SIM_EQ_PLD && (!strncmp(e.device, "epm7", 4) || !strncasecmp(e.device, "lc4", 3) ||
                                        !strncasecmp(e.device, "la4", 3)))
         sim_max7_complement(&e);
+    /* max7fit keeps the JTAG pins for the port unless the source frees
+     * them, as a map with the port off does. */
+    if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "epm7", 4) && !e.property[0]) {
+        sim_options_t o = {0};
+        if (sim_max7_options(&o, path, &e)) {
+            sim_option_t *jtag = sim_option_find(&o, "jtag");
+            if (jtag && !strcmp(jtag->value, "off"))
+                snprintf(e.property, sizeof(e.property), "ALTERA {jtag = off}");
+        }
+        sim_options_free(&o);
+    }
     if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "xc2c", 4)) {
         snprintf(error, size, "%s needs a CoolRunner-II fitter, use --profile=portable", e.device);
         ok = 0;

@@ -370,9 +370,14 @@ end;
         return None
     if len(lines) != len(expected):
         raise RuntimeError(f'{entry}: {len(lines)} lines for {len(expected)} steps')
+    # jedsim shows an undriven pad as Z; the model gives the level of its
+    # pull-up, pull-down or bus keeper.
+    held = {p['name'] for p in graph['ports'] if p.get('termination')}
     for step, (row, got) in enumerate(zip(expected, lines)):
         for name, level in zip(outputs, got.upper()):
             want = row.get(name)
+            if want == 'Z' and name in held:
+                continue
             if want in ('H', 'L', 'Z') and {'H': '1', 'L': '0', 'Z': 'Z'}[want] != level:
                 raise RuntimeError(f'{entry}: step {step + 1} {name} is {level}, jedsim {want}')
     return None
