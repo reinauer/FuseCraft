@@ -837,7 +837,87 @@ typedef struct FitPolarityCandidate {
     FitFctTree *other;      /* the complement of fct->tree[0] (not owned) */
     int         saved;
     int         order;
+    int         only;       /* other is the only polarity there is */
 } FitPolarityCandidate;
+
+/* the terms a register saves whose complement is too large to work with */
+#define FIT_PREP_TOO_LARGE (1 << 20)
+
+int g_fit_prep_no_fit;
+
+/* the complement in comp of the function of id; NULL if there is no comp
+ * or no_comp holds id (esp_complement_entity() gave the function up) */
+static FitFct *fit_prep_comp_fct(FitEntity *comp, FitList *no_comp, int id)
+{
+    if (comp == NULL || list_find(no_comp, FIT_INT2PTR(id), list_ptr_eq) != 0)
+        return NULL;
+    return entity_find_fct(comp, id);
+}
+
+/* the complement of ent (esp_complement_entity()) with the functions
+ * of the ids in no_comp taken as 0 */
+static FitEntity *fit_prep_complement_without(FitEntity *ent, FitList *no_comp)
+{
+    int n = LN(ent->fcts);
+    FitFctTree **kept = util_calloc((size_t)n + 1, sizeof(*kept));
+    FitEntity *comp;
+
+    for (int i = 0; i < n; i++) {
+        FitFct *fct = (FitFct *)ent->fcts->items[i];
+
+        if (list_find(no_comp, FIT_INT2PTR(fct->var_id), list_ptr_eq) != 0) {
+            kept[i] = fct->tree[0];
+            fct->tree[0] = fcttree_new_const(0);
+        }
+    }
+    comp = esp_complement_entity(ent);
+    for (int i = 0; i < n; i++) {
+        FitFct *fct = (FitFct *)ent->fcts->items[i];
+
+        if (kept[i] != NULL) {
+            fcttree_free(&fct->tree[0]);
+            fct->tree[0] = kept[i];
+        }
+    }
+    free(kept);
+    return comp;
+}
+
+/* The complements of the functions of ent, NULL if there are none.  Their
+ * cover may have exponentially many terms (a wide comparator written as
+ * the sum of one term per differing bit), and esp_complement_entity()
+ * gives up past a bound.  Then each sum is complemented alone, the ids of
+ * those that are too large go to no_comp, and the others are complemented
+ * together with those taken as 0.  A function whose complement is too
+ * large keeps its polarity: that complement could never take fewer
+ * terms. */
+static FitEntity *fit_prep_complements(FitEntity *ent, FitList *no_comp)
+{
+    FitEntity *comp = esp_complement_entity(ent);
+    FitList *others;
+
+    if (comp != NULL)
+        return comp;
+    for (int i = 0; i < LN(ent->fcts); i++) {
+        FitFct *fct = (FitFct *)ent->fcts->items[i];
+
+        if (fct->tree[0] == NULL || fct->tree[0]->sel != FIT_SEL_OR)
+            continue;
+        /* this function alone: all the others as 0 */
+        others = list_create();
+        for (int k = 0; k < LN(ent->fcts); k++)
+            if (k != i)
+                list_add(others, FIT_INT2PTR(((FitFct *)ent->fcts->items[k])->var_id));
+        comp = fit_prep_complement_without(ent, others);
+        list_destroy(&others);
+        if (comp == NULL)
+            list_add(no_comp, FIT_INT2PTR(fct->var_id));
+        entity_free(&comp);
+    }
+    if (LN(no_comp) == 0)
+        return NULL;
+    return fit_prep_complement_without(ent, no_comp);
+}
 
 /* more terms saved first, then in the order of the functions */
 static int fit_prep_candidate_cmp(const void *a, const void *b)
@@ -860,8 +940,15 @@ static int fit_prep_candidate_cmp(const void *a, const void *b)
  * g_fit_fewer_terms_candidates, ranked by the terms they save.  With
  * g_fit_fewer_terms set to k, the first k of them take the complement
  * instead, and so power up at 1; their names go to g_fit_fewer_terms_regs.
- * Without comp no register is counted. */
-static void fit_prep_register_polarities(FitEntity *ent, FitEntity *comp)
+ * Without comp no register is counted.
+ *
+ * The complement of a register whose id no_comp holds was too large to
+ * work with: in the polarity of its power-up level it has more terms than
+ * any macrocell takes.  When it does not have that polarity already, it
+ * keeps the one it has and is a candidate before all others; unless it is
+ * among the first g_fit_fewer_terms, the design does not fit
+ * (g_fit_prep_no_fit). */
+static void fit_prep_register_polarities(FitEntity *ent, FitEntity *comp, FitList *no_comp)
 {
     FitPolarityCandidate *cand;
     int n_cand = 0;
@@ -879,9 +966,19 @@ static void fit_prep_register_polarities(FitEntity *ent, FitEntity *comp)
         if (inst == NULL || tt2_tree_is_const(fct->tree[0]) != 0)
             continue;
         want = inst->inv_state ? -1 : 1;
-        cf = comp != NULL ? entity_find_fct(comp, fct->var_id) : NULL;
+        cf = fit_prep_comp_fct(comp, no_comp, fct->var_id);
         if (v->polarity == want) {
             other = cf != NULL ? cf->tree[0] : NULL;
+        } else if (list_find(no_comp, FIT_INT2PTR(fct->var_id), list_ptr_eq) != 0) {
+            v->polarity = want;
+            cand[n_cand].fct = fct;
+            cand[n_cand].inst = inst;
+            cand[n_cand].other = fct->tree[0];
+            cand[n_cand].saved = FIT_PREP_TOO_LARGE;
+            cand[n_cand].order = i;
+            cand[n_cand].only = 1;
+            n_cand++;
+            continue;
         } else {
             other = fct->tree[0];
             if (cf != NULL) {
@@ -902,11 +999,15 @@ static void fit_prep_register_polarities(FitEntity *ent, FitEntity *comp)
         cand[n_cand].other = other;
         cand[n_cand].saved = fit_prep_term_count(fct->tree[0]) - fit_prep_term_count(other);
         cand[n_cand].order = i;
+        cand[n_cand].only = 0;
         n_cand++;
     }
     g_fit_fewer_terms_candidates = n_cand;
+    qsort(cand, (size_t)n_cand, sizeof(*cand), fit_prep_candidate_cmp);
+    for (i = g_fit_fewer_terms > 0 ? g_fit_fewer_terms : 0; i < n_cand; i++)
+        if (cand[i].only)
+            g_fit_prep_no_fit = 1;
     if (g_fit_fewer_terms > 0 && n_cand > 0) {
-        qsort(cand, (size_t)n_cand, sizeof(*cand), fit_prep_candidate_cmp);
         for (i = 0; i < n_cand && i < g_fit_fewer_terms; i++) {
             FitVariable *v = entity_var_by_id(ent, cand[i].fct->var_id);
 
@@ -951,20 +1052,24 @@ static void fit_prep_uncomplement_locals(FitEntity *e, FitEntity *comp)
 FitEntity *fit_prep_working_copy(FitEntity *ent)
 {
     FitEntity *e, *comp;
+    FitList *no_comp;
     int i;
 
+    g_fit_prep_no_fit = 0;
     if (g_opt.ifmt_edif == 0)
         g_fit_hoist_mode = 1;
     e = domlist_minimise_entity(ent, 1, 1, 0x32);
     g_fit_hoist_mode = 0;
     fit_prep_complement_hoisted(e);
-    comp = esp_complement_entity(e);
+    no_comp = list_create();
+    comp = fit_prep_complements(e, no_comp);
     if (fit_prep_same_shape(e, comp) == 0) {
         /* no complement is taken, but the functions flatten split up are
          * complemented already (fit_prep_complement_hoisted) */
         entity_free(&comp);
+        list_destroy(&no_comp);
         fit_prep_uncomplement_locals(e, NULL);
-        fit_prep_register_polarities(e, NULL);
+        fit_prep_register_polarities(e, NULL, NULL);
         return e;
     }
     for (i = 0; i < LN(e->fcts); i++) {
@@ -975,7 +1080,9 @@ FitEntity *fit_prep_working_copy(FitEntity *ent)
 
         if (fct->tree[0]->sel != FIT_SEL_OR)
             continue;
-        cf = entity_find_fct(comp, fct->var_id);
+        cf = fit_prep_comp_fct(comp, no_comp, fct->var_id);
+        if (cf == NULL)
+            continue;
         sel = cf->tree[0]->sel;
         if (sel == FIT_SEL_OR
             && LN(fct->tree[0]->u.children) <= LN(cf->tree[0]->u.children))
@@ -991,8 +1098,9 @@ FitEntity *fit_prep_working_copy(FitEntity *ent)
         v->polarity = (v->polarity != 1) ? 1 : -1;
     }
     fit_prep_uncomplement_locals(e, comp);
-    fit_prep_register_polarities(e, comp);
+    fit_prep_register_polarities(e, comp, no_comp);
     entity_free(&comp);
+    list_destroy(&no_comp);
     return e;
 }
 

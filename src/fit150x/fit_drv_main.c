@@ -1050,6 +1050,11 @@ int fit_driver(FitEntity *ent, char *out_base, int preassign, int do_latch_synth
     }
     g_fit_fewer_terms_regs = list_create();
     work = fit_prep_working_copy(ent);
+    if (g_fit_prep_no_fit != 0) {
+        entity_free(&work);
+        fprintf(g_msg, " Design does not fit \n");
+        return 0;
+    }
     if (FIT_EXT)
         fit_drv_uninvert_node_products(work);
     fit_drv_names_to_ids(work);
