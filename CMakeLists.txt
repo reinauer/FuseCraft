@@ -46,6 +46,27 @@ if(MSVC)
     add_compile_options(/utf-8)
 endif()
 
+# __FILE__ (espresso's fail() in third_party/espresso and OpenMACHXL's copy)
+# expands to the absolute path CMake compiles a file by.  In builds without
+# debug information, record the source and build trees as "." so that the
+# programs do not hold the build machine's paths (tests/package_contents.py).
+# MSVC has no supported equivalent.  Set before any target is created, so
+# that every target, OpenMACHXL's included, gets it.
+set(LINCUPL_FILE_PREFIX_MAP OFF)
+if(NOT MSVC)
+    include(CheckCCompilerFlag)
+    check_c_compiler_flag("-ffile-prefix-map=${CMAKE_SOURCE_DIR}=." LINCUPL_HAVE_FILE_PREFIX_MAP)
+    if(LINCUPL_HAVE_FILE_PREFIX_MAP)
+        set(LINCUPL_FILE_PREFIX_MAP ON)
+        add_compile_options(
+            "$<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:-ffile-prefix-map=${CMAKE_SOURCE_DIR}=.>"
+            "$<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:-ffile-prefix-map=${CMAKE_BINARY_DIR}=.>")
+    endif()
+endif()
+# Read by tests/package_contents.py.
+set(LINCUPL_FILE_PREFIX_MAP ${LINCUPL_FILE_PREFIX_MAP} CACHE INTERNAL
+    "Builds without debug information map the source and build trees to .")
+
 if(UNIX AND NOT APPLE)
     add_compile_definitions(_DEFAULT_SOURCE)
 endif()
