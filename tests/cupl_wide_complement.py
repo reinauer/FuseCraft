@@ -15,9 +15,13 @@ For 20 and 28 bits on the EPM7128S (max7fit) and the XC95144XL (xc95fit),
 cupl must write the PLA (-b, no fitter) within COMPILE_SECONDS, with the 2n
 terms of the complement; the design is then fitted (-j), and the fitted
 map, stepped by jedsim, must be the comparator: for random inputs, and
-for random equal inputs with each single bit flipped.  A device that cupl
-fuses itself (ATV2500) cannot take the complement and must stop within
-COMPILE_SECONDS with [0030cb].
+for random equal inputs with each single bit flipped. On the XC95144XL the
+40 terms of !eq for 20 bits fit a function block's inputs but not one
+macrocell's terms: xc95fit moves the terms of a few bits into one node
+and must take at most XC95_CELLS macrocells (it took 13 by expanding the
+function around single inputs). A device that cupl fuses itself
+(ATV2500) cannot take the complement and must stop within COMPILE_SECONDS
+with [0030cb].
 
 Usage: cupl_wide_complement.py <bindir>
 """
@@ -32,6 +36,7 @@ import time
 
 HEADER = 'Name cmp; Partno x; Date x; Revision x; Designer x; Company x; Assembly x; Location x;\nDevice %s;\n'
 COMPILE_SECONDS = 10
+XC95_CELLS = 3
 CASES = [('epm7128splcc84', 'pof'), ('xc95144xltq100', 'jed')]
 
 
@@ -126,6 +131,9 @@ def main():
                     p, fit_seconds = compile_design(bindir, library, work, source, env, '-j')
                     out = p.stdout + p.stderr
                     assert p.returncode == 0, (device, bits, form, out[-3000:])
+                    if image == 'jed':
+                        cells = int(re.search(r'(\d+) macrocells, \d+ product terms', out).group(1))
+                        assert cells <= XC95_CELLS, (device, bits, form, cells, 'macrocells')
                     count = check_map(bindir, library, work, str(work / f'cmp.{image}'), bits, env)
                     print(f'{device}: {bits}-bit comparator ({form} form): PLA in {seconds:.1f} s, '
                           f'{terms} terms of !eq; fitted in {fit_seconds:.1f} s, {count} vectors match')
