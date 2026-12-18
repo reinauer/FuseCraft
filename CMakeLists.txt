@@ -571,6 +571,16 @@ add_custom_command(
 add_custom_target(lincupl_dl ALL
     DEPENDS "${LINCUPL_MERGED_DL}" "${LINCUPL_DECODERS}" "${LINCUPL_DEVICE_CATEGORIES}")
 target_sources(lincupl_shared PRIVATE "${LINCUPL_DECODERS}")
+# The GAL16V8, GAL20V8 and 22V10 layouts of the compatibility converter.
+set(_gal_layouts "${CMAKE_CURRENT_BINARY_DIR}/gal_v8_layouts.h" "${CMAKE_CURRENT_BINARY_DIR}/gal_v10_layouts.h")
+add_custom_command(
+    OUTPUT ${_gal_layouts}
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/gal_layouts.py"
+            "${LINCUPL_MERGED_DL}" ${_gal_layouts}
+    DEPENDS lincupl_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/gal_layouts.py"
+            ${_device_compiler}
+    VERBATIM)
+target_sources(cupl_phases PRIVATE ${_gal_layouts})
 set(_jed_models "${CMAKE_BINARY_DIR}/generated/jed_models.c")
 add_custom_command(
     OUTPUT "${_jed_models}"
