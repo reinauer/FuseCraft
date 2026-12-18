@@ -462,6 +462,23 @@ static int lattice_constraints(FILE *out, const sim_equations_t *e, sim_options_
     return option_is(o, "zero-hold", "on");
 }
 
+/* MAX 7000: the node of each cell carries the cell as its number (the
+ * reader names the node of cell n LCn; node pins + n of a MAX 7000 device
+ * is cell n), so that max7fit places the nodes where the original fit had
+ * them, and freely where that does not fit. */
+static void max7_node_numbers(sim_equations_t *e)
+{
+    for (unsigned i = 0; i < e->nsignals; i++) {
+        sim_eq_signal_t *s = &e->signals[i];
+        unsigned n;
+        char tail;
+        if (s->role != SIM_EQ_NODE || s->pin || s->ext[0] || sscanf(s->name, "LC%u%c", &n, &tail) != 1 ||
+            !n || n > 512 || s->name[2] == '0')
+            continue;
+        s->pin = e->npins + n;
+    }
+}
+
 int sim_cupl_project(const char *dest, const char *path, const char *library,
                      const char *device, unsigned flags, const char *pins,
                      const sim_project_env_t *env, char *error, size_t size)
@@ -521,6 +538,7 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
     }
     if (!stage_open(&stage, dest, error, size)) goto done;
     if (max7 || lc4k) sim_max7_complement(&e);
+    if (max7) max7_node_numbers(&e);
     /* The isp mnemonics reserve the JTAG pins (fit150x -str JTAG ON). */
     if (option_is(&options, "jtag", "on") && !strncmp(e.device, "f150", 4) && strlen(e.device) + 3 < sizeof(e.device)) {
         memmove(e.device + 8, e.device + 5, strlen(e.device + 5) + 1);

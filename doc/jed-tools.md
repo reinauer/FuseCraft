@@ -2268,6 +2268,18 @@ can power up high, but a cupl register starts low. The project declares
 such a node active low and writes the logic of its complement; max7fit
 then stores the complement, which powers up high.
 
+Every buried cell keeps its number: the node of cell n is `Pinnode
+p+n = LCn`, where p is the number of pins of the entry (`Pinnode 101 =
+LC1` on a TQFP100), the node numbering of the CUPL MAX 7000 entries.
+max7fit puts such a node into the cell of its number, so a design that
+filled the part is placed as in the original fit, and it may then take
+the cell settings that fits of all three families have shown (see
+`max7fit` in `doc/help/fitters.html`). Where the nodes cannot all take
+their cells, max7fit warns and places them freely. A cell that drives a
+global output enable stays a node even when it only repeats another
+signal (`LC104 = LC46;`): each enable reaches only some cells, and the
+refit may need that one to reach it.
+
 max7fit leaves the user code erased, so a user code other than all ones
 is not carried over, and the validation fails when the original has
 one. The power mode of a buried cell is not compared: `--options` lists

@@ -148,6 +148,9 @@ typedef struct {
     int pad_choices;        /* XMapStats.pad_choices */
 } Run;
 
+/* the macrocell of a pin, for the mapping */
+static int pin_cell(const void *part, int pin) { return max7_pin_cell((const max7_part_t *)part, pin); }
+
 /* Read, map and fit the design: variant bit 0 collapses nodes only where
  * that saves cells (else as far as the product terms allow), bit 1 lets
  * the last pad that buffers a node take it (else the first). 0 if the
@@ -164,6 +167,7 @@ static int run_variant(const char *design, const char *part_name, const max7_par
     xnet_init(net);
     net->prop_class = "altera";
     net->keep_inputs = 1;
+    net->number_nodes = mo.node_base > 0;
     int ok = xc95_read_pla(fp, design, net);
     fclose(fp);
     if (!ok) return 0;
@@ -185,6 +189,8 @@ static int run_variant(const char *design, const char *part_name, const max7_par
     opt.ce_term = 1;
     opt.cell_rows = max7_cell_rows;
     opt.cell_rows_ctx = part;
+    opt.pin_cell = pin_cell;
+    opt.node_base = mo.node_base;
     opt.pad_takes = variant & 2 ? 2 : 1;
     opt.density = variant & 1;
     /* S registers power up low (AE and B ones as set) */
@@ -286,13 +292,15 @@ int main(int argc, char **argv)
     int ok = xc95_read_pla(fp, design, &head);
     fclose(fp);
     if (!ok) return 2;
+    /* the node numbers count on from the pins of the design's device */
+    const max7_part_t *own = head.device[0] ? max7_part(head.device) : NULL;
     if (part_name) snprintf(head.device, sizeof(head.device), "%s", part_name);
     const max7_part_t *part = head.device[0] ? max7_part(head.device) : NULL;
     if (!part) {
         fprintf(stderr, "max7fit: %s: '%s' is not a MAX 7000 device\n", design, head.device);
         return 2;
     }
-    M7Options mo = {1, 0, 0, 36, NULL, 1, NULL, 0, NULL, NULL, 0};
+    M7Options mo = {1, 0, 0, 36, NULL, 1, NULL, 0, NULL, NULL, 0, 0, 0};
     const char *v = option(&head, jtag, "jtag");
     if (v && (same(v, "off") || same(v, "on"))) mo.jtag = same(v, "on");
     else if (v) {
@@ -343,17 +351,54 @@ int main(int argc, char **argv)
      * then product terms, is kept */
     static Run runs[VARIANTS];
     Run *best = NULL;
-    for (int variant = 0; variant < VARIANTS; variant++) {
-        Run *run = &runs[variant];
-        /* the last pad takes a node only where several could */
-        if ((variant & 2) && runs[variant - 2].done && !runs[variant - 2].pad_choices) continue;
-        /* once one fits, the others search their placement less */
-        mo.quick = best && best->r > 0;
-        if (!run_variant(design, part_name, part, mo, variant, run)) return 2;
-        if (!best || (run->r > 0 && (best->r <= 0 || run->fit.cells < best->fit.cells ||
-                                     (run->fit.cells == best->fit.cells && run->fit.pterms < best->fit.pterms))))
-            best = run;
-        if (run->r < 0) break;
+    /* Buried nodes the design numbers go to the cells of their numbers
+     * first, as in the fit the numbers come from, with the cell settings
+     * fits of all three families have shown (max7_fit takes those for
+     * a design with numbered nodes). Where no fit keeps them all
+     * there, or the design numbers none, the nodes are placed freely,
+     * with the settings max7fit was first checked with; where no variant
+     * fits but a second try might, with the others too and a deeper
+     * search for the PIA lines of partnered LABs (M7Options.late). */
+    int numbered = 0, useful = 0;
+    char why[sizeof(best->fit.message)] = "";
+    for (int pass = 0; pass < 3 && (!best || best->r == 0); pass++) {
+        if (pass == 1 && best) {
+            if (!numbered) continue;
+            fprintf(stderr, "max7fit: %s: warning: the nodes cannot all take the cells their numbers name (%s); "
+                    "they are placed freely\n", design, best->fit.message);
+        }
+        if (pass == 2 && !useful) break;
+        for (int variant = 0; best && variant < VARIANTS; variant++)
+            if (runs[variant].done) {
+                max7_fit_free(&runs[variant].fit);
+                xnet_free(&runs[variant].net);
+                runs[variant].done = 0;
+            }
+        best = NULL;
+        mo.node_base = pass == 0 && own ? (int)own->pins : 0;
+        mo.late = pass == 2;
+        for (int variant = 0; variant < VARIANTS; variant++) {
+            Run *run = &runs[variant];
+            /* the last pad takes a node only where several could */
+            if ((variant & 2) && runs[variant - 2].done && !runs[variant - 2].pad_choices) continue;
+            /* once one fits, the others search their placement less */
+            mo.quick = best && best->r > 0;
+            if (!run_variant(design, part_name, part, mo, variant, run)) return 2;
+            numbered |= run->fit.numbered > 0;
+            useful |= run->fit.late_useful > 0;
+            if (!best || (run->r > 0 && (best->r <= 0 || run->fit.cells < best->fit.cells ||
+                                         (run->fit.cells == best->fit.cells && run->fit.pterms < best->fit.pterms))))
+                best = run;
+            if (run->r < 0) break;
+        }
+        /* a design that fits in no pass reports why with the first
+         * settings, placed freely */
+        if (pass == 1 && best->r == 0) snprintf(why, sizeof(why), "%s", best->fit.message);
+        /* the nodes of a design that numbers none were placed freely */
+        if (pass == 0 && !numbered) {
+            pass = 1;
+            if (best->r == 0) snprintf(why, sizeof(why), "%s", best->fit.message);
+        }
     }
     for (int variant = 0; variant < VARIANTS; variant++)
         if (&runs[variant] != best && runs[variant].done) {
@@ -366,7 +411,7 @@ int main(int argc, char **argv)
     int r = best->r;
     if (r <= 0) {
         fprintf(stderr, "max7fit: %s: the design does not fit the %s: %s\n", design, part->order,
-                fit->message);
+                r == 0 && why[0] ? why : fit->message);
         max7_fit_free(fit);
         return r < 0 ? 2 : 1;
     }
@@ -384,6 +429,10 @@ int main(int argc, char **argv)
         for (size_t i = 0; i <= strlen(part_name); i++)
             cfg->device[i] = (char)toupper((unsigned char)part_name[i]);
     }
+    if (fit->late_cells)
+        fprintf(stderr, "max7fit: %s: warning: %d cell%s a setting max7fit was not first checked with, "
+                "one that fits of S, AE and B parts have shown\n", design, fit->late_cells,
+                fit->late_cells > 1 ? "s take" : " takes");
     if (fit->init_high)
         fprintf(stderr, "max7fit: %s: warning: %s power%s up at 1, not 0: MAX 7000 registers power up low\n",
                 design, fit->init_names, fit->init_high > 1 ? "" : "s");

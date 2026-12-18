@@ -646,6 +646,10 @@ int xc95_read_pla(FILE *fp, const char *file, XNet *net)
 #undef F
         n->pad = is_pin;
         net->sig[m->sig].pin = n->pad ? d->pin : 0;
+        if (net->number_nodes && !is_pin && d && d->pin > 0) {
+            net->sig[m->sig].number = d->pin;
+            n->keep = 1;
+        }
         if (n->ctl[XC_OE] != XBDD_NONE && !n->pad) {
             /* a buried node with an output enable: while it is off, the
              * node's value is 1 (the interconnect without it) */

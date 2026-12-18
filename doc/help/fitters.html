@@ -546,10 +546,25 @@ an S part and fit its PLA again with <tt>-p</tt>; pins the design gives must
 be pins of the new package.  The pins of the BGA devices are numbered by
 ball in row order from A1: in a 100-ball package pin 11 is B1, in a 49-ball
 one B1 is pin 8, in a 169-ball one pin 14, in a 256-ball one pin 17; the
-rows skip I.  On the AE and B parts the fitter uses only the cell
+rows skip I.  On the AE and B parts the fitter uses first the cell
 settings that MAX+PLUS&nbsp;II fits of the family have shown, fewer than on
-the S parts, so a design that needs another one does not fit; a register
-that has to start at 1 powers up high.</p>
+the S parts; a register that has to start at 1 powers up high.  On every
+part, where no fit is found with these first settings, the fitter tries again with the settings that
+fits of all three families (S, AE and B) have shown and the jedsim
+reader decodes on all of them, and with a longer search for PIA lines on
+the parts of 128 cells and more; the fit report counts the cells that
+take one of these settings (<tt>Later cell settings</tt>), with a
+warning.</p>
+<p>A buried node whose <tt>Pinnode</tt> statement gives a number goes to
+the cell of that number: on the MAX 7000 entries node <i>p</i>+<i>n</i>
+is cell <i>n</i> (LAB A first), where <i>p</i> is the number of pins of
+the entry, as in <tt>pinnode 101 = LC1</tt> on a TQFP100.  The projects
+<tt>jedsim --project</tt> recovers from a POF number their nodes so, and
+the fitter then places them as the original fit did, also taking the
+settings of all three families where they save cells.  Where the numbered
+nodes cannot all take their cells (a number that names no cell, two nodes
+with one number, a LAB that cannot hold what its cells read), the fitter
+warns and places the nodes freely.</p>
 <p>A MAX 7000 cell has five product terms; a wider sum takes all five terms
 of up to three cells below it in its LAB, which then do nothing else.  An
 output whose neighbours cannot lend it terms gets the terms its cell cannot

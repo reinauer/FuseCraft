@@ -39,6 +39,9 @@ typedef struct {
     int node;               /* XS_NODE: the node; XS_PAD_READ: the node of the pin;
                              * XS_WAND: the node it replaced */
     int pin;                /* package pin number, 0 for none */
+    int number;             /* XS_NODE: the number the design gives the buried
+                             * node (Pinnode n = name), 0 for none; read only
+                             * with XNet.number_nodes */
     int fanout;             /* uses as a literal (set by the mapping) */
     XCover wand;            /* XS_WAND: one cube, the macrocell outputs it ANDs */
 } XSig;
@@ -102,6 +105,9 @@ typedef struct {
     int keep_inputs;        /* set before reading: a pin the PLA declares with
                              * its number that no logic reads is still an
                              * input signal (MAX 7000) */
+    int number_nodes;       /* set before reading: a buried node the PLA
+                             * declares with a number keeps it (XSig.number)
+                             * and stays a node of its own (MAX 7000) */
 } XNet;
 
 void xnet_init(XNet *net);
@@ -145,6 +151,12 @@ typedef struct {
      * macrocells of a function are weighed as one per five terms */
     int (*cell_rows)(const void *ctx, const XNet *net, const XNode *n, int reg, int inv, int xor_term);
     const void *cell_rows_ctx;
+    /* the macrocell of a pin (from 0, cell_rows_ctx its context), -1 for
+     * none, and the node number before macrocell 0: a pad takes a node
+     * that the design numbers (XSig.number) only where the number names
+     * the pad's own macrocell. NULL: a pad takes no numbered node */
+    int (*pin_cell)(const void *ctx, int pin);
+    int node_base;
     int pad_takes;          /* a pad node that buffers or inverts a node takes
                              * its logic even where other nodes read it too:
                              * 1 the first such pad, 2 the last */

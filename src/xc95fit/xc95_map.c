@@ -640,6 +640,12 @@ static void absorb(Map *m, IntList *fanin, int *readers)
         if (j < 0 || j == i || (!shared && (readers[s] != 1 || reader[s] != i))) continue;
         XNode *n = &net->node[j];
         if (n->dead || n->pad || n->added) continue;
+        /* a node the design numbers for a macrocell keeps it: the pad
+         * takes it only where that is the pad's own */
+        int number = net->sig[n->sig].number;
+        if (number > 0 && (!m->opt->pin_cell || m->opt->pin_cell(m->opt->cell_rows_ctx, net->sig[y->sig].pin) !=
+                                                    number - m->opt->node_base - 1))
+            continue;
         int holds = n->kind == XN_COMB && n->f >= 2 && xbdd_depends(n->f, n->sig);
         if (!is_register(n) && !holds && !m->opt->pad_takes) continue;
         /* the node's value is now y ^ inv */
@@ -2408,6 +2414,8 @@ void xc95_map_defaults(XMapOptions *opt)
     opt->t_plain = 0;
     opt->cell_rows = NULL;
     opt->cell_rows_ctx = NULL;
+    opt->pin_cell = NULL;
+    opt->node_base = 0;
     opt->pad_takes = 0;
     opt->ce_term = 0;
     opt->init_low = 0;

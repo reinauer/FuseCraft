@@ -153,14 +153,17 @@ def main(bindir, root):
     assert 'PROPERTY ALTERA {mc_power = on};' in text and 'PROPERTY ALTERA {slew = slow};' in text, text
     # An AE register that powers up high: max7fit sets bit 13 of every
     # register cell (power up low); the bit of q's cell is cleared. The
-    # project declares the node active low and writes its complement.
+    # project declares the node active low and writes its complement;
+    # the node keeps the number of its cell (44 pins: node 44 + n).
     pof = t.fit(SMALL % ('epm7032aeplcc44', 'q.ar = c;'), 'high')
     high = pof.with_name('high.pof')
     high.write_bytes(power_up_high(t, pof, pof.read_bytes()))
     dest, manifest = t.project(high, 'high')
     assert manifest['validation'].startswith('PASS'), manifest['validation']
     text = (dest / 'recovered.pld').read_text()
-    assert re.search(r'^Pinnode = !LC\d+;', text, re.M) and re.search(r'^LC\d+\.ap = ', text, re.M), text
+    node = re.search(r'^Pinnode (\d+) = !LC(\d+);', text, re.M)
+    assert node and int(node.group(1)) == 44 + int(node.group(2)), text
+    assert re.search(r'^LC\d+\.ap = ', text, re.M), text
     # A slow slew rate on one pin, set by hand (bit 0 of its pad on AE):
     # the project lists the fast ones.
     pof = t.fit(SMALL % ('epm7032aeplcc44', ''), 'flipped')
