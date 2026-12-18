@@ -126,13 +126,17 @@ void lsi_ball(const char *name, unsigned pin, char *ball, size_t size)
     const package_t *p = packages + d->package;
     const char *s = p->balls;
     if (!s) return;
-    for (unsigned k = 0; k < 2 * d->blocks + 7 && *s; k++) {
+    unsigned pads = 2 * d->blocks;
+    for (unsigned k = 0; k < pads + 7 && *s; k++) {
         size_t n = strcspn(s, " ");
-        unsigned at = k == 0                   ? p->clock
-                      : k == 1                 ? p->reset
-                      : k < 2 * d->blocks + 2 ? pad(p, k - 2)
-                      : k < 2 * d->blocks + 4 ? p->goe[k - 2 - 2 * d->blocks]
-                                               : p->y[k - 4 - 2 * d->blocks];
+        unsigned at;
+        if (k == 0) at = p->clock;
+        else if (k == 1) at = p->reset;
+        else if (k - 2 < pads) at = pad(p, k - 2);
+        else {
+            unsigned j = k - 2 - pads;  /* GOE0, GOE1, then Y1 to Y3 */
+            at = j < 2 ? p->goe[j] : p->y[j - 2];
+        }
         if (pin == at) {
             snprintf(ball, size, "%.*s", (int)n, s);
             return;
