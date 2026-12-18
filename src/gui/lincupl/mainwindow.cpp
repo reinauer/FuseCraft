@@ -260,6 +260,8 @@ void MainWindow::buildUi() {
     m_companionTree->setColumnHidden(2, true);
     connect(m_companionTree, &QTreeWidget::itemDoubleClicked,
             this, &MainWindow::onCompanionItemDoubleClicked);
+    m_companionTree->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_companionTree, &QWidget::customContextMenuRequested, this, &MainWindow::projectFilesMenu);
     m_companionDock->setWidget(m_companionTree);
     addDockWidget(Qt::LeftDockWidgetArea, m_companionDock);
     resizeDocks({m_companionDock}, {240}, Qt::Horizontal);
@@ -460,6 +462,7 @@ void MainWindow::buildMenusAndToolbars() {
                         this, &MainWindow::actionSaveAs);
     fileMenu->addAction(QStringLiteral("Save A&ll"), QKeySequence(QStringLiteral("Ctrl+Alt+S")),
                         this, &MainWindow::actionSaveAll);
+    fileMenu->addAction(QStringLiteral("Export &Fuse Map As..."), this, &MainWindow::actionExportFuseMap);
     fileMenu->addSeparator();
 
     QAction *actPrint = fileMenu->addAction(

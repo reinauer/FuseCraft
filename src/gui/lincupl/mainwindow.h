@@ -5,6 +5,7 @@
 #include "device_library.h"
 #include "dialogs.h"
 #include "error_catalog.h"
+#include "export_fuse_map.h"
 #include "font_settings.h"
 #include "recover_project.h"
 #include "user_tools.h"
@@ -65,6 +66,13 @@ public:
     // jedsim --project (and the validation) in the background with a report
     // window, which it returns; the project's source opens when it is done.
     RecoverReportDialog *startRecoverProject(const RecoverRequest &request);
+    // File > Export Fuse Map As (mainwindow_recover.cpp): the dialog that
+    // writes the map as source with jedsim, which it returns; the file opens
+    // in the editor when the dialog's option says so.
+    ExportFuseMapDialog *startExportFuseMap(const QString &fuseMap);
+    // The fuse map Export Fuse Map As starts with: the open .jed or .pof,
+    // else the one the project's build wrote.
+    QString currentFuseMap() const;
     bool saveTab(int tabIndex, bool saveAs = false);
     bool saveCurrentTab();
 
@@ -151,6 +159,8 @@ private slots:
     // File menu
     void actionNewProject();
     void actionNewProjectFromFuseMap();
+    void actionExportFuseMap();
+    void projectFilesMenu(const QPoint &pos);
     void actionVerilogSettings();
     void actionOpenProject();
     void actionCloseProject();

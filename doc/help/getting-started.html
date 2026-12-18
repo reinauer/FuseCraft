@@ -34,7 +34,9 @@ PLD</b> for a blank design, or <b>File &gt; Open</b> for an existing one.
 The <a href="#new-project">New Project</a> dialog writes CUPL by default;
 it also writes the same design in Verilog, VHDL, ABEL-HDL or PALASM.
 <b>File &gt; <a href="#from-fuse-map">New Project from JED/POF</a></b>
-recovers a project from a programmed fuse map.
+recovers a project from a programmed fuse map, and
+<b>File &gt; <a href="#export-fuse-map">Export Fuse Map As</a></b> writes
+the logic of one as source in another language.
 A design is a text
 file: a <a href="lang-overview.html#header">header</a> naming the design
 and the device, <a href="lang-pins.html">pin declarations</a> and
@@ -194,6 +196,43 @@ the map, the report shows its message; <b>Choose Device</b> opens the
 dialog again to name the device.  The command-line form and the
 families are described in <tt>doc/jed-tools.md</tt>, under
 <i>Recovering an editable project</i>.</p>
+
+<h2 id="export-fuse-map">Export Fuse Map As</h2>
+<p><b>File &gt; Export Fuse Map As</b> writes the logic of a fuse map (a
+<tt>.jed</tt>, <tt>.jedec</tt> or <tt>.pof</tt> file) as source in one
+format, with <tt>jedsim --equations</tt>: CUPL for the same device or the
+virtual device, ABEL-HDL, PALASM, Verilog, VHDL, AHDL, OPAL equations,
+GALasm (galette), PLUSASM, or the equations as text or JSON.  It starts
+with the map that is open in the editor or selected under
+<b>Project files</b>, else the map the build of the project wrote.  In
+<b>Project files</b> the context menu of a <tt>.jed</tt> file (right
+click, the menu key or <kbd>Shift+F10</kbd>) also has <b>Export As</b>
+and <b>New Project from This Map</b>.</p>
+<p>The dialog asks for:</p>
+<ul>
+<li><b>Fuse map</b>: the map to read.</li>
+<li><b>Device</b>: only for a map that does not name its device, such as
+a PAL map without a header.  <b>Choose</b> opens the device browser.</li>
+<li><b>Format</b>: jedsim tries every format on the map in the background
+(<tt>jedsim --formats</tt>), and only the formats that can describe it are
+offered.  The others are listed below with jedsim's reason: PALASM, for
+example, has no words for T flip-flops, and the Xilinx ISE formats are
+only for XC9500 maps.</li>
+<li><b>Save as</b>: the file to write; by default the name of the map with
+the extension of the format, beside the map.  If that file exists (the
+design the map was compiled from), <tt><i>name</i>-recovered</tt> is
+proposed instead.  PLUSASM is saved as <tt>RECOVER.PLD</tt>, the name XACT
+reads.</li>
+<li><b>Open the file in the editor</b>: open the file when it is written.</li>
+</ul>
+<p><b>Export</b> runs jedsim in the background; the dialog shows
+jedsim's warnings, or, when jedsim refuses the format, its reason, and
+then no file is written.  A file that is open in the editor with unsaved
+changes is not replaced.  The dialog stays open, so that the map can be
+written in another format.  Verilog and VHDL are simulation models of the
+device: termination, power, timing and programming options are not in
+them.  The formats are described in <tt>doc/jed-tools.md</tt>, under
+<i>Choosing a source format</i>.</p>
 
 <h2 id="projects">Projects</h2>
 <p>A project is a design: its <tt>.pld</tt> file together with its
