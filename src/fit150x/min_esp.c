@@ -102,6 +102,22 @@ static struct {
 
 static EspSetFamily *g_set_family_garbage;
 
+/* The work of a complement, counted in cubes: every cover a step returns,
+ * and the pairs of cubes a merge compares.  A complement may have
+ * exponentially many cubes (that of a wide comparator, one term per
+ * differing bit, has 2^n); past ESP_WORK_LIMIT it is given up, and the
+ * steps still to come return empty covers. */
+#define ESP_WORK_LIMIT 2000000.0
+static double g_esp_work;
+static int g_esp_over;
+
+static void esp_charge(double cubes)
+{
+    g_esp_work += cubes;
+    if (g_esp_work > ESP_WORK_LIMIT)
+        g_esp_over = 1;
+}
+
 /* ------------------------------------------------------------------ */
 /* memory                                                              */
 /* ------------------------------------------------------------------ */
@@ -966,6 +982,10 @@ static pcover esp_unate_complement(pcover A)
     pset p, p1, restrict_set;
     int i, max_i, min_set_ord;
 
+    if (g_esp_over) {
+        A->count = 0;
+        return A;
+    }
     if (A->count == 0) {
         int size = A->sf_size;
 
@@ -1020,6 +1040,7 @@ static pcover esp_unate_complement(pcover A)
         }
         esp_free(restrict_set);
     }
+    esp_charge(Abar->count);
     return Abar;
 }
 
@@ -1030,6 +1051,11 @@ static pcover esp_unate_compl(pcover A)
     for (p = A->data, last = p + (size_t)A->count * (size_t)A->wsize; p < last; p += A->wsize)
         ESP_PUTSIZE(p, esp_set_ord(p));
     A = esp_unate_complement(A);
+    esp_charge((double)A->count * A->count);
+    if (g_esp_over) {
+        A->count = 0;
+        return A;
+    }
     A = esp_sf_rev_contain(A);
     return A;
 }
@@ -1315,6 +1341,10 @@ static pcover esp_complement(pcube *T)
     pcover Tbar, Tl, Tr;
     int lifting;
 
+    if (g_esp_over) {
+        esp_free_cubelist(T);
+        return esp_sf_new(0, cube.size);
+    }
     if (esp_compl_special_cases(T, &Tbar) == ESP_MAYBE) {
         cl = esp_new_cube();
         cr = esp_new_cube();
@@ -1326,7 +1356,14 @@ static pcover esp_complement(pcube *T)
             lifting = ESP_USE_COMPL_LIFT_ONSET;
         else
             lifting = ESP_USE_COMPL_LIFT;
+        if (lifting == ESP_USE_COMPL_LIFT_ONSET)
+            esp_charge((double)ESP_CUBELISTSIZE(T) * (Tr->count + Tl->count));
+        else
+            esp_charge((double)Tl->count * Tr->count);
+        if (g_esp_over)
+            Tl->count = Tr->count = 0;
         Tbar = esp_compl_merge(T, Tl, Tr, cl, cr, best, lifting);
+        esp_charge(Tbar->count);
         esp_free(cl);
         esp_free(cr);
         esp_free_cubelist(T);
@@ -1623,7 +1660,18 @@ FitEntity *esp_complement_entity(FitEntity *entity)
     esp_cube_release();
     esp_cube_setup(entity);
     F = esp_strings_to_cover(strings);
+    g_esp_work = 0;
+    g_esp_over = 0;
     R = esp_complement(esp_cube1list(F));
+    if (g_esp_over) {
+        if (pla != NULL)
+            list_free_all(&pla, min_free_ptermio_cb);
+        list_free_all(&strings, min_free_block_cb);
+        esp_sf_free(F);
+        esp_sf_free(R);
+        esp_cube_release();
+        return NULL;
+    }
     compl_strings = esp_cover_to_strings(R);
     compl_pla = esp_strings_to_pla(entity, compl_strings);
     compl_entity = esp_pla_to_entity(entity, compl_pla);

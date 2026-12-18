@@ -181,7 +181,8 @@ void bitvec_xnor(const unsigned *a, const unsigned *b, unsigned *out, int n_word
 /* new entity whose functions are the complements of the
  * functions of `entity`: the entity is written as a PLA, complemented with
  * the Espresso-style `complement` of min_esp.c, read back and minimised with
- * domlist_minimise_entity(e, 1, 1, 0x32). */
+ * domlist_minimise_entity(e, 1, 1, 0x32).  NULL when the complement takes
+ * more work than ESP_WORK_LIMIT (min_esp.c). */
 FitEntity *esp_complement_entity(FitEntity *entity);
 
 /* 1 when the signal `name` is a control input (clk, ar, ap, oe or ce of

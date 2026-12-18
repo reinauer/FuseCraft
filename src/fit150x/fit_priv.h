@@ -31,6 +31,7 @@ int  fit_prep_names_to_ids(FitEntity *ent, FitList *names, FitList **ids);
 void fit_prep_find_foldbacks(FitEntity *ent);
 void fit_prep_collapse_foldbacks(FitEntity *ent);
 FitEntity *fit_prep_working_copy(FitEntity *ent);
+extern int g_fit_prep_no_fit;       /* fit_prep_working_copy: a register cannot take its polarity */
 void fit_prep_share_ctrl_terms(FitEntity *ent);
 void fit_prep_detect_xor(FitEntity *ent, int n_listed);
 void fit_prep_classify_registers(FitEntity *ent);
