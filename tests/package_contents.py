@@ -67,8 +67,12 @@ def main():
         if build_type in ("Release", "MinSizeRel") and source:
             mapped = cache_value(build, "LINCUPL_FILE_PREFIX_MAP") == "ON"
             skip = () if mapped else source_paths.ESPRESSO_PROGRAMS
-            held = source_paths.find(prefix / "bin", source_paths.spellings(source), skip)
+            roots = source_paths.spellings(source)
+            held = source_paths.find(prefix / "bin", roots, skip)
             assert not held, f"installed programs that hold the source path: {held}"
+            if skip:
+                print("NOTE: __FILE__ is not mapped; programs that hold the source path:",
+                      ", ".join(source_paths.find(prefix / "bin", roots)) or "none")
         present = sorted(entry.name for entry in share.iterdir())
         checked = "names, places and contents" if digests else "names and places"
         print(f"PASS: share/lincupl holds {', '.join(present)}; no WinCUPL files ({checked} checked)")
