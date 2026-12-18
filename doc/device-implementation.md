@@ -4887,7 +4887,13 @@ Additional blocks need separate route and configuration probes.
 `src/shared/jedread.c` handles the compatibility field policy and
 returns structured errors. `src/sim/pld` supplies geometry, device
 selection, label rules, diagnostic text, family modules and writers. The legacy command uses its original geometry and formatting
-rules, including programmer-specific files and checksum warnings. The
+rules, including programmer-specific files and checksum warnings.
+The 62 PAL layouts of `pal.c`, including GAL20RA10 and the ECL parts,
+come from `lincupl.dl`: `tools/pld_layouts.py` reads each entry's
+output arrays, rows, column pins, register, enable and asynchronous
+controls and polarity fuses at build time. Only historical labels of
+fixed pins, the equation pin of each complementary pair and the owners
+of unused ECL rows remain in the generator. The
 GAL6001 and MAPL128/144 adapter in `model.c` passes the checked fuse
 array to the family modules and lowers input groups, page conditions
 and JK excitation to equations and storage. Its graph evaluator is

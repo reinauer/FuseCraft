@@ -579,6 +579,16 @@ add_custom_command(
     DEPENDS lincupl_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_jed.py"
             ${_device_compiler}
     VERBATIM)
+# The PAL layouts of the compatibility converter, from the same library.
+set(_pal_layouts "${CMAKE_CURRENT_BINARY_DIR}/pal_layouts.h")
+add_custom_command(
+    OUTPUT "${_pal_layouts}"
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_layouts.py"
+            "${LINCUPL_MERGED_DL}" "${_pal_layouts}"
+    DEPENDS lincupl_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_layouts.py"
+            ${_device_compiler}
+    VERBATIM)
+target_sources(cupl_phases PRIVATE "${_pal_layouts}")
 add_library(jed_models STATIC "${_jed_models}")
 target_include_directories(jed_models PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(jedsim PRIVATE jed_models)
