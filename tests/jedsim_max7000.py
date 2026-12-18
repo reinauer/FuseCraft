@@ -502,6 +502,11 @@ QUARTUS_ALL = (0x002d, 0x012d, 0x018f, 0x0228, 0x101d, 0x10a9, 0x10ad, 0x118f, 0
                # an inverted D register with the global clear (0241) and
                # inverted toggle registers, with a product clear or none
                0x0108, 0x0241, 0x0304, 0x0305, 0x0308)
+# Those of MAX+PLUS II images of the max7 corpus that MAX+PLUS II fits of
+# control probes then showed on S, AE and B alike.
+MAXPLUS_CORPUS = (0x008f, 0x00cb, 0x00db, 0x00df, 0x0115, 0x0119, 0x011d, 0x0216, 0x021d, 0x031d,
+                  0x1019, 0x1029, 0x102c, 0x1039, 0x10db, 0x10fb, 0x10ff, 0x1111, 0x112c, 0x112d,
+                  0x1159, 0x122b, 0x122e, 0x123d, 0x133d, 0x1431, 0x1631, 0x1633, 0x1639)
 # Those of Quartus II images of the max7 corpus that a probe design then
 # showed on S, AE and B alike: product-clock, GCLK2 and GCLK1 registers
 # with clears, presets and enables, and 016d, before accepted on S only.
@@ -509,6 +514,13 @@ QUARTUS_CORPUS = (0x0015, 0x001d, 0x0059, 0x0069, 0x0105, 0x0110, 0x0138, 0x0139
                   0x016d, 0x0206, 0x020b, 0x022a, 0x0238, 0x0239, 0x023c, 0x024b, 0x0268, 0x026a,
                   0x0328, 0x032c, 0x033c, 0x033d, 0x0349, 0x1040, 0x1048, 0x1049, 0x1059, 0x105d,
                   0x1205, 0x1206, 0x1242, 0x1249, 0x124b, 0x1300, 0x1305, 0x1340, 0x1341, 0x1349)
+
+
+def flip(mode):
+    """The bits that make a refused neighbour of a setting: bit 7, and
+    bit 8 too where bit 7 alone gives a setting (1029 and 10a9, 1631 and
+    16b1)"""
+    return 0x180 if mode in (0x1029, 0x10a9, 0x1631, 0x16b1) else 0x80
 
 
 def probed(die, pkg, mode):
@@ -737,9 +749,9 @@ def check(tool):
                 assert got == ext, (name, hex(mode), got, ext)
                 # bit 7 flipped: a setting no fit has produced
                 cfg = 440*32+width*16
-                cell[cfg:cfg+13] = f'{mode ^ 0x80:013b}'[::-1]
+                cell[cfg:cfg+13] = f'{mode ^ flip(mode):013b}'[::-1]
                 run(pof(die, pkg, cell), error='mode')
-            for mode in QUARTUS_SA + QUARTUS_AE + QUARTUS_ALL + QUARTUS_CORPUS:
+            for mode in QUARTUS_SA + QUARTUS_AE + QUARTUS_ALL + QUARTUS_CORPUS + MAXPLUS_CORPUS:
                 cell, ext = probed(die, pkg, mode)
                 if mode & 0x400:
                     # a combinational cell ties row 2 low and leaves
@@ -748,9 +760,15 @@ def check(tool):
                         cell[440*16+176:440*16+264] = '0'*88
                     if mode & 8:
                         cell[440*16+264:440*16+352] = '1'*88
+                # a direct product leaves the rows it does not use erased:
+                # row 4 with a clear and an enable, rows 2 and 4 with an
+                # enable alone
+                for row in {0x108f: (4,), 0x108b: (2, 4)}.get((mode | 0x1000) & ~0x40, ()):
+                    cell[440*16+88*row:440*16+88*row+88] = '1'*88
                 Path('m7.pof').write_bytes(pof(die, pkg, cell))
                 p = subprocess.run([tool, '--equations', 'm7.pof'], text=True, capture_output=True, timeout=10)
-                if not (mode in QUARTUS_ALL + QUARTUS_CORPUS or (die[4] != 'B' and mode in QUARTUS_SA) or
+                if not (mode in QUARTUS_ALL + QUARTUS_CORPUS + MAXPLUS_CORPUS or
+                        (die[4] != 'B' and mode in QUARTUS_SA) or
                         (die[4] == 'A' and mode in QUARTUS_AE)):
                     # not seen on that family
                     assert p.returncode == 2 and 'mode' in p.stderr, (name, hex(mode), p.stderr)
@@ -759,7 +777,7 @@ def check(tool):
                 got = set(re.findall(r'(?m)^LC17\.(\w+)\s+=>', p.stdout))
                 assert got == ext, (name, hex(mode), got, ext)
                 cfg = 440*32+width*16
-                cell[cfg:cfg+13] = f'{mode ^ 0x80:013b}'[::-1]
+                cell[cfg:cfg+13] = f'{mode ^ flip(mode):013b}'[::-1]
                 run(pof(die, pkg, cell), error='mode')
         if (die, pkg) == ('7032S', 'LC44'):
             # Zeros may pad a text; nothing else may follow its end.
