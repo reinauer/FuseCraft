@@ -583,6 +583,16 @@ add_library(jed_models STATIC "${_jed_models}")
 target_include_directories(jed_models PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(jedsim PRIVATE jed_models)
 target_link_libraries(jed2pld PRIVATE jed_models)
+# The MAPL128 and MAPL144 layouts of the compatibility converter.
+set(_mapl_layouts "${CMAKE_CURRENT_BINARY_DIR}/mapl_layouts.h")
+add_custom_command(
+    OUTPUT "${_mapl_layouts}"
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/mapl_layouts.py"
+            "${LINCUPL_MERGED_DL}" "${_mapl_layouts}"
+    DEPENDS lincupl_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/mapl_layouts.py"
+            ${_device_compiler}
+    VERBATIM)
+target_sources(cupl_phases PRIVATE "${_mapl_layouts}")
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
     # Generated tables must also compile without zero-length array extensions.
     set_source_files_properties("${LINCUPL_DECODERS}" PROPERTIES
