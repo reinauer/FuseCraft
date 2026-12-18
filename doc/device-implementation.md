@@ -4526,9 +4526,18 @@ output samples each), shows the 38, one more (1249) and 016d alike on
 all three families, so every family accepts these 40.
 Of the other Quartus II settings, four stay on S and AE, seven on S,
 and one, an inverted toggle register on a product clock, on AE.
+MAX+PLUS II 10.2 S images of the max7 corpus used 29 settings that no
+probe fit had shown: D and toggle registers on either global clock or a
+product clock with a product clear, a product preset, the global clear
+or a clock enable, plain, inverted or as direct products, and
+combinational sums with a shared expander in row 0. Control probes of
+those forms, fitted by MAX+PLUS II 10.2 to S, AE and B parts of 32 to
+512 cells and replayed against their designs, show all 29 alike on the
+three families, so every family accepts them.
 `max7fit` keeps to the settings of all three families on AE and B, and
 on S also to those of the earlier Quartus II S fits; it uses neither
-the ten GCLK1 settings nor the other 84 of the probes.
+the ten GCLK1 settings nor the other 84 of the probes, nor the 29 of
+the MAX+PLUS II corpus probes.
 MAX+PLUS II 10.2 fits of control probes (both global clocks, inverted
 and product clocks, clock enable, global and product clear, product
 preset, toggle registers, the six global enables, parallel expanders,
@@ -4547,8 +4556,8 @@ use the second global clock as GCLK2 and as GCLK1 inverted, power up
 high, enable the last-LAB output through the second global enable and
 drive it as an open drain; an EPM7064SLC44 image enables it through
 the fifth position of the first enable selector, pin 11. The ten
-GCLK1 settings and the 97 of the Quartus II probes are decoded on all
-three families, the four Quartus II settings of S and AE on EPM7032S
+GCLK1 settings, the 97 of the Quartus II probes and the 29 of the
+MAX+PLUS II corpus probes are decoded on all three families, the four Quartus II settings of S and AE on EPM7032S
 and EPM7032AE and refused on B, and the one of AE only refused on S
 and B. A toggle register with clock enable and a product preset (119f)
 runs a vector sequence on all three families. A chain of two shared expanders

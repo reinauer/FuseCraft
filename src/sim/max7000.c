@@ -815,6 +815,19 @@ static const unsigned short corpus[] = {
     0x0328, 0x032c, 0x033c, 0x033d, 0x0349, 0x1040, 0x1048, 0x1049, 0x1059, 0x105d,
     0x1205, 0x1206, 0x1242, 0x1249, 0x124b, 0x1300, 0x1305, 0x1340, 0x1341, 0x1349};
 
+/* Seen in MAX+PLUS II 10.2 S images of the max7 corpus, then in MAX+PLUS
+ * II 10.2 fits of control probes on S, AE and B parts of 32 to 512
+ * cells alike, each replayed against its design: D and toggle
+ * registers on either global clock or a product clock with a product
+ * clear, a product preset, the global clear or a clock enable, plain,
+ * inverted or as direct products, and combinational sums with a shared
+ * expander in row 0 (1431, 1631, 1633, 1639). max7fit does not use
+ * them. */
+static const unsigned short maxplus[] = {
+    0x008f, 0x00cb, 0x00db, 0x00df, 0x0115, 0x0119, 0x011d, 0x0216, 0x021d, 0x031d,
+    0x1019, 0x1029, 0x102c, 0x1039, 0x10db, 0x10fb, 0x10ff, 0x1111, 0x112c, 0x112d,
+    0x1159, 0x122b, 0x122e, 0x123d, 0x133d, 0x1431, 0x1631, 0x1633, 0x1639};
+
 static int supported_mode(unsigned mode, int family)
 {
     /* Seen on S and AE: Quartus II fits of either, in forms MAX+PLUS II
@@ -831,7 +844,9 @@ static int supported_mode(unsigned mode, int family)
     static const unsigned short ae_only[] = {0x0329, 0x016d};
     static const unsigned short b_only[] = {0x016d};
 #define LISTED(a) listed(a, sizeof(a) / sizeof(*(a)), mode)
-    if (LISTED(shared) || LISTED(enabled) || LISTED(quartus_all) || LISTED(probed) || LISTED(corpus)) return 1;
+    if (LISTED(shared) || LISTED(enabled) || LISTED(quartus_all) || LISTED(probed) || LISTED(corpus) ||
+        LISTED(maxplus))
+        return 1;
     if (family == 'B') return LISTED(b_only);
     return LISTED(quartus) || (family == 'S' ? LISTED(s_only) : LISTED(ae_only));
 #undef LISTED
@@ -840,12 +855,13 @@ static int supported_mode(unsigned mode, int family)
 /* The settings max7fit was first checked with: on AE and B those of all
  * three families in shared[], on S also those Quartus II S fits had
  * shown, and on no family the GCLK1 settings of enabled[] or the
- * settings of probed[] and corpus[]. */
+ * settings of probed[], corpus[] and maxplus[]. */
 int max7_known_mode(unsigned mode, int family)
 {
     if (listed(enabled, sizeof(enabled) / sizeof(*enabled), mode) ||
         listed(probed, sizeof(probed) / sizeof(*probed), mode) ||
-        listed(corpus, sizeof(corpus) / sizeof(*corpus), mode))
+        listed(corpus, sizeof(corpus) / sizeof(*corpus), mode) ||
+        listed(maxplus, sizeof(maxplus) / sizeof(*maxplus), mode))
         return 0;
     if (family != 'S') return listed(shared, sizeof(shared) / sizeof(*shared), mode);
     return supported_mode(mode, family);
