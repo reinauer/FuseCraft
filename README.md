@@ -2,11 +2,12 @@
 
 [![Coverity](https://img.shields.io/coverity/scan/lincupl.svg)](https://scan.coverity.com/projects/lincupl)
 
-LinCUPL is a CUPL toolchain for programmable logic on Linux, macOS and
-Windows. It compiles CUPL designs (`.pld`) into JEDEC fuse maps for PAL, GAL
-and other SPLDs, the ATF750 and ATF2500, and the ATF1502/1504/1508 CPLDs. It also
-simulates them against test vectors (`.si`). It comes with an IDE and a
-waveform editor.
+LinCUPL is a logic design toolchain for programmable logic on Linux, macOS
+and Windows: write equations or HDL, assign pins, fit, simulate and generate
+JEDEC files. It compiles CUPL designs (`.pld`) into fuse maps for PAL, GAL and
+other SPLDs, the ATF750 and ATF2500, and the ATF150x, XC9500, MAX 7000, MACH
+and ispMACH 4000 CPLDs, and simulates them against test vectors (`.si`). It
+comes with an IDE and a waveform editor.
 
 Verilog, SystemVerilog and VHDL projects use the same device mapper, including
 small GAL16V8, GAL20V8 and GAL22V10 designs, ATF150x and XC9500XL CPLDs.

@@ -2397,8 +2397,8 @@ void MainWindow::actionAbout() {
     AboutDialog dialog(
         QStringLiteral("LinCUPL"), QStringLiteral("lincupl"),
         tr("Design, compile and simulate programmable logic."),
-        tr("Write CUPL equations, assign device pins and generate JEDEC "
-           "files for SPLDs and CPLDs."),
+        tr("Logic design: write equations or HDL, assign pins, fit, "
+           "simulate and generate JEDEC files."),
         QStringLiteral(
             "<p><b>Active Library:</b> %1 (%2 devices)<br/>"
             "<b>Error Catalog:</b> %3 (%4 entries)</p>")
