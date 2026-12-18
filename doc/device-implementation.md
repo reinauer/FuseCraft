@@ -4508,11 +4508,18 @@ D and toggle registers on GCLK1, on the second global clock or on a
 product clock, with the global or a product clear, a product preset
 or both, or a clock enable, with sums of one to five products, plain,
 inverted or through the XOR input, and toggles with a preset or the
-global clear. Of the other Quartus II settings, four stay on S and
+global clear. Quartus II refits of recovered EPM7160S projects showed
+three more on the second global clock: a toggle register with clock
+enable (0108), an inverted D register with the global clear (0241) and
+an inverted toggle register with a product clear (0304). Probe fits on
+the same six parts, each replayed against its design, show them and
+two neighbours (0305, 0308: inverted toggle registers with a product
+clear or none) alike on all three families, so every family accepts
+these five too. Of the other Quartus II settings, four stay on S and
 AE, eight on S, and one, an inverted toggle register on a product
 clock, on AE. `max7fit` keeps to the settings of all three families on
 AE and B, and on S also to those of the earlier Quartus II S fits; it
-uses neither the ten GCLK1 settings nor the other 40 of the probes.
+uses neither the ten GCLK1 settings nor the other 45 of the probes.
 MAX+PLUS II 10.2 fits of control probes (both global clocks, inverted
 and product clocks, clock enable, global and product clear, product
 preset, toggle registers, the six global enables, parallel expanders,
@@ -4531,7 +4538,7 @@ use the second global clock as GCLK2 and as GCLK1 inverted, power up
 high, enable the last-LAB output through the second global enable and
 drive it as an open drain; an EPM7064SLC44 image enables it through
 the fifth position of the first enable selector, pin 11. The ten
-GCLK1 settings and the 52 of the Quartus II probes are decoded on all
+GCLK1 settings and the 57 of the Quartus II probes are decoded on all
 three families, the four Quartus II settings of S and AE on EPM7032S
 and EPM7032AE and refused on B, and the one of AE only refused on S
 and B. A toggle register with clock enable and a product preset (119f)

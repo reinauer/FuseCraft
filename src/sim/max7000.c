@@ -782,17 +782,19 @@ static const unsigned short quartus_all[] = {0x002d, 0x012d, 0x018f, 0x0228, 0x1
                                              0x10ad, 0x118f, 0x1429, 0x1629, 0x162b, 0x162d};
 
 /* Seen only in those probe fits, on all three families (0028, 0029,
- * 002c, 0128 and 012c also in Quartus II EPM7512AE fits): D and toggle
- * registers on GCLK1, on the second global clock (GCLK2 or GCLK1
- * inverted) or on a product clock, with the global or a product clear,
- * a product preset or both, or a clock enable, with sums of one to
- * five products, plain, inverted or through the XOR input, and direct
- * toggles with a preset or the global clear. */
+ * 002c, 0128 and 012c also in Quartus II EPM7512AE fits; 0108, 0241
+ * and 0304 first in Quartus II refits of recovered EPM7160S projects):
+ * D and toggle registers on GCLK1, on the second global clock (GCLK2 or
+ * GCLK1 inverted) or on a product clock, with the global or a product
+ * clear, a product preset or both, or a clock enable, with sums of one
+ * to five products, plain, inverted or through the XOR input, and
+ * direct toggles with a preset or the global clear. */
 static const unsigned short probed[] = {
     0x0004, 0x0005, 0x0008, 0x000c, 0x0028, 0x0029, 0x002c, 0x0038, 0x0039, 0x003c,
-    0x003d, 0x0040, 0x0104, 0x0128, 0x012c, 0x0140, 0x0149, 0x019f, 0x01cf, 0x0200,
-    0x0208, 0x0209, 0x020e, 0x0210, 0x0219, 0x0229, 0x022b, 0x022c, 0x022d, 0x022e,
-    0x023d, 0x023e, 0x0240, 0x0242, 0x0243, 0x024d, 0x119f, 0x1202, 0x1203, 0x1241};
+    0x003d, 0x0040, 0x0104, 0x0108, 0x0128, 0x012c, 0x0140, 0x0149, 0x019f, 0x01cf,
+    0x0200, 0x0208, 0x0209, 0x020e, 0x0210, 0x0219, 0x0229, 0x022b, 0x022c, 0x022d,
+    0x022e, 0x023d, 0x023e, 0x0240, 0x0241, 0x0242, 0x0243, 0x024d, 0x0304, 0x0305,
+    0x0308, 0x119f, 0x1202, 0x1203, 0x1241};
 
 static int supported_mode(unsigned mode, int family)
 {
