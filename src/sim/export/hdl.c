@@ -710,6 +710,14 @@ static int write_equations(FILE *out, const char *path, const char *library, con
         strcpy(e.device, "virtual");
     }
     if (format == SIM_EQ_PLD) cupl_device_name(&e);
+    /* The same-device sources name a library entry for cupl to compile
+     * for; a package that only the decoder knows has none. */
+    if (ok && format == SIM_EQ_PLD && strcmp(e.device, "virtual") &&
+        strncasecmp(e.device, "lc4", 3) && strncasecmp(e.device, "la4", 3) &&
+        !sim_library_entry(library, e.device)) {
+        snprintf(error, size, "%s has no CUPL device entry, use --profile=portable", e.device);
+        ok = 0;
+    }
     if (ok && format == SIM_EQ_PLD && (flags & SIM_LOAD_STRICT) &&
         meta.signature[0] && !meta.printable) {
         snprintf(error, size, "%s: binary signature cannot be encoded by PartNo", e.device);

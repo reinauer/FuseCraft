@@ -13,10 +13,13 @@
  *   q.io                q.PIN
  *
  * Both languages give a signal's value at its pin, so the equations keep
- * their form.  A registered output declared active low gets 'invert', one
- * declared active high 'buffer': where the device lets the polarity be
- * chosen, the ABEL-HDL input then chooses as the map did.  A registered
- * output with an output enable is read through its register (.FB).
+ * their form.  A register whose pin is the complement of its state gets
+ * 'invert', one whose pin follows it 'buffer': where the device lets the
+ * polarity be chosen, the ABEL-HDL input then chooses as the map did, so
+ * a reset or preset still drives the pin to the same level.  The state is
+ * complemented when exactly one of the active low label and the negated
+ * data equation is present.  A registered output with an output enable is
+ * read through its register (.FB).
  *
  * The generic Boolean netlist of --profile=portable (boolean.c) is a
  * different writer.
@@ -181,6 +184,19 @@ static int declared(const sim_equations_t *e, unsigned i)
     return !s->ext[0] && !s->unused;
 }
 
+/* The pin of a register shows the complement of its state. */
+static int inverted(const sim_equations_t *e, unsigned signal)
+{
+    const sim_eq_signal_t *s = &e->signals[signal];
+    for (unsigned i = 0; i < e->nequations; i++) {
+        const sim_eq_equation_t *eq = &e->equations[i];
+        if (eq->signal == signal && (!strcmp(eq->ext, "d") || !strcmp(eq->ext, "t") ||
+                                     !strcmp(eq->ext, "l")))
+            return s->low ^ eq->negated;
+    }
+    return s->low;
+}
+
 static int has_equation(const sim_equations_t *e, unsigned signal)
 {
     for (unsigned i = 0; i < e->nequations; i++)
@@ -192,6 +208,8 @@ int eq_write_abel(FILE *out, const sim_equations_t *e, const char *library, char
                   size_t size)
 {
     if (!check(e, library, error, size)) return 0;
+    int pin_level = 0;
+    abel_device_supported(library, e->device, &pin_level);
     char name[48];
     fputs("module recovered\n", out);
     fputs("\" The logic of the fuse map, read back by jedsim --equations.\n", out);
@@ -219,7 +237,8 @@ int eq_write_abel(FILE *out, const sim_equations_t *e, const char *library, char
                 if (kind < 2 && s->pin)
                     fprintf(out, " %u", kind == 1 ? abel_node(e->device, s->pin) : s->pin);
                 if (eq_source_storage(e, i))
-                    fprintf(out, " istype 'reg,%s'", s->low ? "invert" : "buffer");
+                    fprintf(out, " istype 'reg,%s'",
+                            (pin_level ? s->low : inverted(e, i)) ? "invert" : "buffer");
                 else if (has_equation(e, i))
                     fputs(" istype 'com'", out);
                 fputs(";\n", out);

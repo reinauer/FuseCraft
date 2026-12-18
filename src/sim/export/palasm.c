@@ -127,10 +127,10 @@ static int base_signal(const sim_eq_signal_t *s)
 static int check(const sim_equations_t *e, char *error, size_t size)
 {
     const char *d = e->device;
-    /* MACH designs are MachXL to the PALASM input; the CPLDs and the
-     * virtual device have no PALASM */
+    /* MACH designs are MachXL to the PALASM input; the CPLDs, which a
+     * fitter places, and the virtual device have no PALASM */
     if (!strncmp(d, "mach", 4) || !strncmp(d, "f150", 4) || !strncmp(d, "xc", 2) ||
-        !strncmp(d, "lc4", 3) || !strcmp(d, "virtual")) {
+        !strncmp(d, "lc4", 3) || !strncmp(d, "epm", 3) || !strcmp(d, "virtual")) {
         snprintf(error, size, "%s: PALASM describes PAL and GAL devices", d);
         return 0;
     }
