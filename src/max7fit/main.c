@@ -40,6 +40,8 @@ static void usage(FILE *fp)
             "  mc_power = a b    (PROPERTY only) the cells of these signals at low power\n"
             "                    (turbo bit off); mc_power = on: all cells\n"
             "  open_drain = a b  (PROPERTY only) these outputs drive low only\n"
+            "  -usercode <hex>   the JTAG user code: up to 4 hex digits on S parts, 8 on\n"
+            "                    AE and B (default erased: FFFF or FFFFFFFF)\n"
             "  -nocheck          do not read the POF back\n");
 }
 
@@ -250,7 +252,7 @@ static int run_variant(const char *design, const char *part_name, const max7_par
 
 int main(int argc, char **argv)
 {
-    const char *design = NULL, *part_name = NULL, *output = NULL, *jtag = NULL, *slew = NULL;
+    const char *design = NULL, *part_name = NULL, *output = NULL, *jtag = NULL, *slew = NULL, *usercode = NULL;
     int check = 1;
     if (cli_version_option(argc, argv, "max7fit")) return 0;
     for (int i = 1; i < argc; i++) {
@@ -259,9 +261,11 @@ int main(int argc, char **argv)
             usage(stdout);
             return 0;
         }
-        if ((!strcmp(a, "-p") || !strcmp(a, "-o") || !strcmp(a, "-jtag") || !strcmp(a, "-slew")) &&
+        if ((!strcmp(a, "-p") || !strcmp(a, "-o") || !strcmp(a, "-jtag") || !strcmp(a, "-slew") ||
+             !strcmp(a, "-usercode")) &&
             i + 1 < argc) {
-            const char **to = a[1] == 'p' ? &part_name : a[1] == 'o' ? &output : a[1] == 'j' ? &jtag : &slew;
+            const char **to = a[1] == 'p' ? &part_name : a[1] == 'o' ? &output : a[1] == 'j' ? &jtag
+                            : a[1] == 'u' ? &usercode : &slew;
             *to = argv[++i];
         } else if (!strcmp(a, "-nocheck")) {
             check = 0;
@@ -337,10 +341,23 @@ int main(int argc, char **argv)
     }
     char *drains = list_option(&head, "open_drain");
     mo.drains = drains;
+    /* the user code as MAX+PLUS II takes it: hex digits, four on S parts
+     * (MAX7000S_USER_CODE), eight on AE and B (MAX7000AE_USER_CODE) */
+    uint32_t code = 0xFFFFFFFFu;
+    v = option(&head, usercode, "usercode");
+    if (v) {
+        size_t digits = strspn(v, "0123456789abcdefABCDEF"), most = part->order[7] == 'S' ? 4 : 8;
+        if (!digits || v[digits] || digits > most) {
+            fprintf(stderr, "max7fit: %s: usercode must be 1 to %u hex digits on the %s\n", design,
+                    (unsigned)most, part->order);
+            return 2;
+        }
+        code = (uint32_t)strtoul(v, NULL, 16);
+    }
     for (int i = 0; i < head.n_prop; i++)
         if (!same(head.prop[2 * i], "jtag") && !same(head.prop[2 * i], "slew") &&
             !same(head.prop[2 * i], "open_drain") && !same(head.prop[2 * i], "output_fast") &&
-            !same(head.prop[2 * i], "mc_power"))
+            !same(head.prop[2 * i], "mc_power") && !same(head.prop[2 * i], "usercode"))
             fprintf(stderr, "max7fit: %s: warning: PROPERTY ALTERA %s is not known and ignored\n", design,
                     head.prop[2 * i]);
 
@@ -429,6 +446,7 @@ int main(int argc, char **argv)
         for (size_t i = 0; i <= strlen(part_name); i++)
             cfg->device[i] = (char)toupper((unsigned char)part_name[i]);
     }
+    cfg->usercode = code;
     if (fit->late_cells)
         fprintf(stderr, "max7fit: %s: warning: %d cell%s a setting max7fit was not first checked with, "
                 "one that fits of S, AE and B parts have shown\n", design, fit->late_cells,

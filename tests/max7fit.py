@@ -360,6 +360,17 @@ def main():
             assert f'{part}, 48/{part[4:7]} logic cells' in out, out
             assert part.encode() + b'\0' in (sw / f'{part}.pof').read_bytes()
             checks += 1
+        # the user code: 4 hex digits on S, 8 on AE and B, in the last
+        # device bits (jedsim reads it back)
+        for part, code, read in (('EPM7128STC100-10', 'A5C3', '0xA5C3'), ('EPM7256AETC144-5', '1234', '0x00001234'),
+                                 ('EPM7256BTC144-5', '12345678', '0x12345678')):
+            run(bindir, ['max7fit', 'spread.pla', '-p', part, '-usercode', code, '-o', 'code.pof'], sw)
+            out = run(bindir, ['jedsim', '--options', 'code.pof'], sw)
+            assert f'user-code {read}\n' in out, out
+            assert f', user code {read[2:]}\n' in (sw / 'code.fit').read_text()
+            checks += 1
+        out = run(bindir, ['max7fit', 'spread.pla', '-usercode', '12345', '-o', 'code.pof'], sw, code=2)
+        assert 'usercode must be 1 to 4 hex digits' in out, out
         # a pin that the EPM7128SLC84 bonds and the EPM7160SLC84 does not
         pla = (work / 'fit_count-epm7128splcc84' / 'fit_count.pla').read_text()
         (work / 'p6.pla').write_text(re.sub(r'(#\$ PINS +\d+ \w+\+):\d+', r'\1:6', pla, count=1))

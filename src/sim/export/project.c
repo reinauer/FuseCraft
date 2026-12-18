@@ -378,7 +378,7 @@ static void altera_list(FILE *out, const sim_equations_t *e, const sim_options_t
 /* MAX 7000: PROPERTY ALTERA statements for max7fit, which has a JTAG
  * switch, a slew rate for all outputs or a list of fast ones
  * (output_fast), a list of low-power cells (mc_power) and one of
- * open-drain pins. It leaves the user code erased. */
+ * open-drain pins, and the user code (usercode, hex digits). */
 static void altera_properties(FILE *out, const sim_equations_t *e, sim_options_t *o)
 {
     fputs("\n/* Device options read from the fuse map */\n", out);
@@ -386,7 +386,11 @@ static void altera_properties(FILE *out, const sim_equations_t *e, sim_options_t
     if (option_is(o, "jtag", "off")) fputs("PROPERTY ALTERA {jtag = off};\n", out);
     carry(o, "jtag");
     sim_option_t *code = sim_option_find(o, "user-code");
-    if (code && (!strcmp(code->value, "0xFFFF") || !strcmp(code->value, "0xFFFFFFFF"))) code->carried = 1;
+    if (code && !strncmp(code->value, "0x", 2)) {
+        if (strcmp(code->value, "0xFFFF") && strcmp(code->value, "0xFFFFFFFF"))
+            fprintf(out, "PROPERTY ALTERA {usercode = %s};\n", code->value + 2);
+        code->carried = 1;
+    }
     unsigned slow = pin_list(NULL, e, o, "slew", "slow", ""), fast = pin_list(NULL, e, o, "slew", "fast", "");
     if (slow && !fast) fputs("PROPERTY ALTERA {slew = slow};\n", out);
     if (slow && fast) altera_list(out, e, o, "output_fast", "slew", "fast");

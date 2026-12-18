@@ -72,9 +72,11 @@ typedef struct {
     M7Pad pad[M7_PADS];             /* by pad slot */
     unsigned char jtag;             /* the JTAG port is on */
     unsigned char second_inverted;  /* the second clock is GCLK1 inverted, not GCLK2 */
+    uint32_t usercode;              /* the JTAG user code, in the last device bits: 16 bits
+                                     * on S, 32 on AE and B (all ones: erased) */
 } M7Config;
 
-/* A configuration of idle cells and input pads, JTAG on. */
+/* A configuration of idle cells and input pads, JTAG on, the user code erased. */
 void max7_cfg_init(M7Config *cfg, const max7_part_t *part);
 
 /* The bits of the data stream, part->bits of them, one per byte. 0 on

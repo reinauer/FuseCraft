@@ -13,8 +13,8 @@ set them are fitted for an EPM7032S, EPM7064S, EPM7128S and EPM7064AE,
 jedsim reads the settings back and the project carries them, also into
 a map whose slow slew bit of one pad is set by hand. A part without a
 CUPL entry (EPM7512AE) gets a Quartus II project instead, and a CUPL
-project of it is refused; options max7fit cannot set (here a user code)
-are reported.
+project of it is refused. A user code, 16 bits on S and 32 on AE and B,
+goes into the project (PROPERTY ALTERA usercode).
 
 Usage: jedsim_project_max7.py <bindir>
 """
@@ -176,14 +176,20 @@ def main(bindir, root):
     dest, manifest = t.project(mixed, 'flipped slew')
     assert manifest['validation'].startswith('PASS') and manifest['not carried'] == [], manifest
     assert 'PROPERTY ALTERA {output_fast = P26 P24};' in (dest / 'recovered.pld').read_text()
-    # A user code: max7fit leaves it erased. Bit 31 of the AE code is the
-    # last bit of the stream.
+    # A user code, set by hand: bit 31 of the AE code is the last bit of
+    # the stream. The project carries it (PROPERTY ALTERA usercode).
     coded = pof.with_name('coded.pof')
     coded.write_bytes(set_bit(pof.read_bytes(), len(bit_stream(pof.read_bytes())) - 1, 0))
     assert t.options(coded)['user-code'] == '0x7FFFFFFF', t.options(coded)
-    dest, manifest = t.project(coded, 'coded', code=1)
-    assert manifest['not carried'] == ['user-code'], manifest
-    assert 'user-code 0x7FFFFFFF became 0xFFFFFFFF (the project cannot set it)' in manifest['validation'], manifest
+    dest, manifest = t.project(coded, 'coded')
+    assert manifest['validation'].startswith('PASS') and manifest['not carried'] == [], manifest
+    assert 'PROPERTY ALTERA {usercode = 7FFFFFFF};' in (dest / 'recovered.pld').read_text()
+    # The 16-bit S user code, as max7fit writes it.
+    pof = t.fit(SMALL % ('epm7032splcc44', 'PROPERTY ALTERA {usercode = 1234};'), 'usercode')
+    assert t.options(pof)['user-code'] == '0x1234', t.options(pof)
+    dest, manifest = t.project(pof, 'usercode')
+    assert manifest['validation'].startswith('PASS') and manifest['not carried'] == [], manifest
+    assert 'PROPERTY ALTERA {usercode = 1234};' in (dest / 'recovered.pld').read_text()
     # No CUPL entry: max7fit -p fits a PLA of another entry for the
     # EPM7512AE, which a CUPL project cannot name. The project is a
     # Quartus II project (tests/jedsim_project_quartus.py), and a CUPL
