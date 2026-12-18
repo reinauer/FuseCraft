@@ -741,10 +741,11 @@ static void electrical(array_t *a)
 }
 
 /* The device options of the last decoded map, for sim_load_options:
- * Y1 as reset on the 1016, and the pull-up and slew of each used pad. */
+ * Y1 as reset on the 1016, the use of the 1016 Y2 pin (also the ISP
+ * clock) as an input, and the pull-up and slew of each used pad. */
 enum { LSI_PADS = 160 };
 static struct {
-    int active, has_y1, y1_reset, has_slew;
+    int active, has_y1, y1_reset, y2_input, has_slew;
     unsigned npads, pin[LSI_PADS];
     unsigned char pull[LSI_PADS], output[LSI_PADS], slow[LSI_PADS];
 } g_lsi;
@@ -757,7 +758,10 @@ void lsi_options(sim_options_t *o)
 {
     char key[40];
     snprintf(o->family, sizeof(o->family), "isplsi");
-    if (g_lsi.has_y1) sim_option_add(o, "y1-reset", "%s", g_lsi.y1_reset ? "on" : "off");
+    if (g_lsi.has_y1) {
+        sim_option_add(o, "y1-reset", "%s", g_lsi.y1_reset ? "on" : "off");
+        sim_option_add(o, "y2-input", "%s", g_lsi.y2_input ? "on" : "off");
+    }
     for (unsigned i = 0; i < g_lsi.npads; i++) {
         snprintf(key, sizeof(key), "pin %u pull-up", g_lsi.pin[i]);
         sim_option_add(o, key, "%s", g_lsi.pull[i] ? "on" : "off");
@@ -777,6 +781,7 @@ static void remember(const array_t *a)
     for (unsigned i = 0; i < a->e->nsignals && g_lsi.npads < LSI_PADS; i++) {
         const sim_eq_signal_t *s = &a->e->signals[i];
         if (!s->pin || (s->role != SIM_EQ_INPUT && s->role != SIM_EQ_OUTPUT) || s->pin == a->reset) continue;
+        if (a->blocks == 16 && s->pin == a->package->y[1]) g_lsi.y2_input = 1;
         unsigned k = 0;
         while (k < g_lsi.npads && g_lsi.pin[k] != s->pin) k++;
         if (k == g_lsi.npads) {
