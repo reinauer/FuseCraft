@@ -169,7 +169,10 @@ result equal to the fuse map.</li>
 <p>GAL, PAL and other simple PLDs, ATF150x, MAX 7000 and ispMACH 4000
 (TQFP) maps become CUPL projects (<tt>recovered.pld</tt>; GAL and PAL maps
 also get test vectors in <tt>recovered.si</tt>), XC9500 maps a Xilinx ISE
-project.  The folder also holds a copy of the original map,
+project, MAX&nbsp;5000, MAX&nbsp;9000 and classic EPLD maps a MAX+PLUS&nbsp;II
+project (<tt>recovered.tdf</tt> and <tt>recovered.acf</tt>), and ispLSI 1000
+maps an ispLEVER Classic project (<tt>recovered.abl</tt>,
+<tt>recovered.xpn</tt> and <tt>options.par</tt>).  The folder also holds a copy of the original map,
 <tt>project.json</tt>, which lists the device, the build steps and the
 device options that were and were not carried over, and
 <tt>validate.py</tt>.</p>
@@ -182,14 +185,15 @@ needed.  The result is <b>PASS</b> (equivalent logic and equal options),
 <b>FAIL</b> (a build step failed, the logic differs or an option the
 project cannot set differs), <b>INCONCLUSIVE</b> (no proof within the
 limits of <tt>jedcompare</tt>, with its reason) or <b>NOT RUN</b> (a tool
-is missing, such as Xilinx ISE for an XC9500 project).  It is recorded in
+is missing, such as Xilinx ISE for an XC9500 project, or
+INCONCLUSIVE without Quartus&nbsp;II, MAX+PLUS&nbsp;II or ispLEVER).  It is recorded in
 <tt>project.json</tt>, and the output of every command in
 <tt>validate.log</tt>.  The report lists the device, what was carried
 over and what was not, and the result.  Then the source opens as the
 project, and the test vectors in a tab, where <b>Run &gt; Simulate</b>
 checks them and LinSim shows them.</p>
 <p>A map whose family has no project target (for example CoolRunner-II,
-MAX 9000, or a part without a CUPL entry) gets no project: the report shows
+FLASH370, or a part without a CUPL entry) gets no project: the report shows
 why, and <b>Export Verilog</b> or <b>Export VHDL</b> writes the logic of the
 map as portable HDL into the folder and opens it.  When jedsim cannot read
 the map, the report shows its message; <b>Choose Device</b> opens the

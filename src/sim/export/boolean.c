@@ -17,7 +17,9 @@ static const struct syntax {
     {"GND", "VCC", "/", "*", "+", ":+:", ";"}
 };
 
-static void declarations(FILE *out, const graph_t *g, enum language lang)
+/* The pins of an ispLEVER project are locked in its .xpn, which takes
+ * ball names too, and its .par sets pull-up and slew. */
+static void declarations(FILE *out, const graph_t *g, enum language lang, int isplever)
 {
     if (lang == PLUSASM) fputs("TITLE RECOVER\nCHIP RECOVER XEPLD\n", out);
     else if (lang == AHDL) fputs("SUBDESIGN recovered\n(\n", out);
@@ -29,10 +31,11 @@ static void declarations(FILE *out, const graph_t *g, enum language lang)
         if (lang == AHDL)
             fprintf(out, "  %s : %s;\n", p->name, p->output ? "OUTPUT" : "INPUT");
         else if (lang == PLUSASM) fprintf(out, "%s %s\n", p->output ? "OUTPUTPIN" : "INPUTPIN", p->name);
+        else if (lang == ABEL && isplever) fprintf(out, "  %s pin;\n", p->name);
         else if (lang == ABEL) fprintf(out, "  %s pin %u;\n", p->name, i);
         else fprintf(out, "%s=%u\n", p->name, i);
     }
-    if (lang == ABEL && !strncmp(g->device, "isplsi", 6)) {
+    if (lang == ABEL && !isplever && !strncmp(g->device, "isplsi", 6)) {
         /* The fitter takes both from its PULL and SLOWSLEW options. */
         for (unsigned i = 1; i <= g->npins; i++) {
             const pad_t *p = &g->pins[i];
@@ -87,8 +90,9 @@ static void storage(FILE *out, const storage_t *r, enum language lang)
 
 int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, size_t size)
 {
+    int isplever = !strcmp(format, "abel-isplever");
     enum language lang = !strcmp(format, "plusasm") ? PLUSASM :
-                         !strcmp(format, "ahdl") ? AHDL : !strcmp(format, "abel") ? ABEL :
+                         !strcmp(format, "ahdl") ? AHDL : !strcmp(format, "abel") || isplever ? ABEL :
                          !strcmp(format, "opal-alt") ? ALT : OPAL;
     const struct syntax *s = &syntax[lang];
     for (unsigned i = 0; i < g->nregs; i++) {
@@ -118,7 +122,7 @@ int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, 
             return 0;
         }
     }
-    declarations(out, g, lang);
+    declarations(out, g, lang, isplever);
     for (unsigned i = 0; i < g->count; i++) {
         net_t n = g->nets[i];
         if (!n.op) continue;

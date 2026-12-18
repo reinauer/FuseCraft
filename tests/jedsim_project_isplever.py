@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-2-Clause
+"""jedsim --project for ispLSI 1000: an ispLEVER Classic ABEL project.
+
+The maps are the register images of jedsim_isplsi.py. jedsim --project
+writes recovered.abl (ABEL with unnumbered pins), recovered.xpn (the pin
+locks), options.par (the device options) and a project.json whose steps
+are the ispEXPERT compiler flow ending in dpm. The checks read the files;
+ispLEVER is not needed. validate.py runs the steps through
+LINCUPL_ISPLEVER; without it the result is INCONCLUSIVE, and a stand-in
+whose dpm copies the original map checks the rest of the flow.
+
+Usage: jedsim_project_isplever.py <bindir>
+"""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import jedsim_isplsi  # noqa: E402
+
+FILES = {'original.jed', 'options.par', 'project.json', 'recovered.abl', 'recovered.xpn', 'validate.py'}
+PROGRAMS = ['ahdl2blf', 'iblifopt', 'iblflink', 'iblifopt', 'idiofft', 'dpm', 'dpm']
+# A stand-in for the steps, called through a wrapper with the program
+# name first: the last dpm "fits" recovered.jed as a copy of the original.
+FAKE = """import shutil, sys
+from pathlib import Path
+args = sys.argv[1:]
+assert args[0] in %r, args
+assert Path('recovered.abl').is_file() and Path('recovered.xpn').is_file()
+if args[0] == 'dpm' and '-r' in args:
+    assert args[args.index('-r') + 1] == 'options.par' and Path('options.par').is_file()
+    shutil.copy('original.jed', 'recovered.jed')
+""" % (sorted(set(PROGRAMS)),)
+
+checks = 0
+
+
+def check(ok, what):
+    global checks
+    assert ok, what
+    checks += 1
+
+
+def run(bindir, root, args, code=0):
+    suffix = '.exe' if os.name == 'nt' else ''
+    p = subprocess.run([str(bindir / ('jedsim' + suffix)), *map(str, args)], cwd=root,
+                       capture_output=True, text=True, timeout=300)
+    check(p.returncode == code, (args, p.returncode, p.stdout + p.stderr))
+    return p
+
+
+def main(bindir, root):
+    serial = 0
+
+    def project(data, args=(), code=0):
+        nonlocal serial
+        serial += 1
+        path = root / f'map{serial}.jed'
+        path.write_bytes(data)
+        dest = root / f'project {serial}'
+        return dest, run(bindir, root, [*args, '--project', dest, path], code)
+
+    for part, (d, clock, reset, q) in jedsim_isplsi.CASES.items():
+        data = jedsim_isplsi.image(part, jedsim_isplsi.register(part))
+        dest, _ = project(data)
+        check(set(p.name for p in dest.iterdir()) == FILES, sorted(p.name for p in dest.iterdir()))
+        manifest = json.loads((dest / 'project.json').read_text())
+        abl = (dest / 'recovered.abl').read_text()
+        xpn = (dest / 'recovered.xpn').read_text()
+        par = (dest / 'options.par').read_text()
+        name = 'ispLSI' + part
+        check(manifest['part'] == name and manifest['toolchain'] == 'isplever', manifest)
+        check([s[0] for s in manifest['steps']] == PROGRAMS, manifest['steps'])
+        check(manifest['output'] == 'recovered.jed' and manifest['source'] == 'recovered.abl', manifest)
+        check(not any('speed grade' in w for w in manifest['warnings']), manifest)
+        check(f'// PART: \t{name}\n' in xpn and f'PART\t\t\t{name}\n' in par, (xpn, par))
+        # ABEL pins carry no numbers; the .xpn locks them.
+        pins = re.findall(r'(?m)^  (\w+) pin;$', abl)
+        check(pins and not re.search(r'(?m)^  \w+ pin \d', abl), abl)
+        locks = dict((n, (k, v)) for n, k, v in re.findall(r'(?m)^(\w+)\t\t(IN|OUT)\t(\w+)$', xpn))
+        check(sorted(locks) == sorted(pins), (locks, pins))
+        # The pins keep their places: numbers, or balls on the grid arrays.
+        balls = 'LG' in part
+        for pin, kind in ((d, 'IN'), (clock, 'IN'), (q, 'OUT')):
+            k, v = locks.get(f'P{pin}', (None, None))
+            check(k == kind and (re.fullmatch(r'[A-Z]+\d+', v) if balls else v == str(pin)), (part, pin, xpn))
+        check('Y1_AS_RESET' in par and 'SECURITY\t\tOFF' in par, par)
+        check('security' not in manifest['not carried'], manifest)
+
+    # Without a speed grade in the map: the slowest, with a note; -d
+    # names one.
+    part = '1032E-70LT100'
+    bits = jedsim_isplsi.register(part)
+    bare = b'\x02*QF%d*G0*L0 ' % len(bits) + bits + b'*\x030000'
+    dest, _ = project(bare, ['-d', 'isplsi1032elt100'])
+    manifest = json.loads((dest / 'project.json').read_text())
+    check(manifest['part'] == 'ispLSI1032E-70LT100', manifest)
+    check(any('names no speed grade' in w for w in manifest['warnings']), manifest)
+    dest, _ = project(bare, ['-d', 'ispLSI1032E-125LT100'])
+    manifest = json.loads((dest / 'project.json').read_text())
+    check(manifest['part'] == 'ispLSI1032E-125LT100', manifest)
+    check(not any('speed grade' in w for w in manifest['warnings']), manifest)
+    # A grade ispLEVER does not list falls back to the slowest.
+    data = jedsim_isplsi.image('1032E-99LT100', bits)
+    dest, _ = project(data)
+    check(json.loads((dest / 'project.json').read_text())['part'] == 'ispLSI1032E-70LT100', dest)
+
+    # Another format is refused.
+    data = jedsim_isplsi.image('1016-60LJ44', jedsim_isplsi.register('1016-60LJ44'))
+    _, p = project(data, ['--format=vhdl'], code=2)
+    check('ispLEVER Classic ABEL project' in p.stderr, p.stderr)
+
+    # validate.py: INCONCLUSIVE without ispLEVER, PASS with a stand-in.
+    dest, _ = project(data)
+    path = [d for d in os.environ.get('PATH', '').split(os.pathsep)
+            if d and not any((Path(d) / n).exists() for n in ('ahdl2blf', 'ahdl2blf.exe'))]
+    env = dict(os.environ, PATH=os.pathsep.join(path), LINCUPL_BIN=str(bindir))
+    env.pop('LINCUPL_ISPLEVER', None)
+
+    def validate(code):
+        p = subprocess.run([sys.executable, str(dest / 'validate.py')], cwd=str(root), env=env,
+                           capture_output=True, text=True, timeout=600)
+        check(p.returncode == code, (p.returncode, p.stdout, p.stderr))
+        return p.stdout.strip()
+
+    out = validate(2)
+    check(out.startswith('INCONCLUSIVE: ispLEVER Classic not available: ahdl2blf not found; '
+                         'set LINCUPL_ISPLEVER'), out)
+    fake = root / 'fake_isplever.py'
+    fake.write_text(FAKE)
+    env['LINCUPL_ISPLEVER'] = f'"{sys.executable}" "{fake}"' if os.name == 'nt' else f'{sys.executable} {fake}'
+    out = validate(0)
+    check(out.startswith('PASS: recovered.jed is equivalent'), out)
+    print(f'{checks} checks')
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    with tempfile.TemporaryDirectory() as tmp:
+        main(Path(sys.argv[1]).resolve(), Path(tmp))

@@ -744,6 +744,56 @@ static void electrical(array_t *a)
     }
 }
 
+/* The device options of the last decoded map, for sim_load_options:
+ * Y1 as reset on the 1016, and the pull-up and slew of each used pad. */
+enum { LSI_PADS = 160 };
+static struct {
+    int active, has_y1, y1_reset, has_slew;
+    unsigned npads, pin[LSI_PADS];
+    unsigned char pull[LSI_PADS], output[LSI_PADS], slow[LSI_PADS];
+} g_lsi;
+
+void lsi_reset(void) { g_lsi.active = 0; }
+
+int lsi_active(void) { return g_lsi.active; }
+
+void lsi_options(sim_options_t *o)
+{
+    char key[40];
+    snprintf(o->family, sizeof(o->family), "isplsi");
+    if (g_lsi.has_y1) sim_option_add(o, "y1-reset", "%s", g_lsi.y1_reset ? "on" : "off");
+    for (unsigned i = 0; i < g_lsi.npads; i++) {
+        snprintf(key, sizeof(key), "pin %u pull-up", g_lsi.pin[i]);
+        sim_option_add(o, key, "%s", g_lsi.pull[i] ? "on" : "off");
+        if (!g_lsi.has_slew || !g_lsi.output[i]) continue;
+        snprintf(key, sizeof(key), "pin %u slew", g_lsi.pin[i]);
+        sim_option_add(o, key, "%s", g_lsi.slow[i] ? "slow" : "fast");
+    }
+}
+
+static void remember(const array_t *a)
+{
+    memset(&g_lsi, 0, sizeof(g_lsi));
+    g_lsi.active = 1;
+    g_lsi.has_y1 = a->blocks == 16;
+    g_lsi.y1_reset = a->reset != 0;
+    g_lsi.has_slew = a->enhanced;
+    for (unsigned i = 0; i < a->e->nsignals && g_lsi.npads < LSI_PADS; i++) {
+        const sim_eq_signal_t *s = &a->e->signals[i];
+        if (!s->pin || (s->role != SIM_EQ_INPUT && s->role != SIM_EQ_OUTPUT) || s->pin == a->reset) continue;
+        unsigned k = 0;
+        while (k < g_lsi.npads && g_lsi.pin[k] != s->pin) k++;
+        if (k == g_lsi.npads) {
+            g_lsi.pin[g_lsi.npads++] = s->pin;
+            g_lsi.pull[k] = s->termination == 2;
+        }
+        if (s->role == SIM_EQ_OUTPUT) {
+            g_lsi.output[k] = 1;
+            g_lsi.slow[k] = s->slow != 0;
+        }
+    }
+}
+
 int lsi_decode(sim_equations_t *e, const char *device, const char *description,
                const unsigned char *bits, unsigned count, unsigned pins, int protected_map)
 {
@@ -795,5 +845,6 @@ int lsi_decode(sim_equations_t *e, const char *device, const char *description,
             storage(&a, a.storage[k++]);
     }
     electrical(&a);
+    remember(&a);
     return 1;
 }

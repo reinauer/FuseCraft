@@ -156,16 +156,42 @@ QStringList RecoverJob::decoderArgs() const {
     return device.isEmpty() ? QStringList() : QStringList{QStringLiteral("-d"), device};
 }
 
+namespace {
+// The vendor toolchains of project.json, as in validate.py: the variable
+// that names the programs, the programs, the product and where the
+// variable points.
+struct Vendor {
+    const char *toolchain, *variable;
+    QSet<QString> programs;
+    const char *product, *where;
+};
+
+const QList<Vendor> &vendors() {
+    static const QList<Vendor> list = {
+        {"quartus", "LINCUPL_QUARTUS",
+         {QStringLiteral("quartus_sh"), QStringLiteral("quartus_map"), QStringLiteral("quartus_fit"),
+          QStringLiteral("quartus_asm"), QStringLiteral("quartus_sta")},
+         "Quartus", "the Quartus II bin directory"},
+        {"maxplus", "LINCUPL_MAXPLUS", {QStringLiteral("maxplus2")}, "MAX+PLUS II",
+         "the MAX+PLUS II directory"},
+        {"isplever", "LINCUPL_ISPLEVER",
+         {QStringLiteral("ahdl2blf"), QStringLiteral("iblifopt"), QStringLiteral("iblflink"),
+          QStringLiteral("idiofft"), QStringLiteral("dpm")},
+         "ispLEVER Classic", "a directory of its programs"},
+    };
+    return list;
+}
+}  // namespace
+
 QStringList RecoverJob::toolCommand(const QString &tool) const {
-    static const QSet<QString> quartus = {
-        QStringLiteral("quartus_sh"), QStringLiteral("quartus_map"), QStringLiteral("quartus_fit"),
-        QStringLiteral("quartus_asm"), QStringLiteral("quartus_sta")};
-    const QString setting = qEnvironmentVariable("LINCUPL_QUARTUS");
-    if (!quartus.contains(tool) || setting.isEmpty()) {
+    QString setting;
+    for (const Vendor &vendor : vendors())
+        if (vendor.programs.contains(tool)) setting = qEnvironmentVariable(vendor.variable);
+    if (setting.isEmpty()) {
         const QString path = toolPath(tool);
         return path.isEmpty() ? QStringList() : QStringList{path};
     }
-    // The Quartus II bin directory, or a wrapper command that takes the
+    // The vendor's program directory, or a wrapper command that takes the
     // program name as its first argument.
     if (QFileInfo(setting).isDir()) {
         for (const QString &name : {tool, tool + QStringLiteral(".exe")}) {
@@ -401,12 +427,14 @@ void RecoverJob::validateProject() {
         m_stepEnvironment.insert(it.key(), it.value().toString());
     const QJsonArray steps = m_result.manifest.value(QStringLiteral("steps")).toArray();
     const QString tool = m_result.manifest.value(QStringLiteral("tool")).toString(QStringLiteral("LinCUPL"));
+    const QString toolchain = m_result.manifest.value(QStringLiteral("toolchain")).toString();
     for (const QJsonValue &step : steps) {
         const QString program = step.toArray().at(0).toString();
-        if (toolCommand(program).isEmpty() &&
-            m_result.manifest.value(QStringLiteral("toolchain")).toString() == QStringLiteral("quartus")) {
-            validated(Inconclusive, QStringLiteral("Quartus not available: %1 not found; set LINCUPL_QUARTUS "
-                                                   "to the Quartus II bin directory or a wrapper command").arg(program));
+        for (const Vendor &vendor : vendors()) {
+            if (toolchain != QLatin1String(vendor.toolchain) || !toolCommand(program).isEmpty()) continue;
+            validated(Inconclusive, QStringLiteral("%1 not available: %2 not found; set %3 to %4 or a wrapper command")
+                                        .arg(QLatin1String(vendor.product), program, QLatin1String(vendor.variable),
+                                             QLatin1String(vendor.where)));
             return;
         }
         if (toolCommand(program).isEmpty()) {

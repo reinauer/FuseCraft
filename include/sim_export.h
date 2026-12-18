@@ -76,6 +76,28 @@ int sim_quartus_project(const char *dest, const char *path, const char *library,
 int sim_quartus_sources(FILE *hdl, FILE *qsf, const char *path, const char *library, const char *device,
                         unsigned flags, const char *pins, int vhdl, char *target, size_t target_size,
                         sim_options_t *opts, char *error, size_t size);
+/* MAX+PLUS II project for a MAX 5000, MAX 9000, classic EPLD or MAX 7000
+ * map: AHDL, an .acf with device, pin locks and device options, and the
+ * command to rebuild it. */
+int sim_maxplus_project(const char *dest, const char *path, const char *library,
+                        const char *device, unsigned flags, const char *pins,
+                        const sim_project_env_t *env, char *error, size_t size);
+/* ispLEVER Classic 2.1 project for an ispLSI 1000 map: ABEL, the .xpn pin
+ * locks, the .par device options, and the ispEXPERT steps to rebuild it. */
+int sim_isplever_project(const char *dest, const char *path, const char *library,
+                         const char *device, unsigned flags, const char *pins,
+                         const sim_project_env_t *env, char *error, size_t size);
+/* The portable source of FORMAT (ahdl, or abel-isplever: ABEL whose pins
+ * have no numbers) and one pin lock per used pad: "  |NAME : INPUT_PIN = 4;"
+ * for an .acf, "NAME<tab><tab>IN<tab>4" for an ispLEVER .xpn. A ball name
+ * replaces the number.
+ * With ahdl and logic, *logic receives the LOGIC_OPTIONS lines of the
+ * output pins (slow slew, turbo off; NULL for none, free it), and the
+ * pin options of opts they set are marked carried. */
+int sim_boolean_sources(FILE *src, FILE *locks, const char *path, const char *library,
+                        const char *device, unsigned flags, const char *pins, const char *format,
+                        char *target, size_t target_size, sim_options_t *opts, char **logic,
+                        char *error, size_t size);
 /* Whether the library has a CUPL entry named device. */
 int sim_library_entry(const char *library, const char *device);
 

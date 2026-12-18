@@ -81,7 +81,9 @@ static void usage(FILE *out)
                  "  projects (GAL and PAL with test vectors), XC9500 maps Xilinx ISE\n"
                  "  projects (VHDL, or Verilog with --format=verilog). MAX 7000 parts\n"
                  "  without a CUPL entry, or with --format=vhdl or verilog, become\n"
-                 "  Quartus II 13.0 projects.\n"
+                 "  Quartus II 13.0 projects. MAX 5000 and MAX 9000 maps, and MAX 7000\n"
+                 "  and classic EPLD maps with --format=ahdl, become MAX+PLUS II AHDL\n"
+                 "  projects, ispLSI 1000 maps ispLEVER Classic ABEL projects.\n"
                  "  The directory also receives the original map and validate.py, which\n"
                  "  rebuilds the design and proves it equal to the original. --validate\n"
                  "  runs that check at once.\n"
@@ -760,7 +762,26 @@ static int write_project(const char *project, const char *path, const char *libr
      * for the parts without a CUPL entry, which max7fit cannot fit. */
     int quartus = !strcmp(family, "max7000") &&
                   (target ? vhdl || verilog : !sim_library_entry(library, decoded));
-    if (quartus) {
+    /* MAX 5000 and MAX 9000: MAX+PLUS II, which fits MAX 7000 and the
+     * classic EPLDs too when asked for AHDL. */
+    int ahdl = target && !strcmp(target, "ahdl");
+    int classic = !strcmp(decoded, "ep600") || !strcmp(decoded, "ep600lcc") || !strcmp(decoded, "ep900") ||
+                  !strcmp(decoded, "ep900lcc") || !strcmp(decoded, "ep1800") || !strcmp(decoded, "ep1810pga");
+    int maxplus = !strncmp(decoded, "epm5", 4) || !strncmp(decoded, "epm9", 4) ||
+                  (ahdl && (classic || !strcmp(family, "max7000")));
+    if (ahdl && !maxplus) {
+        fprintf(stderr, "jedsim: %s: an AHDL project is a MAX+PLUS II project for MAX 5000, MAX 7000, "
+                        "MAX 9000 and classic EPLD maps\n", path);
+        return EXIT_ERROR;
+    }
+    if (maxplus) {
+        if (target && strcmp(target, "ahdl")) {
+            fprintf(stderr, "jedsim: %s: a %s project is a MAX+PLUS II project; omit --format or use "
+                            "--format=ahdl\n", path, decoded);
+            return EXIT_ERROR;
+        }
+        ok = sim_maxplus_project(project, path, library, device, flags, pins, &env, message, sizeof(message));
+    } else if (quartus) {
         ok = sim_quartus_project(project, path, library, device, flags, pins, !verilog, &env,
                                  message, sizeof(message));
     } else if (!strcmp(family, "atf150x") || !strcmp(family, "max7000") || !strcmp(family, "ispmach4000")) {
@@ -783,6 +804,13 @@ static int write_project(const char *project, const char *path, const char *libr
         }
         ok = sim_ise_project(project, path, library, device, flags, pins, vhdl, &env,
                              message, sizeof(message));
+    } else if (!strcmp(family, "isplsi")) {
+        if (target && strcmp(target, "abel-native")) {
+            fprintf(stderr, "jedsim: %s: an ispLSI project is an ispLEVER Classic ABEL project; omit --format "
+                            "or use --format=abel\n", path);
+            return EXIT_ERROR;
+        }
+        ok = sim_isplever_project(project, path, library, device, flags, pins, &env, message, sizeof(message));
     } else if (!strcmp(family, "atf150x-be")) {
         fprintf(stderr, "jedsim: %s: ATF150x BE projects need a BE fitter profile\n", path);
         return EXIT_ERROR;
@@ -793,6 +821,15 @@ static int write_project(const char *project, const char *path, const char *libr
         char why[256] = "";
         int native = spool && sim_export(spool, path, library, device, flags, "cupl", pins, why, sizeof(why));
         if (spool) fclose(spool);
+        /* A classic EPLD that cupl cannot fit: MAX+PLUS II. */
+        if (classic && !native && !target) {
+            ok = sim_maxplus_project(project, path, library, device, flags, pins, &env, message, sizeof(message));
+            if (!ok) {
+                fprintf(stderr, "jedsim: %s: %s\n", path, message);
+                return EXIT_ERROR;
+            }
+            return validate ? run_validation(project, tools) : 0;
+        }
         if (!native || (target && strcmp(target, "cupl"))) {
             if (native)
                 fprintf(stderr, "jedsim: %s: a %s project is a CUPL project; omit --format\n", path, decoded);
@@ -920,7 +957,8 @@ int main(int argc, char **argv)
     if (!strcmp(target, "abel-native")) goto bad_usage;
     if (!strcmp(target, "abel") && !profile) target = "abel-native";
     int portable_only = !strcmp(target, "plusasm") || !strcmp(target, "abel") || !strcmp(target, "ahdl");
-    if (portable_only && !profile) {
+    /* A project writes the source its vendor tool compiles. */
+    if (portable_only && !profile && !(project && !strcmp(target, "ahdl"))) {
         fprintf(stderr, "jedsim: no native %s profile, use --profile=portable\n", target);
         return EXIT_ERROR;
     }
