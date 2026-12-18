@@ -1702,6 +1702,7 @@ void jed150x_graph(graph_t *g)
         p->drive = m->output;
         p->enable = m->oe;
         p->drain = m->cfg[C_OPEN_DRAIN];
+        snprintf(p->cell, sizeof(p->cell), "MC%d", chip->pin_mc[pin] + 1);
     }
     for (int i = 0; i < count; i++) {
         const jmacro_t *m = &chip->mc[i];
@@ -1711,5 +1712,6 @@ void jed150x_graph(graph_t *g)
             .clear = m->clear, .preset = m->preset, .toggle = m->toggle,
             .init = m->cfg[C_INVERT], .latch = !m->cfg[C_STORAGE]
         };
+        snprintf(g->regs[i].cell, sizeof(g->regs[i].cell), "MC%d", i + 1);
     }
 }

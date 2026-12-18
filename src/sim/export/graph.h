@@ -14,13 +14,17 @@ typedef struct {
     unsigned a, b;
 } net_t;
 
+/* cell names the macrocell or node that holds the storage or drives the
+ * pad, in the decoder's own terms ("FB2_5", "A_M3", "MC17", "LC9"); empty
+ * where the decoder does not know it. */
 typedef struct {
     unsigned q, data, clock, enable, clear, preset, sync_set;
     int toggle, latch, init, reset_first, dual;
+    char cell[16];
 } storage_t;
 
 typedef struct {
-    char name[256], ball[16];
+    char name[256], ball[16], cell[16];
     unsigned drive, enable;
     int input, output, drain, termination, label_low, named, slow;
 } pad_t;

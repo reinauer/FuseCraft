@@ -1713,7 +1713,7 @@ Use `jed2pld -o FILE` when replacing an existing source file.
 | --- | --- |
 | `text`, `json` | Expanded equations. `--json` selects the JSON form |
 | `cupl` | Same-device CUPL, also selected by `--pld`; for MAX 7000 only the parts with a CUPL entry, which `max7fit` fits (registers that power up high become active-low nodes). Use `--profile=portable` for the virtual device, up to 200 used pins |
-| `graph-json` | Schema 1 with ports, numbered gates and storage. Port data and output enable are separate. Ball names and active-low labels describe physical connections |
+| `graph-json` | Schema 1 with ports, numbered gates and storage. Port data and output enable are separate. Ball names and active-low labels describe physical connections. See [graph metadata](#graph-metadata) |
 | `verilog`, `vhdl` | Verilog-2001 module or VHDL-93 entity named `recovered`. These are digital simulation models. Check termination, power, timing and programming options separately |
 | `opal` | Boolean equations. `-a` selects `!`, `&`, `#` and `$` operators |
 | `galette`, `galasm` | GALasm syntax for representable DIP GAL16V8, GAL20V8, GAL22V10 and GAL20RA10 designs |
@@ -1721,6 +1721,23 @@ Use `jed2pld -o FILE` when replacing an existing source file.
 | `abel` | ABEL-HDL for the same device, which `cupl` reads back (see below) |
 | `abel --profile=portable`, `ahdl` | Experimental Boolean source requiring `--profile=portable`. The generic Boolean writers reject pad readback, transparent latches, nonzero initialization and combined asynchronous controls. Vendor compilation is unverified |
 | `plusasm` | Portable XEPLD equations for XACT 5.0 FITEQN. Requires `--profile=portable`. Save as `RECOVER.PLD`. Pin identifiers record source positions. The fitter assigns new positions. No VMF or partition constraints are generated |
+
+#### Graph metadata
+
+Besides the logic, the graph JSON gives each port and storage element
+the following placement and control facts, where the decoder knows them:
+
+| Key | On | Meaning |
+| --- | --- | --- |
+| `cell` | ports, storage | The macrocell that drives the pad or holds the state, named as the decoder names it: `FB2_5` (XC9500), `MC17` (ATF150x), `A_M3` (ispMACH 4000; `IN<pin>` for a ZE input hold latch), or the buried node name of the other CPLD readers (`LC9`, `MC3`, `GLBA0Q1`) |
+| `clock_pin`, `clear_pin`, `preset_pin`, `enable_pin`, `sync_set_pin` | storage | The package pin the control comes from, through wires and inverters only: a global or dedicated clock, reset or clock enable. Absent when the control is a product term or a constant |
+| `enable_pin` | output ports | The pin of an output enable that comes straight from a package pin, such as a global OE |
+| `feedback` | storage | 1 when logic reads the state back: a gate, a storage input, or the pad of another known cell takes it through wires and inverters. Its own pad does not count |
+
+PAL and GAL outputs have no separate cell: the pin names the
+macrocell. `ball` gives the package position where it is not the pin
+number. Placement and these keys are facts about the decoded map. The
+portable writers do not carry them.
 
 `palasm` and `abel` write source in the other two languages `cupl`
 reads, for the same device, so that `cupl recovered.pds` or `cupl
