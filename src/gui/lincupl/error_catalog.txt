@@ -586,6 +586,17 @@ pin 1.
 Hint: Add a .ckmux equation naming pin 1 to clock the register from pin
 1, or one naming pin 4 to keep pin 4.
 
+0030cb  expression too large to multiply out:
+Error. LinCUPL only. Multiplying the equation out into a sum of
+products would make more than 65535 product terms at one step, more
+than an output can hold; an AND of many XNORs, such as an equality
+comparator of 16 or more bits, does so. For a device that a fitter
+implements, cupl writes such an output as its complement, as for
+!name = ..., when that is smaller; the message means that this was not
+possible or that the complement is too large as well.
+Hint: Write the equation for the complement of the output, or split it
+over nodes (PINNODE) so that each part stays small.
+
 10xxcb  program  error:
 Error. The expander found its own state inconsistent. The number tells
 which check failed; some stop the expander at once, the others end the

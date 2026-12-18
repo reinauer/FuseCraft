@@ -160,7 +160,8 @@ typedef struct equation {
 enum {
     EQ_END_OF_FILE = CF_FRAME_END_OF_FILE,
     EQ_END_OF_DEVICE = CF_FRAME_END_OF_DESIGN,
-    EQ_ACTIVE_LOW = 0x1000
+    EQ_ACTIVE_LOW = 0x1000,
+    EQ_COMPLEMENT = CF_FRAME_COMPLEMENT   /* see process_device() */
 };
 
 /* Flags in word 0 of a term's care group */

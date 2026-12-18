@@ -95,6 +95,27 @@ output that has no <tt>.ckmux</tt>:</p>
 pin 4 to keep pin 4 and drop the note (see
 <a href="sim-overview.html#jedec">simulating a JEDEC file</a>).</p>
 
+<h2 id="toolarge">Expressions too large to multiply out</h2>
+<p>cupl multiplies every equation out into a sum of products.  Some
+functions have very many products although they are short to write: an
+equality comparator is the AND of one XNOR per bit, and its sum of
+products has 2<sup>n</sup> terms for n bits,</p>
+<pre class="syntax">eq = !((a0 $ b0) # (a1 $ b1) # ... # (a19 $ b19));</pre>
+<p>about a million for 20 bits, while its complement, <tt>!eq</tt>, has
+only 40.  On a device that a <a href="fitters.html#complement">fitter
+implements</a>, cupl multiplies out the complement of such an equation
+and writes the output as if the design said <tt>!eq = (a0 $ b0) #
+...</tt>; the fitter inverts it in the macrocell.  Where that is not
+possible (a device that cupl fuses itself, such as a GAL, PAL or ATV2500,
+or an output enable, clock, reset or preset equation) or the complement
+is too large as well, cupl gives the equation up when one step of
+multiplying it out would make more than 65535 products, as many as an
+output can hold, and stops with</p>
+<pre class="output">[0030cb] expression too large to multiply out:  eq</pre>
+<p>instead of working on for hours.  Write the equation for the
+complement of the output, or split it over nodes so that each part stays
+small.</p>
+
 <p>The simulator's messages for wrong output values are explained in
 <a href="sim-listing.html#errors">reading the simulation listing</a>.</p>
 <p class="seealso">See also: <a href="output-files.html#lst">the listing

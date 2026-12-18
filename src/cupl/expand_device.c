@@ -1168,6 +1168,21 @@ void expand_apply_polarity(void)
     }
 }
 
+/* May the equation of the current symbol be multiplied out as the
+ * complement of what it assigns when its own sum of products is large
+ * (expand_equation)?  The equation is then taken as if both sides were
+ * negated, !name = !(...): the frame is marked, and the later phases take
+ * the symbol as written for the negated name, so that the fitter PLA
+ * marks the output "name-" (or drops the mark).  So only on the devices
+ * that cupl writes as a PLA for a fitter (families 8 and 9), and for an
+ * equation that may be written for the negated name, a plain output or
+ * node or a flip-flop input, and that is not a DeMorgan twin. */
+int expand_may_complement(void)
+{
+    const symbol_t *sym = expand_cur_sym;
+    return is_virtual_device() && is_logic_output(sym) && sym->polarity != POL_FIXED;
+}
+
 /* Reset the device state for a new run of the phase. */
 void expand_device_reset(void)
 {

@@ -224,6 +224,23 @@ fitted once, as before.  Where multiplying out would take too long, as
 for the parity of 12 or more inputs, the XOR form is kept without the
 second fit (<i>multiplied out: too large, not fitted</i>).</p>
 
+<h3 id="complement">Functions with a large sum of products</h3>
+<p>For a device that a fitter implements (ATF150x, XC9500XL and XC9500,
+MAX 7000S, ispMACH 4000 and the other CPLDs), cupl writes the design as a
+PLA, a sum of products for every output, and the fitter splits wide sums
+over several macrocells.  An equation that would take more than 4096
+product terms to multiply out, such as the comparator <tt>eq = !(a0 $
+b0) &amp; ... &amp; !(a19 $ b19)</tt> (2<sup>20</sup> terms), is written
+as its complement when that takes no more, exactly as if the design said
+<tt>!eq = (a0 $ b0) # ... # (a19 $ b19)</tt> (40 terms): the PLA names the
+output <tt>eq-</tt>, the <tt>.doc</tt> file lists <tt>!eq</tt>, and the
+macrocell inverts it.  This applies to a plain output or node and to a
+flip-flop input (<tt>.d</tt>, <tt>.t</tt>, ...).  The 20-bit comparator
+then compiles in well under a second and fits the EPM7128S in 10 logic
+cells.  An equation within 4096 terms, or one whose complement is as
+large, is compiled as before; past 65535 terms cupl stops with
+<a href="errors.html#toolarge"><tt>[0030cb]</tt></a>.</p>
+
 <h3 id="foldback">Foldback terms</h3>
 <p>Each macrocell has one product term that can be fed back into its
 logic block as a shared expander, the foldback term.  By default the

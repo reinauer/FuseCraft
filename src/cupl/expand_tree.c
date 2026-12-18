@@ -56,6 +56,8 @@ static node_t *g_products_tail;
 static node_t *g_cur_head;
 static node_t *g_cur_product;
 static int g_product_count;
+static double g_limit;                 /* most products an AND may make */
+static int g_overflow;                 /* an AND would have made more */
 
 static void push_negation(node_t *n);
 
@@ -198,31 +200,69 @@ node_t *expand_new_node_of(int type, int flags)
  * ------------------------------------------------------------------------- */
 
 /* Release a tree.  Only operands that are sub-trees are followed,
- * so the literal chains of product lists are left to node_pool_reset(). */
+ * so the literal chains of product lists are left to node_pool_reset().
+ * The nodes are freed in post-order, left operand first; the stack of
+ * the walk, which expand_fold_tree uses as well, is kept for the next
+ * tree, since the operator chains of a large sum of products are deep. */
+typedef struct {
+    node_t *node;
+    int state;            /* 0 left operand next, 1 right operand next, 2 the node */
+} free_frame_t;
+
+static free_frame_t *g_free_stack;
+static size_t g_free_stack_cap;
+
+static void free_stack_push(size_t *top, node_t *n)
+{
+    if (*top == g_free_stack_cap) {
+        size_t cap = g_free_stack_cap ? g_free_stack_cap * 2 : 256;
+        free_frame_t *stack = expand_alloc_tracked(cap * sizeof(*stack), "releasing a tree");
+        if (*top > 0) {
+            memcpy(stack, g_free_stack, *top * sizeof(*stack));
+        }
+        phase_free(g_free_stack);
+        g_free_stack = stack;
+        g_free_stack_cap = cap;
+    }
+    g_free_stack[*top].node = n;
+    g_free_stack[*top].state = 0;
+    (*top)++;
+}
+
 static void tree_free(node_t *root)
 {
-    node_t *parent = NULL;
-    int side = 0;
-    node_t *cur = root;
-    while (cur != NULL) {
-        if (has_left_node(cur) && cur->left.node != NULL) {
-            side = 1;
-            parent = cur;
-            cur = cur->left.node;
-        } else if (has_right_node(cur) && cur->right.node != NULL) {
-            side = 2;
-            parent = cur;
-            cur = cur->right.node;
-        } else {
-            node_free(cur);
-            if (side == 1 && parent != NULL) {
+    size_t top = 0;
+    if (root == NULL) {
+        return;
+    }
+    free_stack_push(&top, root);
+    while (top > 0) {
+        free_frame_t *f = &g_free_stack[top - 1];
+        node_t *cur = f->node;
+        if (f->state == 0) {
+            f->state = 1;
+            if (has_left_node(cur) && cur->left.node != NULL) {
+                free_stack_push(&top, cur->left.node);
+                continue;
+            }
+        }
+        if (f->state == 1) {
+            f->state = 2;
+            if (has_right_node(cur) && cur->right.node != NULL) {
+                free_stack_push(&top, cur->right.node);
+                continue;
+            }
+        }
+        top--;
+        if (top > 0) {
+            node_t *parent = g_free_stack[top - 1].node;
+            if (g_free_stack[top - 1].state == 1) {
                 parent->left.raw = 0;
-            } else if (side == 2 && parent != NULL) {
+            } else {
                 parent->right.raw = 0;
             }
-            cur = (cur == root) ? NULL : root;
-            parent = NULL;
         }
+        node_free(cur);
     }
 }
 
@@ -376,20 +416,10 @@ void expand_fold_operands(node_t *right, node_t *left, node_t *op_node)
     }
 }
 
-/* Fold variables and constants that have become operands of AND
- * and OR nodes into those nodes, bottom up. */
-void expand_fold_tree(node_t *n)
+/* Fold the variables and constants that have become operands of an AND
+ * or OR node into the node */
+static void fold_node(node_t *n)
 {
-    if (n == NULL) {
-        return;
-    }
-    expand_progress_tick();
-    if (has_left_node(n)) {
-        expand_fold_tree(n->left.node);
-    }
-    if (has_right_node(n)) {
-        expand_fold_tree(n->right.node);
-    }
     int op = op_of(n->type);
     if (op != OP_AND && op != OP_OR) {
         return;
@@ -412,6 +442,42 @@ void expand_fold_tree(node_t *n)
     if (right != NULL && new_rk != K_NODE) {
         set_right(n, new_rk, right);
         node_free(right);
+    }
+}
+
+/* Fold variables and constants that have become operands of AND
+ * and OR nodes into those nodes, bottom up: post-order, left operand
+ * first, on the stack of tree_free, since a sum of products is a deep
+ * OR chain. */
+void expand_fold_tree(node_t *root)
+{
+    size_t top = 0;
+    if (root == NULL) {
+        return;
+    }
+    expand_progress_tick();
+    free_stack_push(&top, root);
+    while (top > 0) {
+        free_frame_t *f = &g_free_stack[top - 1];
+        node_t *cur = f->node;
+        if (f->state == 0) {
+            f->state = 1;
+            if (has_left_node(cur) && cur->left.node != NULL) {
+                expand_progress_tick();
+                free_stack_push(&top, cur->left.node);
+                continue;
+            }
+        }
+        if (f->state == 1) {
+            f->state = 2;
+            if (has_right_node(cur) && cur->right.node != NULL) {
+                expand_progress_tick();
+                free_stack_push(&top, cur->right.node);
+                continue;
+            }
+        }
+        top--;
+        fold_node(cur);
     }
 }
 
@@ -758,25 +824,50 @@ static node_t *copy_products(const node_t *list)
     return head;
 }
 
-/* List the OR nodes of a tree; notes whether one of them has a
- * constant 1 operand, which makes the factor true */
-static void collect_or_nodes(node_t *n)
+/* List the OR nodes of a tree, in pre-order, right operand first; notes
+ * whether one of them has a constant 1 operand, which makes the factor
+ * true.  The walk keeps its own stack: a factor may be a sum of tens of
+ * thousands of products, an OR chain as deep. */
+static node_t **g_or_stack;
+static size_t g_or_stack_cap;
+
+static void or_stack_push(size_t *top, node_t *n)
 {
-    if (n == NULL || kind_of(n) == K_VAR || n->type == NODE_CONST) {
-        return;
-    }
-    if (op_of(n->type) == OP_OR) {
-        g_or_count++;
-        if (left_kind(n) == K_ONE || right_kind(n) == K_ONE) {
-            g_factor_is_true = 1;
+    if (*top == g_or_stack_cap) {
+        size_t cap = g_or_stack_cap ? g_or_stack_cap * 2 : 256;
+        node_t **stack = expand_alloc_tracked(cap * sizeof(*stack), "multiplying out");
+        if (*top > 0) {
+            memcpy(stack, g_or_stack, *top * sizeof(*stack));
         }
-        cell_push(&g_or_list, n);
+        phase_free(g_or_stack);
+        g_or_stack = stack;
+        g_or_stack_cap = cap;
     }
-    if (has_right_node(n)) {
-        collect_or_nodes(n->right.node);
-    }
-    if (has_left_node(n)) {
-        collect_or_nodes(n->left.node);
+    g_or_stack[(*top)++] = n;
+}
+
+static void collect_or_nodes(node_t *root)
+{
+    size_t top = 0;
+    or_stack_push(&top, root);
+    while (top > 0) {
+        node_t *n = g_or_stack[--top];
+        if (n == NULL || kind_of(n) == K_VAR || n->type == NODE_CONST) {
+            continue;
+        }
+        if (op_of(n->type) == OP_OR) {
+            g_or_count++;
+            if (left_kind(n) == K_ONE || right_kind(n) == K_ONE) {
+                g_factor_is_true = 1;
+            }
+            cell_push(&g_or_list, n);
+        }
+        if (has_left_node(n)) {
+            or_stack_push(&top, n->left.node);
+        }
+        if (has_right_node(n)) {
+            or_stack_push(&top, n->right.node);
+        }
     }
 }
 
@@ -893,6 +984,14 @@ static void multiply_factor(node_t *factor)
         }
         return;
     }
+    /* past the limit of this attempt the equation is given up, or tried
+     * as its complement (expand_equation) */
+    if ((double)g_product_count * (g_or_count + 1) > g_limit) {
+        g_overflow = 1;
+        cell_list_free(g_or_list);
+        g_or_list = NULL;
+        return;
+    }
     /* one copy of the list for every further term of the factor */
     node_t *source = g_products;
     for (int i = 0; i < g_or_count; i++) {
@@ -911,11 +1010,33 @@ static void multiply_factor(node_t *factor)
     apply_or_terms(g_product_count / (g_or_count + 1));
 }
 
-/* Every literal of product a also occurs in product b */
-static int product_subset(const node_t *a, const node_t *b)
+/* A signature of the literals of a product: one bit for each variable
+ * and polarity, the bits of variables more than 64 symbols apart shared.
+ * A literal of a that has no bit in the signature of b does not occur in
+ * b, so most pairs of products are told apart without comparing their
+ * lists of literals. */
+typedef struct {
+    uint64_t w[2];
+} product_sig_t;
+
+static product_sig_t product_signature(const node_t *p)
+{
+    product_sig_t sig = { { 0, 0 } };
+    for (const node_t *l = p->left.node; l != NULL; l = l->left.node) {
+        unsigned bit = (unsigned)(((l->right.raw / sizeof(symbol_t)) * 2 + (l->flags & 1)) & 127);
+        sig.w[bit >> 6] |= (uint64_t)1 << (bit & 63);
+    }
+    return sig;
+}
+
+/* Every literal of product a also occurs in product b; sa and sb are their
+ * signatures */
+static int product_subset(const node_t *a, const node_t *b, const product_sig_t *sa, const product_sig_t *sb)
 {
     int found = 1;
-    expand_progress_tick();
+    if ((sa->w[0] & ~sb->w[0]) != 0 || (sa->w[1] & ~sb->w[1]) != 0) {
+        return 0;
+    }
     for (const node_t *la = a->left.node; la != NULL && found; la = la->left.node) {
         found = 0;
         for (const node_t *lb = b->left.node; lb != NULL && !found; lb = lb->left.node) {
@@ -927,29 +1048,194 @@ static int product_subset(const node_t *a, const node_t *b)
     return found;
 }
 
-/* Drop false products and products covered by another one */
-static void absorb_products(void)
+/* The number of bits set */
+static int bit_count(uint64_t x)
 {
-    for (node_t *p = g_products; p != NULL; p = p->right.node) {
-        if (operand_type(p->left) == NODE_CONST) {
-            p->flags = 1;
-        } else if (p->flags == 0) {
-            node_t *q = g_products;
-            while (q != NULL) {
-                if (q->flags != 0 || q == p) {
-                    q = q->right.node;
-                } else if (product_subset(p, q)) {
-                    q->flags = 1;
-                    q = q->right.node;
-                } else if (product_subset(q, p)) {
-                    p->flags = 1;
-                    q = NULL;
-                } else {
-                    q = q->right.node;
-                }
+    x = x - ((x >> 1) & 0x5555555555555555u);
+    x = (x & 0x3333333333333333u) + ((x >> 2) & 0x3333333333333333u);
+    x = (x + (x >> 4)) & 0x0f0f0f0f0f0f0f0fu;
+    return (int)((x * 0x0101010101010101u) >> 56);
+}
+
+static int sig_compare(const product_sig_t *a, const product_sig_t *b)
+{
+    if (a->w[1] != b->w[1]) {
+        return a->w[1] < b->w[1] ? -1 : 1;
+    }
+    if (a->w[0] != b->w[0]) {
+        return a->w[0] < b->w[0] ? -1 : 1;
+    }
+    return 0;
+}
+
+static const product_sig_t *g_sort_sig;
+
+/* qsort order of product indices: by literal set, then by position */
+static int by_set(const void *pa, const void *pb)
+{
+    int a = *(const int *)pa, b = *(const int *)pb;
+    int c = sig_compare(&g_sort_sig[a], &g_sort_sig[b]);
+    if (c != 0) {
+        return c;
+    }
+    return a < b ? -1 : (a > b);
+}
+
+/* What absorb_products() comes to, without comparing every pair: a false
+ * product is dropped, and so is a product that another one covers with
+ * fewer literals or, with the same literals, from an earlier place in the
+ * list.  The literal sets are compared as bit maps, so this works only
+ * when every literal is a variable of at most 64 symbols that lie
+ * together and no product has a literal twice; returns 0 otherwise,
+ * without changing anything. */
+static int absorb_by_sets(node_t **prod, product_sig_t *sig, int count)
+{
+    uintptr_t low = UINTPTR_MAX;
+    for (int i = 0; i < count; i++) {
+        if (prod[i]->flags != 0) {
+            return 0;
+        }
+        if (operand_type(prod[i]->left) == NODE_CONST) {
+            continue;
+        }
+        for (const node_t *l = prod[i]->left.node; l != NULL; l = l->left.node) {
+            if (l->type != NODE_VAR || l->flags > 1) {
+                return 0;
+            }
+            if (l->right.raw < low) {
+                low = l->right.raw;
             }
         }
     }
+    int *order = expand_alloc_tracked((size_t)count * sizeof(*order), "absorbing products");
+    int live = 0, sizes_differ = 0, first_size = -1;
+    for (int i = 0; i < count; i++) {
+        if (operand_type(prod[i]->left) == NODE_CONST) {
+            continue;
+        }
+        product_sig_t set = { { 0, 0 } };
+        int literals = 0;
+        for (const node_t *l = prod[i]->left.node; l != NULL; l = l->left.node) {
+            uintptr_t offset = l->right.raw - low;
+            if (offset % sizeof(symbol_t) != 0 || offset / sizeof(symbol_t) >= 64) {
+                phase_free(order);
+                return 0;
+            }
+            unsigned bit = (unsigned)(offset / sizeof(symbol_t)) * 2 + l->flags;
+            set.w[bit >> 6] |= (uint64_t)1 << (bit & 63);
+            literals++;
+        }
+        if (bit_count(set.w[0]) + bit_count(set.w[1]) != literals) {
+            phase_free(order);
+            return 0;
+        }
+        sig[i] = set;
+        if (first_size < 0) {
+            first_size = literals;
+        } else if (literals != first_size) {
+            sizes_differ = 1;
+        }
+        order[live++] = i;
+    }
+    for (int i = 0; i < count; i++) {
+        if (operand_type(prod[i]->left) == NODE_CONST) {
+            prod[i]->flags = 1;
+        }
+    }
+    /* of equal products the first one stays; runs[] holds where each
+     * literal set starts in order[], and size[] its number of literals */
+    g_sort_sig = sig;
+    qsort(order, (size_t)live, sizeof(*order), by_set);
+    int *runs = expand_alloc_tracked(((size_t)live + 1) * sizeof(*runs), "absorbing products");
+    int *size = expand_alloc_tracked(((size_t)live + 1) * sizeof(*size), "absorbing products");
+    int sets = 0;
+    for (int k = 0; k < live; k++) {
+        if (k > 0 && sig_compare(&sig[order[k]], &sig[order[k - 1]]) == 0) {
+            prod[order[k]]->flags = 1;
+        } else {
+            const product_sig_t *p = &sig[order[k]];
+            size[sets] = bit_count(p->w[0]) + bit_count(p->w[1]);
+            runs[sets++] = k;
+        }
+    }
+    runs[sets] = live;
+    /* a product that one with fewer literals covers goes, with its copies;
+     * products of the same size cover each other only when equal */
+    for (int u = 0; u < sets && sizes_differ; u++) {
+        const product_sig_t *p = &sig[order[runs[u]]];
+        for (int v = 0; v < sets; v++) {
+            const product_sig_t *q = &sig[order[runs[v]]];
+            if (size[v] < size[u] && (q->w[0] & ~p->w[0]) == 0 && (q->w[1] & ~p->w[1]) == 0) {
+                for (int k = runs[u]; k < runs[u + 1]; k++) {
+                    prod[order[k]]->flags = 1;
+                }
+                break;
+            }
+        }
+    }
+    phase_free(size);
+    phase_free(runs);
+    phase_free(order);
+    return 1;
+}
+
+/* Drop false products and products covered by another one.  Every
+ * comparison counts as a step of the work (expand_progress_ticks), one
+ * row of comparisons at a time.  Where the steps are not counted against
+ * a budget, absorb_by_sets() comes to the same without comparing every
+ * pair of products. */
+static void absorb_products(void)
+{
+    int count = 0;
+    for (const node_t *p = g_products; p != NULL; p = p->right.node) {
+        count++;
+    }
+    if (count == 0) {
+        return;
+    }
+    node_t **prod = expand_alloc_tracked((size_t)count * sizeof(*prod), "absorbing products");
+    product_sig_t *sig = expand_alloc_tracked((size_t)count * sizeof(*sig), "absorbing products");
+    count = 0;
+    for (node_t *p = g_products; p != NULL; p = p->right.node) {
+        prod[count] = p;
+        count++;
+    }
+    if (cupl_xor_form_budget == 0 && count > 1 && absorb_by_sets(prod, sig, count)) {
+        expand_progress_ticks(count);
+        phase_free(sig);
+        phase_free(prod);
+        return;
+    }
+    for (int i = 0; i < count; i++) {
+        sig[i] = product_signature(prod[i]);
+    }
+    for (int i = 0; i < count; i++) {
+        node_t *p = prod[i];
+        long steps = 0;
+        if (operand_type(p->left) == NODE_CONST) {
+            p->flags = 1;
+        } else if (p->flags == 0) {
+            for (int j = 0; j < count; j++) {
+                node_t *q = prod[j];
+                if (q->flags != 0 || q == p) {
+                    continue;
+                }
+                steps++;
+                if (product_subset(p, q, &sig[i], &sig[j])) {
+                    q->flags = 1;
+                    continue;
+                }
+                steps++;
+                if (product_subset(q, p, &sig[j], &sig[i])) {
+                    p->flags = 1;
+                    break;
+                }
+            }
+        }
+        expand_progress_ticks(steps);
+    }
+    phase_free(sig);
+    phase_free(prod);
 }
 
 /* The literals of a product as a tree of AND nodes */
@@ -1067,6 +1353,11 @@ static void distribute(node_t *n)
         if (has_left_node(n)) {
             tree_free(n->left.node);
         }
+        n->type = NODE_CONST;
+        n->flags = 0;
+        n->right.raw = 0;
+    } else if (g_overflow) {
+        tree_free(g_products);
         n->type = NODE_CONST;
         n->flags = 0;
         n->right.raw = 0;
@@ -1564,12 +1855,13 @@ static void mark_kept_xor(node_t *expr)
     }
 }
 
-/* DeMorgan, XOR expansion and multiplication into a sum of
- * products */
-void expand_equation(void)
+/* XOR expansion and multiplication of the tree, whose negations have
+ * been pushed down, into a sum of products.  Stops with g_overflow set
+ * when an AND would make more than `limit` products. */
+static void multiply_out(double limit)
 {
-    g_root = expand_expr;
-    push_negation(expand_expr);
+    g_limit = limit;
+    g_overflow = 0;
     expand_xor_form_used = 0;
     if (expand_xor_form != XOR_FORM_NEVER) {
         try_xor_form();
@@ -1583,7 +1875,10 @@ void expand_equation(void)
     while (g_and_list != NULL) {
         cell_t *cell = g_and_list;
         node_t *n = cell->node;
-        if (is_op_with_node(n->type, OP_AND) &&
+        if (g_overflow) {
+            cell_list_free(g_and_list);
+            g_and_list = NULL;
+        } else if (is_op_with_node(n->type, OP_AND) &&
             (operand_is_or(n, 1) || operand_is_or(n, 0))) {
             expand_fold_tree(n);
             distribute(n);
@@ -1591,6 +1886,73 @@ void expand_equation(void)
             g_and_list = cell->next;
             cell_free(cell);
         }
+    }
+}
+
+int expand_complemented;
+
+/* DeMorgan, XOR expansion and multiplication into a sum of products.
+ *
+ * An equation whose sum of products has more than EXPAND_PRODUCT_LIMIT
+ * terms is given up: it is reported and replaced by 0.  Where the output
+ * may be written as its complement (expand_may_complement), an equation
+ * whose own sum of products would pass EXPAND_COMPLEMENT_TERMS is
+ * multiplied out as its complement, as for !name = !(...), when that
+ * stays within EXPAND_COMPLEMENT_TERMS; expand_complemented then tells
+ * the frame.  Otherwise the equation is multiplied out as written, and
+ * only as a last resort, past EXPAND_PRODUCT_LIMIT, as its complement.
+ * Every equation that stays within EXPAND_COMPLEMENT_TERMS is multiplied
+ * out exactly as before. */
+void expand_equation(void)
+{
+    g_root = expand_expr;
+    push_negation(expand_expr);
+    expand_complemented = 0;
+    int xor_form_written = cupl_xor_form_written;
+    node_t *written = NULL;
+    if (expand_may_complement() && tree_size(expand_expr).p > EXPAND_COMPLEMENT_TERMS) {
+        written = tree_copy(expand_expr);
+    }
+    if (written == NULL) {
+        multiply_out(EXPAND_PRODUCT_LIMIT);
+    } else {
+        /* as written, as the complement, each up to the smaller limit, then
+         * both up to the larger one.  The compile that the XOR form is
+         * compared with (cupl_xor_form_budget) counts its work, and starts
+         * with the larger limit, as before. */
+        static const double limits[4] = {
+            EXPAND_COMPLEMENT_TERMS, EXPAND_COMPLEMENT_TERMS, EXPAND_PRODUCT_LIMIT, EXPAND_PRODUCT_LIMIT
+        };
+        int first = cupl_xor_form_budget > 0 ? 2 : 0;
+        for (int attempt = first; attempt < 4; attempt++) {
+            if (attempt > first) {
+                tree_free(expand_expr);
+                expand_expr = tree_copy(written);
+                g_root = expand_expr;
+                if (attempt % 2 != 0) {
+                    negate_tree(expand_expr);
+                }
+                cupl_xor_form_written = xor_form_written;
+            }
+            multiply_out(limits[attempt]);
+            if (!g_overflow) {
+                if (attempt % 2 != 0) {
+                    /* as for !name = ..., the output is inverted the other way */
+                    expand_complemented = 1;
+                    expand_invert_output = !expand_invert_output;
+                }
+                break;
+            }
+        }
+        tree_free(written);
+    }
+    if (g_overflow) {
+        expand_report_symbol_error(ERR_TOO_LARGE, expand_cur_sym);
+        tree_free(expand_expr);
+        expand_expr = expand_new_node_of(NODE_CONST, 0);
+        expand_expr->right.raw = 0;
+        g_root = expand_expr;
+        expand_xor_form_used = 0;
     }
 }
 
@@ -1608,7 +1970,14 @@ void expand_tree_release(node_t *expr)
 void expand_tree_reset(void)
 {
     g_root = NULL;
+    g_free_stack = NULL;
+    g_free_stack_cap = 0;
+    g_or_stack = NULL;
+    g_or_stack_cap = 0;
     expand_xor_form_used = 0;
+    expand_complemented = 0;
+    g_overflow = 0;
+    g_limit = EXPAND_PRODUCT_LIMIT;
     g_free_nodes = NULL;
     g_node_blocks = NULL;
     g_live_nodes = 0;

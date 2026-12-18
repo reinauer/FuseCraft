@@ -100,7 +100,11 @@ typedef struct {
 enum {
     CF_FRAME_END_OF_FILE = 0x10,
     CF_FRAME_END_OF_DESIGN = 0x20,
-    CF_FRAME_FIELD = 0x80           /* .abs: members of a FIELD */
+    CF_FRAME_FIELD = 0x80,          /* .abs: members of a FIELD */
+    CF_FRAME_COMPLEMENT = 0x2000    /* the rows are the complement of the
+                                     * output: the symbol is to be taken as
+                                     * if its equation were written for the
+                                     * negated name (cupl expand, fusemap) */
 };
 
 typedef struct {
