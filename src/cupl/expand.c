@@ -89,7 +89,9 @@ static const char *const k_error_text[] = {
     /* LinCUPL: an output without its own equation for a shared term */
     "shared term of %s acts on:  ",
     /* LinCUPL: a PAL26V12 register without .ckmux */
-    "no .ckmux, register clocks from pin %u:  "
+    "no .ckmux, register clocks from pin %u:  ",
+    /* LinCUPL: the sum of products would have too many terms */
+    "expression too large to multiply out:  "
 };
 #define ERROR_TEXT_COUNT ((int)(sizeof(k_error_text) / sizeof(k_error_text[0])))
 
@@ -163,6 +165,20 @@ void expand_progress_tick(void)
     /* auto: the second compile, multiplied out, is given up when it takes
      * this much work (doc/pla-xor.md) */
     g_work++;
+    if (cupl_xor_form_budget > 0 && g_work > cupl_xor_form_budget) {
+        cupl_xor_form_over_budget = 1;
+        expand_fatal_error(-1, "");
+    }
+}
+
+/* As many calls of expand_progress_tick() at once */
+void expand_progress_ticks(long count)
+{
+    if (count <= 0) {
+        return;
+    }
+    phase_progress_tick(&g_rt);
+    g_work += count;
     if (cupl_xor_form_budget > 0 && g_work > cupl_xor_form_budget) {
         cupl_xor_form_over_budget = 1;
         expand_fatal_error(-1, "");
@@ -423,6 +439,7 @@ static int process_equations(void)
     int more;
     expand_stacks_alloc();
     while ((more = expand_read_equation()) > 1) {
+        expand_complemented = 0;
         if (!is_field_symbol(expand_cur_sym)) {
             expand_apply_polarity();
             expand_min_level = expand_cur_sym->flags & SYMF_MIN_LEVEL;

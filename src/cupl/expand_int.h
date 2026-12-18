@@ -57,6 +57,7 @@ enum {
     ERR_INVALID_OUTPUT_PIN = 27,
     ERR_SHARED_TERM = 28,       /* note added by LinCUPL */
     ERR_DEFAULT_CLOCK = 29,     /* note added by LinCUPL */
+    ERR_TOO_LARGE = 30,         /* added by LinCUPL */
     /* Internal consistency errors; all are reported as "program  error". */
     ERR_INTERNAL_LIB_OPEN = 1001,
     ERR_INTERNAL_NO_EXTRA_TABLE = 1002,
@@ -86,6 +87,13 @@ enum {
 /* -------------------------------------------------------------------------
  * Limits and file layouts
  * ------------------------------------------------------------------------- */
+/* An AND that would multiply out into more products than this gives the
+ * equation up: a frame holds no more rows (expand_equation) */
+#define EXPAND_PRODUCT_LIMIT 65535
+/* Where the output may be written as its complement, an equation whose AND
+ * would make more products than this is multiplied out as the complement
+ * when that is smaller (expand_equation) */
+#define EXPAND_COMPLEMENT_TERMS 4096
 #define POOL_BLOCK 1000            /* nodes / list cells allocated at a time */
 #define STACK_STEP 200             /* growth step of the two parser stacks */
 #define SYMBOL_NAME_SIZE CF_NAME_SIZE
@@ -113,6 +121,7 @@ enum {
 #define FRAME_END_SECTION 0x20
 #define FRAME_END_FILE 0x10
 #define FRAME_INVERTED 0x1000
+#define FRAME_COMPLEMENT CF_FRAME_COMPLEMENT
 
 /* Symbol kinds (low nibble of symbol.kind) */
 enum {
@@ -593,6 +602,7 @@ static inline int is_field_symbol(const symbol_t *sym)
 
 /* expand.c: messages, files, memory */
 void expand_progress_tick(void);
+void expand_progress_ticks(long count);
 FILE *expand_open_file(const char *path, const char *mode);
 void expand_report_error(int code, const char *detail);
 void expand_fatal_error(int code, const char *detail);
@@ -620,6 +630,7 @@ int expand_bind_symbols(char *alt_name, size_t alt_size);
 int expand_find_line_sharer(const symbol_t *sym);
 void expand_set_polarity_states(void);
 void expand_apply_polarity(void);
+int expand_may_complement(void);
 
 /* expand_tree.c */
 void expand_tree_reset(void);
@@ -639,5 +650,8 @@ void expand_build_frame(const node_t *expr, int preset);
 /* expand_tree.c: the equation was brought to its XOR form, a chain of
  * XOR nodes with NODE_KEEP_XOR whose operands are sums of products */
 extern int expand_xor_form_used;
+/* expand_tree.c: the equation was multiplied out as the complement of the
+ * output (expand_equation); its frame says so with FRAME_COMPLEMENT */
+extern int expand_complemented;
 
 #endif /* LINCUPL_EXPAND_INT_H */

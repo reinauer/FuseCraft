@@ -886,6 +886,9 @@ void expand_build_frame(const node_t *expr, int preset)
     if (expand_invert_output) {
         g_frame.flags |= FRAME_INVERTED;
     }
+    if (expand_complemented && !preset) {
+        g_frame.flags |= FRAME_COMPLEMENT;
+    }
     if (sym->out_fn < 0) {
         g_frame.max_terms = (uint16_t)dev_u16(dev_info(INFO_MAX_TERMS));
     } else {

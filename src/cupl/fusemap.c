@@ -1704,6 +1704,12 @@ static int process_device(void)
             fatal_error(1011, "");
         }
         g.syms[owner].eq = eq;
+        /* expand multiplied the equation out as the complement of the
+         * output: from here on it is as if written for the negated name */
+        if (eq->flags & EQ_COMPLEMENT) {
+            eq->flags &= (uint16_t)~EQ_COMPLEMENT;
+            g.syms[owner].flags ^= SYMF_20;
+        }
     }
     select_device_quirks();
     select_output_nodes();

@@ -1856,6 +1856,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fit_complement_split.py"
             "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(fit_complement_split PROPERTIES TIMEOUT 300)
+    add_test(NAME cupl_wide_complement
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/cupl_wide_complement.py"
+            "$<TARGET_FILE_DIR:cupl>")
+    set_tests_properties(cupl_wide_complement PROPERTIES TIMEOUT 300)
     add_test(NAME jedsim_project_max7
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project_max7.py"
             "$<TARGET_FILE_DIR:jedsim>")
