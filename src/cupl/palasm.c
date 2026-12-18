@@ -691,7 +691,8 @@ static void parse_string(pal_t *p, char *rest, int line, const char *line_start)
         fail_at(p, line, col, "STRING %s is declared twice (line %d)", name, p->strings[other].line);
     p->strings = grow(p, p->strings, p->nstrings, &p->strings_cap, sizeof(*p->strings));
     struct pal_string *str = &p->strings[p->nstrings++];
-    strcpy(str->name, name);
+    /* check_name() limits the name to PAL_NAME_MAX - 1 characters */
+    lincupl_strcpy_trunc(str->name, sizeof(str->name), name);
     upper(str->name);
     str->text = dup_text(p, open + 1, (size_t)(close - open - 1));
     str->line = line;
@@ -2155,7 +2156,8 @@ typedef struct {
 
 static void put_n(pal_buffer_t *b, const char *text, size_t n)
 {
-    if (b->length + n + 1 > b->cap) {
+    /* an empty buffer has no text yet: the first call allocates it */
+    if (!b->text || b->length + n + 1 > b->cap) {
         size_t cap = b->cap ? b->cap * 2 : 256;
         while (cap < b->length + n + 1) cap *= 2;
         char *grown = realloc(b->text, cap);
