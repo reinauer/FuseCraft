@@ -834,7 +834,8 @@ static unsigned parse_attrs(parser *p, const char *text)
 {
     static const struct { const char *name; unsigned bit; } k_attrs[] = {
         {"buffer", AA_BUFFER}, {"collapse", AA_COLLAPSE}, {"com", AA_COM}, {"dc", AA_DC},
-        {"invert", AA_INVERT}, {"keep", AA_KEEP}, {"neg", AA_NEG}, {"pos", AA_POS},
+        {"invert", AA_INVERT}, {"keep", AA_KEEP}, {"latch", AA_REG_L}, {"neg", AA_NEG},
+        {"pos", AA_POS},
         {"retain", AA_RETAIN}, {"reg", AA_REG}, {"reg_d", AA_REG | AA_REG_D},
         {"reg_g", AA_REG | AA_REG_G}, {"reg_jk", AA_REG | AA_REG_JK},
         {"reg_sr", AA_REG | AA_REG_SR}, {"reg_t", AA_REG | AA_REG_T}, {"xor", AA_XOR},
@@ -935,6 +936,16 @@ static void declare_signals(parser *p, decl_name *names, int count, int is_node)
     if (is_kw(&p->tok, AK_ISTYPE) && !parse_istype(p, &attrs)) {
         recover(p);
         return;
+    }
+    /* ABEL 3: "x pin 12 = 'com';" gives the attributes after '=' */
+    if (accept_op(p, AO_ASSIGN)) {
+        if (p->tok.type != AT_STRING) {
+            error_at(p, "a string of attributes expected after '='");
+            recover(p);
+            return;
+        }
+        attrs |= parse_attrs(p, p->tok.str);
+        next(p);
     }
     if (!expect_op(p, AO_SEMI, ";")) {
         recover(p);

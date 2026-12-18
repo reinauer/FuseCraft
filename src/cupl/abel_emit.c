@@ -56,6 +56,9 @@ enum {
 /* pin functions of the inputs that a register or latch can store */
 enum { LF_DQ = 23, LF_LQ = 24 };
 
+/* bits of lib_device.inreg */
+enum { IR_DQ = 1, IR_LQ = 2 };
+
 /* polarities of the sum term or register of a macrocell */
 enum { LP_NEG = 1, LP_POS = 2 };
 
@@ -68,8 +71,9 @@ typedef struct {
     uint64_t *fn;               /* per pin or node: LF_* bits */
     unsigned char *pol_com;     /* per pin or node: LP_* bits of the sum term */
     unsigned char *pol_reg;     /* per pin or node: LP_* bits of the register */
-    unsigned char *inreg;       /* per pin: LF_DQ or LF_LQ, the input register or latch */
+    unsigned char *inreg;       /* per pin: IR_* bits, the input register and latch */
     unsigned char *enable;      /* per pin: an output enable pin */
+    unsigned char *array_in;    /* per pin: the pin is an input of the AND array */
     int prom;                   /* a PROM: the enable pin enables when high in CUPL */
 } lib_device;
 
@@ -83,6 +87,7 @@ typedef struct {
     int clock2_from, clock2_to;
     int quadrants;              /* EP1800: a clock pin per quadrant of 12 macrocells */
     int oe_pin;                 /* dedicated output enable of registered outputs */
+    int inclk_pin;              /* the clock of the input registers and latches, 0 none */
     int ar_node, sp_node;       /* nodes of the global reset and preset terms */
     int pal_p;                  /* FAM_PAL: the fixed inverter of the outputs, -1 none */
     int nodes;                  /* buried registers exist at nodes */
@@ -97,7 +102,12 @@ typedef struct {
     int p;                      /* inverter between macrocell and pin */
     int ff;                     /* CE_D, CE_T, CE_J (JK), CE_S (SR) */
     int nonconst_oe;
-    int stored;                 /* an input pin read through its input register */
+    int stored;                 /* an input pin read through its input register or latch:
+                                 * LF_DQ or LF_LQ, 0 none */
+    int via;                    /* the node that names that register, + 1; 0 none */
+    int alias;                  /* a node naming the input register of a pin: the pin + 1 */
+    int xi;                     /* fitted devices: the CUPL register is the complement of the
+                                 * ABEL-HDL Q ('invert') */
     int val[ATG_COUNT];         /* combined ABEL equation per target, -1 none */
     const char *file;           /* first equation, for messages */
     int line;
@@ -157,6 +167,14 @@ static int node_v2500(int n)
 {
     if (n >= 217 && n <= 240) return n - 152;
     return n >= 41 && n <= 64 ? n : 0;
+}
+
+/* GAL6001: ABEL-HDL numbers the eight buried macrocells 26..33, CUPL
+ * 25..32; they are alike.  The input macrocells (nodes 70..89) are the
+ * input registers and latches of their pins: see node_input_registers. */
+static int node_g6001(int n)
+{
+    return n >= 26 && n <= 33 ? n - 1 : 0;
 }
 
 static int node_same(int n)
@@ -226,7 +244,9 @@ static int load_lib_device(const lib_image *li, lib_device *ld)
     ld->pol_reg = calloc((size_t)limit, 1);
     ld->inreg = calloc((size_t)limit, 1);
     ld->enable = calloc((size_t)limit, 1);
-    if (!ld->fn || !ld->pol_com || !ld->pol_reg || !ld->inreg || !ld->enable) return 0;
+    ld->array_in = calloc((size_t)limit, 1);
+    if (!ld->fn || !ld->pol_com || !ld->pol_reg || !ld->inreg || !ld->enable || !ld->array_in)
+        return 0;
     for (unsigned i = 0; i < li->count[7]; i++) {
         const uint8_t *r = li->section[7] + (size_t)i * li->stride[7];
         unsigned pin = rd16(r + 2), fn = r[4], pol = r[5];
@@ -245,8 +265,13 @@ static int load_lib_device(const lib_image *li, lib_device *ld)
         const uint8_t *r = li->section[6] + (size_t)i * li->stride[6];
         unsigned pin = rd16(r + 2);
         if (r[4] == LF_IO && pin >= 1 && (int)pin < limit) ld->fn[pin] |= UINT64_C(1) << LF_IO;
-        if ((r[4] == LF_DQ || r[4] == LF_LQ) && pin >= 1 && (int)pin < limit) ld->inreg[pin] = r[4];
+        if ((r[4] == LF_DQ || r[4] == LF_LQ) && pin >= 1 && (int)pin < limit)
+            ld->inreg[pin] |= r[4] == LF_DQ ? IR_DQ : IR_LQ;
         if (r[5] == LT_ENABLE && pin >= 1 && (int)pin < limit) ld->enable[pin] = 1;
+        /* the true and complement columns of a pin that feeds the array
+         * differ; a dedicated clock pin (EP600) has neither */
+        if (li->stride[6] >= 9 && r[7] != r[8] && pin >= 1 && (int)pin < limit)
+            ld->array_in[pin] = 1;
     }
     return 1;
 }
@@ -259,6 +284,30 @@ static int lib_pin_of_type(const lib_image *li, int type)
         if (r[5] == type || (type == LT_CLOCK && r[5] == LT_CLOCK_INPUT)) return (int)rd16(r + 2);
     }
     return 0;
+}
+
+/* The clock pins of a PAL or IFL device: *out clocks the registers of
+ * the macrocells, *in the input registers and latches.  A clock pin
+ * outside the array is the macrocells' (GAL6001 pin 13); where there are
+ * two, the other one, or a clock pin that feeds the array, is the inputs'
+ * (P19R8R pin 14, GAL6001 pin 1).  0 where the library does not tell. */
+static void lib_clock_pins(const lib_image *li, const lib_device *ld, int *out, int *in)
+{
+    int clocks[4], nclocks = 0, input = 0;
+    for (unsigned i = 0; i < li->count[6]; i++) {
+        const uint8_t *r = li->section[6] + (size_t)i * li->stride[6];
+        int pin = (int)rd16(r + 2);
+        if (pin < 1 || pin > ld->pins) continue;
+        if (r[5] == LT_CLOCK_INPUT && !input) input = pin;
+        if (r[5] != LT_CLOCK) continue;
+        int seen = 0;
+        for (int k = 0; k < nclocks; k++) seen |= clocks[k] == pin;
+        if (!seen && nclocks < 4) clocks[nclocks++] = pin;
+    }
+    *out = lib_pin_of_type(li, LT_CLOCK);
+    if (nclocks == 1 && input && !ld->array_in[clocks[0]]) *out = clocks[0];
+    *in = input ? input : nclocks == 1 ? clocks[0]
+        : nclocks == 2 ? (clocks[0] == *out ? clocks[1] : clocks[0]) : 0;
 }
 
 /* the CUPL extensions (CE_*) of a device fitted by a fitter */
@@ -411,8 +460,9 @@ static int part_number(const char *part, char *out, size_t size, char *property,
 }
 
 /* An ABEL-HDL device name that names a library device differently:
- * P750 and P2500 (ATV750, ATV2500), E0320 (EP320), F82S153 (F153) and
- * MACH215A (MACH215). 0 when it is none of them. */
+ * P750 and P2500 (ATV750, ATV2500), E0320 (EP320), F82S153 (F153),
+ * MACH215A (MACH215), P19L8L (p19l8t) and F6001 (GAL6001). 0 when it is
+ * none of them. */
 static int device_alias(const char *abel, char *out, size_t size)
 {
     char p[64];
@@ -432,6 +482,14 @@ static int device_alias(const char *abel, char *out, size_t size)
         p[n - 1] = '\0';
         return snprintf(out, size, "%s", p) < (int)size;
     }
+    /* the PALs with input latches: ABEL-HDL P19L8L, CUPL p19l8t */
+    if (!strncmp(p, "p19", 3) && n == 6 && (p[3] == 'l' || p[3] == 'r') &&
+        isdigit((unsigned char)p[4]) && p[5] == 'l') {
+        p[5] = 't';
+        return snprintf(out, size, "%s", p) < (int)size;
+    }
+    /* the Lattice GAL6001 */
+    if (!strcmp(p, "f6001")) return snprintf(out, size, "g6001") < (int)size;
     return 0;
 }
 
@@ -458,7 +516,7 @@ static int supported_traits(const char *library, const char *out, dev_traits *t)
                    load_lib_device(&li, &t->lib)) {
             t->family = FAM_LIB;
             t->pal_p = -1;
-            t->clock_pin = lib_pin_of_type(&li, LT_CLOCK);
+            lib_clock_pins(&li, &t->lib, &t->clock_pin, &t->inclk_pin);
             t->oe_pin = lib_pin_of_type(&li, LT_ENABLE);
             /* EP600: pin 1 clocks the macrocells of pins 3..10, pin 13
              * those of pins 15..22; P32R16: pin 36 clocks the registers of
@@ -477,6 +535,7 @@ static int supported_traits(const char *library, const char *out, dev_traits *t)
             t->lib.prom = family == 4;
             if (!strncmp(out, "v750", 4)) t->node = node_v750;
             else if (!strncmp(out, "v2500", 5)) t->node = node_v2500;
+            else if (!strcmp(out, "g6001")) t->node = node_g6001;
             t->nodes = t->node != NULL;
             ok = 1;
         }
@@ -551,6 +610,7 @@ int abel_device_supported(const char *library, const char *device, int *pin_leve
     free(t.lib.pol_reg);
     free(t.lib.inreg);
     free(t.lib.enable);
+    free(t.lib.array_in);
     return ok;
 }
 
@@ -562,6 +622,7 @@ int abel_node_number(const char *device, int n)
         if (n >= 65 && n <= 88) return n + 152;
         return n >= 41 && n <= 64 ? n : 0;
     }
+    if (!strcmp(device, "g6001")) return n >= 25 && n <= 32 ? n + 1 : 0;
     return n;
 }
 
@@ -709,12 +770,145 @@ static int has_io(const emitter *e, int s)
     return pin >= 1 && pin <= ld->pins + ld->nodes && (ld->fn[pin] >> LF_IO & 1);
 }
 
-static void classify(emitter *e)
+/* Does LinCUPL number the pins and nodes that the design leaves without?
+ * On the ATV750 and ATV2500, which ABEL-HDL placed with its own fitter. */
+static int placed(const emitter *e)
+{
+    return e->dev.family == FAM_LIB && (e->dev.node == node_v750 || e->dev.node == node_v2500);
+}
+
+/* Number the pins and nodes of the ATV750 and ATV2500 that the design
+ * leaves without, in the order of their declaration: an output takes the
+ * first free pin with a macrocell that has what it needs (a register, a
+ * sum term), an input the first free pin that only feeds the array and
+ * then a free macrocell pin, and a buried register the first free buried
+ * node (ATV750 26..35, ATV2500 Q2 41..64).  The original fitter may have
+ * placed them otherwise, and it may fit a design this does not. */
+static void assign_pins(emitter *e)
 {
     abel_design *d = e->d;
+    const lib_device *ld = &e->dev.lib;
+    int v750 = e->dev.node == node_v750;
+    if (!placed(e)) return;
+    unsigned char *used = calloc((size_t)ld->pins + 300, 1);
+    if (!used) return;
+    for (int s = 0; s < d->nsigs; s++) {
+        const abel_signal *sg = &d->sigs[s];
+        if (sg->pin > 0 && sg->pin < ld->pins + 300) used[sg->is_node ? ld->pins + sg->pin - 1 : sg->pin] = 1;
+    }
+    const uint64_t macrocell = UINT64_C(1) << LF_NONE | UINT64_C(1) << LF_D;
+    for (int pass = 0; pass < 3; pass++) {
+        for (int s = 0; s < d->nsigs; s++) {
+            abel_signal *sg = &d->sigs[s];
+            sig_info *in = &e->info[s];
+            if (sg->pin || sg->inst || sg->carry) continue;
+            int output = 0;
+            for (int t = 0; t < ATG_COUNT; t++) output |= in->val[t] >= 0;
+            int reg = (sg->attrs & AA_REG) || in->val[ATG_PIN_REG] >= 0 || in->val[AX_D] >= 0 ||
+                      in->val[AX_T] >= 0 || in->val[AX_CLK] >= 0;
+            int pick = 0;
+            if (sg->is_node) {
+                if (pass != 0 || !reg) continue;
+                int first = v750 ? 26 : 41, last = v750 ? 35 : 64;
+                for (int n = first; n <= last && !pick; n++)
+                    if (!used[ld->pins + n - 1]) pick = n;
+                if (pick) used[ld->pins + pick - 1] = 1;
+            } else {
+                if (output != (pass == 0)) continue;
+                for (int pin = 1; pin <= ld->pins && !pick; pin++) {
+                    if (used[pin]) continue;
+                    if (output) {
+                        if ((reg ? ld->pol_reg[pin] : ld->pol_com[pin]) && (ld->fn[pin] & macrocell))
+                            pick = pin;
+                    } else if (ld->array_in[pin] && (pass == 2 || !ld->pol_com[pin])) {
+                        pick = pin;
+                    }
+                }
+                if (pick) used[pick] = 1;
+                else if (!output && pass == 1) continue;  /* an I/O pin in the next pass */
+            }
+            if (!pick) continue;    /* reported with the pins and nodes */
+            sg->pin = pick;
+            abel_warning(e->diag, sg->file, sg->line, "%s placed on %s %d", sg->name,
+                         sg->is_node ? "node" : "pin", pick);
+        }
+    }
+    free(used);
+}
+
+/* The signal that the expression reads plainly at its pin: an input
+ * without equations of its own; -1 otherwise. */
+static int plain_input(const emitter *e, int node)
+{
+    const abel_node *x = abel_net_node(e->net, node);
+    if (x->op != AN_REF || (x->b != AX_NONE && x->b != AX_PIN)) return -1;
+    const abel_signal *sg = &e->d->sigs[x->a];
+    if (sg->is_node || sg->active_low) return -1;
+    for (int t = 0; t < ATG_COUNT; t++)
+        if (e->info[x->a].val[t] >= 0) return -1;
+    return x->a;
+}
+
+/* Input registers and latches written as nodes (P19L8R `node 29..36`,
+ * the GAL6001 ILMC and IOLMC nodes 70..89): a node whose .D is an input
+ * pin with an input register, clocked (.CLK) or enabled (.LE, .LH) by the
+ * input clock pin, is that pin's input register or latch.  The node
+ * number does not matter: the D input names the register. */
+static void node_input_registers(emitter *e)
+{
+    abel_design *d = e->d;
+    if (e->dev.family != FAM_LIB) return;
     for (int s = 0; s < d->nsigs; s++) {
         sig_info *in = &e->info[s];
         abel_signal *sg = &d->sigs[s];
+        if (!sg->is_node || sg->active_low) continue;
+        int data = in->val[AX_D];
+        int latch = in->val[AX_LE] >= 0 || in->val[AX_LH] >= 0;
+        int clock = latch ? (in->val[AX_LH] >= 0 ? in->val[AX_LH] : in->val[AX_LE]) : in->val[AX_CLK];
+        if (data < 0 || clock < 0) continue;
+        int other = 0;
+        for (int t = 0; t < ATG_COUNT; t++)
+            if (in->val[t] >= 0 && t != AX_D && t != AX_CLK && t != AX_LE && t != AX_LH) other = 1;
+        if (other || (latch && in->val[AX_CLK] >= 0) || (in->val[AX_LE] >= 0 && in->val[AX_LH] >= 0))
+            continue;
+        int p = plain_input(e, data);
+        int pin = p >= 0 ? d->sigs[p].pin : 0;
+        unsigned bit = latch ? IR_LQ : IR_DQ;
+        if (pin < 1 || pin > e->dev.lib.pins || !(e->dev.lib.inreg[pin] & bit)) continue;
+        int c = plain_input(e, clock);
+        if (e->dev.inclk_pin && (c < 0 || d->sigs[c].pin != e->dev.inclk_pin)) {
+            /* a buried register that stores the pin (GAL6001) */
+            if (e->dev.nodes) continue;
+            abel_error(e->diag, sg->file, sg->line,
+                       "%s: the input %s of pin %d is %s by pin %d", sg->name,
+                       latch ? "latch" : "register", pin, latch ? "enabled" : "clocked",
+                       e->dev.inclk_pin);
+            continue;
+        }
+        if (e->info[p].via) {
+            abel_error(e->diag, sg->file, sg->line,
+                       "%s and %s both name the input register of pin %d", sg->name,
+                       d->sigs[e->info[p].via - 1].name, pin);
+            continue;
+        }
+        e->info[p].stored = latch ? LF_LQ : LF_DQ;
+        e->info[p].via = s + 1;
+        in->alias = p + 1;
+        for (int t = 0; t < ATG_COUNT; t++) in->val[t] = -1;
+    }
+}
+
+static void classify(emitter *e)
+{
+    abel_design *d = e->d;
+    node_input_registers(e);
+    for (int s = 0; s < d->nsigs; s++) {
+        sig_info *in = &e->info[s];
+        abel_signal *sg = &d->sigs[s];
+        if (in->alias) {
+            in->role = ROLE_UNUSED;
+            continue;
+        }
         int any = 0, reg = 0, latch = 0, com = in->val[ATG_PIN_COM] >= 0;
         for (int t = 0; t < ATG_COUNT; t++) {
             if (in->val[t] < 0) continue;
@@ -737,8 +931,8 @@ static void classify(emitter *e)
                 int fn = e->dev.family == FAM_LIB && pin >= 1 && pin <= e->dev.lib.pins
                              ? e->dev.lib.inreg[pin] : 0;
                 int want = sg->attrs & (AA_REG_L | AA_REG_G) ? LF_LQ : LF_DQ;
-                if (fn == want)
-                    in->stored = 1;
+                if (fn & (want == LF_LQ ? IR_LQ : IR_DQ))
+                    in->stored = want;
                 else if (pin)
                     abel_error(e->diag, sg->file, sg->line,
                                "%s: pin %d of this device has no input %s", sg->name, pin,
@@ -791,8 +985,13 @@ static void classify(emitter *e)
         /* polarity */
         int programmable = 1;
         if (e->dev.family == FAM_F150X || e->dev.family == FAM_CPLD) {
+            /* the CUPL variable is the pin; 'invert' on a register puts an
+             * inverter between Q and the pin, which .D, .Q, .AR and .AP
+             * see: the CUPL register then holds the complement of Q */
             programmable = 0;
             in->p = 0;
+            in->xi = (in->role == ROLE_REG || in->role == ROLE_LATCH) && !sg->is_node &&
+                     (sg->attrs & AA_INVERT) != 0;
         } else if ((e->dev.family == FAM_G16V8 || e->dev.family == FAM_G20V8) &&
                    in->role != ROLE_COM && in->role != ROLE_INTERMEDIATE) {
             programmable = 0;
@@ -838,30 +1037,36 @@ static int next_state(emitter *e, int s)
     sig_info *in = &e->info[s];
     abel_signal *sg = &e->d->sigs[s];
     abel_net *n = e->net;
-    int q = leaf(e, s, CX_VAR, 0);
+    /* the ABEL-HDL Q; the CUPL register is its complement where xi */
+    int q = leaf(e, s, CX_VAR, in->xi);
+    int r;
     /* := gives the next value at the pin, whatever the flip-flop */
     if (in->val[ATG_PIN_REG] >= 0)
         return abel_n_xor(n, cupl_of(e, in->val[ATG_PIN_REG]), sg->active_low ^ in->p);
     switch (in->ff) {
     case CE_T:
-        return abel_n_xor(n, in->val[AX_T] >= 0 ? cupl_of(e, in->val[AX_T]) : 0, q);
+        r = abel_n_xor(n, in->val[AX_T] >= 0 ? cupl_of(e, in->val[AX_T]) : 0, q);
+        break;
     case CE_J: {
         int j = in->val[AX_J] >= 0 ? cupl_of(e, in->val[AX_J]) : 0;
         int k = in->val[AX_K] >= 0 ? cupl_of(e, in->val[AX_K]) : 0;
         /* one statement per node: see abel_n_mux */
         int set = abel_n_and(n, j, abel_n_not(n, q));
         int hold = abel_n_and(n, abel_n_not(n, k), q);
-        return abel_n_or(n, set, hold);
+        r = abel_n_or(n, set, hold);
+        break;
     }
     case CE_S: {
         int set = in->val[AX_S] >= 0 ? cupl_of(e, in->val[AX_S]) : 0;
         int rst = in->val[AX_R] >= 0 ? cupl_of(e, in->val[AX_R]) : 0;
-        return abel_n_or(n, set, abel_n_and(n, abel_n_not(n, rst), q));
+        r = abel_n_or(n, set, abel_n_and(n, abel_n_not(n, rst), q));
+        break;
     }
     default:
-        if (in->val[AX_D] >= 0) return cupl_of(e, in->val[AX_D]);
-        return 0;
+        r = in->val[AX_D] >= 0 ? cupl_of(e, in->val[AX_D]) : 0;
+        break;
     }
+    return abel_n_xor(n, r, in->xi);
 }
 
 static int inline_value(emitter *e, int s, int ext)
@@ -879,6 +1084,7 @@ static int inline_value(emitter *e, int s, int ext)
         r = next_state(e, s);
         /* .COM is the next value at the pin */
         if (ext == AX_COM) r = abel_n_xor(e->net, r, in->p ^ sg->active_low);
+        else r = abel_n_xor(e->net, r, in->xi);    /* .D: the next Q */
     } else {
         r = in->val[ATG_PIN_COM] >= 0 ? cupl_of(e, in->val[ATG_PIN_COM]) : 0;
     }
@@ -893,6 +1099,14 @@ static int ref_of(emitter *e, int s, int ext)
     int al = sg->active_low;
     const char *where_file = e->d->ctx.file;
     int where_line = e->d->ctx.line;
+    if (in->alias) {
+        /* a node that names the input register of a pin */
+        if (ext == AX_NONE || ext == AX_Q || ext == AX_FB) return leaf(e, in->alias - 1, CX_DQ, 0);
+        abel_error(e->diag, where_file, where_line, "%s is the input %s of pin %d; it has no .%s",
+                   sg->name, e->info[in->alias - 1].stored == LF_LQ ? "latch" : "register",
+                   e->d->sigs[in->alias - 1].pin, abel_ext_name(ext));
+        return 0;
+    }
     switch (in->role) {
     case ROLE_UNUSED:
         if (sg->port)
@@ -904,6 +1118,13 @@ static int ref_of(emitter *e, int s, int ext)
                        sg->name);
         return 0;
     case ROLE_INPUT:
+        if (in->via && (ext == AX_NONE || ext == AX_PIN || ext == AX_Q)) {
+            abel_error(e->diag, where_file, where_line,
+                       "%s: pin %d is read through its input %s %s; the device cannot also read "
+                       "it directly", sg->name, sg->pin, in->stored == LF_LQ ? "latch" : "register",
+                       e->d->sigs[in->via - 1].name);
+            return 0;
+        }
         if (in->stored && (ext == AX_NONE || ext == AX_Q)) return leaf(e, s, CX_DQ, 0);
         if (ext == AX_NONE || ext == AX_PIN) return leaf(e, s, CX_VAR, 0);
         abel_error(e->diag, where_file, where_line, "%s is an input; it has no .%s", sg->name,
@@ -924,7 +1145,7 @@ static int ref_of(emitter *e, int s, int ext)
     default:    /* register or latch */
         switch (ext) {
         case AX_Q:
-            return leaf(e, s, CX_VAR, al);
+            return leaf(e, s, CX_VAR, al ^ in->xi);
         case AX_FB:
             return leaf(e, s, CX_VAR, in->p ^ al);
         case AX_NONE:
@@ -1131,6 +1352,12 @@ static void register_outputs(emitter *e, out_list *l, int s)
         int sp = in->val[AX_SP] >= 0 ? cupl_of(e, in->val[AX_SP]) : 0;
         if (re_sync) sr = abel_n_or(n, sr, cupl_of(e, in->val[AX_RE]));
         if (pr_sync) sp = abel_n_or(n, sp, cupl_of(e, in->val[AX_PR]));
+        if (in->xi) {
+            /* they act on Q, the complement of the CUPL register */
+            int t = sr;
+            sr = sp;
+            sp = t;
+        }
         if (in->val[AX_CLR] >= 0) {
             int v = cupl_of(e, in->val[AX_CLR]);
             if (qinv) sp = abel_n_or(n, sp, v);
@@ -1195,9 +1422,14 @@ static void register_outputs(emitter *e, out_list *l, int s)
     /* clock */
     if (in->val[AX_CLK] >= 0) {
         /* a macrocell with a clock term takes the clock there, also from
-         * the clock pin (ATV750B/C), except on the EP1800, whose quadrant
-         * clock pins leave the term to the output enable */
-        int clock = has_ext(e, s, CE_CK) && !e->dev.quadrants ? 0 : clock_pin_of(e, s);
+         * the clock pin where that feeds the array (ATV750B/C), except on
+         * the EP1800, whose quadrant clock pins leave the term to the
+         * output enable; a clock pin outside the array (EP600) clocks its
+         * registers directly */
+        int clock = clock_pin_of(e, s);
+        int dedicated = clock && e->dev.family == FAM_LIB && clock <= e->dev.lib.pins &&
+                        !e->dev.lib.array_in[clock];
+        if (has_ext(e, s, CE_CK) && !e->dev.quadrants && !dedicated) clock = 0;
         if (e->dev.family == FAM_LIB && clock &&
             is_pin_signal(e, in->val[AX_CLK], clock, 0)) {
             /* the register's dedicated clock pin */
@@ -1230,6 +1462,11 @@ static void register_outputs(emitter *e, out_list *l, int s)
     if (in->val[AX_RE] >= 0 && !re_sync) ar = abel_n_or(n, ar, cupl_of(e, in->val[AX_RE]));
     if (in->val[AX_AP] >= 0) ap = abel_n_or(n, ap, cupl_of(e, in->val[AX_AP]));
     if (in->val[AX_PR] >= 0 && !pr_sync) ap = abel_n_or(n, ap, cupl_of(e, in->val[AX_PR]));
+    if (in->xi) {
+        int t = ar;
+        ar = ap;
+        ap = t;
+    }
     if (in->val[AX_ACLR] >= 0) {
         int v = cupl_of(e, in->val[AX_ACLR]);
         if (qinv) ap = abel_n_or(n, ap, v);
@@ -1351,6 +1588,9 @@ static void build_outputs(emitter *e, out_list *l)
                     abel_error(e->diag, sg->file, sg->line,
                                "%s: node %d is not a buried register of this device", sg->name,
                                sg->pin);
+                else if (placed(e))
+                    abel_error(e->diag, sg->file, sg->line,
+                               "%s: no buried register of this device is left for it", sg->name);
                 else
                     abel_error(e->diag, sg->file, sg->line,
                                "%s needs a node number on this device (only fitted devices "
@@ -1432,7 +1672,7 @@ static void write_leaf(emitter *e, int node)
         snprintf(buf, sizeof(buf), "%s%s", e->d->sigs[x->a].cname,
                  x->b == CX_IO ? ".io"
                  : x->b != CX_DQ ? ""
-                 : e->dev.lib.inreg[cupl_pin(e, &e->d->sigs[x->a])] == LF_LQ ? ".lq" : ".dq");
+                 : e->info[x->a].stored == LF_LQ ? ".lq" : ".dq");
     } else {
         snprintf(buf, sizeof(buf), "%s", x->op == AN_ONE ? "'b'1" : "'b'0");
     }
@@ -1525,6 +1765,10 @@ static int write_pins(emitter *e)
             fprintf(e->out, "PIN %d = %s%s;\n", sg->pin, inv, sg->cname);
         } else if (e->dev.fitter) {
             fprintf(e->out, "PIN = %s%s;\n", inv, sg->cname);
+        } else if (placed(e)) {
+            abel_error(e->diag, sg->file, sg->line,
+                       "%s: no pin of this device is left that can take it", sg->name);
+            ok = 0;
         } else {
             abel_error(e->diag, sg->file, sg->line,
                        "%s needs a pin number on this device (only fitted devices place pins "
@@ -1782,6 +2026,7 @@ int abel_emit(abel_design *d, const char *library, const char *device, const cha
     }
     make_names(&e);
     if (!combine(&e)) goto done;
+    assign_pins(&e);
     classify(&e);
     build_outputs(&e, &l);
     for (int i = 0; i < l.n; i++)
@@ -1829,6 +2074,7 @@ done:
     free(e.dev.lib.pol_reg);
     free(e.dev.lib.inreg);
     free(e.dev.lib.enable);
+    free(e.dev.lib.array_in);
     free(e.memo);
     free(e.refs);
     free(e.tmp);

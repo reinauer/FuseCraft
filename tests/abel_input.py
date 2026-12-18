@@ -953,16 +953,169 @@ test_vectors ([d, en, c0, c1, c2, c3] -> [q0, q1, q2, q3, p0])
  [1, 0, 0, 0, 0, 0] -> [1, 1, 1, .Z., 1];
 end
 """, '-j', None),
-    # a pin without a number on a device that is not fitted is reported
-    # once, without errors about the macrocell it does not have
+    # pins and buried registers without numbers on the ATV750 and ATV2500
+    # are placed in the order of their declaration
     ('p750 unnumbered', """module u
 device 'P750';
-clk, a pin 1, 2;
+clk, a, b pin;
+q, y pin istype 'reg';
+r node istype 'reg';
+equations
+r := a; r.clk = clk;
+q := r; q.clk = clk;
+y := b & q; y.clk = clk;
+test_vectors ([clk, a, b] -> [q, y])
+ [.C., 1, 1] -> [.X., .X.];
+ [.C., 0, 1] -> [1, .X.];
+ [.C., 0, 1] -> [0, 1];
+ [.C., 0, 1] -> [0, 0];
+end
+""", '-j', None),
+    # ... until the device has no pin left that could take one; the
+    # message does not blame the clock input of a macrocell
+    ('p750 full', """module u
+device 'P750';
+clk, a pin;
+q0..q10 pin istype 'reg';
+equations
+[q0..q10] := a; [q0..q10].clk = clk;
+end
+""", '-j', 'q10: no pin of this device is left that can take it'),
+    # a pin without a number on another device that is not fitted
+    ('p16r4 unnumbered', """module u
+device 'P16R4';
+a pin 2;
 q pin istype 'reg';
 equations
-q := a; q.clk = clk;
+q := a;
 end
 """, '-j', 'q needs a pin number on this device'),
+    # input latches: P19L8L is the CUPL p19l8t; the latch holds while its
+    # enable pin is high
+    ('p19l8l', """module lat
+device 'P19L8L';
+le, oe, d pin 14, 13, 2;
+y pin 15;
+d istype 'latch';
+equations
+y = d; y.oe = !oe;
+test_vectors ([le, oe, d] -> y)
+ [0, 0, 1] -> 1;
+ [0, 0, 0] -> 0;
+ [1, 0, 1] -> 0;
+ [0, 0, 1] -> 1;
+ [0, 1, 1] -> .Z.;
+end
+""", '-j', None),
+    # an input register written as a node: the D input names the pin
+    ('p19l8r node', """module nreg
+device 'P19L8R';
+ck, oe, d pin 14, 13, 2;
+y pin 15;
+q node 29 istype 'reg_d';
+equations
+q.d = d; q.clk = ck;
+y = q.q; y.oe = !oe;
+test_vectors ([ck, oe, d] -> [q, y])
+ [.C., 0, 1] -> [1, 1];
+ [0, 0, 0] -> [1, 1];
+ [.C., 0, 0] -> [0, 0];
+end
+""", '-j', None),
+    ('p19r8r node clock', """module nreg
+device 'P19R8R';
+clk, d pin 1, 2;
+y pin 15;
+q node 29 istype 'reg_d';
+equations
+q.d = d; q.clk = clk;
+y := q.q; y.clk = clk;
+end
+""", '-j', 'q: the input register of pin 2 is clocked by pin 14'),
+    ('p19l8r node and pin', """module nreg
+device 'P19L8R';
+ck, d pin 14, 2;
+y, z pin 15, 16;
+q node 29 istype 'reg_d';
+equations
+q.d = d; q.clk = ck;
+y = q; z = d;
+end
+""", '-j', 'd: pin 2 is read through its input register q'),
+    # GAL6001 (F6001): input latches as nodes (the input macrocells of
+    # pins 2..11 are latched all or none; transparent while ICLK is high),
+    # the output clock pin 13 and a product-term clock, a buried register
+    ('f6001', """module g6
+device 'F6001';
+iclk, a, b, ptc, oclk pin 1, 2, 3, 4, 13;
+y, q, p, s pin 22, 21, 20, 19;
+la node 70 istype 'reg_d';
+lb node 71 istype 'reg_d';
+r node 28 istype 'reg_d';
+q, p, s istype 'reg_d,buffer';
+equations
+la.d = a; la.lh = iclk;
+lb.d = b; lb.lh = iclk;
+y = la.q & lb.q;
+q := la.q; q.clk = oclk;
+p := lb.q; p.clk = ptc;
+r := la.q; r.clk = oclk;
+s := r; s.clk = oclk;
+test_vectors ([iclk, a, b, ptc, oclk] -> [y, q, p, s])
+ [1, 1, 1, 0, 0] -> [1, .X., .X., .X.];
+ [0, 0, 1, 0, 0] -> [1, .X., .X., .X.];
+ [1, 0, 1, 0, 0] -> [0, .X., .X., .X.];
+ [1, 1, 0, 0, 0] -> [0, .X., .X., .X.];
+ [1, 1, 0, .C., .C.] -> [0, 1, 0, .X.];
+ [1, 0, 1, 0, 0] -> [0, 1, 0, .X.];
+ [1, 0, 1, 0, .C.] -> [0, 0, 0, 1];
+ [1, 0, 1, 0, .C.] -> [0, 0, 0, 0];
+ [1, 0, 1, .C., 0] -> [0, 0, 1, 0];
+end
+""", '-j', None),
+    # EP600: pin 1 clocks the registers of pins 3..10 and pin 13 those of
+    # 15..22 directly; neither clock pin feeds the array
+    ('ep600', """module e6
+device 'E0600';
+c1, c2, a pin 1, 13, 2;
+q1, q2 pin 3, 15 istype 'reg';
+equations
+q1 := a; q1.clk = c1;
+q2 := !a; q2.clk = c2;
+test_vectors ([c1, c2, a] -> [q1, q2])
+ [.C., .C., 1] -> [1, 0];
+ [.C., 0, 0] -> [0, 0];
+ [0, .C., 0] -> [0, 1];
+end
+""", '-j', None),
+    # 'invert' on a register of a fitted device puts an inverter between
+    # Q and the pin
+    ('mach invert', """module mi
+device 'MACH215A';
+a, ck, s pin;
+f pin istype 'reg_d,invert';
+g, h pin;
+equations
+f.d = a; f.clk = ck; f.ap = s;
+g = f.q; h = f.pin;
+test_vectors ([a, ck, s] -> [f, g, h])
+ [0, 0, 1] -> [0, 1, 0];
+ [0, .C., 0] -> [1, 0, 1];
+ [1, .C., 0] -> [0, 1, 0];
+end
+""", '-j', None),
+    # ABEL 3 gives the attributes of a pin after '='
+    ('abel3 attributes', """module a3
+device 'P16L8';
+a, b pin 2, 3;
+!y pin 19 = 'com';
+equations
+y = a & b;
+test_vectors ([a, b] -> y)
+ [1, 1] -> 1;
+ [0, 1] -> 0;
+end
+""", '-j', None),
 ]
 
 

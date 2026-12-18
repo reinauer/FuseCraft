@@ -28,17 +28,27 @@ and the GAL and ATF names of these devices select <tt>g16v8</tt>,
 <tt>g20v8</tt> and <tt>g22v10</tt>; any CUPL device name may be given as
 it is, for example <tt>device 'f1504plcc44';</tt>.  <tt>P750</tt> and
 <tt>P2500</tt> select the ATV750 and ATV2500, <tt>E0320</tt> the EP320,
-<tt>F82S153</tt> the F153 and <tt>MACH215A</tt> the MACH215.  The PALs,
+<tt>F82S153</tt> the F153, <tt>MACH215A</tt> the MACH215, <tt>P19L8L</tt>
+the p19l8t (input latches) and <tt>F6001</tt> the GAL6001.  The PALs,
 EPLDs and IFL devices of the library outside the GAL families take what
 the library gives each pin: its polarity, product term clocks, resets
 and enables.  The buried registers of the ATV750 are nodes 26 to 35,
 those of the ATV2500 nodes 217 to 240 and 41 to 64; the global reset and
-preset of the 22V10 are nodes 25 and 26, or 29 and 30 in PLCC.  The
+preset of the 22V10 are nodes 25 and 26, or 29 and 30 in PLCC; the
+buried macrocells of the GAL6001 nodes 26 to 33.  Pins and buried
+registers of the ATV750 and ATV2500 without a number are placed in the
+order of their declaration, with a warning naming each place.  The
 PALs with shared terms (<tt>P20RS8</tt>, <tt>P32R16</tt>) and the PROMs
 (<tt>RA5P8</tt> ..., compiled with <tt>-h</tt>; the enable pin enables
 when low) are supported too.  An input pin declared
 <tt>istype 'reg'</tt> on the P19R8R or P19L8R is read through its input
-register.</p>
+register, one declared <tt>istype 'latch'</tt> on the P19L8L through its
+input latch.  An input register or latch may also be a node whose
+<tt>.D</tt> is the input pin and whose <tt>.CLK</tt> (<tt>.LE</tt>,
+<tt>.LH</tt> for a latch) is the input clock pin; the node number does
+not matter.  <tt>istype 'invert'</tt> on a register of the ATF150x,
+XC9500, MACH and ispMACH 4000 puts an inverter between the register and
+the pin.</p>
 
 <pre>module counter
 title '4-bit counter'
