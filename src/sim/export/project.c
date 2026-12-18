@@ -1347,14 +1347,18 @@ int sim_isplever_project(const char *dest, const char *path, const char *library
         if (!strcmp(what, "pull-up") && (!pulled || pulled == pulls)) options.items[i].carried = 1;
         if (!strcmp(what, "slew") && (!slow || slow == outputs)) options.items[i].carried = 1;
     }
-    sim_option_t *y1 = sim_option_find(&options, "y1-reset");
+    sim_option_t *y1 = sim_option_find(&options, "y1-reset"), *y2 = sim_option_find(&options, "y2-input");
     if (y1) y1->carried = 1;
+    /* The 1016 Y2 pin is also the ISP clock: an input there needs
+     * ISP_EXCEPT_Y2. */
+    if (y2) y2->carried = 1;
     sim_option_t *security = sim_option_find(&options, "security");
     if (security) security->carried = 1;
     if (ok) {
         snprintf(text, sizeof(text),
-                 "PART\t\t\t%s\nISP\t\t\tON\nISP_EXCEPT_Y2\tOFF\nY1_AS_RESET\t\t%s\nPULL\t\t\t%s\n"
+                 "PART\t\t\t%s\nISP\t\t\tON\nISP_EXCEPT_Y2\t%s\nY1_AS_RESET\t\t%s\nPULL\t\t\t%s\n"
                  "SLOWSLEW\t\t%s\nSECURITY\t\t%s\nUSE_GLOBAL_RESET\tON\n", part,
+                 y2 && !strcmp(y2->value, "on") ? "ON" : "OFF",
                  y1 && !strcmp(y1->value, "off") ? "OFF" : "ON", !pulls || pulled * 2 >= pulls ? "UP" : "OFF",
                  outputs && slow * 2 > outputs ? "ON" : "OFF",
                  security && !strcmp(security->value, "on") ? "ON" : "OFF");

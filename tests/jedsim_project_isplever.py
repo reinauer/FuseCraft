@@ -90,6 +90,9 @@ def main(bindir, root):
             k, v = locks.get(f'P{pin}', (None, None))
             check(k == kind and (re.fullmatch(r'[A-Z]+\d+', v) if balls else v == str(pin)), (part, pin, xpn))
         check('Y1_AS_RESET' in par and 'SECURITY\t\tOFF' in par, par)
+        # The register maps leave the 1016 Y2 pin (the ISP clock) unused.
+        check('ISP_EXCEPT_Y2\tOFF' in par, par)
+        check(('y2-input' in manifest['options']) == part.startswith('1016'), manifest['options'])
         check('security' not in manifest['not carried'], manifest)
 
     # Without a speed grade in the map: the slowest, with a note; -d
