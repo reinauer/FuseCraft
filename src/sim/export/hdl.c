@@ -278,6 +278,70 @@ static void write_hdl(FILE *f, const graph_t *g, int vhdl, int native, const uns
     fputs(vhdl ? "end rtl;\n" : "endmodule\n", f);
 }
 
+/* The package pin a control comes from through wires and inverters, or 0. */
+static unsigned control_pin(const graph_t *g, unsigned id)
+{
+    for (unsigned depth = 0; id < g->count && depth < 64; depth++) {
+        net_t n = g->nets[id];
+        if (n.op == G_PAD) return n.a;
+        if (n.op != G_WIRE && n.op != G_NOT) return 0;
+        id = n.a;
+    }
+    return 0;
+}
+
+/* The state is read by logic: a gate, a control or data input of
+ * storage, or the pad of another cell takes it through wires and
+ * inverters. Its own pad does not count. */
+static int fed_back(const graph_t *g, const storage_t *self)
+{
+    unsigned q = self->q;
+    unsigned char *alias = calloc(g->count, 1);
+    if (!alias) return 0;
+    alias[q] = 1;
+    for (int changed = 1; changed;) {
+        changed = 0;
+        for (unsigned i = 0; i < g->count; i++) {
+            net_t n = g->nets[i];
+            if (!alias[i] && (n.op == G_WIRE || n.op == G_NOT) && n.a < g->count && alias[n.a])
+                alias[i] = changed = 1;
+        }
+    }
+    int read = 0;
+    for (unsigned i = 0; i < g->count && !read; i++) {
+        net_t n = g->nets[i];
+        if (n.op == G_AND || n.op == G_OR || n.op == G_XOR)
+            read = (n.a < g->count && alias[n.a]) || (n.b < g->count && alias[n.b]);
+    }
+    for (unsigned i = 0; i < g->nregs && !read; i++) {
+        const storage_t *r = &g->regs[i];
+        if (!r->q) continue;
+        unsigned in[] = {r->data, r->clock, r->enable, r->clear, r->preset, r->sync_set};
+        for (size_t k = 0; k < sizeof(in) / sizeof(*in); k++)
+            if (in[k] < g->count && alias[in[k]]) read = 1;
+    }
+    for (unsigned i = 1; i <= g->npins && !read; i++) {
+        const pad_t *p = &g->pins[i];
+        if (p->output && p->cell[0] && self->cell[0] && p->drive < g->count && alias[p->drive] &&
+            strcmp(p->cell, self->cell))
+            read = 1;
+    }
+    free(alias);
+    return read;
+}
+
+static void put_cell(FILE *f, const char *cell)
+{
+    if (cell[0]) fprintf(f, ",\"cell\":\"%s\"", cell);
+}
+
+/* "clock_pin":n and the like, for controls that come straight from a pin. */
+static void put_control(FILE *f, const graph_t *g, const char *key, unsigned id)
+{
+    unsigned pin = id > 1 ? control_pin(g, id) : 0;
+    if (pin) fprintf(f, ",\"%s_pin\":%u", key, pin);
+}
+
 static void write_json(FILE *f, const graph_t *g)
 {
     static const char *const kinds[] = {
@@ -291,9 +355,12 @@ static void write_json(FILE *f, const graph_t *g)
         const pad_t *p = &g->pins[i];
         if (!p->input && !p->output) continue;
         fprintf(f, "%s\n{\"pin\":%u,\"name\":\"%s\",\"read\":%d,\"output\":%d,"
-                "\"data\":%u,\"enable\":%u,\"open_drain\":%d,\"termination\":%d,\"active_low_label\":%d,\"ball\":\"%s\"%s}",
+                "\"data\":%u,\"enable\":%u,\"open_drain\":%d,\"termination\":%d,\"active_low_label\":%d,\"ball\":\"%s\"%s",
                 first ? "" : ",", i, p->name, p->input, p->output, p->drive, p->enable,
                 p->drain, p->termination, p->label_low, p->ball, p->slow ? ",\"slew\":\"slow\"" : "");
+        put_cell(f, p->cell);
+        if (p->output) put_control(f, g, "enable", p->enable);
+        fputc('}', f);
         first = 0;
     }
     fputs("],\"nodes\":[", f);
@@ -308,10 +375,17 @@ static void write_json(FILE *f, const graph_t *g)
         if (!r->q) continue;
         fprintf(f, "%s\n{\"id\":%u,\"q\":%u,\"data\":%u,\"clock\":%u,\"enable\":%u,"
                 "\"clear\":%u,\"preset\":%u,\"sync_set\":%u,\"initial\":%s,"
-                "\"toggle\":%d,\"latch\":%d,\"reset_first\":%d%s}", first ? "" : ",",
+                "\"toggle\":%d,\"latch\":%d,\"reset_first\":%d%s", first ? "" : ",",
                 i, r->q, r->data, r->clock, r->enable, r->clear, r->preset, r->sync_set,
                 r->init == SIM_SEQ_X ? "\"X\"" : r->init ? "1" : "0",
                 r->toggle, r->latch, r->reset_first, r->dual ? ",\"dual_edge\":1" : "");
+        put_cell(f, r->cell);
+        put_control(f, g, "clock", r->clock);
+        put_control(f, g, "enable", r->enable);
+        put_control(f, g, "clear", r->clear);
+        put_control(f, g, "preset", r->preset);
+        put_control(f, g, "sync_set", r->sync_set);
+        fprintf(f, ",\"feedback\":%d}", fed_back(g, r));
         first = 0;
     }
     fputs("]}\n", f);

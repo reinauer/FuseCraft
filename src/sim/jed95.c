@@ -1615,6 +1615,7 @@ void jed95_graph(graph_t *g)
         const xmc_t *m = &chip->mc[chip->pin_mc[pin]];
         p->drive = m->iob_gnd ? 0 : m->out;
         p->enable = m->iob_gnd ? 1 : m->oe;
+        snprintf(p->cell, sizeof(p->cell), "FB%d_%d", m->fb + 1, m->mc + 1);
     }
     for (int i = 0; i < count; i++) {
         const xmc_t *m = &chip->mc[i];
@@ -1624,5 +1625,6 @@ void jed95_graph(graph_t *g)
             .clear = m->clear, .preset = m->preset, .toggle = m->toggle,
             .init = m->init, .reset_first = 1
         };
+        snprintf(g->regs[i].cell, sizeof(g->regs[i].cell), "FB%d_%d", m->fb + 1, m->mc + 1);
     }
 }

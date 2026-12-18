@@ -1903,6 +1903,8 @@ void jed4k_graph(graph_t *g)
         p->drive = (unsigned)io->out;
         p->enable = (unsigned)io->oe;
         p->drain = io->drain;
+        /* The bypass modes drive the pad from the cluster of its own cell. */
+        mc_name(io->source >= 0 ? io->source : chip->pin_cell[pin], p->cell, sizeof(p->cell));
     }
     for (int i = 0; i < chip->n_regs; i++) {
         const xreg_t *m = &chip->reg[i];
@@ -1913,5 +1915,7 @@ void jed4k_graph(graph_t *g)
             .preset = (unsigned)m->preset, .toggle = m->toggle, .latch = m->latch,
             .init = m->init == LV_HIGH, .reset_first = 1
         };
+        if (m->cell >= 0) mc_name(m->cell, g->regs[i].cell, sizeof(g->regs[i].cell));
+        else snprintf(g->regs[i].cell, sizeof(g->regs[i].cell), "IN%d", m->pin);
     }
 }

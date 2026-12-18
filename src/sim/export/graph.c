@@ -130,6 +130,9 @@ void graph_from_equations(graph_t *g, const sim_equations_t *e)
                 g->pins[s->pin].enable = 1;
             }
         }
+        /* A buried node the decoder named is the cell that holds it. */
+        if (!pad && !s->named && s->role == SIM_EQ_NODE)
+            snprintf(g->regs[i].cell, sizeof(g->regs[i].cell), "%s", s->name);
         g->regs[i].enable = 1;
         g->regs[i].reset_first = strncmp(e->device, "epm5", 4) && strncmp(e->device, "epm9320", 7);
     }
