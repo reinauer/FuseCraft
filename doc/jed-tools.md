@@ -2477,12 +2477,15 @@ of the outputs that are driven by a constant, if those agree, and is
 `ON` otherwise. Each other cell gets `MAX7000_INDIVIDUAL_TURBO_BIT`
 (`ON` or `OFF`). Quartus II takes that assignment for a register or a
 kept node, but not for a pin or a constant. So the assignment names the
-register that drives the pin, or else the net that drives the pin,
+register in the pin's own cell, or else the net that drives the pin,
 which the HDL marks with the `keep` attribute, and
-`MAX7000_IGNORE_LCELL_BUFFERS OFF` keeps it as a cell. Quartus II may
-still put a register in a buried cell that feeds a separate pin cell;
-that pin cell then keeps the global setting, and `validate.py` reports
-the pin's power mode as a difference.
+`MAX7000_IGNORE_LCELL_BUFFERS OFF` keeps it as a cell. A register of
+another cell (one register driving two pins, say) reaches the pin
+through a cell that only repeats it, with a turbo bit of its own, so
+such a pin gets the kept net too. Quartus II may still put a register
+in a buried cell that feeds a separate pin cell; that pin cell then
+keeps the global setting, and `validate.py` reports the pin's power
+mode as a difference.
 
 Quartus II 13.0 SP1 accepted each of these assignment names and
 values. Round trips through it reproduce the options of the original.
