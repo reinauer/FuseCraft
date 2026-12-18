@@ -5,8 +5,9 @@
 Every entry of the installed share/lincupl must be one that LinCUPL makes
 or bundles (ALLOWED), and no file may come from WinCUPL (tools/vendor_data.py),
 even when wincupl-extract-data has filled share/lincupl of the source tree.
-In a build without debug information, LinCUPL and LinSim may not hold the
-path of the source tree (tools/source_paths.py).
+In a build without debug information, no installed program may hold the
+path of the source tree (tools/source_paths.py), except, where the compiler
+cannot map __FILE__ (MSVC), the programs that link espresso.
 
 usage: package_contents.py BUILD_DIR [CONFIG]
 """
@@ -56,14 +57,18 @@ def main():
         digests = vendor_data.local_digests()
         found = vendor_data.find(prefix, digests)
         assert not found, f"WinCUPL files in the installation: {found}"
-        # Debug information records the source files.  Otherwise LinCUPL and
-        # LinSim must not hold the source tree's path: only run from the
-        # build tree do they look there (src/gui/common/source_tree.cmake).
+        # Debug information records the source files.  Otherwise no program
+        # may hold the source tree's path: LinCUPL and LinSim look there only
+        # run from the build tree (src/gui/common/source_tree.cmake), and
+        # __FILE__ is mapped to "." where the compiler can do it
+        # (LINCUPL_FILE_PREFIX_MAP); with MSVC, espresso's fail() prints it.
         build_type = config or cache_value(build, "CMAKE_BUILD_TYPE")
         source = cache_value(build, "CMAKE_HOME_DIRECTORY")
         if build_type in ("Release", "MinSizeRel") and source:
-            held = source_paths.find(prefix / "bin", source_paths.spellings(source))
-            assert not held, f"installed GUI programs that hold the source path: {held}"
+            mapped = cache_value(build, "LINCUPL_FILE_PREFIX_MAP") == "ON"
+            skip = () if mapped else source_paths.ESPRESSO_PROGRAMS
+            held = source_paths.find(prefix / "bin", source_paths.spellings(source), skip)
+            assert not held, f"installed programs that hold the source path: {held}"
         present = sorted(entry.name for entry in share.iterdir())
         checked = "names, places and contents" if digests else "names and places"
         print(f"PASS: share/lincupl holds {', '.join(present)}; no WinCUPL files ({checked} checked)")

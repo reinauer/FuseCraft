@@ -21,9 +21,10 @@ def main():
     args = parser.parse_args()
     vendor = vendor_data.find(args.app)
     assert not vendor, f"WinCUPL files in the application: {vendor}"
-    # Only LinCUPL and LinSim run from the build tree look in the source tree.
+    # Only LinCUPL and LinSim run from the build tree look in the source tree,
+    # and Clang maps __FILE__ to "." (LINCUPL_FILE_PREFIX_MAP).
     source = source_paths.find(args.app / "Contents/MacOS", source_paths.spellings())
-    assert not source, f"GUI programs that hold the source tree's path: {source}"
+    assert not source, f"programs that hold the source tree's path: {source}"
     with tempfile.TemporaryDirectory(prefix="LinCUPL packaged app ") as temporary:
         root = Path(temporary)
         app = root / "Renamed LinCUPL.app"
