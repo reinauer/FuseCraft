@@ -828,6 +828,7 @@ typedef struct {
     int own, pterms, pick;
     int used;
     int no_bound;           /* bound_split() found nothing */
+    int no_terms;           /* term_split() found nothing */
 } SplitPick;
 
 static SplitPick *g_picks;
@@ -861,7 +862,7 @@ static SplitPick *split_pick(uint64_t hash, int own, int pterms)
     }
     SplitPick *e = &g_picks[pick_slot(g_picks, g_picks_size, hash, own, pterms)];
     if (!e->used) {
-        *e = (SplitPick){ hash, own, pterms, -1, 1, 0 };
+        *e = (SplitPick){ hash, own, pterms, -1, 1, 0, 0 };
         g_picks_used++;
     }
     return e;
@@ -963,17 +964,18 @@ static int bound_split(Map *m, XBdd f, int own, int var, XBdd *g, XBdd *nf)
 
 /* A split of g, a function of nsup inputs, by its inputs (split()):
  * from a cover of g the least used inputs (the last of equals) move out
- * until the rest fits a function's inputs; the terms are grouped by
- * their part over the kept inputs, and each group reads the sum of its
- * parts over the moved inputs. g = the sum over the groups of
- * kept[k] & moved[k]; nodes counts the moved parts that need a node of
- * their own. Returns 0 if g has no such split. */
+ * until the rest fits a function's inputs and there are at most
+ * max_groups groups; the terms are grouped by their part over the kept
+ * inputs, and each group reads the sum of its parts over the moved
+ * inputs. g = the sum over the groups of kept[k] & moved[k]; nodes
+ * counts the moved parts that need a node of their own. Returns 0 if g
+ * has no such split. */
 typedef struct {
     int n, nodes;
     XBdd *kept, *moved;
 } InputSplit;
 
-static int input_split(Map *m, XBdd g, int nsup, InputSplit *out)
+static int input_split(Map *m, XBdd g, int nsup, int max_groups, InputSplit *out)
 {
     XCover cover;
     xcover_init(&cover);
@@ -1018,7 +1020,7 @@ static int input_split(Map *m, XBdd g, int nsup, InputSplit *out)
             }
             groups += first;
         }
-        done = kept + groups <= m->opt->inputs && groups <= cover.n && kept > 0;
+        done = kept + groups <= m->opt->inputs && groups <= cover.n && groups <= max_groups && kept > 0;
     }
     if (done) {
         out->kept = xmalloc((size_t)cover.n * sizeof(XBdd));
@@ -1057,6 +1059,56 @@ static int input_split(Map *m, XBdd g, int nsup, InputSplit *out)
     free(sup);
     xcover_free(&cover);
     return done;
+}
+
+/* a moved part of an input split that needs a node: neither a constant
+ * nor a literal */
+static int needs_node(XBdd part)
+{
+    return part >= 2 && !(xbdd_low(part) <= 1 && xbdd_high(part) <= 1);
+}
+
+/* A function whose inputs fit but whose terms do not: an input split
+ * (input_split()) into at most pterms groups that leaves a single node,
+ * which fits as it is, from the cover of f or of its complement, the one
+ * with fewer terms in all. A wide comparator, the complement of one
+ * term per differing bit, leaves the groups of the kept bits and one
+ * node with the terms of the moved bits. Returns 0 if there is no such
+ * split, else f reading the node (new, named after base) into *nf. */
+static int term_split(Map *m, XBdd f, int nsup, const char *base, XBdd *nf)
+{
+    int best = -1, best_terms = INT_MAX;
+    InputSplit by[2];
+    for (int neg = 0; neg < 2; neg++) {
+        if (!input_split(m, neg ? xbdd_not(f) : f, nsup, m->opt->pterms, &by[neg])) continue;
+        int nodes = 0, terms = by[neg].n;
+        for (int g = 0; g < by[neg].n; g++)
+            if (needs_node(by[neg].moved[g])) {
+                int t = count_terms(m, by[neg].moved[g], m->opt->pterms);
+                nodes++;
+                terms = t < 0 || terms == INT_MAX ? INT_MAX : terms + t;
+            }
+        if (nodes == 1 && terms < best_terms) {
+            best = neg;
+            best_terms = terms;
+        }
+    }
+    XBdd r = XBDD_FALSE;
+    for (int g = 0; best >= 0 && g < by[best].n; g++) {
+        XBdd part = by[best].moved[g];
+        if (needs_node(part)) {
+            int node = new_node(m, base, part);
+            m->st->split_nodes++;
+            part = xbdd_var(m->net->node[node].sig);
+        }
+        r = xbdd_or(r, xbdd_and(by[best].kept[g], part));
+    }
+    for (int neg = 0; neg < 2; neg++) {
+        free(by[neg].kept);
+        free(by[neg].moved);
+    }
+    *nf = best == 1 ? xbdd_not(r) : r;
+    return best >= 0;
 }
 
 /* Split the data function of node i, which does not fit. Returns 0 if
@@ -1102,7 +1154,7 @@ static int split(Map *m, int i)
         InputSplit by[2];
         int ok[2], best = -1;
         for (int neg = 0; neg < 2; neg++) {
-            ok[neg] = input_split(m, neg ? xbdd_not(f) : f, nsup, &by[neg]);
+            ok[neg] = input_split(m, neg ? xbdd_not(f) : f, nsup, INT_MAX, &by[neg]);
             if (ok[neg] && (best < 0 || by[neg].nodes < by[best].nodes ||
                             (by[neg].nodes == by[best].nodes && by[neg].n < by[best].n)))
                 best = neg;
@@ -1179,6 +1231,19 @@ static int split(Map *m, int i)
             return nf >= 0;
         }
         known->no_bound = 1;
+    }
+    /* too many terms alone: the terms of the least used inputs into one
+     * node */
+    if (known->pick < 0 && !known->no_terms && nsup <= m->opt->inputs) {
+        XBdd nf;
+        if (term_split(m, f, nsup, base, &nf)) {
+            free(xs);
+            n = &net->node[i];
+            if (n->kind == XN_TFF) nf = xbdd_xor(nf, xbdd_var(own));
+            n->f = nf;
+            return nf >= 0;
+        }
+        known->no_terms = 1;
     }
     nsup = support_size(m, f);
     memcpy(xs, m->support, (size_t)nsup * sizeof(int));
