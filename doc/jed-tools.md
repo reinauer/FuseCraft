@@ -2550,8 +2550,9 @@ ispLSI 1000, 1000E and 1048C maps become ispLEVER Classic 2.1 projects:
 - `recovered.xpn`, the pin file of the fitter, with one lock per used
   pad (a pin number, or a ball on the grid arrays);
 - `options.par`, the device options of the fitter: the part, Y1 as the
-  reset pin (ispLSI 1016), the pull-ups and the slew rate (ispLSI
-  1000E), and security.
+  reset pin and `ISP_EXCEPT_Y2` when the Y2 pin (also the ISP clock) is
+  an input (ispLSI 1016), the pull-ups, the slew rate (ispLSI 1000E)
+  and security.
 
 The part (`ispLSI1016-60LJ44`) comes from `-d` or the PART NAME of the
 JEDEC header; without a speed grade, the project uses the slowest and
