@@ -1462,8 +1462,10 @@ static void equation(xwalk_t *w, unsigned signal, const char *ext, int id, int m
         negated ^= chip->nodes[id].op == X_NOT;
         id = chip->nodes[id].a;
     }
-    w->e->equations[index].negated =
-        (unsigned char)(negated ^ (main && w->e->signals[signal].low));
+    /* An active-low signal is the complement of its register: its D input
+     * is complemented with it, but it toggles when the register does. */
+    int complement = main && strcmp(ext, "t") && w->e->signals[signal].low;
+    w->e->equations[index].negated = (unsigned char)(negated ^ complement);
     if (w->leaf[id] == LEAF_NONE && chip->nodes[id].op == X_XOR) {
         int a = chip->nodes[id].a, b = chip->nodes[id].b;
         w->e->equations[index].ngroups = 2;

@@ -636,8 +636,16 @@ static int source(FILE *out, const char *path, const char *library, const char *
     }
     snprintf(message, size, "%s conversion failed", target);
     if (probe) {
+        /* The first diagnostic that is not a warning gives the reason. */
+        char line[256];
         rewind(diagnostic);
-        if (fgets(message, (int)size, diagnostic)) message[strcspn(message, "\r\n")] = 0;
+        while (fgets(line, (int)sizeof(line), diagnostic)) {
+            line[strcspn(line, "\r\n")] = 0;
+            if (*line && strncmp(line, "Warning", 7)) {
+                snprintf(message, size, "%s", line);
+                break;
+            }
+        }
         fclose(diagnostic);
     }
     return ok;

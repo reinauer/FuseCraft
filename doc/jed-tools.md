@@ -1704,8 +1704,11 @@ jedsim --equations --format=plusasm --profile=portable board.jed > RECOVER.PLD
 
 `--devices` lists decoder bindings with package sizes and fuse counts.
 Use `--formats` on the actual file to see which writers can emit its
-logic and why others refuse it. In the IDE, File > Export Fuse Map As offers
-the writers `--formats` accepts and writes the chosen one. A successful write does not guarantee
+logic and why others refuse it. [The format matrix](format-matrix.md)
+lists the answer for every device of LinCUPL's test maps, how each
+accepted source was checked, and what portable output leaves out. In
+the IDE, File > Export Fuse Map As offers the writers `--formats`
+accepts and writes the chosen one. A successful write does not guarantee
 a fit. The shell truncates redirected files before launching a command.
 Use `jed2pld -o FILE` when replacing an existing source file.
 

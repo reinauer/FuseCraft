@@ -2074,6 +2074,17 @@ if(Python3_EXECUTABLE)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_matrix_formats.py" "$<TARGET_FILE_DIR:jedsim>")
     add_test(NAME jedsim_formats COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_formats.py" "$<TARGET_FILE_DIR:jedsim>")
+    # The per-device format matrix of doc/format-matrix.md must stay current,
+    # and each family's accepted sources must replay.
+    set(_format_matrix_args)
+    if(GHDL_EXECUTABLE)
+        list(APPEND _format_matrix_args --ghdl "${GHDL_EXECUTABLE}")
+    endif()
+    add_test(NAME format_matrix COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/format_matrix.py" "$<TARGET_FILE_DIR:jedsim>"
+        --check "${CMAKE_CURRENT_SOURCE_DIR}/doc/format-matrix.md" --replay sample
+        ${_format_matrix_args})
+    set_tests_properties(format_matrix PROPERTIES TIMEOUT 1800)
     add_test(NAME jedsim_strict
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_strict.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_equations
