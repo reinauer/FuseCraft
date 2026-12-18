@@ -36,7 +36,7 @@ This release covers the core of the language:
 | `module` ... `end`, `title`, `declarations` | yes; the first module of a file is compiled |
 | `device 'P22V10';` and `chip device 'P22V10';` | yes |
 | `pin`, `node` with numbers, ranges (`a0..a7 pin 2..9`) and `!` (active low) | yes |
-| `istype` | `'com'`, `'reg'`, `'reg_d'`, `'reg_t'`, `'reg_jk'`, `'reg_sr'`, `'buffer'`, `'invert'`; others are accepted and do not change the logic |
+| `istype` | `'com'`, `'reg'`, `'reg_d'`, `'reg_t'`, `'reg_jk'`, `'reg_sr'`, `'buffer'`, `'invert'`, `'latch'` (an input read through its input latch); others are accepted and do not change the logic. ABEL 3 also writes the attributes after the pin numbers: `y pin 12 = 'com';` |
 | constants (`X = .X.;`, `cnt = [q3..q0];`, `K = ^b1010;`) | yes; constants hold expressions, not text |
 | sets, ranges, indexing (`A[3..2]`, element 0 is the rightmost) | yes |
 | numbers `^b ^o ^d ^h`, strings as numbers, `@radix` | yes |
@@ -199,7 +199,9 @@ ispMACH 4000) get their fuse map from the fitter and do not take them.
 | MACH 1xx-4xx | `mach110` ... `mach465` (fitted by `machfitr`) | the CUPL device; `MACH215A` and the like for `mach215` |
 | EPLDs | `ep300`, `ep320`, `ep600`, `ep900`, `ep1800` ... | `E0320`, `E0600`, `E1800` ... |
 | Signetics IFL | `f153`, `f173`, `f100`, `f159`, `f167`, `f105` ... | `F153`, `F82S153`, `F159`, `F82S159` ... |
+| GAL6001 | `g6001` | `F6001` |
 | other PALs of the library | `p20ra10`, `p20x4`, `p20x8`, `p20x10`, `p18cv8`, `p16hd8`, `p32vx10`, `p22v10lcc`, `p19r8r`, `p19l8r` ... | the CUPL device name |
+| PALs with input latches | `p19l8t`, `p19r8t` ... | `P19L8L`, `P19R8L` ... |
 | PALs with shared terms | `p20rs8`, `p20rs10`, `p32r16` ... | `P20RS8`, `P32R16` ... |
 | PROMs | `ra5p8`, `ra8p4`, `ra8p8` ... | `RA5P8`, `RA8P4` ... |
 
@@ -246,29 +248,50 @@ Buried registers have the device's ABEL-HDL node numbers:
 |---|---|---|
 | ATV750 | 26..35: the buried register of pins 14..23 | 25..34 |
 | ATV2500 | 217..240 (Q1) and 41..64 (Q2) of pins 4..36 | 65..88 and 41..64 |
+| GAL6001 | 26..33: the eight buried macrocells, which are alike | 25..32 |
 | MACH | without numbers, placed by the fitter | |
 
 An input pin declared registered (`istype 'reg'`) on a device with
 input registers (P19R8R, P19L8R and the like) is read through its input
-register (`.dq` in CUPL), clocked by the device's input clock pin. On
-other pins this is an error.
+register (`.dq` in CUPL), clocked by the device's input clock pin; one
+declared `istype 'latch'` on a device with input latches (P19L8L) is
+read through its input latch (`.lq`). On other pins this is an error.
+
+The input register or latch may also be written as a node, as for the
+GAL6001 (its ILMC and IOLMC nodes 70..89) and in older P19L8R designs
+(`node 29..36`): a node whose `.D` is an input pin with an input
+register, clocked by `.CLK` (a latch: `.LE` or `.LH`) from the input
+clock pin (pin 14 of the P19 PALs, ICLK, pin 1, of the GAL6001), is that
+pin's register. The `.D` input names the register, so the node number
+is not checked. The pin cannot then also be read directly. The latch
+is transparent at the level the device has, whichever of `.LE` or `.LH`
+names it: the P19L8L's while pin 14 is low, the GAL6001's while ICLK is
+high, as the test vectors of the ABEL-HDL examples for these devices
+expect.
 
 The enable pin of a PROM enables the outputs when it is low, as the
 ABEL-HDL device has it. Compile PROMs with `-h`: they have no JEDEC
 file.
 
 Other numbered nodes of these devices, such as the preset terms of the
-F159, are reported as not supported, and so are the F-series dot
-extensions `.FC`, `.L`, `.M` and `.LD`: the device library does not
-describe these nodes. Input registers given as nodes (`node 29..36`
-with `.D` and `.C`) are not supported; declare the input pin
-registered instead.
+F159, the buried registers of the F105 and F167 and the complement
+array, are reported as not supported, and so are the F-series dot
+extensions `.FC`, `.L`, `.M` and `.LD`: the device library has no flip-flop
+mode control or load terms, and no data sheet gives the ABEL-HDL node
+numbers of the F-series.
 
-The ATV750 and ATV2500 need a number for each pin and node: ABEL-HDL
-placed them with its own fitter, and LinCUPL only places pins and nodes
-on the fitted devices. Devices the library does not have, such as the
-RA10R8 PROM, the EP310, the E22VF10, the F6001 and the P19L8L, are
-reported as unknown.
+ABEL-HDL placed the pins and nodes of the ATV750 and ATV2500 that have
+no number with its own fitter. LinCUPL gives them numbers in the order
+of their declaration, with a warning for each: an output takes the
+first free pin whose macrocell has the register or sum term it needs,
+an input the first free input pin and then a free I/O pin, a buried
+register the first free buried node (ATV750 26..35, ATV2500 41..64).
+ABEL-HDL's fitter may have chosen other pins, so check them against the
+board. On the other devices that are not fitted every pin still needs a
+number.
+
+Devices the library does not have, such as the RA10R8 registered PROM,
+the EP310 and the E22VF10, are reported as unknown.
 
 ## Polarity
 
@@ -298,7 +321,7 @@ the equations translate as follows:
 |---|---|---|
 | GAL22V10 | `'invert'`: inverted; otherwise not inverted | `'invert'` or `'buffer'` if given, else inverted when declared active low |
 | GAL16V8, GAL20V8 | always inverted (`'buffer'` cannot change this) | as on the GAL22V10 |
-| ATF150x, XC9500, ispMACH 4000 | not inverted | not inverted |
+| ATF150x, XC9500, MACH, ispMACH 4000 | `'invert'`: inverted; otherwise not inverted | not inverted |
 | PALs of fixed polarity | inverted (R types) | inverted (L and R types), not inverted (H types) |
 | devices of the library | as the library gives the pin; if programmable, as on the GAL22V10 | as the library gives the pin; if programmable, as on the GAL22V10 |
 
