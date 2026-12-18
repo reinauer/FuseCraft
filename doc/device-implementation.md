@@ -4875,12 +4875,20 @@ pair, corrupt fields and a changed bit.
 `src/sim/xc7300.c` consumes the same validated sparse words. Each
 128-word group holds one product column and control fields across
 several parallel blocks. The interconnect selector uses 64-word
-groups starting at address 8192. Package-specific routes come from
-independently fitted pin and mapping reports. The simulator accepts
-only the measured fast combinational control patterns, ignoring the
-signature fields. Tests synthesize XOR maps for all 12 packages and
-exercise the graph, csim, HDL replay and portable format paths.
-Additional blocks need separate route and configuration probes.
+groups starting at address 8192. A fast block has one product lane
+and one control lane; on the XC7354, XC7372 and XC73108 FB1 uses
+lanes 0 and 3 and FB2 lanes 1 and 2, with the cell fields in columns
+0 to 11, while the XC7336 fields start at column 12. The meaning of
+each control bit was derived by differential probe fits and checked
+against the fitter's implemented equations; the decoder comments list
+it. `xc7300_fast.h` is generated from probe fits: the pad of each cell
+from the mapping report, the clock and FOE pins each select reaches,
+and the source of every interconnect slot seen. Control columns
+outside the fast fields must keep their idle values, so high-density
+blocks are refused. The XC7236A keeps the single measured cell.
+`jedsim_xepld` synthesizes XOR maps for all 12 packages, a multi-block
+XC7336 map with registers, preset and reset, FOE, XOR and both
+feedback polarities, and the rejected cases.
 
 ### PAL, GAL and MAPL compatibility
 
