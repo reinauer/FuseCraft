@@ -502,6 +502,13 @@ QUARTUS_ALL = (0x002d, 0x012d, 0x018f, 0x0228, 0x101d, 0x10a9, 0x10ad, 0x118f, 0
                # an inverted D register with the global clear (0241) and
                # inverted toggle registers, with a product clear or none
                0x0108, 0x0241, 0x0304, 0x0305, 0x0308)
+# Those of Quartus II images of the max7 corpus that a probe design then
+# showed on S, AE and B alike: product-clock, GCLK2 and GCLK1 registers
+# with clears, presets and enables, and 016d, before accepted on S only.
+QUARTUS_CORPUS = (0x0015, 0x001d, 0x0059, 0x0069, 0x0105, 0x0110, 0x0138, 0x0139, 0x013c, 0x013d,
+                  0x016d, 0x0206, 0x020b, 0x022a, 0x0238, 0x0239, 0x023c, 0x024b, 0x0268, 0x026a,
+                  0x0328, 0x032c, 0x033c, 0x033d, 0x0349, 0x1040, 0x1048, 0x1049, 0x1059, 0x105d,
+                  0x1205, 0x1206, 0x1242, 0x1249, 0x124b, 0x1300, 0x1305, 0x1340, 0x1341, 0x1349)
 
 
 def probed(die, pkg, mode):
@@ -732,7 +739,7 @@ def check(tool):
                 cfg = 440*32+width*16
                 cell[cfg:cfg+13] = f'{mode ^ 0x80:013b}'[::-1]
                 run(pof(die, pkg, cell), error='mode')
-            for mode in QUARTUS_SA + QUARTUS_AE + QUARTUS_ALL:
+            for mode in QUARTUS_SA + QUARTUS_AE + QUARTUS_ALL + QUARTUS_CORPUS:
                 cell, ext = probed(die, pkg, mode)
                 if mode & 0x400:
                     # a combinational cell ties row 2 low and leaves
@@ -743,7 +750,7 @@ def check(tool):
                         cell[440*16+264:440*16+352] = '1'*88
                 Path('m7.pof').write_bytes(pof(die, pkg, cell))
                 p = subprocess.run([tool, '--equations', 'm7.pof'], text=True, capture_output=True, timeout=10)
-                if not (mode in QUARTUS_ALL or (die[4] != 'B' and mode in QUARTUS_SA) or
+                if not (mode in QUARTUS_ALL + QUARTUS_CORPUS or (die[4] != 'B' and mode in QUARTUS_SA) or
                         (die[4] == 'A' and mode in QUARTUS_AE)):
                     # not seen on that family
                     assert p.returncode == 2 and 'mode' in p.stderr, (name, hex(mode), p.stderr)
