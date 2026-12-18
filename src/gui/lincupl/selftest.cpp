@@ -13,6 +13,7 @@
 #include "device_library.h"
 #include "dialogs.h"
 #include "error_catalog.h"
+#include "export_fuse_map.h"
 #include "font_settings.h"
 #include "mainwindow.h"
 #include "pin_diagram.h"
@@ -1274,6 +1275,167 @@ bool checkRecoverProjects(MainWindow &win, const QString &examplesDir, const QSt
     return ok;
 }
 
+// Waits until an Export Fuse Map As dialog has listed the formats or
+// written the file.
+bool waitForExport(ExportFuseMapDialog *dialog, int timeoutMs = 120000) {
+    QElapsedTimer clock;
+    clock.start();
+    while (dialog && dialog->isBusy() && clock.elapsed() < timeoutMs) {
+        QEventLoop loop;
+        QTimer::singleShot(50, &loop, &QEventLoop::quit);
+        QObject::connect(dialog, &ExportFuseMapDialog::formatsListed, &loop, &QEventLoop::quit);
+        QObject::connect(dialog, &ExportFuseMapDialog::exportFinished, &loop, &QEventLoop::quit);
+        loop.exec();
+    }
+    QApplication::processEvents();
+    return dialog && !dialog->isBusy();
+}
+
+QString readText(const QString &path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+}
+
+// File > Export Fuse Map As on maps compiled here from hand-written
+// designs: only the formats jedsim --formats accepts are offered; CUPL and
+// Verilog are written and open in the editor; a refused format writes
+// nothing and shows jedsim's reason; a PAL map without a header exports
+// once its device is chosen.
+bool checkExportFuseMap(MainWindow &win, const QString &library) {
+    bool ok = true;
+    const QList<FuseMapFormat> parsed = FuseMapFormat::parse(QStringLiteral(
+        "text\tyes\r\npalasm\tno\tno PALASM for this device\nabel --profile=portable\tyes\nfuture\tyes\n"));
+    // In the order of the list: same-device and HDL formats first.
+    ok &= check(parsed.size() == 4 && parsed[1].label == QStringLiteral("palasm") && !parsed[1].supported &&
+                    parsed[1].reason == QStringLiteral("no PALASM for this device") &&
+                    parsed[0].arguments() == QStringList{QStringLiteral("--format=abel"), QStringLiteral("--profile=portable")} &&
+                    parsed[0].extension() == QStringLiteral("abl") && parsed[2].label == QStringLiteral("text") &&
+                    parsed[3].title() == QStringLiteral("future") && parsed[3].fileName(QStringLiteral("x")) == QStringLiteral("x.txt"),
+                "Export Fuse Map As reads the list of jedsim --formats");
+
+    QTemporaryDir temp;
+    const QString folder = QDir(temp.path()).filePath(QStringLiteral("export maps"));
+    static const char header[] = "Name %1; Partno 00; Date 01/01/26; Revision 01; Designer test; "
+                                 "Company LinCUPL; Assembly none; Location none;\nDevice %2;\n";
+    const QString map = compileFuseMap(folder, QStringLiteral("gal.pld"),
+        QString::fromLatin1(header).arg(QStringLiteral("gal"), QStringLiteral("g22v10")) +
+            QStringLiteral("pin 1 = clk; pin 2 = a; pin 3 = b; pin 4 = c;\npin 14 = y; pin 15 = q; pin 16 = t;\n"
+                           "y = a & b # !c;\nq.d = a $ q;\nt.d = !t & b;\n"), library);
+    if (map.isEmpty()) return check(false, "Export Fuse Map As: cupl compiles the GAL22V10 design");
+
+    ExportFuseMapDialog *dialog = win.startExportFuseMap(map);
+    bool done = waitForExport(dialog);
+    const QStringList offered = dialog->offeredFormats();
+    auto *open = dialog->findChild<QCheckBox *>(QStringLiteral("ExportOpen"));
+    auto *run = dialog->findChild<QPushButton *>(QStringLiteral("ExportRun"));
+    auto *format = dialog->findChild<QComboBox *>(QStringLiteral("ExportFormat"));
+    ok &= check(done && open && run && format && offered.contains(QStringLiteral("cupl")) &&
+                    offered.contains(QStringLiteral("verilog")) && offered.contains(QStringLiteral("palasm")) &&
+                    !offered.contains(QStringLiteral("vhdl --profile=native")) &&
+                    dialog->reportText().contains(QStringLiteral("no native HDL profile for g22v10")),
+                "Export Fuse Map As offers only the formats jedsim can write for the map",
+                offered.join(QLatin1Char(',')) + QLatin1Char('\n') + dialog->reportText());
+    if (!done || !open || !run || !format) {
+        dialog->close();
+        return false;
+    }
+    open->setChecked(true);
+
+    // CUPL: the proposed file keeps gal.pld, the design the map came from.
+    dialog->selectFormat(QStringLiteral("cupl"));
+    const QString cuplPath = QDir(folder).filePath(QStringLiteral("gal-recovered.pld"));
+    const bool proposed = QFileInfo(dialog->outputPath()) == QFileInfo(cuplPath);
+    run->click();
+    done = waitForExport(dialog);
+    const QString cupl = readText(cuplPath);
+    CodeEditor *editor = win.currentEditor();
+    const QString rebuilt = compileFuseMap(QDir(folder).filePath(QStringLiteral("cupl back")), QStringLiteral("back.pld"),
+                                           cupl, library);
+    ok &= check(proposed && done && QFileInfo(dialog->writtenFile()) == QFileInfo(cuplPath) &&
+                    cupl.contains(QStringLiteral("g22v10"), Qt::CaseInsensitive) && cupl.contains(QStringLiteral("q.d")) &&
+                    !rebuilt.isEmpty() && editor && QFileInfo(editor->filePath()) == QFileInfo(cuplPath) &&
+                    readText(QDir(folder).filePath(QStringLiteral("gal.pld"))).contains(QStringLiteral("t.d = !t & b")),
+                "Export Fuse Map As writes CUPL that compiles and opens it in the editor",
+                dialog->outputPath() + QLatin1Char('\n') + dialog->statusText() + QLatin1Char('\n') +
+                    dialog->reportText() + QLatin1Char('\n') + cupl);
+
+    // Verilog: the proposed name follows the format.
+    dialog->selectFormat(QStringLiteral("verilog"));
+    const QString verilogPath = QDir(folder).filePath(QStringLiteral("gal.v"));
+    const bool followed = QFileInfo(dialog->outputPath()) == QFileInfo(verilogPath);
+    run->click();
+    done = waitForExport(dialog);
+    const QString verilog = readText(verilogPath);
+    editor = win.currentEditor();
+    ok &= check(followed && done && QFileInfo(dialog->writtenFile()) == QFileInfo(verilogPath) && verilog.contains(QStringLiteral("module recovered")) &&
+                    editor && QFileInfo(editor->filePath()) == QFileInfo(verilogPath) &&
+                    dialog->statusText().contains(QStringLiteral("Exported")),
+                "Export Fuse Map As writes Verilog and opens it in the editor",
+                dialog->outputPath() + QLatin1Char('\n') + dialog->statusText() + QLatin1Char('\n') + verilog.left(400));
+
+    // An editor with unsaved changes to the file keeps them.
+    if (editor) {
+        editor->insertPlainText(QStringLiteral("// edited\n"));
+        dialog->exportAs(QStringLiteral("verilog"), verilogPath);
+        done = waitForExport(dialog);
+        ok &= check(done && dialog->writtenFile().isEmpty() && dialog->reportText().contains(QStringLiteral("unsaved changes")) &&
+                        !readText(verilogPath).contains(QStringLiteral("// edited")) &&
+                        editor->toPlainText().contains(QStringLiteral("// edited")),
+                    "Export Fuse Map As leaves a file with unsaved changes in the editor alone", dialog->reportText());
+        editor->document()->undo();
+        editor->document()->setModified(false);
+    }
+
+    // A format jedsim refuses for the map: its reason, and no file.
+    const QString refusedPath = QDir(folder).filePath(QStringLiteral("gal-ise.vhd"));
+    dialog->exportAs(QStringLiteral("vhdl --profile=native"), refusedPath);
+    done = waitForExport(dialog);
+    ok &= check(done && dialog->writtenFile().isEmpty() && !QFileInfo::exists(refusedPath) &&
+                    dialog->statusText().contains(QStringLiteral("refused")) &&
+                    dialog->reportText().contains(QStringLiteral("no native HDL profile for g22v10")),
+                "Export Fuse Map As shows jedsim's refusal of a format and writes nothing",
+                dialog->statusText() + QLatin1Char('\n') + dialog->reportText());
+    dialog->close();
+
+    // A PAL map without a header: no format until the device is chosen;
+    // jedsim's warnings are shown.
+    const QString pal = compileFuseMap(QDir(folder).filePath(QStringLiteral("pal src")), QStringLiteral("pal.pld"),
+        QString::fromLatin1(header).arg(QStringLiteral("pal"), QStringLiteral("p16l8")) +
+            QStringLiteral("pin 2 = a; pin 3 = b; pin 4 = c; pin 17 = y; pin 18 = z;\ny = a & b # !c;\nz = a $ c;\n"),
+        library);
+    QByteArray stripped;
+    for (const QByteArray &line : readText(pal).toUtf8().split('\n'))
+        if (!line.startsWith("Device") && !line.startsWith("N DEVICE")) stripped += line + '\n';
+    const QString headerless = QDir(folder).filePath(QStringLiteral("headerless.jed"));
+    QFile out(headerless);
+    if (out.open(QIODevice::WriteOnly)) out.write(stripped);
+    out.close();
+    ExportFuseMapDialog *palDialog = win.startExportFuseMap(headerless);
+    done = waitForExport(palDialog);
+    ok &= check(!pal.isEmpty() && done && palDialog->offeredFormats().isEmpty() &&
+                    palDialog->reportText().contains(QStringLiteral("PAL maps require a device name")) &&
+                    palDialog->reportText().contains(QStringLiteral("choose the device")),
+                "Export Fuse Map As shows why a PAL map without a device has no format", palDialog->reportText());
+    auto *device = palDialog->findChild<QLineEdit *>(QStringLiteral("ExportDevice"));
+    if (device) device->setText(QStringLiteral("p16l8"));
+    done = waitForExport(palDialog);
+    const bool listed = done && palDialog->offeredFormats().contains(QStringLiteral("palasm")) &&
+                        palDialog->selectFormat(QStringLiteral("opal"));
+    const QString opalPath = QDir(folder).filePath(QStringLiteral("headerless.eqn"));
+    if (listed) {
+        palDialog->setOutputPath(opalPath);
+        palDialog->exportAs(QStringLiteral("opal"), opalPath);
+        done = waitForExport(palDialog);
+    }
+    ok &= check(device && listed && done && QFileInfo(palDialog->writtenFile()) == QFileInfo(opalPath) && !readText(opalPath).isEmpty() &&
+                    palDialog->reportText().contains(QStringLiteral("checksum")),
+                "Export Fuse Map As reads a PAL map as the chosen device and shows jedsim's warnings",
+                palDialog->offeredFormats().join(QLatin1Char(',')) + QLatin1Char('\n') + palDialog->statusText() +
+                    QLatin1Char('\n') + palDialog->reportText());
+    palDialog->close();
+    return ok;
+}
+
 // The pins of a File > New Project dialog for `device` with `outputs`
 // outputs, numbered by the dialog.
 NewDesignSpec newProjectDefaults(DeviceLibrary &library, const QString &device, int outputs) {
@@ -2345,6 +2507,17 @@ int run() {
             if (!previousProject.isEmpty()) win.openProject(previousProject);
         } else {
             std::fprintf(stdout, "[INFO] jedsim, jedcompare or the test designs missing; skipped New Project from JED/POF.\n");
+        }
+
+        // 7f. File > Export Fuse Map As: a map compiled here written as
+        // CUPL and Verilog; a refused format; a PAL map read as a device.
+        if (!ToolPaths::findExecutable(QStringLiteral("jedsim")).isEmpty() &&
+            !ToolPaths::findExecutable(QStringLiteral("cupl")).isEmpty()) {
+            const QString library = win.deviceLibrary().libraryPath().isEmpty()
+                ? ToolPaths::activeDeviceLibrary() : win.deviceLibrary().libraryPath();
+            allOk &= checkExportFuseMap(win, library);
+        } else {
+            std::fprintf(stdout, "[INFO] jedsim or cupl missing; skipped Export Fuse Map As.\n");
         }
 
         // 8. Test Wizard-generated .PLD + .SI with Device-Independent Compile & Simulate + Backpin -f

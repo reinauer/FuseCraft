@@ -61,6 +61,8 @@ set(LINCUPL_SOURCES
     mainwindow_recover.cpp
     recover_project.h
     recover_project.cpp
+    export_fuse_map.h
+    export_fuse_map.cpp
     mainwindow_verilog.cpp
     verilog_project.cpp
     mainwindow_tools.cpp
