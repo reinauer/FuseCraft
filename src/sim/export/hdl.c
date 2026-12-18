@@ -11,6 +11,7 @@
 #include "devlib.h"
 #include "locate.h"
 #include "../../lc4k/lc4k_dev.h"
+#include "max7.h"
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -731,17 +732,37 @@ static sim_option_t *pin_option(sim_options_t *opts, unsigned pin, const char *k
     return opts ? sim_option_find(opts, key) : NULL;
 }
 
-/* The net that names the cell of an output: 0 for a constant, which
- * Quartus II leaves to AUTO_TURBO_BIT; the register that drives it
- * through wires; else the drive net itself, which is then kept. (Kept
- * drive nets of registered pins cost cells: a design that uses nearly
- * every pin then no longer fits.) */
-static unsigned turbo_net(const graph_t *g, const pad_t *p, unsigned char *keep)
+/* The cell (from 1) of a MAX 7000 pin, 0 for none. */
+static unsigned pin_cell(const max7_part_t *d, unsigned pin)
 {
-    unsigned n = p->drive;
+    for (unsigned i = 0, slot = 0; d && i < d->cells; i++) {
+        if (!max7_bonded(d, i)) continue;
+        if (d->pads->pin[slot++] == pin) return i + 1;
+    }
+    return 0;
+}
+
+/* The net that names the cell of output pin: 0 for a constant, which
+ * Quartus II leaves to AUTO_TURBO_BIT; the register that drives it
+ * through wires, where that register is the pin's own cell; else the
+ * drive net itself, which is then kept. (Kept drive nets of registered
+ * pins cost cells: a design that uses nearly every pin then no longer
+ * fits.) A register of another cell (a pin's, or LCn: e holds the
+ * signals of the graph) reaches the pin through a cell of its own that
+ * only repeats it, as in the original fit, with a turbo bit of its own. */
+static unsigned turbo_net(const graph_t *g, const sim_equations_t *e, const max7_part_t *d, unsigned pin,
+                          unsigned char *keep)
+{
+    const pad_t *p = &g->pins[pin];
+    unsigned n = p->drive, cell = 0;
     while (g->nets[n].op == G_WIRE) n = g->nets[n].a;
     if (g->nets[n].op == G_CONST) return 0;
-    if (g->nets[n].op == G_STATE) return g->regs[g->nets[n].a].q;
+    if (g->nets[n].op == G_STATE) {
+        unsigned r = g->nets[n].a;
+        if (e && r < e->nsignals && e->signals[r].pin) cell = pin_cell(d, e->signals[r].pin);
+        else if (e && r < e->nsignals && sscanf(e->signals[r].name, "LC%u", &cell) != 1) cell = 0;
+        if (!cell || cell == pin_cell(d, pin)) return g->regs[r].q;
+    }
     if (keep) keep[p->drive] = 1;
     return p->drive;
 }
@@ -763,6 +784,13 @@ int sim_quartus_sources(FILE *hdl, FILE *qsf, const char *path, const char *libr
         snprintf(error, size, "out of memory");
         ok = 0;
     }
+    /* the signal names, which the graph does not keep: the cells of
+     * the registers */
+    sim_equations_t names;
+    char ignored[200];
+    int named = ok && sim_load_export(NULL, path, library, device, flags, &names, NULL, NULL, ignored,
+                                      sizeof(ignored));
+    const max7_part_t *part = max7_part(g.device);
     if (ok) {
         /* The turbo bit: AUTO_TURBO_BIT sets it in every cell or none.
          * MAX7000_INDIVIDUAL_TURBO_BIT sets it in a cell of its own, which
@@ -774,7 +802,7 @@ int sim_quartus_sources(FILE *hdl, FILE *qsf, const char *path, const char *libr
         for (unsigned i = 1; i <= g.npins; i++) {
             sim_option_t *o = g.pins[i].output ? pin_option(opts, i, "power") : NULL;
             int is_low = o && !strcmp(o->value, "low");
-            int constant = o && !turbo_net(&g, &g.pins[i], NULL);
+            int constant = o && !turbo_net(&g, named ? &names : NULL, part, i, NULL);
             outputs += o != NULL;
             low += is_low;
             fixed += constant;
@@ -788,13 +816,15 @@ int sim_quartus_sources(FILE *hdl, FILE *qsf, const char *path, const char *libr
         unsigned *cell = calloc(g.npins + 1, sizeof(*cell));
         if (!cell) {
             snprintf(error, size, "out of memory");
+            if (named) sim_equations_free(&names);
             free(keep);
             graph_free(&g);
             return 0;
         }
         for (unsigned i = 1; mixed && i <= g.npins; i++) {
             sim_option_t *o = g.pins[i].output ? pin_option(opts, i, "power") : NULL;
-            if (o && (strcmp(o->value, "low") == 0) != global_low) cell[i] = turbo_net(&g, &g.pins[i], keep);
+            if (o && (strcmp(o->value, "low") == 0) != global_low)
+                cell[i] = turbo_net(&g, named ? &names : NULL, part, i, keep);
         }
         snprintf(target, target_size, "%s", g.device);
         write_hdl(hdl, &g, vhdl, NATIVE_QUARTUS, keep);
@@ -834,6 +864,7 @@ int sim_quartus_sources(FILE *hdl, FILE *qsf, const char *path, const char *libr
             ok = 0;
         }
     }
+    if (named) sim_equations_free(&names);
     free(keep);
     graph_free(&g);
     return ok;

@@ -254,6 +254,26 @@ def main(bindir, root):
     kept = re.search(r'attribute keep of %s : signal is true;' % node, hdl)
     register = re.search(r'(?m)^\s+%s <= ' % node, hdl) and re.search(r'signal %s : std_logic := ' % node, hdl)
     check(bool(kept) != bool(register), (node, hdl))
+    # A pin that repeats the register of another pin's cell (w = q, read
+    # from the cell: q has an output enable) has a cell of its own; at
+    # low power that cell, the kept net that drives w, is named, not q's
+    # register.
+    rep = t.fit('EPM7512AETC144-10', 'epm7128aetqfp100', 'pin = w; pin = e; w = q; q.oe = e;', label='repeat')
+    check(re.search(r'(?m)^P\d+  =>\n    LC\d+$', t.run('jedsim', ['--equations', rep], root).stdout), rep)
+    report = rep.with_suffix('.fit').read_text()
+    cell = {m.group(1): int(m.group(2)) - 1 for m in re.finditer(r'(?m)^(\w+)\s+\d+\s+LC(\d+)', report)}
+    check({'q', 'w'} <= set(cell) and cell['q'] != cell['w'], report)
+    path = root / 'repeat.pof'
+    path.write_bytes(set_bit(rep.read_bytes(), 512 * 440 + 14 * cell['w'] + 11))
+    dest, _ = t.project(path, 'repeat')
+    manifest, qsf, hdl = t.files(dest)
+    glob, inst = assignments(qsf)
+    turbo = [a for a in inst if a[0] == 'MAX7000_INDIVIDUAL_TURBO_BIT']
+    check(glob['AUTO_TURBO_BIT'] == 'ON' and len(turbo) == 1 and turbo[0][1] == 'OFF', (glob, inst))
+    node = turbo[0][2]
+    check(re.search(r'attribute keep of %s : signal is true;' % node, hdl) and
+          not re.search(r'signal %s : std_logic := ' % node, hdl), (node, hdl))
+    check(manifest['not carried'] == [], manifest)
     # Two of three cells low: AUTO_TURBO_BIT ON, and the two cells off.
     variant = data
     for cell in cells[1:]:
