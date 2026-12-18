@@ -2262,8 +2262,9 @@ slow` (all outputs slow) or `output_fast` with the fast output pins
 (where some are slow), `mc_power` with the output pins whose cells run
 at low power (`mc_power = on` where all of them do, which puts the
 buried cells at low power too, as MAX+PLUS II's `TURBO_BIT = OFF` for a
-whole design does), and `open_drain` with the open-drain pins; long
-lists take several statements. On AE and B a register
+whole design does), `open_drain` with the open-drain pins, and
+`usercode` with a user code that is not erased; long lists take several
+statements. On AE and B a register
 can power up high, but a cupl register starts low. The project declares
 such a node active low and writes the logic of its complement; max7fit
 then stores the complement, which powers up high.
@@ -2280,10 +2281,10 @@ global output enable stays a node even when it only repeats another
 signal (`LC104 = LC46;`): each enable reaches only some cells, and the
 refit may need that one to reach it.
 
-max7fit leaves the user code erased, so a user code other than all ones
-is not carried over, and the validation fails when the original has
-one. The power mode of a buried cell is not compared: `--options` lists
-the output pins only.
+A user code other than all ones becomes `PROPERTY ALTERA {usercode =
+1234};` (four hex digits on S, eight on AE and B), which max7fit writes
+into the last device bits. The power mode of a buried cell is not
+compared: `--options` lists the output pins only.
 
 The EPM7160S, EPM7192S, EPM7256 and EPM7512 parts have no CUPL entry.
 For them the project is a Quartus II project; `--format=cupl` refuses

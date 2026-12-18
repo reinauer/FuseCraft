@@ -184,6 +184,7 @@ void max7_cfg_init(M7Config *cfg, const max7_part_t *part)
     for (int s = 0; s < M7_PADS; s++) cfg->pad[s].oe = M7_PAD_INPUT;
     cfg->jtag = 1;
     cfg->second_inverted = 1;
+    cfg->usercode = 0xFFFFFFFFu;
 }
 
 static void put(unsigned char *bits, unsigned pos, unsigned width, unsigned value)
@@ -296,6 +297,9 @@ int max7_cfg_encode(const M7Config *cfg, unsigned char *bits, char *err, size_t 
         bits[count - 35] = cfg->second_inverted;
         bits[count - 33] = cfg->jtag;
     }
+    /* the user code last, bit 0 first: 16 bits on S, 32 on AE and B */
+    unsigned code_bits = p->order[7] == 'S' ? 16 : 32;
+    for (unsigned k = 0; k < code_bits; k++) bits[count - code_bits + k] = (unsigned char)(cfg->usercode >> k & 1);
     return 1;
 }
 

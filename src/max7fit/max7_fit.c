@@ -2878,7 +2878,13 @@ void max7_fit_report(FILE *fp, const XNet *net, const M7Fit *fit, const M7Config
     int regs = 0;
     for (int i = 0; i < net->n_node; i++) regs += fit->node_cell[i] >= 0 && net->node[i].reg;
     fprintf(fp, "max7fit fit report for %s\n\n", design);
-    fprintf(fp, "Device: %s (%s), JTAG port %s\n\n", cfg->device, p->name, cfg->jtag ? "on" : "off");
+    fprintf(fp, "Device: %s (%s), JTAG port %s", cfg->device, p->name, cfg->jtag ? "on" : "off");
+    /* a user code that is not erased */
+    int s_die = p->order[7] == 'S';
+    unsigned long mask = s_die ? 0xFFFFul : 0xFFFFFFFFul;
+    if ((cfg->usercode & mask) != mask)
+        fprintf(fp, ", user code %0*lX", s_die ? 4 : 8, (unsigned long)cfg->usercode & mask);
+    fputs("\n\n", fp);
     fprintf(fp, "Logic: %d macrocells, %d registers, %d product terms\n", fit->cells, regs, fit->pterms);
     fprintf(fp, "Logic cells          %d/%u (%d lending their product terms)\n", fit->cells, p->cells,
             fit->donors);

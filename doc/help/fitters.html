@@ -523,10 +523,11 @@ written.  Its options are set with a PROPERTY statement of class
 <tr><td><tt>output_fast</tt></td><td>none, <tt>on</tt>, <tt>off</tt></td><td>Outputs, by name, with the fast slew rate; the other outputs get the slow one.  <tt>on</tt> is <tt>slew = fast</tt>, <tt>off</tt> is <tt>slew = slow</tt>; a list cannot be given together with <tt>slew</tt>.  The same property as on the ATF150x; in MAX+PLUS&nbsp;II and Quartus&nbsp;II an output not in the list has the logic option <tt>SLOW_SLEW_RATE = ON</tt>.</td></tr>
 <tr><td><tt>mc_power</tt></td><td>none, <tt>on</tt>, <tt>off</tt></td><td>Signals, by name (outputs and buried nodes), whose cells run at low power: their turbo bit is off, which saves supply current and adds the low-power adder tLPA of the data sheet to the delays through their product terms.  The cells that lend a signal product terms go with it.  <tt>on</tt> puts every cell at low power.  The same property as on the ATF150x; in MAX+PLUS&nbsp;II and Quartus&nbsp;II the logic option <tt>TURBO_BIT = OFF</tt> (the default there is on, as here).</td></tr>
 <tr><td><tt>open_drain</tt></td><td>none</td><td>Outputs, by name, that drive their pin low only and leave it to the circuit otherwise.  Logic that reads such an output by its bare name reads the pin.</td></tr>
+<tr><td><tt>usercode</tt></td><td>erased</td><td>The JTAG user code, in hex digits: up to four on the MAX&nbsp;7000S (16 bits), up to eight on the 7000AE and 7000B (32 bits).  Erased, it reads <tt>FFFF</tt> or <tt>FFFFFFFF</tt>.  In MAX+PLUS&nbsp;II the device options <tt>MAX7000S_USER_CODE</tt> and <tt>MAX7000AE_USER_CODE</tt>.</td></tr>
 </table>
 <p>A name in <tt>output_fast</tt> or <tt>mc_power</tt> that is no output (or
 node) of the design gives a warning.  Several statements of one list
-property add up.  Run by hand, <tt>max7fit design.pla -jtag off -slew slow</tt> does the
+property add up.  Run by hand, <tt>max7fit design.pla -jtag off -slew slow -usercode A5C3</tt> does the
 same and wins over the property (<tt>-slew</tt> also over <tt>output_fast</tt>); <tt>-p EPM7128SLC84-15</tt> names the part
 (with a speed grade, which goes into the POF), <tt>-o</tt> the POF.
 <tt>-p</tt> also names the MAX 7000AE and 7000B parts
