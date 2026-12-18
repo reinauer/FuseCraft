@@ -2148,8 +2148,10 @@ family of the map selects the target:
 | MAX 7000 parts without a CUPL entry (EPM7160S, EPM7192S, EPM7256, EPM7512), or any MAX 7000 part with `--format=vhdl` or `--format=verilog` | Quartus II 13.0, VHDL (`--format=verilog` for Verilog) |
 | ispMACH 4000 parts with a CUPL entry | CUPL, fitted by `cupl -jxm1`, then `machfitr` with `recovered.lci` |
 | XC9500, XC9500XL | Xilinx ISE, VHDL (`--format=verilog` for Verilog) |
+| MAX 5000, MAX 9000, classic EPLDs (EP600 to EP1810) without a CUPL entry, and classic EPLDs or MAX 7000 with `--format=ahdl` | MAX+PLUS II 10.2, AHDL with an ACF |
+| ispLSI 1000, 1000E, 1048C | ispLEVER Classic 2.1, ABEL with an `.xpn` pin file |
 | GAL, PAL and other maps that export as native CUPL | CUPL, compiled by `cupl -jxm1` and checked by `csim -f` with test vectors |
-| any other (MAX 5000 and 9000, ispLSI, FLASH370, XC7300, CoolRunner-II, classic EPLDs, ATF150x BE) | refused; export HDL with `--equations --format=vhdl --profile=portable` |
+| any other (FLASH370, XC7300, CoolRunner-II, ATF150x BE) | refused; export HDL with `--equations --format=vhdl --profile=portable` |
 
 In the IDE, **File > New Project from JED/POF** runs this command, then
 the checks of `validate.py` with the programs that come with LinCUPL (no
@@ -2182,13 +2184,16 @@ prints one of the following results and records it in `project.json`:
 | `PASS` | 0 | equivalent logic and equal options |
 | `FAIL` | 1 | a build step failed, the logic differs, or an option differs |
 | `INCONCLUSIVE` | 2 | no proof within the limits of `jedcompare`, or a map it cannot read |
-| `NOT RUN` | 3 | a tool is missing, such as Xilinx ISE (Quartus II: `INCONCLUSIVE`) |
+| `NOT RUN` | 3 | a tool is missing, such as Xilinx ISE (Quartus II, MAX+PLUS II, ispLEVER: `INCONCLUSIVE`) |
 
 The output of every command goes to `validate.log`. LinCUPL programs
 come from `--tools DIR`, `$LINCUPL_BIN`, the directory of the `jedsim`
 that wrote the project, then `PATH`. Xilinx ISE comes from `PATH`,
-Quartus II from `$LINCUPL_QUARTUS`, then `PATH` (see
-[Recovering a Quartus II project](#recovering-a-quartus-ii-project)).
+Quartus II from `$LINCUPL_QUARTUS`, MAX+PLUS II from `$LINCUPL_MAXPLUS`
+and ispLEVER Classic from `$LINCUPL_ISPLEVER`, then `PATH` (see
+[Recovering a Quartus II project](#recovering-a-quartus-ii-project),
+[a MAX+PLUS II project](#recovering-a-max-plus-ii-project) and
+[an ispLEVER Classic project](#recovering-an-isplever-classic-project)).
 `--no-build` compares a map that is already built, for example by ISE
 on another machine. `--validate` runs the script as soon as the project
 is written. Then the exit status of `jedsim` is 0 for `PASS`, 1 for
@@ -2482,6 +2487,88 @@ Quartus II uses some settings that MAX+PLUS II and max7fit do not, so
 jedsim refuses some Quartus II files with `unsupported MAX 7000 cell
 mode`. The same can happen to the rebuilt `recovered.pof`. jedcompare
 then cannot read it, and the result is `INCONCLUSIVE`.
+
+### Recovering a MAX+PLUS II project
+
+```sh
+jedsim --project recovered design.pof
+jedsim --project recovered --format=ahdl ep610.jed
+cd recovered
+maxplus2 -c -i recovered
+jedcompare --sequential original.pof recovered.pof
+```
+
+MAX 5000 and MAX 9000 maps (JEDEC or POF) become MAX+PLUS II 10.2
+projects; classic EPLD maps (EP600 to EP1810) do when the device has no
+CUPL entry or with `--format=ahdl`, and MAX 7000 maps with
+`--format=ahdl`. The project directory holds:
+
+- `recovered.tdf`, the logic in portable AHDL (the restrictions of
+  `--format=ahdl --profile=portable` apply: no pad readback, latches,
+  nonzero power-up levels or combined asynchronous controls);
+- `recovered.acf`, with the device, one pin lock per used pad, the
+  device family and the device options: security bit, and for MAX 7000
+  JTAG, the user code and per-pin slow slew rate (`SLOW_SLEW_RATE`) and
+  low power (`TURBO_BIT = OFF`).
+
+The part is the ordering code with its speed grade: the device name in
+a POF (`EPM5128JC-2`), the PART or DEVICE field of a JEDEC header, or
+`-d` (`-d EP610IPC-15`). Without one, the project uses the slowest grade
+MAX+PLUS II lists for the package and `project.json` warns about it.
+Classic EPLDs share one fuse layout per package between the EP610,
+EP610I and EP600I (and the 900 and 1800 parts); without a name, the
+project uses the commercial EP610, EP910 or EP1810 part. Logic cell
+placement is not preserved. Check timing separately.
+
+`validate.py` runs `maxplus2 -c -i recovered`, which writes
+`recovered.pof`, then compares it with the original. `maxplus2` comes
+from `$LINCUPL_MAXPLUS`, then `PATH`. `LINCUPL_MAXPLUS` is the MAX+PLUS
+II directory or a command that runs the program named by its first
+argument in the current directory, such as a Wine wrapper:
+
+```sh
+#!/bin/sh
+# maxplus-wine: run MAX+PLUS II under Wine in the current directory
+program=$1; shift
+exec wine "C:\\maxplus2\\$program.exe" "$@" > maxplus.log 2>&1
+```
+
+Without MAX+PLUS II, the result is `INCONCLUSIVE: MAX+PLUS II not
+available`. MAX+PLUS II needs its license for the families of the
+project.
+
+### Recovering an ispLEVER Classic project
+
+```sh
+jedsim --project recovered design.jed
+```
+
+ispLSI 1000, 1000E and 1048C maps become ispLEVER Classic 2.1 projects:
+
+- `recovered.abl`, the logic in portable ABEL; its pins carry no
+  numbers;
+- `recovered.xpn`, the pin file of the fitter, with one lock per used
+  pad (a pin number, or a ball on the grid arrays);
+- `options.par`, the device options of the fitter: the part, Y1 as the
+  reset pin (ispLSI 1016), the pull-ups and the slew rate (ispLSI
+  1000E), and security.
+
+The part (`ispLSI1016-60LJ44`) comes from `-d` or the PART NAME of the
+JEDEC header; without a speed grade, the project uses the slowest and
+`project.json` warns about it. The fitter sets the pull-up and the slew
+rate for all pads; when the pads of the map differ, the option of the
+majority is used and the others are listed as not carried. Logic
+placement is not preserved. Check timing separately.
+
+`validate.py` runs the ispEXPERT compiler steps of the ispLEVER Classic
+project navigator (`ahdl2blf`, `iblifopt`, `iblflink`, `idiofft`, then
+`dpm` twice), which write `recovered.jed`, and compares it with the
+original. The programs come from `$LINCUPL_ISPLEVER`, then `PATH`.
+`LINCUPL_ISPLEVER` is a directory that holds the programs or a command
+that runs the program named by its first argument in the current
+directory with the environment of an ispLEVER command prompt; `dpm` is
+the compiler of `ispcpld\bin`. Without ispLEVER Classic, the result is
+`INCONCLUSIVE: ispLEVER Classic not available`.
 
 ### Fuzzing the readers
 

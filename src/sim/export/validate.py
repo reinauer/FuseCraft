@@ -15,10 +15,12 @@ variables project.json names, such as the fitter mode.
 
 LinCUPL programs are taken from --tools DIR, $LINCUPL_BIN, the directory
 of the jedsim that wrote the project, then PATH. Xilinx ISE comes from
-PATH. Quartus II programs come from $LINCUPL_QUARTUS, either the Quartus
-bin directory or a command that runs the Quartus program named by its
-first argument (such as a Wine wrapper), then PATH; without Quartus the
-result is INCONCLUSIVE. --no-build compares a map that is already built.
+PATH. Quartus II programs come from $LINCUPL_QUARTUS, MAX+PLUS II
+(maxplus2) from $LINCUPL_MAXPLUS and the ispLEVER Classic compiler steps
+(ahdl2blf, iblifopt, iblflink, idiofft, dpm) from $LINCUPL_ISPLEVER:
+either the directory of the programs or a command that runs the program
+named by its first argument in the vendor's environment (such as a Wine
+wrapper), then PATH; without the vendor tool the result is INCONCLUSIVE. --no-build compares a map that is already built.
 
 Exit status: 0 PASS, 1 FAIL, 2 INCONCLUSIVE, 3 NOT RUN.
 """
@@ -33,7 +35,15 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 LINCUPL = {'cupl', 'jedsim', 'jedcompare', 'xc95fit', 'max7fit', 'machfitr', 'jed2pld', 'csim'}
-QUARTUS = {'quartus_sh', 'quartus_map', 'quartus_fit', 'quartus_asm'}
+# toolchain: the variable that names the vendor programs, the programs,
+# the product and where the variable points.
+VENDORS = {
+    'quartus': ('LINCUPL_QUARTUS', {'quartus_sh', 'quartus_map', 'quartus_fit', 'quartus_asm'},
+                'Quartus', 'the Quartus II bin directory'),
+    'maxplus': ('LINCUPL_MAXPLUS', {'maxplus2'}, 'MAX+PLUS II', 'the MAX+PLUS II directory'),
+    'isplever': ('LINCUPL_ISPLEVER', {'ahdl2blf', 'iblifopt', 'iblflink', 'idiofft', 'dpm'},
+                 'ispLEVER Classic', 'a directory of its programs'),
+}
 SUFFIX = '.exe' if os.name == 'nt' else ''
 PASS, FAIL, INCONCLUSIVE, NOT_RUN = 0, 1, 2, 3
 NAMES = {PASS: 'PASS', FAIL: 'FAIL', INCONCLUSIVE: 'INCONCLUSIVE', NOT_RUN: 'NOT RUN'}
@@ -57,14 +67,16 @@ class Validation:
                 path = Path(d) / (tool + SUFFIX)
                 if path.is_file():
                     return [str(path)]
-        quartus = os.environ.get('LINCUPL_QUARTUS', '')
-        if tool in QUARTUS and quartus:
-            if Path(quartus).is_dir():
+        for variable, programs, _, _ in VENDORS.values():
+            setting = os.environ.get(variable, '')
+            if tool not in programs or not setting:
+                continue
+            if Path(setting).is_dir():
                 for name in (tool, tool + '.exe'):
-                    if (Path(quartus) / name).is_file():
-                        return [str(Path(quartus) / name)]
+                    if (Path(setting) / name).is_file():
+                        return [str(Path(setting) / name)]
                 return None
-            words = shlex.split(quartus, posix=os.name != 'nt')
+            words = shlex.split(setting, posix=os.name != 'nt')
             return words + [tool] if words and shutil.which(words[0]) else None
         path = shutil.which(tool)
         return [path] if path else None
@@ -89,10 +101,12 @@ class Validation:
 
     def build(self):
         tool = self.project.get('tool', 'LinCUPL')
+        vendor = VENDORS.get(self.project.get('toolchain'))
         for step in self.project.get('steps', []):
-            if not self.find(step[0]) and self.project.get('toolchain') == 'quartus':
-                return INCONCLUSIVE, (f'Quartus not available: {step[0]} not found; set LINCUPL_QUARTUS '
-                                      'to the Quartus II bin directory or a wrapper command')
+            if not self.find(step[0]) and vendor:
+                variable, _, product, where = vendor
+                return INCONCLUSIVE, (f'{product} not available: {step[0]} not found; set {variable} '
+                                      f'to {where} or a wrapper command')
             if not self.find(step[0]):
                 return NOT_RUN, f'{step[0]} not found ({tool}); install it or put it on PATH'
         output = HERE / self.project['output']

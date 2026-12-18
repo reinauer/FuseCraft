@@ -95,7 +95,9 @@ private:
     QStringList expandStep(const QJsonArray &step) const;
     QString toolPath(const QString &tool) const;
     // The program and leading arguments that start tool: a Quartus II
-    // program may run through $LINCUPL_QUARTUS, as in validate.py.
+    // program may run through $LINCUPL_QUARTUS, a MAX+PLUS II program
+    // through $LINCUPL_MAXPLUS and an ispLEVER Classic step through
+    // $LINCUPL_ISPLEVER, as in validate.py.
     QStringList toolCommand(const QString &tool) const;
     void logLine(const QString &text);
 

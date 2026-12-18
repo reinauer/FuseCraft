@@ -1872,6 +1872,14 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project_quartus.py"
             "$<TARGET_FILE_DIR:jedsim>")
     set_tests_properties(jedsim_project_quartus PROPERTIES TIMEOUT 900 SKIP_RETURN_CODE 77)
+    add_test(NAME jedsim_project_maxplus
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project_maxplus.py"
+            "$<TARGET_FILE_DIR:jedsim>")
+    set_tests_properties(jedsim_project_maxplus PROPERTIES TIMEOUT 900)
+    add_test(NAME jedsim_project_isplever
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project_isplever.py"
+            "$<TARGET_FILE_DIR:jedsim>")
+    set_tests_properties(jedsim_project_isplever PROPERTIES TIMEOUT 600)
     add_test(NAME max7fit_fallback
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/max7fit_fallback.py"
             "$<TARGET_FILE_DIR:cupl>")

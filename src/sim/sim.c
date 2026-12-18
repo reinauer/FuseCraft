@@ -28,6 +28,7 @@
 #include "seq.h"
 #include "equations.h"
 #include "export/graph.h"
+#include "isplsi.h"
 #include "sim_export.h"
 #include "pld/model.h"
 #include <ctype.h>
@@ -1224,6 +1225,7 @@ static void collect_options(sim_options_t *o)
     if (jed150x_active()) jed150x_options(o);
     else if (jed95_active()) jed95_options(o);
     else if (jed4k_active()) jed4k_options(o);
+    else if (lsi_active()) lsi_options(o);
 }
 
 int sim_load_export(graph_t *graph, const char *path, const char *library, const char *device,
@@ -1299,6 +1301,7 @@ int sim_load_export(graph_t *graph, const char *path, const char *library, const
     jed150x_reset();
     jed95_reset();
     jed4k_reset();
+    lsi_reset();
     return result;
 }
 

@@ -150,7 +150,7 @@ static void json_list(FILE *out, const char *const *items)
 /* What project.json says. Steps are NULL-terminated argument vectors
  * that validate.py runs in the project directory; "{library}" stands
  * for -u LIBRARY when jedsim had one. */
-enum { MAX_STEPS = 6, MAX_NOTES = 6 };
+enum { MAX_STEPS = 8, MAX_NOTES = 6 };
 typedef struct {
     const char *device, *part, *target, *tool, *toolchain, *source, *constraints, *original, *output;
     const char *command, *profile;
@@ -936,6 +936,438 @@ int sim_quartus_project(const char *dest, const char *path, const char *library,
         .preserved = {"digital logic", "register power-up states", "pin assignments",
                       "device options"},
         .warnings = {"Macrocell placement is not preserved", "Check timing separately",
+                     *speed_note ? speed_note : NULL}
+    };
+    lost_options(&m, &options, lost, sizeof(lost));
+    if (ok) ok = copy_original(&stage, path, &original);
+    m.original = original;
+    if (ok) ok = write_script(&stage) && write_manifest(&stage, &m, &options, env);
+    ok = stage_close(&stage, dest, ok, error, size);
+    sim_options_free(&options);
+    return ok;
+}
+
+/* ---- MAX 5000, MAX 9000, classic EPLDs and MAX 7000: MAX+PLUS II ---- */
+
+/* MAX+PLUS II 10.2 order codes of the decoded parts that are not MAX
+ * 7000, their family and their commercial speed grades, slowest last.
+ * A classic layout is shared by several parts: the map names the part,
+ * else the first row of the layout is used. */
+static const struct {
+    const char *decoded, *order, *family, *speeds;
+} maxplus_parts[] = {
+    {"ep600", "EP610PC", "CLASSIC", "15,20,25,30,35"},
+    {"ep600", "EP610DC", "CLASSIC", "25,30,35"},
+    {"ep600", "EP610IPC", "CLASSIC", "10,15,25"},
+    {"ep600", "EP610IDC", "CLASSIC", "10,15,25"},
+    {"ep600", "EP600IPC", "CLASSIC", "45,55"},
+    {"ep600", "EP600IDC", "CLASSIC", "45,55"},
+    {"ep600lcc", "EP610LC", "CLASSIC", "15,20,25,30,35"},
+    {"ep600lcc", "EP610ILC", "CLASSIC", "10,15,25"},
+    {"ep600lcc", "EP600ILC", "CLASSIC", "45,55"},
+    {"ep900", "EP910PC", "CLASSIC", "30,35,40"},
+    {"ep900", "EP910DC", "CLASSIC", "30,35,40"},
+    {"ep900", "EP910IPC", "CLASSIC", "12,15,25"},
+    {"ep900", "EP910IDC", "CLASSIC", "12,15,25"},
+    {"ep900", "EP900IPC", "CLASSIC", "50,60"},
+    {"ep900", "EP900IDC", "CLASSIC", "50,60"},
+    {"ep900lcc", "EP910LC", "CLASSIC", "30,35,40"},
+    {"ep900lcc", "EP910ILC", "CLASSIC", "12,15,25"},
+    {"ep900lcc", "EP900ILC", "CLASSIC", "50,60"},
+    {"ep1800", "EP1810LC", "CLASSIC", "20,25,35,45"},
+    {"ep1800", "EP1810JC", "CLASSIC", "35,45"},
+    {"ep1800", "EP1800ILC", "CLASSIC", "70,75,90"},
+    {"ep1810pga", "EP1810GC", "CLASSIC", "35,45"},
+    {"epm5016d", "EPM5016DC", "MAX5000", "1,2,15,17,20"},
+    {"epm5016l", "EPM5016LC", "MAX5000", "1,2,15,17,20"},
+    {"epm5016p", "EPM5016PC", "MAX5000", "1,2,15,17,20"},
+    {"epm5016s", "EPM5016SC", "MAX5000", "1,2,15,17,20"},
+    {"epm5032d", "EPM5032DC", "MAX5000", "1,2,15,17,20,25"},
+    {"epm5032j", "EPM5032JC", "MAX5000", "1,2,15,17,20,25"},
+    {"epm5032l", "EPM5032LC", "MAX5000", "1,2,15,17,20,25"},
+    {"epm5032p", "EPM5032PC", "MAX5000", "1,2,15,17,20,25"},
+    {"epm5032s", "EPM5032SC", "MAX5000", "1,2,15,17,20,25"},
+    {"epm5064j", "EPM5064JC", "MAX5000", "1,2"},
+    {"epm5064l", "EPM5064LC", "MAX5000", "1,2"},
+    {"epm5128g", "EPM5128GC", "MAX5000", "1,2"},
+    {"epm5128j", "EPM5128JC", "MAX5000", "1,2"},
+    {"epm5128l", "EPM5128LC", "MAX5000", "1,2"},
+    {"epm5128al", "EPM5128ALC", "MAX5000", "12,15,20"},
+    {"epm5130g", "EPM5130GC", "MAX5000", "1,2"},
+    {"epm5130j", "EPM5130JC", "MAX5000", "1,2"},
+    {"epm5130l", "EPM5130LC", "MAX5000", "1,2"},
+    {"epm5130q", "EPM5130QC", "MAX5000", "1,2"},
+    {"epm5130w", "EPM5130WC", "MAX5000", "1,2"},
+    {"epm5192g", "EPM5192GC", "MAX5000", "1,2"},
+    {"epm5192j", "EPM5192JC", "MAX5000", "1,2"},
+    {"epm5192l", "EPM5192LC", "MAX5000", "1,2"},
+    {"epm9320lc84", "EPM9320LC84", "MAX9000", "12,15,20"},
+    {"epm9320rc208", "EPM9320RC208", "MAX9000", "12,15,20"},
+    {"epm9320gc280", "EPM9320GC280", "MAX9000", "12,15,20"},
+    {"epm9320bc356", "EPM9320BC356", "MAX9000", "12,15,20"},
+    {"epm9320alc84", "EPM9320ALC84", "MAX9000", "10,15"},
+    {"epm9320arc208", "EPM9320ARC208", "MAX9000", "10,15"},
+    {"epm9320abc356", "EPM9320ABC356", "MAX9000", "10,15"},
+};
+
+/* The speed grade that follows ORDER in text ("EP610LC-25"), copied to
+ * speed; 0 if text names no such part. */
+static int text_speed(const char *text, const char *order, char *speed, size_t size)
+{
+    size_t n = strlen(order);
+    for (const char *p = text; p && *p; p++) {
+        if (strncasecmp(p, order, n) || p[n] != '-' || (p > text && isalnum((unsigned char)p[-1])))
+            continue;
+        size_t digits = strspn(p + n + 1, "0123456789");
+        if (!digits || digits >= size || isalnum((unsigned char)p[n + 1 + digits])) continue;
+        snprintf(speed, size, "%.*s", (int)digits, p + n + 1);
+        return 1;
+    }
+    return 0;
+}
+
+/* The device text of a POF (packet 2, "EPM5128JC-2") into name; 0 if fp
+ * holds no POF. */
+static int pof_device(FILE *fp, char *name, size_t size)
+{
+    unsigned char head[12], packet[6];
+    if (fread(head, 1, sizeof(head), fp) != sizeof(head) || memcmp(head, "POF", 4)) return 0;
+    unsigned count = head[8] | head[9] << 8 | (unsigned)head[10] << 16 | (unsigned)head[11] << 24;
+    for (unsigned i = 0; i < count && i < 64; i++) {
+        if (fread(packet, 1, sizeof(packet), fp) != sizeof(packet)) return 0;
+        unsigned tag = packet[0] | packet[1] << 8;
+        unsigned long length = packet[2] | packet[3] << 8 | (unsigned long)packet[4] << 16 |
+                               (unsigned long)packet[5] << 24;
+        if (tag == 2 && length > 0 && length < size) {
+            if (fread(name, 1, length, fp) != length) return 0;
+            name[length] = '\0';
+            return 1;
+        }
+        if (fseek(fp, (long)length, SEEK_CUR)) return 0;
+    }
+    return 0;
+}
+
+/* The MAX+PLUS II device ("EPM5128JC-2") of the decoded part: the speed
+ * grade from -d, else from the part named in the map, else the slowest
+ * grade (with a note). 0 with a message if MAX+PLUS II has no such part
+ * or grade. */
+static int maxplus_device(const char *decoded, const char *device, const char *path,
+                          char *part, size_t part_size, const char **family,
+                          char *note, size_t note_size, char *error, size_t size)
+{
+    const char *order = NULL, *list = NULL;
+    const max7_part_t *d = !strncmp(decoded, "epm7", 4) ? max7_part(decoded) : NULL;
+    if (d) {
+        order = d->order;
+        const char *kind = order + 3 + strspn(order + 3, "0123456789");
+        *family = *kind == 'S' ? "MAX7000S" : *kind == 'B' ? "MAX7000B" : "MAX7000AE";
+        for (size_t i = 0; i < sizeof(quartus_parts) / sizeof(quartus_parts[0]); i++)
+            if (!strcmp(quartus_parts[i].order, order)) list = quartus_parts[i].speeds;
+    }
+    char named[96] = "", speed[8] = "";
+    /* The part the map names: the device of a POF, the design text or a
+     * note of a JEDEC file. */
+    FILE *fp = fopen(path, "rb");
+    jed_map_t map;
+    char why[128];
+    memset(&map, 0, sizeof(map));
+    if (fp && pof_device(fp, named, sizeof(named))) {
+        /* named */
+    } else if (fp && (rewind(fp), jed_read(fp, &map, why, sizeof(why)))) {
+        size_t n = snprintf(named, sizeof(named), "%.40s", map.design ? map.design : "");
+        for (size_t i = 0; i < map.nfields && n + 1 < sizeof(named); i++)
+            if (map.fields[i][0] == 'N')
+                n += (size_t)snprintf(named + n, sizeof(named) - n, " %.40s", map.fields[i]);
+        jed_free(&map);
+    }
+    if (fp) fclose(fp);
+    for (size_t i = 0; !d && i < sizeof(maxplus_parts) / sizeof(maxplus_parts[0]); i++) {
+        if (strcmp(maxplus_parts[i].decoded, decoded)) continue;
+        int found = (device && text_speed(device, maxplus_parts[i].order, speed, sizeof(speed))) ||
+                    text_speed(named, maxplus_parts[i].order, speed, sizeof(speed));
+        if (!order || found) {
+            order = maxplus_parts[i].order;
+            *family = maxplus_parts[i].family;
+            list = maxplus_parts[i].speeds;
+        }
+        if (found) break;
+    }
+    if (!order) {
+        snprintf(error, size, "MAX+PLUS II has no part for %s; export HDL with --equations --format=vhdl "
+                 "--profile=portable", decoded);
+        return 0;
+    }
+    *speed = '\0';
+    if (device && text_speed(device, order, speed, sizeof(speed))) {
+        if (list && !has_speed(list, speed)) {
+            snprintf(error, size, "MAX+PLUS II has no %s-%s; its speed grades are %s", order, speed, list);
+            return 0;
+        }
+    } else if (text_speed(named, order, speed, sizeof(speed)) && list && !has_speed(list, speed)) {
+        /* Not a commercial grade of MAX+PLUS II: the slowest is used. */
+        *speed = '\0';
+    }
+    if (!*speed && !list) {
+        snprintf(error, size, "MAX+PLUS II needs a speed grade for %s; name the part as in -d %s-10",
+                 order, order);
+        return 0;
+    }
+    if (!*speed) {
+        snprintf(speed, sizeof(speed), "%s", strrchr(list, ',') ? strrchr(list, ',') + 1 : list);
+        snprintf(note, note_size, "The map names no speed grade, so the project uses %s-%s; name the part "
+                 "as in -d %s-%s", order, speed, order, speed);
+    }
+    snprintf(part, part_size, "%s-%s", order, speed);
+    return 1;
+}
+
+int sim_maxplus_project(const char *dest, const char *path, const char *library,
+                        const char *device, unsigned flags, const char *pins,
+                        const sim_project_env_t *env, char *error, size_t size)
+{
+    static const char *const compile[] = {"maxplus2", "-c", "-i", "recovered", NULL};
+    char target[48] = "", part[96] = "", speed_note[200] = "", lost[512];
+    const char *family = NULL, *original = NULL;
+    char *logic = NULL;
+    int ok = 0;
+    stage_t stage;
+    sim_options_t options;
+    if (size) *error = '\0';
+    if (!*dest || !access(dest, F_OK)) {
+        snprintf(error, size, "project needs a new directory");
+        return 0;
+    }
+    if (!sim_load_options(path, library, device, flags, &options, error, size)) return 0;
+    if (!maxplus_device(options.device, device, path, part, sizeof(part), &family, speed_note,
+                        sizeof(speed_note), error, size) || !stage_open(&stage, dest, error, size)) {
+        sim_options_free(&options);
+        return 0;
+    }
+    const char *tdf_path = stage_file(&stage, "recovered.tdf"), *acf_path = stage_file(&stage, "recovered.acf");
+    FILE *tdf = fopen(tdf_path, "wb"), *acf = fopen(acf_path, "wb");
+    if (!tdf || !acf) {
+        snprintf(error, size, "cannot write project %s", dest);
+    } else {
+        fprintf(acf, "-- MAX+PLUS II 10.2 settings for the %s design recovered by jedsim\n"
+                "CHIP recovered\nBEGIN\n", part);
+        ok = sim_boolean_sources(tdf, acf, path, library, device, flags, pins, "ahdl", target, sizeof(target),
+                                 &options, &logic, error, size);
+    }
+    if (ok) {
+        sim_option_t *security = sim_option_find(&options, "security");
+        sim_option_t *jtag = sim_option_find(&options, "jtag");
+        sim_option_t *code = sim_option_find(&options, "user-code");
+        int s = !strcmp(family, "MAX7000S");
+        fprintf(acf, "  DEVICE = %s;\nEND;\n", part);
+        if (logic) fprintf(acf, "\nLOGIC_OPTIONS\nBEGIN\n%sEND;\n", logic);
+        fputs("\nGLOBAL_PROJECT_DEVICE_OPTIONS\nBEGIN\n", acf);
+        fprintf(acf, "  SECURITY_BIT = %s;\n", security && !strcmp(security->value, "on") ? "ON" : "OFF");
+        if (security) security->carried = 1;
+        if (jtag) {
+            fprintf(acf, "  %s = %s;\n", s ? "MAX7000S_ENABLE_JTAG" : "MAX7000AE_ENABLE_JTAG",
+                    strcmp(jtag->value, "on") ? "OFF" : "ON");
+            jtag->carried = 1;
+        }
+        /* 16 bits on S, 32 on AE and B. */
+        if (code && !strncmp(code->value, "0x", 2) && strlen(code->value) == (s ? 6u : 10u)) {
+            fprintf(acf, "  %s = %s;\n", s ? "MAX7000S_USER_CODE" : "MAX7000AE_USER_CODE", code->value + 2);
+            code->carried = 1;
+        }
+        fprintf(acf, "END;\n\nGLOBAL_PROJECT_SYNTHESIS_ASSIGNMENT_OPTIONS\nBEGIN\n  DEVICE_FAMILY = %s;\n"
+                "END;\n\nOTHER_CONFIGURATION\nBEGIN\n  EXPLICIT_FAMILY = 1;\nEND;\n", family);
+    }
+    free(logic);
+    if (tdf && (ferror(tdf) || fclose(tdf))) ok = 0;
+    if (acf && (ferror(acf) || fclose(acf))) ok = 0;
+    manifest_t m = {
+        .device = target, .part = part, .target = "maxplus-ahdl",
+        .decoder = device && *device ? device : NULL, .tool = "MAX+PLUS II 10.2",
+        .toolchain = "maxplus", .source = "recovered.tdf", .constraints = "recovered.acf",
+        .profile = "native", .command = "maxplus2 -c -i recovered",
+        .output = "recovered.pof", .steps = {compile},
+        .preserved = {"digital logic", "pin assignments", "device options"},
+        .warnings = {"Logic cell placement is not preserved", "Check timing separately",
+                     *speed_note ? speed_note : NULL}
+    };
+    lost_options(&m, &options, lost, sizeof(lost));
+    if (ok) ok = copy_original(&stage, path, &original);
+    m.original = original;
+    if (ok) ok = write_script(&stage) && write_manifest(&stage, &m, &options, env);
+    ok = stage_close(&stage, dest, ok, error, size);
+    sim_options_free(&options);
+    return ok;
+}
+
+/* ---- ispLSI 1000: an ispLEVER Classic ABEL project ---- */
+
+/* The ispLEVER Classic 2.1 parts of each decoded ispLSI 1000 part
+ * ("ispLSI1016-60LJ44"): die, package and speed grades, slowest last. */
+static const struct {
+    const char *decoded, *die, *package, *speeds;
+} isplever_parts[] = {
+    {"isplsi1016lj44", "1016", "LJ44", "110,90,80,60"},
+    {"isplsi1016lh44/883", "1016", "LH44/883", "60"},
+    {"isplsi1016lt44", "1016", "LT44", "90,80,60"},
+    {"isplsi1024lj68", "1024", "LJ68", "90,80,60"},
+    {"isplsi1024lh68/883", "1024", "LH68/883", "60"},
+    {"isplsi1024lt100", "1024", "LT100", "90,80,60"},
+    {"isplsi1032lj84", "1032", "LJ84", "90,80,60"},
+    {"isplsi1032lg84/883", "1032", "LG84/883", "60"},
+    {"isplsi1032lt100", "1032", "LT100", "90,80,60"},
+    {"isplsi1048lq120", "1048", "LQ120", "80,70,50"},
+    {"isplsi1048clq128", "1048C", "LQ128", "70,50"},
+    {"isplsi1048clg133/883", "1048C", "LG133/883", "50"},
+    {"isplsi1016elj44", "1016E", "LJ44", "125,100,80"},
+    {"isplsi1016elt44", "1016E", "LT44", "125,100,80"},
+    {"isplsi1032elj84", "1032E", "LJ84", "125,100,90,80,70"},
+    {"isplsi1032elt100", "1032E", "LT100", "150,125,100,90,80,70"},
+    {"isplsi1048elq128", "1048E", "LQ128", "125,100,90,70,50"},
+    {"isplsi1048elt128", "1048E", "LT128", "125,100,90,70,50"},
+};
+
+/* The speed grade of "ispLSI<die>-<speed><package>" in text, in any
+ * case; 0 if none. */
+static int isplever_speed(const char *text, const char *die, const char *package, char *speed, size_t size)
+{
+    size_t n = strlen(die), m = strlen(package);
+    for (const char *p = text; p && *p; p++) {
+        const char *s = p + 6;
+        if (strncasecmp(p, "isplsi", 6) || (p > text && isalnum((unsigned char)p[-1])) ||
+            strncasecmp(s, die, n) || s[n] != '-')
+            continue;
+        size_t digits = strspn(s + n + 1, "0123456789");
+        const char *rest = s + n + 1 + digits;
+        if (!digits || digits >= size || strncasecmp(rest, package, m) || isalnum((unsigned char)rest[m]) ||
+            rest[m] == '/')
+            continue;
+        snprintf(speed, size, "%.*s", (int)digits, s + n + 1);
+        return 1;
+    }
+    return 0;
+}
+
+int sim_isplever_project(const char *dest, const char *path, const char *library,
+                         const char *device, unsigned flags, const char *pins,
+                         const sim_project_env_t *env, char *error, size_t size)
+{
+    static const char *const compile[] = {"ahdl2blf", "recovered.abl", "-mod", "recovered", "-ojhd",
+                                          "compile", "-prj", "recovered", "-def", "_PLSI_", "_LATTICE_",
+                                          "-err", "automake.err", NULL};
+    static const char *const reduce[] = {"iblifopt", "recovered.bl0", "-red", "bypin", "choose", "-collapse",
+                                         "-pterms", "8", "-family", "-err", "automake.err", NULL};
+    static const char *const link[] = {"iblflink", "recovered.bl1", "-o", "recovered.bl2", "-omod", "recovered",
+                                       "-propadd", "-family", "PLSI", "-ues", "recovered.ues",
+                                       "-err", "automake.err", NULL};
+    static const char *const sweep[] = {"iblifopt", "recovered.bl2", "-red", "bypin", "choose", "-sweep",
+                                        "-collapse", "all", "-pterms", "8", "-err", "automake.err", NULL};
+    static const char *const pla[] = {"idiofft", "-i", "recovered.bl3", "-o", "recovered.tt2", "-propadd",
+                                      "-idev", "PLSI", "-dev", "pla_basic", "-pla", "-err", "automake.err", NULL};
+    char part[64];
+    const char *prepare[] = {"dpm", "-i", "recovered.tt2", "-if", "pla", "-p", part, "-pre", NULL};
+    const char *fit[] = {"dpm", "-i", "recovered.laf", "-if", "laf", "-p", part, "-s", "d", "-e", "2", "-z",
+                         "-m", "16", "-n", "4", "-ta", "on", "-y", "recovered.xpn", "-r", "options.par", NULL};
+    char target[48] = "", speed[8] = "", speed_note[200] = "", lost[512], text[1024];
+    const char *original = NULL, *speeds = NULL, *die = NULL, *package = NULL;
+    int ok = 0;
+    stage_t stage;
+    sim_options_t options;
+    if (size) *error = '\0';
+    if (!*dest || !access(dest, F_OK)) {
+        snprintf(error, size, "project needs a new directory");
+        return 0;
+    }
+    if (!sim_load_options(path, library, device, flags, &options, error, size)) return 0;
+    for (size_t i = 0; i < sizeof(isplever_parts) / sizeof(isplever_parts[0]); i++)
+        if (!strcmp(isplever_parts[i].decoded, options.device)) {
+            die = isplever_parts[i].die;
+            package = isplever_parts[i].package;
+            speeds = isplever_parts[i].speeds;
+        }
+    if (!die) {
+        snprintf(error, size, "ispLEVER Classic has no part for %s", options.device);
+        sim_options_free(&options);
+        return 0;
+    }
+    /* The speed grade from -d, else from the PART NAME of the map, else
+     * the slowest. */
+    FILE *fp = device && isplever_speed(device, die, package, speed, sizeof(speed)) ? NULL : fopen(path, "rb");
+    if (fp) {
+        jed_map_t map;
+        char why[128];
+        memset(&map, 0, sizeof(map));
+        if (jed_read(fp, &map, why, sizeof(why))) {
+            isplever_speed(map.design, die, package, speed, sizeof(speed));
+            jed_free(&map);
+        }
+        fclose(fp);
+    }
+    if (*speed && !has_speed(speeds, speed)) *speed = '\0';
+    if (!*speed) {
+        snprintf(speed, sizeof(speed), "%s", strrchr(speeds, ',') ? strrchr(speeds, ',') + 1 : speeds);
+        snprintf(speed_note, sizeof(speed_note), "The map names no speed grade, so the project uses "
+                 "ispLSI%s-%s%s", die, speed, package);
+    }
+    snprintf(part, sizeof(part), "ispLSI%s-%s%s", die, speed, package);
+    if (!stage_open(&stage, dest, error, size)) {
+        sim_options_free(&options);
+        return 0;
+    }
+    const char *abl_path = stage_file(&stage, "recovered.abl"), *xpn_path = stage_file(&stage, "recovered.xpn");
+    FILE *abl = fopen(abl_path, "wb"), *xpn = fopen(xpn_path, "wb");
+    if (!abl || !xpn) {
+        snprintf(error, size, "cannot write project %s", dest);
+    } else {
+        fprintf(xpn, "// PART: \t%s\n// FORMAT: \tPINNAME\t\tPINTYPE\tLOCK\tPULLUP\tSLOWSLEW\tOPENDRAIN"
+                "\tOUTDELAY\tVOLTAGE\tCRIT\n", part);
+        ok = sim_boolean_sources(abl, xpn, path, library, device, flags, pins, "abel-isplever", target,
+                                 sizeof(target), NULL, NULL, error, size);
+    }
+    if (abl && (ferror(abl) || fclose(abl))) ok = 0;
+    if (xpn && (ferror(xpn) || fclose(xpn))) ok = 0;
+    /* The fitter sets pull-up and slew rate for the whole device: they
+     * carry over when all pads agree. */
+    unsigned pulls = 0, pulled = 0, outputs = 0, slow = 0;
+    for (unsigned i = 0; i < options.count; i++) {
+        unsigned pin;
+        char what[24];
+        if (sscanf(options.items[i].key, "pin %u %23s", &pin, what) != 2) continue;
+        if (!strcmp(what, "pull-up")) {
+            pulls++;
+            pulled += !strcmp(options.items[i].value, "on");
+        } else if (!strcmp(what, "slew")) {
+            outputs++;
+            slow += !strcmp(options.items[i].value, "slow");
+        }
+    }
+    for (unsigned i = 0; i < options.count; i++) {
+        unsigned pin;
+        char what[24];
+        if (sscanf(options.items[i].key, "pin %u %23s", &pin, what) != 2) continue;
+        if (!strcmp(what, "pull-up") && (!pulled || pulled == pulls)) options.items[i].carried = 1;
+        if (!strcmp(what, "slew") && (!slow || slow == outputs)) options.items[i].carried = 1;
+    }
+    sim_option_t *y1 = sim_option_find(&options, "y1-reset");
+    if (y1) y1->carried = 1;
+    sim_option_t *security = sim_option_find(&options, "security");
+    if (security) security->carried = 1;
+    if (ok) {
+        snprintf(text, sizeof(text),
+                 "PART\t\t\t%s\nISP\t\t\tON\nISP_EXCEPT_Y2\tOFF\nY1_AS_RESET\t\t%s\nPULL\t\t\t%s\n"
+                 "SLOWSLEW\t\t%s\nSECURITY\t\t%s\nUSE_GLOBAL_RESET\tON\n", part,
+                 y1 && !strcmp(y1->value, "off") ? "OFF" : "ON", !pulls || pulled * 2 >= pulls ? "UP" : "OFF",
+                 outputs && slow * 2 > outputs ? "ON" : "OFF",
+                 security && !strcmp(security->value, "on") ? "ON" : "OFF");
+        ok = write_file(stage_file(&stage, "options.par"), text);
+    }
+    manifest_t m = {
+        .device = target, .part = part, .target = "isplever-abel",
+        .decoder = device && *device ? device : NULL, .tool = "ispLEVER Classic 2.1",
+        .toolchain = "isplever", .source = "recovered.abl", .constraints = "recovered.xpn",
+        .profile = "native", .command = "ispLEVER Classic ispEXPERT flow (steps of project.json)",
+        .output = "recovered.jed", .steps = {compile, reduce, link, sweep, pla, prepare, fit},
+        .preserved = {"digital logic", "pin assignments", "device options"},
+        .warnings = {"Logic placement is not preserved", "Check timing separately",
                      *speed_note ? speed_note : NULL}
     };
     lost_options(&m, &options, lost, sizeof(lost));

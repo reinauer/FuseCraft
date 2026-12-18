@@ -839,6 +839,71 @@ int sim_quartus_sources(FILE *hdl, FILE *qsf, const char *path, const char *libr
     return ok;
 }
 
+/* The MAX+PLUS II logic option of a MAX 7000 output pin that differs
+ * from the default: slow slew or the turbo bit off. */
+static const char *maxplus_option(sim_options_t *opts, unsigned pin, const char *kind)
+{
+    sim_option_t *o = pin_option(opts, pin, kind);
+    if (!o) return NULL;
+    o->carried = 1;
+    if (!strcmp(kind, "slew")) return strcmp(o->value, "slow") ? NULL : "SLOW_SLEW_RATE = ON";
+    return strcmp(o->value, "low") ? NULL : "TURBO_BIT = OFF";
+}
+
+int sim_boolean_sources(FILE *src, FILE *locks, const char *path, const char *library,
+                        const char *device, unsigned flags, const char *pins, const char *format,
+                        char *target, size_t target_size, sim_options_t *opts, char **logic,
+                        char *error, size_t size)
+{
+    size_t used = 0, capacity = 0;
+    if (logic) *logic = NULL;
+    graph_t g = {0};
+    sim_equations_t e;
+    int ahdl = !strcmp(format, "ahdl");
+    if (!sim_load_export(&g, path, library, device, flags, &e, pins, NULL, error, size)) return 0;
+    int ok = prepare_names(&g, error, size);
+    if (ok) {
+        snprintf(target, target_size, "%s", g.device);
+        ok = graph_boolean(src, &g, format, error, size);
+    }
+    for (unsigned i = 1; ok && i <= g.npins; i++) {
+        const pad_t *p = &g.pins[i];
+        char where[24];
+        if (!p->input && !p->output) continue;
+        if (p->ball[0]) snprintf(where, sizeof(where), "%s", p->ball);
+        else snprintf(where, sizeof(where), "%u", i);
+        if (ahdl) fprintf(locks, "  |%s : %s_PIN = %s;\n", p->name, p->output ? "OUTPUT" : "INPUT", where);
+        else fprintf(locks, "%s\t\t%s\t%s\n", p->name, p->output ? "OUT" : "IN", where);
+        for (int k = 0; ahdl && logic && p->output && k < 2; k++) {
+            const char *setting = maxplus_option(opts, i, k ? "power" : "slew");
+            size_t need = setting ? strlen(p->name) + strlen(setting) + 8 : 0;
+            if (!need) continue;
+            if (used + need >= capacity) {
+                size_t grown = (used + need) * 2 + 256;
+                char *bigger = realloc(*logic, grown);
+                if (!bigger) {
+                    snprintf(error, size, "out of memory");
+                    ok = 0;
+                    break;
+                }
+                *logic = bigger;
+                capacity = grown;
+            }
+            used += (size_t)snprintf(*logic + used, capacity - used, "  |%s : %s;\n", p->name, setting);
+        }
+    }
+    if (!ok && logic) {
+        free(*logic);
+        *logic = NULL;
+    }
+    if (ok && (ferror(src) || ferror(locks))) {
+        snprintf(error, size, "error writing source");
+        ok = 0;
+    }
+    graph_free(&g);
+    return ok;
+}
+
 int sim_export(FILE *out, const char *path, const char *library, const char *device,
                unsigned flags, const char *format, const char *pins, char *error, size_t size)
 {
