@@ -391,12 +391,15 @@ static void vhdl_netlist_names(const char *verilog, char *top, size_t top_size,
                 size_t from = i;
                 i += 2;
                 while (i + 1 < length && !(text[i] == '*' && text[i + 1] == ')')) {
-                    if (text[i] == '"')
+                    if (text[i] == '"') {
                         for (i++; i < length && text[i] != '"'; i++)
-                            if (text[i] == '\\') i++;
+                            if (text[i] == '\\' && i + 1 < length) i++;
+                        if (i >= length) break;
+                    }
                     i++;
                 }
-                i += 2;
+                /* past the "*)", or the end of an unterminated comment */
+                i = i + 1 < length ? i + 2 : length;
                 if (entry == from) entry = i;
                 continue;
             }
