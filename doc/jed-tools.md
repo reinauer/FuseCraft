@@ -1936,8 +1936,8 @@ open-drain and slow-slew outputs, and JTAG pins used as I/O. On AE and B
 a register can power up high. A cell whose turbo bit is off runs at low power; its logic reads
 as with the bit on. Each family accepts only the cell settings seen in
 fitted images of that family: all three accept the settings MAX+PLUS II
-fits of all three have shown and 57 that Quartus II 13.0 fits of probe
-designs show on S, AE and B alike; S also accepts 12 more that only
+fits of all three have shown and 97 that Quartus II 13.0 fits of probe
+designs show on S, AE and B alike; S also accepts 11 more that only
 Quartus II S images use, and AE 5 that Quartus II S and EPM7512AE
 images use (4 of them shared with S). A shared expander can read other
 expanders, as in MAX+PLUS II and Quartus II fits. The user code (16 bits on S, 32 on AE and B,

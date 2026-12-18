@@ -800,6 +800,21 @@ static const unsigned short probed[] = {
     0x022e, 0x023d, 0x023e, 0x0240, 0x0241, 0x0242, 0x0243, 0x024d, 0x0304, 0x0305,
     0x0308, 0x119f, 0x1202, 0x1203, 0x1241};
 
+/* Seen in Quartus II images of the max7 corpus (Quartus II 3.0 to 13.0,
+ * S parts and one EPM7064AE; all but 1249), then in Quartus II 13.0 SP1
+ * fits of a probe design on S, AE and B parts alike, each replayed
+ * against its design: registers on a product clock with a product
+ * clear and preset or the global clear, on the second global clock
+ * with a clear, a preset and an enable or the global clear, on GCLK1
+ * with the global clear and an enable, plain, inverted or through the
+ * XOR input, toggles among them, with and without a shared expander in
+ * row 0. max7fit does not use them. */
+static const unsigned short corpus[] = {
+    0x0015, 0x001d, 0x0059, 0x0069, 0x0105, 0x0110, 0x0138, 0x0139, 0x013c, 0x013d,
+    0x0206, 0x020b, 0x022a, 0x0238, 0x0239, 0x023c, 0x024b, 0x0268, 0x026a,
+    0x0328, 0x032c, 0x033c, 0x033d, 0x0349, 0x1040, 0x1048, 0x1049, 0x1059, 0x105d,
+    0x1205, 0x1206, 0x1242, 0x1249, 0x124b, 0x1300, 0x1305, 0x1340, 0x1341, 0x1349};
+
 static int supported_mode(unsigned mode, int family)
 {
     /* Seen on S and AE: Quartus II fits of either, in forms MAX+PLUS II
@@ -811,11 +826,12 @@ static int supported_mode(unsigned mode, int family)
                                             0x0169, 0x016d, 0x026d, 0x104d};
     /* Seen on AE only: a Quartus II EPM7512AE fit of an inverted toggle
      * register on a product clock without bit 12. MAX+PLUS II sets bit
-     * 12 for such registers on every family. */
-    static const unsigned short ae_only[] = {0x0329};
-    static const unsigned short b_only[] = {0xffff}; /* none yet */
+     * 12 for such registers on every family. And on AE and B, 016d of
+     * S: the probe fits of corpus[] show it on all three families. */
+    static const unsigned short ae_only[] = {0x0329, 0x016d};
+    static const unsigned short b_only[] = {0x016d};
 #define LISTED(a) listed(a, sizeof(a) / sizeof(*(a)), mode)
-    if (LISTED(shared) || LISTED(enabled) || LISTED(quartus_all) || LISTED(probed)) return 1;
+    if (LISTED(shared) || LISTED(enabled) || LISTED(quartus_all) || LISTED(probed) || LISTED(corpus)) return 1;
     if (family == 'B') return LISTED(b_only);
     return LISTED(quartus) || (family == 'S' ? LISTED(s_only) : LISTED(ae_only));
 #undef LISTED
@@ -824,11 +840,12 @@ static int supported_mode(unsigned mode, int family)
 /* The settings max7fit was first checked with: on AE and B those of all
  * three families in shared[], on S also those Quartus II S fits had
  * shown, and on no family the GCLK1 settings of enabled[] or the
- * settings of probed[]. */
+ * settings of probed[] and corpus[]. */
 int max7_known_mode(unsigned mode, int family)
 {
     if (listed(enabled, sizeof(enabled) / sizeof(*enabled), mode) ||
-        listed(probed, sizeof(probed) / sizeof(*probed), mode))
+        listed(probed, sizeof(probed) / sizeof(*probed), mode) ||
+        listed(corpus, sizeof(corpus) / sizeof(*corpus), mode))
         return 0;
     if (family != 'S') return listed(shared, sizeof(shared) / sizeof(*shared), mode);
     return supported_mode(mode, family);
