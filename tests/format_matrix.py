@@ -186,7 +186,7 @@ def lc4k_images(tools, folder):
         config = getattr(jed4k_decode, name)
         if '{' in config:
             continue
-        (folder / f'lc4k-{name}.cfg').write_text(config)
+        (folder / f'lc4k-{name}.cfg').write_text(config, encoding='utf-8')
         tools.run('jededit', '--config', f'lc4k-{name}.cfg', '-o', f'lc4k-{name}.jed', cwd=folder)
         yield 'ispMACH 4000', config.split()[1], folder / f'lc4k-{name}.jed'
 
@@ -401,7 +401,7 @@ def simulate(tools, path, entry, graph, cwd):
     expected = jedsim_levels(tools, path, inputs, vectors, cwd)
     ports = [p['name'] for p in graph['ports']]
     outputs = sorted({k for row in expected for k in row} & set(ports))
-    (cwd / 'inputs').write_text('\n'.join(v or '0' for v in vectors) + '\n')
+    (cwd / 'inputs').write_text('\n'.join(v or '0' for v in vectors) + '\n', encoding='utf-8')
     ni = max(1, len(inputs))
     if not vhdl:
         drive = '\n'.join(f'assign {n} = stim[{i}];' for i, n in enumerate(inputs))
@@ -424,7 +424,7 @@ initial begin
     end
 end
 endmodule
-""")
+""", encoding='utf-8')
         subprocess.run([tools.iverilog, '-g2001', '-o', 'bench.vvp', 'bench.v'], cwd=cwd,
                        check=True, capture_output=True, timeout=120)
         lines = subprocess.run([tools.vvp, '-n', 'bench.vvp'], cwd=cwd, check=True,
@@ -463,7 +463,7 @@ begin
         wait;
     end process;
 end;
-""")
+""", encoding='utf-8')
         subprocess.run([tools.ghdl, '-a', '--std=93', 'bench.vhd'], cwd=cwd, check=True,
                        capture_output=True, timeout=120)
         lines = subprocess.run([tools.ghdl, '--elab-run', '--std=93', 'bench'], cwd=cwd,
@@ -658,12 +658,14 @@ def main():
                 else:
                     checked += 1
     text = table(rows)
+    # The page is UTF-8 with LF line ends on every platform; the Windows
+    # default code page would read its dashes as other characters.
     if args.write:
-        args.write.write_text(text)
-    elif args.check.read_text() != text:
+        args.write.write_text(text, encoding='utf-8', newline='\n')
+    elif args.check.read_text(encoding='utf-8') != text:
         import difflib
         sys.stdout.writelines(difflib.unified_diff(
-            args.check.read_text().splitlines(True), text.splitlines(True),
+            args.check.read_text(encoding='utf-8').splitlines(True), text.splitlines(True),
             str(args.check), 'generated'))
         failures.append(f'{args.check} is out of date; regenerate it with --write')
     print(f'{len(rows)} maps, {checked} sources checked, {unproved} known differences, '
