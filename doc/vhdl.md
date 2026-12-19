@@ -116,9 +116,29 @@ register controls are also rejected. Use explicit reset logic and
 simulation vectors to establish and check state.
 
 VHDL and Verilog sources cannot share a project hierarchy. Simulation
-uses LinCUPL's vectors or the fitted netlist's timing simulation; this
-workflow does not run arbitrary VHDL testbenches. The bundled GHDL tool
-performs analysis and synthesis only.
+uses LinCUPL's vectors or the fitted netlist's timing simulation; the
+compile workflow does not run VHDL testbenches itself.
+
+## Run VHDL testbenches
+
+The bundled GHDL also simulates, so a VHDL testbench runs without
+installing anything else. It is in `share/lincupl/ghdl/bin` of the Linux
+and Windows packages and in `LinCUPL.app/Contents/Resources/share/lincupl/ghdl/bin`
+on macOS:
+
+```sh
+ghdl -a --std=08 counter.vhd counter_tb.vhd
+ghdl --elab-run --std=08 counter_tb --stop-time=1us --assert-level=error
+```
+
+`-e` and `-r` elaborate and run separately, and `-gNAME=VALUE` overrides
+a top-level generic. Reports, assertions and `std.textio` output work as
+usual; with `--assert-level=error` a failed check ends the run with a
+nonzero exit status. The simulator interprets the design instead of
+compiling it, on every platform, so it needs no compiler, linker or
+executable memory; it is slower than a GHDL built with the LLVM or GCC
+back end. It does not write waveform files (VCD, GHW or FST) or load VPI
+plug-ins.
 
 ## Build the synthesis runtime
 

@@ -17,8 +17,9 @@ so --check fails when a writer starts or stops accepting a device.
 With --replay the accepted sources are also checked, the way their cells
 say: compiled back by cupl for the same part and proved equivalent by
 jedcompare (R), simulated against jedsim with Icarus Verilog or GHDL
-(S), or compiled for the virtual device or analyzed (C). E cells have no
-reader. --replay all checks every map; --replay sample, which ctest runs,
+(S; --ghdl, LINCUPL_GHDL, then the GHDL bundled beside BIN_DIR when it
+simulates, then PATH), or compiled for the virtual device or analyzed
+(C). E cells have no reader. --replay all checks every map; --replay sample, which ctest runs,
 checks the first map of each family with each set of accepted formats.
 A galette source is also assembled by galette (--galette, else the
 GALETTE environment variable or the PATH), and proved equivalent the same
@@ -41,6 +42,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT.parent / 'src/sim/pld/tests'))
+import ghdl_simulator  # noqa: E402
 
 # Column, jedsim --formats entry, check.
 COLUMNS = [
@@ -86,7 +88,7 @@ class Tools:
         self.library = bindir.parent / 'share/lincupl/lincupl.dl'
         self.iverilog = shutil.which('iverilog')
         self.vvp = shutil.which('vvp')
-        self.ghdl = ghdl or shutil.which('ghdl')
+        self.ghdl = ghdl_simulator.find(bindir, ghdl)
         self.galette = galette or os.environ.get('GALETTE') or shutil.which('galette')
         self.env = dict(os.environ, LINCUPL_SHARE=str(self.library.parent),
                         LINCUPL_FIT150X_MODE='extended')
@@ -612,6 +614,8 @@ def main():
     parser.add_argument('--only', help='replay only the maps whose name matches this pattern')
     args = parser.parse_args()
     tools = Tools(args.bindir.resolve(), args.ghdl, args.galette)
+    if args.replay:
+        print('GHDL:', tools.ghdl or 'not found', flush=True)
     rows, failures, skipped, checked, replayed, unproved = [], [], {}, 0, set(), 0
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)

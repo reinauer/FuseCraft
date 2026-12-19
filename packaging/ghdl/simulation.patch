@@ -1,0 +1,104 @@
+--- a/src/ghdldrv/ghdlsimul.adb
++++ b/src/ghdldrv/ghdlsimul.adb
+@@ -37,8 +37,6 @@
+ with Vhdl.Utils;
+ with Vhdl.Back_End;
+ 
+-with Ortho_Jit;
+-
+ with Grt.Options;
+ with Grt.Types;
+ with Grt.Errors;
+@@ -52,21 +50,16 @@
+ with Elab.Vhdl_Debug;
+ with Elab.Vhdl_Insts;
+ with Elab.Debugger;
+-
+-with Translation;
++with Elab.Vhdl_Errors;
+ 
+ with Synth.Flags;
+-with Synth.Errors;
+ with Synth.Vhdl_Foreign;
+ 
+ with Simul.Vhdl_Elab;
+-with Simul.Vhdl_Compile;
+ with Simul.Vhdl_Simul;
+ with Simul.Main;
+ 
+ package body Ghdlsimul is
+-   Flag_Compile : Boolean := True;
+-
+    procedure Ghdl_Elaborate;
+    pragma Export (C, Ghdl_Elaborate, "__ghdl_ELABORATE");
+ 
+@@ -92,10 +85,8 @@
+       Vhdl.Canon.Canon_Flag_Add_Labels := True;
+       Vhdl.Canon.Canon_Flag_Add_Suspend_State := True;
+ 
+-      if not Flag_Compile then
+-         --  Do not canon concurrent statements.
+-         Vhdl.Canon.Canon_Flag_Concurrent_Stmts := False;
+-      end if;
++      --  Do not canon concurrent statements.
++      Vhdl.Canon.Canon_Flag_Concurrent_Stmts := False;
+    end Compile_Init;
+ 
+    procedure Compile_Elab
+@@ -158,7 +149,7 @@
+ 
+       --  Set flags.
+       Synth.Flags.Flag_Simulation := True;
+-      Synth.Errors.Debug_Handler := Elab.Debugger.Debug_Error'Access;
++      Elab.Vhdl_Errors.Debug_Handler := Elab.Debugger.Debug_Error'Access;
+       Synth.Vhdl_Foreign.Initialize;
+ 
+       --  Generic overriding.
+@@ -254,15 +245,10 @@
+       Flags.Flag_String (5) := Time_Resolution;
+       Grtlink.Flag_String := Flags.Flag_String;
+ 
+-      Synth.Flags.Severity_Level := Grt.Options.Severity_Level;
++      Synth.Flags.Severity_Level := Grt.Options.Severity_Stop_Level;
+ 
+-      if Flag_Compile then
+-         Elaborate_Proc := Simul.Vhdl_Compile.Elaborate'Access;
+-         Simul.Vhdl_Compile.Simulation;
+-      else
+-         Elaborate_Proc := Simul.Vhdl_Simul.Runtime_Elaborate'Access;
+-         Simul.Vhdl_Simul.Simulation;
+-      end if;
++      Elaborate_Proc := Simul.Vhdl_Simul.Runtime_Elaborate'Access;
++      Simul.Vhdl_Simul.Simulation;
+ 
+       Set_Exit_Status (Exit_Status (Grt.Errors.Exit_Status));
+    end Run;
+@@ -285,19 +271,13 @@
+          Simul.Main.Flag_Interractive := True;
+       elsif Option = "-ge" then
+          Simul.Main.Flag_Debug_Elab := True;
+-      elsif Option = "--jit" then
+-         Flag_Compile := True;
+       elsif Option = "--interp" then
+-         Flag_Compile := False;
++         null;
+       elsif Option'Last > 3
+         and then Option (Option'First + 1) = 'g'
+         and then Is_Generic_Override_Option (Option)
+       then
+          Res := Decode_Generic_Override_Option (Option);
+-      elsif Flag_Compile
+-        and then Ortho_Jit.Decode_Option (Option)
+-      then
+-         null;
+       else
+          return False;
+       end if;
+@@ -319,7 +299,6 @@
+                          Decode_Option'Access,
+                          Disp_Help'Access);
+       Ghdlcomp.Register_Commands;
+-      Translation.Register_Translation_Back_End;
+       Ghdlvpi.Register_Commands;
+    end Register_Commands;
+ end Ghdlsimul;
