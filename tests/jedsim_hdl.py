@@ -20,6 +20,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import ghdl_simulator
 
 ROOT = Path(__file__).resolve().parent
 
@@ -120,8 +121,10 @@ begin
     end process;
 end;
 """)
-        run(['ghdl', '-a', '--std=93', 'bench.vhd'])
-        lines = run(['ghdl', '--elab-run', '--std=93', 'bench']).splitlines()
+        # LINCUPL_GHDL, the simulator bundled beside the tool, or PATH.
+        ghdl = ghdl_simulator.find(Path(tool).parent) or 'ghdl'
+        run([ghdl, '-a', '--std=93', 'bench.vhd'])
+        lines = run([ghdl, '--elab-run', '--std=93', 'bench']).splitlines()
     assert len(lines) == len(steps), lines[:3]
     for i, (step, expected, actual) in enumerate(zip(steps, meta['expect'], lines)):
         drives = dict(zip(inputs, step))
@@ -161,6 +164,8 @@ q0.d = !q0; q1.d = q1 $ q0; q2.d = q2 $ (q1 & q0);
 
 def main():
     tool = Path(sys.argv[1]).resolve()
+    if sys.argv[2] == 'vhdl':
+        print('GHDL:', ghdl_simulator.find(tool.parent) or 'ghdl', flush=True)
     with tempfile.TemporaryDirectory() as tmp:
         prev = os.getcwd()
         try:

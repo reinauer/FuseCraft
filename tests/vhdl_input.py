@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import tempfile
 
+import ghdl_simulator
+
 
 def run(args, cwd, expected=0):
     result = subprocess.run([str(arg) for arg in args], cwd=cwd,
@@ -68,11 +70,14 @@ def main():
     parser.add_argument('--library', required=True, type=Path)
     parser.add_argument('--yosys', default=os.environ.get('LINCUPL_YOSYS') or shutil.which('yosys'))
     parser.add_argument('--ghdl', default=os.environ.get('LINCUPL_GHDL'))
-    parser.add_argument('--reference-ghdl', help='optional full GHDL for source simulation')
+    parser.add_argument('--reference-ghdl',
+                        help='GHDL for source simulation; by default --ghdl when it simulates')
     args = parser.parse_args()
     if not args.yosys or not args.ghdl:
         print('VHDL regression needs --ghdl or LINCUPL_GHDL selecting the metadata runtime, and Yosys')
         return 77
+    if not args.reference_ghdl and ghdl_simulator.simulates(args.ghdl):
+        args.reference_ghdl = args.ghdl
     suffix = '.exe' if os.name == 'nt' else ''
     cupl = args.bin.resolve() / ('cupl' + suffix)
     csim = args.bin.resolve() / ('csim' + suffix)

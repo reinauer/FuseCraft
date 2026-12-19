@@ -681,7 +681,13 @@ jobs:
           LINCUPL_SELFTEST_VHDL: '1'
           LINCUPL_GHDL: ${{ github.workspace }}/build/ghdl-native/install/bin/ghdl
         run: |
-          ctest --test-dir build/macos -R '^(ghdl_native|vhdl_input)$' --output-on-failure --no-tests=error
+          ctest --test-dir build/macos -R '^(ghdl_native|ghdl_simulation|vhdl_input)$' --output-on-failure --no-tests=error
+          # The Intel slice of the universal simulator, under Rosetta.
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            python3 tests/ghdl_simulation.py --arch x86_64 "$LINCUPL_GHDL"
+          else
+            echo "::notice::Rosetta is unavailable; the Intel GHDL slice was not run"
+          fi
           # Without WinCUPL's files: the self-tests use LinCUPL's own data
           build/macos/bin/lincupl --self-test
           build/macos/bin/linsim --self-test

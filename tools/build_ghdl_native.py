@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""Build a relocatable GHDL analysis and synthesis runtime."""
+"""Build a relocatable GHDL analysis, simulation and synthesis runtime."""
 import argparse
+import hashlib
 from itertools import chain
 import json
 import os
@@ -11,9 +12,10 @@ import re
 import shutil
 import stat
 import subprocess
+import tarfile
 import tempfile
 
-from ghdl_source import ROOT, VERSION, COMMIT, fetch_source, bundle_sources, download, extract, apply_port_adapter
+from ghdl_source import ROOT, VERSION, COMMIT, SHA256, fetch_source, bundle_sources, download, extract, apply_port_adapter
 
 GNAT_VERSION = '14.2.0-1'
 GNAT_ARCHIVES = {
@@ -36,6 +38,40 @@ def macos_gnat(work, architecture):
     if not prefix.exists():
         extract(archive, work / 'toolchains')
     return prefix
+
+
+BACKEND = 'interpretation-synthesis'
+ENTRY = 'lincupl_ghdl_native'
+MODIFICATIONS = ('packaging/ghdl/ports.patch', 'packaging/ghdl/simulation.patch',
+                 'packaging/ghdl/lincupl_ports.ads', 'packaging/ghdl/lincupl_ports.adb',
+                 'packaging/ghdl/lincupl_analysis.ads', 'packaging/ghdl/lincupl_analysis.adb',
+                 'packaging/ghdl/lincupl_ghdl_native.adb')
+
+
+def apply_simulation_patch(source):
+    """Make the interpreting simulator the only simulation engine.
+
+    Upstream's ghdlsimul driver defaults to the mcode JIT, which generates
+    x86 code only, and still names two settings that GHDL 6.1 moved. The
+    patch removes the JIT, so the same interpreter runs on every target
+    and no executable memory is needed, and uses the current names, as
+    the interpreting mode of ghdlrun does."""
+    patch = ROOT / 'packaging/ghdl/simulation.patch'
+    driver = source / 'src/ghdldrv/ghdlsimul.adb'
+    stamp = source / '.lincupl-simulation-patch.sha256'
+    fingerprint = hashlib.sha256(patch.read_bytes()).hexdigest()
+    if stamp.is_file() and stamp.read_text().strip() == fingerprint:
+        return
+    archive = source.parent / 'download' / f'ghdl-{VERSION}.tar.gz'
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != SHA256:
+        raise RuntimeError('Cannot restore the GHDL simulation driver')
+    with tarfile.open(archive) as package:
+        member = next(m for m in package.getmembers()
+                      if m.name.endswith('/src/ghdldrv/ghdlsimul.adb'))
+        with package.extractfile(member) as original:
+            driver.write_bytes(original.read())
+    subprocess.run(['patch', '-p1', '-i', str(patch)], cwd=source, check=True)
+    stamp.write_text(fingerprint + '\n')
 
 
 def build_one(source, directory, prefix, jobs, architecture, deployment,
@@ -75,11 +111,15 @@ def build_one(source, directory, prefix, jobs, architecture, deployment,
     stage = directory / 'install'
     run('sh', source / 'configure', '--disable-libghdl', '--enable-synth',
         '--prefix=' + str(stage), cwd=directory, env=env)
-    # Use upstream analysis/synthesis with an entry point that requires no
-    # simulation backend, executable-code generation or external linker.
+    # Upstream analysis, synthesis and the interpreting simulator, as the
+    # ghdl_simul target links them, with an entry point that requires no
+    # executable-code generation or external linker at run time. The
+    # interpreter does not use the FST writer, which would need zlib.
     helper = directory / 'lincupl.mk'
-    helper.write_text('''lincupl-ghdl: version.ads $(GRT_SYNTH_OBJS)
-\t$(GNATMAKE) -j''' + str(jobs) + ''' $(GHDL_COMMON_INCFLAGS) -aI$(srcdir)/src/ghdldrv $(GNATFLAGS) lincupl_ghdl -o ghdl$(EXEEXT) $(GNAT_BARGS) -largs $(GRT_SYNTH_OBJS) $(LDFLAGS) $(subst @,$(GRTSRCDIR),$(GRT_EXEC_OPTS)) -static-libgcc
+    helper.write_text('''LINCUPL_GRT_OBJS=$(GRT_C_OBJS) grt-cdynload.o
+lincupl-ghdl: GRT_FLAGS+=-DWITH_GNAT_RUN_TIME
+lincupl-ghdl: version.ads $(LINCUPL_GRT_OBJS) $(GRT_SRC_DEPS) force
+\t$(GNATMAKE) -j''' + str(jobs) + ''' $(GHDL_SIMUL_INCFLAGS) $(GNATFLAGS) ''' + ENTRY + ''' -o ghdl$(EXEEXT) $(GNAT_BARGS) -largs $(LINCUPL_GRT_OBJS) $(LDFLAGS) $(subst @,$(GRTSRCDIR),$(GRT_EXTRA_LIB) $(GRT_EXEC_OPTS)) -static-libgcc
 lincupl-libraries: lincupl-ghdl
 \t$(MAKE) -f $(srcdir)/libraries/Makefile.inc $(LIBVHDL_FLAGS_TO_PASS) GHDL="$(PWD)/ghdl$(EXEEXT)" GHDL_FLAGS="" VHDL_COPY_OBJS=no vhdl.libs.all
 ''')
@@ -143,8 +183,16 @@ def verify_dependencies(prefix, metadata):
                 if not dependency.startswith('@loader_path/') or not (binary.parent / dependency[len('@loader_path/'):]).is_file():
                     raise RuntimeError(f'Unbundled GHDL dependency in {binary}: {dependency}')
     elif metadata['target'] == 'Windows':
-        from build_yosys_native import verify_dependencies as verify_windows
-        verify_windows(prefix, metadata)
+        # The simulator's run-time library symbolizes backtraces with
+        # DbgHelp, a Windows system library. Check the other imports as
+        # for Yosys.
+        import build_yosys_native as yosys
+        imports = yosys.windows_imports
+        yosys.windows_imports = lambda path: imports(path) - {'dbghelp.dll'}
+        try:
+            yosys.verify_dependencies(prefix, metadata)
+        finally:
+            yosys.windows_imports = imports
 
 
 def verify_permissions(prefix):
@@ -168,6 +216,39 @@ def publish_runtime(runtime, prefix):
     # but an installed runtime must be accessible after ownership changes.
     prefix.chmod(0o755)
     verify_permissions(prefix)
+
+
+BENCH = '''library ieee; use ieee.std_logic_1164.all; use std.textio.all;
+library utility; use utility.helper.all;
+entity bench is generic(BREAK:boolean:=false); end;
+architecture test of bench is
+signal clk,reset:std_logic:='0'; signal q:std_logic_vector(DEFAULT_WIDTH downto 0);
+begin
+dut: entity work.counter generic map(WIDTH=>DEFAULT_WIDTH+1) port map(clk,reset,q);
+process variable l:line; begin
+reset<='1'; clk<='1'; wait for 5 ns; clk<='0'; wait for 5 ns; reset<='0';
+for i in 1 to 18 loop clk<='1'; wait for 5 ns; clk<='0'; wait for 5 ns; end loop;
+write(l,string'("count ")); for i in q'range loop write(l,std_logic'image(q(i))(2)); end loop; writeline(output,l);
+assert q="0010" report "unexpected count" severity failure;
+assert not BREAK report "requested failure" severity failure;
+report "bench passed"; wait; end process; end;
+'''
+
+
+def simulation_test(program, folder, standard, env):
+    """Analyze, elaborate and run a testbench using a library made by -a."""
+    (folder / 'bench.vhd').write_text(BENCH)
+    options = ['--std=' + standard, '-Plibrary']
+    run(program, '-a', *options, 'counter.vhd', 'bench.vhd', cwd=folder, env=env)
+    run(program, '-e', *options, 'bench', cwd=folder, env=env)
+    for command in (['-r', *options, 'bench'], ['--elab-run', *options, 'bench']):
+        result = run(program, *command, cwd=folder, env=env, capture_output=True, text=True)
+        if 'count 0010' not in result.stdout or 'bench passed' not in result.stdout + result.stderr:
+            raise RuntimeError(f'Relocated GHDL did not simulate the testbench: {result.stdout}{result.stderr}')
+    failed = subprocess.run([str(program), '--elab-run', *options, 'bench', '-gBREAK=true'],
+                            cwd=folder, env=env, capture_output=True, text=True)
+    if failed.returncode == 0 or 'requested failure' not in failed.stdout + failed.stderr:
+        raise RuntimeError('Relocated GHDL did not report a failed assertion')
 
 
 def smoke_test(prefix):
@@ -204,6 +285,7 @@ q<=std_logic_vector(count); end;
             if not ports.startswith('LINCUPL_VHDL_PORTS\t1\nTOP\tcounter\n') or \
                     'PORT\tq\toutput\tvector\t3\t0\n' not in ports:
                 raise RuntimeError('Relocated GHDL lost the elaborated port metadata')
+            simulation_test(program, folder, standard, env)
 
 
 def main():
@@ -232,6 +314,7 @@ def main():
         raise RuntimeError(f'Refusing nonempty directory without GHDL runtime metadata: {prefix}')
     source, archive = fetch_source(work)
     apply_port_adapter(source)
+    apply_simulation_patch(source)
     target = 'Windows' if args.windows_cross else platform.system()
     architectures = args.macos_architectures if target == 'Darwin' else [None]
     stages = []
@@ -261,14 +344,9 @@ def main():
                 shutil.copy2(binary, runtime / 'bin' / binary.name)
             if architectures[0]:
                 run('codesign', '--force', '--sign', '-', runtime / 'bin' / binary.name)
-        bundle_sources(source, archive, runtime / 'sources',
-                       ('packaging/ghdl/ports.patch', 'packaging/ghdl/lincupl_ports.ads',
-                        'packaging/ghdl/lincupl_ports.adb',
-                        'packaging/ghdl/lincupl_analysis.ads',
-                        'packaging/ghdl/lincupl_analysis.adb',
-                        'packaging/ghdl/lincupl_ghdl.adb'))
+        bundle_sources(source, archive, runtime / 'sources', MODIFICATIONS)
         shutil.copy2(runtime / 'sources/LICENSES.txt', runtime / 'LICENSES.txt')
-        metadata = {'version': VERSION, 'commit': COMMIT, 'backend': 'analysis-synthesis',
+        metadata = {'version': VERSION, 'commit': COMMIT, 'backend': BACKEND,
                     'target': target, 'macos_architectures': args.macos_architectures,
                     'macos_deployment_target': args.macos_deployment_target}
         (runtime / 'lincupl-ghdl.json').write_text(json.dumps(metadata, indent=2) + '\n')

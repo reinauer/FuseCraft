@@ -2032,8 +2032,13 @@ if(Python3_EXECUTABLE)
     find_program(IVERILOG_EXECUTABLE iverilog)
     find_program(VVP_EXECUTABLE vvp)
     find_program(GHDL_EXECUTABLE ghdl)
+    # VHDL replays prefer the bundled simulator to a GHDL on PATH.
+    set(_ghdl_simulator "${GHDL_EXECUTABLE}")
+    if(LINCUPL_GHDL_SIMULATOR)
+        set(_ghdl_simulator "${LINCUPL_GHDL_SIMULATOR}")
+    endif()
     if(LINCUPL_REQUIRE_EXPORT_TOOLS AND NOT
-       (IVERILOG_EXECUTABLE AND VVP_EXECUTABLE AND GHDL_EXECUTABLE AND GALETTE_EXECUTABLE))
+       (IVERILOG_EXECUTABLE AND VVP_EXECUTABLE AND _ghdl_simulator AND GALETTE_EXECUTABLE))
         message(FATAL_ERROR "Export tests need iverilog, vvp, ghdl and galette")
     endif()
     set(_replay_languages)
@@ -2043,9 +2048,10 @@ if(Python3_EXECUTABLE)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_hdl.py" "$<TARGET_FILE:jedsim>" verilog)
         set_tests_properties(jedsim_verilog PROPERTIES TIMEOUT 900)
     endif()
-    if(GHDL_EXECUTABLE)
+    if(_ghdl_simulator)
         list(APPEND _replay_languages vhdl)
-        add_test(NAME jedsim_vhdl COMMAND "${Python3_EXECUTABLE}"
+        add_test(NAME jedsim_vhdl COMMAND "${CMAKE_COMMAND}" -E env
+            "LINCUPL_GHDL=${_ghdl_simulator}" "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_hdl.py" "$<TARGET_FILE:jedsim>" vhdl)
         set_tests_properties(jedsim_vhdl PROPERTIES TIMEOUT 900)
     endif()
@@ -2057,7 +2063,8 @@ if(Python3_EXECUTABLE)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_counted.py" "$<TARGET_FILE:jedcompare>")
     add_test(NAME jedsim_packages COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_packages.py" "$<TARGET_FILE_DIR:jedsim>")
-    add_test(NAME jedsim_pga COMMAND "${Python3_EXECUTABLE}" -B
+    add_test(NAME jedsim_pga COMMAND "${CMAKE_COMMAND}" -E env
+        "LINCUPL_GHDL=${_ghdl_simulator}" "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_pga.py" "$<TARGET_FILE:jedsim>" ${_replay_languages})
     add_test(NAME csim_wide COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_matrix.py" "$<TARGET_FILE:csim>" --wide)
@@ -2088,8 +2095,8 @@ if(Python3_EXECUTABLE)
     # The per-device format matrix of doc/format-matrix.md must stay current,
     # and each family's accepted sources must replay.
     set(_format_matrix_args)
-    if(GHDL_EXECUTABLE)
-        list(APPEND _format_matrix_args --ghdl "${GHDL_EXECUTABLE}")
+    if(_ghdl_simulator)
+        list(APPEND _format_matrix_args --ghdl "${_ghdl_simulator}")
     endif()
     if(GALETTE_EXECUTABLE)
         list(APPEND _format_matrix_args --galette "${GALETTE_EXECUTABLE}")
