@@ -12,7 +12,7 @@
 #include "locate.h"
 #include "banner.h"
 #include "cupl.h"
-#include "device_geometry.h"
+#include "pld_geometry.h"
 #include "gal.h"
 #include "galette.h"
 #include "mapl.h"
@@ -513,14 +513,21 @@ static const struct geometry *find_geometry(const char *device)
     return NULL;
 }
 
+/* Whether COUNT and PINS (0 for any) are the fuse and pin counts of KEY. */
+static int geometry_is(const char *key, unsigned count, unsigned pins)
+{
+    const struct geometry *g = find_geometry(key);
+    return g && count == g->fuses && (!pins || pins == g->pins);
+}
+
 /* Accept maps with or without the 64-bit signature for the GAL 22V10
  * and CV10 variants, including the 28-pin packages, and the GAL20RA10 map
- * without its 16 trailing unused fuses. */
+ * without its trailing unused fuses. */
 static int qf_is_valid(const char *key, const struct geometry *g, unsigned count)
 {
     int signature_count = (starts_with_ignore_case(key, "G22V10") || starts_with_ignore_case(key, "22CV10")) &&
-                          (count == 5828 || count == 5892);
-    int ra10_count      = !strcasecmp(key, "G20RA10") && count == 3274;
+                          (geometry_is("22V10", count, 0) || geometry_is("G22V10", count, 0));
+    int ra10_count      = !strcasecmp(key, "G20RA10") && geometry_is(key, count + G20RA10_TRAILING_FUSES, 0);
     return !g || count == g->fuses || signature_count || ra10_count;
 }
 
@@ -633,13 +640,13 @@ static int detect_from_metadata(char device[80], const char *buf, size_t length)
     /* These counts identify GAL families. PAL counts such as 2048 and 2560
      * are shared by incompatible devices and must never select a layout. */
     const char *inferred = NULL;
-    if (count == 2194 && (!pins || pins == 20))
+    if (geometry_is("16V8", count, pins))
         inferred = "GAL16V8";
-    else if (count == 2706 && (!pins || pins == 24 || pins == 28))
+    else if (geometry_is("20V8", count, pins) || geometry_is("20V8V", count, pins))
         inferred = pins == 28 ? "GAL20V8V" : "GAL20V8";
-    else if (count == 5892 && (!pins || pins == 24 || pins == 28))
+    else if (geometry_is("G22V10", count, pins) || geometry_is("G22V10V", count, pins))
         inferred = pins == 28 ? "G22V10V" : "G22V10";
-    else if ((count == 3274 || count == 3290) && (!pins || pins == 24))
+    else if (geometry_is("G20RA10", count, pins) || geometry_is("G20RA10", count + G20RA10_TRAILING_FUSES, pins))
         inferred = "G20RA10";
     if (!inferred)
         return 0;

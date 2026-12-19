@@ -63,8 +63,11 @@ class EquationTests(unittest.TestCase):
         self.assertEqual(len(BY_NAME), 80)
         # A new geometry requires a new explicit probe, not a silently skipped
         # test. This reads names only; expected equations do not use C tables.
-        keys = set(re.findall(r'\{"([^"]+)",', (ROOT / "device_geometry.h").read_text()))
-        keys -= {"MAPL244", "MAPL268"}
+        # The converter's keys with a library entry, as tools/pld_geometry.py
+        # lists them.
+        source = (ROOT.parents[2] / "tools" / "pld_geometry.py").read_text()
+        keys = set(re.findall(r"\('(\w+)', '\w+'\)", source))
+        keys |= set(re.search(r"for name in '{3}(.*?)'{3}", source, re.S).group(1).split())
         def key(name):
             if name.startswith("GAL22V10"):
                 return "G" + name[3:]

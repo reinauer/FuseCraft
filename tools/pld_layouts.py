@@ -5,10 +5,11 @@
 The compatibility decoder in src/sim/pld/pal.c reads the same library
 entries as jedsim's JEDEC loader: the AND array of each output, its row
 width and term count, the pin of every input column pair, the register,
-enable and asynchronous control rows, and the polarity fuse. Only the
-historical presentation stays here: the default labels of fixed pins,
-the pin that carries the equation of a complementary pair, and the pins
-that own the unused rows of three ECL parts.
+enable and asynchronous control rows, the polarity fuse and the user
+signature of the GAL20RA10. Only the historical presentation stays here:
+the default labels of fixed pins, the pin that carries the equation of a
+complementary pair, and the pins that own the unused rows of three ECL
+parts.
 
 usage: pld_layouts.py lincupl.dl output.h
 """
@@ -188,8 +189,10 @@ def layout(part, images):
         if all(s[0] != p['pin'] for s in special):
             special.append((p['pin'], label))
     require(len(special) <= LIMITS['special'], f'{name}: too many fixed pins')
+    ues = (attributes['first_fuse'], attributes['bits']) if attributes['bits'] else None
+    require(not ues or ues[0] + ues[1] == attributes['count'], f'{name}: signature')
     return dict(name=name, pins=attributes['pins'], width=width, columns=columns,
-                outputs=outputs, special=special)
+                outputs=outputs, special=special, ues=ues)
 
 
 def c_list(values):
@@ -211,6 +214,8 @@ def generate(library, out):
         for key in ('pin', 'terms', 'mode', 'oe', 'fuse', 'high'):
             out.write(f'        .{key} = {c_list(x[key] for x in o)},\n')
         out.write(f'        .input = {c_list(d["columns"])},\n')
+        if d['ues']:
+            out.write(f'        .ues = {d["ues"][0]}, .ues_bits = {d["ues"][1]},\n')
         out.write(f'        .nspecial = {len(d["special"])},\n')
         out.write(f'        .special = {c_list(s[0] for s in d["special"])},\n')
         out.write('        .special_name = {' +
