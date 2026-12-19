@@ -162,12 +162,15 @@ class Fast:
         return used[slot]
 
     def cell(self, b, m, clear, products):
-        """Clear control bits; products: five lists of (slot, negated), None disconnected."""
+        """Clear control bits; products: five lists of (slot, negated), None
+        disconnected. A slot 'L<n>' is line n of the block itself."""
         lane, control = self.blocks[b]
         for bit in clear:
             self.put(128*(self.column+bit) + control_row(m), control, 0)
         for row, lits in zip(product_rows(m, self.gap), products):
-            cols = range(48) if lits is None else [2*self.line(b, s) + (not neg) for s, neg in lits]
+            cols = range(48) if lits is None else [
+                2*(int(s[1:]) if isinstance(s, str) else self.line(b, s)) + (not neg)
+                for s, neg in lits]
             for col in cols:
                 self.put(128*col + row, self.blocks[b][0], 1)
 
@@ -218,6 +221,83 @@ def fast(tool):
         assert (p.returncode == 0) == (err is None) and (err or 'P15') in (p.stderr or p.stdout), p.stderr
 
 
+def equations(tool, f):
+    Path('xe.jed').write_bytes(image(f.part, f.data))
+    p = subprocess.run([tool, '--equations', '--format=json', 'xe.jed'], text=True,
+                       capture_output=True, timeout=15)
+    if p.returncode:
+        return p.stderr
+    got = {}
+    for q in json.loads(p.stdout)['equations']:
+        text = ' $ '.join(' + '.join(' '.join(t['literals']) for t in g) for g in q['groups'])
+        got[q['signal'] + ('.' + q['ext'] if q['ext'] else '')] = (
+            '!(%s)' % text if q['negated'] else text)
+    return got
+
+
+def fast_inputs(tool):
+    """Lines 12 to 23 of a fast block read FastInput pins when selected."""
+    # XC7336: bit 10 of cell m selects line 11 + m, bit 11 of cells 1 to 3
+    # line 20 + m. FB1_5, pin 12: pin 28 (line 12) and not pin 18 (line 21).
+    f = Fast('xc7336pc44')
+    f.cell(1, 1, [10, 11], [])
+    f.cell(1, 5, [1, 2, 3, 5, 7], [None, [('L12', False), ('L21', True)], None, None, None])
+    assert equations(tool, f) == {'P12': '!P18 P28'}, equations(tool, f)
+    # The wider dies select lines 12 to 20 with bit 7; their outputs are
+    # inverted. The XOR cell FB1_2 of the XC73108 PQ160 (pin 44) reads
+    # pins 11 (line 12) and not 30 (line 23) instead of its UIM lines.
+    f = Fast.__new__(Fast)
+    f.part, f.data = 'xc73108pq160', design('xc73108pq160')
+    f.blocks, f.column, f.gap = {1: (0, 3)}, 0, False
+    for k, row in enumerate(product_rows(2, False)):
+        for col in range(48):
+            f.put(128*col + row, 0, k != 1 or col in (2*12 + 1, 2*23))
+    f.cell(1, 1, [7], [])
+    f.cell(1, 3, [11], [])
+    assert equations(tool, f) == {'P44': '!(P11 !P30)'}, equations(tool, f)
+    # Pin 1 stays master reset in every fit; a line also fed by the UIM.
+    f = Fast('xc7336pc44')
+    f.cell(1, 5, [1, 2, 3, 5, 7, 10], [None, [('L16', False)], None, None, None])
+    assert 'unverified XEPLD fast input' in equations(tool, f)
+    f = Fast('xc7336pc44')
+    f.put((128 + 32)*64 + 32 + 12, 0, 1)
+    f.cell(1, 1, [10], [])
+    f.cell(1, 5, [1, 2, 3, 5, 7], [None, [('L12', False)], None, None, None])
+    assert 'interconnect' in equations(tool, f)
+
+
+def exports(tool):
+    """A register whose own XOR product is disconnected lends its sum to
+    the next cell; XACT 6 leaves such a register on a constant input."""
+    A = 32   # pin 28
+    f = Fast('xc7336pc44')
+    f.cell(1, 5, [1, 3, 5, 6], [None, [(A, False)], None, None, None])
+    assert 'unsupported XEPLD product export' in equations(tool, f), equations(tool, f)
+    # With its XOR product connected the same cell is a plain register.
+    f = Fast('xc7336pc44')
+    f.cell(1, 5, [1, 3, 5, 6], [[(A, False)], None, None, None, None])
+    assert equations(tool, f).get('P12.d'), equations(tool, f)
+
+
+def signature(tool):
+    """XACT 6.0.1 writes up to eight signature bytes, one per cell."""
+    eight = {m: range(8) for m in (5, 6, 7, 8)}
+    for part, lane, cells in (('xc7336pc44', 1, eight), ('xc73108pq160', 5, eight),
+                              ('xc7354pc44', 5, {5: (0, 6, 7, 11), 6: (6, 7, 11), 8: (8, 9)})):
+        d = design(part)
+        Path('xe.jed').write_bytes(image(part, d))
+        want = subprocess.run([tool, '--equations', 'xe.jed'], text=True, capture_output=True,
+                              timeout=15)
+        assert not want.returncode, want.stderr
+        for m, cols in cells.items():
+            for col in cols:
+                d[128*col + control_row(m)] ^= 1 << lane
+        Path('xe.jed').write_bytes(image(part, d))
+        got = subprocess.run([tool, '--equations', 'xe.jed'], text=True, capture_output=True,
+                             timeout=15)
+        assert got.stdout == want.stdout, (part, got.stderr)
+
+
 def check(tool):
     def run(*opts, error=None):
         p = subprocess.run([tool, '--equations', '--format=graph-json', *opts, 'xe.jed'],
@@ -260,5 +340,8 @@ if __name__ == '__main__':
             os.chdir(tmp)
             check(tool)
             fast(tool)
+            fast_inputs(tool)
+            exports(tool)
+            signature(tool)
         finally:
             os.chdir(previous)

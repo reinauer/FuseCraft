@@ -2,7 +2,8 @@
  * XACT XEPLD images. A word programs one column of several blocks in
  * parallel. Control and product lanes need not have the same bit
  * number. Fast function blocks are decoded with their registers,
- * output enables and feedback; high-density blocks are refused.
+ * output enables, feedback and FastInput pins; high-density blocks are
+ * refused.
  */
 #include "xc7300.h"
 #include "equations.h"
@@ -41,26 +42,39 @@ typedef struct {
     unsigned char outputs[9];
     const unsigned char *slots;
     unsigned char inputs[13];
+    /* The FastInput pin of fast block lines 12 to 23, 0 if unverified. */
+    const unsigned char *fi;
 } package_t;
 
 /* UIM rows of the XC7236A inputs below, relative to word 8192. */
 static const unsigned char sa[13] = {15, 14, 13, 12, 11, 9, 8, 7, 6, 5, 4, 3, 2};
 
+/* Measured with XACT 6.0.1 fits that read FastInput pins (NAME.FI),
+ * the same on every fast block of a package. 0: never seen, such as
+ * pin 1, which the fitter keeps as master reset. Array balls are
+ * numbered as by xc73_ball(). */
+static const unsigned char fi_pc44[12] = {28, 42, 43, 44, 0, 2, 3, 4, 7, 18, 19, 20};
+static const unsigned char fi_7354pc68[12] = {43, 65, 67, 68, 0, 2, 3, 5, 11, 27, 28, 29};
+static const unsigned char fi_7372pc68[12] = {0, 64, 65, 66, 67, 68, 2, 3, 4, 5, 6, 0};
+static const unsigned char fi_pc84[12] = {79, 80, 81, 82, 83, 84, 2, 3, 4, 5, 6, 7};
+static const unsigned char fi_pq160[12] = {11, 13, 15, 17, 18, 19, 22, 23, 24, 26, 28, 30};
+static const unsigned char fi_grid[12] = {60, 52, 66, 64, 71, 70, 76, 82, 77, 84, 89, 100};
+
 #define FAST(f) &f, {0}, NULL, {0}
 static const package_t packages[] = {
-    {"xc7318pc44", 44, SMALL, 2, FAST(fast_xc7318pc44)},
-    {"xc7336pc44", 44, SMALL, 1, FAST(fast_xc7336pc44)},
-    {"xc7354pc44", 44, SIX, 0, FAST(fast_xc7354pc44)},
-    {"xc7354pc68", 68, SIX, 0, FAST(fast_xc7354pc68)},
-    {"xc7354pc84", 84, SIX, 0, FAST(fast_xc7354pc84)},
-    {"xc7372pc68", 68, EIGHT, 0, FAST(fast_xc7372pc68)},
-    {"xc7372pc84", 84, EIGHT, 0, FAST(fast_xc7372pc84)},
-    {"xc73108pc84", 84, TWELVE, 0, FAST(fast_xc73108pc84)},
-    {"xc73108pq160", 160, TWELVE, 0, FAST(fast_xc73108pq160)},
-    {"xc73108pg144", 144, TWELVE, 0, FAST(fast_xc73108pg144)},
-    {"xc73108bg225", 225, TWELVE, 0, FAST(fast_xc73108bg225)},
+    {"xc7318pc44", 44, SMALL, 2, FAST(fast_xc7318pc44), fi_pc44},
+    {"xc7336pc44", 44, SMALL, 1, FAST(fast_xc7336pc44), fi_pc44},
+    {"xc7354pc44", 44, SIX, 0, FAST(fast_xc7354pc44), fi_pc44},
+    {"xc7354pc68", 68, SIX, 0, FAST(fast_xc7354pc68), fi_7354pc68},
+    {"xc7354pc84", 84, SIX, 0, FAST(fast_xc7354pc84), NULL},
+    {"xc7372pc68", 68, EIGHT, 0, FAST(fast_xc7372pc68), fi_7372pc68},
+    {"xc7372pc84", 84, EIGHT, 0, FAST(fast_xc7372pc84), fi_pc84},
+    {"xc73108pc84", 84, TWELVE, 0, FAST(fast_xc73108pc84), fi_pc84},
+    {"xc73108pq160", 160, TWELVE, 0, FAST(fast_xc73108pq160), fi_pq160},
+    {"xc73108pg144", 144, TWELVE, 0, FAST(fast_xc73108pg144), fi_grid},
+    {"xc73108bg225", 225, TWELVE, 0, FAST(fast_xc73108bg225), fi_grid},
     {"xc7236apc44", 44, A36, 1, NULL, {2, 0, 0, 5, 6, 8, 9, 10, 11}, sa,
-     {8, 6, 5, 4, 3, 44, 43, 42, 41, 40, 38, 37, 36}},
+     {8, 6, 5, 4, 3, 44, 43, 42, 41, 40, 38, 37, 36}, NULL},
 };
 #define PACKAGES (sizeof(packages) / sizeof(packages[0]))
 
@@ -130,8 +144,10 @@ static void bad(const char *message)
 
 #define FULL UINT64_C(0xffffffffffff)
 
-/* Idle control columns, with the four signature bytes masked off.
- * On the 7354 the signature is spread over two planes. The last
+/* Idle control columns, with the signature masked off: four bytes
+ * from XACT 5.0 MAKEJED -s, up to eight (the design name) from XACT
+ * 6.0.1, one byte per cell. On the 7354 the signature is spread over
+ * two planes. The last
  * three columns of several cells also carry package defaults. The
  * fields of the fast blocks are checked separately. */
 static uint64_t control(const package_t *p, unsigned b, unsigned m, uint64_t actual)
@@ -143,7 +159,7 @@ static uint64_t control(const package_t *p, unsigned b, unsigned m, uint64_t act
         if (b != 1) idle |= 1;
         if (m == 4 || m == 7) idle |= 0x800;
         if (m == 5 || m == 6 || (m == 8 && b == p->lane)) idle &= ~UINT64_C(0x800000);
-        if (b == 1 && m <= 4) signature = 255;
+        if (b == 1 && m <= 8) signature = 255;
     } else if (type == A36) {
         idle = UINT64_C(0xf61e01efe000);
         if (m == 1 && b != 1) idle |= 0x100000;
@@ -165,12 +181,12 @@ static uint64_t control(const package_t *p, unsigned b, unsigned m, uint64_t act
         else if (type == SIX) {
             static const unsigned short sig[2][9] = {
                 {0x3c0, 0x3c0, 0x1c0, 0xc0, 0xc0, 0xc0, 0xc0, 0x100, 0x100},
-                {0x800, 0x800, 0x800, 0, 0x800, 0x800, 0, 0x200, 0x200}};
+                {0xbc1, 0xbc1, 0x9c1, 0xc1, 0x8c1, 0x8c0, 0xc1, 0x300, 0x300}};
             idle |= b == 4 ? 63 : 62;
             signature = sig[b - 4][m - 1];
         } else if (b == 4)
             idle |= 1;
-        else if (b == 5 && m <= 4)
+        else if (b == 5 && m <= 8)
             signature = 255;
     }
     return (idle ^ actual) & ~signature;
@@ -291,15 +307,21 @@ static const lanes_t large_blocks[2] = {{0, 3, 0}, {1, 2, 0}};
  *   5     clear: the cell is in use
  *   6     clear: the first product is XORed into the sum of the
  *         other four; set: it presets or resets the register
- *   7     set: the output is inverted
+ *   7     XC7318 and XC7336: set, the output is inverted. Wider dies:
+ *         clear, line 11 + m of cell m reads its FastInput pin instead
+ *         of the UIM; their outputs are inverted in every fit
  *   8     set: the first product presets, clear: it resets; the
  *         wider dies only preset, with the bit clear
- *   9, 10 unknown, always idle in the fits
- *   11    follows the cell number and block use; not decoded
+ *   9     unknown, always idle in the fits
+ *   10    XC7318 and XC7336: clear, line 11 + m reads its FastInput
+ *         pin. Wider dies: unknown, always idle in the fits
+ *   11    cells 1 to 3, clear: line 20 + m reads its FastInput pin;
+ *         elsewhere it follows the cell number and block use and is
+ *         not decoded
  * Every pattern was observed in fits; others are refused. */
 enum {
     OE0 = 1, OE1 = 2, REG = 4, CLK1 = 8, LOCAL = 16, USED = 32, CONTROL = 64, INVERT = 128,
-    PRESET = 256, FIELD = 0x7ff
+    PRESET = 256, FAST_IN = 0x400, FAST_IN2 = 0x800, FIELD = 0x7ff
 };
 
 typedef struct {
@@ -314,6 +336,7 @@ typedef struct {
     unsigned blocks, idle;
     fcell_t cell[4][9];
     unsigned short line[4][24]; /* UIM slot + 1 read by each line */
+    unsigned char fi[4][24];    /* or the FastInput pin it reads */
 } image_t;
 
 static const route_t *route(const package_t *p, unsigned slot)
@@ -327,6 +350,16 @@ static const route_t *route(const package_t *p, unsigned slot)
  * output, inverted for its own block when bit 4 is clear. */
 static sim_eq_literal_t line_literal(image_t *im, unsigned b, unsigned j)
 {
+    if (im->fi[b][j]) {
+        /* A pad that is also driven by a cell was not measured. */
+        for (unsigned x = 0; x < im->blocks; x++)
+            for (unsigned m = 0; m < 9; m++) {
+                const fcell_t *c = &im->cell[x][m];
+                if (c->active && c->pin == im->fi[b][j] && (c->bits & (OE0 | OE1)) != (OE0 | OE1))
+                    bad("unverified XEPLD fast input from an output pad");
+            }
+        return (sim_eq_literal_t){pin(im->e, im->fi[b][j], SIM_EQ_INPUT), 0};
+    }
     const route_t *r = route(im->p, im->line[b][j] - 1u);
     if (!r) bad("unverified XEPLD input route");
     if (!r->block) return (sim_eq_literal_t){pin(im->e, r->pin, SIM_EQ_INPUT), 0};
@@ -350,7 +383,7 @@ static void product(image_t *im, unsigned b, const fcell_t *c, unsigned k, sim_e
     for (unsigned j = 0; j < 24; j++) {
         unsigned pair = (row >> (2 * j)) & 3;
         if (!pair) continue;
-        if (!im->line[b][j] || pair == 3) bad("invalid XEPLD product input");
+        if ((!im->line[b][j] && !im->fi[b][j]) || pair == 3) bad("invalid XEPLD product input");
         lits[n] = line_literal(im, b, j);
         lits[n].negated ^= (unsigned char)(pair == 1);
         n++;
@@ -396,10 +429,24 @@ static void fast_cell(image_t *im, unsigned b, unsigned m, uint64_t word, const 
 {
     const lanes_t *l = im->block + b;
     fcell_t *c = &im->cell[b][m];
-    c->bits = (unsigned)(word >> l->column) & FIELD;
+    unsigned field = (unsigned)(word >> l->column);
+    /* The FastInput selects of the block's lines 12 to 20 and 21 to 23. */
+    int small = im->p->layout == SMALL;
+    unsigned lines[2] = {12 + m, m < 3 ? 21 + m : 0};
+    for (unsigned k = 0; k < 2; k++) {
+        if (!lines[k] || (field & (k ? FAST_IN2 : small ? FAST_IN : INVERT))) continue;
+        unsigned j = lines[k], fi = im->p->fi ? im->p->fi[j - 12] : 0;
+        if (!fi) bad("unverified XEPLD fast input");
+        if (im->line[b][j]) bad("unsupported XEPLD interconnect");
+        im->fi[b][j] = (unsigned char)fi;
+    }
+    c->bits = field & FIELD;
+    /* The larger dies use bit 7 for FastInput; every fit inverts. */
+    if (!small) c->bits |= INVERT;
     for (unsigned k = 0; k < 5; k++) c->product[k] = rows[product_row(im->p->layout, m + 1, k)];
     if (c->bits & USED) {
-        if ((c->bits ^ im->idle) & FIELD) bad("unsupported XEPLD cell configuration");
+        if ((c->bits ^ im->idle) & FIELD & ~(small ? FAST_IN : 0))
+            bad("unsupported XEPLD cell configuration");
         for (unsigned k = 0; k < 5; k++)
             if (c->product[k]) bad("XEPLD product on an inactive cell");
         return;
@@ -408,13 +455,21 @@ static void fast_cell(image_t *im, unsigned b, unsigned m, uint64_t word, const 
     /* Unused selects stay at their idle level; a combinational cell
      * selects clock 0 and has no control product. */
     int control = (bits & CONTROL) && c->product[0] != FULL;
-    if (((bits ^ im->idle) & 0x600) || (!(bits & REG) && ((bits & CLK1) || control)) ||
+    if (((bits ^ im->idle) & (small ? 0x200 : 0x600)) ||
+        (!(bits & REG) && ((bits & CLK1) || control)) ||
         ((!control || im->idle != FIELD) && ((bits ^ im->idle) & PRESET)))
         bad("unsupported XEPLD cell configuration");
     /* A buried combinational cell that XORs a disconnected first
      * product lends its sum to a neighbour. */
     if ((bits & (OE0 | OE1 | REG | CONTROL)) == (OE0 | OE1) && c->product[0] == FULL)
         bad("unsupported XEPLD product export");
+    /* XACT 6 also exports from a register whose own input is constant;
+     * the fuses then look like a register fed by the exported sum. */
+    if ((bits & (REG | CONTROL)) == REG && c->product[0] == FULL) {
+        unsigned k = 1;
+        while (k < 5 && c->product[k] == FULL) k++;
+        if (k < 5) bad("unsupported XEPLD product export");
+    }
     c->active = 1;
     c->pin = im->p->fast->cells[b][m];
     unsigned oe = bits & (OE0 | OE1);
