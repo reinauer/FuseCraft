@@ -254,5 +254,11 @@ def main(bindir, root):
 if __name__ == '__main__':
     if len(sys.argv) != 2:
         sys.exit(__doc__)
+    start = os.getcwd()
     with tempfile.TemporaryDirectory() as tmp:
-        main(Path(sys.argv[1]).resolve(), Path(tmp))
+        try:
+            main(Path(sys.argv[1]).resolve(), Path(tmp))
+        finally:
+            # main works in the temporary directory; Windows cannot remove
+            # the current directory of a process.
+            os.chdir(start)
