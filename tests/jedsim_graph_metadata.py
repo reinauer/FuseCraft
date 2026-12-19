@@ -54,7 +54,7 @@ def tool(name):
 def graph(path, *options):
     p = subprocess.run([tool('jedsim'), *options, '--equations', '--no-names',
                         '--format=graph-json', str(path)], env=ENV, capture_output=True,
-                       text=True, timeout=300)
+                       encoding="utf-8", errors="replace", timeout=300)
     assert p.returncode == 0, (path, p.stderr[-2000:])
     return json.loads(p.stdout)
 
@@ -137,7 +137,7 @@ def xc9500_packages(work):
 
 def lc4k(work):
     import jed4k_decode
-    (work / 'seq.cfg').write_text(jed4k_decode.SEQ)
+    (work / 'seq.cfg').write_text(jed4k_decode.SEQ, encoding='utf-8')
     subprocess.run([tool('jededit'), '--config', 'seq.cfg', '-o', 'seq.jed'], cwd=work, env=ENV,
                    check=True, capture_output=True, timeout=120)
     g = graph(work / 'seq.jed')
