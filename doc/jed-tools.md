@@ -1899,8 +1899,10 @@ jed2pld -o RECOVER.PLD --format=plusasm --profile=portable design.jed
 ```
 
 XACT 5.0 MAKEJED headings select the die and package. Give the full
-device with `-d` for MAKEPRG Intel HEX. Use `jedinspect --xepld` to
-check the container even if a design uses unsupported logic.
+device with `-d` for MAKEPRG or XACT 6.0.1 HPREP6 Intel HEX. Use
+`jedinspect --xepld` to check the container even if a design uses
+unsupported logic. The signature (four bytes from MAKEJED, up to eight
+from XACT 6.0.1, where it is the design name) does not affect logic.
 
 Readback covers the fast function blocks: FB1 to FB4 of the XC7336,
 FB1 and FB2 of the other XC7300 parts. Each cell gives a sum of up to
@@ -1910,7 +1912,14 @@ product (preset only on the XC7354, XC7372 and XC73108), an output
 that is always enabled, buried or enabled by FOE0 or FOE1, and
 feedback through the universal interconnect matrix. A cell read back
 by its own block can see its inverted output. Buried cells become
-nodes named `FB<block>_<cell>`.
+nodes named `FB<block>_<cell>`. Lines 12 to 23 of a fast block can
+read FastInput pins instead of the interconnect matrix (`.FI` in XACT
+6.0.1). The XC7354, XC7372 and XC73108 use the output inversion bit to
+select a fast input; their outputs are always inverted, as in every
+fit. Unverified fast input lines are rejected: the fifth line of the
+XC7318, XC7336 and XC7354 (the fitter keeps pin 1 as master reset),
+the first and last line of the XC7372 PC68 and every line of the
+XC7354 PC84.
 
 | Device | Package | Fast function blocks |
 | --- | --- | --- |
@@ -1924,7 +1933,8 @@ nodes named `FB<block>_<cell>`.
 The PG144 and BG225 vector numbers follow XACT's pin report order,
 the 144 positions of the three outer rings row by row. Use `ball` in
 graph JSON for the physical labels. High-density blocks, shared
-products, products lent to a neighbouring cell, several sources ANDed
+products, products lent to a neighbouring cell (also from a register
+whose XOR product is disconnected), several sources ANDed
 on one interconnect line and pads or routes not seen in the probe fits
 are rejected. Power-up state and the MR pin are not modelled. Portable
 exports omit placement, timing and the programmer signature. There is
