@@ -20,7 +20,9 @@ jedcompare (R), simulated against jedsim with Icarus Verilog or GHDL
 (S), or compiled for the virtual device or analyzed (C). E cells have no
 reader. --replay all checks every map; --replay sample, which ctest runs,
 checks the first map of each family with each set of accepted formats.
-A check whose tool is missing, or whose proof stops at an unknown
+A galette source is also assembled by galette (--galette, else the
+GALETTE environment variable or the PATH), and proved equivalent the same
+way. A check whose tool is missing, or whose proof stops at an unknown
 power-up state, is counted and reported but does not fail.
 """
 import argparse
@@ -61,12 +63,13 @@ EXTENSIONS = {'cupl': '.pld', 'palasm': '.pds', 'abel': '.abl', 'galette': '.pld
 
 
 class Tools:
-    def __init__(self, bindir, ghdl):
+    def __init__(self, bindir, ghdl, galette=None):
         self.bin = bindir
         self.library = bindir.parent / 'share/lincupl/lincupl.dl'
         self.iverilog = shutil.which('iverilog')
         self.vvp = shutil.which('vvp')
         self.ghdl = ghdl or shutil.which('ghdl')
+        self.galette = galette or os.environ.get('GALETTE') or shutil.which('galette')
         self.env = dict(os.environ, LINCUPL_SHARE=str(self.library.parent),
                         LINCUPL_FIT150X_MODE='extended')
         self.env.pop('LIBCUPL', None)
@@ -221,6 +224,26 @@ def export(tools, path, entry, cwd):
                      path, cwd=cwd).stdout
 
 
+def prove(tools, path, copy, entry, cwd, ignore=()):
+    """Prove COPY equivalent to PATH: equal fuses, then jedcompare
+    combinationally, then sequentially from power-up, leaving out the pins
+    IGNORE."""
+    if tools.run('jedinspect', '--diff', copy, '--limit', 0, path, cwd=cwd,
+                 code=None).returncode == 0:
+        return
+    pins = ['-i', ','.join(map(str, ignore))] if ignore else []
+    if tools.run('jedcompare', '-u', tools.library, *pins, path, copy, cwd=cwd,
+                 code=None).returncode == 0:
+        return
+    result = tools.run('jedcompare', '-u', tools.library, *pins, '--sequential', path, copy,
+                       cwd=cwd, code=None)
+    text = (result.stdout + result.stderr).decode(errors='replace')
+    if result.returncode == 2 and 'indeterminate in a reachable state' in text:
+        return 'proof (power-up state unknown)'
+    if result.returncode or 'Equivalent:' not in text:
+        raise RuntimeError(f'{entry}: {text[-1500:]}')
+
+
 def same_part(tools, path, entry, cwd):
     """Compile the source for its part, as jedsim_equations.py does."""
     source = export(tools, path, entry, cwd)
@@ -229,19 +252,32 @@ def same_part(tools, path, entry, cwd):
     src.write_bytes(source)
     tools.run('cupl', '-jxm1', '-u', tools.library, src.name, cwd=cwd)
     copy = next(p for p in sorted(cwd.iterdir()) if p.suffix in ('.jed', '.pof'))
-    if tools.run('jedinspect', '--diff', copy, '--limit', 0, path, cwd=cwd,
-                 code=None).returncode == 0:
-        return
-    if tools.run('jedcompare', '-u', tools.library, path, copy, cwd=cwd,
-                 code=None).returncode == 0:
-        return
-    result = tools.run('jedcompare', '-u', tools.library, '--sequential', path, copy, cwd=cwd,
-                       code=None)
-    text = (result.stdout + result.stderr).decode(errors='replace')
-    if result.returncode == 2 and 'indeterminate in a reachable state' in text:
-        return 'proof (power-up state unknown)'
-    if result.returncode or 'Equivalent:' not in text:
-        raise RuntimeError(f'{entry}: {text[-1500:]}')
+    return prove(tools, path, copy, entry, cwd)
+
+
+def ports(tools, path, cwd):
+    graph = json.loads(tools.run('jedsim', '--equations', '--no-names', '--format=graph-json',
+                                 path, cwd=cwd).stdout)
+    return {p['pin'] for p in graph['ports']}
+
+
+def assembled(tools, path, entry, cwd):
+    """Assemble a GALasm source with galette, if it is installed. In
+    simple mode galette makes every macrocell the source does not use a
+    constant output, where cupl leaves its pin an input; those pins, which
+    the original does not use, are left out of the comparison."""
+    if not tools.galette:
+        return 'galette'
+    work = cwd / 'galette'
+    work.mkdir()
+    (work / 'r.pld').write_bytes(export(tools, path, entry, work))
+    p = subprocess.run([tools.galette, '-c', '-f', '-p', 'r.pld'], cwd=work, capture_output=True,
+                       timeout=120)
+    if p.returncode or not (work / 'r.jed').exists():
+        raise RuntimeError(f'galette: {(p.stdout + p.stderr).decode(errors="replace")[-1500:]}')
+    copy = work / 'r.jed'
+    unused = sorted(ports(tools, copy, work) - ports(tools, path, work))
+    return prove(tools, path, copy, 'galette (assembled by galette)', work, unused)
 
 
 def compiles(tools, path, entry, cwd):
@@ -386,7 +422,8 @@ end;
 def replay(tools, path, graph, entry, check, work):
     cwd = Path(tempfile.mkdtemp(dir=work))
     if check == 'R':
-        return same_part(tools, path, entry, cwd)
+        return same_part(tools, path, entry, cwd) or \
+            (assembled(tools, path, entry, cwd) if entry == 'galette' else None)
     if check == 'C':
         return compiles(tools, path, entry, cwd)
     if check == 'S':
@@ -411,7 +448,7 @@ reports it. The text and JSON equation views apply to every row.
 
 | Cell | Meaning |
 | --- | --- |
-| R | The source is compiled again by `cupl` for the same part, and `jedcompare` proves the new map equivalent to the original |
+| R | The source is compiled again by `cupl` for the same part, and `jedcompare` proves the new map equivalent to the original. A galette source is also assembled by galette (the program the `GALETTE` environment variable or the `PATH` names), and its map is proved equivalent too, leaving out the pins the original does not use: galette makes an unused macrocell of a GAL16V8 or GAL20V8 in simple mode a constant output |
 | S | The model is simulated with Icarus Verilog or GHDL on random inputs and agrees with `jedsim` on every output level |
 | C | The source compiles for the virtual device, or the HDL analyzes |
 | E | The source is written; LinCUPL has no reader to check it |
@@ -483,9 +520,10 @@ def main():
                         help='check the sources of one map per family and set of accepted '
                              'formats, or of every map')
     parser.add_argument('--ghdl')
+    parser.add_argument('--galette')
     parser.add_argument('--only', help='replay only the maps whose name matches this pattern')
     args = parser.parse_args()
-    tools = Tools(args.bindir.resolve(), args.ghdl)
+    tools = Tools(args.bindir.resolve(), args.ghdl, args.galette)
     rows, failures, skipped, checked, replayed = [], [], {}, 0, set()
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)

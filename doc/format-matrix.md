@@ -13,7 +13,7 @@ reports it. The text and JSON equation views apply to every row.
 
 | Cell | Meaning |
 | --- | --- |
-| R | The source is compiled again by `cupl` for the same part, and `jedcompare` proves the new map equivalent to the original |
+| R | The source is compiled again by `cupl` for the same part, and `jedcompare` proves the new map equivalent to the original. A galette source is also assembled by galette (the program the `GALETTE` environment variable or the `PATH` names), and its map is proved equivalent too, leaving out the pins the original does not use: galette makes an unused macrocell of a GAL16V8 or GAL20V8 in simple mode a constant output |
 | S | The model is simulated with Icarus Verilog or GHDL on random inputs and agrees with `jedsim` on every output level |
 | C | The source compiles for the virtual device, or the HDL analyzes |
 | E | The source is written; LinCUPL has no reader to check it |
