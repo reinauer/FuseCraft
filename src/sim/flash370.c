@@ -17,7 +17,7 @@ typedef struct {
 static const die_t dies[] = {{2, 6384, 13274, 36, 4, 1, {"ajy", "ajy"}, routes1},
                              {4, 7140, 28578, 39, 4, 2, {"jy", "jy"}, routes2},
                              {4, 7174, 28724, 39, 4, 1, {"aj", "aj"}, routes3},
-                             {8, 7197, 57604, 39, 5, 2, {"agjy", "ajy"}, routes4},
+                             {8, 7197, 57604, 39, 5, 2, {"agjy", "agjy"}, routes4},
                              {8, 7213, 57732, 39, 5, 1, {"agu", "agu"}, routes5}};
 
 typedef struct {
@@ -58,7 +58,7 @@ void flash370_devices(FILE *out)
 
 void flash370_ball(const char *name, unsigned pin, char *ball, size_t size)
 {
-    unsigned n = !strcmp(name, "cy7c374g")                                   ? 4
+    unsigned n = (!strcmp(name, "cy7c374g") || !strcmp(name, "cy7c374ig"))   ? 4
                  : (!strcmp(name, "cy7c375g") || !strcmp(name, "cy7c375ig")) ? 5
                                                                              : 0;
     if (!n) return;
@@ -131,6 +131,7 @@ typedef struct {
     const package_t *pkg;
     unsigned n, pads, clocks, reserved;
     unsigned nodes[128], drivers[128], sampled[6];
+    unsigned char pad_input[128];
     unsigned input_mode[6], input_clock[6], falling[6];
     const unsigned char *cfg[128], *polarity[8];
     int routes[8][39];
@@ -217,7 +218,9 @@ static void configure(fabric_t *a, const unsigned char *bits)
             a->cfg[k] = p;
             p += a->clocks / 2 + 2;
             if (k % d->step) {
-                if (*p++) bad("unsupported FLASH370 buried cell feedback");
+                /* Set: the buried cell stores the pad of its I/O cell
+                 * (Warp input registers and latches) instead of its sum. */
+                a->pad_input[k] = *p++;
                 continue;
             }
             unsigned pad = k / d->step;
@@ -267,24 +270,36 @@ static void macrocell(fabric_t *a, unsigned j, unsigned k, const unsigned char *
     unsigned cell = 16 * j + k, node = a->nodes[cell];
     unsigned width = a->clocks / 2;
     const unsigned char *cfg = a->cfg[cell];
+    /* 0 D register, 1 latch, 2 T register, 3 combinatorial. */
     unsigned mode = number(cfg + width, 2);
-    if (mode == 2) bad("unsupported FLASH370 toggle mode");
-    sim_eq_equation_t *q = eq_equation(a->e, node, mode == 3 ? "" : mode ? "l" : "d");
+    sim_eq_equation_t *q =
+        eq_equation(a->e, node, mode == 3 ? "" : mode == 1 ? "l" : mode == 2 ? "t" : "d");
     const unsigned char *steer = block + 172 * a->d->lanes + 12 * k;
-    /* Overlapping windows of sixteen terms. Every fourth slot steers
-     * together with the next slot. Both ends use a full edge window. */
-    unsigned slot = !k ? 0 : k == 15 ? 64 : 4 * k + 2;
-    for (unsigned s = 0; s < 12; s++) {
-        unsigned stop = slot + (slot % 4 == 0 ? 2 : 1);
-        for (; slot < stop; slot++)
-            if (steer[s]) product(a, j, block, 3 + slot, q);
+    if (a->pad_input[cell]) {
+        for (unsigned s = 0; s < 12; s++)
+            if (steer[s]) bad("unsupported FLASH370 buried cell input with product terms");
+        if (mode == 3) bad("unsupported FLASH370 combinatorial buried cell input");
+        sim_eq_literal_t pad = {raw(a, cell / a->d->step), 0};
+        eq_add_term(a->e, q, 0, &pad, 1, 0);
+    } else {
+        /* Overlapping windows of sixteen terms. Every fourth slot steers
+         * together with the next slot. Both ends use a full edge window. */
+        unsigned slot = !k ? 0 : k == 15 ? 64 : 4 * k + 2;
+        for (unsigned s = 0; s < 12; s++) {
+            unsigned stop = slot + (slot % 4 == 0 ? 2 : 1);
+            for (; slot < stop; slot++)
+                if (steer[s]) product(a, j, block, 3 + slot, q);
+        }
     }
     if (mode != 3) {
         static const unsigned order[] = {0, 2, 1, 3};
         unsigned select = number(cfg, width);
         unsigned clock = raw(a, a->pads + clock_pad(a, select));
-        wire(a->e, node, mode ? "le" : "ck", clock,
-             a->polarity[j][width == 1 ? select : order[select]]);
+        unsigned neg = a->polarity[j][width == 1 ? select : order[select]];
+        /* Warp 6.3 writes the same image for both enable polarities of a
+         * buried input latch; the fits seen all had the block bit clear. */
+        if (a->pad_input[cell] && neg) bad("unverified FLASH370 buried input clock polarity");
+        wire(a->e, node, mode == 1 ? "le" : "ck", clock, neg);
         product(a, j, block, 2, eq_equation(a->e, node, "ar"));
         product(a, j, block, 83, eq_equation(a->e, node, "ap"));
     }

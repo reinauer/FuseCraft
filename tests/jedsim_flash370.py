@@ -66,8 +66,6 @@ def images():
     for n, packages in PINS.items():
         for code, pins in packages.items():
             for version in ('', 'i'):
-                if n == 4 and version and code == 'g':
-                    continue
                 name = f'cy7c37{n}{version}{code}'
                 write(name, register(n))
                 yield name, dict(pins=dict(zip('dcy', pins)), inputs=['d', 'c'], bidir=[],
@@ -106,7 +104,7 @@ def test(tool):
                      'plusasm --profile=portable', 'cupl --profile=portable'):
             assert form + '\tyes' in fmt, (name, fmt)
         assert 'cupl\tno' in fmt and 'galette\tno' in fmt
-    assert len(names) == 27
+    assert len(names) == 28
     assert names == {s.split()[0] for s in listed.splitlines() if s.startswith('cy7c37')}
 
     bits = register(1)
@@ -130,7 +128,7 @@ def test(tool):
     graph(error='mixed')
     write('c371j', bits, 'QP84*\r\n')
     graph(error='pin count')
-    write('c374ig', register(4))
+    write('c373ig', register(3))
     graph(error='package')
     write('c371j', bits[:-1])
     graph(error='fuse count')
@@ -159,6 +157,44 @@ def test(tool):
                 bits[offset:offset+2] = mode
                 write(part, bits)
                 graph(error='CY7C373 falling')
+
+    # Mode 2 is a T flip-flop on the same clock.
+    for n, chip, (data, clk, out) in ((1, 'c371j', PINS[1]['j']), (4, 'c374ia', PINS[4]['a'])):
+        bits = register(n)
+        pos = 12768 if n == 1 else 6900
+        width = 1 if n < 3 else 2
+        bits[pos+width:pos+width+2] = '10'
+        write(chip, bits)
+        result = run('-e', f'set {data}=1; step; clock {clk}; clock {clk}; set {data}=0; clock {clk}')
+        assert ''.join(x.split(f'P{out}=')[1][0] for x in result.splitlines()) == 'LHLL', result
+        assert 'MC0.t' in run('--equations')
+
+    # A set bit after the mode of a buried cell stores the pad of its
+    # I/O cell instead of the cell's sum: Warp's input latches.
+    # Cell 0 reads cell 1 through matrix lane 5 or 0.
+    for n, chip, lane, code, pad in ((2, 'c372j', 5, '0000', 2), (4, 'c374j', 0, '01101', 3)):
+        bits = register(n)
+        size = 1 if n < 3 else 2
+        cell = 6900 + size + 5
+        bits[cell:cell+size+3] = '0' * (size + 2) + '1'
+        width, stride = len(code), (7140 if n == 2 else 7197)
+        old = 0 if n == 2 else 2
+        start = stride - 39*width
+        bits[start+width*old:start+width*(old+1)] = '1'*(width-1) + ('1' if width == 4 else '0')
+        bits[start+width*lane:start+width*(lane+1)] = code
+        bits[6*39:8*39] = '1'*(2*39)
+        bits[6*39+2*lane] = '0'
+        write(chip, bits)
+        text = run('--equations')
+        assert f'MC1.d  =>\n    P{pad}.io\n' in text and 'MC1.ck' in text, text
+        polarity = 6900 + 8 * (size + 5) + 8 * (size + 3)
+        bits[polarity] = '1'
+        write(chip, bits)
+        run('--equations', error='buried input clock polarity')
+        bits[polarity] = '0'
+        bits[cell+size:cell+size+2] = '11'
+        write(chip, bits)
+        run('--equations', error='combinatorial buried cell input')
 
     # Asynchronous clear and preset reach the register independently
     # of the output enable and the inverted clock.

@@ -370,6 +370,7 @@ locks and the options listed in [the JEDEC tool guide](jed-tools.md).
 | cy7c374y | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
 | cy7c374iy | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
 | cy7c374g | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
+| cy7c374ig | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
 | cy7c375a | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
 | cy7c375ia | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
 | cy7c375g | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |

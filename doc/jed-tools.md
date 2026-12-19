@@ -2138,20 +2138,23 @@ jedsim -d c374g -e 'set BALL_F2=0; step' board.jed
 | CY7C372, CY7C372i | J, Y |
 | CY7C373, CY7C373i | A, J |
 | CY7C374 | A, G, J, Y |
-| CY7C374i | A, J, Y |
+| CY7C374i | A, G, J, Y |
 | CY7C375, CY7C375i | A, G, U |
 
 For G packages the graph includes ball coordinates. Numerical positions
 follow J on the 374 and A on the 375. Use `--profile=portable` for CUPL.
 Native placement and programming-file generation are unavailable.
 
-Supported logic includes combinational cells, D registers, latches,
-shared asynchronous controls, output enables and sampled inputs.
-The reader refuses unverified modes including T storage, inverted
-asynchronous controls, 372/374 input latches and falling-edge or
-low-transparent input storage on 373. The i devices reserve the
-programming pin. These models have been tested with synthetic maps.
-Electrical characteristics and hardware operation remain unverified.
+Supported logic includes combinational cells, D and T registers,
+latches, shared asynchronous controls, output enables and sampled
+inputs. On the 372 and 374 a buried cell can store the pad of its I/O
+cell instead of its sum. The reader refuses unverified modes including
+inverted asynchronous controls, 372/374 input latches, falling-edge or
+low-transparent input storage on 373 and buried pad storage with an
+inverted block clock. The i devices reserve the programming pin. These
+models have been tested with synthetic maps and compared with vendor
+fitter reports. Electrical characteristics and hardware operation
+remain unverified.
 
 ### Xilinx CoolRunner-II readback
 
