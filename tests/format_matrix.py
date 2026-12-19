@@ -23,7 +23,8 @@ checks the first map of each family with each set of accepted formats.
 A galette source is also assembled by galette (--galette, else the
 GALETTE environment variable or the PATH), and proved equivalent the same
 way. A check whose tool is missing, or whose proof stops at an unknown
-power-up state, is counted and reported but does not fail.
+power-up state, is counted and reported but does not fail. A source of
+UNPROVED must compile but not prove equivalent; its cell has a letter.
 """
 import argparse
 import gzip
@@ -60,6 +61,23 @@ COLUMNS = [
 ]
 VIEWS = ('text', 'json')
 EXTENSIONS = {'cupl': '.pld', 'palasm': '.pds', 'abel': '.abl', 'galette': '.pld'}
+
+# Sources whose map, compiled back, is not equivalent to the original, by
+# map and column, and why. Their cells carry a letter; the replay fails
+# when one of them is proved equivalent after all.
+ZE_PADS = (
+    'The input hold latch of pin 93 (the ZE power guard) has no power-up '
+    'level, and the source makes it a latch in a macrocell, which powers up '
+    'low. Pin 5 has a pull-up of its own, which pin 8 reads through `.io` '
+    'while the output of pin 5 is disabled; the source cannot state the pad '
+    'settings of a ZE pin (`machfitr` reads them from the `.lci` file of a '
+    '`jedsim --project` bundle), so the copy has the default pull-down there. '
+    'Without that pull-up, and with the latch starting low, the two maps are '
+    'equivalent from power-up')
+UNPROVED = {
+    ('LC4064ZE-TN100', 'CUPL'): ZE_PADS,
+    ('LC4064ZE-TN100', 'ABEL'): ZE_PADS,
+}
 
 
 class Tools:
@@ -224,24 +242,73 @@ def export(tools, path, entry, cwd):
                      path, cwd=cwd).stdout
 
 
+def storage(tools, path, cwd):
+    """The storage of a map and its power-up level, from jedcompare --list-state."""
+    text = tools.run('jedcompare', '-u', tools.library, '--list-state', path, cwd=cwd).stdout
+    return dict(line.split('=') for line in text.decode().split()[1:] if '=' in line)
+
+
+def termination(tools, path, cwd):
+    """The termination of every pin that logic reads while its output is
+    disabled, from the graph."""
+    graph = json.loads(tools.run('jedsim', '--equations', '--no-names', '--format=graph-json',
+                                 path, cwd=cwd).stdout)
+    return {p['pin']: p['termination'] for p in graph['ports'] if p['read'] and p['output']}
+
+
 def prove(tools, path, copy, entry, cwd, ignore=()):
     """Prove COPY equivalent to PATH: equal fuses, then jedcompare
-    combinationally, then sequentially from power-up, leaving out the pins
-    IGNORE."""
+    combinationally, then from power-up, leaving out the pins IGNORE.
+    Return why a proof stops, or raise RuntimeError for a difference."""
+    pins = ['-i', ','.join(map(str, ignore))] if ignore else []
+
+    def compare(*options):
+        result = tools.run('jedcompare', '-u', tools.library, *pins, *options, path, copy,
+                           cwd=cwd, code=None)
+        return result.returncode, (result.stdout + result.stderr).decode(errors='replace')
+
     if tools.run('jedinspect', '--diff', copy, '--limit', 0, path, cwd=cwd,
                  code=None).returncode == 0:
         return
-    pins = ['-i', ','.join(map(str, ignore))] if ignore else []
-    if tools.run('jedcompare', '-u', tools.library, *pins, path, copy, cwd=cwd,
-                 code=None).returncode == 0:
+    if compare()[0] == 0:
         return
-    result = tools.run('jedcompare', '-u', tools.library, *pins, '--sequential', path, copy,
-                       cwd=cwd, code=None)
-    text = (result.stdout + result.stderr).decode(errors='replace')
-    if result.returncode == 2 and 'indeterminate in a reachable state' in text:
-        return 'proof (power-up state unknown)'
-    if result.returncode or 'Equivalent:' not in text:
+    code, text = compare('--sequential')
+    if code == 2 and 'indeterminate in a reachable state' in text:
+        # A level nothing defines: a pin keeper or a latch without a
+        # power-up level. --registers takes a disabled pin that logic
+        # reads as an input, which covers every level its keeper holds,
+        # so the pins must have the same termination.
+        code, text = compare('--registers')
+        if code == 0 and termination(tools, path, cwd) == termination(tools, copy, cwd):
+            return
+        if code != 1:
+            code, text = refined(tools, path, copy, cwd, compare)
+            if code == 2:
+                return 'proof (power-up state unknown)'
+    if code or 'Equivalent' not in text:
         raise RuntimeError(f'{entry}: {text[-1500:]}')
+
+
+def refined(tools, path, copy, cwd, compare):
+    """Compare from every power-up state of the storage without a level:
+    a shared symbol where both maps name it, and each level in turn where
+    only the original has it, as the copy starts at one of them."""
+    left, right = storage(tools, path, cwd), storage(tools, copy, cwd)
+    shared = [name for name, level in left.items() if level == 'X' and right.get(name) == 'X']
+    alone = [name for name, level in left.items() if level == 'X' and name not in shared]
+    if len(alone) > 4 or any(level == 'X' and name not in shared for name, level in right.items()):
+        return 2, 'storage without a power-up level'
+    symbols = [f'{name}=s{k}' for k, name in enumerate(shared)]
+    result = (2, 'no comparison')
+    for bits in range(1 << len(alone)):
+        levels = [f'{name}={bits >> k & 1}' for k, name in enumerate(alone)]
+        preload = ['--preload-left', ','.join(symbols + levels)] if symbols or levels else []
+        if symbols:
+            preload += ['--preload-right', ','.join(symbols)]
+        result = compare('--sequential', *preload)
+        if result[0] == 0:
+            return result
+    return result
 
 
 def same_part(tools, path, entry, cwd):
@@ -458,6 +525,15 @@ The R, S and C checks run with `format_matrix.py --replay`. A writer that
 cannot express a construct of the design refuses it with the reason given
 below, rather than writing a source with different behavior.
 
+An R proof starts at power-up. Where a level is not defined there, a pin
+keeper holding a disabled pin that the logic reads or a latch without a
+power-up level, `jedcompare --registers` decides instead: it takes such a
+pin as an input, which covers every level its keeper can hold, and the
+pin must have the same termination in both maps. If that does not decide
+either, the original is compared from every level of its storage without
+one: under one symbol where the copy has the same storage without a
+level, and at each level in turn where the copy powers up at one.
+
 ## What portable output leaves out
 
 Same-device sources (CUPL, PALASM, ABEL, galette) keep the part, the pin
@@ -485,7 +561,7 @@ locks and the options listed in [the JEDEC tool guide](jed-tools.md).
 
 
 def table(rows):
-    reasons = []
+    reasons, notes = [], []
     lines = []
     for family in dict.fromkeys(r['family'] for r in rows):
         lines += ['', f'## {family}', '',
@@ -495,7 +571,12 @@ def table(rows):
             cells = []
             for name, entry, check in COLUMNS:
                 ok, why = r['formats'].get(entry, (False, 'not offered'))
-                if ok:
+                note = UNPROVED.get((r['name'], name))
+                if ok and note:
+                    if note not in notes:
+                        notes.append(note)
+                    cells.append(f'{check} {chr(ord("a") + notes.index(note))}')
+                elif ok:
                     cells.append(check)
                 else:
                     why = generalize(why, (r['device'], r['part'], r['name']))
@@ -507,6 +588,13 @@ def table(rows):
             lines.append(f'| {label} | ' + ' | '.join(cells) + ' |')
     lines += ['', '## Reasons for refusal', '']
     lines += [f'{i}. {why}' for i, why in enumerate(reasons, 1)]
+    if notes:
+        lines += ['', '## Sources that do not compile back to an equivalent map', '',
+                  'A letter after R marks a source that compiles, but whose map '
+                  '`jedcompare` finds different from the original:', '']
+        for k, note in enumerate(notes):
+            where = ', '.join(f'{m} {c}' for (m, c), n in UNPROVED.items() if n == note)
+            lines.append(f'{chr(ord("a") + k)}. {where}: {note}.')
     return HEADER + '\n'.join(lines) + '\n'
 
 
@@ -524,7 +612,7 @@ def main():
     parser.add_argument('--only', help='replay only the maps whose name matches this pattern')
     args = parser.parse_args()
     tools = Tools(args.bindir.resolve(), args.ghdl, args.galette)
-    rows, failures, skipped, checked, replayed = [], [], {}, 0, set()
+    rows, failures, skipped, checked, replayed, unproved = [], [], {}, 0, set(), 0
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         for family, name, path in maps(tools, folder):
@@ -546,14 +634,27 @@ def main():
             for column, entry, check in COLUMNS:
                 if not offered.get(entry, (False,))[0] or check == 'E':
                     continue
+                noted = (name, column) in UNPROVED
                 try:
                     missing = replay(tools, path, graph, entry, check, folder)
                 except (RuntimeError, subprocess.SubprocessError, StopIteration) as error:
+                    if noted:
+                        unproved += 1
+                        continue
                     failures.append(f'{name} {column}: {error}')
                     print('FAIL', name, column, str(error)[:600], flush=True)
                     continue
+                if noted:
+                    if missing:
+                        unproved += 1
+                    else:
+                        failures.append(f'{name} {column}: proved equivalent; remove it from '
+                                        'UNPROVED')
+                    continue
                 if missing:
                     skipped[missing] = skipped.get(missing, 0) + 1
+                    if not missing.isidentifier():
+                        print('SKIP', name, column, missing, flush=True)
                 else:
                     checked += 1
     text = table(rows)
@@ -565,8 +666,8 @@ def main():
             args.check.read_text().splitlines(True), text.splitlines(True),
             str(args.check), 'generated'))
         failures.append(f'{args.check} is out of date; regenerate it with --write')
-    print(f'{len(rows)} maps, {checked} sources checked, not checked for lack of '
-          f'{skipped or "nothing"}, {len(failures)} failures')
+    print(f'{len(rows)} maps, {checked} sources checked, {unproved} known differences, '
+          f'not checked for lack of {skipped or "nothing"}, {len(failures)} failures')
     for f in failures:
         print('FAIL', f)
     return int(bool(failures))

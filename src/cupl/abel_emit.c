@@ -1137,6 +1137,10 @@ static int ref_of(emitter *e, int s, int ext)
                    abel_ext_name(ext));
         return 0;
     case ROLE_COM:
+        /* The pin follows what drives it from outside while the output is
+         * disabled: read it, not the sum, where the device can. */
+        if (ext == AX_PIN && has_io(e, s) && sg->pin && !sg->is_node)
+            return leaf(e, s, CX_IO, in->p ^ al);
         if (ext == AX_NONE || ext == AX_FB || ext == AX_PIN) return leaf(e, s, CX_VAR, in->p ^ al);
         if (ext == AX_COM || ext == AX_D) return inline_value(e, s, ext);
         abel_error(e->diag, where_file, where_line, "%s is combinational; it has no .%s",

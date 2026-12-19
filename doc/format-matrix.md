@@ -23,6 +23,15 @@ The R, S and C checks run with `format_matrix.py --replay`. A writer that
 cannot express a construct of the design refuses it with the reason given
 below, rather than writing a source with different behavior.
 
+An R proof starts at power-up. Where a level is not defined there, a pin
+keeper holding a disabled pin that the logic reads or a latch without a
+power-up level, `jedcompare --registers` decides instead: it takes such a
+pin as an input, which covers every level its keeper can hold, and the
+pin must have the same termination in both maps. If that does not decide
+either, the original is compared from every level of its storage without
+one: under one symbol where the copy has the same storage without a
+level, and at each level in turn where the copy powers up at one.
+
 ## What portable output leaves out
 
 Same-device sources (CUPL, PALASM, ABEL, galette) keep the part, the pin
@@ -455,10 +464,10 @@ locks and the options listed in [the JEDEC tool guide](jed-tools.md).
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | LC4032V-T48 | E | R | C | – 23 | R | E | – 10 | E | E | E | S | S | – 2 | – 2 |
 | LC4032V-T48 | E | R | C | – 23 | R | – 24 | – 10 | – 25 | – 26 | – 27 | S | S | – 2 | – 2 |
-| LC4064ZE-TN100 | E | R | C | – 23 | R | – 24 | – 10 | – 25 | – 26 | – 27 | S | S | – 2 | – 2 |
+| LC4064ZE-TN100 | E | R a | C | – 23 | R a | – 42 | – 10 | – 43 | – 44 | – 45 | S | S | – 2 | – 2 |
 | LC4128V-T144 | E | R | C | – 23 | R | E | – 10 | E | E | E | S | S | – 2 | – 2 |
-| LC4256V-FT256B | E | – 42 | C | – 42 | – 42 | – 5 | – 10 | – 28 | – 6 | – 7 | S | S | – 2 | – 2 |
-| LC4512V-F256 | E | – 42 | C | – 42 | – 42 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
+| LC4256V-FT256B | E | – 46 | C | – 46 | – 46 | – 5 | – 10 | – 28 | – 6 | – 7 | S | S | – 2 | – 2 |
+| LC4512V-F256 | E | – 46 | C | – 46 | – 46 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
 
 ## Reasons for refusal
 
@@ -503,4 +512,14 @@ locks and the options listed in [the JEDEC tool guide](jed-tools.md).
 39. opal cannot preserve nonzero register initialization
 40. ahdl cannot preserve nonzero register initialization
 41. plusasm cannot preserve nonzero register initialization
-42. native CUPL catalog cannot encode that many positions
+42. abel cannot preserve an unknown power-up level
+43. opal cannot preserve an unknown power-up level
+44. ahdl cannot preserve an unknown power-up level
+45. plusasm cannot preserve an unknown power-up level
+46. native CUPL catalog cannot encode that many positions
+
+## Sources that do not compile back to an equivalent map
+
+A letter after R marks a source that compiles, but whose map `jedcompare` finds different from the original:
+
+a. LC4064ZE-TN100 CUPL, LC4064ZE-TN100 ABEL: The input hold latch of pin 93 (the ZE power guard) has no power-up level, and the source makes it a latch in a macrocell, which powers up low. Pin 5 has a pull-up of its own, which pin 8 reads through `.io` while the output of pin 5 is disabled; the source cannot state the pad settings of a ZE pin (`machfitr` reads them from the `.lci` file of a `jedsim --project` bundle), so the copy has the default pull-down there. Without that pull-up, and with the latch starting low, the two maps are equivalent from power-up.

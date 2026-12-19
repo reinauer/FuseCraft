@@ -396,6 +396,9 @@ def main():
                          'set P92=1 P37=1; step; set P37=0; step; set P92=0; step'),
                [dict(P94='H'), dict(P94='H'), dict(P94='H'), dict(P94='L'),
                 dict(P5='H', P8='H'), dict(P5='L', P8='L'), dict(P5='Z', P8='H')])
+        # The hold latch has no power-up level, in the graph as in the steps.
+        graph = json.loads(run('jedsim', ['--equations', '--format=graph-json', ze], root, stdout=True))
+        assert [r['initial'] for r in graph['storage']] == ['X'], graph['storage']
         ze_config = round_trip('ze')
         assert re.search(r'^io A10 .*pull=up .*# pin 5$', ze_config, re.M), ze_config
         assert re.search(r'^input IN0 .*# pin 12$', ze_config, re.M), ze_config
