@@ -571,6 +571,33 @@ static void flatten_share_fcts(FitEntity **entity)
         flatten_drop_alias_locals(*entity);
 }
 
+/* fit_prep_hoist_children() makes the operands of a function local
+ * functions, and those are multiplied out later as they are.  One that
+ * takes more work than FIT_SOP_WORK_LIMIT to multiply out (a product of
+ * wide sums, as the complement of a sum put into a product makes) has its
+ * operands made local functions the same way, and so on for the functions
+ * that makes; the functions from position `from` on are the operands made
+ * so far. */
+static void flatten_hoist_wide(FitEntity *entity, int from)
+{
+    int i;
+
+    for (i = from; i < tt_count(entity->fcts); i++) {
+        FitFct *fct = entity->fcts->items[i];
+        FitList *pterms;
+        int over;
+
+        fcttree_budget_begin(FIT_SOP_WORK_LIMIT);
+        pterms = fcttree_to_pterms3(fct->tree[0], entity->outputs, entity->inputs, entity->locals);
+        over = fcttree_budget_end();
+        list_free_all(&pterms, tt_cb_free_pterm);
+        if (over != 0) {
+            fit_prep_hoist_children(entity, fct->tree[0]);
+            list_add(g_fit_hoisted_ids, FIT_INT2PTR(fct->var_id));
+        }
+    }
+}
+
 void flatten_entity(FitEntity **entity, int max_terms)
 {
     FitEntity *copy;
@@ -613,6 +640,8 @@ void flatten_entity(FitEntity **entity, int max_terms)
         vars->count = 0;
     }
     list_destroy(&vars);
+    if (changed && g_fit_hoist_mode != 0)
+        flatten_hoist_wide(*entity, n);
     if (changed)
         flatten_share_fcts(entity);
     flatten_drop_fed_back_outputs(*entity);

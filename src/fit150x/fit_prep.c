@@ -756,11 +756,39 @@ static void fit_prep_inline_operands(FitEntity *ent, FitFctTree *tree)
     }
 }
 
+/* fit_prep_tree_to_sop() of a complement within FIT_SOP_WORK_LIMIT; 0 when
+ * it takes more, and *ref is then of no use */
+static int fit_prep_tree_to_sop_bounded(FitFctTree **ref, FitEntity *ent)
+{
+    fcttree_budget_begin(FIT_SOP_WORK_LIMIT);
+    fit_prep_tree_to_sop(ref, ent);
+    return fcttree_budget_end() == 0;
+}
+
+/* *ref becomes its complement as a sum of products (the NOTs pushed down,
+ * then multiplied out).  That can take exponentially many terms; past
+ * FIT_SOP_WORK_LIMIT it is given up, *ref stays as it is and the result is
+ * 0. */
+static int fit_prep_complement_sop(FitEntity *ent, FitFctTree **ref)
+{
+    FitFctTree *t = fcttree_propagate_inv(*ref, 1);
+
+    if (fit_prep_tree_to_sop_bounded(&t, ent) == 0) {
+        fcttree_free(&t);
+        return 0;
+    }
+    *ref = t;
+    return 1;
+}
+
 /* the functions flatten split up (g_fit_hoisted_ids) are
  * implemented complemented: each takes the complement of its sum and the
  * other polarity.  A function may already have polarity -1, as the data
  * function of a register that holds the complement of its state
- * (fit_drv_complement_storage); it then goes back to 1. */
+ * (fit_drv_complement_storage); it then goes back to 1.  A complement that
+ * takes more work than FIT_SOP_WORK_LIMIT to multiply out is given up: the
+ * function keeps its polarity, and its operands become local functions
+ * again, as flatten left them. */
 static void fit_prep_complement_hoisted(FitEntity *ent)
 {
     int i;
@@ -769,14 +797,13 @@ static void fit_prep_complement_hoisted(FitEntity *ent)
         FitFct *fct = entity_find_fct(ent, FIT_PTR2INT(g_fit_hoisted_ids->items[i]));
 
         if (fct != NULL) {
-            FitFctTree **ref = &fct->tree[0];
             FitVariable *v = entity_var_by_id(ent, fct->var_id);
 
             fit_prep_inline_operands(ent, fct->tree[0]);
-            *ref = fcttree_new_not(*ref);
-            *ref = fcttree_propagate_inv(*ref, 0);
-            fit_prep_tree_to_sop(ref, ent);
-            v->polarity = -v->polarity;
+            if (fit_prep_complement_sop(ent, &fct->tree[0]) != 0)
+                v->polarity = -v->polarity;
+            else
+                fit_prep_hoist_children(ent, fct->tree[0]);
         }
     }
 }
@@ -883,40 +910,84 @@ static FitEntity *fit_prep_complement_without(FitEntity *ent, FitList *no_comp)
     return comp;
 }
 
+/* comp, an entity of the complements of the functions of ent, takes the
+ * complement of the function of id from alone, the complement of that
+ * function by itself; 0 when one of them does not have it */
+static int fit_prep_take_complement(FitEntity *comp, FitEntity *alone, int id)
+{
+    FitFct *to = entity_find_fct(comp, id);
+    FitFct *from = entity_find_fct(alone, id);
+    FitFctTree *t;
+
+    if (to == NULL || from == NULL)
+        return 0;
+    t = to->tree[0];
+    to->tree[0] = from->tree[0];
+    from->tree[0] = t;
+    return 1;
+}
+
 /* The complements of the functions of ent, NULL if there are none.  Their
  * cover may have exponentially many terms (a wide comparator written as
  * the sum of one term per differing bit), and esp_complement_entity()
- * gives up past a bound.  Then each sum is complemented alone, the ids of
- * those that are too large go to no_comp, and the others are complemented
- * together with those taken as 0.  A function whose complement is too
- * large keeps its polarity: that complement could never take fewer
- * terms. */
+ * gives up past a bound.  Then each sum is complemented alone, and the ids
+ * of those that are too large go to no_comp: such a function keeps its
+ * polarity, as that complement could never take fewer terms.  The others
+ * are complemented together with those taken as 0.  When that is still
+ * too much work (each sum is small enough alone, but not all of them
+ * together), the functions that are not sums are complemented together
+ * and each sum takes the complement it had alone. */
 static FitEntity *fit_prep_complements(FitEntity *ent, FitList *no_comp)
 {
     FitEntity *comp = esp_complement_entity(ent);
+    FitEntity **alone;
     FitList *others;
+    int n = LN(ent->fcts);
+    int i;
 
     if (comp != NULL)
         return comp;
-    for (int i = 0; i < LN(ent->fcts); i++) {
+    alone = util_calloc((size_t)n + 1, sizeof(*alone));
+    for (i = 0; i < n; i++) {
         FitFct *fct = (FitFct *)ent->fcts->items[i];
 
         if (fct->tree[0] == NULL || fct->tree[0]->sel != FIT_SEL_OR)
             continue;
         /* this function alone: all the others as 0 */
         others = list_create();
-        for (int k = 0; k < LN(ent->fcts); k++)
+        for (int k = 0; k < n; k++)
             if (k != i)
                 list_add(others, FIT_INT2PTR(((FitFct *)ent->fcts->items[k])->var_id));
+        alone[i] = fit_prep_complement_without(ent, others);
+        list_destroy(&others);
+        if (alone[i] == NULL)
+            list_add(no_comp, FIT_INT2PTR(fct->var_id));
+    }
+    if (LN(no_comp) != 0)
+        comp = fit_prep_complement_without(ent, no_comp);
+    if (comp == NULL) {
+        /* the functions that are not sums together, the sums taken as 0;
+         * then each sum takes the complement it had alone */
+        others = list_create();
+        for (i = 0; i < n; i++) {
+            FitFct *fct = (FitFct *)ent->fcts->items[i];
+
+            if (fct->tree[0] != NULL && fct->tree[0]->sel == FIT_SEL_OR)
+                list_add(others, FIT_INT2PTR(fct->var_id));
+        }
         comp = fit_prep_complement_without(ent, others);
         list_destroy(&others);
-        if (comp == NULL)
-            list_add(no_comp, FIT_INT2PTR(fct->var_id));
-        entity_free(&comp);
+        for (i = 0; comp != NULL && i < n; i++) {
+            int id = ((FitFct *)ent->fcts->items[i])->var_id;
+
+            if (alone[i] != NULL && fit_prep_take_complement(comp, alone[i], id) == 0)
+                list_add(no_comp, FIT_INT2PTR(id));
+        }
     }
-    if (LN(no_comp) == 0)
-        return NULL;
-    return fit_prep_complement_without(ent, no_comp);
+    for (i = 0; i < n; i++)
+        entity_free(&alone[i]);
+    free(alone);
+    return comp;
 }
 
 /* more terms saved first, then in the order of the functions */
@@ -943,11 +1014,12 @@ static int fit_prep_candidate_cmp(const void *a, const void *b)
  * Without comp no register is counted.
  *
  * The complement of a register whose id no_comp holds was too large to
- * work with: in the polarity of its power-up level it has more terms than
- * any macrocell takes.  When it does not have that polarity already, it
- * keeps the one it has and is a candidate before all others; unless it is
- * among the first g_fit_fewer_terms, the design does not fit
- * (g_fit_prep_no_fit). */
+ * work with, and so is one that comp does not have and that takes more
+ * work than FIT_SOP_WORK_LIMIT to multiply out: in the polarity of its
+ * power-up level it has more terms than any macrocell takes.  When it does
+ * not have that polarity already, it keeps the one it has and is a
+ * candidate before all others; unless it is among the first
+ * g_fit_fewer_terms, the design does not fit (g_fit_prep_no_fit). */
 static void fit_prep_register_polarities(FitEntity *ent, FitEntity *comp, FitList *no_comp)
 {
     FitPolarityCandidate *cand;
@@ -967,9 +1039,11 @@ static void fit_prep_register_polarities(FitEntity *ent, FitEntity *comp, FitLis
             continue;
         want = inst->inv_state ? -1 : 1;
         cf = fit_prep_comp_fct(comp, no_comp, fct->var_id);
+        other = fct->tree[0];
         if (v->polarity == want) {
             other = cf != NULL ? cf->tree[0] : NULL;
-        } else if (list_find(no_comp, FIT_INT2PTR(fct->var_id), list_ptr_eq) != 0) {
+        } else if (list_find(no_comp, FIT_INT2PTR(fct->var_id), list_ptr_eq) != 0
+                   || (cf == NULL && fit_prep_complement_sop(ent, &fct->tree[0]) == 0)) {
             v->polarity = want;
             cand[n_cand].fct = fct;
             cand[n_cand].inst = inst;
@@ -980,14 +1054,10 @@ static void fit_prep_register_polarities(FitEntity *ent, FitEntity *comp, FitLis
             n_cand++;
             continue;
         } else {
-            other = fct->tree[0];
-            if (cf != NULL) {
+            if (cf != NULL)
                 fct->tree[0] = fcttree_copy(cf->tree[0], NULL);
-            } else {
-                fct->tree[0] = fcttree_propagate_inv(fcttree_new_not(fct->tree[0]), 0);
-                fit_prep_tree_to_sop(&fct->tree[0], ent);
-                other = NULL;
-            }
+            else
+                other = NULL;   /* fct->tree[0] is its complement already */
             v->polarity = want;
         }
         if (other == NULL || fit_prep_term_count(other) >= fit_prep_term_count(fct->tree[0]))
@@ -1067,9 +1137,9 @@ FitEntity *fit_prep_working_copy(FitEntity *ent)
         /* no complement is taken, but the functions flatten split up are
          * complemented already (fit_prep_complement_hoisted) */
         entity_free(&comp);
-        list_destroy(&no_comp);
         fit_prep_uncomplement_locals(e, NULL);
-        fit_prep_register_polarities(e, NULL, NULL);
+        fit_prep_register_polarities(e, NULL, no_comp);
+        list_destroy(&no_comp);
         return e;
     }
     for (i = 0; i < LN(e->fcts); i++) {
@@ -1557,7 +1627,13 @@ static int fit_prep_complement_is_smaller(FitEntity *ent, FitFctTree *tree, FitF
     FitFctTree *min, *c;
     int n_neg, i;
 
-    fit_prep_tree_to_sop(&neg, ent);
+    if (fit_prep_tree_to_sop_bounded(&neg, ent) == 0) {
+        /* too large to work with: it could never take fewer terms */
+        fcttree_free(&neg);
+        fcttree_free(&plain);
+        *out = NULL;
+        return 0;
+    }
     min = domlist_minimise_tree(ent, neg);
     n_neg = LN(min->u.children);
     for (i = 0; i < LN(min->u.children); i++) {
