@@ -341,6 +341,17 @@ void  fcttree_free(FitFctTree **t);                       /* gc_begin, free_defe
 FitFctTree *fcttree_copy(FitFctTree *t, FitListCopy user_copy); /* user_copy may be NULL */
 FitList *fcttree_to_pterms3(FitFctTree *t, FitList *v1, FitList *v2, FitList *v3); /* over the concatenation of three variable lists */
 FitList *fcttree_to_pterms(FitFctTree *t, FitList *vars); /* list of FitPTerm */
+/* bound the work of fcttree_to_pterms until fcttree_budget_end(), which
+ * returns 1 when it was passed (the terms are then wrong: the constant 1
+ * in place of what was left) */
+void fcttree_budget_begin(double limit);
+int  fcttree_budget_end(void);
+/* adds n to that work; 1 once it is past the bound, 0 (and nothing
+ * counted) without one */
+int  fcttree_budget_charge(double n);
+/* the bound the fitter gives a complement it multiplies out (about a second
+ * of work); the largest in the golden corpus takes 316 */
+#define FIT_SOP_WORK_LIMIT 1e9
 void  fcttree_collect_ids(FitFctTree *t, FitList *ids);   /* add each variable id once */
 int   fcttree_count_ids(FitFctTree *t);                   /* number of distinct ids */
 void  fcttree_depth_rec(FitEntity *e, FitFctTree *t, FitList *depths, int *max, int level);

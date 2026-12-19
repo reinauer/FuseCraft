@@ -200,6 +200,57 @@ FitList *pterm_complement(FitPTerm *p, int nwords)
     return out;
 }
 
+/* A bound on the work of fcttree_to_pterms, set by fcttree_budget_begin().
+ * Multiplying out the complement of a sum can take exponentially many
+ * terms (that of a wide comparator, one term per differing bit, has 2^n).
+ * The work is counted in the product terms looked at: pterm_list_and() of
+ * a and b compares each of the |a||b| terms it forms with those it kept,
+ * about (|a||b|)^2 / 2, and the minimisation of a product that grew counts
+ * the terms each of its steps goes through (min_domlist.c).  A product
+ * that would pass the bound is not formed, a minimisation stops there, and
+ * everything after it gives the constant 1; fcttree_budget_end() says
+ * so. */
+static double g_pterm_budget;   /* 0: no bound */
+static double g_pterm_work;
+static int g_pterm_over;
+
+void fcttree_budget_begin(double limit)
+{
+    g_pterm_budget = limit;
+    g_pterm_work = 0;
+    g_pterm_over = 0;
+}
+
+int fcttree_budget_end(void)
+{
+    int over = g_pterm_over;
+
+    g_pterm_budget = 0;
+    g_pterm_over = 0;
+    return over;
+}
+
+int fcttree_budget_charge(double n)
+{
+    if (g_pterm_budget <= 0)
+        return 0;
+    g_pterm_work += n;
+    if (g_pterm_work > g_pterm_budget)
+        g_pterm_over = 1;
+    return g_pterm_over;
+}
+
+/* charges a product that forms n terms; 1 when that passes the bound */
+static int pterm_charge(double n)
+{
+    return fcttree_budget_charge(n * n / 2);
+}
+
+static int list_len(const FitList *l)
+{
+    return l == NULL ? 0 : l->count;
+}
+
 /* the complement of a sum of products: the product of the
  * complements of its terms */
 static FitList *pterm_list_complement(FitList *pterms, int nwords)
@@ -209,7 +260,14 @@ static FitList *pterm_list_complement(FitList *pterms, int nwords)
     list_add(acc, pterm_new(nwords));
     for (int i = 0; i < (pterms == NULL ? 0 : pterms->count); i++) {
         FitList *c = pterm_complement(pterms->items[i], nwords);
-        FitList *prod = pterm_list_and(acc, c, nwords);
+        FitList *prod;
+
+        if (pterm_charge((double)list_len(acc) * list_len(c)) != 0) {
+            list_free_all(&acc, pterm_free_cb);
+            list_free_all(&c, pterm_free_cb);
+            return single_term(pterm_new(nwords));
+        }
+        prod = pterm_list_and(acc, c, nwords);
 
         list_free_all(&acc, pterm_free_cb);
         list_free_all(&c, pterm_free_cb);
@@ -231,6 +289,8 @@ FitList *fcttree_to_pterms(FitFctTree *t, FitList *vars)
         return NULL;
     n = vars == NULL ? 0 : (unsigned)vars->count;
     nwords = n == 0 ? 1 : (int)((n - 1) >> 5) + 1;
+    if (g_pterm_over != 0)
+        return single_term(pterm_new(nwords));
     switch (t->sel) {
     case FIT_SEL_NOT:
         sub = fcttree_to_pterms(t->u.children->items[0], vars);
@@ -254,6 +314,11 @@ FitList *fcttree_to_pterms(FitFctTree *t, FitList *vars)
             sub = fcttree_to_pterms(t->u.children->items[i], vars);
             na = acc->count;
             ns = sub == NULL ? 0 : sub->count;
+            if (pterm_charge((double)na * ns) != 0) {
+                list_free_all(&acc, pterm_free_cb);
+                list_free_all(&sub, pterm_free_cb);
+                return single_term(pterm_new(nwords));
+            }
             prod = pterm_list_and(acc, sub, nwords);
             np = prod == NULL ? 0 : prod->count;
             if ((ns + na) * 2 < np) {

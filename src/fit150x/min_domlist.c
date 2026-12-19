@@ -22,6 +22,12 @@
 #include "min_priv.h"
 #include "tt.h"
 
+/* The work of a step that goes through n terms, for the bound of
+ * fcttree_to_pterms (fcttree_budget_charge()): selecting from a list
+ * copies the terms it keeps, about ten times the work of comparing two
+ * terms. */
+#define DOMLIST_WORK(n) (10.0 * (n))
+
 /* A list header that shares the item array of another list ("view");
  * only count and items are used. */
 typedef struct DomView {
@@ -311,11 +317,15 @@ static int domlist_best_var(const DomView *view, const unsigned *vs, int nw, uns
  *    with fewer terms first. */
 static int domlist_tautology(void **items, int count, int nw, unsigned *vs)
 {
-    FitList *out = list_create_sized(count);
+    FitList *out;
     DomView view;
     unsigned ubits = 0, ucare = 0;
     int idx = 0;
     int result;
+
+    if (fcttree_budget_charge(DOMLIST_WORK(count)) != 0)    /* past the bound: stop */
+        return 0;
+    out = list_create_sized(count);
 
     view.count = count;
     view.items = items;
@@ -387,9 +397,13 @@ static int domlist_tautology(void **items, int count, int nw, unsigned *vs)
  * (which may contain pt's own slot only if it is not pt) */
 static int domlist_includes(void **items, int count, FitPTerm *pt, int nw)
 {
-    FitList *sel = list_create_sized(count);
+    FitList *sel;
     DomView view;
     int result;
+
+    if (fcttree_budget_charge(DOMLIST_WORK(count)) != 0)    /* past the bound: stop */
+        return 0;
+    sel = list_create_sized(count);
 
     view.count = count;
     view.items = items;
@@ -581,6 +595,14 @@ FitList *domlist_minimise_pterms(FitList *pterms, FitList *fixed, unsigned n_var
 
     for (int p = n_fixed; p < l->count; p++) {
         int n = l->count;
+
+        if (fcttree_budget_charge(DOMLIST_WORK(n)) != 0) {
+            /* past the bound of fcttree_to_pterms: the terms left are
+             * copied as they are */
+            for (; p < l->count; p++)
+                l->items[p] = pterm_copy(l->items[p], nw);
+            break;
+        }
 
         l->items[p] = domlist_expand_pterm(l->items[p], l->items, l->count, nw);
         for (int q = p + 1; q < n; q++) {
