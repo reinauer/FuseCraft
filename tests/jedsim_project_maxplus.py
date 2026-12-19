@@ -206,7 +206,9 @@ def main(bindir, root):
     folder.mkdir()
     if os.name == 'nt':
         (folder / 'maxplus2.bat').write_text(f'@"{sys.executable}" "{fake}" %*\n')
-        out = t.validate(dest, maxplus=f'"{sys.executable}" "{fake}"', code=0)
+        # validate.py splits the setting with shlex in non-POSIX mode,
+        # which keeps quotes: the paths go unquoted, as in the Quartus test.
+        out = t.validate(dest, maxplus=f'{sys.executable} {fake}', code=0)
     else:
         script = folder / 'maxplus2'
         script.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "$@"\n')

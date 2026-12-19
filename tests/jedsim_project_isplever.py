@@ -136,7 +136,9 @@ def main(bindir, root):
                          'set LINCUPL_ISPLEVER'), out)
     fake = root / 'fake_isplever.py'
     fake.write_text(FAKE)
-    env['LINCUPL_ISPLEVER'] = f'"{sys.executable}" "{fake}"' if os.name == 'nt' else f'{sys.executable} {fake}'
+    # Unquoted: validate.py splits the setting with shlex, in non-POSIX
+    # mode on Windows, which keeps quotes.
+    env['LINCUPL_ISPLEVER'] = f'{sys.executable} {fake}'
     out = validate(0)
     check(out.startswith('PASS: recovered.jed is equivalent'), out)
     print(f'{checks} checks')
