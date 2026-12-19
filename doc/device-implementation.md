@@ -4923,7 +4923,18 @@ come from `lincupl.dl`: `tools/pld_layouts.py` reads each entry's
 output arrays, rows, column pins, register, enable and asynchronous
 controls and polarity fuses at build time. Only historical labels of
 fixed pins, the equation pin of each complementary pair and the owners
-of unused ECL rows remain in the generator. The
+of unused ECL rows remain in the generator. `tools/gal_layouts.py`
+generates the GAL16V8, GAL20V8, 22V10 and GAL6001 layouts,
+`tools/mapl_layouts.py` the MAPL128 and MAPL144 layouts, and
+`tools/pld_geometry.py` the fuse and pin counts that QF and QP are
+checked against, from the same library. The library lacks three things
+the converter keeps. Its MAPL oemux records give sixteen two-fuse
+selects from fuse 14649 on both MAPL parts, which is not the output
+enable plane and the two select planes `mapl.c` reads (the MAPL144 has
+24 outputs), and the MAPL128 entry has no signature; `mapl_layouts.py`
+checks that those planes fill each map. The converter's GAL20RA10 map
+has 16 unused fuses after the library's 3274, and the MAPL244 and
+MAPL268 have no entry, so their size stays in `pld_geometry.py`. The
 GAL6001 and MAPL128/144 adapter in `model.c` passes the checked fuse
 array to the family modules and lowers input groups, page conditions
 and JK excitation to equations and storage. Its graph evaluator is

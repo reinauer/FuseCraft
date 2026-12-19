@@ -592,8 +592,9 @@ add_custom_command(
 add_custom_target(lincupl_dl ALL
     DEPENDS "${LINCUPL_MERGED_DL}" "${LINCUPL_DECODERS}" "${LINCUPL_DEVICE_CATEGORIES}")
 target_sources(lincupl_shared PRIVATE "${LINCUPL_DECODERS}")
-# The GAL16V8, GAL20V8 and 22V10 layouts of the compatibility converter.
-set(_gal_layouts "${CMAKE_CURRENT_BINARY_DIR}/gal_v8_layouts.h" "${CMAKE_CURRENT_BINARY_DIR}/gal_v10_layouts.h")
+# The GAL16V8, GAL20V8, 22V10 and GAL6001 layouts of the compatibility converter.
+set(_gal_layouts "${CMAKE_CURRENT_BINARY_DIR}/gal_v8_layouts.h" "${CMAKE_CURRENT_BINARY_DIR}/gal_v10_layouts.h"
+    "${CMAKE_CURRENT_BINARY_DIR}/gal_6001_layout.h")
 add_custom_command(
     OUTPUT ${_gal_layouts}
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/gal_layouts.py"
@@ -624,6 +625,16 @@ add_library(jed_models STATIC "${_jed_models}")
 target_include_directories(jed_models PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(jedsim PRIVATE jed_models)
 target_link_libraries(jed2pld PRIVATE jed_models)
+# The fuse and pin counts the compatibility converter checks QF and QP against.
+set(_pld_geometry "${CMAKE_CURRENT_BINARY_DIR}/pld_geometry.h")
+add_custom_command(
+    OUTPUT "${_pld_geometry}"
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_geometry.py"
+            "${LINCUPL_MERGED_DL}" "${_pld_geometry}"
+    DEPENDS lincupl_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_geometry.py"
+            ${_device_compiler}
+    VERBATIM)
+target_sources(cupl_phases PRIVATE "${_pld_geometry}")
 # The MAPL128 and MAPL144 layouts of the compatibility converter.
 set(_mapl_layouts "${CMAKE_CURRENT_BINARY_DIR}/mapl_layouts.h")
 add_custom_command(

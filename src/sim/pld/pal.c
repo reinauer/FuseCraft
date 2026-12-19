@@ -33,6 +33,7 @@ struct pal_device
     int fuse[16];                 /* polarity fuse of each output, or -1 */
     int high[16];                 /* value of that fuse for the active high mode */
     int input[32];                /* pin number of each AND-array input column pair */
+    int ues, ues_bits;            /* first fuse and size of the user signature */
     int nspecial;                 /* number of fixed-function pins */
     int special[16];              /* their pin numbers */
     const char *special_name[16]; /* their default labels ("/X" = inverted) */
@@ -364,9 +365,9 @@ int pal_decode(const struct conversion *conv, struct design *d)
         strcpy(d->name[p], s.name[p]);
         d->inverted[p] = s.invert[p];
     }
-    if (!strcasecmp(dev->name, "GAL20RA10")) {
-        d->ues      = s.f + 3210;
-        d->ues_bits = 64;
+    if (dev->ues_bits) {
+        d->ues      = s.f + dev->ues;
+        d->ues_bits = dev->ues_bits;
     }
     for (int o = 0; o < dev->outputs; o++)
         rows += dev->terms[o];
