@@ -1327,6 +1327,34 @@ def check_carry(cupl, library, root):
     return failures
 
 
+def check_pin_read(cupl, library, root):
+    """x.PIN of a combinational output reads the pin, which follows what
+    drives it from outside while the output is disabled, not the sum;
+    returns the failures."""
+    work = root / 'pinread'
+    work.mkdir()
+    (work / 'p.abl').write_text("""module p
+clk, a, en, c pin 5, 1, 2, 3;
+y pin 14 istype 'com';
+z pin 18 istype 'com';
+q pin 11 istype 'reg';
+equations
+y = a; y.oe = en;
+z = y.PIN $ c;
+q := y.PIN; q.clk = clk;
+end
+""")
+    rc, out = run([cupl, '-j', '-u', library, 'xc9536pc44', 'p.abl'], work)
+    synth = work / 'p.synth'
+    lines = {l.strip() for l in (synth.read_text() if synth.exists() else '').splitlines()}
+    want = {'z = y.io $ c;', 'q.d = y.io;'}
+    if rc != 0 or not want <= lines:
+        print(f'pin read: {sorted(want - lines)} missing\n{out[-2000:]}')
+        return 1
+    print('pin read: y.PIN reads y.io')
+    return 0
+
+
 def run(args, cwd):
     result = subprocess.run([str(a) for a in args], cwd=cwd, capture_output=True,
                             text=True, timeout=90)
@@ -1386,6 +1414,7 @@ def main():
         failures += check_fuses(cupl, library, root)
         failures += check_order(cupl, library, root)
         failures += check_carry(cupl, library, root)
+        failures += check_pin_read(cupl, library, root)
         for index, (abel, device, expected) in enumerate(ERRORS):
             work = root / f'error{index}'
             work.mkdir()

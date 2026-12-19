@@ -1928,7 +1928,8 @@ void jed4k_graph(graph_t *g)
             .q = (unsigned)m->state, .data = (unsigned)m->data, .clock = (unsigned)m->clock,
             .enable = (unsigned)m->enable, .clear = (unsigned)m->clear,
             .preset = (unsigned)m->preset, .toggle = m->toggle, .latch = m->latch,
-            .init = m->init == LV_HIGH, .reset_first = 1
+            /* A ZE input hold latch has no power-up level. */
+            .init = m->init == LV_UNKNOWN ? SIM_SEQ_X : m->init == LV_HIGH, .reset_first = 1
         };
         if (m->cell >= 0) mc_name(m->cell, g->regs[i].cell, sizeof(g->regs[i].cell));
         else snprintf(g->regs[i].cell, sizeof(g->regs[i].cell), "IN%d", m->pin);
