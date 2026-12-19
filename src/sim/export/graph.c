@@ -91,6 +91,37 @@ static int is_data(const char *x)
     return !*x || !strcmp(x,"d") || !strcmp(x,"t") || !strcmp(x,"l");
 }
 
+/* The ball of a pin of a grid package, as the decoder of the device
+ * names it; empty for a numbered package. */
+static void pad_ball(const char *device, unsigned pin, char *ball, size_t size)
+{
+    if (!strcmp(device, "ep1810pga")) classic_ball(pin, ball, size);
+    else if (!strncmp(device, "epm5", 4)) max5lab_ball(device, pin, ball, size);
+    else if (!strncmp(device, "epm7", 4)) max7_ball(device, pin, ball, size);
+    else if (!strncmp(device, "epm9320", 7)) max9_ball(device, pin, ball, size);
+    else if (!strncmp(device, "xc73", 4)) xc73_ball(device, pin, ball, size);
+    else if (!strncmp(device, "isplsi", 6)) lsi_ball(device, pin, ball, size);
+    else if (!strncmp(device, "cy7c37", 6)) flash370_ball(device, pin, ball, size);
+    else if (!strncmp(device, "xc2c", 4)) cr2_ball(device, pin, ball, size);
+}
+
+void graph_package_pins(graph_t *g)
+{
+    if (g->package_known || !g->npins) return;
+    unsigned char *kind = calloc(g->npins + 1, 1);
+    if (!kind) fatal_error(ERR_OUT_OF_MEMORY, "package pins");
+    if (device_package_kinds(g->device, g->npins, kind)) {
+        for (unsigned i = 1; i <= g->npins; i++) {
+            pad_t *p = &g->pins[i];
+            if (p->input || p->output || !kind[i]) continue;
+            p->power = kind[i] == 2 ? "GND" : kind[i] == 3 ? "VCC" : kind[i] == 4 ? "VEE" : NULL;
+            p->nc = kind[i] == 19;
+            pad_ball(g->device, i, p->ball, sizeof(p->ball));
+        }
+    }
+    free(kind);
+}
+
 void graph_from_equations(graph_t *g, const sim_equations_t *e)
 {
     graph_init(g, e->device, 2 + e->nsignals, e->npins, e->nsignals);
@@ -103,22 +134,7 @@ void graph_from_equations(graph_t *g, const sim_equations_t *e)
         if (pad) {
             int input = s->role == SIM_EQ_INPUT || s->ext[0];
             graph_pin(g, s->pin, s->name, input, !input);
-            if (!strcmp(e->device, "ep1810pga"))
-                classic_ball(s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
-            else if (!strncmp(e->device, "epm5", 4))
-                max5lab_ball(e->device, s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
-            else if (!strncmp(e->device, "epm7", 4))
-                max7_ball(e->device, s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
-            else if (!strncmp(e->device, "epm9320", 7))
-                max9_ball(e->device, s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
-            else if (!strncmp(e->device, "xc73", 4))
-                xc73_ball(e->device, s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
-            else if (!strncmp(e->device, "isplsi", 6))
-                lsi_ball(e->device, s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
-            else if (!strncmp(e->device, "cy7c37", 6))
-                flash370_ball(e->device, s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
-            else if (!strncmp(e->device, "xc2c", 4))
-                cr2_ball(e->device, s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
+            pad_ball(e->device, s->pin, g->pins[s->pin].ball, sizeof(g->pins[s->pin].ball));
             if (s->termination) g->pins[s->pin].termination = s->termination;
             if (s->drain) g->pins[s->pin].drain = 1;
             if (s->slow) g->pins[s->pin].slow = 1;

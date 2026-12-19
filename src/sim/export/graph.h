@@ -23,15 +23,20 @@ typedef struct {
     char cell[16];
 } storage_t;
 
+/* power names the supply a package pin carries ("VCC", "GND", "VCCIO",
+ * ...), nc marks a pin the package does not connect; both are package
+ * facts from the device data, set only for pins that are no port. */
 typedef struct {
     char name[256], ball[16], cell[16];
     unsigned drive, enable;
-    int input, output, drain, termination, label_low, named, slow;
+    int input, output, drain, termination, label_low, named, slow, nc;
+    const char *power;
 } pad_t;
 
 typedef struct {
     char device[48], signature[19];
     unsigned count, capacity, npins, nregs;
+    int package_known;  /* the decoder set the power and NC pins itself */
     net_t *nets;
     pad_t *pins;
     storage_t *regs;
@@ -46,6 +51,9 @@ void graph_free(graph_t *g);
 sim_equations_t *matrix_equations(void);
 void graph_pin(graph_t *g, unsigned pin, const char *label, int input, int output);
 void graph_from_equations(graph_t *g, const sim_equations_t *e);
+/* The power and unconnected pins of the library entry named like the
+ * graph's device, unless the decoder gave them (package_known). */
+void graph_package_pins(graph_t *g);
 void jed95_graph(graph_t *g);
 void jed4k_graph(graph_t *g);
 void jed150x_graph(graph_t *g);

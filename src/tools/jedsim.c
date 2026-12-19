@@ -860,6 +860,7 @@ int main(int argc, char **argv)
 {
     lincupl_init_file_mode();
     sim_set_builtin_reader(sim_builtin_device);
+    sim_set_builtin_package(sim_builtin_package);
     const char *path = NULL, *device = "", *lib_arg = NULL;
     char library[PATH_MAX], device_name[28], message[256];
     char *script = NULL;

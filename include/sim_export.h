@@ -10,6 +10,10 @@ enum { SIM_EXPORT_LABELS = 1u << 2 };
 typedef size_t (*sim_image_reader_t)(const char *, unsigned char *);
 size_t sim_builtin_device(const char *name, unsigned char *image);
 void sim_set_builtin_reader(sim_image_reader_t reader);
+/* The package pins of the built-in decoders without an image: kind[p]
+ * for pins 1 to the returned count, as device_package_kinds gives them. */
+size_t sim_builtin_package(const char *name, unsigned char *kind);
+void sim_set_builtin_package(sim_image_reader_t reader);
 
 void sim_export_devices(FILE *out);
 

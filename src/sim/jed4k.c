@@ -1906,6 +1906,21 @@ void jed4k_graph(graph_t *g)
         /* The bypass modes drive the pad from the cluster of its own cell. */
         mc_name(io->source >= 0 ? io->source : chip->pin_cell[pin], p->cell, sizeof(p->cell));
     }
+    /* The supply and unconnected pins of the package table. */
+    static const char *const supply[] = {
+        [LC4K_PAD_GND] = "GND", [LC4K_PAD_GNDIO] = "GNDIO", [LC4K_PAD_VCC] = "VCC",
+        [LC4K_PAD_VCCIO] = "VCCIO"
+    };
+    for (unsigned pin = 1; pin <= g->npins; pin++) {
+        const Lc4kPin *x = &chip->package->pins[pin - 1];
+        pad_t *p = &g->pins[pin];
+        if (p->input || p->output) continue;
+        if (x->kind == LC4K_PAD_NC) p->nc = 1;
+        else if (x->kind < sizeof(supply) / sizeof(*supply) && supply[x->kind]) p->power = supply[x->kind];
+        else continue;
+        if (chip->package->balls) snprintf(p->ball, sizeof(p->ball), "%s", x->name);
+    }
+    g->package_known = 1;
     for (int i = 0; i < chip->n_regs; i++) {
         const xreg_t *m = &chip->reg[i];
         if (!m->used) continue;
