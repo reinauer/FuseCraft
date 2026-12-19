@@ -22,6 +22,10 @@ straight from a package pin, and say which states logic reads back:
   - PAL and GAL: the clock pin of a registered output, no cell, since
     the pin names the macrocell, and feedback only for the register
     whose state the array reads.
+
+Every graph also lists the supply and unconnected pins of its package,
+never a pin the map uses: from the package tables of XC9500 and
+ispMACH 4000, from the library entry of the device otherwise.
 """
 import gzip
 import json
@@ -59,6 +63,22 @@ def registers(g):
     return [r for r in g['storage']]
 
 
+def package(g):
+    """The supply pins by net and the unconnected pins, checked against
+    the ports: no pin is both, and every pin is in the package."""
+    used = {p['pin'] for p in g['ports']}
+    power, nc = {}, set()
+    for p in g['power']:
+        assert set(p) == {'pin', 'net', 'ball'} and 0 < p['pin'] <= g['npins'], p
+        power.setdefault(p['net'], set()).add(p['pin'])
+    for p in g['nc']:
+        assert set(p) == {'pin', 'ball'} and 0 < p['pin'] <= g['npins'], p
+        nc.add(p['pin'])
+    pins = [p['pin'] for p in g['power'] + g['nc']]
+    assert len(pins) == len(set(pins)) and not used & set(pins), (g['device'], pins, used)
+    return power, nc
+
+
 def xc9500(work):
     count = 0
     for sub in ('xc9500', 'xc95xl'):
@@ -83,9 +103,36 @@ def xc9500(work):
                     n = nets[n][2]
                 if n in cells:
                     assert p['cell'] == cells[n], (path.name, p, cells[n])
+            power, _ = package(g)
+            assert set(power) == {'GND', 'VCCINT', 'VCCIO'}, (path.name, power)
             count += 1
     assert count >= 2, count
     return count
+
+
+def xc9500_packages(work):
+    """The package tables of the projections: supply and NC balls."""
+    import jedsim_packages
+    cwd = os.getcwd()
+    os.chdir(work)
+    try:
+        found = {}
+        for path, count, meta in jedsim_packages.images():
+            g = graph(work / path)
+            power, nc = package(g)
+            assert {'GND', 'VCCINT', 'VCCIO'} <= set(power), (g['device'], power)
+            found[g['device']] = (power, nc, g)
+    finally:
+        os.chdir(cwd)
+    power, nc, g = found['xc9536xlcs48']
+    assert {k: len(v) for k, v in power.items()} == {'GND': 3, 'VCCINT': 2, 'VCCIO': 1}, power
+    balls = {p['pin']: p['ball'] for p in g['power'] + g['nc']}
+    assert sorted(balls[p] for p in power['GND']) == ['A5', 'D1', 'F3'], balls
+    assert sorted(balls[p] for p in nc) == ['C4', 'D4'], balls
+    power, nc, _ = found['xc95108tq100']
+    assert power == {'GND': {21, 31, 44, 62, 69, 75, 84, 100}, 'VCCIO': {26, 38, 51, 88},
+                     'VCCINT': {5, 57, 98}} and not nc, (power, nc)
+    return len(found)
 
 
 def lc4k(work):
@@ -103,6 +150,9 @@ def lc4k(work):
     outputs = {p['pin']: p for p in g['ports'] if p['output']}
     assert outputs and all(re.fullmatch(r'A_M\d+', p.get('cell', '')) for p in outputs.values()), \
         outputs
+    power, nc = package(g)
+    assert power == {'GND': {13, 37}, 'GNDIO': {5, 29}, 'VCC': {12, 36}, 'VCCIO': {6, 30}}, power
+    assert not nc, nc
     return 1
 
 
@@ -121,6 +171,10 @@ def atf150x(work):
         for p in g['ports']:
             if p['output']:
                 assert re.fullmatch(r'MC\d+', p.get('cell', '')), (device, p)
+        power, _ = package(g)
+        if g['device'] == 'f1502plcc44':
+            assert power == {'VCC': {3, 15, 23, 35}, 'GND': {10, 22, 30, 42}}, power
+        assert set(power) == {'VCC', 'GND'}, (g['device'], power)
         count += bool(regs)
     assert count, 'no ATF150x design with registers'
     return count
@@ -142,6 +196,13 @@ def equation_families(work):
             named = 0
             for name, meta in module.images():
                 g = graph(work / file)
+                power, _ = package(g)
+                # Of these, only the MAX 7000 parts up to the EPM7128 have
+                # a library entry with their supply pins (doc/jed-tools.md).
+                if module is jedsim_max7000 and g['device'] == 'epm7032splcc44':
+                    assert power == {'VCC': {3, 15, 23, 35}, 'GND': {10, 22, 30, 42}}, power
+                elif module is not jedsim_max7000:
+                    assert not power and not g['nc'], (g['device'], power)
                 for r in registers(g):
                     if r.get('cell'):
                         named += 1
@@ -164,6 +225,17 @@ def pal(work):
     g = graph(path)
     regs = registers(g)
     assert regs and all(r.get('clock_pin') == 1 and 'cell' not in r for r in regs), regs
+    assert package(g) == ({'GND': {10}, 'VCC': {20}}, set()), package(g)
+    # The library entries give the unconnected pins of a PLCC, the
+    # negative supply of an ECL part and the four supplies of the MAPL144.
+    for name, expected in [
+            ('GAL22V10V', ({'GND': {14}, 'VCC': {28}}, {1, 8, 15, 22})),
+            ('EC16P8', ({'VCC': {6, 19, 24}, 'VEE': {12}}, set())),
+            ('MAPL144', ({'GND': {8, 9, 30, 31}, 'VCC': {15, 16, 37, 38}}, {44}))]:
+        device = next(d for d in DEVICES if d.name == name)
+        path = work / (name + '.jed')
+        path.write_bytes(jedec(device, probe_map(device, [('X', '!Y')])))
+        assert package(graph(path, '-d', name)) == expected, name
     gal = work / 'g22v10.pld'
     gal.write_text('Name g22v10; Device g22v10;\n'
                    'Pin 1 = clk; Pin 2 = a; Pin 3 = b; Pin 23 = q; Pin 22 = r;\n'
@@ -175,13 +247,15 @@ def pal(work):
     regs = {r['id']: r for r in registers(g)}
     assert regs and all(r.get('clock_pin') == 1 for r in regs.values()), regs
     assert sorted(r['feedback'] for r in regs.values()) == [0, 1], regs
-    return 2
+    assert package(g) == ({'GND': {12}, 'VCC': {24}}, set()), package(g)
+    return 5
 
 
 def main():
     results = {}
     with tempfile.TemporaryDirectory() as tmp:
-        for name, check in [('XC9500', xc9500), ('ispMACH 4000', lc4k), ('ATF150x', atf150x),
+        for name, check in [('XC9500', xc9500), ('XC9500 packages', xc9500_packages),
+                            ('ispMACH 4000', lc4k), ('ATF150x', atf150x),
                             ('equation CPLDs', equation_families), ('PAL and GAL', pal)]:
             work = Path(tmp) / re.sub(r'\W', '_', name)
             work.mkdir()

@@ -1619,6 +1619,20 @@ void jed95_graph(graph_t *g)
         p->enable = m->iob_gnd ? 1 : m->oe;
         snprintf(p->cell, sizeof(p->cell), "FB%d_%d", m->fb + 1, m->mc + 1);
     }
+    /* The supply and unconnected pins of the package table. */
+    static const char *const supply[] = {
+        [XC95_PAD_GND] = "GND", [XC95_PAD_VCCINT] = "VCCINT", [XC95_PAD_VCCIO] = "VCCIO"
+    };
+    for (unsigned pin = 1; pin <= g->npins; pin++) {
+        const Xc95Pin *x = &chip->package->pins[pin - 1];
+        pad_t *p = &g->pins[pin];
+        if (p->input || p->output) continue;
+        if (x->kind == XC95_PAD_NC) p->nc = 1;
+        else if (x->kind < sizeof(supply) / sizeof(*supply) && supply[x->kind]) p->power = supply[x->kind];
+        else continue;
+        if (chip->package->balls) snprintf(p->ball, sizeof(p->ball), "%s", x->name);
+    }
+    g->package_known = 1;
     for (int i = 0; i < count; i++) {
         const xmc_t *m = &chip->mc[i];
         if (!m->used) continue;

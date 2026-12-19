@@ -8,11 +8,16 @@
 #include "sim_export.h"
 #include "strutil.h"
 
-static sim_image_reader_t builtin_reader;
+static sim_image_reader_t builtin_reader, builtin_package;
 
 void sim_set_builtin_reader(sim_image_reader_t reader)
 {
     builtin_reader = reader;
+}
+
+void sim_set_builtin_package(sim_image_reader_t reader)
+{
+    builtin_package = reader;
 }
 
 static FILE *g_abs_file;
@@ -210,6 +215,58 @@ int device_in_library(const char *name)
     }
     found = dl_read_header(fp, header) == DL_OK && dl_find_device(fp, name, DL_MATCH_CASE, entry);
     close_file(fp);
+    return found;
+}
+
+/* The supply and unconnected pins of the library entry `name`, if it
+ * describes a package of `npins` pins: kind[p] for pins 1 to npins is the
+ * compiler type of a ground (2), supply (3) or negative supply (4) pin
+ * record, 19 for a pin whose only records say it is not connected and that
+ * no node record uses, else 0. The loaded device stays as it was. */
+int device_package_kinds(const char *name, unsigned npins, unsigned char *kind)
+{
+    if (!name[0]) return 0;
+    if (!device_in_library(name)) {
+        /* Without a library: the table of the built-in family decoders. */
+        if (!builtin_package || *g_args[2] || builtin_package(name, NULL) != npins) return 0;
+        memset(kind, 0, (size_t)npins + 1);
+        builtin_package(name, kind);
+        return 1;
+    }
+    uint8_t *rec = g_dev_rec;
+    size_t rec_size = g_dev_rec_size;
+    int is_7c330 = g_dev_is_7c330, has_class = g_dev_has_class;
+    uint16_t options = g_options;
+    const char *lib_name = g_lib.name;
+    load_device_entry(name);
+    int found = dev_header()[8] == npins;
+    /* kind[] collects bit flags first: 1 not connected, 2 another use. */
+    memset(kind, 0, (size_t)npins + 1);
+    unsigned char *power = alloc_tracked((size_t)npins + 1, "device library processing");
+    memset(power, 0, (size_t)npins + 1);
+    for (int i = 0, n = found ? dev_section_count(DEV_SEC_PINS) : 0; i < n; i++) {
+        const uint8_t *r = dev_pin(i);
+        unsigned pin = rd16(r + 2);
+        int type = r[PIN_KIND];
+        if (!pin || pin > npins) continue;
+        if (type == 2 || type == 3 || type == 4) {
+            if (!power[pin]) power[pin] = (unsigned char)type;
+        } else {
+            kind[pin] |= type == 19 ? 1 : 2;
+        }
+    }
+    for (int i = 0, n = found ? dev_section_count(DEV_SEC_NODES) : 0; i < n; i++) {
+        unsigned pin = rd16(dev_node(i) + 2);
+        if (pin && pin <= npins) kind[pin] |= 2;
+    }
+    for (unsigned p = 1; p <= npins; p++)
+        kind[p] = power[p] ? power[p] : kind[p] == 1 ? 19 : 0;
+    g_dev_rec = rec;
+    g_dev_rec_size = rec_size;
+    g_dev_is_7c330 = is_7c330;
+    g_dev_has_class = has_class;
+    g_options = options;
+    g_lib.name = lib_name;
     return found;
 }
 

@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""Pack PAL/GAL images from the generated library for standalone use."""
+"""Pack PAL/GAL images from the generated library for standalone use.
+
+The GAL6001 and MAPL have family decoders of their own and no image
+here; their supply and unconnected pins, which the graph JSON lists,
+come along as a table (sim_builtin_package).
+"""
 from pathlib import Path
 import sys
 from devlang import catalog
@@ -17,6 +22,31 @@ p16rp4 p16rp6 p16rp8 p18h4 p18l4 p18p4 p20c1 p20h10 p20h2 p20h8
 p20l10 p20l2 p20l8 p20p10 p20p2 p20p8 p20r4 p20r6 p20r8 p20ra10
 p20rp4 p20rp6 p20rp8 p20x10 p20x4 p20x8
 """.split()
+
+# Decoded without an image; only their package pins are kept.
+PACKAGES = ['g6001', 'g6001lcc', 'mapl128', 'mapl144']
+
+
+def package_kinds(image):
+    """As device_package_kinds in src/sim/load.c: the compiler type of the
+    first supply record of a pin (2, 3 or 4), 19 for a pin whose pin
+    records all say not connected and that no node record uses, else 0."""
+    r = catalog.records(image)
+    pins = r[3][0][8]
+    power, flags = [0] * (pins + 1), [0] * (pins + 1)
+    for x in r[6]:
+        pin, kind = x[2] | x[3] << 8, x[5]
+        if not 0 < pin <= pins:
+            continue
+        if kind in (2, 3, 4):
+            power[pin] = power[pin] or kind
+        else:
+            flags[pin] |= 1 if kind == 19 else 2
+    for x in r[7]:
+        pin = x[2] | x[3] << 8
+        if 0 < pin <= pins:
+            flags[pin] |= 2
+    return [power[p] or (19 if flags[p] == 1 else 0) for p in range(1, pins + 1)]
 
 
 def generate(library, out):
@@ -67,6 +97,23 @@ size_t sim_builtin_device(const char *name, unsigned char *image)
                        size - j < 16 ? size - j : 16);
         }
         return size;
+    }
+    return 0;
+}
+
+static const struct { const char *name; unsigned pins; const char *kinds; } packages[] = {''', file=out)
+    for name in PACKAGES:
+        kinds = package_kinds(images[name])
+        print('    {"%s", %d, "%s"},' % (name, len(kinds), ''.join('\\%03o' % k for k in kinds)),
+              file=out)
+    print('''};
+
+size_t sim_builtin_package(const char *name, unsigned char *kind)
+{
+    for (unsigned i = 0; i < sizeof(packages)/sizeof(*packages); i++) {
+        if (strcmp(name, packages[i].name)) continue;
+        if (kind) memcpy(kind + 1, packages[i].kinds, packages[i].pins);
+        return packages[i].pins;
     }
     return 0;
 }''', file=out)

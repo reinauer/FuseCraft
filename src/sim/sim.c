@@ -1285,6 +1285,7 @@ int sim_load_export(graph_t *graph, const char *path, const char *library, const
         }
         if (graph) {
             eq_metadata_t info = {0};
+            graph_package_pins(graph);
             jed_signature(graph->device, &info);
             strcpy(graph->signature, info.signature);
         } else if (meta) {

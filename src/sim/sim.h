@@ -681,6 +681,7 @@ int sim_run(int vsima, int argc, char **argv);   /* entry point, see cupl_phases
 void load_design(void);             /* read .abs and the device library entry */
 void load_device_entry(const char *name); /* load the library entry `name` into g_dev_rec */
 int device_in_library(const char *name);  /* does the library have the entry? */
+int device_package_kinds(const char *name, unsigned npins, unsigned char *kind);
 /* Option f (jedload.c): build the design from <design>.jed and the library
  * entry of its device, in place of load_design(). */
 void load_design_jedec(void);

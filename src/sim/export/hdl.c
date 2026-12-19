@@ -364,6 +364,23 @@ static void write_json(FILE *f, const graph_t *g)
         fputc('}', f);
         first = 0;
     }
+    /* The package pins that are no port: supplies and unconnected pins. */
+    fputs("],\"power\":[", f);
+    first = 1;
+    for (unsigned i = 1; i <= g->npins; i++) {
+        const pad_t *p = &g->pins[i];
+        if (!p->power || p->input || p->output) continue;
+        fprintf(f, "%s\n{\"pin\":%u,\"net\":\"%s\",\"ball\":\"%s\"}", first ? "" : ",", i, p->power, p->ball);
+        first = 0;
+    }
+    fputs("],\"nc\":[", f);
+    first = 1;
+    for (unsigned i = 1; i <= g->npins; i++) {
+        const pad_t *p = &g->pins[i];
+        if (!p->nc || p->power || p->input || p->output) continue;
+        fprintf(f, "%s\n{\"pin\":%u,\"ball\":\"%s\"}", first ? "" : ",", i, p->ball);
+        first = 0;
+    }
     fputs("],\"nodes\":[", f);
     for (unsigned i = 0; i < g->count; i++) {
         net_t n = g->nets[i];

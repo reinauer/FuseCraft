@@ -1742,6 +1742,27 @@ macrocell. `ball` gives the package position where it is not the pin
 number. Placement and these keys are facts about the decoded map. The
 portable writers do not carry them.
 
+`power` and `nc` list the package pins that are not ports: each
+`power` entry gives the `pin`, the supply `net` and the `ball` (empty
+for a numbered package), each `nc` entry the `pin` and `ball` of a pin
+the package does not connect. A pin the map uses is a port and appears
+in neither list. They come from the device data jedsim decodes with:
+
+| Devices | Source | Nets |
+| --- | --- | --- |
+| XC9500, XC9500XL | the package table of the decoder | `VCCINT`, `VCCIO`, `GND` |
+| ispMACH 4000 | the package table of the decoder | `VCC`, `VCCIO`, `GND`, `GNDIO` |
+| PAL, GAL, ATV, MAPL and the other library devices, ATF150x, MAX 7000 up to the EPM7128, XC7300 in leaded packages, the Classic parts with a library entry | the pin records of the `lincupl.dl` entry named like the decoded device | `VCC`, `GND`, `VEE` (the negative supply of the ECL parts) |
+
+A library pin counts as unconnected when all of its pin records say so
+and no node record uses it. The library entries describe the pins as
+the CUPL compiler sees them, with one `VCC` net for all supply pins.
+Without a library, `jedsim` and `jed2pld` take them from their built-in
+PAL and GAL images and a table of the GAL6001 and MAPL entries.
+Devices without such an entry of the same pin count have empty lists:
+MAX 5000, MAX 7000 from the EPM7160 on, MAX 9000, ispLSI, FLASH370,
+CoolRunner-II, the EP1810 and the XC73108 PGA and BGA and XC7354 PLCC84.
+
 `palasm` and `abel` write source in the other two languages `cupl`
 reads, for the same device, so that `cupl recovered.pds` or `cupl
 recovered.abl` compiles the logic back: the fuses come out the same, or
