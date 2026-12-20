@@ -625,16 +625,27 @@ static int direct_product(unsigned mode) { return (mode & 0x182) == 0x82; }
 
 static int donor(unsigned mode) { return (mode & 0x182) == 0x80; }
 
+/* A row is tied low when it connects nothing at all, or when it reads
+ * both polarities of an input: that product is false whatever the
+ * input does. Quartus II 3.0 ties unused rows low the second way, with
+ * the first input of the LAB (cyc_conf.pof of the max7 corpus). */
+static int tied_low(const unsigned char *term)
+{
+    if (!memchr(term, 1, 88)) return 1;
+    for (unsigned j = 0; j < 36; j++)
+        if (!term[2 * j] && !term[2 * j + 1]) return 1;
+    return 0;
+}
+
 static void matrix_term(array_t *a, matrix_t *m, unsigned cell, unsigned row, sim_eq_equation_t *q)
 {
     const unsigned char *term = a->bits + 440 * cell + 88 * row;
-    if (!memchr(term, 1, 88)) return;
+    if (tied_low(term)) return;
     sim_eq_literal_t lit[52];
     unsigned n = 0;
     for (unsigned j = 0; j < 36; j++) {
         unsigned pair = field(term + 2 * j, 2);
         if (pair == 3) continue;
-        if (!pair) bad("invalid MAX 7000 product input");
         lit[n++] = (sim_eq_literal_t){matrix_input(a, m, m->source[cell / 16][j]), pair == 1};
     }
     for (unsigned j = 0; j < 16; j++)
@@ -910,7 +921,7 @@ static int valid_products(unsigned mode, const unsigned char *row)
         return !memchr(row + 352, 0, 88);
     default:
         if (!(mode & 0x400)) return 1;
-        return !((mode & 4) && memchr(row + 176, 1, 88)) &&
+        return !((mode & 4) && !tied_low(row + 176)) &&
                !((mode & 8) && memchr(row + 264, 0, 88));
     }
 }
