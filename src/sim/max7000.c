@@ -637,6 +637,24 @@ static int tied_low(const unsigned char *term)
     return 0;
 }
 
+/* A row that carries a product: neither tied low nor erased. */
+static int live_row(const unsigned char *term) { return !tied_low(term) && memchr(term, 0, 88); }
+
+/* With bit 1, bit 7 leaves the cell the XOR input (row 1) and passes
+ * the rows of the sum, those bits 0 and 2 to 4 leave in it, to the next
+ * cell of the LAB as parallel expanders (without bit 1 it passes all of
+ * them: a donor). The rows passed on that carry products: bit r for
+ * row r. */
+static unsigned lent_rows(const unsigned char *bits, unsigned mode, unsigned cell)
+{
+    static const unsigned row_bit[5] = {1, 0, 4, 8, 0x10};
+    unsigned rows = 0;
+    if ((mode & 0x82) != 0x82) return 0;
+    for (unsigned r = 0; r < 5; r++)
+        if (r != 1 && !(mode & row_bit[r]) && live_row(bits + 440 * cell + 88 * r)) rows |= 1u << r;
+    return rows;
+}
+
 static void matrix_term(array_t *a, matrix_t *m, unsigned cell, unsigned row, sim_eq_equation_t *q)
 {
     const unsigned char *term = a->bits + 440 * cell + 88 * row;
@@ -681,6 +699,9 @@ static void single(sim_equations_t *e, unsigned id, const char *ext, unsigned so
     eq_add_term(e, eq_equation(e, id, ext), 0, &v, 1, 0);
 }
 
+/* A cell that sums its rows (and those passed to it). */
+static int receives(const matrix_t *m, unsigned i) { return m->node[i] && !(m->mode[i] & 0x80); }
+
 static void sum_terms(array_t *a, matrix_t *m, unsigned i, sim_eq_equation_t *q)
 {
     unsigned mode = m->mode[i];
@@ -710,7 +731,10 @@ static void logic(array_t *a, matrix_t *m, unsigned i)
     } else if (mode & 0x80) {
         eq_add_term(e, q, 0, NULL, 0, 0);
     } else {
-        for (unsigned j = i; j % 16 && donor(m->mode[j - 1]); j--) sum_terms(a, m, j - 1, q);
+        unsigned lent = i % 16 && receives(m, i) ? lent_rows(a->bits, m->mode[i - 1], i - 1) : 0;
+        for (unsigned r = 0; r < 5; r++)
+            if (lent >> r & 1) matrix_term(a, m, i - 1, r, q);
+        for (unsigned j = i; !lent && j % 16 && donor(m->mode[j - 1]); j--) sum_terms(a, m, j - 1, q);
         if (mode & 2) q->ngroups = 2;
         sum_terms(a, m, i, q);
         if ((mode & 0x200) && !(mode & 2)) {
@@ -851,6 +875,23 @@ static const unsigned short maxplus[] = {
     0x031d, 0x1019, 0x1029, 0x102c, 0x1039, 0x10db, 0x10fb, 0x10ff, 0x1111, 0x112c,
     0x112d, 0x1159, 0x122b, 0x122e, 0x123d, 0x133d, 0x1431, 0x1631, 0x1633, 0x1639};
 
+/* The direct products seen passing the rows of their sum that carry
+ * products to the next cell, which sums them with its own (lent_rows()):
+ * the 108b registers of three Quartus II 13.0 SP1 EPM7064S images of the
+ * max7 corpus, whose sources and fit reports need those products in the
+ * next cell's sum, and the outputs of quartus91[]. Rows passed to a cell
+ * that sums them are refused from any other setting. */
+static const unsigned short lends[] = {0x108b, 0x14a7, 0x16a2, 0x16ae};
+
+/* Seen in Quartus II 9.1 and 9.1 SP2 images of the max7 corpus (EPM7064S,
+ * EPM7160S): combinational direct products, plain (14a7) or inverted
+ * (16a2, 16ae), whose rows that the setting leaves in the sum (3 and 4
+ * of 14a7, 0 and 4 of 16ae, 0, 2, 3 and 4 of 16a2) go to the sum of the
+ * next cell (lends[]). Read so, the three images refit to equivalent
+ * maps; Quartus II 9.1 SP2 fits of probe designs did not produce these
+ * settings. */
+static const unsigned short quartus91[] = {0x14a7, 0x16a2, 0x16ae};
+
 static int supported_mode(unsigned mode, int family)
 {
     /* Seen on S and AE: Quartus II fits of either, in forms MAX+PLUS II
@@ -867,7 +908,7 @@ static int supported_mode(unsigned mode, int family)
     static const unsigned short b_only[] = {0x006d, 0x0169, 0x016d, 0x01af, 0x026d, 0x032d};
 #define LISTED(a) listed(a, sizeof(a) / sizeof(*(a)), mode)
     if (LISTED(shared) || LISTED(enabled) || LISTED(quartus_all) || LISTED(probed) || LISTED(corpus) ||
-        LISTED(maxplus))
+        LISTED(maxplus) || LISTED(quartus91))
         return 1;
     if (family == 'B') return LISTED(b_only);
     return LISTED(quartus) || (family == 'S' ? LISTED(s_only) : LISTED(ae_only));
@@ -916,7 +957,8 @@ static int valid_products(unsigned mode, const unsigned char *row)
     case 0x163b:
         return !memchr(row + 264, 0, 176);
     case 0x108b:
-        return !memchr(row + 176, 0, 88) && !memchr(row + 352, 0, 88);
+        /* rows 2 and 4 go to the next cell (lends[]) */
+        return 1;
     case 0x108f:
         return !memchr(row + 352, 0, 88);
     default:
@@ -1056,7 +1098,10 @@ static void routed(array_t *a)
             m.node[i] = 1 + eq_signal(a->e, name, "", 0, SIM_EQ_NODE, 0, 0);
         }
         if (pad == input) continue;
-        if (unused && (!pin || ((mode & 0x180) == 0x80))) continue;
+        /* An erased pad drives the pin from the cell, as it does for a
+         * direct product (a Quartus II 13.0 output of setting 108b);
+         * only a donor, whose sum goes to the next cell, leaves it. */
+        if (unused && (!pin || donor(mode))) continue;
         if (pad != 7) {
             unsigned index = pad >= 8 ? pad - 2 : pad >= 5 ? pad - 5 : pad + 2;
             if (!m.oe[index]) bad("invalid MAX 7000 output enable");
@@ -1080,6 +1125,13 @@ static void routed(array_t *a)
     unsigned char state[512] = {0};
     for (unsigned i = 0; i < d->cells; i++)
         if (m.expander[i]) chain(a, &m, i, state);
+    /* Rows a direct product passes to a cell that sums them must come
+     * from a setting fits have shown doing so, and not continue a chain
+     * of donors; passed to a cell without a sum they reach nothing. */
+    for (unsigned i = 0; i < d->cells; i++)
+        if (i % 16 != 15 && lent_rows(a->bits, m.mode[i], i) && receives(&m, i + 1) &&
+            (!listed(lends, sizeof(lends) / sizeof(*lends), m.mode[i]) || (i % 16 && donor(m.mode[i - 1]))))
+            bad("unsupported MAX 7000 product allocation");
     for (unsigned i = 0; i < d->cells; i++) logic(a, &m, i);
 }
 
