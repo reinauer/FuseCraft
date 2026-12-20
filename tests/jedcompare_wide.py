@@ -151,7 +151,8 @@ def main():
         out = compare('--sequential', '--wide', '--max-transitions', 3, enable, feedback, code=2)
         assert 'transition limit of 3 reached with unexplored input cubes' in out, out
         # Options that do not go together
-        for bad in (['--registers', '--wide'], ['--list-state', '--wide']):
+        for bad in (['--registers', '--wide'], ['--list-state', '--wide'],
+                    ['--sequential', '--match-unknown', '--wide']):
             assert 'Usage:' in compare(*bad, enable, code=2) if '--list-state' in bad else \
                 'Usage:' in compare(*bad, enable, feedback, code=2)
 
