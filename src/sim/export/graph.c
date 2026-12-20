@@ -28,6 +28,7 @@ void graph_init(graph_t *g, const char *device, unsigned nodes, unsigned pins, u
     g->capacity = g->count = nodes;
     g->npins = pins;
     g->nregs = regs;
+    g->timer_divider = 0;
     g->nets = calloc(nodes, sizeof(*g->nets));
     g->pins = calloc(pins + 1, sizeof(*g->pins));
     g->regs = calloc(regs + 1, sizeof(*g->regs));

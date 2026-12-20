@@ -37,6 +37,10 @@ typedef struct {
     char device[48], signature[19];
     unsigned count, capacity, npins, nregs;
     int package_known;  /* the decoder set the power and NC pins itself */
+    /* ispMACH 4000ZE, when the decoder adds the oscillator (pins after the
+     * package: OSCOUT, TIMEROUT, DYNOSCDIS, TIMERRES): the divider of a
+     * used TIMEROUT, else 0 */
+    unsigned long timer_divider;
     net_t *nets;
     pad_t *pins;
     storage_t *regs;
@@ -56,6 +60,10 @@ void graph_from_equations(graph_t *g, const sim_equations_t *e);
 void graph_package_pins(graph_t *g);
 void jed95_graph(graph_t *g);
 void jed4k_graph(graph_t *g);
+/* jed4k_graph() with the ZE oscillator: OSCOUT and TIMEROUT become input
+ * pins after the package, DYNOSCDIS and TIMERRES output pins (for
+ * jedcompare --registers; the export formats refuse the oscillator). */
+void jed4k_graph_oscillator(int on);
 void jed150x_graph(graph_t *g);
 enum { SIM_EXPORT_PROJECT = 1u << 3 };
 void jed150x_project_check(void);

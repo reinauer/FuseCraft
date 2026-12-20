@@ -333,6 +333,11 @@ int jedequiv_graphs(const graph_t *a, const graph_t *b, const jed_ignore_t *igno
     jedequiv_stats_t local;
     if (!stats) stats = &local;
     memset(stats, 0, sizeof(*stats));
+    if (a->timer_divider && b->timer_divider && a->timer_divider != b->timer_divider) {
+        if (out) fprintf(out, "Different oscillator timers: TIMER_DIV %lu versus %lu\n", a->timer_divider,
+                         b->timer_divider);
+        return 1;
+    }
     if (a->npins != b->npins) {
         snprintf(error, size, "the packages differ (%u and %u pins)", a->npins, b->npins);
         return 2;
@@ -474,8 +479,11 @@ int jedequiv_files(const char *left, const char *right, const char *library,
     const char *paths[2] = {left, right};
     memset(g, 0, sizeof(g));
     for (int i = 0; i < 2; i++) {
-        if (!sim_load_export(&g[i], paths[i], library, device, 0, &e, NULL, NULL, why,
-                             sizeof(why))) {
+        /* The ZE oscillator outputs are free inputs, as in the other modes. */
+        jed4k_graph_oscillator(1);
+        int loaded = sim_load_export(&g[i], paths[i], library, device, 0, &e, NULL, NULL, why, sizeof(why));
+        jed4k_graph_oscillator(0);
+        if (!loaded) {
             snprintf(error, size, "%s: %s", paths[i], why);
             if (i) graph_free(&g[0]);
             return 2;
