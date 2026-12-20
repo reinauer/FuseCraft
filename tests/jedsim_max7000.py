@@ -569,6 +569,29 @@ def lender(die, pkg):
     return bits, meta
 
 
+def direct_lender(die, pkg, mode):
+    """LC17 of a 32-cell die a direct product (row 1, pin b) in setting
+    mode, which passes row 4 (pin a) to the sum of LC18 (pin b), which
+    drives the pin of LC18: the settings of the Quartus II 9.1 and 13.0
+    images of the max7 corpus whose other rows feed the next cell."""
+    bits, meta = last_lab(die, pkg)
+    kind = die[4]
+    width = dict(S=13, A=14, B=15)[kind]
+    for cell, m in ((16, mode), (17, 0x1420)):
+        cfg = 440*32+width*cell
+        bits[cfg:cfg+13] = f'{m:013b}'[::-1]
+    none, true = '0'*88, '1'*88
+    rows = [true if mode & 1 else none, term(9), none, true if mode & 8 else none, term(0)]
+    bits[440*16:440*18] = ''.join(rows) + term(9)+'0'*352
+    stride = dict(S=6, A=7, B=12)[kind]
+    first = len(bits)-dict(S=33, A=39, B=55)[kind]-31*stride
+    bits[first+stride*16:first+stride*16+3] = '001' if kind == 'S' else '100'
+    bits[first+stride*17:first+stride*17+3] = '111'
+    meta['pins']['y'] = dict(LC44=40, TC44=34)[pkg]
+    meta.update(expect=list('LHHH'))
+    return bits, meta
+
+
 def chained(die, pkg):
     """The shared expander of LC20 reads that of LC19 and pin b, as
     MAX+PLUS II and Quartus II fits chain them, and LC17 sums LC20's: a
@@ -633,7 +656,8 @@ def fitted():
             bits, meta = quartus(die, pkg, mode)
             other = bits.copy()
             cfg = 440*32+width*16
-            other[cfg:cfg+13] = f'{mode ^ 0x80:013b}'[::-1]
+            # (16a2, 1622 with bit 7, is a setting of Quartus II 9.1)
+            other[cfg:cfg+13] = f'{mode ^ (0x180 if mode == 0x1622 else 0x80):013b}'[::-1]
             yield die, pkg, bits, meta, [(other, 'mode')]
             if mode == 0x142d:
                 # Quartus II 3.0 ties row 2, which the setting leaves
@@ -656,6 +680,11 @@ def fitted():
         cfg = 440*32+width*16
         other[cfg:cfg+13] = f'{0x10a1 ^ 0x100:013b}'[::-1]
         yield die, pkg, bits, meta, [(other, 'mode')]
+        for mode in (0x14a7, 0x16a2, 0x16ae, 0x108b):
+            bits, meta = direct_lender(die, pkg, mode)
+            # a direct product no fit has shown passing a row on
+            other = direct_lender(die, pkg, 0x10cb)[0]
+            yield die, pkg, bits, meta, [(other, 'product allocation')]
     for die, pkg in (('7032AE', 'LC44'), ('7032B', 'TC44')):
         width = dict(A=14, B=15)[die[4]]
         cfg = 440*32+width*16
