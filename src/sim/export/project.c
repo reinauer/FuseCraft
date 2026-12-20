@@ -1523,7 +1523,8 @@ int sim_xepld_project(const char *dest, const char *path, const char *library,
  * fitter's device template and the parent constraint file. The part
  * number takes its speed grade and temperature range from the first of
  * names (-d, then the part the map names) that is this device and
- * package, else the slowest commercial grade, which *named reports. */
+ * package, else the slowest commercial grade (the LA automotive parts:
+ * 75, extended range, lead-free), which *named reports. */
 typedef struct {
     char part[40], type[16], package[16], speed[8], condition[8], template_[24], parent[24];
 } lc4k_isplever_t;
@@ -1541,7 +1542,8 @@ static int lc4k_isplever(const Lc4kDevice *d, const Lc4kPackage *p, const char *
         {"ft", "ftBGA", "f"}, {"ca", "caBGA", "c"}
     };
     const char *kind = NULL, *letter = NULL;
-    if (strncmp(d->name, "LC", 2) || d->series < 0 || d->series > LC4K_SERIES_ZE) return 0;
+    int automotive = !strncmp(d->name, "LA", 2);
+    if ((strncmp(d->name, "LC", 2) && !automotive) || d->series < 0 || d->series > LC4K_SERIES_ZE) return 0;
     for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++)
         if (!strncmp(p->name, kinds[i][0], 2)) {
             kind = kinds[i][1];
@@ -1560,10 +1562,10 @@ static int lc4k_isplever(const Lc4kDevice *d, const Lc4kPackage *p, const char *
     /* the rest of a part number after the speed grade: "T44", "TN100",
      * "F256A", then C, I or E */
     char tail[24];
-    snprintf(tail, sizeof(tail), "%s%s%d%s", p->code, d->series == LC4K_SERIES_ZE ? "N" : "", p->n_pins,
-             p->suffix);
+    snprintf(tail, sizeof(tail), "%s%s%d%s", p->code, d->series == LC4K_SERIES_ZE || automotive ? "N" : "",
+             p->n_pins, p->suffix);
     snprintf(out->speed, sizeof(out->speed), "%s", series[d->series][2]);
-    snprintf(out->condition, sizeof(out->condition), "C");
+    snprintf(out->condition, sizeof(out->condition), "%s", automotive ? "E" : "C");
     *named = 0;
     size_t n = strlen(d->name);
     for (int k = 0; k < 2 && !*named; k++) {

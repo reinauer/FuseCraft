@@ -2673,9 +2673,9 @@ projects too:
 
 The part (`LC4064V-75T100C`) comes from `-d` or the DEVICE NAME of the
 map; without a speed grade, the project uses the slowest commercial one
-(75, or 7 on the ZE) and `project.json` warns about it. The speed grade
-and temperature range do not change the fuses. The LA automotive parts
-and maps that use the ZE oscillator are refused.
+(75, or 7 on the ZE; the LA automotive parts `LA4128V-75TN100E`) and
+`project.json` warns about it. The speed grade and temperature range do
+not change the fuses. Maps that use the ZE oscillator are refused.
 
 `validate.py` runs the steps of the ispLEVER Classic project navigator
 for an ABEL source of the family: `ahdl2blf`, `mblifopt`, `mblflink`,
