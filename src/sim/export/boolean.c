@@ -98,7 +98,10 @@ int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, 
     int isplever = !strcmp(format, "abel-isplever");
     /* plusasm-xact: the source of an XACT project, which the vendor
      * fitter rebuilds and jedcompare checks, so output enables may be
-     * written. */
+     * written. A register that powers up high passes without a
+     * statement: XEMAKE6 picks the polarity of each register, so the
+     * source cannot set the level (project.json warns), and validation
+     * shows whether the refit powers up alike. */
     int xact = !strcmp(format, "plusasm-xact");
     enum language lang = !strcmp(format, "plusasm") || xact ? PLUSASM :
                          !strcmp(format, "ahdl") ? AHDL : !strcmp(format, "abel") || isplever ? ABEL :
@@ -109,7 +112,7 @@ int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, 
         if (!r->q) continue;
         const char *reason = r->dual ? "dual-edge storage" :
                              r->init == SIM_SEQ_X ? "an unknown power-up level" :
-                             r->init ? "nonzero register initialization" :
+                             r->init && !xact ? "nonzero register initialization" :
                              r->latch ? "transparent latch" :
                              r->clear && r->preset ? "simultaneous asynchronous controls" : NULL;
         if (reason) {

@@ -2780,7 +2780,8 @@ names:
   source (`INPUTPIN P79 PIN 79`, a ball on the PG144 and BG225:
   `PIN E1`). It is the portable PLUSASM of
   [the export](#xepld-readback) with output enables (`.TRST`), which the
-  refit checks;
+  refit checks, and without the refusal of registers that power up
+  high (see below);
 - `RECOVER.VMF`, the same pin locks for XACT 5.0 (`FITEQN -f`): the part
   on the first line, then `NAME PIN79` or `NAME PINE01`, with CR LF line
   ends;
@@ -2797,8 +2798,8 @@ PARTITION statement fixes a macrocell, and buried cells and timing may
 change. Check timing separately. XEMAKE6 also chooses whether a
 register holds the pin level or its inverse, whatever the source says,
 so a refit can power up with other output levels than the original
-fit. jedcompare starts both maps from cleared registers and then
-reports a difference at the first step.
+fit, and jedcompare then reports a difference at the first step. The
+source therefore states no power-up level.
 
 `validate.py` runs `xemake6 -r -p PART RECOVER.PLD RECOVER.PRG`, then
 compares `RECOVER.PRG` with the original (read with `-d` of the
