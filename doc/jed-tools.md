@@ -2892,7 +2892,9 @@ projects too:
   register that `jedsim --equations` names active low (a pin register
   that powers up high) is written by the level of its pin: its data and
   every read inverted, its reset and preset swapped and its power-up
-  level inverted. A ZE map that uses the oscillator or the timer gets an
+  level inverted. A T input behind the inverter of the cell (`!q.t` in
+  `jedsim --equations`) is written as the complement of its sum,
+  `q.T = !(...)`. A ZE map that uses the oscillator or the timer gets an
   instance of ispLEVER's `OSCTIMER` macro (declared `external`, so that
   the linker keeps it as the primitive) with the timer divider of the
   map (`XLAT_OSCTIMER(..., 1048576)`); the equations read its `OSCOUT`
