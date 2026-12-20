@@ -651,10 +651,18 @@ def check_peripheral(tool, part, run):
     # 1 and 2 (0x0059) or 1 to 3 (0x0051, product 3 tied low); a T
     # register with a product clock and preset (0x1139); the XOR of
     # product 1 with a product clock (0x122b, 0x123b with a preset).
-    # Product 1 reads the input register of d; product 3, where it
-    # clocks, reads a as product 4 does.
+    # The same without the global clear (0x0019, 0x0011; probes pq, pp),
+    # with a product clock and clear (0x102d, probe pc), and a register on
+    # dedicated input 2 (bit 12 without bit 5, global bit 80; 0x108b,
+    # probe kf). Product 1 reads the input register of d; product 3,
+    # where it clocks, reads a as product 4 does.
     sop = lambda e: sorted(e.split(' # '))
+    k2 = f'P{leads(part)[164+2]}'
     for mode, want in [
+            (0x0019, {'LC7.d': sorted([P['b'], ioc_q]), 'LC7.ap': P['a'], 'LC7.ck': P['k']}),
+            (0x0011, {'LC7.d': sorted([P['b'], ioc_q]), 'LC7.ap': P['a'], 'LC7.ck': P['k']}),
+            (0x102d, {'LC7.d': sorted([P['a'], ioc_q]), 'LC7.ar': P['b'], 'LC7.ck': P['a']}),
+            (0x108b, {'LC7.d': ioc_q, 'LC7.ck': k2}),
             (0x0059, {'LC7.d': sorted([P['b'], ioc_q]), 'LC7.ar': '!' + P['r'], 'LC7.ap': P['a'],
                       'LC7.ck': P['k']}),
             (0x0051, {'LC7.d': sorted([P['b'], ioc_q]), 'LC7.ar': '!' + P['r'], 'LC7.ap': P['a'],
@@ -665,15 +673,26 @@ def check_peripheral(tool, part, run):
         c = b[:]
         c[cfg:cfg+14] = [(mode >> i) & 1 for i in range(14)]
         row = 6*570
-        if mode == 0x0051:
+        if mode in (0x0051, 0x0011):
             c[row + 3*114:row + 4*114] = bytes(114)
-        if mode & 0x1000:
+        if mode & 0x1020 == 0x1020:
             c[row + 3*114:row + 4*114] = c[row + 4*114:row + 5*114]
+        if mode == 0x108b:
+            for t in (2, 4):
+                c[row + t*114:row + (t+1)*114] = b'\1'*114
+            c[GLOBAL + 80] = 0
         eqs = equations(pof(part, c), tool)
         for k, v in want.items():
             got = eqs.get(k)
             assert (sop(got) if got and isinstance(v, list) else got) == v, (part, hex(mode), k, eqs)
-        assert ('LC7.ar' in eqs) == (mode & 0x40 != 0) and ('LC7.ce' not in eqs), (part, hex(mode), eqs)
+        assert ('LC7.ar' in eqs) == (mode & 0x44 != 0) and ('LC7.ce' not in eqs), (part, hex(mode), eqs)
+        assert ('LC7.ap' in eqs) == (mode & 0x10 != 0), (part, hex(mode), eqs)
+        if mode == 0x108b:
+            # Its falling edge through bit 81; both switches are refused.
+            c[GLOBAL + 80], c[GLOBAL + 81] = 1, 0
+            assert equations(pof(part, c), tool)['LC7.ck'] == '!' + k2, part
+            c[GLOBAL + 80] = 0
+            run(pof(part, c), error='global clock switch')
     # The falling edge of dedicated input 1 clocks the cell and I/O
     # registers through global bit 78; with bit 77 as well it is refused.
     c = b[:]

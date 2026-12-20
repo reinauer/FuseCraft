@@ -2036,8 +2036,8 @@ EPM9320A (LC84, RC208, BC356).
   - shareable expanders;
   - combinational, D and T cells.
 - Register controls:
-  - product clocks, or the global clock from dedicated input 1 on its
-    rising or falling edge;
+  - product clocks, or a global clock from dedicated input 1 or 2 on
+    its rising or falling edge;
   - clock enable;
   - product clear or preset, both at once giving an unknown level as
     in the MAX+PLUS II simulator;
