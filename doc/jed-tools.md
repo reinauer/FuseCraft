@@ -2158,12 +2158,14 @@ Native placement and programming-file generation are unavailable.
 Supported logic includes combinational cells, D and T registers,
 latches, shared asynchronous controls, output enables and sampled
 inputs. On the 372 and 374 a buried cell can store the pad of its I/O
-cell instead of its sum. The reader refuses unverified modes including
-inverted asynchronous controls, 372/374 input latches, falling-edge or
-low-transparent input storage on 373 and buried pad storage with an
-inverted block clock. The i devices reserve the programming pin. These
-models have been tested with synthetic maps and compared with vendor
-fitter reports. Electrical characteristics and hardware operation
+cell instead of its sum; the block clock polarity bit inverts its edge
+or enable as it does for the other cells. The reader refuses unverified
+modes including inverted asynchronous controls and 372/374 input
+latches. Warp 6.3 fits only the i devices and writes no clock polarity
+for a buried input latch written as `if le = '0'`, so such a file
+simulates as high-transparent. The i devices reserve the programming
+pin. These models have been tested with synthetic maps and compared
+with vendor fitter reports. Electrical characteristics and hardware operation
 remain unverified.
 
 ### Xilinx CoolRunner-II readback

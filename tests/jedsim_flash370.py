@@ -152,11 +152,13 @@ def test(tool):
                 assert len(storage) == (3 if mode == 1 else 2)
                 assert sum(s['latch'] for s in storage) == (mode == 3)
         if n == 3:
+            # The edge bit inverts the clock of the input register or latch.
             bits[28700] = '1'
-            for mode in ('10', '11'):
+            for mode, ext in (('10', 'ck'), ('11', 'le')):
                 bits[offset:offset+2] = mode
                 write(part, bits)
-                graph(error='CY7C373 falling')
+                text = run('--equations')
+                assert f'IN2_0.{ext}  =>\n    !P' in text, text
 
     # Mode 2 is a T flip-flop on the same clock.
     for n, chip, (data, clk, out) in ((1, 'c371j', PINS[1]['j']), (4, 'c374ia', PINS[4]['a'])):
@@ -187,10 +189,12 @@ def test(tool):
         write(chip, bits)
         text = run('--equations')
         assert f'MC1.d  =>\n    P{pad}.io\n' in text and 'MC1.ck' in text, text
+        # The block clock bit inverts the stored pad's clock as well.
         polarity = 6900 + 8 * (size + 5) + 8 * (size + 3)
         bits[polarity] = '1'
         write(chip, bits)
-        run('--equations', error='buried input clock polarity')
+        text = run('--equations')
+        assert f'MC1.d  =>\n    P{pad}.io\n' in text and 'MC1.ck  =>\n    !P' in text, text
         bits[polarity] = '0'
         bits[cell+size:cell+size+2] = '11'
         write(chip, bits)
