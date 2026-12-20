@@ -14,6 +14,7 @@
 #include "graph.h"
 #include "jedread.h"
 #include "max7.h"
+#include "../isplsi.h"
 #include "pof.h"
 #include "source.h"
 #include "../lc4k/lc4k_dev.h"
@@ -1297,6 +1298,7 @@ int sim_isplever_project(const char *dest, const char *path, const char *library
             package = isplever_parts[i].package;
             speeds = isplever_parts[i].speeds;
         }
+    if (!die) lsi2_part(options.device, &die, &package, &speeds);
     if (!die) {
         snprintf(error, size, "ispLEVER Classic has no part for %s", options.device);
         sim_options_free(&options);
@@ -1333,14 +1335,23 @@ int sim_isplever_project(const char *dest, const char *path, const char *library
     } else {
         fprintf(xpn, "// PART: \t%s\n// FORMAT: \tPINNAME\t\tPINTYPE\tLOCK\tPULLUP\tSLOWSLEW\tOPENDRAIN"
                 "\tOUTDELAY\tVOLTAGE\tCRIT\n", part);
+        /* The fitter sets open drain for the whole ispLSI 2000 device
+         * (OPENDRAIN in options.par): a map whose pads are all open drain
+         * keeps native open-drain outputs, any other writes an open-drain
+         * pad as an enable that drives low only. */
+        const sim_option_t *all = sim_option_find(&options, "open-drain");
+        lsi2_native_drain(all && !strcmp(all->value, "on") ? 1 : 2);
         ok = sim_boolean_sources(abl, xpn, path, library, device, flags, pins, "abel-isplever", target,
                                  sizeof(target), NULL, NULL, NULL, error, size);
+        lsi2_native_drain(0);
     }
     if (abl && (ferror(abl) || fclose(abl))) ok = 0;
     if (xpn && (ferror(xpn) || fclose(xpn))) ok = 0;
     /* The fitter sets pull-up and slew rate for the whole device: they
      * carry over when all pads agree. */
-    unsigned pulls = 0, pulled = 0, outputs = 0, slow = 0;
+    unsigned pulls = 0, pulled = 0, outputs = 0, slow = 0, drains = 0;
+    sim_option_t *drain = sim_option_find(&options, "open-drain");
+    if (drain) drain->carried = 1;
     for (unsigned i = 0; i < options.count; i++) {
         unsigned pin;
         char what[24];
@@ -1351,6 +1362,8 @@ int sim_isplever_project(const char *dest, const char *path, const char *library
         } else if (!strcmp(what, "slew")) {
             outputs++;
             slow += !strcmp(options.items[i].value, "slow");
+        } else if (!strcmp(what, "open-drain")) {
+            drains += !strcmp(options.items[i].value, "on");
         }
     }
     for (unsigned i = 0; i < options.count; i++) {
@@ -1359,6 +1372,8 @@ int sim_isplever_project(const char *dest, const char *path, const char *library
         if (sscanf(options.items[i].key, "pin %u %23s", &pin, what) != 2) continue;
         if (!strcmp(what, "pull-up") && (!pulled || pulled == pulls)) options.items[i].carried = 1;
         if (!strcmp(what, "slew") && (!slow || slow == outputs)) options.items[i].carried = 1;
+        if (!strcmp(what, "open-drain") && (!drains || (drain && !strcmp(drain->value, "on"))))
+            options.items[i].carried = 1;
     }
     sim_option_t *y1 = sim_option_find(&options, "y1-reset"), *y2 = sim_option_find(&options, "y2-input");
     if (y1) y1->carried = 1;
@@ -1370,11 +1385,12 @@ int sim_isplever_project(const char *dest, const char *path, const char *library
     if (ok) {
         snprintf(text, sizeof(text),
                  "PART\t\t\t%s\nISP\t\t\tON\nISP_EXCEPT_Y2\t%s\nY1_AS_RESET\t\t%s\nPULL\t\t\t%s\n"
-                 "SLOWSLEW\t\t%s\nSECURITY\t\t%s\nUSE_GLOBAL_RESET\tON\n", part,
+                 "SLOWSLEW\t\t%s\nSECURITY\t\t%s\nUSE_GLOBAL_RESET\tON\n%s", part,
                  y2 && !strcmp(y2->value, "on") ? "ON" : "OFF",
                  y1 && !strcmp(y1->value, "off") ? "OFF" : "ON", !pulls || pulled * 2 >= pulls ? "UP" : "OFF",
                  outputs && slow * 2 > outputs ? "ON" : "OFF",
-                 security && !strcmp(security->value, "on") ? "ON" : "OFF");
+                 security && !strcmp(security->value, "on") ? "ON" : "OFF",
+                 !drain ? "" : !strcmp(drain->value, "on") ? "OPENDRAIN\t\tON\n" : "OPENDRAIN\t\tOFF\n");
         ok = write_file(stage_file(&stage, "options.par"), text);
     }
     manifest_t m = {

@@ -13,21 +13,25 @@ typedef struct {
     unsigned first[8];
     const char *balls;
     unsigned goe[2], y[3];
+    unsigned in[12];        /* the dedicated inputs IN0 to IN11, 0 where absent */
 } package_t;
 
 /* PGA vector positions follow the equivalent leaded package. Store
  * clock, reset, the I/O pads in order around the die, then the global
  * output enables of the C and E dies and the clock pins Y1 to Y3 (0
- * where absent). The 1016 has no Y3 and shares Y1 with reset. */
+ * where absent). The 1016 has no Y3 and shares Y1 with reset. The ball
+ * list of a PGA ends with the balls of the dedicated inputs it bonds,
+ * IN0 first. Some dedicated inputs share the pin of a global output
+ * enable. */
 static const package_t packages[] = {
-    {44, 11, 35, 8, {15, 25, 37, 3}, NULL, {2, 0}, {35, 33, 0}},
-    {44, 5, 29, 8, {9, 19, 31, 41}, NULL, {40, 0}, {29, 27, 0}},
-    {68, 16, 20, 12, {22, 37, 56, 3}, NULL, {0, 0}, {54, 51, 50}},
-    {100, 9, 17, 0, {19, 28, 42, 53, 69, 78, 92, 3}, NULL, {0, 0}, {67, 60, 59}},
-    {84, 20, 24, 16, {26, 45, 68, 3}, NULL, {67, 84}, {66, 63, 62}},
-    {100, 11, 15, 0, {17, 28, 40, 53, 67, 78, 90, 3}, NULL, {66, 87}, {65, 62, 61}},
-    {120, 14, 18, 24, {20, 49, 80, 109}, NULL, {0, 0}, {78, 75, 74}},
-    {128, 15, 19, 12, {21, 34, 52, 66, 85, 98, 117, 2}, NULL, {64, 114}, {83, 80, 79}},
+    {44, 11, 35, 8, {15, 25, 37, 3}, NULL, {2, 0}, {35, 33, 0}, {0, 0, 0, 2}},
+    {44, 5, 29, 8, {9, 19, 31, 41}, NULL, {40, 0}, {29, 27, 0}, {0, 0, 0, 40}},
+    {68, 16, 20, 12, {22, 37, 56, 3}, NULL, {0, 0}, {54, 51, 50}, {0, 0, 0, 0, 2, 15}},
+    {100, 9, 17, 0, {19, 28, 42, 53, 69, 78, 92, 3}, NULL, {0, 0}, {67, 60, 59}, {0, 0, 0, 0, 91, 8}},
+    {84, 20, 24, 16, {26, 45, 68, 3}, NULL, {67, 84}, {66, 63, 62}, {0, 0, 0, 0, 67, 84, 2, 19}},
+    {100, 11, 15, 0, {17, 28, 40, 53, 67, 78, 90, 3}, NULL, {66, 87}, {65, 62, 61}, {0, 0, 0, 0, 66, 87, 89, 10}},
+    {120, 14, 18, 24, {20, 49, 80, 109}, NULL, {0, 0}, {78, 75, 74}, {0, 0, 0, 0, 48, 0, 79, 104, 105, 0, 108, 13}},
+    {128, 15, 19, 12, {21, 34, 52, 66, 85, 98, 117, 2}, NULL, {64, 114}, {83, 80, 79}, {0, 0, 47, 0, 51, 0, 84, 110, 111, 115, 116, 14}},
     {84,
      20,
      24,
@@ -36,9 +40,10 @@ static const package_t packages[] = {
      "E1 G1 F1 H1 H2 J1 K1 J2 L1 K2 K3 L2 L3 K4 L4 J5 K5 L5 "
      "L7 K7 L6 L8 K8 L9 L10 K9 L11 K10 J10 K11 J11 H10 H11 F10 "
      "E9 D11 D10 C11 B11 C10 A11 B10 B9 A10 A9 B8 A8 B6 B7 A7 "
-     "A5 B5 C5 A4 B4 A3 A2 B3 A1 B2 C2 B1 C1 D2 D1 E3 - - E11 G9 G11",
+     "A5 B5 C5 A4 B4 A3 A2 B3 A1 B2 C2 B1 C1 D2 D1 E3 - - E11 G9 G11 E10 C7 A6 E2",
      {0, 0},
-     {66, 63, 62}},
+     {66, 63, 62},
+     {0, 0, 0, 0, 67, 84, 2, 19}},
     {133,
      15,
      19,
@@ -51,9 +56,10 @@ static const package_t packages[] = {
      "F13 F12 E14 D14 E13 C14 D13 E12 B14 C13 D12 A14 C12 A13 B12 C11 A12 B11 "
      "A11 C10 B10 A10 C9 B9 "
      "B6 C6 A5 A4 B5 A3 B4 C5 A2 B3 C4 A1 C3 B1 C2 D3 C1 D2 D1 E3 E2 E1 F3 "
-     "F2 N13 B7 G14 H13 H14",
+     "F2 N13 B7 G14 H13 H14 P7 P9 F14 A9 A8 A7 A6 F1",
      {64, 114},
-     {83, 80, 79}}};
+     {83, 80, 79},
+     {0, 0, 47, 0, 51, 0, 84, 110, 111, 115, 116, 14}}};
 
 typedef struct {
     const char *name;
@@ -121,26 +127,35 @@ static unsigned pad(const package_t *p, unsigned io)
 
 void lsi_ball(const char *name, unsigned pin, char *ball, size_t size)
 {
+    if (lsi2_known(name)) {
+        lsi2_ball(name, pin, ball, size);
+        return;
+    }
     const part_t *d = identify(name);
     if (!d) return;
     const package_t *p = packages + d->package;
     const char *s = p->balls;
     if (!s) return;
-    unsigned pads = 2 * d->blocks;
-    for (unsigned k = 0; k < pads + 7 && *s; k++) {
+    unsigned pads = 2 * d->blocks, next = 0;
+    for (unsigned k = 0; *s; k++) {
         size_t n = strcspn(s, " ");
-        unsigned at;
+        unsigned at = 0;
         if (k == 0) at = p->clock;
         else if (k == 1) at = p->reset;
         else if (k - 2 < pads) at = pad(p, k - 2);
-        else {
+        else if (k - 2 - pads < 5) {
             unsigned j = k - 2 - pads;  /* GOE0, GOE1, then Y1 to Y3 */
             at = j < 2 ? p->goe[j] : p->y[j - 2];
+        } else {
+            while (next < 12 && !p->in[next])
+                next++;
+            if (next < 12) at = p->in[next++];
         }
         if (pin == at) {
             snprintf(ball, size, "%.*s", (int)n, s);
             return;
         }
+        if (!s[n]) break;
         s += n + 1;
     }
 }
@@ -157,6 +172,7 @@ void lsi_devices(FILE *out)
         fprintf(out, "%s\t%u\t%u\tdecode,step,export\n", d->name, packages[d->package].count,
                 rows(d) * 10 * d->blocks);
     }
+    lsi2_devices(out);
 }
 
 typedef struct {
@@ -167,6 +183,7 @@ typedef struct {
     int enhanced, dense;
     unsigned reset;         /* the global reset pin, 0 when Y1 is a clock */
     unsigned pending[192], count, cell[192], source[48][16], stored[96], storage[96], nstorage;
+    unsigned bypass[96], nbypass;   /* pins of outputs that bypass the routing pool */
 } array_t;
 
 /* JEDEC sweeps the even columns right to left before the odd ones. */
@@ -403,16 +420,20 @@ static void storage(array_t *a, unsigned entry)
 static unsigned input(array_t *a, unsigned g, unsigned k)
 {
     if (k >= 16) {
-        /* The last two inputs can bypass the routing pool. */
+        /* The last two inputs can bypass the routing pool: an output
+         * of the GLB, or with code 0 a dedicated input of the megablock,
+         * IN 2m to input 16 and IN 2m+1 to input 17 of megablock m. */
+        unsigned v;
         if (a->enhanced) {
-            unsigned v = field(a, g, 3, k == 16 ? 15 : 3, 2);
-            if (k == 16 && v) return cell(a, 4 * g + v % 3);
-            if (k == 17 && (v == 1 || v == 2)) return cell(a, 4 * g + 1 + v);
+            v = field(a, g, 3, k == 16 ? 15 : 3, 2);
+            if (v) return cell(a, 4 * g + (k == 16 ? v % 3 : 1 + v % 3));
         } else {
-            unsigned v = k == 16 ? 2 * bit(a, g, 2, 19) + bit(a, g, 2, 18) : field(a, g, 2, 0, 2);
-            if ((k == 16 && v) || (k == 17 && v == 3)) return cell(a, 4 * g + v - 1 + (k == 17));
+            v = k == 16 ? 2 * bit(a, g, 2, 19) + bit(a, g, 2, 18) : field(a, g, 2, 0, 2);
+            if (v) return cell(a, 4 * g + v - (k == 16));
         }
-        bad("unverified ispLSI dedicated input selection");
+        unsigned line = 2 * (g / 8) + (k == 17);
+        if (line >= 12 || !a->package->in[line]) bad("unverified ispLSI dedicated input selection");
+        return pin(a, a->package->in[line], 0);
     }
     unsigned src = a->source[g][k];
     if (!src) bad("unrouted ispLSI product input");
@@ -645,7 +666,7 @@ static void outputs(array_t *a)
 {
     for (unsigned io = 0; io < 2 * a->blocks; io++) {
         unsigned g = io / 2, x = lane(a, io), mb = g & ~7u, source = 0, line = 8;
-        int enabled, invert, polarity, global = 0;
+        int enabled, invert, polarity, global = 0, bypass = 0;
         if (a->enhanced) {
             unsigned start = 10 * x, select = field(a, g, 1, start, 8);
             if (!bit(a, g, 2, start)) bad("unsupported ispLSI E output enable");
@@ -661,15 +682,17 @@ static void outputs(array_t *a)
             if (bit(a, g, 1, x ? 18 : 1) && bit(a, g, 0, x ? 17 : 2))
                 bad("unsupported ispLSI output enable");
             if (!bit(a, g, 0, x ? 17 : 2)) line = bit(a, g, 1, x ? 18 : 1);
-            /* The C die sets a second fuse for the upper product line;
-             * without it the line is a global enable pin. */
+            /* The C die sets a second fuse for a product line of
+             * either half; without it the line is a global enable pin. */
             if (a->dense && bit(a, g, 1, 19 * x)) {
-                if (line != 1) bad("unsupported ispLSI output enable");
+                if (line == 8) bad("unsupported ispLSI output enable");
             } else if (a->dense && line != 8)
                 global = 1;
             polarity = bit(a, g, 0, x ? 18 : 1);
             invert = !bit(a, g, a->blocks == 32 ? 0 : 2, a->blocks == 32 ? 6 + x : x ? 11 : 8);
-            if (bit(a, g, 2, x ? 10 : 9) || (a->blocks == 32 && !bit(a, g, 2, x ? 11 : 8)))
+            /* The C die can bypass the output routing pool. */
+            bypass = bit(a, g, 2, x ? 10 : 9);
+            if ((bypass && !a->dense) || (a->blocks == 32 && !bit(a, g, 2, x ? 11 : 8)))
                 bad("unsupported ispLSI output mode");
         }
         /* A fixed enable is on when its fuse is programmed. A product
@@ -681,6 +704,14 @@ static void outputs(array_t *a)
             if (fuse) continue;
             if (source) bad("multiple ispLSI routes to one pad");
             source = 1 + 4 * (mb + j) + io % 4;
+        }
+        if (bypass) {
+            /* Cells 2j and 2j+1 of a megablock take outputs 2 and 3 of
+             * GLB j when j is even, outputs 0 and 1 when j is odd. */
+            unsigned c = io % 16, j = c / 2;
+            if (source) bad("ispLSI output route and bypass disagree");
+            source = 1 + 4 * (mb + j) + (j & 1 ? 0 : 2) + (c & 1);
+            if (enabled) a->bypass[a->nbypass++] = pad(a->package, io);
         }
         if (enabled != (source != 0)) bad("ispLSI output route and enable disagree");
         if (!enabled) continue;
@@ -750,17 +781,32 @@ static void electrical(array_t *a)
 enum { LSI_PADS = 160 };
 static struct {
     int active, has_y1, y1_reset, y2_input, has_slew;
-    unsigned npads, pin[LSI_PADS];
+    unsigned npads, pin[LSI_PADS], nbypass, bypass[96];
     unsigned char pull[LSI_PADS], output[LSI_PADS], slow[LSI_PADS];
 } g_lsi;
 
-void lsi_reset(void) { g_lsi.active = 0; }
+void lsi_reset(void)
+{
+    g_lsi.active = 0;
+    lsi2_reset();
+}
 
-int lsi_active(void) { return g_lsi.active; }
+int lsi_active(void) { return g_lsi.active || lsi2_active(); }
+
+int lsi_bypass_pin(unsigned pin)
+{
+    for (unsigned i = 0; g_lsi.active && i < g_lsi.nbypass; i++)
+        if (g_lsi.bypass[i] == pin) return 1;
+    return 0;
+}
 
 void lsi_options(sim_options_t *o)
 {
     char key[40];
+    if (lsi2_active()) {
+        lsi2_options(o);
+        return;
+    }
     snprintf(o->family, sizeof(o->family), "isplsi");
     if (g_lsi.has_y1) {
         sim_option_add(o, "y1-reset", "%s", g_lsi.y1_reset ? "on" : "off");
@@ -777,11 +823,14 @@ void lsi_options(sim_options_t *o)
 
 static void remember(const array_t *a)
 {
+    lsi2_reset();
     memset(&g_lsi, 0, sizeof(g_lsi));
     g_lsi.active = 1;
     g_lsi.has_y1 = a->blocks == 16;
     g_lsi.y1_reset = a->reset != 0;
     g_lsi.has_slew = a->enhanced;
+    g_lsi.nbypass = a->nbypass;
+    memcpy(g_lsi.bypass, a->bypass, sizeof(g_lsi.bypass));
     for (unsigned i = 0; i < a->e->nsignals && g_lsi.npads < LSI_PADS; i++) {
         const sim_eq_signal_t *s = &a->e->signals[i];
         if (!s->pin || (s->role != SIM_EQ_INPUT && s->role != SIM_EQ_OUTPUT) || s->pin == a->reset) continue;
@@ -802,6 +851,8 @@ static void remember(const array_t *a)
 int lsi_decode(sim_equations_t *e, const char *device, const char *description,
                const unsigned char *bits, unsigned count, unsigned pins, int protected_map)
 {
+    int found = lsi2_decode(e, device, description, bits, count, pins, protected_map);
+    if (found) return found;
     const part_t *d = identify(device);
     for (const char *line = description; line && *line;) {
         const char *s = line + strspn(line, " \t");

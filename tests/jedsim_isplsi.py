@@ -7,6 +7,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import jedsim_isplsi2000  # noqa: E402
+
 # Device ordering code, package positions for D, clock, reset and Q.
 CASES = {
     '1016-60LJ44': (32, 11, 35, 15), '1016-60LH44/883': (32, 11, 35, 15),
@@ -165,6 +168,12 @@ def image(part, bits):
 
 
 def images():
+    """The register maps of the 1000 parts, then one of each 2000 die."""
+    yield from images1000()
+    yield from jedsim_isplsi2000.images()
+
+
+def images1000():
     for part, pins in CASES.items():
         Path('lsi.jed').write_bytes(image(part, register(part)))
         name = 'isplsi' + (part.split('-')[0] + 'L' + part.split('L')[1]).lower()
@@ -186,7 +195,7 @@ def check(tool):
 
     listed = subprocess.check_output([tool, '--devices'], text=True)
     found = set()
-    for part, (name, meta) in zip(CASES, images()):
+    for part, (name, meta) in zip(CASES, images1000()):
         found.add(name)
         data = Path('lsi.jed').read_bytes()
         model = graph(data, '--strict')
@@ -200,7 +209,7 @@ def check(tool):
         graph(data.replace(b'G0', b'QP1'), error='package mismatch')
         graph(data, '-d', 'isplsi1016lj44' if name.endswith('lt44') else 'isplsi1016lt44',
               error='disagree')
-    assert found == {r.split()[0] for r in listed.splitlines() if r.startswith('isplsi')}
+    assert found == {r.split()[0] for r in listed.splitlines() if r.startswith('isplsi1')}
     part = next(iter(CASES))
     bits = register(part)
     bits[46*160+151] = 49
@@ -238,6 +247,26 @@ def check(tool):
     model = graph(image('1048C-50LG133/883', bits))
     assert {p['ball'] for p in model['ports'] if p['read']} == {'G1', 'H1', 'M4', 'N13'}
     graph(image('1016E-80LJ44', enable('1016E-80LJ44', 5)), error='E output enable')
+    # With its second fuse set the C die takes the product line of
+    # either half: line 0 is product 19 of A0 to A3, line 1 of A4 to A7.
+    for line in (0, 1):
+        bits = enable('1048C-50LQ128', line)
+        setter('1048C-50LQ128', bits)(0, 1, 0, 1)
+        if line:
+            graph(image('1048C-50LQ128', bits), error='missing ispLSI output enable product')
+        else:
+            assert '!P21.oe  =>\n    P37\n' in text('1048C-50LQ128', bits)
+    # The C die can bypass the output routing pool: cells 2j and 2j+1
+    # of a megablock take outputs 2 and 3 of GLB j (j even).
+    bits = register('1048C-50LQ128')
+    set_bit = setter('1048C-50LQ128', bits)
+    set_bit(0, 2, 9, 1)
+    graph(image('1048C-50LQ128', bits), error='route and bypass disagree')
+    set_bit(0, 1, 17, 1)
+    assert 'P21  =>\n    GLBA0Q2\n' in text('1048C-50LQ128', bits)
+    bits = register('1048-50LQ120')
+    setter('1048-50LQ120', bits)(0, 2, 9, 1)
+    graph(image('1048-50LQ120', bits), error='unsupported ispLSI output mode')
 
     # The 1016 I/O cells can register or latch their pads.
     part = '1016-60LJ44'

@@ -2,6 +2,7 @@
  * Boolean source profiles. Keep storage separate from the pad so that a
  * disabled driver cannot turn register feedback into an input reference.
  */
+#include "../isplsi.h"
 #include "graph.h"
 #include <string.h>
 
@@ -49,6 +50,15 @@ static void declarations(FILE *out, const graph_t *g, enum language lang, int is
             if (p->termination == 2) fprintf(out, "  PLSI property 'PULLUP %s';\n", p->name);
             if (p->slow) fprintf(out, "  PLSI property 'SLOWSLEW %s';\n", p->name);
         }
+    }
+    if (lang == ABEL && isplever && !strncmp(g->device, "isplsi", 6)) {
+        /* Fitter attributes: open drain of the ispLSI 2000, which the
+         * fitter sets for the whole device (the project's options.par
+         * carries it too), and the routing pool bypass of the 1048C. */
+        if (lsi2_drain_marked()) fputs("  PLSI PROPERTY 'OPENDRAIN ON';\n", out);
+        for (unsigned i = 1; i <= g->npins; i++)
+            if (g->pins[i].output && lsi_bypass_pin(i))
+                fprintf(out, "  PLSI PROPERTY 'CRIT %s';\n", g->pins[i].name);
     }
     if (lang == AHDL) fputs(")\nVARIABLE\n", out);
     if (lang == AHDL || lang == ABEL || lang == PLUSASM) {
@@ -189,6 +199,9 @@ int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, 
         }
         fprintf(out, "%s\n", s->end);
     }
+    /* With the ispLSI 2000 device-wide open-drain option the pads
+     * themselves drive low only. */
+    int native_drain = lang == ABEL && isplever && !strncmp(g->device, "isplsi", 6) && lsi2_drain_marked();
     for (unsigned i = 1; i <= g->npins; i++) {
         const pad_t *p = &g->pins[i];
         if (!p->output) continue;
@@ -199,10 +212,10 @@ int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, 
                     p->name, i, i, p->drive, i, p->enable);
         } else {
             fprintf(out, "  %s = n%u%s\n", p->name, p->drive, s->end);
-            if (p->enable == 1 && !p->drain) continue;
+            if (p->enable == 1 && (!p->drain || native_drain)) continue;
             fprintf(out, "  %s.%s = n%u", p->name, lang == PLUSASM ? "TRST" : "oe", p->enable);
         }
-        if (p->drain) fprintf(out, " %s %sn%u", s->product, s->inv, p->drive);
+        if (p->drain && !native_drain) fprintf(out, " %s %sn%u", s->product, s->inv, p->drive);
         fprintf(out, "%s\n", s->end);
     }
     if (lang == AHDL) fputs("END;\n", out);

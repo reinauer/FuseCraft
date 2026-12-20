@@ -141,6 +141,7 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/flash370.c
     src/sim/ultra37k.c
     src/sim/isplsi.c
+    src/sim/isplsi2000.c
     src/sim/xc7300.c
     src/sim/max5000.c
     src/sim/max5lab.c
@@ -214,6 +215,17 @@ add_custom_command(OUTPUT "${ULTRA37K_HEADER}"
         "${ULTRA37K_DIR}/c37128.map" "${ULTRA37K_DIR}/c37192.map" "${ULTRA37K_DIR}/c37256.map"
         "${ULTRA37K_DIR}/c37384.map" "${ULTRA37K_DIR}/c37512.map" "${ULTRA37K_DIR}/packages.txt"
     VERBATIM)
+set(ISPLSI2000_DIR "${CMAKE_CURRENT_SOURCE_DIR}/devices/readback/isplsi2000")
+set(ISPLSI2000_HEADER "${CMAKE_CURRENT_BINARY_DIR}/isplsi2000_data.h")
+set(ISPLSI2000_MAPS)
+foreach(die 2032 2032e 2064 2064e 2064v44 2096 2096e 2128 2128e 2128v100 2128v84 2192v)
+    list(APPEND ISPLSI2000_MAPS "${ISPLSI2000_DIR}/${die}.map")
+endforeach()
+add_custom_command(OUTPUT "${ISPLSI2000_HEADER}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/isplsi2000.py"
+        "${ISPLSI2000_DIR}" "${ISPLSI2000_HEADER}"
+    DEPENDS tools/isplsi2000.py ${ISPLSI2000_MAPS} "${ISPLSI2000_DIR}/packages.txt"
+    VERBATIM)
 set(CR2_DATABASE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/prjcombine/coolrunner2.txt")
 set(CR2_HEADER "${CMAKE_CURRENT_BINARY_DIR}/coolrunner2_data.h")
 add_custom_command(OUTPUT "${CR2_HEADER}"
@@ -229,7 +241,7 @@ add_custom_command(OUTPUT "${SIM_VALIDATE_SCRIPT}"
         sim_validate_script
     DEPENDS tools/embed_text.py src/sim/export/validate.py
     VERBATIM)
-target_sources(cupl_phases PRIVATE "${FLASH370_HEADER}" "${ULTRA37K_HEADER}" "${CR2_HEADER}" "${SIM_VALIDATE_SCRIPT}")
+target_sources(cupl_phases PRIVATE "${FLASH370_HEADER}" "${ULTRA37K_HEADER}" "${ISPLSI2000_HEADER}" "${CR2_HEADER}" "${SIM_VALIDATE_SCRIPT}")
 target_include_directories(cupl_phases PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 if(CMAKE_LIBRARY_ARCHITECTURE)
     set_property(SOURCE src/cupl/rtl_input.c APPEND PROPERTY COMPILE_DEFINITIONS
@@ -2119,6 +2131,8 @@ if(Python3_EXECUTABLE)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_xepld.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_isplsi COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_isplsi.py" "$<TARGET_FILE:jedsim>")
+    add_test(NAME jedsim_isplsi2000 COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_isplsi2000.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_cr2 COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_cr2.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_flash370 COMMAND "${Python3_EXECUTABLE}" -B

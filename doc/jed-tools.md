@@ -2012,7 +2012,7 @@ These are functional readback paths. The reader does not recover all
 programming options.
 
 For Classic, MAX 5000, MAX 7000, MAX 9000, GAL6001,
-MAPL, XEPLD, ispLSI 1000, FLASH370, Ultra37000 and CoolRunner-II, `csim -fl DEVICE board`
+MAPL, XEPLD, ispLSI 1000 and 2000, FLASH370, Ultra37000 and CoolRunner-II, `csim -fl DEVICE board`
 runs `board.si` against `board.jed` using the same graph as `jedsim`.
 List all required inputs in ORDER. Undriven input pins start unknown.
 Use physical P numbers or `BALL_` coordinates for a grid package.
@@ -2302,6 +2302,35 @@ only. Slew has no logic model.
 Use portable source profiles. The external fitter and placement
 constraints are separate from readback.
 
+### Lattice ispLSI 2000 readback
+
+The 2032, 2064, 2096, 2128 and 2192 and their A, E, VE and VL parts
+load like the 1000 family, from the `PART NAME` header
+(`ispLSI2032A-110LJ44`) or `-d` (`isplsi2032alj44`); `jedsim
+--devices` lists every part and package.
+
+```sh
+jedsim -d ispLSI2064VE-100LT100 --formats board.jed
+jedsim --equations --format=verilog board.jed
+```
+
+Readback covers the routing pool, the four-product fast path, the
+product steering and sum sharing, XOR with a product or with another
+sum, combinational and registered outputs on Y0, Y1, Y2 or a product
+clock, the clear from the reset pin or a product, the dedicated
+inputs, output enables (always, GOE0, GOE1 or a megablock product)
+with either output polarity, pull-ups, the slew rate and open drain
+on the packages that have it (the 2128E LT176 and the VE and VL 2128
+in 160-, 176- and 208-pin packages and the 2192 BGA). An open-drain
+pad drives low only; graph JSON marks it `"open_drain": 1`, and HDL
+exports keep the pad's enable and data. Drive the active-low reset
+high during normal operation; the 2032 and the 44-pin 2064 use Y1 as
+the reset pin unless the map makes Y1 a clock (`Y1_AS_RESET OFF`),
+when the device has no reset. The fitter leaves the reset pin's
+pull-up fuse intact whatever its option, so jedsim gives the reset
+pin no pull-up. Fuses the layout does not name, codes not seen in a
+fit, security and signature fields cause an error.
+
 ### Cypress FLASH370 readback
 
 Use the package from the device marking when the JEDEC header has no
@@ -2431,7 +2460,7 @@ family of the map selects the target:
 | ispMACH 4000 V, B, C, ZC and ZE parts (any package) with `--format=abel` | ispLEVER Classic 2.1, ABEL with an `.lct` constraint file |
 | XC9500, XC9500XL | Xilinx ISE, VHDL (`--format=verilog` for Verilog) |
 | MAX 5000, MAX 9000, classic EPLDs (EP600 to EP1810) without a CUPL entry, and classic EPLDs or MAX 7000 with `--format=ahdl` | MAX+PLUS II 10.2, AHDL with an ACF |
-| ispLSI 1000, 1000E, 1048C | ispLEVER Classic 2.1, ABEL with an `.xpn` pin file |
+| ispLSI 1000, 1000E, 1048C, 2000, 2000A, 2000E, 2000VE, 2000VL | ispLEVER Classic 2.1, ABEL with an `.xpn` pin file |
 | XC7318, XC7336, XC7354 (PC44, PC68), XC7372, XC73108 | XACT 6.0.1, PLUSASM with the pins locked in the source and a VMF for XACT 5.0 |
 | GAL, PAL and other maps that export as native CUPL | CUPL, compiled by `cupl -jxm1` and checked by `csim -f` with test vectors |
 | any other (FLASH370, Ultra37000, XC7354 PC84, XC7236A, CoolRunner-II, ATF150x BE) | refused; export HDL with `--equations --format=vhdl --profile=portable` |
@@ -2852,7 +2881,7 @@ jedsim --project recovered design.jed
 jedsim --project recovered --format=abel lc4064v.jed
 ```
 
-ispLSI 1000, 1000E and 1048C maps become ispLEVER Classic 2.1 projects:
+ispLSI 1000, 1000E, 1048C and 2000 maps become ispLEVER Classic 2.1 projects:
 
 - `recovered.abl`, the logic in portable ABEL; its pins carry no
   numbers. An I/O cell latch of a pad stays a latch (`q := pad;` with
@@ -2863,8 +2892,16 @@ ispLSI 1000, 1000E and 1048C maps become ispLEVER Classic 2.1 projects:
   pad (a pin number, or a ball on the grid arrays);
 - `options.par`, the device options of the fitter: the part, Y1 as the
   reset pin and `ISP_EXCEPT_Y2` when the Y2 pin (also the ISP clock) is
-  an input (ispLSI 1016), the pull-ups, the slew rate (ispLSI 1000E)
-  and security.
+  an input (ispLSI 1016), the pull-ups, the slew rate (ispLSI 1000E
+  and 2000), open drain (ispLSI 2000) and security. The fitter sets
+  open drain for the whole device, on every I/O cell in use: a map
+  whose used pads are all open drain gets `OPENDRAIN ON` in
+  `options.par` and `PLSI PROPERTY 'OPENDRAIN ON';` in `recovered.abl`;
+  in any other map an open-drain pad is written as an output enable
+  that drives low only, and the pad setting is listed as not carried.
+  Outputs that bypass the routing pool (ispLSI 1048C) get
+  `PLSI PROPERTY 'CRIT pin';`. Per-pin `PLSI PROPERTY` pull-up, slew
+  and open-drain lines change no fuse.
 
 The part (`ispLSI1016-60LJ44`) comes from `-d` or the PART NAME of the
 JEDEC header; without a speed grade, the project uses the slowest and
