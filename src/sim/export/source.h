@@ -12,6 +12,11 @@
 int eq_write_palasm(FILE *out, const sim_equations_t *e, char *error, size_t size);
 int eq_write_abel(FILE *out, const sim_equations_t *e, const char *library, char *error,
                   size_t size);
+/* ABEL-HDL for ispLEVER Classic's compiler (an ispMACH 4000 project):
+ * no device statement and no pin or node numbers. */
+int eq_write_abel_isplever(FILE *out, const sim_equations_t *e, char *error, size_t size);
+/* The ABEL-HDL name of a signal: '_' added to a keyword. */
+void eq_abel_name(const char *name, char *out, size_t size);
 
 /* Helpers shared by the writers (palasm.c). */
 /* A control at its default (enabled, no reset, no preset), or an equation

@@ -2210,6 +2210,7 @@ family of the map selects the target:
 | MAX 7000 parts with a CUPL entry | CUPL, fitted by `cupl -jxm1` and `max7fit` |
 | MAX 7000 parts without a CUPL entry (EPM7160S, EPM7192S, EPM7256, EPM7512), or any MAX 7000 part with `--format=vhdl` or `--format=verilog` | Quartus II 13.0, VHDL (`--format=verilog` for Verilog) |
 | ispMACH 4000 parts with a CUPL entry | CUPL, fitted by `cupl -jxm1`, then `machfitr` with `recovered.lci` |
+| ispMACH 4000 V, B, C, ZC and ZE parts (any package) with `--format=abel` | ispLEVER Classic 2.1, ABEL with an `.lct` constraint file |
 | XC9500, XC9500XL | Xilinx ISE, VHDL (`--format=verilog` for Verilog) |
 | MAX 5000, MAX 9000, classic EPLDs (EP600 to EP1810) without a CUPL entry, and classic EPLDs or MAX 7000 with `--format=ahdl` | MAX+PLUS II 10.2, AHDL with an ACF |
 | ispLSI 1000, 1000E, 1048C | ispLEVER Classic 2.1, ABEL with an `.xpn` pin file |
@@ -2391,8 +2392,10 @@ The zero hold time is `machfitr -sh`. machfitr starts every register
 low, so a register that powers up high (ispLEVER sets one for a preset)
 is written as an active-low node with the logic of its complement, as
 for MAX 7000; `jedsim --equations --pld` does the same. The ball grid
-packages have no CUPL entry, so the command refuses them. Export them with `--equations
---format=vhdl --profile=portable`.
+packages have no CUPL entry, so the command refuses them; write an
+ispLEVER Classic project for them with `--format=abel` (see
+[Recovering an ispLEVER Classic project](#recovering-an-isplever-classic-project)),
+or export them with `--equations --format=vhdl --profile=portable`.
 
 ### GAL and PAL projects
 
@@ -2616,6 +2619,7 @@ project.
 
 ```sh
 jedsim --project recovered design.jed
+jedsim --project recovered --format=abel lc4064v.jed
 ```
 
 ispLSI 1000, 1000E and 1048C maps become ispLEVER Classic 2.1 projects:
@@ -2645,6 +2649,42 @@ that runs the program named by its first argument in the current
 directory with the environment of an ispLEVER command prompt; `dpm` is
 the compiler of `ispcpld\bin`. Without ispLEVER Classic, the result is
 `INCONCLUSIVE: ispLEVER Classic not available`.
+
+With `--format=abel`, ispMACH 4000 maps of the V, B, C, ZC and ZE
+series (LC4032 to LC4512, every package) become ispLEVER Classic 2.1
+projects too:
+
+- `recovered.abl`, the logic in ABEL; its pins carry no numbers and it
+  names no device. The cell has no inverter after the register, so a
+  register that `jedsim --equations` names active low (a pin register
+  that powers up high) is written by the level of its pin: its data and
+  every read inverted, its reset and preset swapped and its power-up
+  level inverted;
+- `recovered.lct`, the constraint file of the project: the part
+  (`[Device]`) and the parent constraint file of its family
+  (`[Revision]`, such as `lc4k64v.lci`, which the fitter needs to place
+  the logic as ispLEVER does), the zero hold time and security
+  (`[Global Constraints]`), a location for each used pin (a pin number,
+  or a ball on the grid arrays), the power-up level of each register
+  (`[Register Powerup]`), the termination (`[Pullup]`, of all pins, or
+  on the ZE of each pin), the slew rate (`[SLEWRATE]`) and the input
+  threshold and open drain (`[IO TYPES]`: `LVCMOS33` for the high
+  threshold, `LVCMOS18` for the low one, with `_OD` for open drain).
+
+The part (`LC4064V-75T100C`) comes from `-d` or the DEVICE NAME of the
+map; without a speed grade, the project uses the slowest commercial one
+(75, or 7 on the ZE) and `project.json` warns about it. The speed grade
+and temperature range do not change the fuses. The LA automotive parts
+and maps that use the ZE oscillator are refused.
+
+`validate.py` runs the steps of the ispLEVER Classic project navigator
+for an ABEL source of the family: `ahdl2blf`, `mblifopt`, `mblflink`,
+`impsrc` (which reads `recovered.lct`), then `abelvci` and the step it
+writes options for, three times (`mblifopt`, `mdiofft`, `prefit`), and
+the fitter `lpf4k` with the device template of the part (such as
+`m4s_64_64` for a 64-cell V, B or C part with 64 I/O pins), which
+writes `recovered.jed`. These are programs of `ispcpld\bin`. Logic
+placement is not preserved. Check timing separately.
 
 ### Recovering an XACT project
 

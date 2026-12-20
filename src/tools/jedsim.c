@@ -83,8 +83,9 @@ static void usage(FILE *out)
                  "  without a CUPL entry, or with --format=vhdl or verilog, become\n"
                  "  Quartus II 13.0 projects. MAX 5000 and MAX 9000 maps, and MAX 7000\n"
                  "  and classic EPLD maps with --format=ahdl, become MAX+PLUS II AHDL\n"
-                 "  projects, ispLSI 1000 maps ispLEVER Classic ABEL projects and XC7300\n"
-                 "  maps XACT 6.0.1 PLUSASM projects.\n"
+                 "  projects, ispLSI 1000 maps, and ispMACH 4000 maps with --format=abel,\n"
+                 "  ispLEVER Classic ABEL projects, and XC7300 maps XACT 6.0.1 PLUSASM\n"
+                 "  projects.\n"
                  "  The directory also receives the original map and validate.py, which\n"
                  "  rebuilds the design and proves it equal to the original. --validate\n"
                  "  runs that check at once.\n"
@@ -793,6 +794,8 @@ static int write_project(const char *project, const char *path, const char *libr
     } else if (quartus) {
         ok = sim_quartus_project(project, path, library, device, flags, pins, !verilog, &env,
                                  message, sizeof(message));
+    } else if (!strcmp(family, "ispmach4000") && target && !strcmp(target, "abel-native")) {
+        ok = sim_isplever4k_project(project, path, library, device, flags, pins, &env, message, sizeof(message));
     } else if (!strcmp(family, "atf150x") || !strcmp(family, "max7000") || !strcmp(family, "ispmach4000")) {
         if (target && strcmp(target, "cupl") && family[0] == 'm') {
             fprintf(stderr, "jedsim: %s: a MAX 7000 project is a CUPL project, or a Quartus II project "
@@ -800,8 +803,11 @@ static int write_project(const char *project, const char *path, const char *libr
             return EXIT_ERROR;
         }
         if (target && strcmp(target, "cupl")) {
-            fprintf(stderr, "jedsim: %s: an %s project is a CUPL project; omit --format\n", path,
-                    family[0] == 'a' ? "ATF150x" : "ispMACH 4000");
+            if (family[0] == 'a')
+                fprintf(stderr, "jedsim: %s: an ATF150x project is a CUPL project; omit --format\n", path);
+            else
+                fprintf(stderr, "jedsim: %s: an ispMACH 4000 project is a CUPL project, or an ispLEVER "
+                                "Classic ABEL project with --format=abel\n", path);
             return EXIT_ERROR;
         }
         ok = sim_cupl_project(project, path, library, device, flags, pins, &env, message, sizeof(message));

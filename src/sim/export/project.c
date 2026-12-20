@@ -15,6 +15,8 @@
 #include "jedread.h"
 #include "max7.h"
 #include "pof.h"
+#include "source.h"
+#include "../lc4k/lc4k_dev.h"
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -151,7 +153,7 @@ static void json_list(FILE *out, const char *const *items)
 /* What project.json says. Steps are NULL-terminated argument vectors
  * that validate.py runs in the project directory; "{library}" stands
  * for -u LIBRARY when jedsim had one. */
-enum { MAX_STEPS = 8, MAX_NOTES = 6 };
+enum { MAX_STEPS = 12, MAX_NOTES = 6 };
 typedef struct {
     const char *device, *part, *target, *tool, *toolchain, *source, *constraints, *original, *output;
     const char *command, *profile;
@@ -1511,6 +1513,338 @@ int sim_xepld_project(const char *dest, const char *path, const char *library,
     m.original = original;
     if (ok) ok = write_script(&stage) && write_manifest(&stage, &m, &options, env);
     ok = stage_close(&stage, dest, ok, error, size);
+    sim_options_free(&options);
+    return ok;
+}
+
+/* ---- ispMACH 4000: an ispLEVER Classic ABEL project ---- */
+
+/* The ispLEVER Classic part of an ispMACH 4000 device and package, the
+ * fitter's device template and the parent constraint file. The part
+ * number takes its speed grade and temperature range from the first of
+ * names (-d, then the part the map names) that is this device and
+ * package, else the slowest commercial grade, which *named reports. */
+typedef struct {
+    char part[40], type[16], package[16], speed[8], condition[8], template_[24], parent[24];
+} lc4k_isplever_t;
+
+static int lc4k_isplever(const Lc4kDevice *d, const Lc4kPackage *p, const char *const names[2],
+                         lc4k_isplever_t *out, int *named)
+{
+    static const char *const series[][3] = {
+        [LC4K_SERIES_V] = {"m4s", "v", "75"}, [LC4K_SERIES_B] = {"m4s", "b", "75"},
+        [LC4K_SERIES_C] = {"m4s", "c", "75"}, [LC4K_SERIES_ZC] = {"m4z", "c", "75"},
+        [LC4K_SERIES_ZE] = {"m4e", "e", "7"}
+    };
+    static const char *const kinds[][3] = {
+        {"tq", "TQFP", ""}, {"cs", "csBGA", "s"}, {"uc", "ucBGA", "u"}, {"fp", "fpBGA", "f"},
+        {"ft", "ftBGA", "f"}, {"ca", "caBGA", "c"}
+    };
+    const char *kind = NULL, *letter = NULL;
+    if (strncmp(d->name, "LC", 2) || d->series < 0 || d->series > LC4K_SERIES_ZE) return 0;
+    for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++)
+        if (!strncmp(p->name, kinds[i][0], 2)) {
+            kind = kinds[i][1];
+            letter = kinds[i][2];
+        }
+    if (!kind) return 0;
+    /* The template counts the I/O cells whose output the package bonds
+     * (ispLEVER names the 56-ball LC4064ZC template by 32 of them). */
+    int cells = d->die->n_glbs * 16, io = 0;
+    for (int i = 0; i < p->n_pins; i++) io += p->pins[i].kind == LC4K_PAD_IO && !p->pins[i].input_only;
+    if (d->series == LC4K_SERIES_ZC && cells == 64 && !strcmp(p->name, "cs56")) io = 32;
+    snprintf(out->template_, sizeof(out->template_), "%s_%d_%d%s", series[d->series][0], cells, io, letter);
+    snprintf(out->parent, sizeof(out->parent), "lc4k%d%s.lci", cells, series[d->series][1]);
+    snprintf(out->type, sizeof(out->type), "%s", d->name);
+    snprintf(out->package, sizeof(out->package), "%d%s", p->n_pins, kind);
+    /* the rest of a part number after the speed grade: "T44", "TN100",
+     * "F256A", then C, I or E */
+    char tail[24];
+    snprintf(tail, sizeof(tail), "%s%s%d%s", p->code, d->series == LC4K_SERIES_ZE ? "N" : "", p->n_pins,
+             p->suffix);
+    snprintf(out->speed, sizeof(out->speed), "%s", series[d->series][2]);
+    snprintf(out->condition, sizeof(out->condition), "C");
+    *named = 0;
+    size_t n = strlen(d->name);
+    for (int k = 0; k < 2 && !*named; k++) {
+        const char *s = names[k];
+        if (!s || strncasecmp(s, d->name, n) || s[n] != '-') continue;
+        s += n + 1;
+        size_t digits = strspn(s, "0123456789");
+        if (!digits || digits > 2 || strncasecmp(s + digits, tail, strlen(tail))) continue;
+        const char *c = s + digits + strlen(tail);
+        if (strlen(c) != 1 || !strchr("CIEcie", *c)) continue;
+        snprintf(out->speed, sizeof(out->speed), "%.*s", (int)digits, s);
+        out->condition[0] = (char)toupper((unsigned char)*c);
+        *named = 1;
+    }
+    snprintf(out->part, sizeof(out->part), "%s-%s%s%s", d->name, out->speed, tail, out->condition);
+    return 1;
+}
+
+/* The ABEL-HDL name of the signal on pin, "" for none. */
+static void lc4k_abel_pin(const sim_equations_t *e, unsigned pin, char *out, size_t size)
+{
+    const char *name = pin_signal(e, pin);
+    if (name) eq_abel_name(name, out, size);
+    else *out = '\0';
+}
+
+/* Pins of e whose option KIND has VALUE, as "VALUE = a, b;" (NULL out:
+ * only count them). */
+static unsigned lc4k_list(FILE *out, const sim_equations_t *e, sim_options_t *o, const char *kind,
+                          const char *value, const char *label)
+{
+    unsigned n = 0;
+    for (unsigned i = 0; i < o->count; i++) {
+        unsigned pin;
+        char what[24], name[48];
+        if (sscanf(o->items[i].key, "pin %u %23s", &pin, what) != 2 || strcmp(what, kind) ||
+            strcmp(o->items[i].value, value)) continue;
+        lc4k_abel_pin(e, pin, name, sizeof(name));
+        if (!*name) continue;
+        if (out) fprintf(out, "%s%s", n ? ", " : label, name);
+        o->items[i].carried = 1;
+        n++;
+    }
+    if (out && n) fputs(";\n", out);
+    return n;
+}
+
+/* recovered.lct: the part, the parent constraint file of its die, the
+ * pin locations and the pad settings and global options of the map. */
+static int lc4k_lct(FILE *out, const sim_equations_t *e, sim_options_t *o, const Lc4kPackage *p,
+                    const lc4k_isplever_t *part)
+{
+    static const char *const pulls[][2] = {
+        {"pull-up", "UP"}, {"pull-down", "DOWN"}, {"keeper", "HOLD"}, {"float", "OFF"}
+    };
+    char speed[8], name[48];
+    /* Grade 75 is 7.5 ns, 10 is 10 ns. */
+    const char *g = part->speed;
+    if (strlen(g) == 2 && g[0] != '1') snprintf(speed, sizeof(speed), "-%c.%c", g[0], g[1]);
+    else snprintf(speed, sizeof(speed), "-%s", g);
+    fprintf(out, "[Device]\nFamily = lc4k;\nPartNumber = %s;\nPackage = %s;\nPartType = %s;\nSpeed = %s;\n",
+            part->part, part->package, part->type, speed);
+    if (part->condition[0] != 'E')
+        fprintf(out, "Operating_condition = %s;\n", part->condition[0] == 'I' ? "IND" : "COM");
+    fprintf(out, "Status = Production;\n\n[Revision]\nParent = %s;\n\n", part->parent);
+    fprintf(out, "[Global Constraints]\nZero_hold_time = %s;\n", option_is(o, "zero-hold", "on") ? "Yes" : "No");
+    carry(o, "zero-hold");
+    if (sim_option_find(o, "security")) {
+        fprintf(out, "Security = %s;\n", option_is(o, "security", "on") ? "On" : "Off");
+        carry(o, "security");
+    }
+    fputs("\n[Location Assignments]\nlayer = OFF;\n", out);
+    for (unsigned pin = 1; pin <= e->npins && pin <= (unsigned)p->n_pins; pin++) {
+        lc4k_abel_pin(e, pin, name, sizeof(name));
+        if (*name) fprintf(out, "%s = pin, %s, -, -, -;\n", name, p->pins[pin - 1].name);
+    }
+    /* Power-up: the fitter picks a level for a register left to it. */
+    fputs("\n[Register Powerup]\n", out);
+    for (int level = 0; level < 2; level++) {
+        unsigned count = 0;
+        for (unsigned i = 0; i < e->nsignals; i++) {
+            const sim_eq_signal_t *s = &e->signals[i];
+            if (s->unused || s->ext[0] || !eq_source_storage(e, i) || s->initial != level) continue;
+            eq_abel_name(s->name, name, sizeof(name));
+            fprintf(out, "%s%s", count++ ? ", " : level ? "SET = " : "RESET = ", name);
+        }
+        if (count) fputs(";\n", out);
+    }
+    fputs("\n[Pullup]\n", out);
+    for (unsigned i = 0; i < o->count; i++)
+        for (size_t k = 0; k < sizeof(pulls) / sizeof(pulls[0]); k++)
+            if (!strcmp(o->items[i].key, "termination") && !strcmp(o->items[i].value, pulls[k][0])) {
+                fprintf(out, "Default = %s;\n", pulls[k][1]);
+                o->items[i].carried = 1;
+            }
+    /* The ZE terminates each pin. */
+    for (size_t k = 0; k < sizeof(pulls) / sizeof(pulls[0]); k++) {
+        char label[16];
+        snprintf(label, sizeof(label), "%s = ", pulls[k][1]);
+        lc4k_list(out, e, o, "termination", pulls[k][0], label);
+    }
+    fputs("\n[SLEWRATE]\nDefault = FAST;\n", out);
+    lc4k_list(out, e, o, "slew", "slow", "SLOW = ");
+    lc4k_list(out, e, o, "slew", "fast", "FAST = ");
+    /* The I/O type gives the input threshold (LVCMOS33 high, LVCMOS18
+     * low) and open drain (_OD). */
+    fputs("\n[IO TYPES]\nlayer = OFF;\n", out);
+    for (unsigned i = 0; i < o->count; i++) {
+        unsigned pin;
+        char what[24], key[40];
+        if (sscanf(o->items[i].key, "pin %u %23s", &pin, what) != 2 || strcmp(what, "threshold")) continue;
+        lc4k_abel_pin(e, pin, name, sizeof(name));
+        if (!*name) continue;
+        snprintf(key, sizeof(key), "pin %u open-drain", pin);
+        sim_option_t *drain = sim_option_find(o, key);
+        fprintf(out, "%s = LVCMOS%s%s, PIN, -, -;\n", name, strcmp(o->items[i].value, "low") ? "33" : "18",
+                drain && !strcmp(drain->value, "on") ? "_OD" : "");
+        o->items[i].carried = 1;
+        if (drain) drain->carried = 1;
+    }
+    return !ferror(out);
+}
+
+/* A register declared active low reads, in ABEL-HDL, the complement of
+ * its pin. An ispMACH 4000 cell drives the pin from the register, so
+ * name the register by its pin level instead: the data and every read
+ * inverted, the reset and preset swapped (the reset of the active-low
+ * name sets the pin) and the power-up level inverted: the reverse of
+ * the decoder, which names an unnamed pin register that powers up high
+ * this way. The clock and clock enable stay as they are. */
+static void lc4k_register_levels(sim_equations_t *e)
+{
+    for (unsigned s = 0; s < e->nsignals; s++) {
+        sim_eq_signal_t *sig = &e->signals[s];
+        if (!sig->low || sig->ext[0] || !eq_source_storage(e, s)) continue;
+        sig->low = 0;
+        sig->initial ^= 1;
+        for (unsigned i = 0; i < e->nequations; i++) {
+            sim_eq_equation_t *eq = &e->equations[i];
+            if (eq->signal == s) {
+                if (!strcmp(eq->ext, "d") || !strcmp(eq->ext, "t") || !strcmp(eq->ext, "l") || !eq->ext[0])
+                    eq->negated ^= 1;
+                else if (!strcmp(eq->ext, "ar"))
+                    memcpy(eq->ext, "ap", 3);
+                else if (!strcmp(eq->ext, "ap"))
+                    memcpy(eq->ext, "ar", 3);
+            }
+            for (unsigned g = 0; g < eq->ngroups; g++)
+                for (unsigned t = 0; t < eq->group[g].nterms; t++)
+                    for (unsigned k = 0; k < eq->group[g].terms[t].nliterals; k++)
+                        if (eq->group[g].terms[t].literals[k].signal == s)
+                            eq->group[g].terms[t].literals[k].negated ^= 1;
+        }
+    }
+}
+
+int sim_isplever4k_project(const char *dest, const char *path, const char *library,
+                           const char *device, unsigned flags, const char *pins,
+                           const sim_project_env_t *env, char *error, size_t size)
+{
+    static const char *const compile[] = {"ahdl2blf", "recovered.abl", "-mod", "recovered", "-ojhd", "compile",
+                                          "-def", "_AMDMACH_", "_MACH_", "_LSI5K_", "_LATTICE_", "_PLSI_",
+                                          "_MACH4ZE_", "-err", "automake.err", NULL};
+    static const char *const reduce[] = {"mblifopt", "recovered.bl0", "-collapse", "none", "-reduce", "none",
+                                         "-err", "automake.err", NULL};
+    static const char *const link[] = {"mblflink", "recovered.bl1", "-o", "recovered.bl2", "-omod", "recovered",
+                                       "-family", "-err", "automake.err", NULL};
+    static const char *const import[] = {"impsrc", "-prj", "recovered", "-lci", "recovered.lct", "-log",
+                                         "recovered.imp", "-err", "automake.err", "-tti", "recovered.bl2",
+                                         "-dir", ".", NULL};
+    static const char *const optimize_options[] = {"abelvci", "-vci", "recovered.lct", "-blifopt",
+                                                   "recovered.b2_", NULL};
+    static const char *const optimize[] = {"mblifopt", "recovered.bl2", "-sweep", "-mergefb", "-err",
+                                           "automake.err", "-o", "recovered.bl3", "@recovered.b2_", NULL};
+    static const char *const synthesis_options[] = {"abelvci", "-vci", "recovered.lct", "-dev", "lc4k",
+                                                    "-diofft", "recovered.d0", NULL};
+    static const char *const synthesis[] = {"mdiofft", "recovered.bl3", "-family", "AMDMACH", "-idev", "van",
+                                            "-o", "recovered.bl4", "-oxrf", "recovered.xrf", "-err",
+                                            "automake.err", "@recovered.d0", NULL};
+    static const char *const prefit_options[] = {"abelvci", "-vci", "recovered.lct", "-dev", "lc4k", "-prefit",
+                                                 "recovered.l0", NULL};
+    static const char *const prefit[] = {"prefit", "-blif", "-inp", "recovered.bl4", "-out", "recovered.bl5",
+                                         "-err", "automake.err", "-log", "recovered.log", "-mod", "recovered",
+                                         "@recovered.l0", "-sc", NULL};
+    lc4k_isplever_t part;
+    const char *fit[] = {"lpf4k", "-i", "recovered.bl5", "-lci", "recovered.lct", "-d", part.template_,
+                         "-lco", "recovered.lco", "-html_rpt", "-fti", "recovered.fti", "-fmt", "PLA",
+                         "-tto", "recovered.tt4", "-eqn", "recovered.eq3", "-tmv", "recovered.tmv", NULL};
+    stage_t stage;
+    sim_options_t options;
+    sim_equations_t e;
+    eq_metadata_t meta = {0};
+    char lost[512], speed_note[200] = "", named_part[64] = "";
+    const char *original = NULL;
+    int ok = 0, named = 0;
+    if (size) *error = '\0';
+    if (!*dest || !access(dest, F_OK)) {
+        snprintf(error, size, "project needs a new directory");
+        return 0;
+    }
+    if (!sim_load_options(path, library, device, flags, &options, error, size)) return 0;
+    const Lc4kPackage *package = NULL;
+    const Lc4kDevice *lc4k = lc4k_device_by_name(options.device, 0, &package);
+    FILE *fp = fopen(path, "rb");
+    if (fp) {
+        jed_map_t map;
+        char why[128];
+        memset(&map, 0, sizeof(map));
+        if (jed_read(fp, &map, why, sizeof(why))) {
+            for (size_t i = 0; i < map.nfields && !named_part[0]; i++)
+                lc4k_named_part(map.fields[i], named_part, sizeof(named_part));
+            if (!named_part[0] && map.design) lc4k_named_part(map.design, named_part, sizeof(named_part));
+            jed_free(&map);
+        }
+        fclose(fp);
+    }
+    const char *names[2] = {device && *device ? device : NULL, named_part[0] ? named_part : NULL};
+    if (!lc4k || !package || !lc4k_isplever(lc4k, package, names, &part, &named)) {
+        snprintf(error, size, "ispLEVER Classic has no part for %s", options.device);
+        sim_options_free(&options);
+        return 0;
+    }
+    if (!named)
+        snprintf(speed_note, sizeof(speed_note), "The map names no speed grade, so the project uses %s",
+                 part.part);
+    /* Open drain goes to the I/O types of recovered.lct. */
+    jed4k_native_drain(1);
+    int loaded = sim_load_export(NULL, path, library, device, flags, &e, pins, &meta, error, size);
+    jed4k_native_drain(0);
+    if (!loaded) {
+        sim_options_free(&options);
+        return 0;
+    }
+    for (unsigned i = 0; i < e.nequations; i++) {
+        if (e.equations[i].truncated) {
+            snprintf(error, size, "%s: truncated equation for %s", e.device,
+                     e.signals[e.equations[i].signal].name);
+            goto done;
+        }
+    }
+    for (unsigned i = 0; i < e.nsignals; i++) {
+        if (!e.signals[i].unused && e.signals[i].initial > 1) {
+            snprintf(error, size, "%s: ispLEVER cannot preserve an unknown power-up level", e.signals[i].name);
+            goto done;
+        }
+    }
+    if (e.property[0]) {
+        snprintf(error, size, "%s: the project cannot preserve the oscillator and timer", e.device);
+        goto done;
+    }
+    lc4k_register_levels(&e);
+    if (!stage_open(&stage, dest, error, size)) goto done;
+    FILE *abl = fopen(stage_file(&stage, "recovered.abl"), "wb");
+    ok = abl && eq_write_abel_isplever(abl, &e, error, size);
+    if (abl && (ferror(abl) || fclose(abl))) ok = 0;
+    if (ok) {
+        FILE *lct = fopen(stage_file(&stage, "recovered.lct"), "wb");
+        ok = lct && lc4k_lct(lct, &e, &options, package, &part);
+        if (lct && (ferror(lct) || fclose(lct))) ok = 0;
+        if (!ok && !*error) snprintf(error, size, "cannot write project %s", dest);
+    }
+    manifest_t m = {
+        .device = options.device, .part = part.part, .target = "isplever-abel",
+        .decoder = device && *device ? device : NULL, .tool = "ispLEVER Classic 2.1",
+        .toolchain = "isplever", .source = "recovered.abl", .constraints = "recovered.lct",
+        .profile = "native", .command = "ispLEVER Classic ispMACH 4000 flow (steps of project.json)",
+        .output = "recovered.jed",
+        .steps = {compile, reduce, link, import, optimize_options, optimize, synthesis_options, synthesis,
+                  prefit_options, prefit, fit},
+        .preserved = {"digital logic", "pin assignments", "device options"},
+        .warnings = {"Logic placement is not preserved", "Check timing separately",
+                     *speed_note ? speed_note : NULL}
+    };
+    lost_options(&m, &options, lost, sizeof(lost));
+    if (ok) ok = copy_original(&stage, path, &original);
+    m.original = original;
+    if (ok) ok = write_script(&stage) && write_manifest(&stage, &m, &options, env);
+    ok = stage_close(&stage, dest, ok, error, size);
+done:
+    free(meta.labels);
+    sim_equations_free(&e);
     sim_options_free(&options);
     return ok;
 }
