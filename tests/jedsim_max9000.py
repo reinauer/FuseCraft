@@ -646,6 +646,42 @@ def check_peripheral(tool, part, run):
     c[cfg:cfg+14] = [(0x00df >> i) & 1 for i in range(14)]
     c[6*570 + 2*114 + 2*0] = 0
     run(pof(part, c), error='clear combination')
+    # Modes of MAX+PLUS II fits (max9_controls probes tw, gw, gy, xc and
+    # xd): the global clear with a product preset and a sum of products
+    # 1 and 2 (0x0059) or 1 to 3 (0x0051, product 3 tied low); a T
+    # register with a product clock and preset (0x1139); the XOR of
+    # product 1 with a product clock (0x122b, 0x123b with a preset).
+    # Product 1 reads the input register of d; product 3, where it
+    # clocks, reads a as product 4 does.
+    sop = lambda e: sorted(e.split(' # '))
+    for mode, want in [
+            (0x0059, {'LC7.d': sorted([P['b'], ioc_q]), 'LC7.ar': '!' + P['r'], 'LC7.ap': P['a'],
+                      'LC7.ck': P['k']}),
+            (0x0051, {'LC7.d': sorted([P['b'], ioc_q]), 'LC7.ar': '!' + P['r'], 'LC7.ap': P['a'],
+                      'LC7.ck': P['k']}),
+            (0x1139, {'LC7.t': sorted([P['b'], ioc_q]), 'LC7.ap': P['a'], 'LC7.ck': P['a']}),
+            (0x122b, {'LC7.d': f'( {P["b"]} # {P["a"]} ) $ ( {ioc_q} )', 'LC7.ck': P['a']}),
+            (0x123b, {'LC7.d': f'( {P["b"]} ) $ ( {ioc_q} )', 'LC7.ap': P['a'], 'LC7.ck': P['a']})]:
+        c = b[:]
+        c[cfg:cfg+14] = [(mode >> i) & 1 for i in range(14)]
+        row = 6*570
+        if mode == 0x0051:
+            c[row + 3*114:row + 4*114] = bytes(114)
+        if mode & 0x1000:
+            c[row + 3*114:row + 4*114] = c[row + 4*114:row + 5*114]
+        eqs = equations(pof(part, c), tool)
+        for k, v in want.items():
+            got = eqs.get(k)
+            assert (sop(got) if got and isinstance(v, list) else got) == v, (part, hex(mode), k, eqs)
+        assert ('LC7.ar' in eqs) == (mode & 0x40 != 0) and ('LC7.ce' not in eqs), (part, hex(mode), eqs)
+    # The falling edge of dedicated input 1 clocks the cell and I/O
+    # registers through global bit 78; with bit 77 as well it is refused.
+    c = b[:]
+    c[GLOBAL + 77], c[GLOBAL + 78] = 1, 0
+    eqs = equations(pof(part, c), tool)
+    assert eqs['LC7.ck'] == '!' + P['k'] and eqs[ioc_q + '.ck'] == '!' + P['k'], (part, eqs)
+    c[GLOBAL + 77] = 0
+    run(pof(part, c), error='global clock switch')
     oe = PAD + 41*8
     reg = COLPAD + 48*6
     inreg = COLPAD + 48*22
