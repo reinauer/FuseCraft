@@ -31,7 +31,7 @@ FAKE = """import shutil, sys
 from pathlib import Path
 args = sys.argv[1:]
 assert args[0] == 'xemake6' and args[1:3] == ['-r', '-p'] and args[4:] == ['RECOVER.PLD', 'RECOVER.PRG'], args
-assert 'DEVICE_OPTIONS: ' + args[3] + '\\r\\n' in Path('RECOVER.CTL').read_text(newline='')
+assert 'DEVICE_OPTIONS: ' + args[3] + '\\r\\n' in Path('RECOVER.CTL').read_bytes().decode()
 assert Path('RECOVER.PLD').is_file()
 shutil.copy('original.jed', 'RECOVER.PRG')
 """
@@ -90,6 +90,8 @@ def main(bindir, root):
         check(manifest['output'] == 'RECOVER.PRG' and manifest['source'] == 'RECOVER.PLD', manifest)
         check(manifest['decoder'] == part and manifest['constraints'] == 'RECOVER.VMF', manifest)
         check(any('speed grade XACT does not list' in w for w in manifest['warnings']) == (speed != '5'),
+              manifest['warnings'])
+        check(any(w.startswith('Power-up levels are not preserved') for w in manifest['warnings']),
               manifest['warnings'])
         pld = (dest / 'RECOVER.PLD').read_text()
         vmf = (dest / 'RECOVER.VMF').read_bytes().decode()

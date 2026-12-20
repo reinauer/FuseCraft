@@ -2673,7 +2673,11 @@ project uses grade -5 of the XC7318 and XC7336 and -12 of the others;
 `project.json` warns about it, as it does when the heading names a grade
 the data sheet does not list. The fitter places the logic again: no
 PARTITION statement fixes a macrocell, and buried cells and timing may
-change. Check timing separately.
+change. Check timing separately. XEMAKE6 also chooses whether a
+register holds the pin level or its inverse, whatever the source says,
+so a refit can power up with other output levels than the original
+fit. jedcompare starts both maps from cleared registers and then
+reports a difference at the first step.
 
 `validate.py` runs `xemake6 -r -p PART RECOVER.PLD RECOVER.PRG`, then
 compares `RECOVER.PRG` with the original (read with `-d` of the
