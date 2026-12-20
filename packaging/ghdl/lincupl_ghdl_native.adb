@@ -7,6 +7,7 @@ with Ghdlprint;
 with Ghdlsimul;
 with Ghdlsynth;
 with Lincupl_Analysis;
+with Lincupl_Vcd;
 
 procedure Lincupl_Ghdl_Native is
 begin
@@ -16,6 +17,8 @@ begin
    --  each one's diagnostics, as the synthesis flow expects.
    Lincupl_Analysis.Register;
    Ghdlsimul.Register_Commands;
+   --  --vcd=FILE for -r and --elab-run.
+   Lincupl_Vcd.Register;
    Ghdlsynth.Register_Commands;
    Ghdllocal.Register_Commands;
    Ghdlprint.Register_Commands;

@@ -137,8 +137,38 @@ usual; with `--assert-level=error` a failed check ends the run with a
 nonzero exit status. The simulator interprets the design instead of
 compiling it, on every platform, so it needs no compiler, linker or
 executable memory; it is slower than a GHDL built with the LLVM or GCC
-back end. It does not write waveform files (VCD, GHW or FST) or load VPI
-plug-ins.
+back end. It does not load VPI plug-ins.
+
+### Waveforms
+
+`--vcd=FILE` after the top-level unit records every signal and port of
+the design and of its packages in a value change dump:
+
+```sh
+ghdl --elab-run --std=08 counter_tb --stop-time=1us --vcd=counter_tb.vcd
+```
+
+LinSIM (**File > Import VCD Recording**), the LinCUPL timing view
+(**Open VCD…**) and GTKWave open the file. Its scopes are the entity,
+instance and block labels, `label(i)` for each `for ... generate`
+iteration, and one scope per package. The time unit is the simulation's
+time resolution, femtoseconds by default. The file uses the four states
+of IEEE 1364 VCD:
+
+| VHDL type | VCD variable |
+| --- | --- |
+| `bit`, `boolean` | `reg 1`: `0`, `1` |
+| `std_ulogic` | `reg 1`: `0`, `1`, `z`, and `x` for `U`, `X`, `W` and `-`; `L` is `0`, `H` is `1` |
+| `bit_vector`, `std_ulogic_vector`, `unsigned`, `signed` | `reg N` named `name [left:right]` |
+| other enumeration | `reg N`: the literal's position in binary |
+| integer, physical | `integer 32` or `integer 64`, in two's complement; `time` in femtoseconds |
+| `real` | `real 64` |
+
+Records and arrays of other element types are recorded element by
+element, as `name.element` and `name(index)`. An `out` port shows its
+driving value. A port that is the same signal as its actual shares the
+actual's identifier code. GHW and FST files are not written; see
+`packaging/ghdl/README.md` for why.
 
 ## Build the synthesis runtime
 
