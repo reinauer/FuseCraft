@@ -29,6 +29,7 @@ GENERATED = [
     ('jedsim_xepld', 'xe.jed'),
     ('jedsim_isplsi', 'lsi.jed'),
     ('jedsim_flash370', 'flash.jed'),
+    ('jedsim_ultra37k', 'ultra.jed'),
     ('jedsim_cr2', 'cr.jed'),
 ]
 

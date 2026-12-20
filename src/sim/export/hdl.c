@@ -768,6 +768,10 @@ static int write_equations(FILE *out, const char *path, const char *library, con
         snprintf(error, size, "%s needs a FLASH370 fitter, use --profile=portable", e.device);
         ok = 0;
     }
+    if (ok && format == SIM_EQ_PLD && !strncmp(e.device, "cy37", 4)) {
+        snprintf(error, size, "%s needs an Ultra37000 fitter, use --profile=portable", e.device);
+        ok = 0;
+    }
     if (ok && format == SIM_EQ_PLD && !strcmp(e.device, "ep1810pga")) {
         snprintf(error, size, "no native PGA placement for %s, use --profile=portable", e.device);
         ok = 0;

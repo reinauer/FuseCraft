@@ -183,6 +183,7 @@ def atf150x(work):
 def equation_families(work):
     import jedsim_cr2
     import jedsim_flash370
+    import jedsim_ultra37k
     import jedsim_isplsi
     import jedsim_max7000
     import jedsim_max9000
@@ -191,7 +192,7 @@ def equation_families(work):
     count = 0
     try:
         for module, file in [(jedsim_max7000, 'm7.pof'), (jedsim_max9000, 'm9.pof'),
-                             (jedsim_isplsi, 'lsi.jed'), (jedsim_flash370, 'flash.jed'),
+                             (jedsim_isplsi, 'lsi.jed'), (jedsim_flash370, 'flash.jed'), (jedsim_ultra37k, 'ultra.jed'),
                              (jedsim_cr2, 'cr.jed')]:
             named = 0
             for name, meta in module.images():

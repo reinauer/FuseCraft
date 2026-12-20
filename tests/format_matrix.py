@@ -152,6 +152,7 @@ def cpld_images(folder):
     import jedsim_classic
     import jedsim_cr2
     import jedsim_flash370
+    import jedsim_ultra37k
     import jedsim_isplsi
     import jedsim_max5000
     import jedsim_max5lab
@@ -168,7 +169,8 @@ def cpld_images(folder):
                 ('MAX 5000', jedsim_max5000, 'max.jed'), ('MAX 5000 LAB', jedsim_max5lab, 'lab.pof'),
                 ('MAX 7000', jedsim_max7000, 'm7.pof'), ('MAX 9000', jedsim_max9000, 'm9.pof'),
                 ('XC7300', jedsim_xepld, 'xe.jed'), ('ispLSI', jedsim_isplsi, 'lsi.jed'),
-                ('FLASH370', jedsim_flash370, 'flash.jed'), ('CoolRunner-II', jedsim_cr2, 'cr.jed')]:
+                ('FLASH370', jedsim_flash370, 'flash.jed'), ('Ultra37000', jedsim_ultra37k, 'ultra.jed'),
+                ('CoolRunner-II', jedsim_cr2, 'cr.jed')]:
             for name, meta in module.images():
                 yield family, name, keep(file, folder, name)
         for path, count, meta in jedsim_packages.images():

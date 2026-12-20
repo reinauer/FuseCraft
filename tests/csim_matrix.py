@@ -15,6 +15,7 @@ from jedsim_max7000 import images as max7_images
 from jedsim_max9000 import images as max9_images
 from jedsim_max5000 import images as max5_images
 from jedsim_cr2 import images as cr2_images
+from jedsim_ultra37k import images as ultra_images
 from jedsim_classic import image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src/sim/pld/tests'))
@@ -48,6 +49,11 @@ def check():
         if part == 'cy7c374g':
             vectors(['BALL_K6', 'BALL_F2', 'BALL_B5'], steps)
     vectors([59, 19, 143], ['00L', '1CL'], fail=True)
+    for part, meta in ultra_images():
+        path.write_bytes(Path('ultra.jed').read_bytes())
+        vectors(meta['pins'].values(), steps + preload)
+        if part == 'cy37064vp100bb':
+            vectors(['BALL_A5', 'BALL_E2', 'BALL_D5'], steps)
     for name, meta in cr2_images():
         path.write_bytes(Path('cr.jed').read_bytes())
         if not wide_package(name):
