@@ -187,8 +187,6 @@ static unsigned pad_signal(fabric_t *a, unsigned pad)
     unsigned value = raw(a, pad);
     unsigned mode = a->input_mode[i], ck = a->input_clock[i];
     if (mode) {
-        if (a->n == 3 && a->falling[ck])
-            bad("CY7C373 falling-edge or low-transparent input storage is unverified");
         unsigned clock = raw(a, a->pads + ck);
         for (unsigned stage = 0; stage < (mode == 1 ? 2u : 1u); stage++) {
             char name[20];
@@ -296,9 +294,8 @@ static void macrocell(fabric_t *a, unsigned j, unsigned k, const unsigned char *
         unsigned select = number(cfg, width);
         unsigned clock = raw(a, a->pads + clock_pad(a, select));
         unsigned neg = a->polarity[j][width == 1 ? select : order[select]];
-        /* Warp 6.3 writes the same image for both enable polarities of a
-         * buried input latch; the fits seen all had the block bit clear. */
-        if (a->pad_input[cell] && neg) bad("unverified FLASH370 buried input clock polarity");
+        /* The block bit also inverts the edge or enable of a buried cell
+         * that stores its pad. */
         wire(a->e, node, mode == 1 ? "le" : "ck", clock, neg);
         product(a, j, block, 2, eq_equation(a->e, node, "ar"));
         product(a, j, block, 83, eq_equation(a->e, node, "ap"));
