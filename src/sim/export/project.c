@@ -941,6 +941,7 @@ int sim_quartus_project(const char *dest, const char *path, const char *library,
         .preserved = {"digital logic", "register power-up states", "pin assignments",
                       "device options"},
         .warnings = {"Macrocell placement is not preserved", "Check timing separately",
+                     "Power-up levels are not preserved: XEMAKE6 chooses the polarity of each register",
                      *speed_note ? speed_note : NULL}
     };
     lost_options(&m, &options, lost, sizeof(lost));
@@ -1502,6 +1503,7 @@ int sim_xepld_project(const char *dest, const char *path, const char *library,
         .output = "RECOVER.PRG", .steps = {make},
         .preserved = {"digital logic", "pin assignments"},
         .warnings = {"Macrocell placement is not preserved", "Check timing separately",
+                     "Power-up levels are not preserved: XEMAKE6 chooses the polarity of each register",
                      *speed_note ? speed_note : NULL}
     };
     lost_options(&m, &options, lost, sizeof(lost));
