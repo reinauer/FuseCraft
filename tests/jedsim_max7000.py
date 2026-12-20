@@ -635,6 +635,14 @@ def fitted():
             cfg = 440*32+width*16
             other[cfg:cfg+13] = f'{mode ^ 0x80:013b}'[::-1]
             yield die, pkg, bits, meta, [(other, 'mode')]
+            if mode == 0x142d:
+                # Quartus II 3.0 ties row 2, which the setting leaves
+                # out of the sum, low through both polarities of the
+                # first line; erased, the row stays refused.
+                tied, erased = bits.copy(), bits.copy()
+                tied[440*16+176:440*16+264] = '00'+'1'*86
+                erased[440*16+176:440*16+264] = '1'*88
+                yield die, pkg, tied, meta, [(erased, 'product allocation')]
             if width == 15 and mode == 0x1622:
                 # Quartus II clears the last bit of a combinational B cell
                 # (a register keeps it erased, see control() below)
