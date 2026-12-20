@@ -1941,6 +1941,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project_isplever.py"
             "$<TARGET_FILE_DIR:jedsim>")
     set_tests_properties(jedsim_project_isplever PROPERTIES TIMEOUT 600)
+    add_test(NAME jedsim_project_xepld
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project_xepld.py"
+            "$<TARGET_FILE_DIR:jedsim>")
+    set_tests_properties(jedsim_project_xepld PROPERTIES TIMEOUT 600)
     add_test(NAME max7fit_fallback
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/max7fit_fallback.py"
             "$<TARGET_FILE_DIR:cupl>")

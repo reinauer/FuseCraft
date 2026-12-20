@@ -1000,7 +1000,7 @@ int sim_boolean_sources(FILE *src, FILE *locks, const char *path, const char *li
     if (logic) *logic = NULL;
     graph_t g = {0};
     sim_equations_t e;
-    int ahdl = !strcmp(format, "ahdl");
+    int ahdl = !strcmp(format, "ahdl"), xact = !strcmp(format, "plusasm-xact");
     if (!sim_load_export(&g, path, library, device, flags, &e, pins, NULL, error, size)) return 0;
     int ok = prepare_names(&g, error, size);
     if (ok) {
@@ -1014,6 +1014,10 @@ int sim_boolean_sources(FILE *src, FILE *locks, const char *path, const char *li
         if (p->ball[0]) snprintf(where, sizeof(where), "%s", p->ball);
         else snprintf(where, sizeof(where), "%u", i);
         if (ahdl) fprintf(locks, "  |%s : %s_PIN = %s;\n", p->name, p->output ? "OUTPUT" : "INPUT", where);
+        else if (xact && p->ball[0])
+            /* A VMF for FITEQN -f names a ball with a two-digit column. */
+            fprintf(locks, "%s PIN%c%02u\r\n", p->name, p->ball[0], (unsigned)atoi(p->ball + 1));
+        else if (xact) fprintf(locks, "%s PIN%u\r\n", p->name, i);
         else fprintf(locks, "%s\t\t%s\t%s\n", p->name, p->output ? "OUT" : "IN", where);
         for (int k = 0; ahdl && logic && p->output && k < 2; k++) {
             const char *setting = maxplus_option(opts, i, k ? "power" : "slew");

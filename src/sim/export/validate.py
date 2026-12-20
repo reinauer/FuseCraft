@@ -17,10 +17,12 @@ LinCUPL programs are taken from --tools DIR, $LINCUPL_BIN, the directory
 of the jedsim that wrote the project, then PATH. Xilinx ISE comes from
 PATH. Quartus II programs come from $LINCUPL_QUARTUS, MAX+PLUS II
 (maxplus2) from $LINCUPL_MAXPLUS and the ispLEVER Classic compiler steps
-(ahdl2blf, iblifopt, iblflink, idiofft, dpm) from $LINCUPL_ISPLEVER:
-either the directory of the programs or a command that runs the program
-named by its first argument in the vendor's environment (such as a Wine
-wrapper), then PATH; without the vendor tool the result is INCONCLUSIVE. --no-build compares a map that is already built.
+(ahdl2blf, iblifopt, iblflink, idiofft, dpm) from $LINCUPL_ISPLEVER and
+the XACT 6.0.1 XEPLD fitter (xemake6) from $LINCUPL_XEPLD: either the
+directory of the programs or a command that runs the program named by
+its first argument in the vendor's environment (such as a Wine or
+DOSBox-X wrapper), then PATH; without the vendor tool the result is
+INCONCLUSIVE. --no-build compares a map that is already built.
 
 Exit status: 0 PASS, 1 FAIL, 2 INCONCLUSIVE, 3 NOT RUN.
 """
@@ -43,6 +45,7 @@ VENDORS = {
     'maxplus': ('LINCUPL_MAXPLUS', {'maxplus2'}, 'MAX+PLUS II', 'the MAX+PLUS II directory'),
     'isplever': ('LINCUPL_ISPLEVER', {'ahdl2blf', 'iblifopt', 'iblflink', 'idiofft', 'dpm'},
                  'ispLEVER Classic', 'a directory of its programs'),
+    'xepld': ('LINCUPL_XEPLD', {'xemake6'}, 'XACT 6.0.1', 'a directory holding xemake6'),
 }
 SUFFIX = '.exe' if os.name == 'nt' else ''
 PASS, FAIL, INCONCLUSIVE, NOT_RUN = 0, 1, 2, 3

@@ -1723,7 +1723,7 @@ Use `jed2pld -o FILE` when replacing an existing source file.
 | `palasm` | PALASM for the same PAL or GAL, which `cupl` reads back (see below) |
 | `abel` | ABEL-HDL for the same device, which `cupl` reads back (see below) |
 | `abel --profile=portable`, `ahdl` | Experimental Boolean source requiring `--profile=portable`. The generic Boolean writers reject pad readback, transparent latches, nonzero initialization and combined asynchronous controls. Vendor compilation is unverified |
-| `plusasm` | Portable XEPLD equations for XACT 5.0 FITEQN. Requires `--profile=portable`. Save as `RECOVER.PLD`. Pin identifiers record source positions. The fitter assigns new positions. No VMF or partition constraints are generated |
+| `plusasm` | Portable XEPLD equations for XACT 5.0 FITEQN. Requires `--profile=portable`. Save as `RECOVER.PLD`. Pin identifiers record source positions. The fitter assigns new positions. No VMF or partition constraints are generated; `--project` writes a pinned XACT 6.0.1 project with a VMF |
 
 #### Graph metadata
 
@@ -2213,8 +2213,9 @@ family of the map selects the target:
 | XC9500, XC9500XL | Xilinx ISE, VHDL (`--format=verilog` for Verilog) |
 | MAX 5000, MAX 9000, classic EPLDs (EP600 to EP1810) without a CUPL entry, and classic EPLDs or MAX 7000 with `--format=ahdl` | MAX+PLUS II 10.2, AHDL with an ACF |
 | ispLSI 1000, 1000E, 1048C | ispLEVER Classic 2.1, ABEL with an `.xpn` pin file |
+| XC7318, XC7336, XC7354 (PC44, PC68), XC7372, XC73108 | XACT 6.0.1, PLUSASM with the pins locked in the source and a VMF for XACT 5.0 |
 | GAL, PAL and other maps that export as native CUPL | CUPL, compiled by `cupl -jxm1` and checked by `csim -f` with test vectors |
-| any other (FLASH370, XC7300, CoolRunner-II, ATF150x BE) | refused; export HDL with `--equations --format=vhdl --profile=portable` |
+| any other (FLASH370, XC7354 PC84, XC7236A, CoolRunner-II, ATF150x BE) | refused; export HDL with `--equations --format=vhdl --profile=portable` |
 
 In the IDE, **File > New Project from JED/POF** runs this command, then
 the checks of `validate.py` with the programs that come with LinCUPL (no
@@ -2247,16 +2248,18 @@ prints one of the following results and records it in `project.json`:
 | `PASS` | 0 | equivalent logic and equal options |
 | `FAIL` | 1 | a build step failed, the logic differs, or an option differs |
 | `INCONCLUSIVE` | 2 | no proof within the limits of `jedcompare`, or a map it cannot read |
-| `NOT RUN` | 3 | a tool is missing, such as Xilinx ISE (Quartus II, MAX+PLUS II, ispLEVER: `INCONCLUSIVE`) |
+| `NOT RUN` | 3 | a tool is missing, such as Xilinx ISE (Quartus II, MAX+PLUS II, ispLEVER, XACT: `INCONCLUSIVE`) |
 
 The output of every command goes to `validate.log`. LinCUPL programs
 come from `--tools DIR`, `$LINCUPL_BIN`, the directory of the `jedsim`
 that wrote the project, then `PATH`. Xilinx ISE comes from `PATH`,
-Quartus II from `$LINCUPL_QUARTUS`, MAX+PLUS II from `$LINCUPL_MAXPLUS`
-and ispLEVER Classic from `$LINCUPL_ISPLEVER`, then `PATH` (see
+Quartus II from `$LINCUPL_QUARTUS`, MAX+PLUS II from `$LINCUPL_MAXPLUS`,
+ispLEVER Classic from `$LINCUPL_ISPLEVER` and XACT 6.0.1 from
+`$LINCUPL_XEPLD`, then `PATH` (see
 [Recovering a Quartus II project](#recovering-a-quartus-ii-project),
-[a MAX+PLUS II project](#recovering-a-max-plus-ii-project) and
-[an ispLEVER Classic project](#recovering-an-isplever-classic-project)).
+[a MAX+PLUS II project](#recovering-a-max-plus-ii-project),
+[an ispLEVER Classic project](#recovering-an-isplever-classic-project) and
+[an XACT project](#recovering-an-xact-project)).
 `--no-build` compares a map that is already built, for example by ISE
 on another machine. `--validate` runs the script as soon as the project
 is written. Then the exit status of `jedsim` is 0 for `PASS`, 1 for
@@ -2637,6 +2640,52 @@ that runs the program named by its first argument in the current
 directory with the environment of an ispLEVER command prompt; `dpm` is
 the compiler of `ispcpld\bin`. Without ispLEVER Classic, the result is
 `INCONCLUSIVE: ispLEVER Classic not available`.
+
+### Recovering an XACT project
+
+```sh
+jedsim --project recovered design.jed
+jedsim -d xc73108pc84 --project recovered design.prg
+```
+
+XC7318, XC7336, XC7354 (PC44 and PC68), XC7372 and XC73108 maps (XACT
+5.0 MAKEJED or MAKEPRG files, XACT 6.0.1 `NAME.PRG`) become XACT 6.0.1
+projects. XACT 6.0.1 has no XC7354 PC84 and no XC7236A; those maps are
+refused (`--equations --format=plusasm --profile=portable` still writes
+PLUSASM for XACT 5.0 FITEQN). XACT runs under DOS, so the files have 8.3
+names:
+
+- `RECOVER.PLD`, the logic in PLUSASM with every used pad locked in the
+  source (`INPUTPIN P79 PIN 79`, a ball on the PG144 and BG225:
+  `PIN E1`). It is the portable PLUSASM of
+  [the export](#xepld-readback) with output enables (`.TRST`), which the
+  refit checks;
+- `RECOVER.VMF`, the same pin locks for XACT 5.0 (`FITEQN -f`): the part
+  on the first line, then `NAME PIN79` or `NAME PINE01`, with CR LF line
+  ends;
+- `RECOVER.CTL`, the options of XEMAKE6: a single device, the part,
+  FastCLK optimisation on, unused pads not driven, the pin locks of the
+  design honoured.
+
+The part (`XC73108-12PC84`) comes from the MAKEJED heading. XACT 6.0.1
+programming files name no part, so `-d` gives the package and the
+project uses grade -5 of the XC7318 and XC7336 and -12 of the others;
+`project.json` warns about it, as it does when the heading names a grade
+the data sheet does not list. The fitter places the logic again: no
+PARTITION statement fixes a macrocell, and buried cells and timing may
+change. Check timing separately.
+
+`validate.py` runs `xemake6 -r -p PART RECOVER.PLD RECOVER.PRG`, then
+compares `RECOVER.PRG` with the original (read with `-d` of the
+package). `xemake6` comes from `$LINCUPL_XEPLD`, then `PATH`.
+`LINCUPL_XEPLD` is a directory that holds the program or a command that
+runs the program named by its first argument in the current directory,
+such as a DOSBox-X wrapper that mounts the XACT tree as C: and the
+project as D:, sets `XACT`, `PATH` and `TEMP`, deletes the earlier
+outputs of the design (XEMAKE6 rebuilds only what it thinks is stale
+and ignores changes of the CTL file) and runs
+`XEMAKE6 -r -p PART RECOVER.PLD RECOVER.PRG`. Without XACT, the result
+is `INCONCLUSIVE: XACT 6.0.1 not available`.
 
 ### Fuzzing the readers
 
