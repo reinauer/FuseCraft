@@ -18,8 +18,9 @@ static const struct syntax {
 };
 
 /* The pins of an ispLEVER project are locked in its .xpn, which takes
- * ball names too, and its .par sets pull-up and slew. */
-static void declarations(FILE *out, const graph_t *g, enum language lang, int isplever)
+ * ball names too, and its .par sets pull-up and slew. An XACT project
+ * (xact) locks each pin in the source, as XEMAKE6 reads it. */
+static void declarations(FILE *out, const graph_t *g, enum language lang, int isplever, int xact)
 {
     if (lang == PLUSASM) fputs("TITLE RECOVER\nCHIP RECOVER XEPLD\n", out);
     else if (lang == AHDL) fputs("SUBDESIGN recovered\n(\n", out);
@@ -30,6 +31,10 @@ static void declarations(FILE *out, const graph_t *g, enum language lang, int is
         if (!p->input && !p->output) continue;
         if (lang == AHDL)
             fprintf(out, "  %s : %s;\n", p->name, p->output ? "OUTPUT" : "INPUT");
+        else if (lang == PLUSASM && xact && p->ball[0])
+            fprintf(out, "%s %s PIN %s\n", p->output ? "OUTPUTPIN" : "INPUTPIN", p->name, p->ball);
+        else if (lang == PLUSASM && xact)
+            fprintf(out, "%s %s PIN %u\n", p->output ? "OUTPUTPIN" : "INPUTPIN", p->name, i);
         else if (lang == PLUSASM) fprintf(out, "%s %s\n", p->output ? "OUTPUTPIN" : "INPUTPIN", p->name);
         else if (lang == ABEL && isplever) fprintf(out, "  %s pin;\n", p->name);
         else if (lang == ABEL) fprintf(out, "  %s pin %u;\n", p->name, i);
@@ -60,7 +65,7 @@ static void declarations(FILE *out, const graph_t *g, enum language lang, int is
             if (p->output && (p->drain || p->enable != 1)) fprintf(out, "  t%u : TRI;\n", i);
         }
         fputs("BEGIN\n", out);
-    } else fputs("\nequations\n", out);
+    } else fputs(xact ? "\nEQUATIONS\n" : "\nequations\n", out);
 }
 
 static void storage(FILE *out, const storage_t *r, enum language lang)
@@ -91,7 +96,11 @@ static void storage(FILE *out, const storage_t *r, enum language lang)
 int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, size_t size)
 {
     int isplever = !strcmp(format, "abel-isplever");
-    enum language lang = !strcmp(format, "plusasm") ? PLUSASM :
+    /* plusasm-xact: the source of an XACT project, which the vendor
+     * fitter rebuilds and jedcompare checks, so output enables may be
+     * written. */
+    int xact = !strcmp(format, "plusasm-xact");
+    enum language lang = !strcmp(format, "plusasm") || xact ? PLUSASM :
                          !strcmp(format, "ahdl") ? AHDL : !strcmp(format, "abel") || isplever ? ABEL :
                          !strcmp(format, "opal-alt") ? ALT : OPAL;
     const struct syntax *s = &syntax[lang];
@@ -110,7 +119,7 @@ int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, 
     }
     for (unsigned i = 1; i <= g->npins; i++) {
         const pad_t *p = &g->pins[i];
-        if (lang == PLUSASM && p->output && (p->drain || p->enable != 1)) {
+        if (lang == PLUSASM && p->output && (p->drain || (p->enable != 1 && !xact))) {
             snprintf(error, size, "%s P%u: PLUSASM tristate control is unverified", g->device, i);
             return 0;
         }
@@ -123,7 +132,7 @@ int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, 
             return 0;
         }
     }
-    declarations(out, g, lang, isplever);
+    declarations(out, g, lang, isplever, xact);
     for (unsigned i = 0; i < g->count; i++) {
         net_t n = g->nets[i];
         if (!n.op) continue;
@@ -152,7 +161,7 @@ int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, 
         } else {
             fprintf(out, "  %s = n%u%s\n", p->name, p->drive, s->end);
             if (p->enable == 1 && !p->drain) continue;
-            fprintf(out, "  %s.oe = n%u", p->name, p->enable);
+            fprintf(out, "  %s.%s = n%u", p->name, lang == PLUSASM ? "TRST" : "oe", p->enable);
         }
         if (p->drain) fprintf(out, " %s %sn%u", s->product, s->inv, p->drive);
         fprintf(out, "%s\n", s->end);

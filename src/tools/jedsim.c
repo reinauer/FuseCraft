@@ -83,7 +83,8 @@ static void usage(FILE *out)
                  "  without a CUPL entry, or with --format=vhdl or verilog, become\n"
                  "  Quartus II 13.0 projects. MAX 5000 and MAX 9000 maps, and MAX 7000\n"
                  "  and classic EPLD maps with --format=ahdl, become MAX+PLUS II AHDL\n"
-                 "  projects, ispLSI 1000 maps ispLEVER Classic ABEL projects.\n"
+                 "  projects, ispLSI 1000 maps ispLEVER Classic ABEL projects and XC7300\n"
+                 "  maps XACT 6.0.1 PLUSASM projects.\n"
                  "  The directory also receives the original map and validate.py, which\n"
                  "  rebuilds the design and proves it equal to the original. --validate\n"
                  "  runs that check at once.\n"
@@ -819,6 +820,13 @@ static int write_project(const char *project, const char *path, const char *libr
             return EXIT_ERROR;
         }
         ok = sim_isplever_project(project, path, library, device, flags, pins, &env, message, sizeof(message));
+    } else if (!strncmp(decoded, "xc73", 4) || !strncmp(decoded, "xc7236a", 7)) {
+        if (target) {
+            fprintf(stderr, "jedsim: %s: an XC7300 project is an XACT 6.0.1 PLUSASM project; omit --format\n",
+                    path);
+            return EXIT_ERROR;
+        }
+        ok = sim_xepld_project(project, path, library, device, flags, pins, &env, message, sizeof(message));
     } else if (!strcmp(family, "atf150x-be")) {
         fprintf(stderr, "jedsim: %s: ATF150x BE projects need a BE fitter profile\n", path);
         return EXIT_ERROR;

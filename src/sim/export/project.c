@@ -102,7 +102,8 @@ static int write_file(const char *path, const char *text)
 static int copy_original(stage_t *s, const char *path, const char **name)
 {
     const char *dot = strrchr(path, '.');
-    *name = dot && (!strcmp(dot, ".pof") || !strcmp(dot, ".POF")) ? "original.pof" : "original.jed";
+    *name = dot && (!strcmp(dot, ".pof") || !strcmp(dot, ".POF")) ? "original.pof" :
+            dot && (!strcmp(dot, ".prg") || !strcmp(dot, ".PRG")) ? "original.prg" : "original.jed";
     const char *copy = stage_file(s, *name);
     FILE *in = fopen(path, "rb"), *out = copy ? fopen(copy, "wb") : NULL;
     int ok = in && out;
@@ -1376,6 +1377,131 @@ int sim_isplever_project(const char *dest, const char *path, const char *library
         .output = "recovered.jed", .steps = {compile, reduce, link, sweep, pla, prepare, fit},
         .preserved = {"digital logic", "pin assignments", "device options"},
         .warnings = {"Logic placement is not preserved", "Check timing separately",
+                     *speed_note ? speed_note : NULL}
+    };
+    lost_options(&m, &options, lost, sizeof(lost));
+    if (ok) ok = copy_original(&stage, path, &original);
+    m.original = original;
+    if (ok) ok = write_script(&stage) && write_manifest(&stage, &m, &options, env);
+    ok = stage_close(&stage, dest, ok, error, size);
+    sim_options_free(&options);
+    return ok;
+}
+
+/* ---- XC7300: an XACT 6.0.1 PLUSASM project ---- */
+
+/* The XACT parts of the decoded XEPLD packages, their speed grades and
+ * the grade used when the map names none or another (one XACT 6.0.1
+ * fitted in the readback tests). XACT 6.0.1 has no XC7354 PC84 and no
+ * XC7236A. */
+static const struct {
+    const char *decoded, *die, *package, *speeds, *speed;
+} xepld_parts[] = {
+    {"xc7318pc44", "7318", "PC44", "5,7", "5"},
+    {"xc7336pc44", "7336", "PC44", "5,7,10,12,15", "5"},
+    {"xc7354pc44", "7354", "PC44", "7,10,12,15", "12"},
+    {"xc7354pc68", "7354", "PC68", "7,10,12,15", "12"},
+    {"xc7372pc68", "7372", "PC68", "7,10,12,15", "12"},
+    {"xc7372pc84", "7372", "PC84", "7,10,12,15", "12"},
+    {"xc73108pc84", "73108", "PC84", "7,10,12,15,20", "12"},
+    {"xc73108pq160", "73108", "PQ160", "7,10,12,15,20", "12"},
+    {"xc73108pg144", "73108", "PG144", "7,10,12,15,20", "12"},
+    {"xc73108bg225", "73108", "BG225", "7,10,12,15,20", "12"},
+};
+
+/* The speed grade of a MAKEJED heading ("XC73108-12PC84" after STX)
+ * for die and package; 0 if the file names none. */
+static int xepld_speed(const char *path, const char *die, const char *package, char *speed, size_t size)
+{
+    char head[512];
+    FILE *fp = fopen(path, "rb");
+    size_t n = fp ? fread(head, 1, sizeof(head) - 1, fp) : 0;
+    if (fp) fclose(fp);
+    head[n] = '\0';
+    const char *p = memchr(head, 2, n);
+    if (!p) return 0;
+    p += 1 + strspn(p + 1, "\r\n");
+    size_t d = strlen(die), digits;
+    if (strncmp(p, "XC", 2) || strncmp(p + 2, die, d) || p[2 + d] != '-') return 0;
+    p += 3 + d;
+    digits = strspn(p, "0123456789");
+    if (!digits || digits >= size || strncmp(p + digits, package, strlen(package))) return 0;
+    snprintf(speed, size, "%.*s", (int)digits, p);
+    return 1;
+}
+
+int sim_xepld_project(const char *dest, const char *path, const char *library,
+                      const char *device, unsigned flags, const char *pins,
+                      const sim_project_env_t *env, char *error, size_t size)
+{
+    char part[32], target[48] = "", speed[8] = "", speed_note[200] = "", lost[512], text[1024];
+    const char *make[] = {"xemake6", "-r", "-p", text, "RECOVER.PLD", "RECOVER.PRG", NULL};
+    const char *original = NULL, *die = NULL, *package = NULL, *fallback = NULL, *speeds = NULL;
+    int ok = 0;
+    stage_t stage;
+    sim_options_t options;
+    if (size) *error = '\0';
+    if (!*dest || !access(dest, F_OK)) {
+        snprintf(error, size, "project needs a new directory");
+        return 0;
+    }
+    if (!sim_load_options(path, library, device, flags, &options, error, size)) return 0;
+    for (size_t i = 0; i < sizeof(xepld_parts) / sizeof(xepld_parts[0]); i++)
+        if (!strcmp(xepld_parts[i].decoded, options.device)) {
+            die = xepld_parts[i].die;
+            package = xepld_parts[i].package;
+            speeds = xepld_parts[i].speeds;
+            fallback = xepld_parts[i].speed;
+        }
+    if (!die) {
+        snprintf(error, size, "XACT 6.0.1 has no part for %s; export PLUSASM for XACT 5.0 with "
+                 "--equations --format=plusasm --profile=portable", options.device);
+        sim_options_free(&options);
+        return 0;
+    }
+    if (!xepld_speed(path, die, package, speed, sizeof(speed)) || !has_speed(speeds, speed)) {
+        snprintf(speed_note, sizeof(speed_note), "The map names %s, so the project uses XC%s-%s%s",
+                 *speed ? "a speed grade XACT does not list" : "no speed grade", die, fallback, package);
+        snprintf(speed, sizeof(speed), "%s", fallback);
+    }
+    snprintf(part, sizeof(part), "%s-%s%s", die, speed, package);
+    snprintf(text, sizeof(text), "XC%s", part);
+    if (!stage_open(&stage, dest, error, size)) {
+        sim_options_free(&options);
+        return 0;
+    }
+    /* XEMAKE6 runs under DOS: 8.3 names. The source locks the pins for
+     * XEMAKE6, the VMF for XACT 5.0 FITEQN -f. */
+    const char *pld_path = stage_file(&stage, "RECOVER.PLD"), *vmf_path = stage_file(&stage, "RECOVER.VMF");
+    FILE *pld = fopen(pld_path, "wb"), *vmf = fopen(vmf_path, "wb");
+    if (!pld || !vmf) {
+        snprintf(error, size, "cannot write project %s", dest);
+    } else {
+        fprintf(vmf, "1 XC%s\r\n", part);
+        ok = sim_boolean_sources(pld, vmf, path, library, options.device, flags, pins, "plusasm-xact",
+                                 target, sizeof(target), NULL, NULL, error, size);
+    }
+    if (pld && (ferror(pld) || fclose(pld))) ok = 0;
+    if (vmf && (ferror(vmf) || fclose(vmf))) ok = 0;
+    if (ok) {
+        /* A single device; FastCLK use as in the fits of the readback
+         * tests; unused pads undriven. */
+        char ctl[600];
+        snprintf(ctl, sizeof(ctl),
+                 "DEVICE: SINGLE\r\nDEVICE_OPTIONS: XC%s\r\nFASTCLOCK_OPT: ON\r\nREGISTER_OPT: INDESIGN\r\n"
+                 "UIM_OPT: INDESIGN\r\nFOE_OPT: INDESIGN\r\nLOWPWR: INDESIGN\r\nPRELOAD_OPT: INDESIGN\r\n"
+                 "MRINPUT: INDESIGN\r\nDRIVE_UNUSED_IO: OFF\r\nIGNORE_PIN_ASSIGNMENT: OFF\r\n"
+                 "IGNORE_TSPEC: OFF\r\n", part);
+        ok = write_file(stage_file(&stage, "RECOVER.CTL"), ctl);
+    }
+    manifest_t m = {
+        .device = target, .part = text, .target = "xact-plusasm",
+        .decoder = options.device, .tool = "XACT 6.0.1 (XEMAKE6)",
+        .toolchain = "xepld", .source = "RECOVER.PLD", .constraints = "RECOVER.VMF",
+        .profile = "native", .command = "xemake6 -r -p <part> RECOVER.PLD RECOVER.PRG",
+        .output = "RECOVER.PRG", .steps = {make},
+        .preserved = {"digital logic", "pin assignments"},
+        .warnings = {"Macrocell placement is not preserved", "Check timing separately",
                      *speed_note ? speed_note : NULL}
     };
     lost_options(&m, &options, lost, sizeof(lost));

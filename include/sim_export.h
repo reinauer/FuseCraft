@@ -91,10 +91,17 @@ int sim_maxplus_project(const char *dest, const char *path, const char *library,
 int sim_isplever_project(const char *dest, const char *path, const char *library,
                          const char *device, unsigned flags, const char *pins,
                          const sim_project_env_t *env, char *error, size_t size);
+/* XACT 6.0.1 project for an XC7300 map: PLUSASM with the pins locked
+ * in the source, a VMF of the same locks for XACT 5.0 FITEQN -f, the
+ * XEMAKE6 control file and the step that rebuilds RECOVER.PRG. */
+int sim_xepld_project(const char *dest, const char *path, const char *library,
+                      const char *device, unsigned flags, const char *pins,
+                      const sim_project_env_t *env, char *error, size_t size);
 /* The portable source of FORMAT (ahdl, or abel-isplever: ABEL whose pins
  * have no numbers) and one pin lock per used pad: "  |NAME : INPUT_PIN = 4;"
- * for an .acf, "NAME<tab><tab>IN<tab>4" for an ispLEVER .xpn. A ball name
- * replaces the number.
+ * for an .acf, "NAME<tab><tab>IN<tab>4" for an ispLEVER .xpn, or with
+ * plusasm-xact (PLUSASM with output enables and the pins locked in the
+ * source) "NAME PIN4" VMF lines. A ball name replaces the number.
  * With ahdl and logic, *logic receives the LOGIC_OPTIONS lines of the
  * output pins (slow slew, turbo off; NULL for none, free it), and the
  * pin options of opts they set are marked carried. */

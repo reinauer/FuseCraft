@@ -178,6 +178,7 @@ const QList<Vendor> &vendors() {
          {QStringLiteral("ahdl2blf"), QStringLiteral("iblifopt"), QStringLiteral("iblflink"),
           QStringLiteral("idiofft"), QStringLiteral("dpm")},
          "ispLEVER Classic", "a directory of its programs"},
+        {"xepld", "LINCUPL_XEPLD", {QStringLiteral("xemake6")}, "XACT 6.0.1", "a directory holding xemake6"},
     };
     return list;
 }

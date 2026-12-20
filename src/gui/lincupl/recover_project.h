@@ -96,8 +96,9 @@ private:
     QString toolPath(const QString &tool) const;
     // The program and leading arguments that start tool: a Quartus II
     // program may run through $LINCUPL_QUARTUS, a MAX+PLUS II program
-    // through $LINCUPL_MAXPLUS and an ispLEVER Classic step through
-    // $LINCUPL_ISPLEVER, as in validate.py.
+    // through $LINCUPL_MAXPLUS, an ispLEVER Classic step through
+    // $LINCUPL_ISPLEVER and XEMAKE6 through $LINCUPL_XEPLD, as in
+    // validate.py.
     QStringList toolCommand(const QString &tool) const;
     void logLine(const QString &text);
 
