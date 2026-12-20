@@ -2708,6 +2708,10 @@ int max7_fit_check(const char *path, const XNet *net, const M7Fit *fit, const ma
         snprintf(err, size, "the written POF does not read back: %s", error);
         return 0;
     }
+    /* The placement search may have filled the BDD manager, and then
+     * every function below would come out as XBDD_FAIL and differ. The
+     * check builds its functions from the covers alone. */
+    xbdd_init(xbdd_node_limit());
     Check k = {&e, net, xalloc((e.nsignals + 1) * sizeof(int)), NULL};
     int ok = 1;
     /* the decoded signals as netlist signals; the pin of an output that
@@ -2844,6 +2848,11 @@ int max7_fit_check(const char *path, const XNet *net, const M7Fit *fit, const ma
     free(val);
     free(inl);
     sim_equations_free(&e);
+    /* a full manager makes failed functions compare equal, or differ */
+    if (xbdd_full()) {
+        snprintf(err, size, "the read-back check needs more BDD nodes than it may use");
+        ok = 0;
+    }
     return ok;
 }
 
