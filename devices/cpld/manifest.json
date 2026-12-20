@@ -648,6 +648,24 @@
       "occurrence": 1,
       "file": "epm7128bubga49.dev",
       "flags": 1
+    },
+    {
+      "name": "epm7160splcc84",
+      "occurrence": 1,
+      "file": "epm7160splcc84.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7160spqfp160",
+      "occurrence": 1,
+      "file": "epm7160spqfp160.dev",
+      "flags": 1
+    },
+    {
+      "name": "epm7160stqfp100",
+      "occurrence": 1,
+      "file": "epm7160stqfp100.dev",
+      "flags": 1
     }
   ]
 }

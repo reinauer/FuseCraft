@@ -1060,6 +1060,14 @@
       ]
     },
     {
+      "file": "fitters/epm7160s.dev",
+      "devices": [
+        "epm7160splcc84",
+        "epm7160spqfp160",
+        "epm7160stqfp100"
+      ]
+    },
+    {
       "file": "fitters/epm7032ae.dev",
       "devices": [
         "epm7032aeplcc44",

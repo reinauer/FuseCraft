@@ -1752,7 +1752,7 @@ in neither list. They come from the device data jedsim decodes with:
 | --- | --- | --- |
 | XC9500, XC9500XL | the package table of the decoder | `VCCINT`, `VCCIO`, `GND` |
 | ispMACH 4000 | the package table of the decoder | `VCC`, `VCCIO`, `GND`, `GNDIO` |
-| PAL, GAL, ATV, MAPL and the other library devices, ATF150x, MAX 7000 up to the EPM7128, XC7300 in leaded packages, the Classic parts with a library entry | the pin records of the `lincupl.dl` entry named like the decoded device | `VCC`, `GND`, `VEE` (the negative supply of the ECL parts) |
+| PAL, GAL, ATV, MAPL and the other library devices, ATF150x, MAX 7000 up to the EPM7160S, XC7300 in leaded packages, the Classic parts with a library entry | the pin records of the `lincupl.dl` entry named like the decoded device | `VCC`, `GND`, `VEE` (the negative supply of the ECL parts) |
 
 A library pin counts as unconnected when all of its pin records say so
 and no node record uses it. The library entries describe the pins as
@@ -1760,7 +1760,7 @@ the CUPL compiler sees them, with one `VCC` net for all supply pins.
 Without a library, `jedsim` and `jed2pld` take them from their built-in
 PAL and GAL images and a table of the GAL6001 and MAPL entries.
 Devices without such an entry of the same pin count have empty lists:
-MAX 5000, MAX 7000 from the EPM7160 on, MAX 9000, ispLSI, FLASH370, Ultra37000,
+MAX 5000, MAX 7000 from the EPM7192 on, MAX 9000, ispLSI, FLASH370, Ultra37000,
 CoolRunner-II, the EP1810 and the XC73108 PGA and BGA and XC7354 PLCC84.
 
 `palasm` and `abel` write source in the other two languages `cupl`
@@ -2284,7 +2284,7 @@ family of the map selects the target:
 |---|---|
 | ATF150x AS | CUPL, fitted by `cupl -jxm1` |
 | MAX 7000 parts with a CUPL entry | CUPL, fitted by `cupl -jxm1` and `max7fit` |
-| MAX 7000 parts without a CUPL entry (EPM7160S, EPM7192S, EPM7256, EPM7512), or any MAX 7000 part with `--format=vhdl` or `--format=verilog` | Quartus II 13.0, VHDL (`--format=verilog` for Verilog) |
+| MAX 7000 parts without a CUPL entry (EPM7192S, EPM7256, EPM7512), or any MAX 7000 part with `--format=vhdl` or `--format=verilog` | Quartus II 13.0, VHDL (`--format=verilog` for Verilog) |
 | ispMACH 4000 parts with a CUPL entry | CUPL, fitted by `cupl -jxm1`, then `machfitr` with `recovered.lci` |
 | ispMACH 4000 V, B, C, ZC and ZE parts (any package) with `--format=abel` | ispLEVER Classic 2.1, ABEL with an `.lct` constraint file |
 | XC9500, XC9500XL | Xilinx ISE, VHDL (`--format=verilog` for Verilog) |
@@ -2439,9 +2439,11 @@ A user code other than all ones becomes `PROPERTY ALTERA {usercode =
 into the last device bits. The power mode of a buried cell is not
 compared: `--options` lists the output pins only.
 
-The EPM7160S, EPM7192S, EPM7256 and EPM7512 parts have no CUPL entry.
-For them the project is a Quartus II project; `--format=cupl` refuses
-them.
+The EPM7192S, EPM7256 and EPM7512 parts have no CUPL entry. For them
+the project is a Quartus II project; `--format=cupl` refuses them. The
+EPM7160S has CUPL entries in its three packages, so its maps get CUPL
+projects that max7fit fits, and Quartus II projects with
+`--format=vhdl` or `--format=verilog`.
 
 ### ispMACH 4000 projects
 

@@ -498,7 +498,8 @@ design also reads <tt>x.io</tt>; then <tt>x</tt> reads the macrocell.</p>
 <p>For the MAX 7000S devices (<tt>epm7032splcc44</tt>, <tt>epm7032stqfp44</tt>,
 <tt>epm7064splcc44</tt>, <tt>epm7064splcc84</tt>, <tt>epm7064stqfp44</tt>,
 <tt>epm7064stqfp100</tt>, <tt>epm7128splcc84</tt>, <tt>epm7128spqfp100</tt>,
-<tt>epm7128spqfp160</tt>, <tt>epm7128stqfp100</tt>) and the MAX 7000AE and B
+<tt>epm7128spqfp160</tt>, <tt>epm7128stqfp100</tt>, <tt>epm7160splcc84</tt>,
+<tt>epm7160spqfp160</tt>, <tt>epm7160stqfp100</tt>) and the MAX 7000AE and B
 devices (<tt>epm7032aeplcc44</tt>, <tt>epm7032aetqfp44</tt>,
 <tt>epm7032btqfp44</tt>, <tt>epm7064aeplcc44</tt>, <tt>epm7064aetqfp44</tt>,
 <tt>epm7064aetqfp100</tt>, <tt>epm7064aefbga100</tt>, <tt>epm7064aeubga49</tt>,
@@ -542,7 +543,7 @@ PQFP208 and FineLine BGA 256: <tt>EPM7512BTC144-5</tt>,
 the BGA 256 of both where the jedsim reader has it, whose pins count the
 balls of its 20 by 20 grid in row order).  For the parts cupl has no
 device for (the FineLine BGA 256 of the EPM7128AE and B, with more pins than
-a device description holds, and every part above 128 cells), compile the design for
+a device description holds, and every part above 160 cells), compile the design for
 an S part and fit its PLA again with <tt>-p</tt>; pins the design gives must
 be pins of the new package.  The pins of the BGA devices are numbered by
 ball in row order from A1: in a 100-ball package pin 11 is B1, in a 49-ball

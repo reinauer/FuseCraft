@@ -1931,6 +1931,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/max7fit_aeb.py"
             "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(max7fit_aeb PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+    add_test(NAME max7fit_epm7160s
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/max7fit_epm7160s.py"
+            "$<TARGET_FILE_DIR:cupl>")
+    set_tests_properties(max7fit_epm7160s PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
     add_test(NAME max7fit_declared_input
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/max7fit_declared_input.py"
             "$<TARGET_FILE_DIR:cupl>")
