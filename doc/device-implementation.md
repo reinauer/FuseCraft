@@ -4902,10 +4902,16 @@ bit and seven constant bits follow the blocks.
 lists the lane.select positions of every source for each block pair
 (blocks j and B−1−j). Bit b of the selector reads a cycle of 13 or 14
 sources: lane l of pair p takes element (l mod n + b·⌊l/n⌋ + r_p) mod n.
-The exporter fits n and r_p to the positions that vendor fits showed,
-checks the fit by predicting held-out positions, and writes the
-predicted positions of known cycle elements beside the observed ones;
-the CY37032 does not follow the rule and lists observed positions only.
+The exporter fits n and r_p to the positions that vendor fits showed
+and checks the fit by predicting held-out positions. The CY37064 to
+CY37256, where every held-out position came out right, list the
+predicted positions of known cycle elements beside the observed ones.
+The CY37384 had wrong predictions and the CY37032 does not follow the
+rule, so they and the CY37512 list observed positions only. Lane 34 of
+block I disagrees with its pair on the CY37192 and CY37256 and is left
+out of that pair. A lane named without `.Q` in a vendor report is the
+pin of that signal, with `.Q` the macrocell feedback; a signal the
+report lists on two lanes is not used as evidence.
 Input pins are identified by their lane positions, since a package can
 bond a different pad to a clock input. `packages.txt` lists for each
 package the pins of the input cells, the clocks c0 to c3 and every I/O

@@ -2234,12 +2234,12 @@ The model covers the product-term array and its steering, D and T
 registers, latches, combinational cells, the four clock inputs and the
 product-term clock with their polarity, the banked reset and preset
 terms, both output enable terms of each half block with their polarity,
-and input registers, latches and two-stage synchronizers where a probe
-tied the input cell fields to pins (CY37064, CY37128, CY37256). Each
-block reads 39 interconnect lanes; a lane selection is decoded only at a
-position that a vendor fit showed or that the measured lane rule of the
-die predicts, and anything else is refused as an unverified
-interconnect selection. Use `--profile=portable` for CUPL. Native
+and input registers, latches and two-stage synchronizers on every die.
+Each block reads 39 interconnect lanes; a lane selection is decoded
+only at a position that a vendor fit showed or, on the CY37064 to
+CY37256, that the measured lane rule predicts. Anything else is refused
+as an unverified interconnect selection, so on the larger dies many
+fitted designs are still refused. Use `--profile=portable` for CUPL. Native
 placement and programming-file generation are unavailable, and
 electrical behavior is unverified.
 
