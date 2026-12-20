@@ -4565,10 +4565,12 @@ Control probes of
 those forms, fitted by MAX+PLUS II 10.2 to S, AE and B parts of 32 to
 512 cells and replayed against their designs, show all 30 alike on the
 three families, so every family accepts them.
-`max7fit` keeps to the settings of all three families on AE and B, and
-on S also to those of the earlier Quartus II S fits; it uses neither
-the ten GCLK1 settings nor the other 103 of the Quartus II probes, nor
-the 30 of the MAX+PLUS II corpus probes.
+`max7fit` takes first the settings of all three families on AE and B,
+and on S also those of the earlier Quartus II S fits. Where those fail
+(nodes numbered for their cells, or its second try) it also takes the
+ten GCLK1 settings, those of the Quartus II probes and the 30 of the
+MAX+PLUS II corpus probes, which fits of all three families have
+shown.
 MAX+PLUS II 10.2 fits of control probes (both global clocks, inverted
 and product clocks, clock enable, global and product clear, product
 preset, toggle registers, the six global enables, parallel expanders,
