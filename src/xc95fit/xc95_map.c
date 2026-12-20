@@ -138,6 +138,47 @@ static int support_size(Map *m, XBdd f)
     return f < 2 ? 0 : xbdd_support(f, m->support, MAX_SUPPORT);
 }
 
+static int cube_or_complement(XBdd f);
+
+/* signal s is a shared expander (opt->expander_inputs): a buried
+ * combinational node of one product term or its complement that does
+ * not read itself */
+static int expander_sig(Map *m, int s)
+{
+    const XNet *net = m->net;
+    if (!m->opt->expander_inputs || net->sig[s].kind != XS_NODE || net->sig[s].node < 0) return 0;
+    const XNode *n = &net->node[net->sig[s].node];
+    XBdd v = n->f;
+    return !n->dead && !n->pad && n->kind == XN_COMB && v >= 2 && n->ctl[XC_OE] == XBDD_NONE &&
+           !xbdd_depends(v, s) && cube_or_complement(v);
+}
+
+/* the inputs of f a macrocell reads: its support, with
+ * opt->expander_inputs a shared expander counting as the inputs of its
+ * term (a MAX 7000 LAB reads those, not the expander) */
+static int input_count(Map *m, XBdd f)
+{
+    int n = support_size(m, f);
+    if (!m->opt->expander_inputs || n > MAX_SUPPORT) return n;
+    int *sup = xmalloc((size_t)n * sizeof(int) + 1);
+    memcpy(sup, m->support, (size_t)n * sizeof(int));
+    IntList all = { NULL, 0, 0 };
+    for (int i = 0; i < n; i++) {
+        if (!expander_sig(m, sup[i])) {
+            list_add(&all, sup[i]);
+            continue;
+        }
+        const XNode *x = &m->net->node[m->net->sig[sup[i]].node];
+        int k = support_size(m, x->f);
+        for (int j = 0; j < k && j < MAX_SUPPORT; j++) list_add(&all, m->support[j]);
+    }
+    int count = all.n;
+    if (n > m->opt->inputs && count <= m->opt->inputs) m->st->expander_choices++;
+    free(all.v);
+    free(sup);
+    return count;
+}
+
 /* ---- forms ---- */
 
 typedef struct {
@@ -256,6 +297,31 @@ static int best_form(Map *m, XBdd target, int own, int max, Form *best, const XN
                             if (cube >= 0) cand[ncand++] = cube;
                         }
         }
+        /* with opt->expander_inputs also a shared expander and any other
+         * literal, as the term the MAX 7000 XOR input reads: a wider
+         * function reads expanders where a narrow one reads their inputs */
+        int pair_from = ncand, from_pair = 0;
+        if (m->opt->expander_inputs && ncand && nsup > XOR_LIT_PAIRS && nsup <= XOR_PAIR_INPUTS) {
+            int xs[XOR_PAIR_INPUTS], nx = 0;
+            for (int a = 0; a < nsup; a++)
+                if (expander_sig(m, sup[a])) xs[nx++] = a;
+            if (nx) {
+                XBdd *more = xmalloc((size_t)(ncand + 4 * nx * nsup) * sizeof(XBdd));
+                memcpy(more, cand, (size_t)ncand * sizeof(XBdd));
+                free(cand);
+                cand = more;
+                for (int a = 0; a < nx; a++)
+                    for (int b = 0; b < nsup; b++) {
+                        int k;
+                        for (k = 0; k < a && xs[k] != b; k++) {}
+                        if (b == xs[a] || k < a) continue;      /* each pair once */
+                        for (int pol = 0; pol < 4; pol++) {
+                            XBdd cube = xbdd_and(xbdd_lit(sup[xs[a]], pol & 1), xbdd_lit(sup[b], pol >> 1));
+                            if (cube >= 0) cand[ncand++] = cube;
+                        }
+                    }
+            }
+        }
         for (int c = 0; c < ncand; c++) {
             limit = (best->terms >= 0 ? best->terms - 1 : max) - 1;
             if (limit < 0) break;
@@ -271,9 +337,12 @@ static int best_form(Map *m, XBdd target, int own, int max, Form *best, const XN
                 k = xc95_min_cover(h, limit, &tmp);
             } else
                 k = plain_terms(h, limit, &inv, &tmp);
-            if (k >= 0)
+            if (k >= 0) {
                 *best = (Form){ k + 1, reg, inv, inv ? xbdd_not(h) : h, cube };
+                from_pair = c >= pair_from;
+            }
         }
+        if (from_pair) m->st->expander_choices++;
         free(cand);
         free(sup);
     }
@@ -557,7 +626,7 @@ static void collapse(Map *m, int pterms, int density)
             if (r[0] < 0) { ok = 0; break; }
             if (r[0] != x->f) {
                 int t, c = node_cost(m, x, r[0], pterms, &t);
-                if (c < 0 || support_size(m, r[0]) > m->opt->inputs) ok = 0;
+                if (c < 0 || input_count(m, r[0]) > m->opt->inputs) ok = 0;
                 else if (weigh) {
                     before += node_cost(m, x, x->f, 1000, &t0);
                     before_t += t0;
@@ -1150,7 +1219,8 @@ static int split(Map *m, int i)
 
     /* too many inputs: the inputs in the fewest terms go to nodes, from
      * the cover of f or of its complement, whichever makes fewer nodes */
-    if (nsup > m->opt->inputs) {
+    if (input_count(m, f) > m->opt->inputs) {
+        nsup = support_size(m, f);
         InputSplit by[2];
         int ok[2], best = -1;
         for (int neg = 0; neg < 2; neg++) {
@@ -1234,7 +1304,8 @@ static int split(Map *m, int i)
     }
     /* too many terms alone: the terms of the least used inputs into one
      * node */
-    if (known->pick < 0 && !known->no_terms && nsup <= m->opt->inputs) {
+    if (known->pick < 0 && !known->no_terms && input_count(m, f) <= m->opt->inputs) {
+        nsup = support_size(m, f);
         XBdd nf;
         if (term_split(m, f, nsup, base, &nf)) {
             free(xs);
@@ -1350,7 +1421,7 @@ static int map_holding(Map *m, int i)
     if (is_register(n) || n->f < 2 || !xbdd_depends(n->f, q)) return 0;
     XBdd f0 = xbdd_cofactor(n->f, q, 0), f1 = xbdd_cofactor(n->f, q, 1);
     if (f0 < 0 || f1 < 0 || xbdd_and(f0, xbdd_not(f1)) != XBDD_FALSE) return 0;
-    if (support_size(m, n->f) > m->opt->inputs) return -1;
+    if (input_count(m, n->f) > m->opt->inputs) return -1;
     XCover pos, neg;
     xcover_init(&pos);
     xcover_init(&neg);
@@ -1399,7 +1470,7 @@ static int map_node(Map *m, int i)
             if (form_cells(m, n, &b) >= kept) tb = -1;
             n->ctl[XC_CE] = ce_was;
         }
-        if (tb >= 0 && support_size(m, folded) <= m->opt->inputs) {
+        if (tb >= 0 && input_count(m, folded) <= m->opt->inputs) {
             n->f = f;
             n->ctl[XC_CE] = XBDD_NONE;
             n->c[XC_CE].kind = XCT_NONE;
@@ -1410,7 +1481,7 @@ static int map_node(Map *m, int i)
         n = &m->net->node[i];
         target = reg ? next_value(n) : n->f;
         int t = best_form(m, target, reg ? n->sig : -1, m->opt->pterms, &form, n);
-        if (t >= 0 && support_size(m, target) <= m->opt->inputs) {
+        if (t >= 0 && input_count(m, target) <= m->opt->inputs) {
             store_form(m, i, &form);
             return 1;
         }
@@ -2484,6 +2555,7 @@ void xc95_map_defaults(XMapOptions *opt)
     opt->pad_takes = 0;
     opt->ce_term = 0;
     opt->init_low = 0;
+    opt->expander_inputs = 0;
 }
 
 int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)
@@ -2534,7 +2606,9 @@ int xc95_map(XNet *net, const XMapOptions *opt, XMapStats *st)
             ok = 0;
         }
     }
-    if (ok) resubstitute(&m);
+    /* with opt->expander_inputs each node keeps the inputs the design
+     * gives it, as the fit it was recovered from read them */
+    if (ok && !opt->expander_inputs) resubstitute(&m);
     if (ok) globals(&m);
     if (ok && opt->interconnect && opt->xc9500) xc95_wired_and(net, st);
     if (ok && opt->interconnect && opt->xc9500 && opt->wired_reads) xc95_wired_reads(net, st);

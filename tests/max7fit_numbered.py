@@ -21,6 +21,15 @@ settings max7fit was first checked with serve the free fit. jedsim
 --project --validate reads each fit back into a project with the node
 numbers and proves the refit equivalent.
 
+A shared expander counts as the inputs of its term where the numbered
+nodes do not fit otherwise, and any two of them (or one and another
+literal) may be the XOR term, as an original fit reads them: s, numbered
+for cell 6 with cell 5 taken, is a sum of four terms through the XOR
+input whose XOR term is the product of the expanders x1 and x2. Mapped
+as other designs are, s takes seven terms and would need cell 5 to lend
+it; with the expanders as the XOR term it fits its own cell (1622), and
+the nodes keep their numbers.
+
 Usage: max7fit_numbered.py <bindir>
 """
 import os
@@ -51,6 +60,22 @@ e = a & b # d;
 y = c; y.oe = e;
 z = !c; z.oe = !e;
 w = c & a; w.oe = !e;
+"""
+
+EXPANDERS = """pin 4 = r1; pin 5 = b2; pin 6 = c; pin 8 = d; pin 9 = e; pin 11 = f;
+pin 16 = i; pin 17 = j; pin 18 = k; pin 19 = l; pin 20 = p; pin 21 = q;
+pin 27 = r2; pin 28 = r3; pin 29 = r4; pin 31 = r5; pin 33 = r6; pin 34 = r7;
+pin 43 = clk; pin 24 = y; pin 25 = z; pin 26 = w;
+pinnode 50 = s; pinnode 52 = u; pinnode 49 = v;
+pinnode 54 = a; pinnode 55 = b; pinnode 56 = cc;
+pinnode = x1; pinnode = x2;
+a = r1 & !r2; b = r3 & b2; cc = r4 & !r5;
+!x1 = p & !q;
+!x2 = !p & q;
+s = (a # b & cc # b & e & i & d # b & e & f & j & k) $ (x1 & x2);
+u.d = c & r6; u.ck = clk;
+v.d = b2 & r7; v.ck = clk;
+y = s & l # u; z = v & s # a & r7; w = u $ v # b & cc;
 """
 
 
@@ -136,6 +161,18 @@ def main():
         assert re.search(rf'(?m)^LC{copy} = LC{e};', text), (cells, text)
         assert re.search(rf'(?m)^Pinnode {44 + int(copy)} = LC{copy};', text), text
         assert len(re.findall(rf'(?m)^P\d+\.oe = !LC{copy};', text)) == 2, text
+        # the expanders x1 and x2 as the XOR term of s, which keeps its cell
+        work = root / 'expanders'
+        work.mkdir()
+        (work / 't.pld').write_text(HEADER % 'epm7032splcc44' + EXPANDERS)
+        out = run('cupl', ['-jx', '-u', library, 't.pld'], work)
+        report = (work / 't.fit').read_text(errors='replace')
+        assert 'placed freely' not in out, out
+        cells = dict(re.findall(r'(?m)^(s|u|v)\s+-\s+LC(\d+)\s', report))
+        assert cells == {'s': '6', 'u': '8', 'v': '5'}, report
+        assert re.search(r'(?m)^s\s+-\s+LC6\s+1622,', report), report
+        assert re.search(r'(?m)^x1\s+-\s+shared expander', report), report
+        validate(work, 'expanders')
     print(f'{checks} checks passed')
 
 

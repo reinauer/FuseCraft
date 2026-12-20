@@ -2343,8 +2343,13 @@ LC1` on a TQFP100), the node numbering of the CUPL MAX 7000 entries.
 max7fit puts such a node into the cell of its number, so a design that
 filled the part is placed as in the original fit, and it may then take
 the cell settings that fits of all three families have shown (see
-`max7fit` in `doc/help/fitters.html`). Where the nodes cannot all take
-their cells, max7fit warns and places them freely. A cell that drives a
+`max7fit` in `doc/help/fitters.html`). Where they do not fit so,
+max7fit maps the design again reading the shared expanders as the
+original fit does: an expander counts as the inputs of its term against
+the 36 a LAB reads, it may be the XOR term together with another
+literal, and each node keeps the inputs the project gives it. Where the
+nodes still cannot all take their cells, max7fit warns and places them
+freely. A cell that drives a
 global output enable stays a node even when it only repeats another
 signal (`LC104 = LC46;`): each enable reaches only some cells, and the
 refit may need that one to reach it.
