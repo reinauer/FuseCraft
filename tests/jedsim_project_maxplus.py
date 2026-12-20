@@ -158,6 +158,22 @@ def main(bindir, root):
         else:
             check(all(re.fullmatch(r'[A-Z]+\d+', v) for v in locations), locations)
         check(re.search(r'(?m)^  n\d+ : DFF;$', tdf) and '.clk = ' in tdf, tdf)
+    # A register whose clear and preset can be active together: the DFF
+    # gets both clrn and prn, unknown when both are low, as the device and
+    # the MAX+PLUS II simulator are. Only the three-valued comparison can
+    # prove such a map equal, even to itself, and project.json asks
+    # validate.py for it.
+    peripheral = root / 'peripheral.pof'
+    peripheral.write_bytes(jedsim_max9000.pof('epm9320lc84', jedsim_max9000.peripheral('epm9320lc84')[0]))
+    dest, _, _ = t.project(peripheral)
+    manifest, acf, tdf = t.files(dest)
+    check_common(t, dest, manifest, acf, tdf, 'EPM9320LC84-15', 'MAX9000')
+    both = [q for q in re.findall(r'(?m)^  (n\d+)\.clrn = ', tdf) if f'  {q}.prn = !n' in tdf]
+    check(both, tdf)
+    check('clear and preset' in manifest.get('unknown levels', ''), manifest)
+    t.run('jedcompare', ['--sequential', peripheral, peripheral], code=2)
+    t.run('jedcompare', ['--sequential', '--match-unknown', peripheral, peripheral])
+    peripheral_project = dest
     # A speed grade MAX+PLUS II does not have.
     data = jedsim_max9000.pof('epm9320lc84', jedsim_max9000.design('epm9320lc84')).replace(
         b'EPM9320LC84-15', b'EPM9320LC84-99')
@@ -218,6 +234,10 @@ def main(bindir, root):
         (dest / 'recovered.pof').unlink()
         out = t.validate(dest, maxplus=f'{sys.executable} {fake}', code=0)
     check(out.startswith('PASS: recovered.pof is equivalent'), out)
+    check('unknown levels' not in json.loads((dest / 'project.json').read_text()), dest)
+    out = t.validate(peripheral_project, maxplus=f'{sys.executable} {fake}', code=0)
+    check(out.startswith('PASS: recovered.pof is equivalent to original.pof '
+                         '(jedcompare --sequential --match-unknown)'), out)
 
     # MAX 7000 with --format=ahdl: security, JTAG, the user code and
     # per-pin slew and turbo reach the .acf.
@@ -248,6 +268,34 @@ def main(bindir, root):
     # Without --format, MAX 7000 stays a CUPL project.
     dest, _, _ = t.project(pof)
     check(json.loads((dest / 'project.json').read_text())['target'] == 'cupl', dest)
+    check('unknown levels' not in json.loads((dest / 'project.json').read_text()), dest)
+
+    # Portable AHDL: a pad that logic reads back is a BIDIR port driven
+    # through a TRI. A register with clear and preset stays unknown when
+    # both are active where the device model has it so (ATF150x), and
+    # where the device resets first (MAX 7000), the preset gives way.
+    (work / 'back.pld').write_text(
+        'Name back; Partno x; Date x; Revision x; Designer x; Company x; Assembly x; Location x;\n'
+        'Device f1504plcc44;\n'
+        'pin 43 = clk; pin 4 = a; pin 5 = b; pin 6 = c; pin 8 = q; pin 9 = y; pin 11 = z;\n'
+        'q.d = a; q.ck = clk; q.ar = b; q.ap = c;\nz = a; z.oe = b;\ny = z.io & c;\n')
+    t.run('cupl', ['-jxm1', '-u', t.library, 'back.pld'], work)
+    tdf = t.run('jedsim', ['--equations', '--format=ahdl', '--profile=portable', work / 'back.jed']).stdout
+    port = re.search(r'(?m)^  (\w+) : BIDIR;$', tdf)
+    check(port, tdf)
+    tri = re.search(rf'(?m)^  {port[1]} = (t\d+);$', tdf)
+    check(tri and f'  {tri[1]}.oe = ' in tdf and re.search(rf'(?m)^  n\d+ = {port[1]};$', tdf), tdf)
+    check(re.search(r'(?m)^  (n\d+)\.clrn = !n\d+;\n  \1\.prn = !n\d+;$', tdf), tdf)
+    (work / 'cp.pld').write_text(
+        'Name cp; Partno x; Date x; Revision x; Designer x; Company x; Assembly x; Location x;\n'
+        'Device epm7032splcc44;\n'
+        'pin 43 = clk; pin 4 = a; pin 5 = b; pin 6 = c; pin 24 = q;\n'
+        'q.d = a; q.ck = clk; q.ar = b; q.ap = c;\n')
+    t.run('cupl', ['-jxm1', '-u', t.library, 'cp.pld'], work)
+    dest, _, _ = t.project(work / 'cp.pof', args=['--format=ahdl'])
+    manifest, acf, tdf = t.files(dest)
+    check(re.search(r'(?m)^  (n\d+)\.clrn = !(n\d+);\n  \1\.prn = !\(n\d+ & !\2\);$', tdf), tdf)
+    check('unknown levels' not in manifest, manifest)
     print(f'{checks} checks')
 
 

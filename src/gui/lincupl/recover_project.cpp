@@ -3,9 +3,10 @@
 // the validation runs the steps of its validate.py here, with the programs
 // that come with the IDE, since the packages ship no Python: the build
 // steps of project.json, jedcompare (--sequential, then --registers, then
-// --sequential --max-inputs 20, then --sample 200) and jedsim --options on
-// both maps. The result is recorded in project.json and the output of every
-// command in validate.log, as validate.py does.
+// --sequential --max-inputs 20, then --sequential --match-unknown where
+// project.json names "unknown levels", then --sample 200) and jedsim
+// --options on both maps. The result is recorded in project.json and the
+// output of every command in validate.log, as validate.py does.
 
 #include "recover_project.h"
 
@@ -478,7 +479,11 @@ void RecoverJob::compare(int mode, const QStringList &tried, const QString &reas
     static const QList<QStringList> modes = {
         {QStringLiteral("--sequential")},
         {QStringLiteral("--registers")},
-        {QStringLiteral("--sequential"), QStringLiteral("--max-inputs"), QStringLiteral("20")}};
+        {QStringLiteral("--sequential"), QStringLiteral("--max-inputs"), QStringLiteral("20")},
+        {QStringLiteral("--sequential"), QStringLiteral("--match-unknown")}};
+    // The three-valued comparison only where project.json names a cause.
+    if (mode == modes.size() - 1 && !m_result.manifest.contains(QStringLiteral("unknown levels")))
+        mode++;
     if (toolPath(QStringLiteral("jedcompare")).isEmpty()) {
         validated(NotRun, QStringLiteral("jedcompare not found"));
         return;

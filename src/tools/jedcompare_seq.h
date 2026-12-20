@@ -40,7 +40,7 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
                           const char *device, unsigned max_inputs,
                           size_t max_states, uint64_t max_transitions,
                           const char *const preload[2], const jed_ignore_t *ignore,
-                          const jed_sample_t *sample);
+                          const jed_sample_t *sample, int match_unknown);
 /* Random sequences for combinational maps whose truth tables exceed
  * the input limit. */
 int jedcompare_sample_combinational(const char *const paths[2], const char *library,

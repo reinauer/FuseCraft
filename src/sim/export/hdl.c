@@ -998,10 +998,11 @@ static const char *maxplus_option(sim_options_t *opts, unsigned pin, const char 
 int sim_boolean_sources(FILE *src, FILE *locks, const char *path, const char *library,
                         const char *device, unsigned flags, const char *pins, const char *format,
                         char *target, size_t target_size, sim_options_t *opts, char **logic,
-                        char *error, size_t size)
+                        int *unknown, char *error, size_t size)
 {
     size_t used = 0, capacity = 0;
     if (logic) *logic = NULL;
+    if (unknown) *unknown = 0;
     graph_t g = {0};
     sim_equations_t e;
     int ahdl = !strcmp(format, "ahdl"), xact = !strcmp(format, "plusasm-xact");
@@ -1011,13 +1012,17 @@ int sim_boolean_sources(FILE *src, FILE *locks, const char *path, const char *li
         snprintf(target, target_size, "%s", g.device);
         ok = graph_boolean(src, &g, format, error, size);
     }
+    for (unsigned i = 0; unknown && i < g.nregs; i++)
+        if (g.regs[i].q && g.regs[i].clear && g.regs[i].preset && !g.regs[i].reset_first) *unknown = 1;
     for (unsigned i = 1; ok && i <= g.npins; i++) {
         const pad_t *p = &g.pins[i];
         char where[24];
         if (!p->input && !p->output) continue;
         if (p->ball[0]) snprintf(where, sizeof(where), "%s", p->ball);
         else snprintf(where, sizeof(where), "%u", i);
-        if (ahdl) fprintf(locks, "  |%s : %s_PIN = %s;\n", p->name, p->output ? "OUTPUT" : "INPUT", where);
+        if (ahdl)
+            fprintf(locks, "  |%s : %s_PIN = %s;\n", p->name,
+                    p->input && p->output ? "BIDIR" : p->output ? "OUTPUT" : "INPUT", where);
         else if (xact && p->ball[0])
             /* A VMF for FITEQN -f names a ball with a two-digit column. */
             fprintf(locks, "%s PIN%c%02u\r\n", p->name, p->ball[0], (unsigned)atoi(p->ball + 1));

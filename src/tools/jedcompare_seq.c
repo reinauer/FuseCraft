@@ -322,6 +322,8 @@ typedef struct {
     unsigned *inputs, ninputs, noutputs;
     const jed_ignore_t *ignore;
     unsigned flags;
+    int match_unknown;           /* an output unknown in both maps agrees */
+    unsigned char *status[2];
     preload_t preload;
 } pair_t;
 
@@ -341,7 +343,8 @@ static int load_pair(pair_t *pair, const char *const paths[2], const char *libra
         sim_seq_view(pair->models[i], &pair->pins[i]);
         pair->sizes[i] = sim_seq_state_size(pair->models[i]);
         pair->output[i] = calloc((size_t)pair->pins[i].npins + 1, 1);
-        if (!pair->output[i] || !valid_pins(&pair->pins[i], pair->output[i])) {
+        pair->status[i] = calloc((size_t)pair->pins[i].npins + 1, 1);
+        if (!pair->output[i] || !pair->status[i] || !valid_pins(&pair->pins[i], pair->output[i])) {
             fprintf(stderr, "jedcompare: inconclusive: invalid decoded pin interface: %s\n", paths[i]);
             return 2;
         }
@@ -416,7 +419,9 @@ static int initial_pair(pair_t *pair, unsigned char *current, uint32_t root)
 
 /* One paired step. Returns -1 if both outputs agree on every compared
  * pin, 2 after a transition error or an indeterminate compared output,
- * or 1 with *pin, *left and *right describing a difference. */
+ * or 1 with *pin, *left and *right describing a difference. With
+ * match_unknown, an output that is unknown in both maps agrees, unless
+ * it did not settle or is driven from outside. */
 static int step_pair(pair_t *pair, const unsigned char *current, unsigned char *next,
                      const unsigned char *input, unsigned *pin, int *left, int *right)
 {
@@ -427,7 +432,8 @@ static int step_pair(pair_t *pair, const unsigned char *current, unsigned char *
         error[0] = '\0';
         memset(pair->output[i], 0, count);
         if (!sim_seq_step_n(pair->models[i], current + offset, next + offset, input,
-                             pair->flags, pair->output[i], NULL, count, error, sizeof(error))) {
+                             pair->flags, pair->output[i], pair->status[i], count, error,
+                             sizeof(error))) {
             fprintf(stderr, "jedcompare: inconclusive: transition of %s: %s\n", pair->paths[i], error);
             return 2;
         }
@@ -435,6 +441,8 @@ static int step_pair(pair_t *pair, const unsigned char *current, unsigned char *
     for (unsigned p = 1; p <= pair->pins[0].npins; p++) {
         if (pin_role(pair->pins[0].role[p]) != SIM_PIN_OUTPUT || jed_ignored(pair->ignore, p)) continue;
         int a = pair->output[0][p], b = pair->output[1][p];
+        if (pair->match_unknown && a == 'X' && b == 'X' && !pair->status[0][p] && !pair->status[1][p])
+            continue;
         if ((a != '0' && a != '1' && a != 'Z') || (b != '0' && b != '1' && b != 'Z')) {
             fprintf(stderr, "jedcompare: inconclusive: indeterminate output at P%u\n", p);
             return 2;
@@ -455,6 +463,8 @@ static void free_pair(pair_t *pair)
     free(pair->drive);
     free(pair->output[0]);
     free(pair->output[1]);
+    free(pair->status[0]);
+    free(pair->status[1]);
     sim_seq_free(pair->models[0]);
     sim_seq_free(pair->models[1]);
 }
@@ -651,7 +661,7 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
                           const char *device, unsigned max_inputs,
                           size_t max_states, uint64_t max_transitions,
                           const char *const preload_text[2], const jed_ignore_t *ignore,
-                          const jed_sample_t *sample)
+                          const jed_sample_t *sample, int match_unknown)
 {
     pair_t pair;
     unsigned char *current = NULL, *next = NULL;
@@ -670,6 +680,10 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
     }
     result = load_pair(&pair, paths, library, device, ignore, 0);
     if (result >= 0) goto done;
+    if (match_unknown) {
+        pair.match_unknown = 1;
+        pair.flags |= SIM_SEQ_ALLOW_UNKNOWN;
+    }
     result = pair_interface(&pair, 1, 1);
     if (result >= 0) goto done;
     result = 2;

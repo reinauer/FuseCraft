@@ -18,7 +18,7 @@ static void usage(FILE *out)
 {
     fprintf(out, "Usage: jedcompare [-u LIBRARY] [-d DEVICE] [--max-inputs N] [-i PINS]\n"
                  "                  [--sequential [--max-states N] [--max-transitions N]\n"
-                 "                   [--preload-left MAP] [--preload-right MAP]]\n"
+                 "                   [--preload-left MAP] [--preload-right MAP] [--match-unknown]]\n"
                  "                  [--sample N [--sample-length L] [--seed S] [--sample-start K]]\n"
                  "                  LEFT RIGHT\n"
                  "       jedcompare [-u LIBRARY] [-d DEVICE] [-i PINS] --registers LEFT RIGHT\n"
@@ -34,6 +34,10 @@ static void usage(FILE *out)
                  "--preload-left/right MAP sets initial storage, e.g. 'MC1=s,MC2=!s,MC3=1'.\n"
                  "Named seed bits are shared across both designs and exhaustively enumerated.\n"
                  "Unassigned storage retains power-up; unknown levels are inconclusive.\n"
+                 "--match-unknown lets an output that is unknown in both maps at the same step\n"
+                 "agree, as where a register's clear and preset are active together (both maps\n"
+                 "then have the same three-valued behaviour); unknown in one map only, or\n"
+                 "unsettled, stays inconclusive.\n"
                  "-i/--ignore-pins PINS does not compare these outputs, e.g. '14,P15'; they may\n"
                  "be unknown. An ignored pin that either map reads is still driven as an input.\n"
                  "--max-inputs limits the combined used inputs (default 16; maximum 20).\n"
@@ -168,7 +172,7 @@ int main(int argc, char **argv)
     jed_ignore_t ignore;
     jed_sample_t sample = {0, JED_SAMPLE_DEFAULT_LENGTH, 1, 0};
     int sequential = 0, sequential_limits = 0, list_state = 0, sample_options = 0, registers = 0;
-    int limited = 0;
+    int limited = 0, match_unknown = 0;
     int npaths = 0, options = 1, result = 2;
 
     memset(&ignore, 0, sizeof(ignore));
@@ -192,6 +196,9 @@ int main(int argc, char **argv)
             max_inputs = (unsigned)value;
         } else if (options && strcmp(arg, "--sequential") == 0 && !sequential) {
             sequential = 1;
+        } else if (options && strcmp(arg, "--match-unknown") == 0 && !match_unknown) {
+            match_unknown = 1;
+            sequential_limits = 1;
         } else if (options && strcmp(arg, "--registers") == 0 && !registers) {
             registers = 1;
         } else if (options && strcmp(arg, "--list-state") == 0 && !list_state) {
@@ -267,7 +274,8 @@ int main(int argc, char **argv)
     }
     if (sequential) {
         result = jedcompare_sequential(paths, library, device_name, max_inputs,
-                                       max_states, max_transitions, preload, &ignore, &sample);
+                                       max_states, max_transitions, preload, &ignore, &sample,
+                                       match_unknown);
         goto done;
     }
     for (int i = 0; i < 2; i++) {

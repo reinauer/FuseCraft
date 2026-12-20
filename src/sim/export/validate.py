@@ -6,9 +6,12 @@
 
 jedsim --project wrote this directory and this script. The script runs
 the build steps that project.json lists, then jedcompare proves the
-rebuilt fuse map equivalent to the original, and jedsim --options
-compares the device options of the two maps (security, user code, slew
-rate, ...). It prints PASS, FAIL, INCONCLUSIVE or NOT RUN with the
+rebuilt fuse map equivalent to the original (where project.json names
+"unknown levels", such as a register whose clear and preset are active
+together, an output unknown in both maps at the same step may agree,
+and the PASS names --match-unknown), and
+jedsim --options compares the device options of the two maps
+(security, user code, slew rate, ...). It prints PASS, FAIL, INCONCLUSIVE or NOT RUN with the
 reason, keeps the output of every command in validate.log and records
 the result in project.json. The build steps run with the environment
 variables project.json names, such as the fitter mode.
@@ -131,7 +134,14 @@ class Validation:
         if not self.find('jedcompare'):
             return NOT_RUN, 'jedcompare not found'
         tried, reason = [], ''
-        for mode in (['--sequential'], ['--registers'], ['--sequential', '--max-inputs', '20']):
+        modes = [['--sequential'], ['--registers'], ['--sequential', '--max-inputs', '20']]
+        # Last, where project.json names a cause ("unknown levels", such as
+        # a register whose clear and preset are active together), the
+        # three-valued comparison: an output unknown in both maps at the
+        # same step agrees.
+        if self.project.get('unknown levels'):
+            modes.append(['--sequential', '--match-unknown'])
+        for mode in modes:
             p = self.run(['jedcompare', '{library}', *self.decoder, *mode, original, output])
             tried.append(' '.join(mode))
             if not reason:

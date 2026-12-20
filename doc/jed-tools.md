@@ -732,7 +732,8 @@ Indeterminate outputs or nonsettling controls return inconclusive, with
 the shortest input trace and any preload assignment that reached the
 problem. This trace explains the inconclusive result; it is not a proof
 that the two designs differ.
-Identical unknown values are never accepted as proof.
+Identical unknown values are not accepted as proof, except with
+`--match-unknown` (below).
 
 The defaults are 10,000 state pairs and 1,000,000 transitions. The maximum
 limits are 1,000,000 states and 1,000,000,000 transitions. State exploration
@@ -748,6 +749,25 @@ unsupported design, indeterminate output or exceeded exploration bound, and
 proof. The
 proof is relative to csim's existing decoder and models; it is not an
 independent validation of those models or a physical device test.
+
+### Matching unknown levels
+
+```sh
+jedcompare --sequential --match-unknown original.pof recovered.pof
+```
+
+In a MAX 5000 or MAX 9000 map, a register whose clear and preset are
+active together has an unknown level, as in the MAX+PLUS II simulator
+(the device data gives no priority), and an output it feeds reads `X`.
+Such a map cannot be equivalent to anything in the binary sense, not
+even to itself. `--match-unknown` compares the three-valued behaviour
+instead: an output that is `X` in both maps at the same step of the same
+input sequence agrees, and the unknown register levels become part of
+the explored state pairs. An output that is `X` in one map only, one
+that does not settle, or one driven from outside while enabled is still
+inconclusive. Equivalence then means that the maps agree wherever
+either is known and are unknown at the same steps; it says nothing
+about the level a device settles to when both controls are active.
 
 ### Ignoring pins
 
@@ -1722,7 +1742,7 @@ Use `jed2pld -o FILE` when replacing an existing source file.
 | `galette`, `galasm` | GALasm syntax for representable DIP GAL16V8, GAL20V8, GAL22V10 and GAL20RA10 designs |
 | `palasm` | PALASM for the same PAL or GAL, which `cupl` reads back (see below) |
 | `abel` | ABEL-HDL for the same device, which `cupl` reads back (see below) |
-| `abel --profile=portable`, `ahdl` | Experimental Boolean source requiring `--profile=portable`. The generic Boolean writers reject pad readback, transparent latches, nonzero initialization and combined asynchronous controls. Vendor compilation is unverified |
+| `abel --profile=portable`, `ahdl` | Experimental Boolean source requiring `--profile=portable`. The generic Boolean writers reject transparent latches, nonzero initialization, and with `abel`, pad readback and combined asynchronous controls. `ahdl` reads a pad back through a `BIDIR` port driven by a `TRI`, and gives a register both `clrn` and `prn` (unknown when both are active, as in MAX 5000 and MAX 9000; where the device resets first, the preset is gated off by the clear) |
 | `plusasm` | Portable XEPLD equations for XACT 5.0 FITEQN. Requires `--profile=portable`. Save as `RECOVER.PLD`. Pin identifiers record source positions. The fitter assigns new positions. No VMF or partition constraints are generated; `--project` writes a pinned XACT 6.0.1 project with a VMF |
 
 #### Graph metadata
@@ -2312,12 +2332,19 @@ Every project directory contains the following files:
   device options and the options the target cannot set. When jedsim had
   `-d DEVICE` (a PAL map, whose fuses do not name the device), its
   `decoder` entry holds the name, and `validate.py` passes it to
-  `jedcompare` and `jedsim --options`;
+  `jedcompare` and `jedsim --options`. An `unknown levels` entry says
+  why the original leaves some levels unknown (a MAX 5000 or MAX 9000
+  register whose clear and preset can be active together);
 - `validate.py`, which needs Python 3.
 
 `validate.py` runs the build steps and proves the rebuilt map
 equivalent to the original with `jedcompare`. It tries `--sequential`,
-then `--registers`, then `--sequential --max-inputs 20`. Then it
+then `--registers`, then `--sequential --max-inputs 20`, and where
+`project.json` names `unknown levels`, then `--sequential
+--match-unknown` (outputs unknown in both maps at the same step agree: a
+MAX 5000 or MAX 9000 register whose clear and preset are active together
+is unknown in the device model, as in the MAX+PLUS II simulator, and the
+rebuilt register must be unknown at the same steps). Then it
 compares the device options of the two maps (`jedsim --options`). It
 prints one of the following results and records it in `project.json`:
 
@@ -2661,8 +2688,10 @@ CUPL entry or with `--format=ahdl`, and MAX 7000 maps with
 `--format=ahdl`. The project directory holds:
 
 - `recovered.tdf`, the logic in portable AHDL (the restrictions of
-  `--format=ahdl --profile=portable` apply: no pad readback, latches,
-  nonzero power-up levels or combined asynchronous controls);
+  `--format=ahdl --profile=portable` apply: no latches or nonzero
+  power-up levels; a pad that logic reads back is a `BIDIR` port, locked
+  as `BIDIR_PIN`, and a register with clear and preset gets both `clrn`
+  and `prn`);
 - `recovered.acf`, with the device, one pin lock per used pad, the
   device family and the device options: security bit, and for MAX 7000
   JTAG, the user code and per-pin slow slew rate (`SLOW_SLEW_RATE`) and
