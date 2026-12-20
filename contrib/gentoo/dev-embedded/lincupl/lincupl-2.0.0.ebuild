@@ -6,7 +6,7 @@ EAPI=8
 CMAKE_BUILD_TYPE="Release"
 PYTHON_COMPAT=( python3_{11..16} )
 
-inherit cmake xdg-utils
+inherit cmake python-any-r1 xdg-utils
 
 DESCRIPTION="Development suite to design and simulate GALs, PALs, ..."
 HOMEPAGE="https://github.com/reinauer/LinCUPL"
@@ -16,7 +16,13 @@ if [ "${PV}" == "9999" ] ; then
         inherit git-r3
         EGIT_REPO_URI="https://github.com/reinauer/${MY_PN}.git"
 else
-	SRC_URI="https://github.com/reinauer/${MY_PN}/archive/refs/tags/v${PV}.tar.gz"
+	# GitHub's tag tarball leaves out the third_party/openmachxl submodule
+	# (machfitr): fetch the commit v${PV} points at and put it in place.
+	OPENMACHXL_COMMIT="748accc75d5f80035ff35f683168db911f318931"
+	SRC_URI="
+		https://github.com/reinauer/${MY_PN}/archive/refs/tags/v${PV}.tar.gz -> ${P}.tar.gz
+		https://github.com/reinauer/OpenMachXL/archive/${OPENMACHXL_COMMIT}.tar.gz -> openmachxl-${OPENMACHXL_COMMIT}.tar.gz
+	"
 	KEYWORDS="~amd64 ~x86"
 	S="${WORKDIR}/${MY_PN}-${PV}"
 fi
@@ -37,8 +43,18 @@ RDEPEND="
 	)
 "
 DEPEND="${RDEPEND}"
+BDEPEND="${PYTHON_DEPS}"
 
 DOCS=( LICENSE README.md )
+
+src_prepare() {
+	if [ "${PV}" != "9999" ] ; then
+		rmdir "${S}/third_party/openmachxl" || die
+		mv "${WORKDIR}/OpenMachXL-${OPENMACHXL_COMMIT}" \
+			"${S}/third_party/openmachxl" || die
+	fi
+	cmake_src_prepare
+}
 
 src_configure() {
 	local mycmakeargs=(
