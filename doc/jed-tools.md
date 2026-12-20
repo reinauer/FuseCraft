@@ -2303,11 +2303,11 @@ registers, latches, combinational cells, the four clock inputs and the
 product-term clock with their polarity, the banked reset and preset
 terms, both output enable terms of each half block with their polarity,
 and input registers, latches and two-stage synchronizers on every die.
-Each block reads 39 interconnect lanes; a lane selection is decoded
-only at a position that a vendor fit showed or, on the CY37064 to
-CY37256, that the measured lane rule predicts. Anything else is refused
-as an unverified interconnect selection, so on the larger dies many
-fitted designs are still refused. Use `--profile=portable` for CUPL. Native
+Each block reads 39 interconnect lanes, and every lane position of every
+die is mapped: from vendor fits on the CY37032, and from vendor fits and
+the measured lane rule, checked on held-out fits, on the larger dies.
+A selection of a position that no bonded pin reaches (an input pad that
+no package of the die bonds) is refused. Use `--profile=portable` for CUPL. Native
 placement and programming-file generation are unavailable, and
 electrical behavior is unverified.
 

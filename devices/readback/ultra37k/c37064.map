@@ -2,6 +2,7 @@
 # CY37064 interconnect: the lane.select positions of each source in a
 # block pair (blocks j and 3-j). in<k> is an input cell,
 # pad<k> the pad of I/O macrocell k, cell<k> the feedback of macrocell k.
+# nc marks positions that no cell, bonded pad or input reaches.
 # Unlisted positions are unverified.
 # The input cell fields after the blocks belong to in0 to in4.
 fields 0 1 2 3 4

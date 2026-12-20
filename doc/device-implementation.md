@@ -4903,17 +4903,27 @@ bit and seven constant bits follow the blocks.
 `tools/ultra37k.py` compiles `devices/readback/ultra37k`. Each map
 lists the lane.select positions of every source for each block pair
 (blocks j and B−1−j). Bit b of the selector reads a cycle of 13 or 14
-sources: lane l of pair p takes element (l mod n + b·⌊l/n⌋ + r_p) mod n.
-The exporter fits n and r_p to the positions that vendor fits showed
-and checks the fit by predicting held-out positions. The CY37064 to
-CY37256, where every held-out position came out right, list the
-predicted positions of known cycle elements beside the observed ones.
-The CY37384 had wrong predictions and the CY37032 does not follow the
-rule, so they and the CY37512 list observed positions only. Lane 34 of
-block I disagrees with its pair on the CY37192 and CY37256, so the maps
-of the dies with more than eight blocks leave it out of that pair. A lane named without `.Q` in a vendor report is the
-pin of that signal, with `.Q` the macrocell feedback; a signal the
-report lists on two lanes is not used as evidence.
+sources. On the CY37064 and CY37128 lane l of pair p takes element
+(l mod n + m_b·⌊l/n⌋ + r_p) mod n. From the CY37192 on every block pair
+is alike and lane l takes element (l mod 13 + m_b·⌊l/13⌋) mod n, with
+n = 13 except one 14-source bit of the CY37512. On the CY37192 and
+CY37256 one slot of the first and the last bit reads a different source
+in each 13-lane segment; those lanes, and input pins whose slot is not
+settled, are listed only as observed. The exporter fits the cycles to
+the positions that vendor fits showed and checks them by predicting
+held-out positions. The CY37032 does not follow a rotation; its map
+lists the positions vendor fits showed. `nc` marks positions that no
+macrocell, bonded pad or input reaches: the pads of macrocells that no
+package bonds and, on the CY37192, two slots of bit 26 that on the
+CY37256 read a block the CY37192 lacks. `in5` is the sixth input pad,
+which the CY37064 bonds only in the 44-pin packages: on the CY37128 the
+slot before c3 in bit 19, on the CY37032 the input slot of bit 2 and
+lane 37 of bit 2. No package of these dies bonds it. Warp routes at
+most 36 of the 39 lanes of a block. A lane named without
+`.Q` in a vendor report is the pin of that signal, with `.Q` the
+macrocell feedback; a signal the report lists on two lanes is not used
+as evidence. The lane name column of the report can run into the
+buried macrocell column, so names are split at the first blank.
 Input pins are identified by their lane positions, since a package can
 bond a different pad to a clock input. `packages.txt` lists for each
 package the pins of the input cells, the clocks c0 to c3 and every I/O
