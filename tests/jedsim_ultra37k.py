@@ -178,6 +178,11 @@ def test(tool):
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as tmp:
-        os.chdir(tmp)
-        test(sys.argv[1])
+        prev = os.getcwd()
+        try:
+            os.chdir(tmp)
+            test(sys.argv[1])
+        finally:
+            # Windows cannot remove the current directory of a process.
+            os.chdir(prev)
     print('TEST-OK')
