@@ -36,6 +36,9 @@ typedef struct {
 typedef struct {
     char device[48], signature[19];
     unsigned count, capacity, npins, nregs;
+    /* Graphs built from equations: nets 2 to nsignals + 1 are the
+     * signals, and regs[] has the cell of each buried one; else 0. */
+    unsigned nsignals;
     int package_known;  /* the decoder set the power and NC pins itself */
     /* ispMACH 4000ZE, when the decoder adds the oscillator (pins after the
      * package: OSCOUT, TIMEROUT, DYNOSCDIS, TIMERRES): the divider of a
@@ -50,6 +53,41 @@ void graph_init(graph_t *g, const char *device, unsigned nodes, unsigned pins, u
 /* Optional one-based storage number per pin, zero for no direct Q. */
 void graph_preload_cycle(unsigned char *state);
 sim_seq_model_t *graph_sequence(graph_t *g, unsigned *binding, char *error, size_t size);
+/* graph_sequence() with GRAPH_LOOP_STATE: each combinational loop holds
+ * the levels it last settled at (see graph_find_loops) instead of
+ * settling from unknown at every step. The cut nets are storage after
+ * the registers, named L<net>, unknown at power-up. A loop settles from
+ * its held levels once the logic before it has settled: first towards
+ * unknown wherever its levels change, then towards the levels its gates
+ * then give, so that a level is known only where every order of the
+ * changes ends there. A loop that leaves a known level unknown although
+ * its inputs are known oscillates or races; the outputs it reaches are
+ * reported as unsettled. */
+enum { GRAPH_LOOP_STATE = 1u << 0 };
+sim_seq_model_t *graph_sequence_ex(graph_t *g, unsigned *binding, unsigned flags,
+                                   char *error, size_t size);
+
+/* Combinational loops: the strongly connected components of the nets
+ * (a gate reads its operands, the pad of an output pin its drive and
+ * enable; storage is a source), each cut at feedback nets until the rest
+ * is acyclic. order lists every live net with its operands first, the
+ * cut nets counting as sources; the nets of a loop are contiguous. */
+typedef struct {
+    unsigned first, end;        /* order[first..end) */
+    unsigned cut, ncuts;        /* cuts[cut..cut+ncuts) */
+} graph_loop_t;
+typedef struct {
+    unsigned *order, count;
+    unsigned *cuts, ncuts;
+    graph_loop_t *loops;
+    unsigned nloops;
+    unsigned char *is_cut;      /* per net */
+} graph_loops_t;
+/* Returns 0 when out of memory. */
+int graph_find_loops(const graph_t *g, graph_loops_t *loops);
+void graph_loops_free(graph_loops_t *loops);
+/* The pin a net drives or is, the cell of a signal, or "net N". */
+void graph_net_name(const graph_t *g, unsigned net, char *name, size_t size);
 int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, size_t size);
 void graph_free(graph_t *g);
 sim_equations_t *matrix_equations(void);
@@ -64,6 +102,9 @@ void jed4k_graph(graph_t *g);
  * pins after the package, DYNOSCDIS and TIMERRES output pins (for
  * jedcompare --registers; the export formats refuse the oscillator). */
 void jed4k_graph_oscillator(int on);
+/* jed4k_graph() with the combinational hold loops of the map, as loops of
+ * the graph (for jedcompare --registers, which cuts them). */
+void jed4k_graph_loops(int on);
 void jed150x_graph(graph_t *g);
 enum { SIM_EXPORT_PROJECT = 1u << 3 };
 void jed150x_project_check(void);

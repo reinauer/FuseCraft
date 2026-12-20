@@ -771,6 +771,75 @@ inconclusive. Equivalence then means that the maps agree wherever
 either is known and are unknown at the same steps; it says nothing
 about the level a device settles to when both controls are active.
 
+### Combinational loops
+
+A latch built from logic, such as `q = d & g # q & !g`, has no register:
+its level lives in a loop of the logic. In the maps of the devices that
+`jedsim` decodes to logic (MAX 7000, MAX 9000, MAX 5000, the classic
+EPLDs, ispLSI 1000, XC7300, FLASH370, Ultra37000 and CoolRunner-II),
+`--sequential` and `--registers` cut each loop at feedback nets: the
+nets that most of the loop reads, as the output of a cell is, until the
+rest of the loop has no cycle. A cut net holds the level it last settled
+at and is listed by `--list-state` as `L<net>`, after the registers, with
+an unknown power-up level (`L<net>=X`); it can be preloaded like a
+register. The ispMACH 4000 model holds its loops in the same way. Without
+loops, nothing changes.
+
+At each step the logic before a loop settles first. The loop then
+settles from its held levels: first towards unknown wherever a level
+changes, then to the levels its gates give from there, both for every
+level its unknown cut nets may have. A level is known only where every
+order of the changes at the cut nets ends there. The logic between the
+cut nets settles at once, so a race between two cells of one loop that
+are not both cut nets is not seen. A loop that leaves a known level
+unknown although its inputs are known oscillates, as a ring oscillator
+does, or races, as a set-reset latch released from both inputs does. The
+outputs it reaches are unsettled, and `--sequential` stops with the loop:
+
+```text
+jedcompare: inconclusive: transition of ring.pof: P8 is indeterminate: the combinational loop through LC5 oscillates
+```
+
+The level a loop powers up at is unknown, so an output that reads it
+before the inputs write it cannot be compared. `--sequential` notes the
+first such output and searches on: a difference elsewhere, with known
+levels in both maps, holds for every power-up level and is reported as a
+counterexample. With no difference the result is inconclusive and names
+the output and the trace that reaches it. Shared preload seeds (for
+example `--preload-left L2=s --preload-right L7=!s`) prove the maps for
+every power-up level the two loops share.
+
+`--registers` matches cut nets like registers whose next level is the
+level their loop settles at, as a function of the held levels, the
+inputs, the registers and the loops before it, computed as the
+sequential model does. A cut net may match the complement of one of the
+other map. As their power-up level is unknown, a group holds at most one
+cut net of each map (paired by the output pins that read them where
+several behave alike), and the proof holds for every power-up level the
+two share. Held levels are those a loop can keep: settled for some
+levels around it, as after any step; a loop is taken to power up
+settled too, so both sides of a cross-coupled latch are not high at
+once after its inputs let go. A loop that could oscillate or race from
+such held levels, for some levels of its inputs and the registers,
+makes the result inconclusive:
+
+```text
+jedcompare: inconclusive: left: the combinational loop through LC9 can oscillate or race
+```
+
+When it does so at the first step with the registers at their power-up
+levels, for some power-up levels of the loops, the report says so and
+gives one such input assignment and the held levels (`(any)` when every
+level does), by the names `--list-state` uses, to preload with
+`--sequential` (which reports the loop once an output reads it). For
+the ring oscillator above:
+
+```text
+jedcompare: inconclusive: left: the combinational loop through LC5 can oscillate at the first step, for some power-up levels of the loops (below)
+Does not settle from power-up with inputs: P4=1
+Held levels of the left map: (any)
+```
+
 ### Ignoring pins
 
 ```sh
@@ -911,8 +980,9 @@ and maps whose timers use different dividers differ.
 A difference that depends on no register is a counterexample: the
 comparison prints the input levels and exits with status 1. Any other
 difference, a register whose power-up level is unknown that an output
-depends on, logic that feeds back on itself without a register, or
-functions too large to build, make the result inconclusive (status 2),
+depends on, a combinational loop that could oscillate or race (see
+[Combinational loops](#combinational-loops)), or functions too large to
+build, make the result inconclusive (status 2),
 without a claim that the maps differ; the exhaustive modes may still
 decide them. Maps of different packages are not compared. `-i` leaves
 pins out as in the other modes. `--registers` cannot be combined with
@@ -924,6 +994,9 @@ each map and how many groups have registers in both:
 ```text
 Equivalent from power-up: 19 outputs, 34 inputs, registers 90 and 90 (90 matched)
 ```
+
+Maps with combinational loops add the held loop levels of each map:
+`..., registers 94 and 94 (96 matched), held loop levels 2 and 2`.
 
 ## XC9500XL fuse maps
 

@@ -18,7 +18,14 @@ enum {
      * device choice is the same as without this flag, and the names of
      * a .pld for a device with another pin count are not used. */
     SIM_LOAD_PLD_NAMES = 1u << 0,
-    SIM_LOAD_STRICT = 1u << 1
+    SIM_LOAD_STRICT = 1u << 1,
+    /* Combinational loops of the graph models (MAX 7000 and the other
+     * devices decoded to logic equations) hold the levels they last
+     * settled at, as storage after the registers (L<net>, unknown at
+     * power-up), instead of settling from unknown at every step. An
+     * output that a loop without a settled level reaches is unsettled.
+     * The ispMACH 4000 model always holds its loops. */
+    SIM_LOAD_LOOP_STATE = 1u << 4
 };
 
 int sim_jed_seq_load(const char *path, const char *library, const char *device,
@@ -123,6 +130,9 @@ int sim_seq_storage(const sim_seq_model_t *model, unsigned index,
                     char *name, size_t size, unsigned char *powerup);
 int sim_seq_preload(sim_seq_model_t *model, unsigned char *state,
                     unsigned index, unsigned value);
+/* With SIM_LOAD_LOOP_STATE: how many of the storage entries, the last
+ * ones, are held levels of combinational loops; else 0. */
+unsigned sim_seq_loop_count(const sim_seq_model_t *model);
 /* Raw Q of storage element index in state: '0', '1' or 'X'; 0 for an
  * invalid index. */
 int sim_seq_storage_value(const sim_seq_model_t *model,

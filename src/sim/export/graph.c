@@ -28,6 +28,7 @@ void graph_init(graph_t *g, const char *device, unsigned nodes, unsigned pins, u
     g->capacity = g->count = nodes;
     g->npins = pins;
     g->nregs = regs;
+    g->nsignals = 0;
     g->timer_divider = 0;
     g->nets = calloc(nodes, sizeof(*g->nets));
     g->pins = calloc(pins + 1, sizeof(*g->pins));
@@ -128,6 +129,7 @@ void graph_package_pins(graph_t *g)
 void graph_from_equations(graph_t *g, const sim_equations_t *e)
 {
     graph_init(g, e->device, 2 + e->nsignals, e->npins, e->nsignals);
+    g->nsignals = e->nsignals;
     for (unsigned i = 0; i < e->nsignals; i++) {
         const sim_eq_signal_t *s = &e->signals[i];
         if (s->unused) continue;

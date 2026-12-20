@@ -1126,7 +1126,7 @@ static int load_sequence(sim_equations_t *extra, graph_t *graph, int counted,
                         unsigned flags, sim_seq_model_t **model, char *error, size_t size)
 {
     *model = NULL;
-    if (flags & ~(unsigned)(SIM_LOAD_PLD_NAMES | SIM_LOAD_STRICT)) {
+    if (flags & ~(unsigned)(SIM_LOAD_PLD_NAMES | SIM_LOAD_STRICT | SIM_LOAD_LOOP_STATE)) {
         snprintf(error, size, "invalid load flags");
         return 0;
     }
@@ -1155,7 +1155,9 @@ static int load_sequence(sim_equations_t *extra, graph_t *graph, int counted,
         if (extra->device[0]) {
             eq_finish(extra);
             graph_from_equations(graph, extra);
-            result = graph_sequence(graph, NULL, error, size);
+            result = graph_sequence_ex(graph, NULL,
+                                       (flags & SIM_LOAD_LOOP_STATE) ? GRAPH_LOOP_STATE : 0,
+                                       error, size);
         } else if (jed150x_active()) result = jed150x_seq_copy(error, size);
         else if (jed95_active()) result = jed95_seq_copy(error, size);
         else if (jed4k_active()) result = jed4k_seq_copy(error, size);
