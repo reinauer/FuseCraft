@@ -23,6 +23,10 @@ typedef struct sim_seq_ops {
     int (*storage)(const void *, unsigned, char *, size_t, unsigned char *);
     int (*set_storage)(void *, unsigned char *, unsigned, int);
     int (*storage_value)(const void *, const unsigned char *, unsigned);
+    /* Optional: see sim_seq_unknown_state(). */
+    int (*unknown)(const void *, const unsigned char *, unsigned char *);
+    /* Optional: see sim_seq_state_keepers(). */
+    int (*keepers)(const void *, unsigned *);
 } sim_seq_ops_t;
 
 sim_seq_model_t *sim_seq_create(void *context, const sim_seq_ops_t *ops);

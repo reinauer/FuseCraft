@@ -16,6 +16,9 @@
 #define JED_SAMPLE_MAX_LENGTH UINT64_C(100000)
 #define JED_SAMPLE_DEFAULT_LENGTH 64U
 
+/* Three-valued model steps (two per cube probe) that --wide may take. */
+#define JED_WIDE_EVALUATIONS UINT64_C(400000000)
+
 /* Exit status of a sampled comparison without a difference. */
 #define JED_SAMPLED 3
 
@@ -40,7 +43,11 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
                           const char *device, unsigned max_inputs,
                           size_t max_states, uint64_t max_transitions,
                           const char *const preload[2], const jed_ignore_t *ignore,
-                          const jed_sample_t *sample, int match_unknown);
+                          const jed_sample_t *sample, int match_unknown, int wide);
+/* Combinational maps beyond the input limit, by input cubes (--wide). */
+int jedcompare_wide_combinational(const char *const paths[2], const char *library,
+                                  const char *device, const jed_ignore_t *ignore,
+                                  const jed_sample_t *sample, int print_ignored);
 /* Random sequences for combinational maps whose truth tables exceed
  * the input limit. */
 int jedcompare_sample_combinational(const char *const paths[2], const char *library,

@@ -1438,9 +1438,42 @@ static int xseq_storage_value(const void *context, const unsigned char *state, u
     return level == LV_LOW ? '0' : level == LV_HIGH ? '1' : 'X';
 }
 
+/* Every byte after the first holds a level (a loop's level with its
+ * oscillation flag in bit 7). */
+static int xseq_unknown(const void *context, const unsigned char *state, unsigned char *unknown)
+{
+    size_t n = xseq_size(context);
+    int count = 0;
+    unknown[0] = 0;
+    for (size_t i = 1; i < n; i++) {
+        unknown[i] = (state[i] & 0x7f) == LV_UNKNOWN;
+        count += unknown[i];
+    }
+    return count;
+}
+
+/* The layout of save_state(). */
+static int xseq_keepers(const void *context, unsigned *pin)
+{
+    const xseq_t *model = context;
+    const xdevice_t *d = &model->device;
+    size_t at = 1;
+    int count = 0;
+    memset(pin, 0, xseq_size(context) * sizeof(*pin));
+    for (int i = 0; i < d->n_regs; i++)
+        if (d->reg[i].used) at += 2;
+    for (int p = 1; p <= d->package->n_pins; p++)
+        if (d->pad[p] && d->termination[p] == TERM_KEEPER) {
+            pin[at++] = (unsigned)p;
+            count++;
+        }
+    return count;
+}
+
 static const sim_seq_ops_t xseq_ops = {
     xseq_pins, xseq_size, xseq_initial, xseq_step, xseq_free,
-    xseq_storage_count, xseq_storage, xseq_set_storage, xseq_storage_value
+    xseq_storage_count, xseq_storage, xseq_set_storage, xseq_storage_value, xseq_unknown,
+    xseq_keepers
 };
 
 /* -------------------------------------------------------------------------

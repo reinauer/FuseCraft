@@ -133,6 +133,17 @@ int sim_seq_storage_value(const sim_seq_model_t *model,
  * re-settle without a clock edge. Returns 0 for an invalid index or value. */
 int sim_seq_set_storage(sim_seq_model_t *model, unsigned char *state,
                         unsigned index, int value);
+/* Set unknown[i] (sim_seq_state_size() entries) to 1 where byte i of
+ * state holds an unknown level, of a register, its clock history, a pin
+ * keeper or a loop, and to 0 elsewhere. Returns the number of unknown
+ * bytes, or -1 if the backend cannot tell. */
+int sim_seq_unknown_state(const sim_seq_model_t *model, const unsigned char *state,
+                          unsigned char *unknown);
+/* Set pin[i] (sim_seq_state_size() entries) to the pin whose keeper
+ * (bus hold) level byte i of a state holds, and to 0 for every other
+ * byte. A keeper is read only while nothing drives its pin. Returns the
+ * number of keeper bytes, or -1 if the backend cannot tell. */
+int sim_seq_state_keepers(const sim_seq_model_t *model, unsigned *pin);
 /* The ZE oscillator and timer of an ispMACH 4000 map. The model has no
  * time: OSCOUT and TIMEROUT are extra input positions after the package
  * pins, which the caller drives (jedsim's osc command runs the oscillator

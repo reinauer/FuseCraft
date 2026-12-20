@@ -1255,9 +1255,45 @@ static int jseq_storage_value(const void *context, const unsigned char *state,
     return level == LV_LOW ? '0' : level == LV_HIGH ? '1' : 'X';
 }
 
+/* Every byte after the first holds a level (a loop's level with its
+ * oscillation flag in bit 7). */
+static int jseq_unknown(const void *context, const unsigned char *state, unsigned char *unknown)
+{
+    size_t n = jseq_size(context);
+    int count = 0;
+    unknown[0] = 0;
+    for (size_t i = 1; i < n; i++) {
+        unknown[i] = (state[i] & 0x7f) == LV_UNKNOWN;
+        count += unknown[i];
+    }
+    return count;
+}
+
+/* The layout of save_state(). */
+static int jseq_keepers(const void *context, unsigned *pin)
+{
+    const jseq_t *model = context;
+    const jdevice_t *d = &model->device;
+    size_t at = 1;
+    int count = 0;
+    memset(pin, 0, jseq_size(context) * sizeof(*pin));
+    for (int i = 0; i < d->device->params.n_macrocells; i++)
+        if (d->mc[i].used) at += 2;
+    if (d->power_down)
+        for (int p = 1; p <= d->package->n_pins; p++)
+            if (d->output_used[p]) at += 2;
+    for (int p = 1; p <= d->package->n_pins; p++)
+        if (d->termination[p] == 1) {
+            pin[at++] = (unsigned)p;
+            count++;
+        }
+    return count;
+}
+
 static const sim_seq_ops_t jseq_ops = {
     jseq_pins, jseq_size, jseq_initial, jseq_step, jseq_free,
-    jseq_storage_count, jseq_storage, jseq_set_storage, jseq_storage_value
+    jseq_storage_count, jseq_storage, jseq_set_storage, jseq_storage_value, jseq_unknown,
+    jseq_keepers
 };
 
 /* -------------------------------------------------------------------------

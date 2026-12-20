@@ -213,7 +213,9 @@ static int legacy_storage_value(const void *context, const unsigned char *state,
 static const sim_seq_ops_t legacy_ops = {
     legacy_pins, legacy_size, legacy_initial, legacy_step, legacy_free,
     legacy_storage_count, legacy_storage, legacy_set_storage,
-    legacy_storage_value
+    /* The state copies scratch arrays too, the last input levels among
+     * them: no unknown-state report. */
+    legacy_storage_value, NULL, NULL
 };
 
 static int add_order(unsigned pin, int token)

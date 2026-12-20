@@ -134,7 +134,8 @@ class Validation:
         if not self.find('jedcompare'):
             return NOT_RUN, 'jedcompare not found'
         tried, reason = [], ''
-        modes = [['--sequential'], ['--registers'], ['--sequential', '--max-inputs', '20']]
+        modes = [['--sequential'], ['--registers'], ['--sequential', '--max-inputs', '20'],
+                 ['--sequential', '--wide']]
         # Last, where project.json names a cause ("unknown levels", such as
         # a register whose clear and preset are active together), the
         # three-valued comparison: an output unknown in both maps at the
@@ -144,6 +145,9 @@ class Validation:
         for mode in modes:
             p = self.run(['jedcompare', '{library}', *self.decoder, *mode, original, output])
             tried.append(' '.join(mode))
+            if mode[-1] == '--wide' and 'combined inputs exceed the limit' in reason:
+                # --wide has no input limit: its own reason says more
+                reason = ''
             if not reason:
                 lines = [l for l in p.stdout.splitlines() if l.strip()]
                 # why jedcompare gave up, such as a map it cannot read

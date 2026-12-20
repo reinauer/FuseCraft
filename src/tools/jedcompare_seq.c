@@ -7,6 +7,7 @@
 #include "sim_seq.h"
 
 #include <inttypes.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <ctype.h>
 #include <stdio.h>
@@ -622,6 +623,182 @@ done:
 }
 
 /* ---------------------------------------------------------------------
+ * Input cubes: proofs beyond the input limit (--wide)
+ *
+ * A cube drives some inputs with X. The device models are monotone in
+ * X: a known level that they compute with an input at X is the level
+ * that every binary level of that input gives. So where both maps give
+ * known compared outputs and a next state without an unknown level,
+ * every binary assignment in the cube has that same result, and one
+ * step stands for all of them. Otherwise the cube is split on one of its
+ * X inputs, down to binary assignments, which are stepped exactly as the
+ * exhaustive check steps them. The successors and the outputs compared
+ * are those of the exhaustive check; only the number of steps differs.
+ * --------------------------------------------------------------------- */
+
+#define CUBE_X SIM_SEQ_X
+
+typedef struct {
+    pair_t *pair;
+    unsigned char *mask;        /* the larger state size */
+    unsigned char *status;      /* npins + 1 */
+    unsigned char *stack;       /* (ninputs + 1) cubes of ninputs levels */
+    unsigned char *spare;       /* next states of the split probes */
+    unsigned char *result;      /* the three-valued next states */
+    unsigned char *witness;     /* the binary assignment of a cube */
+    uint64_t evaluations, max_evaluations;
+    uint64_t cubes;             /* accepted cubes and binary leaves */
+    int combinational;          /* report inputs as the truth-table check does */
+    size_t *dead, ndead;        /* keeper bytes of driven pins, in the pair state */
+} cubes_t;
+
+static int init_cubes(cubes_t *cx, pair_t *pair, uint64_t max_evaluations)
+{
+    memset(cx, 0, sizeof(*cx));
+    cx->pair = pair;
+    cx->max_evaluations = max_evaluations;
+    size_t larger = pair->sizes[0] > pair->sizes[1] ? pair->sizes[0] : pair->sizes[1];
+    size_t width = pair->ninputs ? pair->ninputs : 1;
+    cx->mask = malloc(larger ? larger : 1);
+    cx->status = malloc((size_t)pair->pins[0].npins + 1);
+    cx->stack = malloc((width + 1) * width);
+    cx->spare = malloc(pair->sizes[0] + pair->sizes[1] + 1);
+    cx->result = malloc(pair->sizes[0] + pair->sizes[1] + 1);
+    cx->witness = malloc(width);
+    if (!cx->mask || !cx->status || !cx->stack || !cx->spare || !cx->result || !cx->witness) {
+        fprintf(stderr, "jedcompare: inconclusive: cannot allocate input cubes\n");
+        return 0;
+    }
+    /* The keeper of a pin that the comparison always drives, or of a pin
+     * that neither map uses, is never read: its level, the last one
+     * driven or the unknown one of power-up, would only multiply the
+     * states or keep them unknown. Those bytes are cleared. */
+    cx->dead = malloc((pair->sizes[0] + pair->sizes[1] + 1) * sizeof(*cx->dead));
+    unsigned *keeper = malloc((larger ? larger : 1) * sizeof(*keeper));
+    if (!cx->dead || !keeper) {
+        free(keeper);
+        fprintf(stderr, "jedcompare: inconclusive: cannot allocate input cubes\n");
+        return 0;
+    }
+    for (int i = 0; i < 2; i++) {
+        if (sim_seq_state_keepers(pair->models[i], keeper) <= 0) continue;
+        for (size_t b = 0; b < pair->sizes[i]; b++) {
+            /* An input pin is driven if either map reads it, else read
+             * by neither; only an output pin reads its keeper. */
+            unsigned p = keeper[b];
+            if (p && p <= pair->pins[0].npins &&
+                pin_role(pair->pins[0].role[p]) != SIM_PIN_OUTPUT &&
+                pin_role(pair->pins[1].role[p]) != SIM_PIN_OUTPUT)
+                cx->dead[cx->ndead++] = (i ? pair->sizes[0] : 0) + b;
+        }
+    }
+    free(keeper);
+    for (int i = 0; i < 2; i++) {
+        /* The initial state need not have known levels; a probe only
+         * asks whether the backend can tell. */
+        unsigned char *state = calloc(1, pair->sizes[i] + 1);
+        int known = state != NULL;
+        if (state) {
+            sim_seq_initial(pair->models[i], state);
+            known = sim_seq_unknown_state(pair->models[i], state, cx->mask) >= 0;
+        }
+        free(state);
+        if (!known) {
+            fprintf(stderr, "jedcompare: inconclusive: %s: the %s model cannot report "
+                    "unknown levels for --wide\n", pair->paths[i], pair->pins[i].device);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void clear_dead(const cubes_t *cx, unsigned char *state)
+{
+    for (size_t i = 0; i < cx->ndead; i++) state[cx->dead[i]] = 0;
+}
+
+static void free_cubes(cubes_t *cx)
+{
+    free(cx->dead);
+    free(cx->mask);
+    free(cx->status);
+    free(cx->stack);
+    free(cx->spare);
+    free(cx->result);
+    free(cx->witness);
+}
+
+/* Step both maps with the cube's levels. Returns -1 if a step fails even
+ * with unknown levels allowed, else the number of compared outputs with
+ * an unknown level plus the number of unknown bytes of the next states.
+ * *pin is a compared pin with known, different levels, or 0. */
+static long eval_cube(cubes_t *cx, const unsigned char *current, unsigned char *next,
+                      const unsigned char *cube, unsigned *pin, int *left, int *right)
+{
+    pair_t *pair = cx->pair;
+    size_t count = (size_t)pair->pins[0].npins + 1;
+    char error[256];
+    long unknown = 0;
+    *pin = 0;
+    for (unsigned j = 0; j < pair->ninputs; j++) pair->drive[pair->inputs[j]] = cube[j];
+    for (int i = 0; i < 2; i++) {
+        size_t offset = i ? pair->sizes[0] : 0;
+        memset(pair->output[i], 0, count);
+        cx->evaluations++;
+        if (!sim_seq_step_n(pair->models[i], current + offset, next + offset, pair->drive,
+                            pair->flags | SIM_SEQ_ALLOW_UNKNOWN, pair->output[i], cx->status,
+                            count, error, sizeof(error)))
+            return -1;
+    }
+    clear_dead(cx, next);
+    for (int i = 0; i < 2; i++) {
+        int u = sim_seq_unknown_state(pair->models[i], next + (i ? pair->sizes[0] : 0), cx->mask);
+        if (u < 0) return -1;
+        unknown += u;
+    }
+    for (unsigned p = 1; p <= pair->pins[0].npins; p++) {
+        if (pin_role(pair->pins[0].role[p]) != SIM_PIN_OUTPUT || jed_ignored(pair->ignore, p)) continue;
+        int a = pair->output[0][p], b = pair->output[1][p];
+        if ((a != '0' && a != '1' && a != 'Z') || (b != '0' && b != '1' && b != 'Z')) unknown++;
+        else if (a != b && !*pin) {
+            *pin = p;
+            *left = a;
+            *right = b;
+        }
+    }
+    return unknown;
+}
+
+/* The X input to split a cube on: the one whose two levels leave the
+ * fewest unknown levels, or one that shows a difference. */
+static int split_input(cubes_t *cx, const unsigned char *current, unsigned char *cube)
+{
+    long best = -1;
+    int choice = -1;
+    for (unsigned j = 0; j < cx->pair->ninputs; j++) {
+        if (cube[j] != CUBE_X) continue;
+        long score = 0;
+        int found = 0;
+        for (unsigned char level = 0; level <= 1; level++) {
+            unsigned pin;
+            int left, right;
+            cube[j] = level;
+            long u = eval_cube(cx, current, cx->spare, cube, &pin, &left, &right);
+            /* a failed step counts as worst */
+            score += u < 0 ? LONG_MAX / 4 : u;
+            found |= pin != 0;
+        }
+        cube[j] = CUBE_X;
+        if (found) return (int)j;
+        if (choice < 0 || score < best) {
+            best = score;
+            choice = (int)j;
+        }
+    }
+    return choice;
+}
+
+/* ---------------------------------------------------------------------
  * Exhaustive reachable-state exploration
  * --------------------------------------------------------------------- */
 
@@ -657,13 +834,137 @@ static int input_trace(const seq_graph_t *graph, size_t parent, uint32_t input,
     return 1;
 }
 
+/* The input trace to a node and one more step; with input cubes each
+ * node keeps the binary assignment that reached it after its state. */
+static int cube_trace(const seq_graph_t *graph, size_t parent, const unsigned char *input,
+                      const unsigned *pins, unsigned count, unsigned output, int left,
+                      int right, const preload_t *preload, int combinational)
+{
+    if (combinational) {
+        if (output) printf("Not equivalent: P%u is %c versus %c\n", output, left, right);
+        printf("Inputs:");
+        for (unsigned j = 0; j < count; j++) printf(" P%u=%u", pins[j], (unsigned)input[j]);
+        if (!count) printf(" (none)");
+        putchar('\n');
+        return 1;
+    }
+    size_t depth = 0;
+    for (size_t n = parent; graph->nodes[n].parent != NO_PARENT; n = graph->nodes[n].parent)
+        depth++;
+    size_t *chain = malloc((depth + 1) * sizeof(*chain));
+    if (!chain) {
+        fprintf(stderr, "jedcompare: inconclusive: cannot allocate the input trace\n");
+        return 2;
+    }
+    size_t i = depth;
+    for (size_t n = parent; i > 0; n = graph->nodes[n].parent) chain[--i] = n;
+    print_preload(preload, graph->nodes[parent].root);
+    if (output) printf("Not equivalent: P%u is %c versus %c\n", output, left, right);
+    printf("Shortest input trace: %zu steps (step 0 settles initial inputs)\n", depth + 1);
+    for (i = 0; i <= depth; i++) {
+        const unsigned char *levels = i < depth ?
+            graph->states + chain[i] * graph->stride + graph->state_size : input;
+        printf("Step %zu:", i);
+        for (unsigned j = 0; j < count; j++) printf(" P%u=%u", pins[j], (unsigned)levels[j]);
+        if (!count) printf(" (none)");
+        putchar('\n');
+    }
+    free(chain);
+    return 1;
+}
+
+enum { EXPLORE_ON = -1, EXPLORE_SAMPLE = -2, EXPLORE_MEMORY = -3 };
+
+/* Every successor of node head, by input cubes. Returns EXPLORE_ON, an
+ * exit status after its report, or EXPLORE_SAMPLE or EXPLORE_MEMORY at
+ * a limit. */
+static int cube_successors(cubes_t *cx, seq_graph_t *graph, size_t head,
+                           const unsigned char *current, unsigned char *next,
+                           uint64_t *transitions, uint64_t max_transitions,
+                           const jed_sample_t *sample, int successors)
+{
+    pair_t *pair = cx->pair;
+    unsigned n = pair->ninputs;
+    size_t width = n ? n : 1, top = 1, total = graph->state_size;
+    unsigned char *stack = cx->stack, *witness = cx->witness;
+    memset(stack, CUBE_X, width);
+    while (top) {
+        unsigned char *cube = stack + --top * width;
+        if (cx->evaluations >= cx->max_evaluations) {
+            if (limit(sample, "limit of %" PRIu64 " three-valued steps reached with unexplored "
+                      "input cubes (%zu state pairs found)\n", cx->max_evaluations / 2,
+                      graph->count)) return EXPLORE_SAMPLE;
+            return 2;
+        }
+        unsigned pin = 0, binary = 1;
+        int left = 0, right = 0;
+        long unknown = eval_cube(cx, current, next, cube, &pin, &left, &right);
+        for (unsigned j = 0; j < n; j++) binary &= cube[j] != CUBE_X;
+        if (!binary && !pin && unknown) {
+            int j = split_input(cx, current, cube);
+            unsigned char *one = stack + (top + 1) * width;
+            memcpy(one, cube, n);
+            cube[j] = 0;
+            one[j] = 1;
+            top += 2;
+            continue;
+        }
+        /* One binary assignment stands for the cube; stepping it as the
+         * exhaustive check does also confirms the three-valued step. */
+        for (unsigned j = 0; j < n; j++) witness[j] = cube[j] == CUBE_X ? 0 : cube[j];
+        if (*transitions == max_transitions) {
+            if (limit(sample, "transition limit of %" PRIu64
+                      " reached with unexplored input cubes (%zu state pairs found)\n",
+                      max_transitions, graph->count)) return EXPLORE_SAMPLE;
+            return 2;
+        }
+        (*transitions)++;
+        cx->cubes++;
+        int differs = pin != 0;
+        if (total) memcpy(cx->result, next, total);
+        for (unsigned j = 0; j < n; j++) pair->drive[pair->inputs[j]] = witness[j];
+        int step = step_pair(pair, current, next, pair->drive, &pin, &left, &right);
+        clear_dead(cx, next);
+        if (step == 2) {
+            cube_trace(graph, head, witness, pair->inputs, n, 0, 0, 0, &pair->preload,
+                       cx->combinational);
+            return 2;
+        }
+        if (step == 1)
+            return cube_trace(graph, head, witness, pair->inputs, n, pin, left, right,
+                              &pair->preload, cx->combinational);
+        if (!binary && (differs || (total && memcmp(next, cx->result, total)))) {
+            fprintf(stderr, "jedcompare: inconclusive: a three-valued step disagrees with "
+                    "the binary step of its cube\n");
+            cube_trace(graph, head, witness, pair->inputs, n, 0, 0, 0, &pair->preload,
+                       cx->combinational);
+            return 2;
+        }
+        if (!successors) continue;
+        int found;
+        size_t slot = state_slot(graph, next, &found);
+        if (found) continue;
+        if (graph->count == graph->max_states) {
+            if (limit(sample, "state limit of %zu reached with unexplored states\n",
+                      graph->max_states)) return EXPLORE_SAMPLE;
+            return 2;
+        }
+        if (graph->count == graph->capacity && !reserve_states(graph)) return EXPLORE_MEMORY;
+        add_state(graph, slot, next, (uint32_t)head, 0);
+        memcpy(graph->states + (graph->count - 1) * graph->stride + total, witness, n);
+    }
+    return EXPLORE_ON;
+}
+
 int jedcompare_sequential(const char *const paths[2], const char *library,
                           const char *device, unsigned max_inputs,
                           size_t max_states, uint64_t max_transitions,
                           const char *const preload_text[2], const jed_ignore_t *ignore,
-                          const jed_sample_t *sample, int match_unknown)
+                          const jed_sample_t *sample, int match_unknown, int wide)
 {
     pair_t pair;
+    cubes_t cubes;
+    int by_cubes = 0;
     unsigned char *current = NULL, *next = NULL;
     size_t fixed_bytes;
     seq_graph_t graph = {0};
@@ -673,6 +974,7 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
     size_t slot;
 
     memset(&pair, 0, sizeof(pair));
+    memset(&cubes, 0, sizeof(cubes));
     if (!max_states || max_states > JED_SEQ_MAX_STATES || !max_transitions ||
         max_transitions > JED_SEQ_MAX_TRANSITIONS || max_inputs > SIM_TRUTH_MAX_INPUTS) {
         fprintf(stderr, "jedcompare: inconclusive: invalid exploration limits\n");
@@ -690,7 +992,10 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
     unsigned char *input = pair.drive;
     unsigned ninputs = pair.ninputs;
     const unsigned *inputs = pair.inputs;
-    if (ninputs > max_inputs) {
+    if (ninputs > max_inputs && wide) {
+        by_cubes = 1;
+        if (!init_cubes(&cubes, &pair, JED_WIDE_EVALUATIONS)) goto done;
+    } else if (ninputs > max_inputs) {
         sampling = limit(sample, "%u combined inputs exceed the limit of %u\n", ninputs, max_inputs);
         if (!sampling) goto done;
     }
@@ -704,6 +1009,8 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
     if (pair.sizes[0] > SIZE_MAX - pair.sizes[1]) goto memory_limit;
     graph.state_size = pair.sizes[0] + pair.sizes[1];
     graph.stride = graph.state_size ? graph.state_size : 1;
+    /* With input cubes, each node also keeps the assignment that reached it. */
+    if (by_cubes) graph.stride = graph.state_size + (ninputs ? ninputs : 1);
     graph.max_states = max_states;
     graph.nslots = 1;
     while (graph.nslots < 2 * max_states) graph.nslots *= 2;
@@ -720,6 +1027,7 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
     if (!graph.nodes || !graph.slots || !current || !next || !reserve_states(&graph)) goto memory_limit;
     for (uint32_t root = 0; root < roots; root++) {
         if (!initial_pair(&pair, current, root)) goto done;
+        if (by_cubes) clear_dead(&cubes, current);
         slot = state_slot(&graph, current, &found);
         if (found) continue;
         if (graph.count == graph.capacity) goto memory_limit;
@@ -728,6 +1036,17 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
     for (size_t head = 0; head < graph.count; head++) {
         /* Keep a stable parent snapshot for the outgoing edge loop. */
         memcpy(current, graph.states + head * graph.stride, graph.state_size);
+        if (by_cubes) {
+            int step = cube_successors(&cubes, &graph, head, current, next, &transitions,
+                                       max_transitions, sample, 1);
+            if (step == EXPLORE_SAMPLE) goto sample;
+            if (step == EXPLORE_MEMORY) goto memory_limit;
+            if (step >= 0) {
+                result = step;
+                goto done;
+            }
+            continue;
+        }
         for (uint32_t row = 0; row < (UINT32_C(1) << ninputs); row++) {
             if (transitions == max_transitions) {
                 if (limit(sample, "transition limit of %" PRIu64
@@ -760,9 +1079,15 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
             add_state(&graph, slot, next, (uint32_t)head, row);
         }
     }
-    printf("Equivalent: %zu reachable state pairs, %" PRIu64
-           " transitions, %u outputs (including high impedance), %u initial assignments\n",
-           graph.count, transitions, pair.noutputs, roots);
+    if (by_cubes)
+        printf("Equivalent: %zu reachable state pairs, %" PRIu64 " input cubes of %u inputs "
+               "(%" PRIu64 " three-valued steps), %u outputs (including high impedance), "
+               "%u initial assignments\n", graph.count, transitions, ninputs,
+               cubes.evaluations / 2, pair.noutputs, roots);
+    else
+        printf("Equivalent: %zu reachable state pairs, %" PRIu64
+               " transitions, %u outputs (including high impedance), %u initial assignments\n",
+               graph.count, transitions, pair.noutputs, roots);
     result = 0;
     goto done;
 memory_limit:
@@ -780,6 +1105,70 @@ done:
     free(graph.slots);
     free(current);
     free(next);
+    free_cubes(&cubes);
+    free_pair(&pair);
+    return result;
+}
+
+int jedcompare_wide_combinational(const char *const paths[2], const char *library,
+                                  const char *device, const jed_ignore_t *ignore,
+                                  const jed_sample_t *sample, int print_ignored)
+{
+    pair_t pair;
+    cubes_t cubes;
+    seq_graph_t graph = {0};
+    unsigned char *next = NULL;
+    uint64_t transitions = 0;
+    char reason[160];
+    memset(&pair, 0, sizeof(pair));
+    memset(&cubes, 0, sizeof(cubes));
+    int result = load_pair(&pair, paths, library, device, ignore, 1);
+    if (result >= 0) goto done;
+    result = 2;
+    for (int i = 0; i < 2; i++) {
+        if (!sim_seq_combinational(pair.models[i], reason, sizeof(reason))) {
+            fprintf(stderr, "jedcompare: inconclusive: %s: %s\n", paths[i], reason);
+            goto done;
+        }
+    }
+    result = pair_interface(&pair, 0, print_ignored);
+    if (result >= 0) goto done;
+    result = 2;
+    if (!init_cubes(&cubes, &pair, JED_WIDE_EVALUATIONS)) goto done;
+    cubes.combinational = 1;
+    /* One node, the initial state, from which every row starts afresh. */
+    graph.state_size = pair.sizes[0] + pair.sizes[1];
+    graph.stride = graph.state_size + (pair.ninputs ? pair.ninputs : 1);
+    graph.max_states = graph.capacity = graph.count = 1;
+    graph.states = calloc(1, graph.stride);
+    graph.nodes = calloc(1, sizeof(*graph.nodes));
+    next = calloc(1, graph.stride);
+    if (!graph.states || !graph.nodes || !next) {
+        fprintf(stderr, "jedcompare: inconclusive: cannot allocate input cubes\n");
+        goto done;
+    }
+    graph.nodes[0].parent = NO_PARENT;
+    if (!initial_pair(&pair, graph.states, 0)) goto done;
+    clear_dead(&cubes, graph.states);
+    result = cube_successors(&cubes, &graph, 0, graph.states, next, &transitions,
+                             JED_SEQ_MAX_TRANSITIONS, sample, 0);
+    if (result == EXPLORE_SAMPLE) {
+        free_cubes(&cubes);
+        memset(&cubes, 0, sizeof(cubes));
+        result = sample_pair(&pair, sample);
+    } else if (result == EXPLORE_ON) {
+        printf("Equivalent: %" PRIu64 " input cubes of %u inputs (%" PRIu64 " three-valued "
+               "steps), %u outputs (including high impedance)\n", transitions, pair.ninputs,
+               cubes.evaluations / 2, pair.noutputs);
+        result = 0;
+    } else if (result < 0) {
+        result = 2;
+    }
+done:
+    free(graph.states);
+    free(graph.nodes);
+    free(next);
+    free_cubes(&cubes);
     free_pair(&pair);
     return result;
 }
