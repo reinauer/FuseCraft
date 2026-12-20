@@ -161,6 +161,7 @@ typedef struct {
     const char *environment;    /* NAME=VALUE for the steps, or NULL */
     const char *const *steps[MAX_STEPS];
     const char *preserved[MAX_NOTES], *warnings[MAX_NOTES];
+    const char *unknown;        /* why the device leaves levels unknown, or NULL */
 } manifest_t;
 
 static void json_key(FILE *out, const char *key, const char *value)
@@ -202,6 +203,8 @@ static int write_manifest(stage_t *s, const manifest_t *m, const sim_options_t *
         json_string(out, eq + 1);
         fputs("},\n", out);
     }
+    /* validate.py then also tries jedcompare --match-unknown. */
+    json_key(out, "unknown levels", m->unknown);
     json_key(out, "tools", env && env->tools ? env->tools : NULL);
     json_key(out, "library", env && env->library ? env->library : NULL);
     fputs("  \"preserved\": ", out);
@@ -1138,7 +1141,7 @@ int sim_maxplus_project(const char *dest, const char *path, const char *library,
     char target[48] = "", part[96] = "", speed_note[200] = "", lost[512];
     const char *family = NULL, *original = NULL;
     char *logic = NULL;
-    int ok = 0;
+    int ok = 0, unknown = 0;
     stage_t stage;
     sim_options_t options;
     if (size) *error = '\0';
@@ -1160,7 +1163,7 @@ int sim_maxplus_project(const char *dest, const char *path, const char *library,
         fprintf(acf, "-- MAX+PLUS II 10.2 settings for the %s design recovered by jedsim\n"
                 "CHIP recovered\nBEGIN\n", part);
         ok = sim_boolean_sources(tdf, acf, path, library, device, flags, pins, "ahdl", target, sizeof(target),
-                                 &options, &logic, error, size);
+                                 &options, &logic, &unknown, error, size);
     }
     if (ok) {
         sim_option_t *security = sim_option_find(&options, "security");
@@ -1196,7 +1199,9 @@ int sim_maxplus_project(const char *dest, const char *path, const char *library,
         .output = "recovered.pof", .steps = {compile},
         .preserved = {"digital logic", "pin assignments", "device options"},
         .warnings = {"Logic cell placement is not preserved", "Check timing separately",
-                     *speed_note ? speed_note : NULL}
+                     *speed_note ? speed_note : NULL},
+        .unknown = unknown ? "a register's clear and preset can be active together, which leaves its "
+                             "level unknown (as in the MAX+PLUS II simulator)" : NULL
     };
     lost_options(&m, &options, lost, sizeof(lost));
     if (ok) ok = copy_original(&stage, path, &original);
@@ -1329,7 +1334,7 @@ int sim_isplever_project(const char *dest, const char *path, const char *library
         fprintf(xpn, "// PART: \t%s\n// FORMAT: \tPINNAME\t\tPINTYPE\tLOCK\tPULLUP\tSLOWSLEW\tOPENDRAIN"
                 "\tOUTDELAY\tVOLTAGE\tCRIT\n", part);
         ok = sim_boolean_sources(abl, xpn, path, library, device, flags, pins, "abel-isplever", target,
-                                 sizeof(target), NULL, NULL, error, size);
+                                 sizeof(target), NULL, NULL, NULL, error, size);
     }
     if (abl && (ferror(abl) || fclose(abl))) ok = 0;
     if (xpn && (ferror(xpn) || fclose(xpn))) ok = 0;
@@ -1496,7 +1501,7 @@ int sim_xepld_project(const char *dest, const char *path, const char *library,
     } else {
         fprintf(vmf, "1 XC%s\r\n", part);
         ok = sim_boolean_sources(pld, vmf, path, library, options.device, flags, pins, "plusasm-xact",
-                                 target, sizeof(target), NULL, NULL, error, size);
+                                 target, sizeof(target), NULL, NULL, NULL, error, size);
     }
     if (pld && (ferror(pld) || fclose(pld))) ok = 0;
     if (vmf && (ferror(vmf) || fclose(vmf))) ok = 0;

@@ -110,11 +110,15 @@ int sim_isplever4k_project(const char *dest, const char *path, const char *libra
  * source) "NAME PIN4" VMF lines. A ball name replaces the number.
  * With ahdl and logic, *logic receives the LOGIC_OPTIONS lines of the
  * output pins (slow slew, turbo off; NULL for none, free it), and the
- * pin options of opts they set are marked carried. */
+ * pin options of opts they set are marked carried. *unknown, if not
+ * NULL, becomes nonzero when a register's clear and preset can be active
+ * together on a device that leaves the level unknown then (MAX 5000,
+ * MAX 9000): the source keeps that, and only a three-valued comparison
+ * (jedcompare --match-unknown) can prove the rebuilt map equal. */
 int sim_boolean_sources(FILE *src, FILE *locks, const char *path, const char *library,
                         const char *device, unsigned flags, const char *pins, const char *format,
                         char *target, size_t target_size, sim_options_t *opts, char **logic,
-                        char *error, size_t size);
+                        int *unknown, char *error, size_t size);
 /* Whether the library has a CUPL entry named device. */
 int sim_library_entry(const char *library, const char *device);
 

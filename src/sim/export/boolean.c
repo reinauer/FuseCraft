@@ -30,7 +30,8 @@ static void declarations(FILE *out, const graph_t *g, enum language lang, int is
         const pad_t *p = &g->pins[i];
         if (!p->input && !p->output) continue;
         if (lang == AHDL)
-            fprintf(out, "  %s : %s;\n", p->name, p->output ? "OUTPUT" : "INPUT");
+            fprintf(out, "  %s : %s;\n", p->name,
+                    p->input && p->output ? "BIDIR" : p->output ? "OUTPUT" : "INPUT");
         else if (lang == PLUSASM && xact && p->ball[0])
             fprintf(out, "%s %s PIN %s\n", p->output ? "OUTPUTPIN" : "INPUTPIN", p->name, p->ball);
         else if (lang == PLUSASM && xact)
@@ -62,7 +63,7 @@ static void declarations(FILE *out, const graph_t *g, enum language lang, int is
     if (lang == AHDL) {
         for (unsigned i = 1; i <= g->npins; i++) {
             const pad_t *p = &g->pins[i];
-            if (p->output && (p->drain || p->enable != 1)) fprintf(out, "  t%u : TRI;\n", i);
+            if (p->output && (p->drain || p->enable != 1 || p->input)) fprintf(out, "  t%u : TRI;\n", i);
         }
         fputs("BEGIN\n", out);
     } else fputs(xact ? "\nEQUATIONS\n" : "\nequations\n", out);
@@ -82,8 +83,12 @@ static void storage(FILE *out, const storage_t *r, enum language lang)
     fprintf(out, "%s\n  n%u.%s = n%u%s\n", s->end, q, lang <= ALT ? "c" : lang == PLUSASM ? "CLKF" : "clk",
             r->clock, s->end);
     if (lang == AHDL) {
+        /* A DFF whose clrn and prn are both low is unknown, as the
+         * device is unless it resets first; then the preset gives way. */
         if (r->clear) fprintf(out, "  n%u.clrn = !n%u;\n", q, r->clear);
-        if (r->preset) fprintf(out, "  n%u.prn = !n%u;\n", q, r->preset);
+        if (r->preset && r->clear && r->reset_first)
+            fprintf(out, "  n%u.prn = !(n%u & !n%u);\n", q, r->preset, r->clear);
+        else if (r->preset) fprintf(out, "  n%u.prn = !n%u;\n", q, r->preset);
     } else if (lang == PLUSASM) {
         if (r->clear) fprintf(out, "  n%u.RSTF = n%u;\n", q, r->clear);
         if (r->preset) fprintf(out, "  n%u.SETF = n%u;\n", q, r->preset);
@@ -114,7 +119,8 @@ int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, 
                              r->init == SIM_SEQ_X ? "an unknown power-up level" :
                              r->init && !xact ? "nonzero register initialization" :
                              r->latch ? "transparent latch" :
-                             r->clear && r->preset ? "simultaneous asynchronous controls" : NULL;
+                             r->clear && r->preset && lang != AHDL ?
+                             "simultaneous asynchronous controls" : NULL;
         if (reason) {
             snprintf(error, size, "%s n%u: %s cannot preserve %s", g->device, r->q, format, reason);
             return 0;
@@ -130,7 +136,7 @@ int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, 
             snprintf(error, size, "%s P%u: PLUSASM identifier exceeds 31 characters", g->device, i);
             return 0;
         }
-        if (p->input && p->output) {
+        if (p->input && p->output && lang != AHDL) {
             snprintf(error, size, "%s P%u: %s cannot preserve pad readback", g->device, i, format);
             return 0;
         }
@@ -158,7 +164,9 @@ int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, 
     for (unsigned i = 1; i <= g->npins; i++) {
         const pad_t *p = &g->pins[i];
         if (!p->output) continue;
-        if (lang == AHDL && (p->enable != 1 || p->drain)) {
+        /* A pad that logic reads back is a BIDIR port driven through a
+         * TRI, so that reading the port reads the pad. */
+        if (lang == AHDL && (p->enable != 1 || p->drain || p->input)) {
             fprintf(out, "  %s = t%u;\n  t%u.in = n%u;\n  t%u.oe = n%u",
                     p->name, i, i, p->drive, i, p->enable);
         } else {
