@@ -6,7 +6,7 @@ EAPI=8
 CMAKE_BUILD_TYPE="Release"
 PYTHON_COMPAT=( python3_{11..16} )
 
-inherit cmake xdg-utils
+inherit cmake python-any-r1 xdg-utils
 
 DESCRIPTION="Development suite to design and simulate GALs, PALs, ..."
 HOMEPAGE="https://github.com/reinauer/LinCUPL"
@@ -37,6 +37,7 @@ RDEPEND="
 	)
 "
 DEPEND="${RDEPEND}"
+BDEPEND="${PYTHON_DEPS}"
 
 DOCS=( LICENSE README.md )
 
