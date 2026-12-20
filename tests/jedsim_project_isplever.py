@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""jedsim --project for ispLSI 1000: an ispLEVER Classic ABEL project.
+"""jedsim --project for ispLSI 1000 and 2000: an ispLEVER Classic ABEL project.
 
-The maps are the register images of jedsim_isplsi.py. jedsim --project
+The maps are the register images of jedsim_isplsi.py and jedsim_isplsi2000.py. jedsim --project
 writes recovered.abl (ABEL with unnumbered pins), recovered.xpn (the pin
 locks), options.par (the device options) and a project.json whose steps
 are the ispEXPERT compiler flow ending in dpm. The checks read the files;
@@ -22,6 +22,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import jedsim_isplsi  # noqa: E402
+import jedsim_isplsi2000 as lsi2  # noqa: E402
 
 FILES = {'original.jed', 'options.par', 'project.json', 'recovered.abl', 'recovered.xpn', 'validate.py'}
 PROGRAMS = ['ahdl2blf', 'iblifopt', 'iblflink', 'iblifopt', 'idiofft', 'dpm', 'dpm']
@@ -127,6 +128,43 @@ def main(bindir, root):
         q = latch[1]
         check(re.search(rf'(?m)^  {q} := n\d+;\n  {q}\.lh = n\d+;$', abl), abl)
         check(f'  {q}.ar = ' not in abl and f'  {q}.d = ' not in abl, abl)
+
+    # ispLSI 2000: the part of each die, Y1 as a clock, and open drain,
+    # which the fitter sets for the whole device.
+    for pkg in lsi2.first_packages():
+        m, pins, _ = lsi2.register(pkg)
+        dest, _ = project(lsi2.image(pkg['part'], m.bits))
+        check(set(os.listdir(dest)) == FILES, dest)
+        par = (dest / 'options.par').read_text()
+        check(f"PART\t\t\t{pkg['part']}\n" in par, par)
+        xpn = (dest / 'recovered.xpn').read_text()
+        check(all(re.search(rf"\t{pkg['ball'].get(v, v)}$", xpn, re.M) for v in pins.values()), xpn)
+    pkg = next(lsi2.packages())
+    lay = lsi2.Layout(pkg['die'])
+    m, pins, _ = lsi2.register(pkg)
+    m.gfield(0, 'clock', lay.clocks[('y1', 0)])
+    m.set(*lay.y1reset, 0)
+    dest, _ = project(lsi2.image(pkg['part'], m.bits))
+    check('Y1_AS_RESET\t\tOFF\n' in (dest / 'options.par').read_text(), dest)
+    check('y1-reset' not in json.loads((dest / 'project.json').read_text())['not carried'], dest)
+    pkg = [p for p in lsi2.packages() if p['drain']][0]
+    lay = lsi2.Layout(pkg['die'])
+    m, pins, (d, y) = lsi2.register(pkg)
+    m.ifield(y, 'drain', '0')
+    dest, _ = project(lsi2.image(pkg['part'], m.bits))
+    abl, par = (dest / 'recovered.abl').read_text(), (dest / 'options.par').read_text()
+    manifest = json.loads((dest / 'project.json').read_text())
+    # One open-drain pad: an enable that drives low only, not carried.
+    check('OPENDRAIN\t\tOFF\n' in par and 'OPENDRAIN' not in abl and '.oe' in abl, (par, abl))
+    check(f"pin {pins['y']} open-drain" in manifest['not carried'], manifest)
+    for io in range(len(lay.ios)):
+        m.ifield(io, 'drain', '0')
+    dest, _ = project(lsi2.image(pkg['part'], m.bits))
+    abl, par = (dest / 'recovered.abl').read_text(), (dest / 'options.par').read_text()
+    manifest = json.loads((dest / 'project.json').read_text())
+    check('OPENDRAIN\t\tON\n' in par and "PLSI PROPERTY 'OPENDRAIN ON';" in abl and '.oe' not in abl,
+          (par, abl))
+    check(not any('open-drain' in k for k in manifest['not carried']), manifest)
 
     # Another format is refused.
     data = jedsim_isplsi.image('1016-60LJ44', jedsim_isplsi.register('1016-60LJ44'))

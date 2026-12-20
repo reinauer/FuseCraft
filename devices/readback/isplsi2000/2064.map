@@ -1,0 +1,738 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# ispLSI 2064 fuse layout. Offsets count from the origin of a GLB or I/O cell:
+# rows away from the middle band on up blocks, toward it on down blocks.
+die 2064 rows 118 cols 160 glbs 16 ios 64 mbios 32 extra 0
+glb A0 42 0 up
+glb A1 42 20 up
+glb A2 42 40 up
+glb A3 42 60 up
+glb A4 42 80 up
+glb A5 42 100 up
+glb A6 42 120 up
+glb A7 42 140 up
+glb B0 75 140 down
+glb B1 75 120 down
+glb B2 75 100 down
+glb B3 75 80 down
+glb B4 75 60 down
+glb B5 75 40 down
+glb B6 75 20 down
+glb B7 75 0 down
+rails 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35
+enable 36
+gfield clear 39 12 39 13
+gfield clock 39 9 39 10 39 6 39 11 39 17
+gfield data.0 38 18
+gfield data.1 38 13
+gfield data.2 38 8
+gfield data.3 38 3
+gfield local.16 39 15 39 16
+gfield local.17 39 3 39 4
+gfield mode.0 38 19 38 17
+gfield mode.1 38 14 38 12
+gfield mode.2 39 8 39 7
+gfield mode.3 38 6 38 2
+gfield oept 41 18
+gfield steer.0 37 1
+gfield steer.4 37 4
+gfield steer.8 38 7
+gfield steer.12 38 10
+gfield steer.13 37 13
+gfield steer.19 37 19
+gfield sum.0.0 37 0
+gfield sum.0.1 37 2
+gfield sum.0.4 37 3
+gfield sum.0.5 37 5
+gfield sum.1.0 37 6
+gfield sum.1.1 37 7
+gfield sum.1.4 37 8
+gfield sum.1.5 37 9
+gfield sum.2.0 37 10
+gfield sum.2.1 37 11
+gfield sum.2.4 37 12
+gfield sum.2.5 37 14
+gfield sum.3.0 37 15
+gfield sum.3.1 37 16
+gfield sum.3.4 37 17
+gfield sum.3.5 37 18
+gfield xor.0 38 16 38 15
+gfield xor.1 38 11 38 9
+gfield xor.2 38 5 38 4
+gfield xor.3 38 1 38 0
+io 0 42 0 up 0
+io 1 42 0 up 1
+io 2 42 0 up 2
+io 3 42 0 up 3
+io 4 42 20 up 0
+io 5 42 20 up 1
+io 6 42 20 up 2
+io 7 42 20 up 3
+io 8 42 40 up 0
+io 9 42 40 up 1
+io 10 42 40 up 2
+io 11 42 40 up 3
+io 12 42 60 up 0
+io 13 42 60 up 1
+io 14 42 60 up 2
+io 15 42 60 up 3
+io 16 42 80 up 0
+io 17 42 80 up 1
+io 18 42 80 up 2
+io 19 42 80 up 3
+io 20 42 100 up 0
+io 21 42 100 up 1
+io 22 42 100 up 2
+io 23 42 100 up 3
+io 24 42 120 up 0
+io 25 42 120 up 1
+io 26 42 120 up 2
+io 27 42 120 up 3
+io 28 42 140 up 0
+io 29 42 140 up 1
+io 30 42 140 up 2
+io 31 42 140 up 3
+io 32 75 140 down 0
+io 33 75 140 down 1
+io 34 75 140 down 2
+io 35 75 140 down 3
+io 36 75 120 down 0
+io 37 75 120 down 1
+io 38 75 120 down 2
+io 39 75 120 down 3
+io 40 75 100 down 0
+io 41 75 100 down 1
+io 42 75 100 down 2
+io 43 75 100 down 3
+io 44 75 80 down 0
+io 45 75 80 down 1
+io 46 75 80 down 2
+io 47 75 80 down 3
+io 48 75 60 down 0
+io 49 75 60 down 1
+io 50 75 60 down 2
+io 51 75 60 down 3
+io 52 75 40 down 0
+io 53 75 40 down 1
+io 54 75 40 down 2
+io 55 75 40 down 3
+io 56 75 20 down 0
+io 57 75 20 down 1
+io 58 75 20 down 2
+io 59 75 20 down 3
+io 60 75 0 down 0
+io 61 75 0 down 1
+io 62 75 0 down 2
+io 63 75 0 down 3
+ifield 0 enable 41 16 39 18 41 15 41 19
+ifield 0 input 42 17 42 16
+ifield 0 polarity 42 19
+ifield 0 pull 42 15
+ifield 0 route 40 15 40 16 40 17
+ifield 0 slew 42 18
+ifield 1 enable 41 11 41 10 41 13 41 14
+ifield 1 input 42 12 42 11
+ifield 1 polarity 42 14
+ifield 1 pull 42 10
+ifield 1 route 40 10 40 11 40 12
+ifield 1 slew 42 13
+ifield 2 enable 41 6 39 5 41 8 41 9
+ifield 2 input 42 7 42 6
+ifield 2 polarity 42 9
+ifield 2 pull 42 5
+ifield 2 route 40 5 40 6 40 7
+ifield 2 slew 42 8
+ifield 3 enable 41 1 39 0 41 3 41 4
+ifield 3 input 42 2 42 1
+ifield 3 polarity 42 4
+ifield 3 pull 42 0
+ifield 3 route 40 0 40 1 40 2
+ifield 3 slew 42 3
+dedicated I0 3 14
+dedicated I1 1 0
+dedicated I2 3 19
+dedicated I3 114 14
+dedicated Y0 114 1
+dedicated Y1 114 2
+dedicated Y2 3 2
+dedicated RESET 116 0
+dedicated GOE0 3 1
+dedicated GOE1 114 19
+pool 0 0 0 0 1
+pool 0 0 1 1 1
+pool 0 0 2 2 1
+pool 0 0 3 3 1
+pool 0 0 4 0 1
+pool 0 0 5 1 1
+pool 0 0 6 2 1
+pool 0 0 7 3 1
+pool 0 0 8 3 0
+pool 0 0 9 2 0
+pool 0 0 10 1 0
+pool 0 0 11 0 0
+pool 0 0 12 3 0
+pool 0 0 13 2 0
+pool 0 0 14 1 0
+pool 0 0 15 0 0
+pool 0 1 0 4 0
+pool 0 1 1 5 0
+pool 0 1 2 6 0
+pool 0 1 3 7 0
+pool 0 1 4 4 1
+pool 0 1 5 5 1
+pool 0 1 6 6 1
+pool 0 1 7 7 1
+pool 0 1 8 7 0
+pool 0 1 9 6 0
+pool 0 1 10 5 0
+pool 0 1 11 4 0
+pool 0 1 12 7 1
+pool 0 1 13 6 1
+pool 0 1 14 5 1
+pool 0 1 15 4 1
+pool 0 2 0 11 1
+pool 0 2 1 10 1
+pool 0 2 2 9 1
+pool 0 2 3 8 1
+pool 0 2 4 11 0
+pool 0 2 5 10 0
+pool 0 2 6 9 0
+pool 0 2 7 8 0
+pool 0 2 8 8 1
+pool 0 2 9 9 1
+pool 0 2 10 10 1
+pool 0 2 11 11 1
+pool 0 2 12 8 0
+pool 0 2 13 9 0
+pool 0 2 14 10 0
+pool 0 2 15 11 0
+pool 0 3 0 15 0
+pool 0 3 1 14 0
+pool 0 3 2 13 0
+pool 0 3 3 12 0
+pool 0 3 4 15 0
+pool 0 3 5 14 0
+pool 0 3 6 13 0
+pool 0 3 7 12 0
+pool 0 3 8 12 1
+pool 0 3 9 13 1
+pool 0 3 10 14 1
+pool 0 3 11 15 1
+pool 0 3 12 12 1
+pool 0 3 13 13 1
+pool 0 3 14 14 1
+pool 0 3 15 15 1
+pool 1 0 0 0 1
+pool 1 0 1 1 1
+pool 1 0 2 2 1
+pool 1 0 3 3 1
+pool 1 0 4 0 1
+pool 1 0 5 1 1
+pool 1 0 6 2 1
+pool 1 0 7 3 1
+pool 1 0 8 3 0
+pool 1 0 9 2 0
+pool 1 0 10 1 0
+pool 1 0 11 0 0
+pool 1 0 12 3 0
+pool 1 0 13 2 0
+pool 1 0 14 1 0
+pool 1 0 15 0 0
+pool 1 1 0 4 0
+pool 1 1 1 5 0
+pool 1 1 2 6 0
+pool 1 1 3 7 0
+pool 1 1 4 4 1
+pool 1 1 5 5 1
+pool 1 1 6 6 1
+pool 1 1 7 7 1
+pool 1 1 8 7 0
+pool 1 1 9 6 0
+pool 1 1 10 5 0
+pool 1 1 11 4 0
+pool 1 1 12 7 1
+pool 1 1 13 6 1
+pool 1 1 14 5 1
+pool 1 1 15 4 1
+pool 1 2 0 11 1
+pool 1 2 1 10 1
+pool 1 2 2 9 1
+pool 1 2 3 8 1
+pool 1 2 4 11 0
+pool 1 2 5 10 0
+pool 1 2 6 9 0
+pool 1 2 7 8 0
+pool 1 2 8 8 1
+pool 1 2 9 9 1
+pool 1 2 10 10 1
+pool 1 2 11 11 1
+pool 1 2 12 8 0
+pool 1 2 13 9 0
+pool 1 2 14 10 0
+pool 1 2 15 11 0
+pool 1 3 0 15 0
+pool 1 3 1 14 0
+pool 1 3 2 13 0
+pool 1 3 3 12 0
+pool 1 3 4 15 0
+pool 1 3 5 14 0
+pool 1 3 6 13 0
+pool 1 3 7 12 0
+pool 1 3 8 12 1
+pool 1 3 9 13 1
+pool 1 3 10 14 1
+pool 1 3 11 15 1
+pool 1 3 12 12 1
+pool 1 3 13 13 1
+pool 1 3 14 14 1
+pool 1 3 15 15 1
+pool 2 0 0 0 1
+pool 2 0 1 1 1
+pool 2 0 2 2 1
+pool 2 0 3 3 1
+pool 2 0 4 0 1
+pool 2 0 5 1 1
+pool 2 0 6 2 1
+pool 2 0 7 3 1
+pool 2 0 8 3 0
+pool 2 0 9 2 0
+pool 2 0 10 1 0
+pool 2 0 11 0 0
+pool 2 0 12 3 0
+pool 2 0 13 2 0
+pool 2 0 14 1 0
+pool 2 0 15 0 0
+pool 2 1 0 4 0
+pool 2 1 1 5 0
+pool 2 1 2 6 0
+pool 2 1 3 7 0
+pool 2 1 4 4 1
+pool 2 1 5 5 1
+pool 2 1 6 6 1
+pool 2 1 7 7 1
+pool 2 1 8 7 0
+pool 2 1 9 6 0
+pool 2 1 10 5 0
+pool 2 1 11 4 0
+pool 2 1 12 7 1
+pool 2 1 13 6 1
+pool 2 1 14 5 1
+pool 2 1 15 4 1
+pool 2 2 0 11 1
+pool 2 2 1 10 1
+pool 2 2 2 9 1
+pool 2 2 3 8 1
+pool 2 2 4 11 0
+pool 2 2 5 10 0
+pool 2 2 6 9 0
+pool 2 2 7 8 0
+pool 2 2 8 8 1
+pool 2 2 9 9 1
+pool 2 2 10 10 1
+pool 2 2 11 11 1
+pool 2 2 12 8 0
+pool 2 2 13 9 0
+pool 2 2 14 10 0
+pool 2 2 15 11 0
+pool 2 3 0 15 0
+pool 2 3 1 14 0
+pool 2 3 2 13 0
+pool 2 3 3 12 0
+pool 2 3 4 15 0
+pool 2 3 5 14 0
+pool 2 3 6 13 0
+pool 2 3 7 12 0
+pool 2 3 8 12 1
+pool 2 3 9 13 1
+pool 2 3 10 14 1
+pool 2 3 11 15 1
+pool 2 3 12 12 1
+pool 2 3 13 13 1
+pool 2 3 14 14 1
+pool 2 3 15 15 1
+pool 3 0 0 0 1
+pool 3 0 1 1 1
+pool 3 0 2 2 1
+pool 3 0 3 3 1
+pool 3 0 4 0 1
+pool 3 0 5 1 1
+pool 3 0 6 2 1
+pool 3 0 7 3 1
+pool 3 0 8 3 0
+pool 3 0 9 2 0
+pool 3 0 10 1 0
+pool 3 0 11 0 0
+pool 3 0 12 3 0
+pool 3 0 13 2 0
+pool 3 0 14 1 0
+pool 3 0 15 0 0
+pool 3 1 0 4 0
+pool 3 1 1 5 0
+pool 3 1 2 6 0
+pool 3 1 3 7 0
+pool 3 1 4 4 1
+pool 3 1 5 5 1
+pool 3 1 6 6 1
+pool 3 1 7 7 1
+pool 3 1 8 7 0
+pool 3 1 9 6 0
+pool 3 1 10 5 0
+pool 3 1 11 4 0
+pool 3 1 12 7 1
+pool 3 1 13 6 1
+pool 3 1 14 5 1
+pool 3 1 15 4 1
+pool 3 2 0 11 1
+pool 3 2 1 10 1
+pool 3 2 2 9 1
+pool 3 2 3 8 1
+pool 3 2 4 11 0
+pool 3 2 5 10 0
+pool 3 2 6 9 0
+pool 3 2 7 8 0
+pool 3 2 8 8 1
+pool 3 2 9 9 1
+pool 3 2 10 10 1
+pool 3 2 11 11 1
+pool 3 2 12 8 0
+pool 3 2 13 9 0
+pool 3 2 14 10 0
+pool 3 2 15 11 0
+pool 3 3 0 15 0
+pool 3 3 1 14 0
+pool 3 3 2 13 0
+pool 3 3 3 12 0
+pool 3 3 4 15 0
+pool 3 3 5 14 0
+pool 3 3 6 13 0
+pool 3 3 7 12 0
+pool 3 3 8 12 1
+pool 3 3 9 13 1
+pool 3 3 10 14 1
+pool 3 3 11 15 1
+pool 3 3 12 12 1
+pool 3 3 13 13 1
+pool 3 3 14 14 1
+pool 3 3 15 15 1
+pool 4 0 0 0 1
+pool 4 0 1 1 1
+pool 4 0 2 2 1
+pool 4 0 3 3 1
+pool 4 0 4 0 1
+pool 4 0 5 1 1
+pool 4 0 6 2 1
+pool 4 0 7 3 1
+pool 4 0 8 3 0
+pool 4 0 9 2 0
+pool 4 0 10 1 0
+pool 4 0 11 0 0
+pool 4 0 12 3 0
+pool 4 0 13 2 0
+pool 4 0 14 1 0
+pool 4 0 15 0 0
+pool 4 1 0 4 0
+pool 4 1 1 5 0
+pool 4 1 2 6 0
+pool 4 1 3 7 0
+pool 4 1 4 4 1
+pool 4 1 5 5 1
+pool 4 1 6 6 1
+pool 4 1 7 7 1
+pool 4 1 8 7 0
+pool 4 1 9 6 0
+pool 4 1 10 5 0
+pool 4 1 11 4 0
+pool 4 1 12 7 1
+pool 4 1 13 6 1
+pool 4 1 14 5 1
+pool 4 1 15 4 1
+pool 4 2 0 11 1
+pool 4 2 1 10 1
+pool 4 2 2 9 1
+pool 4 2 3 8 1
+pool 4 2 4 11 0
+pool 4 2 5 10 0
+pool 4 2 6 9 0
+pool 4 2 7 8 0
+pool 4 2 8 8 1
+pool 4 2 9 9 1
+pool 4 2 10 10 1
+pool 4 2 11 11 1
+pool 4 2 12 8 0
+pool 4 2 13 9 0
+pool 4 2 14 10 0
+pool 4 2 15 11 0
+pool 4 3 0 15 0
+pool 4 3 1 14 0
+pool 4 3 2 13 0
+pool 4 3 3 12 0
+pool 4 3 4 15 0
+pool 4 3 5 14 0
+pool 4 3 6 13 0
+pool 4 3 7 12 0
+pool 4 3 8 12 1
+pool 4 3 9 13 1
+pool 4 3 10 14 1
+pool 4 3 11 15 1
+pool 4 3 12 12 1
+pool 4 3 13 13 1
+pool 4 3 14 14 1
+pool 4 3 15 15 1
+pool 5 0 0 0 1
+pool 5 0 1 1 1
+pool 5 0 2 2 1
+pool 5 0 3 3 1
+pool 5 0 4 0 1
+pool 5 0 5 1 1
+pool 5 0 6 2 1
+pool 5 0 7 3 1
+pool 5 0 8 3 0
+pool 5 0 9 2 0
+pool 5 0 10 1 0
+pool 5 0 11 0 0
+pool 5 0 12 3 0
+pool 5 0 13 2 0
+pool 5 0 14 1 0
+pool 5 0 15 0 0
+pool 5 1 0 4 0
+pool 5 1 1 5 0
+pool 5 1 2 6 0
+pool 5 1 3 7 0
+pool 5 1 4 4 1
+pool 5 1 5 5 1
+pool 5 1 6 6 1
+pool 5 1 7 7 1
+pool 5 1 8 7 0
+pool 5 1 9 6 0
+pool 5 1 10 5 0
+pool 5 1 11 4 0
+pool 5 1 12 7 1
+pool 5 1 13 6 1
+pool 5 1 14 5 1
+pool 5 1 15 4 1
+pool 5 2 0 11 1
+pool 5 2 1 10 1
+pool 5 2 2 9 1
+pool 5 2 3 8 1
+pool 5 2 4 11 0
+pool 5 2 5 10 0
+pool 5 2 6 9 0
+pool 5 2 7 8 0
+pool 5 2 8 8 1
+pool 5 2 9 9 1
+pool 5 2 10 10 1
+pool 5 2 11 11 1
+pool 5 2 12 8 0
+pool 5 2 13 9 0
+pool 5 2 14 10 0
+pool 5 2 15 11 0
+pool 5 3 0 15 0
+pool 5 3 1 14 0
+pool 5 3 2 13 0
+pool 5 3 3 12 0
+pool 5 3 4 15 0
+pool 5 3 5 14 0
+pool 5 3 6 13 0
+pool 5 3 7 12 0
+pool 5 3 8 12 1
+pool 5 3 9 13 1
+pool 5 3 10 14 1
+pool 5 3 11 15 1
+pool 5 3 12 12 1
+pool 5 3 13 13 1
+pool 5 3 14 14 1
+pool 5 3 15 15 1
+pool 6 0 0 0 1
+pool 6 0 1 1 1
+pool 6 0 2 2 1
+pool 6 0 3 3 1
+pool 6 0 4 0 1
+pool 6 0 5 1 1
+pool 6 0 6 2 1
+pool 6 0 7 3 1
+pool 6 0 8 3 0
+pool 6 0 9 2 0
+pool 6 0 10 1 0
+pool 6 0 11 0 0
+pool 6 0 12 3 0
+pool 6 0 13 2 0
+pool 6 0 14 1 0
+pool 6 0 15 0 0
+pool 6 1 0 4 0
+pool 6 1 1 5 0
+pool 6 1 2 6 0
+pool 6 1 3 7 0
+pool 6 1 4 4 1
+pool 6 1 5 5 1
+pool 6 1 6 6 1
+pool 6 1 7 7 1
+pool 6 1 8 7 0
+pool 6 1 9 6 0
+pool 6 1 10 5 0
+pool 6 1 11 4 0
+pool 6 1 12 7 1
+pool 6 1 13 6 1
+pool 6 1 14 5 1
+pool 6 1 15 4 1
+pool 6 2 0 11 1
+pool 6 2 1 10 1
+pool 6 2 2 9 1
+pool 6 2 3 8 1
+pool 6 2 4 11 0
+pool 6 2 5 10 0
+pool 6 2 6 9 0
+pool 6 2 7 8 0
+pool 6 2 8 8 1
+pool 6 2 9 9 1
+pool 6 2 10 10 1
+pool 6 2 11 11 1
+pool 6 2 12 8 0
+pool 6 2 13 9 0
+pool 6 2 14 10 0
+pool 6 2 15 11 0
+pool 6 3 0 15 0
+pool 6 3 1 14 0
+pool 6 3 2 13 0
+pool 6 3 3 12 0
+pool 6 3 4 15 0
+pool 6 3 5 14 0
+pool 6 3 6 13 0
+pool 6 3 7 12 0
+pool 6 3 8 12 1
+pool 6 3 9 13 1
+pool 6 3 10 14 1
+pool 6 3 11 15 1
+pool 6 3 12 12 1
+pool 6 3 13 13 1
+pool 6 3 14 14 1
+pool 6 3 15 15 1
+pool 7 0 0 0 1
+pool 7 0 1 1 1
+pool 7 0 2 2 1
+pool 7 0 3 3 1
+pool 7 0 4 0 1
+pool 7 0 5 1 1
+pool 7 0 6 2 1
+pool 7 0 7 3 1
+pool 7 0 8 3 0
+pool 7 0 9 2 0
+pool 7 0 10 1 0
+pool 7 0 11 0 0
+pool 7 0 12 3 0
+pool 7 0 13 2 0
+pool 7 0 14 1 0
+pool 7 0 15 0 0
+pool 7 1 0 4 0
+pool 7 1 1 5 0
+pool 7 1 2 6 0
+pool 7 1 3 7 0
+pool 7 1 4 4 1
+pool 7 1 5 5 1
+pool 7 1 6 6 1
+pool 7 1 7 7 1
+pool 7 1 8 7 0
+pool 7 1 9 6 0
+pool 7 1 10 5 0
+pool 7 1 11 4 0
+pool 7 1 12 7 1
+pool 7 1 13 6 1
+pool 7 1 14 5 1
+pool 7 1 15 4 1
+pool 7 2 0 11 1
+pool 7 2 1 10 1
+pool 7 2 2 9 1
+pool 7 2 3 8 1
+pool 7 2 4 11 0
+pool 7 2 5 10 0
+pool 7 2 6 9 0
+pool 7 2 7 8 0
+pool 7 2 8 8 1
+pool 7 2 9 9 1
+pool 7 2 10 10 1
+pool 7 2 11 11 1
+pool 7 2 12 8 0
+pool 7 2 13 9 0
+pool 7 2 14 10 0
+pool 7 2 15 11 0
+pool 7 3 0 15 0
+pool 7 3 1 14 0
+pool 7 3 2 13 0
+pool 7 3 3 12 0
+pool 7 3 4 15 0
+pool 7 3 5 14 0
+pool 7 3 6 13 0
+pool 7 3 7 12 0
+pool 7 3 8 12 1
+pool 7 3 9 13 1
+pool 7 3 10 14 1
+pool 7 3 11 15 1
+pool 7 3 12 12 1
+pool 7 3 13 13 1
+pool 7 3 14 14 1
+pool 7 3 15 15 1
+source 0 io 0
+source 1 io 1
+source 2 glb 0
+source 3 glb 1
+source 4 glb 2
+source 5 glb 3
+source 6 io 2
+source 7 io 3
+local 16 01 own 1
+local 16 10 own 2
+local 16 11 own 0
+local 17 01 own 2
+local 17 10 own 3
+local 17 11 own 1
+gclock 01111 pt12 1
+gclock 10111 pt12 0
+gclock 11011 y2 0
+gclock 11101 y1 0
+gclock 11110 y0 0
+oe 0001 lineB 1
+oe 0101 lineA 1
+oe 0111 always
+oe 1000 goe1 0
+oe 1001 lineB 0
+oe 1100 goe0 0
+oe 1101 lineA 0
+oe 1111 never
+polarity 0 invert
+polarity 1 true
+input 01
+select l0 001 1
+select l0 010 3
+select l0 101 0
+select l0 110 2
+select l1 001 5
+select l1 010 7
+select l1 101 4
+select l1 110 6
+select u0 001 2
+select u0 010 0
+select u0 101 3
+select u0 110 1
+select u1 001 6
+select u1 010 4
+select u1 101 7
+select u1 110 5
+output l02 0
+output l03 1
+output l04 2
+output l05 3
+output l12 0
+output l13 1
+output l14 2
+output l15 3
+output u02 0
+output u03 1
+output u04 2
+output u05 3
+output u12 0
+output u13 1
+output u14 2
+output u15 3
+class u02 u03 u04 u05 u02 u03 u04 u05 u02 u03 u04 u05 u02 u03 u04 u05
+class u12 u13 u14 u15 u12 u13 u14 u15 u12 u13 u14 u15 u12 u13 u14 u15
+class l02 l03 l04 l05 l02 l03 l04 l05 l02 l03 l04 l05 l02 l03 l04 l05
+class l12 l13 l14 l15 l12 l13 l14 l15 l12 l13 l14 l15 l12 l13 l14 l15
+const input 1 1

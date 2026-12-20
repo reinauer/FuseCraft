@@ -353,6 +353,18 @@ locks and the options listed in [the JEDEC tool guide](jed-tools.md).
 | isplsi1032elt100 | E | – 29 | C | – 29 | – 29 | E | – 9 | E | E | E | S | S | – 2 | – 2 |
 | isplsi1048elq128 | E | – 29 | C | – 29 | – 29 | E | – 9 | E | E | E | S | S | – 2 | – 2 |
 | isplsi1048elt128 | E | – 29 | C | – 29 | – 29 | E | – 9 | E | E | E | S | S | – 2 | – 2 |
+| isplsi2032alj44 | E | – 29 | C | – 29 | – 29 | E | – 8 | – 8 | E | E | S | S | – 2 | – 2 |
+| isplsi2032elj44 | E | – 29 | C | – 29 | – 29 | E | – 8 | – 8 | E | E | S | S | – 2 | – 2 |
+| isplsi2064alj84 | E | – 29 | C | – 29 | – 29 | E | – 9 | E | E | E | S | S | – 2 | – 2 |
+| isplsi2064elt100 | E | – 29 | C | – 29 | – 29 | E | – 9 | E | E | E | S | S | – 2 | – 2 |
+| isplsi2064velj44 | E | – 29 | C | – 29 | – 29 | E | – 9 | E | E | E | S | S | – 2 | – 2 |
+| isplsi2096alq128 | E | – 29 | C | – 29 | – 29 | E | – 9 | E | E | E | S | S | – 2 | – 2 |
+| isplsi2096elq128 | E | – 29 | C | – 29 | – 29 | E | – 9 | E | E | E | S | S | – 2 | – 2 |
+| isplsi2128alq160 | E | – 29 | C | – 29 | – 29 | E | – 9 | E | E | E | S | S | – 2 | – 2 |
+| isplsi2128elt176 | E | – 29 | C | – 29 | – 29 | E | – 9 | E | E | E | S | S | – 2 | – 2 |
+| isplsi2128velb100 | E | – 29 | C | – 29 | – 29 | E | – 9 | E | E | E | S | S | – 2 | – 2 |
+| isplsi2128velj84 | E | – 29 | C | – 29 | – 29 | E | – 9 | E | E | E | S | S | – 2 | – 2 |
+| isplsi2192velb144 | E | – 29 | C | – 29 | – 29 | E | – 9 | E | E | E | S | S | – 2 | – 2 |
 
 ## FLASH370
 

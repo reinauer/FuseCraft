@@ -4873,6 +4873,73 @@ all-pad probes exercise every bonded output and both PGA grids.
 The register vectors are a functional test of the selected paths.
 They do not qualify every possible switch or electrical mode.
 
+Inputs 16 and 17 of a GLB take an output of the GLB itself or, with
+code 0, the dedicated input IN(2m) or IN(2m+1) of megablock m; the
+E die orders the feedback codes differently from the original die.
+The 1048C can route outputs 2 and 3 of an even GLB j (0 and 1 of an
+odd one) straight to cells 2j and 2j+1 of its megablock, past the
+output routing pool; the fitter calls this CRIT. With its second fuse
+set, a C die line takes product 19 of either half of the megablock.
+
+### ispLSI 2000
+
+The 2032, 2064, 2096, 2128 and 2192 and their A, E, VE and VL parts
+share one GLB design. devices/readback/isplsi2000 holds one layout per
+die (`DIE.map`) and the package bonding (`packages.txt`);
+tools/isplsi2000.py turns them into the tables of
+`src/sim/isplsi2000.c` at build time and checks that no two fields
+share a fuse. The A, E, VE and VL parts of one die and package share
+a layout. The VE and VL 2064 in 44-pin packages, the 2128 in 84- and
+100-pin packages and the 2192 have dies of their own.
+
+Each twenty-column strip holds two GLBs, one counting rows up from
+the middle band and one counting down. A GLB has 18 inputs, 20
+products and 4 outputs. Inputs 0 to 15 come from the routing pool
+below the GLB rows; inputs 16 and 17 take a dedicated input, the
+pad of an I/O cell of the megablock, or a GLB output, by a two-fuse
+code. Products 0, 4, 8, 12, 13 and 19 can be steered away from their
+sums: a steered product 0, 4, 8 or 13 is the XOR operand of its output,
+12 a clock and 19 the clear or the megablock enable. Four groups of
+products (0 to 3, 4 to 7, 8 to 12, 13 to 19) join the four sums by a
+fuse per pair. An output takes the four-product fast path, its sum
+or the XOR of its sum with the steered product or with another sum,
+then passes a D register or not. The clock is Y0, Y1, Y2 or product 12
+with either polarity; the register clears on the global reset, on
+product 12 or on product 19.
+
+The routing pool rows carry one fuse per GLB input for every source:
+the pads of the I/O cells and the GLB outputs of the device, each
+source reaching the upper or the lower GLB of a strip. Each I/O cell
+has a route field that chooses one of the GLBs of its megablock and,
+by the cell's place, one of their outputs; an output enable code
+(always, never, GOE0, GOE1 or the megablock's product line), an
+output polarity, an input path, slew, pull-up and, on some packages,
+open drain. Product 19 of one GLB per megablock drives the product
+line when its enable fuse is programmed. Each package line names the
+dedicated pins (Y0 to Y2, GOE0, GOE1, RESET and the dedicated inputs)
+and the I/O cell of each pad; the 2032, 2032E and the 44-pin 2064 use
+Y1 as the reset pin while a fuse of the die is intact. With that fuse
+programmed (the fitter's `Y1_AS_RESET OFF`) Y1 is a clock input and
+the device has no reset. The fitter's pull-up and slew options set
+the fuses of every pad; per-pin properties change none. Its
+open-drain option programs the open-drain fuse of every I/O cell in
+use, inputs included, and of no other. BGA balls count row-major from A1, skipping the
+letters I, O, Q, S, X and Z.
+
+The decoder refuses any fuse the layout does not name, a code no fit
+or reference design has shown, a pad without a pin, two sources on
+one GLB input or product line, and open drain on packages without
+it. A register's clear is `!RESET | term`.
+
+Reference designs with their netlists (35 ispLSI 2000 fuse maps over
+every die and package, kept with the private evidence) agree with the
+decoded equations over 4000 random steps with reset pulses each; 24
+such ispLSI 1000 designs check the 1000 decoder the same way.
+ispLEVER Classic fits cover each die, the option fuses and the
+dedicated inputs. tests/jedsim_isplsi2000.py builds maps from the
+layouts and checks every package, the XOR and steering paths, the
+enables, open drain and the dedicated inputs.
+
 ### FLASH370
 
 The programming geometry in `src/sim/flash370.c` is separate from
