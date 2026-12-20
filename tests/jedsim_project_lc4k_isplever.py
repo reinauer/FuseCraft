@@ -38,6 +38,13 @@ q.d = a & b; q.ck = clk; q.ar = b & !a;
 y = q & a;
 """
 FILES = {'original.jed', 'project.json', 'recovered.abl', 'recovered.lct', 'validate.py'}
+# A sum of 17 minterms of even parity: no two merge.
+WIDE = """Name wide; Partno x; Date x; Revision x; Designer x; Company x; Assembly x; Location x;
+Device lc4064v-tq100;
+pin = a; pin = b; pin = c; pin = d; pin = e; pin = f; pin = y;
+y = %s;
+"""
+
 PROGRAMS = ['ahdl2blf', 'mblifopt', 'mblflink', 'impsrc', 'abelvci', 'mblifopt', 'abelvci', 'mdiofft',
             'abelvci', 'prefit', 'lpf4k']
 # A stand-in for the steps, called through a wrapper with the program
@@ -99,6 +106,26 @@ class Tools:
             return dest, p
         check(set(x.name for x in dest.iterdir()) == FILES, sorted(x.name for x in dest.iterdir()))
         return dest, json.loads((dest / 'project.json').read_text())
+
+
+# LC4256ZE: A2 (pin 130) shows TIMEROUT (the feedback of F15), A4 (pin
+# 131) toggles on OSCOUT (C15); C15 and F15 pass pins 132 and 133 to
+# DYNOSCDIS and TIMERRES when the map lets them stop the oscillator and
+# reset the timer.
+OSC = """device LC4256ZE-TN144
+fill pt 0
+global %s
+mc A2 func=comb cluster=self invert=off
+pt A2 0 F15
+io A2 orp=0 oe=on
+mc A4 func=t clock=pt1 cluster=self invert=on
+pt A4 1 C15
+io A4 orp=0 oe=on
+mc C15 func=comb cluster=self invert=off
+pt C15 0 A6.pin
+mc F15 func=comb cluster=self invert=off
+pt F15 0 A8.pin
+"""
 
 
 def section(lct, name):
@@ -180,11 +207,42 @@ y = DOWN;
     lct = (dest / 'recovered.lct').read_text()
     check('Speed = -5;' in lct and 'Operating_condition = IND;' in lct, lct)
 
+    # Max_PTerm_Split = 16 only for a map with a sum of more than 16 terms.
+    check('Max_PTerm_Split' not in lct, lct)
+    terms = [' & '.join(('' if (n >> k) & 1 else '!') + v for k, v in enumerate('abcdef'))
+             for n in range(64) if bin(n).count('1') % 2 == 0][:17]
+    jed = t.fit(WIDE % '\n  # '.join(terms), 'wide')
+    dest, manifest = t.project(jed, 'wide')
+    check('Max_PTerm_Split = 16;' in section((dest / 'recovered.lct').read_text(), 'Global Constraints'),
+          (dest / 'recovered.abl').read_text())
+
     # The active-low register is written by its pin level.
     jed = t.fit(LOW, 'low')
     dest, manifest = t.project(jed, 'low')
     abl = (dest / 'recovered.abl').read_text()
     check("'reg,buffer'" in abl and not any('!' in l for l in re.findall(r'(?m)^.*\bpin\b.*$', abl)), abl)
+
+    # The ZE oscillator and timer: an OSCTIMER instance with the divider of
+    # the map, its inputs driven by the map or held at 0.
+    for label, osc, driven in [
+            ('osc', 'oscen=dynamic oscreset=reset oscout=on timerout=on timerdiv=1048576', True),
+            ('osc-on', 'oscen=on oscreset=free oscout=on timerout=on timerdiv=1048576', False)]:
+        (root / f'{label}.cfg').write_text(OSC % osc)
+        t.run('jededit', ['--config', f'{label}.cfg', '-o', f'{label}.jed'], root)
+        dest, manifest = t.project(root / f'{label}.jed', label)
+        check(manifest['part'] == 'LC4256ZE-7TN144C' and manifest['not carried'] == [], manifest)
+        abl = (dest / 'recovered.abl').read_text()
+        check("library 'lattice';" in abl and 'OSCTIMER external (DYNOSCDIS, TIMERRES -> OSCOUT, TIMEROUT);'
+              in abl and 'osc_timer functional_block OSCTIMER;' in abl, abl)
+        check('osc_timer.TIMEROUT, 1048576);' in abl, abl)
+        check(re.search(r'(?m)^  P130 = osc_timer\.TIMEROUT;$', abl) and
+              re.search(r'(?m)^  P131\.CLK = osc_timer\.OSCOUT;$', abl), abl)
+        check(not re.search(r'(?m)^\s*(OSCOUT|TIMEROUT|DYNOSCDIS|TIMERRES)\s+node', abl), abl)
+        held = re.findall(r'(?m)^  osc_timer\.(DYNOSCDIS|TIMERRES) = (\w+);$', abl)
+        check(held == ([('DYNOSCDIS', 'P132'), ('TIMERRES', 'P133')] if driven else
+                       [('DYNOSCDIS', '0'), ('TIMERRES', '0')]), (held, abl))
+        check('Node_collapse = No;' in section((dest / 'recovered.lct').read_text(), 'Global Constraints'),
+              dest)
 
     # Without --format=abel an ispMACH 4000 project stays CUPL; another
     # format is refused.
