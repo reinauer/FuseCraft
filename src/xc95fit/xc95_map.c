@@ -69,7 +69,9 @@
  *    term that reads several macrocell outputs nothing else reads takes
  *    their wired AND on one block input.
  * 8. The check: every function of the mapped netlist, built back from
- *    its product terms, is compared with the design's, both expanded
+ *    its product terms, is compared with the design's, first with the
+ *    combinational nodes the mapping kept read as signals on both sides
+ *    (each is checked itself), and where they differ so, both expanded
  *    through their combinational nodes down to pins and registers.
  *
  * All orders are those of the netlist, so the result does not depend on
@@ -2367,7 +2369,17 @@ typedef struct {
     char *busy;
     int mapped;             /* expanding the mapped side */
     int failed;
+    int cut;                /* the nodes both sides keep stay signals */
 } Expand;
+
+/* a combinational node the mapping kept as it was named: in a check
+ * with Expand.cut both sides read it as a signal, which its own check
+ * proves the same */
+static int kept_node(const XNode *n)
+{
+    return !n->dead && !n->added && !n->absorbed && !n->absorbed_by && !n->pad && !n->gated &&
+           n->orig_kind == XN_COMB && !is_register(n);
+}
 
 static XBdd cover_value(const XCover *c)
 {
@@ -2422,7 +2434,7 @@ static XBdd expand_sig(Expand *e, int s)
         e->failed = 1;      /* a collapsed node is still used */
         return XBDD_FAIL;
     }
-    if (!comb) return xbdd_var(s);
+    if (!comb || (e->cut && kept_node(n))) return xbdd_var(s);
     XBdd f = e->mapped ? mapped_value(n) : n->orig_f;
     if (f >= 2 && xbdd_depends(f, s)) return xbdd_var(s);   /* holds itself */
     if (e->memo[s] != -3) return e->memo[s];
@@ -2475,22 +2487,37 @@ static XBdd orig_ctl(const XNode *n, int k)
     return f;
 }
 
-static int same(Expand *a, Expand *b, XBdd fa, XBdd fb)
+static int same_in(Expand *a, Expand *b, XBdd fa, XBdd fb)
 {
     XBdd x = expand(a, fa), y = expand(b, fb);
     if (x < 0 || y < 0) return -1;
     return x == y;
 }
 
+/* The two sides compare first with the nodes both keep as signals (a[1]
+ * and b[1]): where every node is the same so, the whole is, as each
+ * node reads on both sides only nodes it read before. Where they differ
+ * (a node reads another one it did not read before), they compare with
+ * every combinational node expanded, which can take far longer. */
+static int same(Expand *a, Expand *b, XBdd fa, XBdd fb)
+{
+    if (same_in(&a[1], &b[1], fa, fb) == 1) return 1;
+    a[1].failed = b[1].failed = 0;
+    return same_in(&a[0], &b[0], fa, fb);
+}
+
 static int check(Map *m, char *what, size_t size)
 {
     XNet *net = m->net;
-    Expand a = { m, NULL, NULL, 0, 0 }, b = { m, NULL, NULL, 1, 0 };
-    a.memo = xmalloc((size_t)net->n_sig * sizeof(XBdd));
-    b.memo = xmalloc((size_t)net->n_sig * sizeof(XBdd));
-    a.busy = xmalloc((size_t)net->n_sig);
-    b.busy = xmalloc((size_t)net->n_sig);
-    for (int s = 0; s < net->n_sig; s++) a.memo[s] = b.memo[s] = -3;
+    Expand a[2] = { { m, NULL, NULL, 0, 0, 0 }, { m, NULL, NULL, 0, 0, 1 } };
+    Expand b[2] = { { m, NULL, NULL, 1, 0, 0 }, { m, NULL, NULL, 1, 0, 1 } };
+    for (int k = 0; k < 2; k++) {
+        a[k].memo = xmalloc((size_t)net->n_sig * sizeof(XBdd));
+        b[k].memo = xmalloc((size_t)net->n_sig * sizeof(XBdd));
+        a[k].busy = xmalloc((size_t)net->n_sig);
+        b[k].busy = xmalloc((size_t)net->n_sig);
+        for (int s = 0; s < net->n_sig; s++) a[k].memo[s] = b[k].memo[s] = -3;
+    }
     int bad = 0;
     for (int i = 0; i < net->n_node && !bad; i++) {
         const XNode *n = &net->node[i];
@@ -2500,22 +2527,22 @@ static int check(Map *m, char *what, size_t size)
         const XNode *o = n->absorbed ? &net->node[n->absorbed - 1] : n;
         int inv = n->absorbed ? n->absorbed_inv : 0;
         int r = 1;
-        if (n->absorbed) r = same(&a, &b, n->orig_f, xbdd_var(n->sig));
+        if (n->absorbed) r = same(a, b, n->orig_f, xbdd_var(n->sig));
         if (r == 1 && (o->orig_kind == XN_DFF || o->orig_kind == XN_TFF)) {
             XBdd q = xbdd_var(o->sig), d = o->orig_kind == XN_TFF ? xbdd_xor(o->orig_f, q) : o->orig_f;
             if (o->orig_ctl[XC_CE] != XBDD_NONE) d = xbdd_ite(o->orig_ctl[XC_CE], d, q);
             if (inv) d = xbdd_not(d);
-            r = same(&a, &b, d, mapped_next(n));
-            if (r == 1) r = same(&a, &b, orig_ctl(o, XC_CLK), mapped_ctl(m, n, XC_CLK));
-            if (r == 1) r = same(&a, &b, orig_ctl(o, XC_AR), mapped_ctl(m, n, inv ? XC_AP : XC_AR));
-            if (r == 1) r = same(&a, &b, orig_ctl(o, XC_AP), mapped_ctl(m, n, inv ? XC_AR : XC_AP));
+            r = same(a, b, d, mapped_next(n));
+            if (r == 1) r = same(a, b, orig_ctl(o, XC_CLK), mapped_ctl(m, n, XC_CLK));
+            if (r == 1) r = same(a, b, orig_ctl(o, XC_AR), mapped_ctl(m, n, inv ? XC_AP : XC_AR));
+            if (r == 1) r = same(a, b, orig_ctl(o, XC_AP), mapped_ctl(m, n, inv ? XC_AR : XC_AP));
         } else if (r == 1) {
             XBdd f = o->orig_f;
             if (inv) f = xbdd_not(f);
-            r = same(&a, &b, f, mapped_value(n));
+            r = same(a, b, f, mapped_value(n));
         }
-        if (r == 1 && n->pad) r = same(&a, &b, orig_ctl(n, XC_OE), mapped_ctl(m, n, XC_OE));
-        a.failed = b.failed = 0;
+        if (r == 1 && n->pad) r = same(a, b, orig_ctl(n, XC_OE), mapped_ctl(m, n, XC_OE));
+        a[0].failed = b[0].failed = a[1].failed = b[1].failed = 0;
         if (r == 1) m->st->checked++;
         else if (r < 0) m->st->unchecked++;
         else {
@@ -2523,10 +2550,12 @@ static int check(Map *m, char *what, size_t size)
             bad = 1;
         }
     }
-    free(a.memo);
-    free(b.memo);
-    free(a.busy);
-    free(b.busy);
+    for (int k = 0; k < 2; k++) {
+        free(a[k].memo);
+        free(b[k].memo);
+        free(a[k].busy);
+        free(b[k].busy);
+    }
     return !bad;
 }
 
