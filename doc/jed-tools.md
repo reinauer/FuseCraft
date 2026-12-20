@@ -2786,7 +2786,8 @@ names:
   ends;
 - `RECOVER.CTL`, the options of XEMAKE6: a single device, the part,
   FastCLK optimisation on, unused pads not driven, the pin locks of the
-  design honoured.
+  design honoured, and pin 1 of a PLCC package (also the master reset)
+  as an input (`MRINPUT: ON`) when the design uses it.
 
 The part (`XC73108-12PC84`) comes from the MAKEJED heading. XACT 6.0.1
 programming files name no part, so `-d` gives the package and the

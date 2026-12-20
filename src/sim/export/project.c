@@ -1433,6 +1433,20 @@ static int xepld_speed(const char *path, const char *die, const char *package, c
     return 1;
 }
 
+/* Whether the VMF at path locks a signal to pin 1 ("NAME PIN1"). */
+static int xepld_uses_pin1(const char *path)
+{
+    char line[256];
+    int found = 0;
+    FILE *fp = fopen(path, "rb");
+    while (fp && !found && fgets(line, sizeof(line), fp)) {
+        size_t n = strcspn(line, "\r\n");
+        found = n > 5 && !strncmp(line + n - 5, " PIN1", 5);
+    }
+    if (fp) fclose(fp);
+    return found;
+}
+
 int sim_xepld_project(const char *dest, const char *path, const char *library,
                       const char *device, unsigned flags, const char *pins,
                       const sim_project_env_t *env, char *error, size_t size)
@@ -1488,13 +1502,16 @@ int sim_xepld_project(const char *dest, const char *path, const char *library,
     if (vmf && (ferror(vmf) || fclose(vmf))) ok = 0;
     if (ok) {
         /* A single device; FastCLK use as in the fits of the readback
-         * tests; unused pads undriven. */
+         * tests; unused pads undriven. Pin 1 of the PLCC packages is
+         * also the master reset; XEMAKE6 takes an input there only with
+         * MRINPUT: ON. */
         char ctl[600];
+        int mr_input = !strncmp(package, "PC", 2) && xepld_uses_pin1(vmf_path);
         snprintf(ctl, sizeof(ctl),
                  "DEVICE: SINGLE\r\nDEVICE_OPTIONS: XC%s\r\nFASTCLOCK_OPT: ON\r\nREGISTER_OPT: INDESIGN\r\n"
                  "UIM_OPT: INDESIGN\r\nFOE_OPT: INDESIGN\r\nLOWPWR: INDESIGN\r\nPRELOAD_OPT: INDESIGN\r\n"
-                 "MRINPUT: INDESIGN\r\nDRIVE_UNUSED_IO: OFF\r\nIGNORE_PIN_ASSIGNMENT: OFF\r\n"
-                 "IGNORE_TSPEC: OFF\r\n", part);
+                 "MRINPUT: %s\r\nDRIVE_UNUSED_IO: OFF\r\nIGNORE_PIN_ASSIGNMENT: OFF\r\n"
+                 "IGNORE_TSPEC: OFF\r\n", part, mr_input ? "ON" : "INDESIGN");
         ok = write_file(stage_file(&stage, "RECOVER.CTL"), ctl);
     }
     manifest_t m = {
