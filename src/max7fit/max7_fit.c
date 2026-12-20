@@ -344,13 +344,17 @@ static int exp_node(const F *f, int s)
 /* literal lit of expander node j is its term (not the complement) */
 static int as_term(const NI *nj, int lit) { return nj->exp_pos ? !(lit & 1) : (lit & 1); }
 
+static int exp_out(const F *f, int lit);
+
 /* add literal lit to the term lits[0..*n) with the literals of the
  * expanders it reads as their terms (and a single literal as its
- * complement): 0 if it needs an expander, or the term is false */
+ * complement): 0 if it needs an expander, or the term is false. A term
+ * read so keeps the outputs of the expanders it reads (depth > 0), which
+ * the LAB holds. */
 static int term_lit(const F *f, int lit, int *lits, int *n, int cap, int depth)
 {
     int j = exp_node(f, lit >> 1);
-    if (j < 0) {
+    if (j < 0 || (depth > 0 && exp_out(f, lit) >= 0)) {
         for (int k = 0; k < *n; k++) {
             if (lits[k] == lit) return 1;
             if (lits[k] == (lit ^ 1)) return 0;
@@ -2058,6 +2062,13 @@ static int put_lits(F *f, int lab, const int *lits, int n, M7Row *row)
             int buf[M7_LINES], m = 0;
             if (term_lit(f, lits[k], buf, &m, M7_LINES, 0)) {
                 for (int q = 0; q < m && row->present; q++) {
+                    int x = exp_node(f, buf[q] >> 1);
+                    if (x >= 0) {       /* the output of an expander its term reads */
+                        int host = f->exp_host[lab * f->net->n_node + x];
+                        if (host < 0) return msg(f, "%s: a shared expander its LAB does not hold", sig_name(f, buf[q] >> 1), 0);
+                        row->expander |= (uint16_t)(1u << (host % 16));
+                        continue;
+                    }
                     int l = line_of(f, lab, buf[q] >> 1);
                     unsigned char want = buf[q] & 1 ? M7_LIT_FALSE : M7_LIT_TRUE;
                     if (l < 0) return msg(f, "%s: a signal without a PIA line", sig_name(f, buf[q] >> 1), 0);
