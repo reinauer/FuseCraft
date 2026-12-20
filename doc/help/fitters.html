@@ -562,10 +562,14 @@ is cell <i>n</i> (LAB A first), where <i>p</i> is the number of pins of
 the entry, as in <tt>pinnode 101 = LC1</tt> on a TQFP100.  The projects
 <tt>jedsim --project</tt> recovers from a POF number their nodes so, and
 the fitter then places them as the original fit did, also taking the
-settings of all three families where they save cells.  Where the numbered
-nodes cannot all take their cells (a number that names no cell, two nodes
-with one number, a LAB that cannot hold what its cells read), the fitter
-warns and places the nodes freely.</p>
+settings of all three families where they save cells.  Where they do
+not fit so, the fitter tries again reading the shared expanders as the
+original fit does: an expander counts as the inputs of its term, it may
+be the XOR term together with another literal, and each node keeps the
+inputs the design gives it.  Where the numbered nodes still cannot all
+take their cells (a number that names no cell, two nodes with one number,
+a LAB that cannot hold what its cells read), the fitter warns and places
+the nodes freely.</p>
 <p>A MAX 7000 cell has five product terms; a wider sum takes all five terms
 of up to three cells below it in its LAB, which then do nothing else.  An
 output whose neighbours cannot lend it terms gets the terms its cell cannot

@@ -43,6 +43,8 @@ typedef struct {
                                      * max7fit was not first checked with
                                      * (max7_attested_mode), and a deeper search
                                      * for the lines of partnered LABs */
+    int expander_inputs;            /* XMapOptions.expander_inputs, for numbered nodes
+                                     * that do not fit their cells otherwise */
 } M7Options;
 
 #define M7_EXP_NODE (1 << 16)

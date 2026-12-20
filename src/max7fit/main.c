@@ -187,6 +187,7 @@ static int run_variant(const char *design, const char *part_name, const max7_par
     opt.xor_plain = 1;
     opt.oe_literal = 1;
     opt.expanders = mo.expanders;
+    opt.expander_inputs = mo.expander_inputs;
     opt.t_plain = 1;
     opt.ce_term = 1;
     opt.cell_rows = max7_cell_rows;
@@ -201,6 +202,13 @@ static int run_variant(const char *design, const char *part_name, const max7_par
     if (!xc95_map(net, &opt, &st)) return 0;
     run->pad_choices = st.pad_choices;
     run->done = 1;
+    /* counted as inputs of their terms, the shared expanders change no
+     * choice of the mapper: no other fit to try */
+    if (mo.expander_inputs && !st.expander_choices) {
+        run->r = 0;
+        snprintf(run->fit.message, sizeof(run->fit.message), "the shared expanders' inputs change no choice");
+        return 1;
+    }
 
     int r = 0;
     int splits = 0;
@@ -304,7 +312,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "max7fit: %s: '%s' is not a MAX 7000 device\n", design, head.device);
         return 2;
     }
-    M7Options mo = {1, 0, 0, 36, NULL, 1, NULL, 0, NULL, NULL, 0, 0, 0};
+    M7Options mo = {1, 0, 0, 36, NULL, 1, NULL, 0, NULL, NULL, 0, 0, 0, 0};
     const char *v = option(&head, jtag, "jtag");
     if (v && (same(v, "off") || same(v, "on"))) mo.jtag = same(v, "on");
     else if (v) {
@@ -371,20 +379,24 @@ int main(int argc, char **argv)
     /* Buried nodes the design numbers go to the cells of their numbers
      * first, as in the fit the numbers come from, with the cell settings
      * fits of all three families have shown (max7_fit takes those for
-     * a design with numbered nodes). Where no fit keeps them all
-     * there, or the design numbers none, the nodes are placed freely,
-     * with the settings max7fit was first checked with; where no variant
+     * a design with numbered nodes), then again with the shared
+     * expanders read as that fit reads them (M7Options.expander_inputs).
+     * Where no fit keeps them all there, or the design numbers none,
+     * the nodes are placed freely, with the settings max7fit was first
+     * checked with; where no variant
      * fits but a second try might, with the others too and a deeper
      * search for the PIA lines of partnered LABs (M7Options.late). */
     int numbered = 0, useful = 0;
-    char why[sizeof(best->fit.message)] = "";
-    for (int pass = 0; pass < 3 && (!best || best->r == 0); pass++) {
-        if (pass == 1 && best) {
+    char why[sizeof(best->fit.message)] = "", first[sizeof(best->fit.message)] = "";
+    for (int pass = 0; pass < 4 && (!best || best->r == 0); pass++) {
+        /* the reason of the first numbered pass, for the warning */
+        if (pass == 1) snprintf(first, sizeof(first), "%s", best->fit.message);
+        if (pass == 2 && best) {
             if (!numbered) continue;
             fprintf(stderr, "max7fit: %s: warning: the nodes cannot all take the cells their numbers name (%s); "
-                    "they are placed freely\n", design, best->fit.message);
+                    "they are placed freely\n", design, first);
         }
-        if (pass == 2 && !useful) break;
+        if (pass == 3 && !useful) break;
         for (int variant = 0; best && variant < VARIANTS; variant++)
             if (runs[variant].done) {
                 max7_fit_free(&runs[variant].fit);
@@ -392,8 +404,9 @@ int main(int argc, char **argv)
                 runs[variant].done = 0;
             }
         best = NULL;
-        mo.node_base = pass == 0 && own ? (int)own->pins : 0;
-        mo.late = pass == 2;
+        mo.node_base = pass <= 1 && own ? (int)own->pins : 0;
+        mo.expander_inputs = pass == 1;
+        mo.late = pass == 3;
         for (int variant = 0; variant < VARIANTS; variant++) {
             Run *run = &runs[variant];
             /* the last pad takes a node only where several could */
@@ -410,10 +423,10 @@ int main(int argc, char **argv)
         }
         /* a design that fits in no pass reports why with the first
          * settings, placed freely */
-        if (pass == 1 && best->r == 0) snprintf(why, sizeof(why), "%s", best->fit.message);
+        if (pass == 2 && best->r == 0) snprintf(why, sizeof(why), "%s", best->fit.message);
         /* the nodes of a design that numbers none were placed freely */
         if (pass == 0 && !numbered) {
-            pass = 1;
+            pass = 2;
             if (best->r == 0) snprintf(why, sizeof(why), "%s", best->fit.message);
         }
     }

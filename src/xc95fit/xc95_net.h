@@ -166,6 +166,10 @@ typedef struct {
                              * complement costs no macrocell (a shared expander,
                              * MAX 7000): it is collapsed only where its users
                              * need no more macrocells for it */
+    int expander_inputs;    /* with expanders: a shared expander counts as the
+                             * inputs of its term against inputs, it and any
+                             * other literal may be the XOR term, and nodes
+                             * keep the inputs the design gives them (MAX 7000) */
     int init_low;           /* registers power up low, whatever they hold (MAX
                              * 7000S): a pad node does not take a register over
                              * as its complement where that would have to power
@@ -176,6 +180,7 @@ typedef struct {
     int macrocells, registers, pterms, sum_terms, xor_terms, control_terms;
     int collapsed, split_nodes, control_nodes;
     int pad_choices;        /* nodes several pads could take (opt->pad_takes) */
+    int expander_choices;   /* decisions opt->expander_inputs changed */
     int extracted;          /* nodes made for shared logic */
     int unused;             /* buried nodes nothing reads, removed */
     int gck[3], n_gck;      /* signals on the global nets */

@@ -554,14 +554,15 @@ static void choose_host(F *f, int i)
 {
     NI *ni = &f->ni[i];
     int best_score = 0;
-    (void)f;
     ni->ph = NULL;
     if (!ni->p) return;
     for (int j = 0; j < g_nprof; j++) {
         const Profile *p = &g_prof[j];
         /* a setting max7fit was not first checked with only if it is
-         * the node's own */
-        if (!(p->mode & 1) || !takes(ni, p) || p->nrows + 5 * ni->donors < ni->k || (p->late && p != ni->p))
+         * the node's own, or for the fit that keeps the expanders a
+         * numbered design shares (M7Options.expander_inputs) */
+        if (!(p->mode & 1) || !takes(ni, p) || p->nrows + 5 * ni->donors < ni->k ||
+            (p->late && p != ni->p && !(f->late && f->opt->expander_inputs)))
             continue;
         int idle = (p->xor1 && !ni->xor) + (p->ce) + (p->ar && !ni->ar) + (p->ap && !ni->ap);
         int score = (p != ni->p) * 1000 + idle * 10 - p->nrows;
