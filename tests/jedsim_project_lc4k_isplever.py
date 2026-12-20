@@ -235,8 +235,13 @@ y = DOWN;
         check("library 'lattice';" in abl and 'OSCTIMER external (DYNOSCDIS, TIMERRES -> OSCOUT, TIMEROUT);'
               in abl and 'osc_timer functional_block OSCTIMER;' in abl, abl)
         check('osc_timer.TIMEROUT, 1048576);' in abl, abl)
-        check(re.search(r'(?m)^  P130 = osc_timer\.TIMEROUT;$', abl) and
-              re.search(r'(?m)^  P131\.CLK = osc_timer\.OSCOUT;$', abl), abl)
+        # A pin that only repeats TIMEROUT reads it through a node (lpf4k
+        # would keep the pin in the block of the timer); the clock reads
+        # OSCOUT directly.
+        check(re.search(r'(?m)^  osc_timer_TIMEROUT = osc_timer\.TIMEROUT;$', abl) and
+              re.search(r"(?m)^  osc_timer_TIMEROUT node istype 'com';$", abl) and
+              re.search(r'(?m)^  P130 = osc_timer_TIMEROUT;$', abl) and
+              re.search(r'(?m)^  P131\.CLK = osc_timer\.OSCOUT;$', abl) and 'osc_timer_OSCOUT' not in abl, abl)
         check(not re.search(r'(?m)^\s*(OSCOUT|TIMEROUT|DYNOSCDIS|TIMERRES)\s+node', abl), abl)
         held = re.findall(r'(?m)^  osc_timer\.(DYNOSCDIS|TIMERRES) = (\w+);$', abl)
         check(held == ([('DYNOSCDIS', 'P132'), ('TIMERRES', 'P133')] if driven else
