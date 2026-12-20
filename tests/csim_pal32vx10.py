@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""Decode PAL32VX10 raw maps against an independent physical-array oracle."""
+"""Decode PAL32VX10 raw maps against an independent physical-array oracle.
+
+Usage: csim_pal32vx10.py <bindir> [dip|lcc]
+Both packages by default; ctest runs each package as a test of its own,
+so that the two halves run side by side.
+"""
 import itertools
 import os
 from pathlib import Path
@@ -35,6 +40,8 @@ def write_map(path,bits,name,pins):
 
 def main():
     bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/lincupl/lincupl.dl'
+    packages=sys.argv[2:]or['dip','lcc']
+    assert set(packages)<={'dip','lcc'},packages
     env=dict(os.environ,LINCUPL_SHARE=str(library.parent));env.pop('LIBCUPL',None)
     checks=maps=vectors_checked=0
     with tempfile.TemporaryDirectory(prefix='pal32-raw-')as temp:
@@ -45,7 +52,7 @@ def main():
             p=subprocess.run([str(exe),*map(str,args)],cwd=work,env=env,capture_output=True,text=True,timeout=timeout)
             checks+=1;assert p.returncode==expected,(work.name,args,p.stdout,p.stderr)
             return p.stdout+p.stderr
-        for lcc in (False,True):
+        for lcc in [package=='lcc'for package in packages]:
             name='p32vx10'+('lcc'if lcc else'');pins=28 if lcc else 24
             physical=lambda p:DIP24_TO_LCC[p]if lcc else p
             work=root/name;work.mkdir()

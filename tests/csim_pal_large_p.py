@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""Large polarity PAL row maps, package routing and equivalence."""
+"""Large polarity PAL row maps, package routing and equivalence.
+
+Usage: csim_pal_large_p.py <bindir> [dip|lcc]
+Both packages by default; ctest runs each package as a test of its own,
+so that the two halves run side by side.
+"""
 import itertools
 import os
 from pathlib import Path
@@ -18,6 +23,9 @@ def main():
     library = bindir.parent / 'share/lincupl/lincupl.dl'
     env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
+    packages = sys.argv[2:] or ['dip', 'lcc']
+    assert set(packages) <= {'dip', 'lcc'}, packages
+    names = sorted(n for n in NAMES if ('lcc' if n.endswith('lcc') else 'dip') in packages)
     checks = 0
     with tempfile.TemporaryDirectory(prefix='pal-large-p-') as temp:
         root = Path(temp)
@@ -43,7 +51,7 @@ def main():
             si.write_text(header + '\n'.join(wrong) + '\n')
             assert 'user expected' in run('csim', args, work, 1)
 
-        for name in sorted(NAMES):
+        for name in names:
             size = int(name[1:3])
             inputs, cells = geometry(name)
             pins = 28 if name.endswith('lcc') else 24
