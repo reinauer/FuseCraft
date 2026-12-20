@@ -19,13 +19,9 @@ with tempfile.TemporaryDirectory(prefix="LinCUPL package ") as tmp:
         z.extractall(root)
     package, = root.iterdir()
     bindir = package / "bin"
-    # MSVC cannot map __FILE__, which espresso's fail() prints
-    # (tools/source_paths.py); no other program may hold the source path.
-    roots = source_paths.spellings()
-    held = source_paths.find(bindir, roots, source_paths.ESPRESSO_PROGRAMS)
+    # No program may hold the source tree's path (tools/source_paths.py).
+    held = source_paths.find(bindir, source_paths.spellings())
     assert not held, f"programs that hold the source tree's path: {held}"
-    print("Programs that hold the source tree's path through __FILE__:",
-          ", ".join(source_paths.find(bindir, roots)) or "none")
     env = dict(os.environ)
     for key in ("QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QTDIR",
                 "QT_ROOT", "LIBCUPL", "LINCUPL_SHARE", "FITTERDIR",

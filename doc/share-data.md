@@ -16,11 +16,10 @@ data of a `build/` directory there. They read its path from
 beside them. The path is not compiled into the programs, and the files are
 neither installed nor packaged, so an installed or packaged LinCUPL or
 LinSim never looks in the source tree of the machine that built it.
-The other programs do not hold it either: espresso's `fail()` prints
-`__FILE__`, and GCC and Clang builds without debug information (Release,
-MinSizeRel) compile with `-ffile-prefix-map`, which records the source and
-build trees as `.`. MSVC has no such option, so on Windows `cupl`, `xc95fit`,
-`max7fit` and `machfitr` still hold the path of the source tree.
+The other programs do not hold it either: espresso's `fail()` prints a
+fixed file name rather than `__FILE__`, and GCC and Clang builds without
+debug information (Release, MinSizeRel) also compile with
+`-ffile-prefix-map`, which records the source and build trees as `.`.
 `tests/package_contents.py` (in Release builds) and `tests/macos_package.py`
 check that no installed program holds that path.
 
