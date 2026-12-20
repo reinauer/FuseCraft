@@ -4908,8 +4908,8 @@ CY37256, where every held-out position came out right, list the
 predicted positions of known cycle elements beside the observed ones.
 The CY37384 had wrong predictions and the CY37032 does not follow the
 rule, so they and the CY37512 list observed positions only. Lane 34 of
-block I disagrees with its pair on the CY37192 and CY37256 and is left
-out of that pair. A lane named without `.Q` in a vendor report is the
+block I disagrees with its pair on the CY37192 and CY37256, so the maps
+of the dies with more than eight blocks leave it out of that pair. A lane named without `.Q` in a vendor report is the
 pin of that signal, with `.Q` the macrocell feedback; a signal the
 report lists on two lanes is not used as evidence.
 Input pins are identified by their lane positions, since a package can
