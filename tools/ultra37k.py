@@ -4,8 +4,9 @@
 Each devices/readback/ultra37k/c37NNN.map lists, for every block pair
 (blocks j and blocks-1-j), the lane.select positions of each source:
 in<k> an input cell, pad<k> the pad of I/O macrocell k (counted over
-the I/O macrocells only) and cell<k> the feedback of macrocell k.
-Positions not listed stay 0 and the decoder refuses them. An iocells line
+the I/O macrocells only) and cell<k> the feedback of macrocell k; nc
+lists positions that no bonded pin or macrocell reaches. Positions not
+listed stay 0 and the decoder refuses them, as it refuses nc. An iocells line
 names the macrocells that have a pad when a block has fewer than 16; a
 fields line names the input cell of each configuration field after the
 blocks where a probe tied them. packages.txt gives, for each package, the
@@ -28,6 +29,7 @@ def compile_routes(path, cells, blocks, width, ios):
     sources = {f'in{i}': pads + i + 1 for i in range(INPUTS)}
     sources.update({f'pad{i}': i + 1 for i in range(pads)})
     sources.update({f'cell{i}': -i - 1 for i in range(cells)})
+    sources['nc'] = pads + INPUTS + 1
     table = [[[0] * (width - 1) for _ in range(39)] for _ in range(blocks // 2)]
     pair = -1
     seen = set()

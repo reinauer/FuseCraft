@@ -277,10 +277,12 @@ static unsigned input_signal(fabric_t *a, unsigned cell)
     return value;
 }
 
-/* Sources: 1 to pads a pad, then the input cells; negative a macrocell. */
+/* Sources: 1 to pads a pad, then the input cells, then a position no
+ * bonded pin reaches; negative a macrocell. */
 static unsigned source_signal(fabric_t *a, int src)
 {
     if (src < 0) return a->nodes[-src - 1];
+    if ((unsigned)src > a->pads + INPUTS) bad("Ultra37000 interconnect position reaches no bonded pin");
     if ((unsigned)src <= a->pads) {
         unsigned pad = (unsigned)src - 1;
         return raw_pin(a, pad_pin(a, pad), a->drivers[pad] != 0);
