@@ -2735,7 +2735,10 @@ jedsim --project recovered --format=abel lc4064v.jed
 ispLSI 1000, 1000E and 1048C maps become ispLEVER Classic 2.1 projects:
 
 - `recovered.abl`, the logic in portable ABEL; its pins carry no
-  numbers;
+  numbers. An I/O cell latch of a pad stays a latch (`q := pad;` with
+  `q.lh` its enable) of `REGTYPE q IOC`; its clear, the global reset,
+  is left to `Y1_AS_RESET` (an explicit `.ar` would make the compiler
+  build the latch from gates in a GLB);
 - `recovered.xpn`, the pin file of the fitter, with one lock per used
   pad (a pin number, or a ball on the grid arrays);
 - `options.par`, the device options of the fitter: the part, Y1 as the
