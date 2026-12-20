@@ -21,6 +21,12 @@
  * data equation is present.  A registered output with an output enable is
  * read through its register (.FB).
  *
+ * The ispLEVER Classic profile (eq_write_abel_isplever) writes the same
+ * equations for ispLEVER's ABEL-HDL compiler: no device statement, pins
+ * and nodes without numbers (the project's constraint file places them),
+ * and every register 'buffer', since an ispMACH 4000 cell has no inverter
+ * after its register.
+ *
  * The generic Boolean netlist of --profile=portable (boolean.c) is a
  * different writer.
  */
@@ -65,9 +71,14 @@ static int is_keyword(const char *name)
 }
 
 /* The ABEL-HDL name: the CUPL name, '_' added to a keyword. */
+void eq_abel_name(const char *name, char *out, size_t size)
+{
+    snprintf(out, size, "%s%s", name, is_keyword(name) ? "_" : "");
+}
+
 static void abel_name(const sim_eq_signal_t *s, char *out, size_t size)
 {
-    snprintf(out, size, "%s%s", s->name, is_keyword(s->name) ? "_" : "");
+    eq_abel_name(s->name, out, size);
 }
 
 /* The signal of a pin or node itself (no extension) of the same name. */
@@ -85,11 +96,13 @@ static unsigned abel_node(const char *device, unsigned n)
     return (unsigned)abel_node_number(device, (int)n);
 }
 
-static int check(const sim_equations_t *e, const char *library, char *error, size_t size)
+/* isplever: ispLEVER's compiler, which takes any device and leaves open
+ * drain and placement to the constraint file. */
+static int check(const sim_equations_t *e, const char *library, int isplever, char *error, size_t size)
 {
     const char *d = e->device;
     int pin_level = 0;
-    if (!strcmp(d, "virtual") || !abel_device_supported(library, d, &pin_level)) {
+    if (!isplever && (!strcmp(d, "virtual") || !abel_device_supported(library, d, &pin_level))) {
         snprintf(error, size, "%s: the ABEL-HDL input does not support the device", d);
         return 0;
     }
@@ -102,7 +115,7 @@ static int check(const sim_equations_t *e, const char *library, char *error, siz
             snprintf(error, size, "%s: ABEL-HDL names have at most 31 characters", s->name);
             return 0;
         }
-        if (s->dual || s->initial || s->drain) {
+        if (s->dual || (s->initial && !isplever) || (s->drain && !isplever)) {
             snprintf(error, size, "%s: the ABEL-HDL input cannot preserve %s", s->name,
                      s->dual ? "dual-edge storage" : s->initial ? "a nonzero power-up state"
                                                                 : "an open-drain output");
@@ -113,12 +126,17 @@ static int check(const sim_equations_t *e, const char *library, char *error, siz
                      s->ext);
             return 0;
         }
+        if (isplever && s->low && eq_source_storage(e, i)) {
+            snprintf(error, size, "%s: an ispMACH 4000 cell has no inverter after its register, "
+                     "so an active-low register cannot be written", s->name);
+            return 0;
+        }
         if (pin_level && s->low && s->role == SIM_EQ_REGISTERED) {
             snprintf(error, size, "%s: the ABEL-HDL input puts no inverter after a register of "
                      "the %s, so the active-low output would power up low, not high", s->name, d);
             return 0;
         }
-        if (s->role == SIM_EQ_NODE && s->pin && !abel_node(d, s->pin)) {
+        if (!isplever && s->role == SIM_EQ_NODE && s->pin && !abel_node(d, s->pin)) {
             snprintf(error, size, "%s: node %u has no ABEL-HDL number", s->name, s->pin);
             return 0;
         }
@@ -204,17 +222,18 @@ static int has_equation(const sim_equations_t *e, unsigned signal)
     return 0;
 }
 
-int eq_write_abel(FILE *out, const sim_equations_t *e, const char *library, char *error,
-                  size_t size)
+static int write_abel(FILE *out, const sim_equations_t *e, const char *library, int isplever,
+                      char *error, size_t size)
 {
-    if (!check(e, library, error, size)) return 0;
-    int pin_level = 0;
-    abel_device_supported(library, e->device, &pin_level);
+    if (!check(e, library, isplever, error, size)) return 0;
+    int pin_level = isplever;
+    if (!isplever) abel_device_supported(library, e->device, &pin_level);
     char name[48];
     fputs("module recovered\n", out);
     fputs("\" The logic of the fuse map, read back by jedsim --equations.\n", out);
     if (e->note[0]) fprintf(out, "\" %s\n", e->note);
-    fprintf(out, "\ndeclarations\n  device '%s';\n", e->device);
+    if (isplever) fputs("\" recovered.lct names the device and places the pins.\n\ndeclarations\n", out);
+    else fprintf(out, "\ndeclarations\n  device '%s';\n", e->device);
     /* pins by number, then nodes, then intermediates */
     for (int kind = 0; kind < 3; kind++) {
         int first = 1;
@@ -234,7 +253,7 @@ int eq_write_abel(FILE *out, const sim_equations_t *e, const char *library, char
                 first = 0;
                 abel_name(s, name, sizeof(name));
                 fprintf(out, "  %s%s %s", s->low ? "!" : "", name, kind ? "node" : "pin");
-                if (kind < 2 && s->pin)
+                if (kind < 2 && s->pin && !isplever)
                     fprintf(out, " %u", kind == 1 ? abel_node(e->device, s->pin) : s->pin);
                 if (eq_source_storage(e, i))
                     fprintf(out, " istype 'reg,%s'",
@@ -274,4 +293,15 @@ int eq_write_abel(FILE *out, const sim_equations_t *e, const char *library, char
         return 0;
     }
     return 1;
+}
+
+int eq_write_abel(FILE *out, const sim_equations_t *e, const char *library, char *error,
+                  size_t size)
+{
+    return write_abel(out, e, library, 0, error, size);
+}
+
+int eq_write_abel_isplever(FILE *out, const sim_equations_t *e, char *error, size_t size)
+{
+    return write_abel(out, e, NULL, 1, error, size);
 }

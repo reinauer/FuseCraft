@@ -97,6 +97,12 @@ int sim_isplever_project(const char *dest, const char *path, const char *library
 int sim_xepld_project(const char *dest, const char *path, const char *library,
                       const char *device, unsigned flags, const char *pins,
                       const sim_project_env_t *env, char *error, size_t size);
+/* ispLEVER Classic 2.1 project for an ispMACH 4000 map: ABEL, the .lct
+ * constraint file (part, pin locations, pad settings, power-up levels and
+ * device options) and the ispLEVER steps to rebuild it with lpf4k. */
+int sim_isplever4k_project(const char *dest, const char *path, const char *library,
+                           const char *device, unsigned flags, const char *pins,
+                           const sim_project_env_t *env, char *error, size_t size);
 /* The portable source of FORMAT (ahdl, or abel-isplever: ABEL whose pins
  * have no numbers) and one pin lock per used pad: "  |NAME : INPUT_PIN = 4;"
  * for an .acf, "NAME<tab><tab>IN<tab>4" for an ispLEVER .xpn, or with
