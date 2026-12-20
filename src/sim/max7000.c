@@ -817,20 +817,28 @@ static const unsigned short corpus[] = {
     /* and of a second probe design: the global clear with a product
      * clear, data through the XOR input, inverted toggles (0329 was
      * accepted on AE before) */
-    0x0207, 0x020c, 0x0215, 0x0329, 0x1149, 0x124d, 0x1304};
+    0x0207, 0x020c, 0x0215, 0x0329, 0x1149, 0x124d, 0x1304,
+    /* and of a third: counters and toggles of one product or its
+     * complement on either global clock with the global clear, always
+     * toggling and holding registers on a product clock, which may
+     * be constant, with a clear and a preset or the global clear, data
+     * through the XOR input on a product clock, and inverted and XOR
+     * sums on GCLK1 with the global clear */
+    0x014d, 0x01bf, 0x01ef, 0x022f, 0x026b, 0x033f, 0x034d, 0x036d, 0x1240, 0x1243,
+    0x124a, 0x134d};
 
 /* Seen in MAX+PLUS II 10.2 S images of the max7 corpus, then in MAX+PLUS
  * II 10.2 fits of control probes on S, AE and B parts of 32 to 512
  * cells alike, each replayed against its design: D and toggle
  * registers on either global clock or a product clock with a product
  * clear, a product preset, the global clear or a clock enable, plain,
- * inverted or as direct products, and combinational sums with a shared
- * expander in row 0 (1431, 1631, 1633, 1639). max7fit does not use
- * them. */
+ * inverted, through the XOR input (0216, 0217) or as direct products,
+ * and combinational sums with a shared expander in row 0 (1431, 1631,
+ * 1633, 1639). max7fit does not use them. */
 static const unsigned short maxplus[] = {
-    0x008f, 0x00cb, 0x00db, 0x00df, 0x0115, 0x0119, 0x011d, 0x0216, 0x021d, 0x031d,
-    0x1019, 0x1029, 0x102c, 0x1039, 0x10db, 0x10fb, 0x10ff, 0x1111, 0x112c, 0x112d,
-    0x1159, 0x122b, 0x122e, 0x123d, 0x133d, 0x1431, 0x1631, 0x1633, 0x1639};
+    0x008f, 0x00cb, 0x00db, 0x00df, 0x0115, 0x0119, 0x011d, 0x0216, 0x0217, 0x021d,
+    0x031d, 0x1019, 0x1029, 0x102c, 0x1039, 0x10db, 0x10fb, 0x10ff, 0x1111, 0x112c,
+    0x112d, 0x1159, 0x122b, 0x122e, 0x123d, 0x133d, 0x1431, 0x1631, 0x1633, 0x1639};
 
 static int supported_mode(unsigned mode, int family)
 {
@@ -841,11 +849,11 @@ static int supported_mode(unsigned mode, int family)
     /* Seen on S only: Quartus II S fits. */
     static const unsigned short s_only[] = {0x004d, 0x0068, 0x006d, 0x0168,
                                             0x0169, 0x016d, 0x026d, 0x104d};
-    /* On AE and B also settings of S (016d, 026d) and of S and AE
-     * (032d) that the probe fits of corpus[] show on all three
-     * families. */
-    static const unsigned short ae_only[] = {0x016d, 0x026d};
-    static const unsigned short b_only[] = {0x016d, 0x026d, 0x032d};
+    /* On AE and B also settings of S (006d, 0169, 016d, 026d) and of S
+     * and AE (01af, 032d) that the probe fits of corpus[] show on all
+     * three families. */
+    static const unsigned short ae_only[] = {0x006d, 0x0169, 0x016d, 0x026d};
+    static const unsigned short b_only[] = {0x006d, 0x0169, 0x016d, 0x01af, 0x026d, 0x032d};
 #define LISTED(a) listed(a, sizeof(a) / sizeof(*(a)), mode)
     if (LISTED(shared) || LISTED(enabled) || LISTED(quartus_all) || LISTED(probed) || LISTED(corpus) ||
         LISTED(maxplus))
