@@ -2738,11 +2738,20 @@ projects too:
   register that `jedsim --equations` names active low (a pin register
   that powers up high) is written by the level of its pin: its data and
   every read inverted, its reset and preset swapped and its power-up
-  level inverted;
+  level inverted. A ZE map that uses the oscillator or the timer gets an
+  instance of ispLEVER's `OSCTIMER` macro (declared `external`, so that
+  the linker keeps it as the primitive) with the timer divider of the
+  map (`XLAT_OSCTIMER(..., 1048576)`); the equations read its `OSCOUT`
+  and `TIMEROUT` and drive its `DYNOSCDIS` and `TIMERRES`, with 0 where
+  the map keeps the oscillator on or the timer free running;
 - `recovered.lct`, the constraint file of the project: the part
   (`[Device]`) and the parent constraint file of its family
   (`[Revision]`, such as `lc4k64v.lci`, which the fitter needs to place
-  the logic as ispLEVER does), the zero hold time and security
+  the logic as ispLEVER does), no node collapsing (the macrocells of the
+  map stay nodes, so each block needs no more inputs and product terms
+  than in the original placement; a map with a sum of more than 16
+  product terms also lets the fitter split sums at 16 terms, so that
+  part of a wide sum can move to a block with room), the zero hold time and security
   (`[Global Constraints]`), a location for each used pin (a pin number,
   or a ball on the grid arrays), the power-up level of each register
   (`[Register Powerup]`), the termination (`[Pullup]`, of all pins, or
@@ -2754,7 +2763,8 @@ The part (`LC4064V-75T100C`) comes from `-d` or the DEVICE NAME of the
 map; without a speed grade, the project uses the slowest commercial one
 (75, or 7 on the ZE; the LA automotive parts `LA4128V-75TN100E`) and
 `project.json` warns about it. The speed grade and temperature range do
-not change the fuses. Maps that use the ZE oscillator are refused.
+not change the fuses. A map whose timer divider fuses select none of
+the three dividers is refused.
 
 `validate.py` runs the steps of the ispLEVER Classic project navigator
 for an ABEL source of the family: `ahdl2blf`, `mblifopt`, `mblflink`,

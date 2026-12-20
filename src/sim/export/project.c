@@ -1648,7 +1648,23 @@ static int lc4k_lct(FILE *out, const sim_equations_t *e, sim_options_t *o, const
     if (part->condition[0] != 'E')
         fprintf(out, "Operating_condition = %s;\n", part->condition[0] == 'I' ? "IND" : "COM");
     fprintf(out, "Status = Production;\n\n[Revision]\nParent = %s;\n\n", part->parent);
-    fprintf(out, "[Global Constraints]\nZero_hold_time = %s;\n", option_is(o, "zero-hold", "on") ? "Yes" : "No");
+    /* The macrocells of the map stay nodes: collapsed into their fanout,
+     * they need more GLB inputs and product terms per block than the
+     * original placement had, and under its pin locks lpf4k may then fail
+     * to place the design. */
+    fputs("[Global Constraints]\nNode_collapse = No;\n", out);
+    /* A sum of more than 16 product terms takes clusters from its
+     * neighbours. lpf4k does not always find the steering of the original
+     * fit when a block has no cluster to spare, and it does not split a
+     * function until it has more than Max_PTerm_Split terms (80 by
+     * default); split at 16, it can move part of a wide sum to a block
+     * with room. */
+    unsigned widest = 0;
+    for (unsigned i = 0; i < e->nequations; i++)
+        for (unsigned g = 0; g < e->equations[i].ngroups; g++)
+            if (e->equations[i].group[g].nterms > widest) widest = e->equations[i].group[g].nterms;
+    if (widest > 16) fputs("Max_PTerm_Split = 16;\n", out);
+    fprintf(out, "Zero_hold_time = %s;\n", option_is(o, "zero-hold", "on") ? "Yes" : "No");
     carry(o, "zero-hold");
     if (sim_option_find(o, "security")) {
         fprintf(out, "Security = %s;\n", option_is(o, "security", "on") ? "On" : "Off");
@@ -1828,10 +1844,6 @@ int sim_isplever4k_project(const char *dest, const char *path, const char *libra
             snprintf(error, size, "%s: ispLEVER cannot preserve an unknown power-up level", e.signals[i].name);
             goto done;
         }
-    }
-    if (e.property[0]) {
-        snprintf(error, size, "%s: the project cannot preserve the oscillator and timer", e.device);
-        goto done;
     }
     lc4k_register_levels(&e);
     if (!stage_open(&stage, dest, error, size)) goto done;

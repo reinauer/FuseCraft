@@ -25,7 +25,18 @@
  * equations for ispLEVER's ABEL-HDL compiler: no device statement, pins
  * and nodes without numbers (the project's constraint file places them),
  * and every register 'buffer', since an ispMACH 4000 cell has no inverter
- * after its register.
+ * after its register. The ispMACH 4000ZE oscillator and timer (the nodes
+ * OSCOUT, TIMEROUT, DYNOSCDIS and TIMERRES of the decoder) become an
+ * instance of ispLEVER's OSCTIMER macro, declared EXTERNAL so that the
+ * linker keeps it as the primitive, with the timer divider of the map:
+ *
+ *   library 'lattice';
+ *   OSCTIMER external (DYNOSCDIS, TIMERRES -> OSCOUT, TIMEROUT);
+ *   osc_timer functional_block OSCTIMER;
+ *   XLAT_OSCTIMER(osc_timer.DYNOSCDIS, ..., 1048576);
+ *
+ * and the equations read osc_timer.TIMEROUT and drive osc_timer.DYNOSCDIS
+ * (0 when the map leaves the oscillator always on).
  *
  * The generic Boolean netlist of --profile=portable (boolean.c) is a
  * different writer.
@@ -76,9 +87,41 @@ void eq_abel_name(const char *name, char *out, size_t size)
     snprintf(out, size, "%s%s", name, is_keyword(name) ? "_" : "");
 }
 
-static void abel_name(const sim_eq_signal_t *s, char *out, size_t size)
+/* The OSCTIMER ports, in the order of the macro. */
+static const char *const k_osc_ports[] = {"DYNOSCDIS", "TIMERRES", "OSCOUT", "TIMEROUT"};
+static const char k_osc_instance[] = "osc_timer";
+
+/* The OSCTIMER port that a decoder node stands for, or -1. */
+static int osc_port(const sim_eq_signal_t *s)
 {
-    eq_abel_name(s->name, out, size);
+    if (s->role != SIM_EQ_NODE || s->pin || s->ext[0]) return -1;
+    for (int k = 0; k < 4; k++)
+        if (!strcmp(s->name, k_osc_ports[k])) return k;
+    return -1;
+}
+
+/* osc: the profile writes the oscillator nodes as ports of the OSCTIMER
+ * instance. */
+static void abel_name(const sim_eq_signal_t *s, int osc, char *out, size_t size)
+{
+    int port = osc ? osc_port(s) : -1;
+    if (port >= 0) snprintf(out, size, "%s.%s", k_osc_instance, k_osc_ports[port]);
+    else eq_abel_name(s->name, out, size);
+}
+
+/* The timer divider of an ispLEVER profile that uses the oscillator: 0 if
+ * the map uses none, (unsigned long)-1 if its divider is unknown. */
+static unsigned long osc_divider(const sim_equations_t *e)
+{
+    int used = 0;
+    for (unsigned i = 0; i < e->nsignals; i++)
+        if (!e->signals[i].unused && osc_port(&e->signals[i]) >= 0) used = 1;
+    if (!used) return 0;
+    unsigned long divider = 0;
+    if (sscanf(e->property, "LATTICE { TIMER_DIV = %lu }", &divider) != 1 ||
+        (divider != 128 && divider != 1024 && divider != 1048576))
+        return (unsigned long)-1;
+    return divider;
 }
 
 /* The signal of a pin or node itself (no extension) of the same name. */
@@ -110,7 +153,11 @@ static int check(const sim_equations_t *e, const char *library, int isplever, ch
         const sim_eq_signal_t *s = &e->signals[i];
         if (s->unused) continue;
         char name[48];
-        abel_name(s, name, sizeof(name));
+        abel_name(s, 0, name, sizeof(name));
+        if (isplever && osc_divider(e) && !strcasecmp(name, k_osc_instance)) {
+            snprintf(error, size, "%s: the name of the OSCTIMER instance", s->name);
+            return 0;
+        }
         if (strlen(name) > 31) {
             snprintf(error, size, "%s: ABEL-HDL names have at most 31 characters", s->name);
             return 0;
@@ -163,7 +210,7 @@ static int check(const sim_equations_t *e, const char *library, int isplever, ch
     return 1;
 }
 
-static void put_term(FILE *out, const sim_equations_t *e, const sim_eq_term_t *t)
+static void put_term(FILE *out, const sim_equations_t *e, const sim_eq_term_t *t, int osc)
 {
     char name[48];
     if (!t->nliterals) {
@@ -173,7 +220,7 @@ static void put_term(FILE *out, const sim_equations_t *e, const sim_eq_term_t *t
     for (unsigned i = 0; i < t->nliterals; i++) {
         const sim_eq_signal_t *s = &e->signals[t->literals[i].signal];
         int base = base_of(e, t->literals[i].signal);
-        abel_name(s, name, sizeof(name));
+        abel_name(s, osc, name, sizeof(name));
         const char *ext = "";
         if (!strcmp(s->ext, "io")) ext = ".PIN";
         else if (base >= 0 && eq_source_storage(e, (unsigned)base) &&
@@ -183,7 +230,8 @@ static void put_term(FILE *out, const sim_equations_t *e, const sim_eq_term_t *t
     }
 }
 
-static void put_sum(FILE *out, const sim_equations_t *e, const sim_eq_sum_t *s, unsigned indent)
+static void put_sum(FILE *out, const sim_equations_t *e, const sim_eq_sum_t *s, unsigned indent,
+                    int osc)
 {
     if (!s->nterms) {
         fputs("0", out);
@@ -191,7 +239,7 @@ static void put_sum(FILE *out, const sim_equations_t *e, const sim_eq_sum_t *s, 
     }
     for (unsigned t = 0; t < s->nterms; t++) {
         if (t) fprintf(out, "\n%*s# ", (int)indent, "");
-        put_term(out, e, &s->terms[t]);
+        put_term(out, e, &s->terms[t], osc);
     }
 }
 
@@ -226,6 +274,13 @@ static int write_abel(FILE *out, const sim_equations_t *e, const char *library, 
                       char *error, size_t size)
 {
     if (!check(e, library, isplever, error, size)) return 0;
+    unsigned long divider = isplever ? osc_divider(e) : 0;
+    if (divider == (unsigned long)-1) {
+        snprintf(error, size, "%s: the timer divider fuses of the oscillator select none of the "
+                 "dividers of OSCTIMER (128, 1024, 1048576)", e->device);
+        return 0;
+    }
+    int osc = divider != 0, driven[2] = {0, 0};
     int pin_level = isplever;
     if (!isplever) abel_device_supported(library, e->device, &pin_level);
     char name[48];
@@ -234,6 +289,12 @@ static int write_abel(FILE *out, const sim_equations_t *e, const char *library, 
     if (e->note[0]) fprintf(out, "\" %s\n", e->note);
     if (isplever) fputs("\" recovered.lct names the device and places the pins.\n\ndeclarations\n", out);
     else fprintf(out, "\ndeclarations\n  device '%s';\n", e->device);
+    if (osc)
+        fprintf(out, "  library 'lattice';\n"
+                "  OSCTIMER external (DYNOSCDIS, TIMERRES -> OSCOUT, TIMEROUT);\n"
+                "  %s functional_block OSCTIMER;\n"
+                "  XLAT_OSCTIMER(%s.DYNOSCDIS, %s.TIMERRES, %s.OSCOUT, %s.TIMEROUT, %lu);\n",
+                k_osc_instance, k_osc_instance, k_osc_instance, k_osc_instance, k_osc_instance, divider);
     /* pins by number, then nodes, then intermediates */
     for (int kind = 0; kind < 3; kind++) {
         int first = 1;
@@ -241,7 +302,7 @@ static int write_abel(FILE *out, const sim_equations_t *e, const char *library, 
             int more = 0;
             for (unsigned i = 0; i < e->nsignals; i++) {
                 const sim_eq_signal_t *s = &e->signals[i];
-                if (!declared(e, i)) continue;
+                if (!declared(e, i) || (osc && osc_port(s) >= 0)) continue;
                 int k = s->role == SIM_EQ_INTERMEDIATE ? 2 : s->role == SIM_EQ_NODE ? 1 : 0;
                 if (k != kind) continue;
                 if (kind == 2 && pin) continue;
@@ -251,7 +312,7 @@ static int write_abel(FILE *out, const sim_equations_t *e, const char *library, 
                 }
                 if (first && kind) fputc('\n', out);
                 first = 0;
-                abel_name(s, name, sizeof(name));
+                abel_name(s, 0, name, sizeof(name));
                 fprintf(out, "  %s%s %s", s->low ? "!" : "", name, kind ? "node" : "pin");
                 if (kind < 2 && s->pin && !isplever)
                     fprintf(out, " %u", kind == 1 ? abel_node(e->device, s->pin) : s->pin);
@@ -270,7 +331,9 @@ static int write_abel(FILE *out, const sim_equations_t *e, const char *library, 
         const sim_eq_equation_t *eq = &e->equations[i];
         if (eq_source_hidden(e, eq)) continue;
         int x = ext_index(eq->ext);
-        abel_name(&e->signals[eq->signal], name, sizeof(name));
+        int port = osc ? osc_port(&e->signals[eq->signal]) : -1;
+        if (port >= 0 && port < 2) driven[port] = 1;
+        abel_name(&e->signals[eq->signal], osc, name, sizeof(name));
         char lhs[64];
         snprintf(lhs, sizeof(lhs), "  %s%s%s %s ", eq->negated ? "!" : "", name, k_exts[x].abel,
                  k_exts[x].assign ? ":=" : "=");
@@ -278,15 +341,19 @@ static int write_abel(FILE *out, const sim_equations_t *e, const char *library, 
         unsigned indent = (unsigned)strlen(lhs) - 2;
         if (eq->ngroups == 2) {
             fputs("(", out);
-            put_sum(out, e, &eq->group[0], indent);
+            put_sum(out, e, &eq->group[0], indent, osc);
             fprintf(out, ")\n%*s$ (", (int)indent - 2, "");
-            put_sum(out, e, &eq->group[1], indent);
+            put_sum(out, e, &eq->group[1], indent, osc);
             fputs(")", out);
         } else {
-            put_sum(out, e, &eq->group[0], indent);
+            put_sum(out, e, &eq->group[0], indent, osc);
         }
         fputs(";\n", out);
     }
+    /* an input the map does not drive: the oscillator always on, the
+     * timer free running */
+    for (int k = 0; osc && k < 2; k++)
+        if (!driven[k]) fprintf(out, "  %s.%s = 0;\n", k_osc_instance, k_osc_ports[k]);
     fputs("\nend recovered\n", out);
     if (ferror(out)) {
         snprintf(error, size, "error writing source");
