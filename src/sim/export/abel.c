@@ -36,7 +36,11 @@
  *   XLAT_OSCTIMER(osc_timer.DYNOSCDIS, ..., 1048576);
  *
  * and the equations read osc_timer.TIMEROUT and drive osc_timer.DYNOSCDIS
- * (0 when the map leaves the oscillator always on).
+ * (0 when the map leaves the oscillator always on). lpf4k keeps a signal
+ * that only repeats OSCOUT or TIMEROUT in the block of the oscillator
+ * macrocell ("can only be assigned to block"), so where an equation is
+ * just one of them, the output reaches it through a node
+ * (osc_timer_TIMEROUT = osc_timer.TIMEROUT).
  *
  * The generic Boolean netlist of --profile=portable (boolean.c) is a
  * different writer.
@@ -101,12 +105,33 @@ static int osc_port(const sim_eq_signal_t *s)
 }
 
 /* osc: the profile writes the oscillator nodes as ports of the OSCTIMER
- * instance. */
+ * instance (OSC_PORTS), and reads OSCOUT and TIMEROUT through a node
+ * where OSC_BUFFER << port is set. */
+enum { OSC_PORTS = 1, OSC_BUFFER = 2 };
+
 static void abel_name(const sim_eq_signal_t *s, int osc, char *out, size_t size)
 {
     int port = osc ? osc_port(s) : -1;
-    if (port >= 0) snprintf(out, size, "%s.%s", k_osc_instance, k_osc_ports[port]);
+    if (port >= 2 && (osc & (OSC_BUFFER << port)))
+        snprintf(out, size, "%s_%s", k_osc_instance, k_osc_ports[port]);
+    else if (port >= 0) snprintf(out, size, "%s.%s", k_osc_instance, k_osc_ports[port]);
     else eq_abel_name(s->name, out, size);
+}
+
+/* The oscillator outputs that a combinational equation is just a copy
+ * of (a clock or register input that reads one directly is placed). */
+static int osc_buffers(const sim_equations_t *e)
+{
+    int osc = 0;
+    for (unsigned i = 0; i < e->nequations; i++) {
+        const sim_eq_equation_t *eq = &e->equations[i];
+        if (eq_source_hidden(e, eq) || eq->ext[0] || eq->ngroups != 1 || eq->group[0].nterms != 1 ||
+            eq->group[0].terms[0].nliterals != 1)
+            continue;
+        int port = osc_port(&e->signals[eq->group[0].terms[0].literals[0].signal]);
+        if (port >= 2) osc |= OSC_BUFFER << port;
+    }
+    return osc;
 }
 
 /* The timer divider of an ispLEVER profile that uses the oscillator: 0 if
@@ -154,8 +179,10 @@ static int check(const sim_equations_t *e, const char *library, int isplever, ch
         if (s->unused) continue;
         char name[48];
         abel_name(s, 0, name, sizeof(name));
-        if (isplever && osc_divider(e) && !strcasecmp(name, k_osc_instance)) {
-            snprintf(error, size, "%s: the name of the OSCTIMER instance", s->name);
+        if (isplever && osc_divider(e) &&
+            (!strcasecmp(name, k_osc_instance) || !strcasecmp(name, "osc_timer_OSCOUT") ||
+             !strcasecmp(name, "osc_timer_TIMEROUT"))) {
+            snprintf(error, size, "%s: a name of the OSCTIMER instance", s->name);
             return 0;
         }
         if (strlen(name) > 31) {
@@ -280,7 +307,7 @@ static int write_abel(FILE *out, const sim_equations_t *e, const char *library, 
                  "dividers of OSCTIMER (128, 1024, 1048576)", e->device);
         return 0;
     }
-    int osc = divider != 0, driven[2] = {0, 0};
+    int osc = divider ? OSC_PORTS | osc_buffers(e) : 0, driven[2] = {0, 0};
     int pin_level = isplever;
     if (!isplever) abel_device_supported(library, e->device, &pin_level);
     char name[48];
@@ -295,6 +322,9 @@ static int write_abel(FILE *out, const sim_equations_t *e, const char *library, 
                 "  %s functional_block OSCTIMER;\n"
                 "  XLAT_OSCTIMER(%s.DYNOSCDIS, %s.TIMERRES, %s.OSCOUT, %s.TIMEROUT, %lu);\n",
                 k_osc_instance, k_osc_instance, k_osc_instance, k_osc_instance, k_osc_instance, divider);
+    for (int k = 2; k < 4; k++)
+        if (osc & (OSC_BUFFER << k))
+            fprintf(out, "  %s_%s node istype 'com';\n", k_osc_instance, k_osc_ports[k]);
     /* pins by number, then nodes, then intermediates */
     for (int kind = 0; kind < 3; kind++) {
         int first = 1;
@@ -327,6 +357,9 @@ static int write_abel(FILE *out, const sim_equations_t *e, const char *library, 
         }
     }
     fputs("\nequations\n", out);
+    for (int k = 2; k < 4; k++)
+        if (osc & (OSC_BUFFER << k))
+            fprintf(out, "  %s_%s = %s.%s;\n", k_osc_instance, k_osc_ports[k], k_osc_instance, k_osc_ports[k]);
     for (unsigned i = 0; i < e->nequations; i++) {
         const sim_eq_equation_t *eq = &e->equations[i];
         if (eq_source_hidden(e, eq)) continue;

@@ -2774,7 +2774,10 @@ projects too:
   the linker keeps it as the primitive) with the timer divider of the
   map (`XLAT_OSCTIMER(..., 1048576)`); the equations read its `OSCOUT`
   and `TIMEROUT` and drive its `DYNOSCDIS` and `TIMERRES`, with 0 where
-  the map keeps the oscillator on or the timer free running;
+  the map keeps the oscillator on or the timer free running. An output
+  that only repeats `OSCOUT` or `TIMEROUT` reads it through a node
+  (`osc_timer_TIMEROUT`): lpf4k keeps a signal that is just the
+  oscillator output in the block of its macrocell;
 - `recovered.lct`, the constraint file of the project: the part
   (`[Device]`) and the parent constraint file of its family
   (`[Revision]`, such as `lc4k64v.lci`, which the fitter needs to place
