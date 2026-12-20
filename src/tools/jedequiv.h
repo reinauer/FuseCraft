@@ -15,6 +15,7 @@ typedef struct {
     unsigned outputs;          /* output pins compared */
     unsigned inputs;           /* input pins either map reads */
     unsigned registers[2];     /* live storage of each map */
+    unsigned loops[2];         /* held nets of combinational loops */
     unsigned matched;          /* register classes with members of both maps */
     unsigned rounds;           /* refinement rounds */
 } jedequiv_stats_t;

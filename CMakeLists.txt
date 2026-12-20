@@ -158,6 +158,7 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/export/boolean.c
     src/sim/export/devices.c
     src/sim/export/graph.c
+    src/sim/export/loops.c
     src/sim/export/max7opts.c
     src/sim/export/vectors.c
     src/sim/export/options.c
@@ -2209,6 +2210,9 @@ if(Python3_EXECUTABLE)
     add_test(NAME jedcompare_latches
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_latches.py" "$<TARGET_FILE_DIR:jedcompare>")
     set_tests_properties(jedcompare_latches PROPERTIES TIMEOUT 600)
+    add_test(NAME jedcompare_loops
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_loops.py" "$<TARGET_FILE_DIR:jedcompare>")
+    set_tests_properties(jedcompare_loops PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
     add_test(NAME fit1508_cbga132
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fit1508_cbga132.py" "$<TARGET_FILE_DIR:jedcompare>")
     set_tests_properties(fit1508_cbga132 PROPERTIES TIMEOUT 180)

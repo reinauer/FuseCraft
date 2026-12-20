@@ -18,6 +18,7 @@ struct sim_seq_model {
     sim_seq_view_t layout;
     unsigned char *scratch;
     sim_seq_oscillator_t oscillator;
+    unsigned loops;
     struct {
         char *name;
         const char *ball;
@@ -114,6 +115,9 @@ const char *sim_seq_pin_name(const sim_seq_model_t *m, unsigned pin, int *active
     if (active_low) *active_low = name ? m->pin[pin].low : 0;
     return name;
 }
+
+void sim_seq_set_loops(sim_seq_model_t *m, unsigned count) { m->loops = count; }
+unsigned sim_seq_loop_count(const sim_seq_model_t *m) { return m->loops; }
 
 void sim_seq_set_oscillator(sim_seq_model_t *m, const sim_seq_oscillator_t *oscillator)
 {

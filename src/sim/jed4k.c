@@ -128,6 +128,11 @@ static int g_graph_oscillator;
 
 void jed4k_graph_oscillator(int on) { g_graph_oscillator = on; }
 
+/* jed4k_graph() keeps combinational hold loops, as loops of the graph. */
+static int g_graph_loops;
+
+void jed4k_graph_loops(int on) { g_graph_loops = on; }
+
 static size_t pin_bytes(size_t slots)
 {
     return slots * (4 * sizeof(int) + 9);
@@ -1914,7 +1919,7 @@ void jed4k_graph(graph_t *g)
     };
     static const int termination[] = { [TERM_NONE] = 0, [TERM_KEEPER] = 1, [TERM_UP] = 2,
                                        [TERM_DOWN] = 3 };
-    if (chip->loops) bad("portable export cannot represent a combinational hold loop");
+    if (chip->loops && !g_graph_loops) bad("portable export cannot represent a combinational hold loop");
     int osc = 0;
     for (int k = 0; k < X_OSC_POSITIONS && chip->osc_base; k++)
         if (chip->input_used[chip->osc_base + 1 + k] || chip->output_used[chip->osc_base + 1 + k])

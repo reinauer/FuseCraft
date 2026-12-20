@@ -275,8 +275,11 @@ int main(int argc, char **argv)
         } else if (result == 0) {
             jedcompare_print_ignored(stats.outputs, &ignore);
             printf("Equivalent from power-up: %u outputs, %u inputs, registers %u and %u "
-                   "(%u matched)\n", stats.outputs, stats.inputs, stats.registers[0],
+                   "(%u matched)", stats.outputs, stats.inputs, stats.registers[0],
                    stats.registers[1], stats.matched);
+            if (stats.loops[0] || stats.loops[1])
+                printf(", held loop levels %u and %u", stats.loops[0], stats.loops[1]);
+            putchar('\n');
         }
         goto done;
     }

@@ -213,7 +213,7 @@ int jedcompare_list_state(const char *path, const char *library, const char *dev
 {
     sim_seq_model_t *model = NULL;
     char error[256], name[32];
-    if (!sim_jed_seq_load_n(path, library, device, 0, &model, error, sizeof(error))) {
+    if (!sim_jed_seq_load_n(path, library, device, SIM_LOAD_LOOP_STATE, &model, error, sizeof(error))) {
         fprintf(stderr, "jedcompare: inconclusive: %s: %s\n", path, error);
         return 2;
     }
@@ -324,6 +324,7 @@ typedef struct {
     const jed_ignore_t *ignore;
     unsigned flags;
     int match_unknown;           /* an output unknown in both maps agrees */
+    int loops;                   /* a map holds levels of combinational loops */
     unsigned char *status[2];
     preload_t preload;
 } pair_t;
@@ -337,12 +338,14 @@ static int load_pair(pair_t *pair, const char *const paths[2], const char *libra
     pair->flags = ignore && ignore->count ? SIM_SEQ_ALLOW_UNKNOWN : 0;
     for (int i = 0; i < 2; i++) {
         error[0] = '\0';
-        if (!sim_jed_seq_load_n(paths[i], library, device, 0, &pair->models[i], error, sizeof(error))) {
+        if (!sim_jed_seq_load_n(paths[i], library, device, SIM_LOAD_LOOP_STATE, &pair->models[i],
+                                error, sizeof(error))) {
             fprintf(stderr, "jedcompare: inconclusive: %s: %s\n", paths[i], error);
             return 2;
         }
         sim_seq_view(pair->models[i], &pair->pins[i]);
         pair->sizes[i] = sim_seq_state_size(pair->models[i]);
+        if (sim_seq_loop_count(pair->models[i])) pair->loops = 1;
         pair->output[i] = calloc((size_t)pair->pins[i].npins + 1, 1);
         pair->status[i] = calloc((size_t)pair->pins[i].npins + 1, 1);
         if (!pair->output[i] || !pair->status[i] || !valid_pins(&pair->pins[i], pair->output[i])) {
@@ -418,11 +421,23 @@ static int initial_pair(pair_t *pair, unsigned char *current, uint32_t root)
     return 1;
 }
 
+/* 1 if a held level of a combinational loop is unknown in state. */
+static int unknown_loops(const pair_t *pair, int side, const unsigned char *state)
+{
+    sim_seq_model_t *m = pair->models[side];
+    unsigned n = sim_seq_storage_count(m), loops = sim_seq_loop_count(m);
+    for (unsigned i = n - loops; i < n; i++)
+        if (sim_seq_storage_value(m, state, i) == 'X') return 1;
+    return 0;
+}
+
 /* One paired step. Returns -1 if both outputs agree on every compared
  * pin, 2 after a transition error or an indeterminate compared output,
  * or 1 with *pin, *left and *right describing a difference. With
  * match_unknown, an output that is unknown in both maps agrees, unless
- * it did not settle or is driven from outside. */
+ * it did not settle or is driven from outside. 3 with *pin: an output
+ * is unknown in a state where a combinational loop of its map holds an
+ * unknown level (from power-up); the step may still lead on. */
 static int step_pair(pair_t *pair, const unsigned char *current, unsigned char *next,
                      const unsigned char *input, unsigned *pin, int *left, int *right)
 {
@@ -432,20 +447,46 @@ static int step_pair(pair_t *pair, const unsigned char *current, unsigned char *
         size_t offset = i ? pair->sizes[0] : 0;
         error[0] = '\0';
         memset(pair->output[i], 0, count);
+        unsigned flags = pair->flags | (pair->loops ? SIM_SEQ_ALLOW_UNKNOWN : 0);
         if (!sim_seq_step_n(pair->models[i], current + offset, next + offset, input,
-                             pair->flags, pair->output[i], pair->status[i], count, error,
+                             flags, pair->output[i], pair->status[i], count, error,
                              sizeof(error))) {
             fprintf(stderr, "jedcompare: inconclusive: transition of %s: %s\n", pair->paths[i], error);
             return 2;
         }
     }
+    int unknown = 0;
     for (unsigned p = 1; p <= pair->pins[0].npins; p++) {
         if (pin_role(pair->pins[0].role[p]) != SIM_PIN_OUTPUT || jed_ignored(pair->ignore, p)) continue;
         int a = pair->output[0][p], b = pair->output[1][p];
         if (pair->match_unknown && a == 'X' && b == 'X' && !pair->status[0][p] && !pair->status[1][p])
             continue;
         if ((a != '0' && a != '1' && a != 'Z') || (b != '0' && b != '1' && b != 'Z')) {
-            fprintf(stderr, "jedcompare: inconclusive: indeterminate output at P%u\n", p);
+            int side = (a != '0' && a != '1' && a != 'Z') ? 0 : 1;
+            size_t offset = side ? pair->sizes[0] : 0;
+            if (pair->loops && !(pair->flags & SIM_SEQ_ALLOW_UNKNOWN) &&
+                (pair->status[side][p] & (SIM_SEQ_UNSTABLE | SIM_SEQ_CONFLICT))) {
+                /* The model's own words: which loop did not settle. */
+                error[0] = '\0';
+                if (!sim_seq_step_n(pair->models[side], current + offset, next + offset, input,
+                                    pair->flags, pair->output[side], pair->status[side], count,
+                                    error, sizeof(error))) {
+                    fprintf(stderr, "jedcompare: inconclusive: transition of %s: %s\n",
+                            pair->paths[side], error);
+                    return 2;
+                }
+            }
+            if (pair->loops && !pair->status[side][p] &&
+                unknown_loops(pair, side, current + offset)) {
+                if (!unknown) *pin = p;
+                unknown = 1;
+                continue;
+            }
+            if (pair->status[side][p] & SIM_SEQ_UNSTABLE)
+                fprintf(stderr, "jedcompare: inconclusive: P%u of %s did not settle\n", p,
+                        pair->paths[side]);
+            else
+                fprintf(stderr, "jedcompare: inconclusive: indeterminate output at P%u\n", p);
             return 2;
         }
         if (a != b) {
@@ -455,7 +496,7 @@ static int step_pair(pair_t *pair, const unsigned char *current, unsigned char *
             return 1;
         }
     }
-    return -1;
+    return unknown ? 3 : -1;
 }
 
 static void free_pair(pair_t *pair)
@@ -564,7 +605,7 @@ static int sample_pair(pair_t *pair, const jed_sample_t *sample)
             sample_vector(&rng, density, bits, pair->ninputs);
             for (unsigned j = 0; j < pair->ninputs; j++) input[pair->inputs[j]] = bits[j];
             int step = step_pair(pair, current, next, input, &pin, &left, &right);
-            if (step >= 0) {
+            if (step >= 0 && step != 3) {
                 print_preload(&pair->preload, root);
                 if (step == 1) printf("Not equivalent: P%u is %c versus %c\n", pin, left, right);
                 sample_trace(pair, sample, k, trace, s + 1);
@@ -650,6 +691,9 @@ typedef struct {
     uint64_t cubes;             /* accepted cubes and binary leaves */
     int combinational;          /* report inputs as the truth-table check does */
     size_t *dead, ndead;        /* keeper bytes of driven pins, in the pair state */
+    unsigned unknown_pin;       /* first output unknown from a loop's power-up level */
+    size_t unknown_head;        /* its state and binary assignment */
+    unsigned char *unknown_input;
 } cubes_t;
 
 static int init_cubes(cubes_t *cx, pair_t *pair, uint64_t max_evaluations)
@@ -665,7 +709,9 @@ static int init_cubes(cubes_t *cx, pair_t *pair, uint64_t max_evaluations)
     cx->spare = malloc(pair->sizes[0] + pair->sizes[1] + 1);
     cx->result = malloc(pair->sizes[0] + pair->sizes[1] + 1);
     cx->witness = malloc(width);
-    if (!cx->mask || !cx->status || !cx->stack || !cx->spare || !cx->result || !cx->witness) {
+    cx->unknown_input = malloc(width);
+    if (!cx->mask || !cx->status || !cx->stack || !cx->spare || !cx->result || !cx->witness ||
+        !cx->unknown_input) {
         fprintf(stderr, "jedcompare: inconclusive: cannot allocate input cubes\n");
         return 0;
     }
@@ -726,6 +772,7 @@ static void free_cubes(cubes_t *cx)
     free(cx->spare);
     free(cx->result);
     free(cx->witness);
+    free(cx->unknown_input);
 }
 
 /* Step both maps with the cube's levels. Returns -1 if a step fails even
@@ -911,7 +958,7 @@ static int cube_successors(cubes_t *cx, seq_graph_t *graph, size_t head,
             if (!cube[width - 1]) {
                 for (unsigned j = 0; j < n; j++) pair->drive[pair->inputs[j]] = witness[j];
                 int step = step_pair(pair, current, cx->spare, pair->drive, &pin, &left, &right);
-                if (step >= 1) {
+                if (step == 1 || step == 2) {
                     if (step == 1)
                         return cube_trace(graph, head, witness, pair->inputs, n, pin, left, right,
                                           &pair->preload, cx->combinational);
@@ -953,6 +1000,12 @@ static int cube_successors(cubes_t *cx, seq_graph_t *graph, size_t head,
         if (step == 1)
             return cube_trace(graph, head, witness, pair->inputs, n, pin, left, right,
                               &pair->preload, cx->combinational);
+        if (step == 3 && !cx->unknown_pin) {
+            /* As in the exhaustive check: noted, and the search goes on. */
+            cx->unknown_pin = pin;
+            cx->unknown_head = head;
+            memcpy(cx->unknown_input, witness, n);
+        }
         if (!binary && (differs || (total && memcmp(next, cx->result, total)))) {
             fprintf(stderr, "jedcompare: inconclusive: a three-valued step disagrees with "
                     "the binary step of its cube\n");
@@ -991,6 +1044,9 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
     uint64_t transitions = 0;
     uint32_t roots = 1;
     int result, sampling = 0, found;
+    unsigned unknown_pin = 0;
+    size_t unknown_head = 0;
+    uint32_t unknown_row = 0;
     size_t slot;
 
     memset(&pair, 0, sizeof(pair));
@@ -1083,6 +1139,13 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
                 input_trace(&graph, head, row, inputs, ninputs, 0, 0, 0, &pair.preload);
                 goto done;
             }
+            if (step == 3 && !unknown_pin) {
+                /* Not comparable here, but the search goes on: a
+                 * difference elsewhere is one for every power-up level. */
+                unknown_pin = pin;
+                unknown_head = head;
+                unknown_row = row;
+            }
             if (step == 1) {
                 result = input_trace(&graph, head, row, inputs, ninputs, pin, left, right,
                                      &pair.preload);
@@ -1098,6 +1161,18 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
             if (graph.count == graph.capacity && !reserve_states(&graph)) goto memory_limit;
             add_state(&graph, slot, next, (uint32_t)head, row);
         }
+    }
+    if (unknown_pin || cubes.unknown_pin) {
+        fprintf(stderr, "jedcompare: inconclusive: P%u is indeterminate in a reachable state: it "
+                "reads a combinational loop whose power-up level is unknown (%zu state pairs, "
+                "no difference)\n", unknown_pin ? unknown_pin : cubes.unknown_pin, graph.count);
+        if (by_cubes)
+            cube_trace(&graph, cubes.unknown_head, cubes.unknown_input, inputs, ninputs, 0, 0, 0,
+                       &pair.preload, cubes.combinational);
+        else
+            input_trace(&graph, unknown_head, unknown_row, inputs, ninputs, 0, 0, 0,
+                        &pair.preload);
+        goto done;
     }
     if (by_cubes)
         printf("Equivalent: %zu reachable state pairs, %" PRIu64 " input cubes of %u inputs "
