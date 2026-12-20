@@ -30,6 +30,14 @@ as other designs are, s takes seven terms and would need cell 5 to lend
 it; with the expanders as the XOR term it fits its own cell (1622), and
 the nodes keep their numbers.
 
+A numbered node may take a setting that fits of all three families have
+shown in Quartus II and MAX+PLUS II probes of corpus settings: s, a
+toggle register on a product clock with a product clear and preset
+whose data is the complement of a sum of two terms, keeps cell 6 below
+the numbered t with setting 033c (two rows, inverted). The settings
+max7fit was first checked with hold one row with these controls, so
+without 033c s needs t's cell to lend it a term.
+
 Usage: max7fit_numbered.py <bindir>
 """
 import os
@@ -76,6 +84,14 @@ s = (a # b & cc # b & e & i & d # b & e & f & j & k) $ (x1 & x2);
 u.d = c & r6; u.ck = clk;
 v.d = b2 & r7; v.ck = clk;
 y = s & l # u; z = v & s # a & r7; w = u $ v # b & cc;
+"""
+
+CONTROLS = """pin 4 = a; pin 5 = b; pin 6 = c; pin 8 = d; pin 9 = e; pin 11 = f; pin 12 = g; pin 14 = h;
+pin 24 = y; pin 25 = z;
+pinnode 50 = s; pinnode 49 = t;
+s.t = !(a & b & !s # c); s.ck = d & e; s.ar = f & g; s.ap = h & a;
+t = s & b # c & h;
+y = s & e; z = t & f;
 """
 
 
@@ -173,6 +189,17 @@ def main():
         assert re.search(r'(?m)^s\s+-\s+LC6\s+1622,', report), report
         assert re.search(r'(?m)^x1\s+-\s+shared expander', report), report
         validate(work, 'expanders')
+        # s keeps its cell with the corpus setting 033c
+        work = root / 'controls'
+        work.mkdir()
+        (work / 't.pld').write_text(HEADER % 'epm7032splcc44' + CONTROLS)
+        out = run('cupl', ['-jx', '-u', library, 't.pld'], work)
+        report = (work / 't.fit').read_text(errors='replace')
+        assert 'placed freely' not in out, out
+        assert '1 cell takes a setting max7fit was not first checked with' in out, out
+        assert re.search(r'(?m)^s\s+-\s+LC6\s+033c\s*$', report), report
+        assert re.search(r'(?m)^t\s+-\s+LC5\s', report), report
+        validate(work, 'controls')
     print(f'{checks} checks passed')
 
 

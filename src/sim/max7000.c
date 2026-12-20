@@ -808,7 +808,7 @@ static const unsigned short probed[] = {
  * with a clear, a preset and an enable or the global clear, on GCLK1
  * with the global clear and an enable, plain, inverted or through the
  * XOR input, toggles among them, with and without a shared expander in
- * row 0. max7fit does not use them. */
+ * row 0. max7fit uses them where the first settings fail. */
 static const unsigned short corpus[] = {
     0x0015, 0x001d, 0x0059, 0x0069, 0x0105, 0x0110, 0x0138, 0x0139, 0x013c, 0x013d,
     0x0206, 0x020b, 0x022a, 0x0238, 0x0239, 0x023c, 0x024b, 0x0268, 0x026a,
@@ -834,7 +834,7 @@ static const unsigned short corpus[] = {
  * clear, a product preset, the global clear or a clock enable, plain,
  * inverted, through the XOR input (0216, 0217) or as direct products,
  * and combinational sums with a shared expander in row 0 (1431, 1631,
- * 1633, 1639). max7fit does not use them. */
+ * 1633, 1639). max7fit uses them where the first settings fail. */
 static const unsigned short maxplus[] = {
     0x008f, 0x00cb, 0x00db, 0x00df, 0x0115, 0x0119, 0x011d, 0x0216, 0x0217, 0x021d,
     0x031d, 0x1019, 0x1029, 0x102c, 0x1039, 0x10db, 0x10fb, 0x10ff, 0x1111, 0x112c,
@@ -880,12 +880,15 @@ int max7_known_mode(unsigned mode, int family)
 
 /* The settings fits of all three families have shown, which the reader
  * decodes on all of them: shared[], enabled[] (MAX+PLUS II fits),
- * quartus_all[] and probed[] (Quartus II probe fits, each replayed
- * against its design). max7fit takes them where the first ones fail. */
+ * quartus_all[] and probed[] (Quartus II probe fits), corpus[] (Quartus
+ * II probe fits) and maxplus[] (MAX+PLUS II probe fits), the probe fits
+ * each replayed against its design. max7fit takes them where the first
+ * ones fail. */
 int max7_attested_mode(unsigned mode)
 {
 #define LISTED(a) listed(a, sizeof(a) / sizeof(*(a)), mode)
-    return LISTED(shared) || LISTED(enabled) || LISTED(quartus_all) || LISTED(probed);
+    return LISTED(shared) || LISTED(enabled) || LISTED(quartus_all) || LISTED(probed) || LISTED(corpus) ||
+           LISTED(maxplus);
 #undef LISTED
 }
 
