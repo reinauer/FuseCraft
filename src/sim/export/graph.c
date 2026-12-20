@@ -2,6 +2,7 @@
 #include "../sim.h"
 #include "../classic.h"
 #include "../flash370.h"
+#include "../ultra37k.h"
 #include "../isplsi.h"
 #include "../xc7300.h"
 #include "../max9000.h"
@@ -102,6 +103,7 @@ static void pad_ball(const char *device, unsigned pin, char *ball, size_t size)
     else if (!strncmp(device, "xc73", 4)) xc73_ball(device, pin, ball, size);
     else if (!strncmp(device, "isplsi", 6)) lsi_ball(device, pin, ball, size);
     else if (!strncmp(device, "cy7c37", 6)) flash370_ball(device, pin, ball, size);
+    else if (!strncmp(device, "cy37", 4)) ultra37k_ball(device, pin, ball, size);
     else if (!strncmp(device, "xc2c", 4)) cr2_ball(device, pin, ball, size);
 }
 

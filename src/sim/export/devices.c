@@ -7,6 +7,7 @@
 #include "../max9000.h"
 #include "../max7000.h"
 #include "../flash370.h"
+#include "../ultra37k.h"
 #include "../isplsi.h"
 #include "../xc7300.h"
 #include "../coolrunner2.h"
@@ -63,6 +64,7 @@ void sim_export_devices(FILE *out)
     max7_devices(out);
     max9_devices(out);
     flash370_devices(out);
+    ultra37k_devices(out);
     lsi_devices(out);
     xc73_devices(out);
     cr2_devices(out);

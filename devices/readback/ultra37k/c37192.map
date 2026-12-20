@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: BSD-2-Clause
+# CY37192 interconnect: the lane.select positions of each source in a
+# block pair (blocks j and 11-j). in<k> is an input cell,
+# pad<k> the pad of I/O macrocell k, cell<k> the feedback of macrocell k.
+# Unlisted positions are unverified.
+iocells 0 1 2 3 4 6 8 10 12 13 14 15
+pair 0
+in0 0.0
+in1 1.0
+in2 2.0
+in3 8.26
+in4 9.26
+pair 1
+in0 0.0
+in1 1.0
+in2 2.0
+pair 2
+pair 3
+pair 4
+pair 5

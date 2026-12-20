@@ -139,6 +139,7 @@ set(LINCUPL_PHASE_SOURCES
     src/sim/jedload.c
     src/sim/classic.c
     src/sim/flash370.c
+    src/sim/ultra37k.c
     src/sim/isplsi.c
     src/sim/xc7300.c
     src/sim/max5000.c
@@ -203,6 +204,15 @@ add_custom_command(OUTPUT "${FLASH370_HEADER}"
         "${FLASH370_DIR}/c373.map" "${FLASH370_DIR}/c374.map" "${FLASH370_DIR}/c375.map"
         "${FLASH370_DIR}/c374.pga" "${FLASH370_DIR}/c375.pga"
     VERBATIM)
+set(ULTRA37K_DIR "${CMAKE_CURRENT_SOURCE_DIR}/devices/readback/ultra37k")
+set(ULTRA37K_HEADER "${CMAKE_CURRENT_BINARY_DIR}/ultra37k_data.h")
+add_custom_command(OUTPUT "${ULTRA37K_HEADER}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/ultra37k.py"
+        "${ULTRA37K_DIR}" "${ULTRA37K_HEADER}"
+    DEPENDS tools/ultra37k.py "${ULTRA37K_DIR}/c37032.map" "${ULTRA37K_DIR}/c37064.map"
+        "${ULTRA37K_DIR}/c37128.map" "${ULTRA37K_DIR}/c37192.map" "${ULTRA37K_DIR}/c37256.map"
+        "${ULTRA37K_DIR}/c37384.map" "${ULTRA37K_DIR}/c37512.map" "${ULTRA37K_DIR}/packages.txt"
+    VERBATIM)
 set(CR2_DATABASE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/prjcombine/coolrunner2.txt")
 set(CR2_HEADER "${CMAKE_CURRENT_BINARY_DIR}/coolrunner2_data.h")
 add_custom_command(OUTPUT "${CR2_HEADER}"
@@ -218,7 +228,7 @@ add_custom_command(OUTPUT "${SIM_VALIDATE_SCRIPT}"
         sim_validate_script
     DEPENDS tools/embed_text.py src/sim/export/validate.py
     VERBATIM)
-target_sources(cupl_phases PRIVATE "${FLASH370_HEADER}" "${CR2_HEADER}" "${SIM_VALIDATE_SCRIPT}")
+target_sources(cupl_phases PRIVATE "${FLASH370_HEADER}" "${ULTRA37K_HEADER}" "${CR2_HEADER}" "${SIM_VALIDATE_SCRIPT}")
 target_include_directories(cupl_phases PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 if(CMAKE_LIBRARY_ARCHITECTURE)
     set_property(SOURCE src/cupl/rtl_input.c APPEND PROPERTY COMPILE_DEFINITIONS
@@ -2101,6 +2111,8 @@ if(Python3_EXECUTABLE)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_cr2.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_flash370 COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_flash370.py" "$<TARGET_FILE:jedsim>")
+    add_test(NAME jedsim_ultra37k COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_ultra37k.py" "$<TARGET_FILE:jedsim>")
     add_test(NAME jedsim_classic COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_classic.py" "$<TARGET_FILE_DIR:jedsim>")
     add_test(NAME jedsim_matrix_formats COMMAND "${Python3_EXECUTABLE}" -B

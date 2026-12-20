@@ -387,6 +387,18 @@ locks and the options listed in [the JEDEC tool guide](jed-tools.md).
 | cy7c375u | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
 | cy7c375iu | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
 
+## Ultra37000
+
+| Device | Graph JSON | CUPL | CUPL portable | PALASM | ABEL | ABEL portable | galette | OPAL | AHDL | PLUSASM | Verilog | VHDL | Verilog native | VHDL native |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| cy37064p100a | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
+| cy37064vp100a | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
+| cy37064p44j | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
+| cy37064p44a | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
+| cy37064vp44y | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
+| cy37064p84j | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
+| cy37064vp100bb | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
+
 ## CoolRunner-II
 
 | Device | Graph JSON | CUPL | CUPL portable | PALASM | ABEL | ABEL portable | galette | OPAL | AHDL | PLUSASM | Verilog | VHDL | Verilog native | VHDL native |

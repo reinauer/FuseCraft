@@ -35,6 +35,7 @@
 #include "max7000.h"
 #include "pof.h"
 #include "flash370.h"
+#include "ultra37k.h"
 #include "isplsi.h"
 #include "xc7300.h"
 #include "coolrunner2.h"
@@ -5717,6 +5718,9 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
         }
         if (!matrix)
             matrix = flash370_decode(extra, device, *part ? part : design, package_note,
+                                     g_jed.fuses, g_jed.nfuses, g_jed.qp);
+        if (!matrix)
+            matrix = ultra37k_decode(extra, device, *part ? part : design, package_note,
                                      g_jed.fuses, g_jed.nfuses, g_jed.qp);
         if (!matrix)
             matrix = cr2_decode(extra, device, *part ? part : design,

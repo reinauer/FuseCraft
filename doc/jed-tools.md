@@ -1760,7 +1760,7 @@ the CUPL compiler sees them, with one `VCC` net for all supply pins.
 Without a library, `jedsim` and `jed2pld` take them from their built-in
 PAL and GAL images and a table of the GAL6001 and MAPL entries.
 Devices without such an entry of the same pin count have empty lists:
-MAX 5000, MAX 7000 from the EPM7160 on, MAX 9000, ispLSI, FLASH370,
+MAX 5000, MAX 7000 from the EPM7160 on, MAX 9000, ispLSI, FLASH370, Ultra37000,
 CoolRunner-II, the EP1810 and the XC73108 PGA and BGA and XC7354 PLCC84.
 
 `palasm` and `abel` write source in the other two languages `cupl`
@@ -1871,7 +1871,7 @@ These are functional readback paths. The reader does not recover all
 programming options.
 
 For Classic, MAX 5000, MAX 7000, MAX 9000, GAL6001,
-MAPL, XEPLD, ispLSI 1000, FLASH370 and CoolRunner-II, `csim -fl DEVICE board`
+MAPL, XEPLD, ispLSI 1000, FLASH370, Ultra37000 and CoolRunner-II, `csim -fl DEVICE board`
 runs `board.si` against `board.jed` using the same graph as `jedsim`.
 List all required inputs in ORDER. Undriven input pins start unknown.
 Use physical P numbers or `BALL_` coordinates for a grid package.
@@ -2199,6 +2199,49 @@ pin. These models have been tested with synthetic maps and compared
 with vendor fitter reports. Electrical characteristics and hardware operation
 remain unverified.
 
+### Cypress Ultra37000 readback
+
+The reader takes the part from `-d`, the `NOTE PACKAGE` ordering code or
+the device line of a Warp header, and needs the package when the die
+comes in several. Device names are the part and package code, for
+example `cy37064p100a` or `cy37256vp256bb`.
+
+```sh
+jedsim --devices | grep '^cy37'
+jedsim -d CY37064P100-125AC --equations --format=verilog board.jed
+jedsim -d cy37128vp100bb --equations --format=graph-json board.jed
+jedsim -d cy37256p256bg -e 'set BALL_M2=1; step' board.jed
+```
+
+| Die | Packages |
+| --- | --- |
+| CY37032, CY37032V | 44 PLCC (J), 44 TQFP (A), 48 FBGA (V only, BA) |
+| CY37064, CY37064V | 44 PLCC and CLCC (J, Y), 44 TQFP, 84 PLCC, 100 TQFP, 100 and 48 FBGA (V only, BB, BA) |
+| CY37128, CY37128V | 84 PLCC and CLCC, 100 TQFP, 160 TQFP, 100 FBGA (V only) |
+| CY37192, CY37192V | 160 TQFP |
+| CY37256, CY37256V | 160 TQFP and CQFP (A, U), 208 PQFP (N), 256 BGA (BG), 256 FBGA (V only, BB) |
+| CY37384, CY37384V | 208 PQFP, 256 BGA |
+| CY37512, CY37512V | 208 PQFP and CQFP, 256 and 352 BGA, 400 FBGA (V only) |
+
+`--devices` lists the packages whose bonding has been measured. Ball-grid
+pins count ball positions row by row from A1, so B1 of the 256 BGA, a 20
+by 20 grid, is pin 21; graph JSON gives the `ball` and simulation takes
+`BALL_` names. The JEDEC pin count of the 256 and 352 BGA is the number
+of balls.
+
+The model covers the product-term array and its steering, D and T
+registers, latches, combinational cells, the four clock inputs and the
+product-term clock with their polarity, the banked reset and preset
+terms, both output enable terms of each half block with their polarity,
+and input registers, latches and two-stage synchronizers where a probe
+tied the input cell fields to pins (CY37064, CY37128, CY37256). Each
+block reads 39 interconnect lanes; a lane selection is decoded only at a
+position that a vendor fit showed or that the measured lane rule of the
+die predicts, and anything else is refused as an unverified
+interconnect selection. Use `--profile=portable` for CUPL. Native
+placement and programming-file generation are unavailable, and
+electrical behavior is unverified.
+
 ### Xilinx CoolRunner-II readback
 
 Use the JEDEC `N DEVICE` note or supply a complete part and package.
@@ -2249,7 +2292,7 @@ family of the map selects the target:
 | ispLSI 1000, 1000E, 1048C | ispLEVER Classic 2.1, ABEL with an `.xpn` pin file |
 | XC7318, XC7336, XC7354 (PC44, PC68), XC7372, XC73108 | XACT 6.0.1, PLUSASM with the pins locked in the source and a VMF for XACT 5.0 |
 | GAL, PAL and other maps that export as native CUPL | CUPL, compiled by `cupl -jxm1` and checked by `csim -f` with test vectors |
-| any other (FLASH370, XC7354 PC84, XC7236A, CoolRunner-II, ATF150x BE) | refused; export HDL with `--equations --format=vhdl --profile=portable` |
+| any other (FLASH370, Ultra37000, XC7354 PC84, XC7236A, CoolRunner-II, ATF150x BE) | refused; export HDL with `--equations --format=vhdl --profile=portable` |
 
 In the IDE, **File > New Project from JED/POF** runs this command, then
 the checks of `validate.py` with the programs that come with LinCUPL (no

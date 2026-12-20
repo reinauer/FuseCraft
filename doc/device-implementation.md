@@ -4872,6 +4872,32 @@ same order. The data were derived with synthetic single-source,
 single-switch and pin probes. The portable tests construct images
 without accessing these files.
 
+### Ultra37000
+
+`src/sim/ultra37k.c` decodes CY37032 to CY37512 images. A block is 87
+product rows of 39 lane pairs, the FLASH370 steering of 80 rows onto 16
+macrocells, seven configuration bits per macrocell, a three-bit output
+enable select per I/O macrocell, eleven polarity bits and 39 one-hot
+lane selectors whose last bit marks an unused lane. Rows 80 to 83 are
+the output enable terms, 84 and 85 the banked reset and preset and 86
+the product-term clock. The CY37192 and larger dies have 12 I/O
+macrocells per block. Five input cell fields, a power bit, a bus-hold
+bit and seven constant bits follow the blocks.
+
+`tools/ultra37k.py` compiles `devices/readback/ultra37k`. Each map
+lists the lane.select positions of every source for each block pair
+(blocks j and B−1−j). Bit b of the selector reads a cycle of 13 or 14
+sources: lane l of pair p takes element (l mod n + b·⌊l/n⌋ + r_p) mod n.
+The exporter fits n and r_p to the positions that vendor fits showed,
+checks the fit by predicting held-out positions, and writes the
+predicted positions of known cycle elements beside the observed ones;
+the CY37032 does not follow the rule and lists observed positions only.
+Input pins are identified by their lane positions, since a package can
+bond a different pad to a clock input. `packages.txt` lists for each
+package the pins of the input cells, the clocks c0 to c3 and every I/O
+macrocell. The portable tests construct images from the maps of the
+CY37064.
+
 ### CoolRunner-II
 
 `tools/coolrunner2.py` reads the Project Combine database documented
