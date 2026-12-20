@@ -130,7 +130,9 @@ void max7_declared_inputs(XNet *net, const max7_part_t *part, int jtag);
 void max7_oe_buffers(XNet *net);
 
 /* Compare the logic the bits give, as the MAX 7000 reader decodes them
- * from the POF at path, with the netlist. 1 if equal, else 0 with err. */
+ * from the POF at path, with the netlist. 1 if equal, else 0 with err.
+ * The check starts the BDD manager afresh (a long placement search can
+ * fill it), so no BDD made before it stays valid. */
 int max7_fit_check(const char *path, const XNet *net, const M7Fit *fit, const max7_part_t *part,
                    char *err, size_t size);
 
