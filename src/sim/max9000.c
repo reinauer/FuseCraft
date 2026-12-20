@@ -190,7 +190,7 @@ static const unsigned char column_input[2][20] = {
     {26, 29, 30, 32, 35, 38, 31, 33, 34, 36, 37, 39, 40, 42, 45, 41, 43, 44, 46, 47}};
 static const unsigned dedicated_channel[4] = {58, 59, 70, 71};
 
-enum { GLOBAL_CLEAR = 73, GLOBAL_CLEAR_INVERTED = 74, GLOBAL_CLOCK = 77 };
+enum { GLOBAL_CLEAR = 73, GLOBAL_CLEAR_INVERTED = 74, GLOBAL_CLOCK = 77, GLOBAL_CLOCK_INVERTED = 78 };
 
 /* Eleven peripheral lines reach every pad: two clocks, seven output
  * enables and two clears. Each is driven from row channel 89 to 93 of
@@ -440,9 +440,9 @@ static void single(sim_equations_t *e, unsigned id, const char *ext, unsigned so
  * enable of a global clock. Bit 6 selects the global clear, bit 8 a
  * T flip-flop, and bits 10 and 13 bypass the register. */
 static const unsigned short verified_modes[] = {
-    0x008b, 0x008f, 0x009b, 0x009f, 0x00cb, 0x00db, 0x00df, 0x011d, 0x015d, 0x021b, 0x1039, 0x1069,
-    0x10ab, 0x10bf, 0x113d, 0x1179, 0x117d, 0x123d, 0x1379, 0x3420, 0x3421, 0x3431, 0x3439,
-    0x34bf, 0x3622, 0x3633, 0x363b, 0x363d};
+    0x0051, 0x0059, 0x008b, 0x008f, 0x009b, 0x009f, 0x00cb, 0x00db, 0x00df, 0x011d, 0x015d, 0x021b,
+    0x1039, 0x1069, 0x10ab, 0x10bf, 0x1139, 0x113d, 0x1179, 0x117d, 0x122b, 0x123b, 0x123d, 0x1379,
+    0x3420, 0x3421, 0x3431, 0x3439, 0x34bf, 0x3622, 0x3633, 0x363b, 0x363d};
 enum { EXPANDER_ONLY = 0x102b, IDLE = 0x182b };
 
 static int verified(unsigned mode)
@@ -506,9 +506,13 @@ static void cell_logic(array_t *a, unsigned i)
         if (erased(a, i, 3) || tied_low(a, i, 3)) bad("unverified MAX 9000 product clock");
         control(a, i, 3, id, "ck");
     } else {
-        if (!on(a, GLOBAL + GLOBAL_CLOCK)) bad("missing MAX 9000 global clock switch");
-        take(a, GLOBAL + GLOBAL_CLOCK);
-        single(a->e, id, "ck", port(a, PADS + 1, SIM_EQ_INPUT), 0);
+        /* Dedicated input 1 clocks the register on its rising edge
+         * through global bit 77, on its falling edge through 78, the
+         * same switches as for the I/O cell registers. */
+        int normal = on(a, GLOBAL + GLOBAL_CLOCK), inverted = on(a, GLOBAL + GLOBAL_CLOCK_INVERTED);
+        if (normal == inverted) bad("missing MAX 9000 global clock switch");
+        take(a, GLOBAL + (normal ? GLOBAL_CLOCK : GLOBAL_CLOCK_INVERTED));
+        single(a->e, id, "ck", port(a, PADS + 1, SIM_EQ_INPUT), inverted);
         if ((mode & 8) && tied_low(a, i, 3)) bad("unverified MAX 9000 clock enable");
         if ((mode & 8) && !erased(a, i, 3)) control(a, i, 3, id, "ce");
     }
