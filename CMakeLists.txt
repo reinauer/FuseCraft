@@ -1210,10 +1210,16 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devmlcc_ground.py"
                 "${CMAKE_BINARY_DIR}/bin")
     set_tests_properties(devmlcc_ground PROPERTIES TIMEOUT 120)
-    add_test(NAME ecl_g8_output_modes
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/ecl_g8_output_modes.py"
-                "$<TARGET_FILE_DIR:cupl>")
-    set_tests_properties(ecl_g8_output_modes PROPERTIES TIMEOUT 180)
+    # Thousands of short cupl and csim runs each, so the time depends on
+    # how fast the machine starts processes (CI: about 30 s on Linux and
+    # 60 s on macOS per package); one test per package, with room for a
+    # loaded machine.
+    foreach(_package p1020g8 p1020g8lcc)
+        add_test(NAME ecl_g8_output_modes_${_package}
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/ecl_g8_output_modes.py"
+                    "$<TARGET_FILE_DIR:cupl>" ${_package})
+        set_tests_properties(ecl_g8_output_modes_${_package} PROPERTIES TIMEOUT 600)
+    endforeach()
     add_test(NAME ecl_g8_plcc_gate
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/ecl_g8_plcc_gate.py"
                 "$<TARGET_FILE_DIR:cupl>")
@@ -1409,7 +1415,8 @@ if(Python3_EXECUTABLE)
     add_test(NAME csim_pal16rp
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_pal16rp.py"
                 "$<TARGET_FILE_DIR:cupl>")
-    set_tests_properties(csim_pal16rp PROPERTIES TIMEOUT 300)
+    # CI: up to 50 s on macOS; room for a loaded machine
+    set_tests_properties(csim_pal16rp PROPERTIES TIMEOUT 600)
     add_test(NAME csim_pal16v
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_pal16v.py"
                 "$<TARGET_FILE_DIR:cupl>")
@@ -1445,7 +1452,8 @@ if(Python3_EXECUTABLE)
     add_test(NAME devpal_fixed
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devpal_fixed.py"
             "$<TARGET_FILE_DIR:csim>")
-    set_tests_properties(devpal_fixed PROPERTIES TIMEOUT 300)
+    # CI: up to 65 s on macOS; room for a loaded machine
+    set_tests_properties(devpal_fixed PROPERTIES TIMEOUT 600)
     add_test(NAME devpal_polarity
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devpal_polarity.py"
             "$<TARGET_FILE_DIR:csim>")
@@ -1454,10 +1462,14 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devpal_large_p.py"
                 "${CMAKE_BINARY_DIR}/bin")
     set_tests_properties(devpal_large_p PROPERTIES TIMEOUT 300)
-    add_test(NAME csim_pal_large_p
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_pal_large_p.py"
-                "${CMAKE_BINARY_DIR}/bin")
-    set_tests_properties(csim_pal_large_p PROPERTIES TIMEOUT 600)
+    # CI: up to 115 s on Linux and 255 s on macOS for both packages; one
+    # test per package, with room for a loaded machine
+    foreach(_package dip lcc)
+        add_test(NAME csim_pal_large_p_${_package}
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_pal_large_p.py"
+                    "${CMAKE_BINARY_DIR}/bin" ${_package})
+        set_tests_properties(csim_pal_large_p_${_package} PROPERTIES TIMEOUT 600)
+    endforeach()
     add_test(NAME devpal_shared
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devpal_shared.py"
             "$<TARGET_FILE_DIR:csim>")
@@ -2303,10 +2315,16 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/pal32vx10lcc_feedback.py"
                 "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(pal32vx10lcc_feedback PROPERTIES TIMEOUT 180)
-    add_test(NAME csim_pal32vx10
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_pal32vx10.py"
-                "$<TARGET_FILE_DIR:cupl>")
-    set_tests_properties(csim_pal32vx10 PROPERTIES TIMEOUT 900)
+    # The longest test: CI took up to 430 s on Linux and 710 s on macOS
+    # for both packages, and once more than 900 s on a slow macOS runner.
+    # One test per package, started first (COST) so that it does not end
+    # the run alone.
+    foreach(_package dip lcc)
+        add_test(NAME csim_pal32vx10_${_package}
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_pal32vx10.py"
+                    "$<TARGET_FILE_DIR:cupl>" ${_package})
+        set_tests_properties(csim_pal32vx10_${_package} PROPERTIES TIMEOUT 900 COST 1000)
+    endforeach()
 
     add_test(NAME csim_pal22rx8
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_pal22rx8.py"

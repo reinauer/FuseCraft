@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""PAL10H20G8 selector 0 is latched; selector 1 is direct sum."""
+"""PAL10H20G8 selector 0 is latched; selector 1 is direct sum.
+
+Usage: ecl_g8_output_modes.py <bindir> [p1020g8|p1020g8lcc ...]
+Both packages by default; ctest runs each package as a test of its own,
+so that the two halves run side by side.
+"""
 import itertools
 import os
 from pathlib import Path
@@ -45,7 +50,8 @@ def main():
     library = bindir.parent / 'share/lincupl/lincupl.dl'
     env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
-    names = ('p1020g8', 'p1020g8lcc')
+    names = tuple(sys.argv[2:]) or ('p1020g8', 'p1020g8lcc')
+    assert set(names) <= {'p1020g8', 'p1020g8lcc'}, names
     archive_data = devcompile.compile_directory(ROOT / 'devices', names, hardware=False)
     originals = {e['name']: e['image'] for e in catalog.entries(archive_data)}
     defaults = {e['name']: e['image'] for e in catalog.entries(library.read_bytes())}

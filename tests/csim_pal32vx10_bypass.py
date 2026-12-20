@@ -29,8 +29,30 @@ def mux(select, low, high):
     return high if select == 1 else low if select == 0 else low if low == high else None
 
 
+_rows = [None, None]
+
+
+def connections(bits):
+    """the columns each row reads, or None for a row that is physically
+    contradictory, so false even if that signal's current level is
+    unknown; kept for the map of the last call, which the oracle asks for
+    many times"""
+    key = tuple(bits)
+    if _rows[0] != key:
+        rows = []
+        for row in range(152):
+            fuses = bits[64*row:64*row+64]
+            if any(not fuses[c] and not fuses[c+1] for c in range(0, 64, 2)):
+                rows.append(None)
+            else:
+                rows.append([c for c in range(64) if not fuses[c]])
+        _rows[:] = key, rows
+    return _rows[1]
+
+
 def settle(bits, state, external):
     pads = [None]*10
+    rows = connections(bits)
     for _ in range(16):
         columns = [None]*64
         for pin, column in INPUTS:
@@ -38,11 +60,9 @@ def settle(bits, state, external):
         for mc in range(10):
             columns[6*mc+2:6*mc+6] = invert(state[mc]), state[mc], pads[mc], invert(pads[mc])
         def product(row):
-            literals = [columns[c] for c in range(64) if not bits[64*row+c]]
-            # A physically contradictory product is false even if that
-            # signal's current level is unknown.
-            if any(not bits[64*row+c] and not bits[64*row+c+1] for c in range(0,64,2)):
+            if rows[row] is None:
                 return 0
+            literals = [columns[c] for c in rows[row]]
             return 0 if 0 in literals else None if None in literals else 1
         data, driven = [], []
         for mc, first in enumerate(STARTS):
