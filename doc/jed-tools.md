@@ -2892,7 +2892,7 @@ ispLSI 1000, 1000E, 1048C and 2000 maps become ispLEVER Classic 2.1 projects:
   pad (a pin number, or a ball on the grid arrays);
 - `options.par`, the device options of the fitter: the part, Y1 as the
   reset pin and `ISP_EXCEPT_Y2` when the Y2 pin (also the ISP clock) is
-  an input (ispLSI 1016), the pull-ups, the slew rate (ispLSI 1000E
+  an input (ispLSI 1016, 2032 and the 44-pin 2064), the pull-ups, the slew rate (ispLSI 1000E
   and 2000), open drain (ispLSI 2000) and security. The fitter sets
   open drain for the whole device, on every I/O cell in use: a map
   whose used pads are all open drain gets `OPENDRAIN ON` in

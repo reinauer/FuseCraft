@@ -256,7 +256,8 @@ def check(tool):
     m2.set(*lay.y1reset, 0)
     text = run(image(pkg['part'], m2.bits), fmt='text')
     assert f'GLBA0Q0.ck  =>\n    P{pkg["pins"]["Y1"]}\n' in text and '.ar' not in text, text
-    assert 'y1-reset off' in subprocess.check_output([tool, '--options', 'lsi.jed'], text=True)
+    options = subprocess.check_output([tool, '--options', 'lsi.jed'], text=True)
+    assert 'y1-reset off' in options and 'y2-input off' in options, options
 
     # Output 0 XORs the sum of products 14 to 19 with product 13.
     m = Map(lay)

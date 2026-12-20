@@ -625,7 +625,7 @@ static int all_drain(const array_t *a)
  * the project writer: pull-up and slew of each used pad, open drain of
  * each output, and whether the device-wide open-drain option is on. */
 static struct {
-    int active, all_drain, drain_package, y1reset, y1clock;
+    int active, all_drain, drain_package, y1reset, y1clock, y2input;
     unsigned npads, pin[MAX_IO + DED_COUNT];
     unsigned char pull[MAX_IO + DED_COUNT], output[MAX_IO + DED_COUNT], slow[MAX_IO + DED_COUNT],
         drain[MAX_IO + DED_COUNT];
@@ -640,6 +640,9 @@ void lsi2_options(sim_options_t *o)
     char key[40];
     snprintf(o->family, sizeof(o->family), "isplsi");
     if (g_lsi2.y1reset) sim_option_add(o, "y1-reset", "%s", g_lsi2.y1clock ? "off" : "on");
+    /* On the same dies Y2 is also the ISP clock: an input there needs
+     * the fitter's ISP_EXCEPT_Y2. */
+    if (g_lsi2.y1reset) sim_option_add(o, "y2-input", "%s", g_lsi2.y2input ? "on" : "off");
     if (g_lsi2.drain_package) sim_option_add(o, "open-drain", "%s", g_lsi2.all_drain ? "on" : "off");
     for (unsigned i = 0; i < g_lsi2.npads; i++) {
         snprintf(key, sizeof(key), "pin %u pull-up", g_lsi2.pin[i]);
@@ -663,6 +666,8 @@ static void electrical(array_t *a)
     g_lsi2.y1reset = d->y1reset != 0;
     g_lsi2.drain_package = a->p->drain != 0;
     g_lsi2.y1clock = a->y1clock;
+    for (unsigned i = 0; i < a->e->nsignals; i++)
+        if (a->p->dedicated[DED_Y2] && a->e->signals[i].pin == a->p->dedicated[DED_Y2]) g_lsi2.y2input = 1;
     for (unsigned i = 0; i < a->e->nsignals; i++) {
         sim_eq_signal_t *s = &a->e->signals[i];
         if (!s->pin || (s->role != SIM_EQ_INPUT && s->role != SIM_EQ_OUTPUT)) continue;
