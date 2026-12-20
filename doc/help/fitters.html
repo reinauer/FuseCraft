@@ -577,7 +577,9 @@ output whose neighbours cannot lend it terms gets the terms its cell cannot
 hold from another cell.  A buried signal that is a single product term, or
 its complement, can be a shared expander: it takes no cell of its own but
 one product term of a cell in each LAB that reads it, which the logic there
-reads like an input, at the cost of the expander's delay.  The fitter keeps
+reads like an input, at the cost of the expander's delay.  The term of an
+expander may read other expanders of its LAB, as fits of MAX+PLUS&nbsp;II and
+Quartus&nbsp;II do, each adding its delay.  The fitter keeps
 such a signal an expander only where that saves cells or product terms; the
 <tt>.fit</tt> report names the LABs that hold each expander and marks the
 signals whose logic goes through one.  Every LAB reads at most 36 signals

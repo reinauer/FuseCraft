@@ -160,6 +160,19 @@ static int pia(const T *t, int s)
 
 static int comb_out(T *t, int i);
 
+/* signal s is read in the LABs of mask: through the PIA, or the inputs
+ * of the expander it is (and of the expanders that one reads) */
+static void exp_labs(T *t, int s, unsigned mask, int depth)
+{
+    int j = exp_node(t, s);
+    if (j < 0) {
+        t->labs[s] |= mask;
+        return;
+    }
+    for (int m = 0; depth <= 8 && m < t->net->node[j].sum.start[1]; m++)
+        exp_labs(t, t->net->node[j].sum.lit[m] >> 1, mask, depth + 1);
+}
+
 /* the arrival of literal lit at the logic array; a shared expander reads
  * its term's literals, and adds tSEXP where its complement is read as
  * the expander (a term that reads the node itself takes the literals) */
@@ -363,10 +376,7 @@ int max7_timing(const XNet *net, const M7Fit *fit, const M7Config *cfg, const ch
             t.labs[n->c[XC_CLK].sig] |= 1u << (cell / 16);
         for (int q = 0; q < XC_COUNT + 2; q++)
             for (int l = 0; covers[q] && l < xcover_lits(covers[q]); l++) {
-                int s = covers[q]->lit[l] >> 1, j = exp_node(&t, s);
-                if (j < 0) t.labs[s] |= 1u << (cell / 16);
-                for (int m = 0; j >= 0 && m < net->node[j].sum.start[1]; m++)
-                    t.labs[net->node[j].sum.lit[m] >> 1] |= 1u << (cell / 16);
+                exp_labs(&t, covers[q]->lit[l] >> 1, 1u << (cell / 16), 0);
             }
     }
     /* the clock pins: per register the clock pin signal that reaches it */

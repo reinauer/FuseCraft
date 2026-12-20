@@ -24,7 +24,8 @@
  *    complement holds the term in row 0 of one of its cells (a cell whose
  *    setting leaves row 0 to it, a lender with a term to spare, or a
  *    free cell, which then holds nothing else); a term that reads the
- *    node itself takes its literals. The term adds the expander's delay
+ *    node itself takes its literals. The term of an expander may read
+ *    other expanders, which its LAB then holds too. The term adds the expander's delay
  *    to the logic that reads it. Where the signals of the term overfill
  *    a LAB, the caller makes the node a cell again (fit->no_exp).
  * 2. Pins. An output pin takes the cell behind it; an input pin takes its
@@ -368,16 +369,37 @@ static int term_lit(const F *f, int lit, int *lits, int *n, int cap, int depth)
     return c->start[1] == 1 && term_lit(f, c->lit[0] ^ 1, lits, n, cap, depth + 1);
 }
 
-/* the term of expander node j, of signals that are not expanders; 0 if
- * it reads another expander as such (an expander cannot) */
+/* literal lit reads the output of a shared expander (the complement of
+ * its term), which only the expander's line gives: its node, else -1 */
+static int exp_out(const F *f, int lit)
+{
+    int j = exp_node(f, lit >> 1);
+    if (j < 0 || as_term(&f->ni[j], lit)) return -1;
+    return f->net->node[j].sum.start[1] == 1 ? -1 : j;
+}
+
+/* the term of expander node j: literals of signals that are not
+ * expanders, and the outputs of other expanders of its LAB, which the
+ * logic array gives every term, the expanders' own too. 0 if it reads
+ * itself, or more expanders in a row than a LAB could hold. */
 static int exp_cube(F *f, int j)
 {
     NI *nj = &f->ni[j];
     const XCover *c = &f->net->node[j].sum;
     int buf[M7_LINES], n = 0;
     for (int k = 0; k < c->start[1]; k++) {
-        if ((c->lit[k] >> 1) == f->net->node[j].sig) return 0;
-        if (!term_lit(f, c->lit[k], buf, &n, M7_LINES, 0)) return 0;
+        int lit = c->lit[k], x = exp_out(f, lit);
+        if ((lit >> 1) == f->net->node[j].sig) return 0;
+        if (x >= 0) {
+            int q;
+            for (q = 0; q < n && buf[q] != lit; q++) {}
+            if (q == n) {
+                if (n >= M7_LINES) return 0;
+                buf[n++] = lit;
+            }
+            continue;
+        }
+        if (!term_lit(f, lit, buf, &n, M7_LINES, 0)) return 0;
     }
     free(nj->cube);
     nj->cube = xalloc((size_t)(n + 1) * sizeof(int));
@@ -386,9 +408,22 @@ static int exp_cube(F *f, int j)
     return n > 0;
 }
 
+/* expander j reads no expander that reads it in turn, nor more of them
+ * in a row than depth allows */
+static int exp_chain_ok(const F *f, int j, int top, int depth)
+{
+    const NI *nj = &f->ni[j];
+    for (int k = 0; k < nj->n_cube; k++) {
+        int x = exp_out(f, nj->cube[k]);
+        if (x < 0) continue;
+        if (x == top || depth >= 8 || !exp_chain_ok(f, x, top, depth + 1)) return 0;
+    }
+    return 1;
+}
+
 /* buried combinational nodes of one product term, or its complement,
  * that are no output enable: shared expanders, as long as none reads
- * another one as an expander */
+ * itself through others */
 static void choose_expanders(F *f, const char *demoted)
 {
     XNet *net = f->net;
@@ -410,6 +445,34 @@ static void choose_expanders(F *f, const char *demoted)
                 f->ni[i].exp = 0;
                 changed = 1;
             }
+        for (int i = 0; i < net->n_node && !changed; i++)
+            if (f->ni[i].exp && !exp_chain_ok(f, i, i, 0)) {
+                f->ni[i].exp = 0;
+                changed = 1;
+            }
+    }
+}
+
+static void add_xin(NI *n, int j, int cap)
+{
+    for (int k = 0; k < n->n_xin; k++)
+        if (n->xin[k] == j) return;
+    if (n->n_xin < cap) n->xin[n->n_xin++] = j;
+}
+
+/* the signals the term of expander j reads through the PIA, and the
+ * expanders it reads, which the LAB holds too */
+static void exp_in(F *f, NI *n, int j, int cap, int depth)
+{
+    const NI *nj = &f->ni[j];
+    for (int k = 0; k < nj->n_cube && depth <= 8; k++) {
+        int x = exp_out(f, nj->cube[k]);
+        if (x < 0) {
+            add_in(n, nj->cube[k] >> 1, cap);
+            continue;
+        }
+        add_xin(n, x, cap);
+        exp_in(f, n, x, cap, depth + 1);
     }
 }
 
@@ -422,13 +485,10 @@ static void cover_in(F *f, NI *n, const XCover *c, int cap)
             add_in(n, lit >> 1, cap);
             continue;
         }
-        const NI *nj = &f->ni[j];
-        for (int k = 0; k < nj->n_cube; k++) add_in(n, nj->cube[k] >> 1, cap);
+        exp_in(f, n, j, cap, 0);
         int one[M7_LINES], m = 0;
         if (term_lit(f, lit, one, &m, M7_LINES, 0)) continue;
-        int k;
-        for (k = 0; k < n->n_xin && n->xin[k] != j; k++) {}
-        if (k == n->n_xin && n->n_xin < cap) n->xin[n->n_xin++] = j;
+        add_xin(n, j, cap);
     }
 }
 
@@ -2351,7 +2411,7 @@ int max7_fit(XNet *net, const XMapStats *st, const max7_part_t *part, const M7Op
             ni->in = xalloc((size_t)cap * sizeof(int));
             ni->xin = xalloc((size_t)cap * sizeof(int));
             if (ni->exp) {
-                for (int k = 0; k < ni->n_cube; k++) add_in(ni, ni->cube[k] >> 1, cap);
+                exp_in(&f, ni, i, cap, 0);
                 continue;
             }
             cover_in(&f, ni, &n->sum, cap);
@@ -2742,21 +2802,39 @@ int max7_fit_check(const char *path, const XNet *net, const M7Fit *fit, const ma
                 }
         }
     }
-    /* the shared expanders: the complement of their term, which reads
-     * no other expander */
+    /* the shared expanders: the complement of their term */
     XBdd *val = xalloc((e.nsignals + 1) * sizeof(XBdd));
     for (unsigned i = 0; i < e.nsignals; i++) val[i] = XBDD_NONE;
-    for (unsigned i = 0; i < e.nsignals && ok; i++) {
-        if (strncmp(e.signals[i].name, "EXP", 3)) continue;
-        const sim_eq_equation_t *q = find_eq(&e, i, "");
-        int bad = 0;
-        val[i] = q ? eq_bdd(&k, q, &bad) : XBDD_TRUE;
-        if (bad) {
-            snprintf(err, size, "shared expander %s reads a signal the design does not have", e.signals[i].name);
-            ok = 0;
-        }
-    }
+    /* an expander may read other expanders of its LAB: each once those
+     * it reads have their values */
     k.val = val;
+    for (int round = 0, left = 1; left && ok; round++) {
+        left = 0;
+        int done = 0;
+        for (unsigned i = 0; i < e.nsignals && ok; i++) {
+            if (strncmp(e.signals[i].name, "EXP", 3) || val[i] != XBDD_NONE) continue;
+            const sim_eq_equation_t *q = find_eq(&e, i, "");
+            int wait = 0;
+            for (unsigned g = 0; q && g < q->ngroups && !wait; g++)
+                for (unsigned t = 0; t < q->group[g].nterms && !wait; t++)
+                    for (unsigned l = 0; l < q->group[g].terms[t].nliterals && !wait; l++) {
+                        unsigned x = q->group[g].terms[t].literals[l].signal;
+                        wait = !strncmp(e.signals[x].name, "EXP", 3) && val[x] == XBDD_NONE;
+                    }
+            if (wait && round < 16) {
+                left = 1;
+                continue;
+            }
+            int bad = 0;
+            val[i] = q ? eq_bdd(&k, q, &bad) : XBDD_TRUE;
+            done = 1;
+            if (bad) {
+                snprintf(err, size, "shared expander %s reads a signal the design does not have", e.signals[i].name);
+                ok = 0;
+            }
+        }
+        if (left && !done) round = 16;     /* a loop of expanders: read them as they are */
+    }
     /* The reader leaves out a combinational cell that only repeats a
      * signal or a constant and reads that where the cell is used; a
      * shared expander has no cell, and its readers read its term. */
