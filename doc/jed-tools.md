@@ -214,8 +214,10 @@ Every simulation row starts afresh. A successful comparison requires a
 complete table with determinate outputs; identical unknown values never
 count as proof. The default bound is 16 combined used inputs (65,536
 assignments), adjustable from 0 through 20. Exceeding the bound produces an
-inconclusive result, unless `--sample` (see below) asks for random input
-sequences instead; their absence of differences is not a proof.
+inconclusive result, unless `--wide` (see [Beyond the input
+limit](#beyond-the-input-limit)) proves the maps without the bound, or
+`--sample` (see below) asks for random input sequences instead; their
+absence of differences is not a proof.
 
 For example, comparing AND with OR reports a reproducible counterexample:
 
@@ -837,6 +839,50 @@ initial assignment and the input trace of its sequence, with the options
 that replay it, and exits with status 1. An indeterminate compared output
 or a failed transition exits with status 2, after the trace that reached
 it.
+
+### Beyond the input limit
+
+```sh
+jedcompare --wide original.jed revised.jed
+jedcompare --sequential --wide original.pof recovered.pof
+```
+
+`--wide` proves maps that read more inputs than `--max-inputs` allows,
+in both modes, with the same models, outputs and reachable states as the
+exhaustive check. Below the limit it changes nothing: the exhaustive check
+runs. Beyond it, each step starts with every input at X (unknown). The
+device models are monotone in X: an output level or a stored level that
+they compute with an input at X is the level that both binary levels of
+that input give. So where both maps give known levels on every compared
+output and in their whole next state, one step stands for all the
+assignments of that cube of inputs. Otherwise the cube is split on the X
+input whose two levels leave the fewest unknown levels, down to binary
+assignments where needed, and those are stepped exactly as the exhaustive
+check steps them. One binary assignment of every cube is stepped as well,
+both to report it and to confirm the three-valued step; a disagreement,
+which would be a model fault, is inconclusive. An address decoder of 24
+inputs, for example, takes a few hundred steps instead of 16,777,216
+assignments.
+
+A difference prints a binary input trace (in sequential mode the shortest
+one, as the exhaustive check does) or, for combinational maps, the input
+levels, and exits with status 1. The verdicts are those of the exhaustive
+check: an indeterminate compared output in a reachable state, a step that
+does not settle or a state limit is inconclusive, and `--sample` takes
+over at a limit as it does there. The transition limit counts the cubes
+stepped; at most 200,000,000 three-valued steps are taken (another
+inconclusive limit). The keeper level of a pin that the comparison drives,
+or of a pin that neither map uses, is never read, so in this mode it is
+not part of the state; the number of state pairs can therefore be smaller
+than the exhaustive check would count.
+
+`--wide` needs a model that reports which stored levels are unknown: the
+ATF150x, XC9500 and XC9500XL and ispMACH 4000 models, and the logic graph
+that the MAX 7000, MAX 9000, MAX 5000, classic EPLD, ispLSI 1000, XC7300,
+FLASH370, Ultra37000 and CoolRunner-II readers build. The csim model of
+the other GAL and PAL maps cannot; such maps stay inconclusive beyond the
+limit. `--wide` cannot be combined with `--registers`, `--list-state` or
+`--match-unknown`.
 
 ### Matching registers
 
@@ -2341,12 +2387,13 @@ Every project directory contains the following files:
 
 `validate.py` runs the build steps and proves the rebuilt map
 equivalent to the original with `jedcompare`. It tries `--sequential`,
-then `--registers`, then `--sequential --max-inputs 20`, and where
-`project.json` names `unknown levels`, then `--sequential
---match-unknown` (outputs unknown in both maps at the same step agree: a
-MAX 5000 or MAX 9000 register whose clear and preset are active together
-is unknown in the device model, as in the MAX+PLUS II simulator, and the
-rebuilt register must be unknown at the same steps). Then it
+then `--registers`, then `--sequential --max-inputs 20`, then
+`--sequential --wide`, and where `project.json` names `unknown levels`,
+then `--sequential --match-unknown` (outputs unknown in both maps at the
+same step agree: a MAX 5000 or MAX 9000 register whose clear and preset
+are active together is unknown in the device model, as in the MAX+PLUS
+II simulator, and the rebuilt register must be unknown at the same
+steps). Then it
 compares the device options of the two maps (`jedsim --options`). It
 prints one of the following results and records it in `project.json`:
 

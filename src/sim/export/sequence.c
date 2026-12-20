@@ -173,10 +173,31 @@ static int read_q(const void *ctx, const level_t *state, unsigned index)
     return state[1+index] == SIM_SEQ_X ? SIM_SEQ_X : '0' + state[1+index];
 }
 
+/* The first byte says whether inputs have settled; Q and the clock
+ * history are levels. */
+static int unknown(const void *ctx, const level_t *state, unsigned char *mask)
+{
+    size_t n = bytes(ctx);
+    int count = 0;
+    mask[0] = 0;
+    for (size_t i = 1; i < n; i++) {
+        mask[i] = state[i] == SIM_SEQ_X;
+        count += mask[i];
+    }
+    return count;
+}
+
+/* The graph keeps no pin levels. */
+static int keepers(const void *ctx, unsigned *pin)
+{
+    memset(pin, 0, bytes(ctx) * sizeof(*pin));
+    return 0;
+}
+
 sim_seq_model_t *graph_sequence(graph_t *g, unsigned *binding, char *error, size_t size)
 {
     static const sim_seq_ops_t ops = {
-        pins, bytes, initial, step, destroy, count, describe, preload, read_q
+        pins, bytes, initial, step, destroy, count, describe, preload, read_q, unknown, keepers
     };
     machine_t *m = calloc(1, sizeof(*m));
     if (!m) goto fail;

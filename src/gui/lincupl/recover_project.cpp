@@ -3,10 +3,11 @@
 // the validation runs the steps of its validate.py here, with the programs
 // that come with the IDE, since the packages ship no Python: the build
 // steps of project.json, jedcompare (--sequential, then --registers, then
-// --sequential --max-inputs 20, then --sequential --match-unknown where
-// project.json names "unknown levels", then --sample 200) and jedsim
-// --options on both maps. The result is recorded in project.json and the
-// output of every command in validate.log, as validate.py does.
+// --sequential --max-inputs 20, then --sequential --wide, then
+// --sequential --match-unknown where project.json names "unknown levels",
+// then --sample 200) and jedsim --options on both maps. The result is
+// recorded in project.json and the output of every command in
+// validate.log, as validate.py does.
 
 #include "recover_project.h"
 
@@ -480,6 +481,7 @@ void RecoverJob::compare(int mode, const QStringList &tried, const QString &reas
         {QStringLiteral("--sequential")},
         {QStringLiteral("--registers")},
         {QStringLiteral("--sequential"), QStringLiteral("--max-inputs"), QStringLiteral("20")},
+        {QStringLiteral("--sequential"), QStringLiteral("--wide")},
         {QStringLiteral("--sequential"), QStringLiteral("--match-unknown")}};
     // The three-valued comparison only where project.json names a cause.
     if (mode == modes.size() - 1 && !m_result.manifest.contains(QStringLiteral("unknown levels")))
@@ -501,6 +503,9 @@ void RecoverJob::compare(int mode, const QStringList &tried, const QString &reas
         QStringList now = tried;
         now.append(flags.join(QLatin1Char(' ')));
         QString why = reason;
+        // --wide has no input limit: its own reason says more
+        if (flags.last() == QStringLiteral("--wide") && why.contains(QStringLiteral("combined inputs exceed the limit")))
+            why.clear();
         if (why.isEmpty()) {
             // why jedcompare gave up, such as a map it cannot read
             const QStringList lines = nonemptyLines(code < 0 ? errors : text);

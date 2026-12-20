@@ -281,6 +281,10 @@ int sim_seq_preload(sim_seq_model_t *m, unsigned char *s,
 { return value <= 1 && !s[0] && m->ops->set_storage(m->context, s, i, (int)value); }
 int sim_seq_storage_value(const sim_seq_model_t *m, const unsigned char *s, unsigned i)
 { return i < sim_seq_storage_count(m) ? m->ops->storage_value(m->context, s, i) : 0; }
+int sim_seq_unknown_state(const sim_seq_model_t *m, const unsigned char *s, unsigned char *unknown)
+{ return m->ops->unknown ? m->ops->unknown(m->context, s, unknown) : -1; }
+int sim_seq_state_keepers(const sim_seq_model_t *m, unsigned *pin)
+{ return m->ops->keepers ? m->ops->keepers(m->context, pin) : -1; }
 int sim_seq_set_storage(sim_seq_model_t *m, unsigned char *s, unsigned i, int value)
 {
     if (value != 0 && value != 1 && value != SIM_SEQ_X) return 0;
