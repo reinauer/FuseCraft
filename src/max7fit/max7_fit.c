@@ -27,7 +27,8 @@
  *    node itself takes its literals. The term of an expander may read
  *    other expanders, which its LAB then holds too. The term adds the expander's delay
  *    to the logic that reads it. Where the signals of the term overfill
- *    a LAB, the caller makes the node a cell again (fit->no_exp).
+ *    a LAB, or a LAB has no row 0 left for an expander that reads
+ *    others, the caller makes the node a cell again (fit->no_exp).
  * 2. Pins. An output pin takes the cell behind it; an input pin takes its
  *    pad, or is a dedicated input. Pins the design leaves open take free
  *    pads.
@@ -1623,6 +1624,23 @@ static int exp_in_lab(F *f, int lab, int s)
     return best;
 }
 
+/* the shared expander held in the LAB that reads the most others, -1
+ * for none */
+static int exp_chained_in_lab(F *f, int lab)
+{
+    int best = -1, most = 0;
+    for (int j = 0; j < f->net->n_node; j++) {
+        if (!f->ni[j].exp || !f->lab_xcnt[lab * f->net->n_node + j]) continue;
+        int n = 0;
+        for (int k = 0; k < f->ni[j].n_cube; k++) n += exp_out(f, f->ni[j].cube[k]) >= 0;
+        if (n > most) {
+            best = j;
+            most = n;
+        }
+    }
+    return best;
+}
+
 static void unrouted_message(F *f)
 {
     char list[160] = "";
@@ -1660,6 +1678,9 @@ static void unrouted_message(F *f)
     for (int lab = 0; lab < f->labs; lab++)
         if (host_deficit(f, lab)) {
             char name[4];
+            /* an expander that reads others of the LAB may be better a
+             * cell: their LAB need not be this one */
+            if (f->fit->no_exp < 0) f->fit->no_exp = exp_chained_in_lab(f, lab);
             snprintf(f->fit->message, sizeof(f->fit->message),
                      "LAB %s needs %d shared expanders; no cell is left for %d of them", max7_lab_name(lab, name),
                      f->lab_xn[lab], host_deficit(f, lab));
