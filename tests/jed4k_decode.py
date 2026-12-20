@@ -490,6 +490,14 @@ def main():
         other = make('osc1024', OSC256.format(div=1024))
         out = run('jedcompare', ['--sequential', osc, other], root, expected=1)
         assert 'TIMER_DIV 128 versus 1024' in out, out
+        out = run('jedcompare', ['--registers', osc, osc], root)
+        assert 'Equivalent from power-up' in out, out
+        out = run('jedcompare', ['--registers', osc, other], root, expected=1)
+        assert 'TIMER_DIV 128 versus 1024' in out, out
+        # P130 shows OSCOUT instead of TIMEROUT
+        swapped = make('osc_swapped', OSC256.format(div=128).replace('pt A2 0 F15', 'pt A2 0 C15'))
+        out = run('jedcompare', ['--registers', osc, swapped], root, expected=1)
+        assert 'Not equivalent: P130 differs' in out, out
         out = run('jedsim', ['--equations', '--format=verilog', osc], root, expected=2)
         assert 'oscillator' in out, out
 

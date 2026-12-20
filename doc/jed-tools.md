@@ -1443,8 +1443,8 @@ them stop the oscillator and reset the timer. The model has no time:
 `OSCOUT` and `TIMEROUT` are inputs after the package pins, which
 `jedsim`'s `osc` command drives
 ([the oscillator](#the-ispmach-4000ze-oscillator)) and which
-`jedcompare` treats as free inputs; `DYNOSCDIS` and `TIMERRES` are
-outputs after them. `jedcompare` also requires the same timer divider.
+`jedcompare` treats as free inputs, in `--registers` too; `DYNOSCDIS`
+and `TIMERRES` are outputs after them. `jedcompare` also requires the same timer divider.
 The portable export formats refuse a map that uses the oscillator.
 Timing, slew rate, input thresholds, the zero hold time setting and the
 security fuse are not simulated.

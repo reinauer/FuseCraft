@@ -37,6 +37,9 @@ typedef struct {
     char device[48], signature[19];
     unsigned count, capacity, npins, nregs;
     int package_known;  /* the decoder set the power and NC pins itself */
+    /* SIM_EXPORT_VERIFY of an ispMACH 4000ZE map: the timer's TIMER_DIV
+     * where the logic reads TIMEROUT, else 0. */
+    unsigned long timer_divider;
     net_t *nets;
     pad_t *pins;
     storage_t *regs;
@@ -58,6 +61,12 @@ void jed95_graph(graph_t *g);
 void jed4k_graph(graph_t *g);
 void jed150x_graph(graph_t *g);
 enum { SIM_EXPORT_PROJECT = 1u << 3 };
+/* For jedcompare --registers, not for an export: the ispMACH 4000ZE
+ * oscillator and timer outputs become input pins after the package pins
+ * (OSCOUT, TIMEROUT), and what the logic drives into them output pins
+ * (DYNOSCDIS, TIMERRES), as the sequential model has them. */
+enum { SIM_EXPORT_VERIFY = 1u << 4 };
+void jed4k_verify_export(int on);
 void jed150x_project_check(void);
 /* The device options of the active decoder (sim_load_options). */
 void jed150x_options(sim_options_t *o);

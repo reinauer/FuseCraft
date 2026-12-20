@@ -1234,7 +1234,8 @@ int sim_load_export(graph_t *graph, const char *path, const char *library, const
 {
     volatile int result = 0;
     memset(equations, 0, sizeof(*equations));
-    if (flags & ~(unsigned)(SIM_LOAD_PLD_NAMES | SIM_LOAD_STRICT | SIM_EXPORT_LABELS | SIM_EXPORT_PROJECT)) {
+    if (flags & ~(unsigned)(SIM_LOAD_PLD_NAMES | SIM_LOAD_STRICT | SIM_EXPORT_LABELS | SIM_EXPORT_PROJECT |
+                            SIM_EXPORT_VERIFY)) {
         snprintf(error, size, "invalid load flags");
         return 0;
     }
@@ -1268,7 +1269,9 @@ int sim_load_export(graph_t *graph, const char *path, const char *library, const
         } else if (graph && jed95_active()) {
             jed95_graph(graph);
         } else if (graph && jed4k_active()) {
+            jed4k_verify_export((flags & SIM_EXPORT_VERIFY) != 0);
             jed4k_graph(graph);
+            jed4k_verify_export(0);
         } else if (jed150x_active()) {
             jed150x_equations(equations);
         } else if (jed95_active()) {

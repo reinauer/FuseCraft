@@ -123,6 +123,11 @@ static int g_native_drain;
 
 void jed4k_native_drain(int on) { g_native_drain = on; }
 
+/* jed4k_graph() for jedcompare --registers (SIM_EXPORT_VERIFY). */
+static int g_verify;
+
+void jed4k_verify_export(int on) { g_verify = on; }
+
 static size_t pin_bytes(size_t slots)
 {
     return slots * (4 * sizeof(int) + 9);
@@ -1877,17 +1882,23 @@ void jed4k_graph(graph_t *g)
     static const int termination[] = { [TERM_NONE] = 0, [TERM_KEEPER] = 1, [TERM_UP] = 2,
                                        [TERM_DOWN] = 3 };
     if (chip->loops) bad("portable export cannot represent a combinational hold loop");
-    for (int k = 0; k < X_OSC_POSITIONS && chip->osc_base; k++)
+    for (int k = 0; k < X_OSC_POSITIONS && chip->osc_base && !g_verify; k++)
         if (chip->input_used[chip->osc_base + 1 + k] || chip->output_used[chip->osc_base + 1 + k])
             bad("portable export cannot represent the oscillator and timer");
-    graph_init(g, g_device_name, chip->nnodes, chip->package->n_pins, chip->n_regs);
+    /* With SIM_EXPORT_VERIFY every map of a ZE die has the oscillator
+     * positions, whether it uses them or not, so that two maps of one
+     * device have the same pins. */
+    unsigned positions = g_verify && chip->osc_base ? (unsigned)chip->slots - 1
+                                                    : (unsigned)chip->package->n_pins;
+    graph_init(g, g_device_name, chip->nnodes, positions, chip->n_regs);
+    g->timer_divider = 0;
     for (int i = 2; i < chip->nnodes; i++) {
         const xnode_t *n = &chip->nodes[i];
         if (!n->used) continue;
         if (n->op == X_INVALID) bad("invalid live logic source");
         g->nets[i] = (net_t){kind[n->op], (unsigned)n->a, (unsigned)n->b};
     }
-    for (unsigned pin = 1; pin <= g->npins; pin++) {
+    for (unsigned pin = 1; pin <= (unsigned)chip->package->n_pins; pin++) {
         if (!chip->input_used[pin] && !chip->output_used[pin]) continue;
         int low = 0;
         const char *label = jedec_pin_name(pin, &low);
@@ -1906,12 +1917,23 @@ void jed4k_graph(graph_t *g)
         /* The bypass modes drive the pad from the cluster of its own cell. */
         mc_name(io->source >= 0 ? io->source : chip->pin_cell[pin], p->cell, sizeof(p->cell));
     }
+    for (int k = 0; k < X_OSC_POSITIONS && positions > (unsigned)chip->package->n_pins; k++) {
+        unsigned pin = (unsigned)(chip->osc_base + 1 + k);
+        int input = chip->input_used[pin], output = chip->output_used[pin];
+        if (!input && !output) continue;
+        graph_pin(g, pin, osc_names[k], input, output);
+        g->pins[pin].named = 1;
+        if (k == X_TIMEROUT) g->timer_divider = chip->osc_divider;
+        if (!output) continue;
+        g->pins[pin].drive = (unsigned)chip->osc_in[k - X_DYNOSCDIS];
+        g->pins[pin].enable = 1;
+    }
     /* The supply and unconnected pins of the package table. */
     static const char *const supply[] = {
         [LC4K_PAD_GND] = "GND", [LC4K_PAD_GNDIO] = "GNDIO", [LC4K_PAD_VCC] = "VCC",
         [LC4K_PAD_VCCIO] = "VCCIO"
     };
-    for (unsigned pin = 1; pin <= g->npins; pin++) {
+    for (unsigned pin = 1; pin <= (unsigned)chip->package->n_pins; pin++) {
         const Lc4kPin *x = &chip->package->pins[pin - 1];
         pad_t *p = &g->pins[pin];
         if (p->input || p->output) continue;
