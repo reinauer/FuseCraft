@@ -123,6 +123,11 @@ static int g_native_drain;
 
 void jed4k_native_drain(int on) { g_native_drain = on; }
 
+/* jed4k_graph() keeps the oscillator, as pins after the package. */
+static int g_graph_oscillator;
+
+void jed4k_graph_oscillator(int on) { g_graph_oscillator = on; }
+
 static size_t pin_bytes(size_t slots)
 {
     return slots * (4 * sizeof(int) + 9);
@@ -1877,17 +1882,33 @@ void jed4k_graph(graph_t *g)
     static const int termination[] = { [TERM_NONE] = 0, [TERM_KEEPER] = 1, [TERM_UP] = 2,
                                        [TERM_DOWN] = 3 };
     if (chip->loops) bad("portable export cannot represent a combinational hold loop");
+    int osc = 0;
     for (int k = 0; k < X_OSC_POSITIONS && chip->osc_base; k++)
         if (chip->input_used[chip->osc_base + 1 + k] || chip->output_used[chip->osc_base + 1 + k])
-            bad("portable export cannot represent the oscillator and timer");
-    graph_init(g, g_device_name, chip->nnodes, chip->package->n_pins, chip->n_regs);
+            osc = 1;
+    if (osc && !g_graph_oscillator) bad("portable export cannot represent the oscillator and timer");
+    unsigned npins = (unsigned)chip->package->n_pins;
+    graph_init(g, g_device_name, chip->nnodes, osc ? npins + X_OSC_POSITIONS : npins, chip->n_regs);
     for (int i = 2; i < chip->nnodes; i++) {
         const xnode_t *n = &chip->nodes[i];
         if (!n->used) continue;
         if (n->op == X_INVALID) bad("invalid live logic source");
         g->nets[i] = (net_t){kind[n->op], (unsigned)n->a, (unsigned)n->b};
     }
-    for (unsigned pin = 1; pin <= g->npins; pin++) {
+    /* The oscillator and timer outputs are inputs here; the outputs of
+     * the macrocells that stop the oscillator and reset the timer are
+     * always enabled. */
+    for (unsigned pin = npins + 1; pin <= g->npins; pin++) {
+        int k = (int)(pin - npins - 1);
+        if (!chip->input_used[pin] && !chip->output_used[pin]) continue;
+        graph_pin(g, pin, osc_names[k], chip->input_used[pin], chip->output_used[pin]);
+        g->pins[pin].named = 1;
+        if (k == X_TIMEROUT && chip->input_used[pin]) g->timer_divider = chip->osc_divider;
+        if (!g->pins[pin].output) continue;
+        g->pins[pin].drive = (unsigned)chip->osc_in[k - X_DYNOSCDIS];
+        g->pins[pin].enable = 1;
+    }
+    for (unsigned pin = 1; pin <= npins; pin++) {
         if (!chip->input_used[pin] && !chip->output_used[pin]) continue;
         int low = 0;
         const char *label = jedec_pin_name(pin, &low);
@@ -1911,7 +1932,7 @@ void jed4k_graph(graph_t *g)
         [LC4K_PAD_GND] = "GND", [LC4K_PAD_GNDIO] = "GNDIO", [LC4K_PAD_VCC] = "VCC",
         [LC4K_PAD_VCCIO] = "VCCIO"
     };
-    for (unsigned pin = 1; pin <= g->npins; pin++) {
+    for (unsigned pin = 1; pin <= npins; pin++) {
         const Lc4kPin *x = &chip->package->pins[pin - 1];
         pad_t *p = &g->pins[pin];
         if (p->input || p->output) continue;

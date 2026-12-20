@@ -490,6 +490,12 @@ def main():
         other = make('osc1024', OSC256.format(div=1024))
         out = run('jedcompare', ['--sequential', osc, other], root, expected=1)
         assert 'TIMER_DIV 128 versus 1024' in out, out
+        # --registers too: the outputs are free inputs, DYNOSCDIS and
+        # TIMERRES outputs.
+        out = run('jedcompare', ['--registers', osc, osc], root)
+        assert 'Equivalent from power-up: 4 outputs, 4 inputs' in out, out
+        out = run('jedcompare', ['--registers', osc, other], root, expected=1)
+        assert 'TIMER_DIV 128 versus 1024' in out, out
         out = run('jedsim', ['--equations', '--format=verilog', osc], root, expected=2)
         assert 'oscillator' in out, out
 

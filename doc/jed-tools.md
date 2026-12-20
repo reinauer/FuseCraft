@@ -838,7 +838,9 @@ inputs and the groups. When no group splits any more, the groups hold at
 power-up and after every input step. The maps are then equivalent if
 each output pin has the same output enable, open-drain release and
 value under these groups. A pin read back while its output is released
-counts as an input.
+counts as an input. On the ispMACH 4000ZE, `OSCOUT` and `TIMEROUT` are
+inputs and `DYNOSCDIS` and `TIMERRES` outputs, as in the other modes,
+and maps whose timers use different dividers differ.
 
 A difference that depends on no register is a counterexample: the
 comparison prints the input levels and exits with status 1. Any other
