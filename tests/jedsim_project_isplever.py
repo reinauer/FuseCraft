@@ -113,6 +113,21 @@ def main(bindir, root):
     dest, _ = project(data)
     check(json.loads((dest / 'project.json').read_text())['part'] == 'ispLSI1032E-70LT100', dest)
 
+    # An I/O cell latch of a pad: ABEL keeps it as a latch (:= and .LH)
+    # of REGTYPE IOC, without the global reset, which Y1_AS_RESET gives
+    # it; a register of the same cell keeps its .AR.
+    for kind in ('latch', 'reg'):
+        dest, _ = project(jedsim_isplsi.image('1016-60LJ44', jedsim_isplsi.stored('1016-60LJ44', kind)))
+        abl = (dest / 'recovered.abl').read_text()
+        if kind == 'reg':
+            check('.lh = ' not in abl and 'REGTYPE' not in abl, abl)
+            continue
+        latch = re.search(r"(?m)^  PLSI property 'REGTYPE (n\d+) IOC';$", abl)
+        check(latch, abl)
+        q = latch[1]
+        check(re.search(rf'(?m)^  {q} := n\d+;\n  {q}\.lh = n\d+;$', abl), abl)
+        check(f'  {q}.ar = ' not in abl and f'  {q}.d = ' not in abl, abl)
+
     # Another format is refused.
     data = jedsim_isplsi.image('1016-60LJ44', jedsim_isplsi.register('1016-60LJ44'))
     _, p = project(data, ['--format=vhdl'], code=2)

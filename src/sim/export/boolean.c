@@ -60,6 +60,11 @@ static void declarations(FILE *out, const graph_t *g, enum language lang, int is
             else fprintf(out, "  n%u node istype '%s';\n", i, reg ? "reg" : "com");
         }
     }
+    /* ispLSI storage is a latch only in an I/O cell, where the fitter
+     * puts a node of REGTYPE IOC (lattice.tbl: 'REGTYPE %SIG %S'). */
+    for (unsigned i = 0; lang == ABEL && isplever && i < g->nregs; i++)
+        if (g->regs[i].q && g->regs[i].latch)
+            fprintf(out, "  PLSI property 'REGTYPE n%u IOC';\n", g->regs[i].q);
     if (lang == AHDL) {
         for (unsigned i = 1; i <= g->npins; i++) {
             const pad_t *p = &g->pins[i];
@@ -73,6 +78,14 @@ static void storage(FILE *out, const storage_t *r, enum language lang)
 {
     const struct syntax *s = &syntax[lang];
     unsigned q = r->q;
+    if (r->latch) {
+        /* Only ispLSI I/O cell latches get here, transparent while .LH
+         * is high. Their clear is the global reset pin, which reaches
+         * them through Y1_AS_RESET: an explicit .AR would make the
+         * compiler build the latch from gates in a GLB instead. */
+        fprintf(out, "  n%u := n%u;\n  n%u.lh = n%u;\n", q, r->data, q, r->clock);
+        return;
+    }
     fprintf(out, lang == PLUSASM ? "  n%u := " : "  n%u.d = ", q);
     if (r->sync_set) fprintf(out, "n%u %s ", r->sync_set, s->sum);
     if (r->enable != 1) fprintf(out, "(n%u %s ", r->enable, s->product);
@@ -98,6 +111,21 @@ static void storage(FILE *out, const storage_t *r, enum language lang)
     }
 }
 
+static int pad_net(const graph_t *g, unsigned n)
+{
+    while (n < g->count && g->nets[n].op == G_WIRE) n = g->nets[n].a;
+    return n < g->count && g->nets[n].op == G_PAD;
+}
+
+/* An ispLSI latch: an I/O cell latch of its pad, cleared by the active
+ * low global reset pin at most. */
+static int io_latch(const graph_t *g, const storage_t *r)
+{
+    return pad_net(g, r->data) && r->enable == 1 && !r->toggle && !r->preset && !r->sync_set &&
+           (!r->clear || (r->clear < g->count && g->nets[r->clear].op == G_NOT &&
+                          pad_net(g, g->nets[r->clear].a)));
+}
+
 int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, size_t size)
 {
     int isplever = !strcmp(format, "abel-isplever");
@@ -118,7 +146,7 @@ int graph_boolean(FILE *out, const graph_t *g, const char *format, char *error, 
         const char *reason = r->dual ? "dual-edge storage" :
                              r->init == SIM_SEQ_X ? "an unknown power-up level" :
                              r->init && !xact ? "nonzero register initialization" :
-                             r->latch ? "transparent latch" :
+                             r->latch && !(isplever && io_latch(g, r)) ? "transparent latch" :
                              r->clear && r->preset && lang != AHDL ?
                              "simultaneous asynchronous controls" : NULL;
         if (reason) {
