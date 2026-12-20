@@ -45,6 +45,7 @@ ENTRY = 'lincupl_ghdl_native'
 MODIFICATIONS = ('packaging/ghdl/ports.patch', 'packaging/ghdl/simulation.patch',
                  'packaging/ghdl/lincupl_ports.ads', 'packaging/ghdl/lincupl_ports.adb',
                  'packaging/ghdl/lincupl_analysis.ads', 'packaging/ghdl/lincupl_analysis.adb',
+                 'packaging/ghdl/lincupl_vcd.ads', 'packaging/ghdl/lincupl_vcd.adb',
                  'packaging/ghdl/lincupl_ghdl_native.adb')
 
 
@@ -113,8 +114,9 @@ def build_one(source, directory, prefix, jobs, architecture, deployment,
         '--prefix=' + str(stage), cwd=directory, env=env)
     # Upstream analysis, synthesis and the interpreting simulator, as the
     # ghdl_simul target links them, with an entry point that requires no
-    # executable-code generation or external linker at run time. The
-    # interpreter does not use the FST writer, which would need zlib.
+    # executable-code generation or external linker at run time. Waveforms
+    # come from lincupl_vcd.adb; the interpreter's FST writer would need
+    # zlib and is not linked.
     helper = directory / 'lincupl.mk'
     helper.write_text('''LINCUPL_GRT_OBJS=$(GRT_C_OBJS) grt-cdynload.o
 lincupl-ghdl: GRT_FLAGS+=-DWITH_GNAT_RUN_TIME
@@ -242,9 +244,14 @@ def simulation_test(program, folder, standard, env):
     run(program, '-a', *options, 'counter.vhd', 'bench.vhd', cwd=folder, env=env)
     run(program, '-e', *options, 'bench', cwd=folder, env=env)
     for command in (['-r', *options, 'bench'], ['--elab-run', *options, 'bench']):
-        result = run(program, *command, cwd=folder, env=env, capture_output=True, text=True)
+        result = run(program, *command, '--vcd=bench.vcd', cwd=folder, env=env,
+                     capture_output=True, text=True)
         if 'count 0010' not in result.stdout or 'bench passed' not in result.stdout + result.stderr:
             raise RuntimeError(f'Relocated GHDL did not simulate the testbench: {result.stdout}{result.stderr}')
+        waveform = (folder / 'bench.vcd').read_text()
+        if not waveform.startswith('$version GHDL') or ' q [3:0] $end' not in waveform or \
+                '$enddefinitions $end' not in waveform:
+            raise RuntimeError('Relocated GHDL did not write the VCD file')
     failed = subprocess.run([str(program), '--elab-run', *options, 'bench', '-gBREAK=true'],
                             cwd=folder, env=env, capture_output=True, text=True)
     if failed.returncode == 0 or 'requested failure' not in failed.stdout + failed.stderr:
