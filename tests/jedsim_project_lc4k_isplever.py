@@ -37,6 +37,15 @@ pin 2 = clk; pin 3 = a; pin 4 = b; pin 14 = !q; pin 15 = y;
 q.d = a & b; q.ck = clk; q.ar = b & !a;
 y = q & a;
 """
+# A buried toggle register: jedinspect --config and jededit turn on the
+# inverter before its T input.
+TOGGLE = """Name tog; Partno x; Date x; Revision x; Designer x; Company x; Assembly x; Location x;
+Device lc4032v-tq44;
+pin = clk; pin = a; pin = b; pin = c; pin = d; pin = y;
+pinnode = n;
+n.t = !(a & b & c & d); n.ck = clk;
+y = n & a;
+"""
 FILES = {'original.jed', 'project.json', 'recovered.abl', 'recovered.lct', 'validate.py'}
 # A sum of 17 minterms of even parity: no two merge.
 WIDE = """Name wide; Partno x; Date x; Revision x; Designer x; Company x; Assembly x; Location x;
@@ -221,6 +230,18 @@ y = DOWN;
     dest, manifest = t.project(jed, 'low')
     abl = (dest / 'recovered.abl').read_text()
     check("'reg,buffer'" in abl and not any('!' in l for l in re.findall(r'(?m)^.*\bpin\b.*$', abl)), abl)
+
+    # A complemented T input is the complement of its sum.
+    jed = t.fit(TOGGLE, 'toggle')
+    cfg = t.run('jedinspect', ['--config', jed], root).stdout
+    mc = re.search(r'(?m)^mc (\w+) xor=off invert=off (.*)func=t ', cfg)
+    check(mc, cfg)
+    (root / 'toggle.cfg').write_text(cfg.replace(mc.group(0), mc.group(0).replace('invert=off', 'invert=on')))
+    t.run('jededit', ['--config', 'toggle.cfg', '-o', 'toggle.jed'], root)
+    dest, manifest = t.project(root / 'toggle.jed', 'toggle')
+    abl = (dest / 'recovered.abl').read_text()
+    check(re.search(r'(?m)^  %s_M%s\.T = !\(!P\d+$' % (mc.group(1)[0], mc.group(1)[1:]), abl) and
+          re.search(r'(?m)^ +# !P\d+\);$', abl) and not re.search(r'(?m)^  !\w+\.T ', abl), abl)
 
     # The ZE oscillator and timer: an OSCTIMER instance with the divider of
     # the map, its inputs driven by the map or held at 0.

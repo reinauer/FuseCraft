@@ -25,7 +25,9 @@
  * equations for ispLEVER's ABEL-HDL compiler: no device statement, pins
  * and nodes without numbers (the project's constraint file places them),
  * and every register 'buffer', since an ispMACH 4000 cell has no inverter
- * after its register. The ispMACH 4000ZE oscillator and timer (the nodes
+ * after its register; a complemented T, J, K, S or R equation (the
+ * inverter before the input) is written as the complement of its sum,
+ * q.T = !(...). The ispMACH 4000ZE oscillator and timer (the nodes
  * OSCOUT, TIMEROUT, DYNOSCDIS and TIMERRES of the decoder) become an
  * instance of ispLEVER's OSCTIMER macro, declared EXTERNAL so that the
  * linker keeps it as the primitive, with the timer divider of the map:
@@ -229,7 +231,7 @@ static int check(const sim_equations_t *e, const char *library, int isplever, ch
                      eq->ext, eq->ext);
             return 0;
         }
-        if (eq->negated && x > 2) {
+        if (eq->negated && x > 2 && !isplever) {
             snprintf(error, size, "%s.%s: complemented %s equation", name, eq->ext, eq->ext);
             return 0;
         }
@@ -367,9 +369,13 @@ static int write_abel(FILE *out, const sim_equations_t *e, const char *library, 
         int port = osc ? osc_port(&e->signals[eq->signal]) : -1;
         if (port >= 0 && port < 2) driven[port] = 1;
         abel_name(&e->signals[eq->signal], osc, name, sizeof(name));
+        /* a complemented T (J, K, S, R) input: the complement of the sum
+         * (the ispLEVER profile only, where a register has no inverter
+         * after it, so the flag is the inverter before the input) */
+        int rhs_not = eq->negated && x > 2;
         char lhs[64];
-        snprintf(lhs, sizeof(lhs), "  %s%s%s %s ", eq->negated ? "!" : "", name, k_exts[x].abel,
-                 k_exts[x].assign ? ":=" : "=");
+        snprintf(lhs, sizeof(lhs), "  %s%s%s %s %s", eq->negated && !rhs_not ? "!" : "", name,
+                 k_exts[x].abel, k_exts[x].assign ? ":=" : "=", rhs_not ? "!(" : "");
         fputs(lhs, out);
         unsigned indent = (unsigned)strlen(lhs) - 2;
         if (eq->ngroups == 2) {
@@ -381,7 +387,7 @@ static int write_abel(FILE *out, const sim_equations_t *e, const char *library, 
         } else {
             put_sum(out, e, &eq->group[0], indent, osc);
         }
-        fputs(";\n", out);
+        fputs(rhs_not ? ");\n" : ";\n", out);
     }
     /* an input the map does not drive: the oscillator always on, the
      * timer free running */
