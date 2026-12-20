@@ -404,7 +404,7 @@ def main():
                 if name in EXTENDED:
                     assert last_node(item['image'], EXTENDED[name]) == pins + nodes, name
             entries[name] = item
-    assert len(entries) == 331 and added == 100 and extended == 877
+    assert len(entries) == 334 and added == 100 and extended == 877
     # Both packages have the same pins; the completed pin records of the
     # ATF1502 are those of the ATF1504 up to its last macrocell, node 76.
     assert (catalog.records(entries['f1502plcc44']['image'])[6] ==

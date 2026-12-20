@@ -264,9 +264,9 @@ locks and the options listed in [the JEDEC tool guide](jed-tools.md).
 | epm7128aetqfp144 | E | R | C | – 23 | – 15 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
 | epm7128btqfp100 | E | R | C | – 23 | – 15 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
 | epm7128btqfp144 | E | R | C | – 23 | – 15 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
-| epm7160splcc84 | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
-| epm7160spqfp160 | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
-| epm7160stqfp100 | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
+| epm7160splcc84 | E | R | C | – 23 | – 15 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
+| epm7160spqfp160 | E | R | C | – 23 | – 15 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
+| epm7160stqfp100 | E | R | C | – 23 | – 15 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
 | epm7192spqfp160 | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
 | epm7256spqfp208 | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |
 | epm7256srqfp208 | E | – 30 | C | – 30 | – 30 | E | – 10 | E | E | E | S | S | – 2 | – 2 |

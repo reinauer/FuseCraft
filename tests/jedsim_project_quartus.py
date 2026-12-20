@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """jedsim --project for MAX 7000 parts without a CUPL entry: Quartus II.
 
-max7fit -p fits a small design to EPM7160S, EPM7192S, EPM7256S, AE and
-B, and EPM7512AE and B parts, which have no CUPL entry. jedsim --project
-writes a Quartus II 13.0 project for each: the VHDL (or Verilog), a .qsf
+max7fit -p fits a small design to EPM7192S, EPM7256S, AE and B, and
+EPM7512AE and B parts, which have no CUPL entry, and to the EPM7160S,
+which has one. jedsim --project writes a Quartus II 13.0 project for
+each (for the EPM7160S with --format=vhdl; without it, a CUPL project):
+the VHDL (or Verilog), a .qsf
 with family, device, pin locations and device options, a .qpf, and a
 project.json whose build step is quartus_sh --flow compile. The checks
 read the files; Quartus is not needed. Device options are set by hand
@@ -40,8 +42,9 @@ q.ar = c;
 %s
 """
 # part for max7fit -p, CUPL entry of the same family, Quartus family, DEVICE
+# (the EPM7160S has a CUPL entry: Quartus II with --format=vhdl only)
 PARTS = [
-    ('EPM7160STC100-10', 'epm7128stqfp100', 'MAX7000S', 'EPM7160STC100-10'),
+    ('EPM7160STC100-10', 'epm7160stqfp100', 'MAX7000S', 'EPM7160STC100-10'),
     ('EPM7192SQC160', 'epm7128stqfp100', 'MAX7000S', 'EPM7192SQC160-15'),
     ('EPM7256SRC208', 'epm7128stqfp100', 'MAX7000S', 'EPM7256SRC208-15'),
     ('EPM7256AETC144-7', 'epm7128aetqfp100', 'MAX7000AE', 'EPM7256AETC144-7'),
@@ -148,8 +151,8 @@ class Quartus(Tools):
         return p.stdout.strip()
 
 
-def project_files(t, pof, part, family, device, label):
-    dest, _ = t.project(pof, label)
+def project_files(t, pof, part, family, device, label, args=()):
+    dest, _ = t.project(pof, label, args)
     manifest, qsf, hdl = t.files(dest)
     check({p.name for p in dest.iterdir()} == FILES, sorted(p.name for p in dest.iterdir()))
     check(manifest['toolchain'] == 'quartus' and manifest['target'] == 'quartus-vhdl', manifest)
@@ -194,7 +197,13 @@ def main(bindir, root):
     t = Quartus(bindir, root)
     for part, entry, family, device in PARTS:
         pof = t.fit(part, entry)
-        project_files(t, pof, part, family, device, part)
+        has_entry = part.startswith('EPM7160S')
+        project_files(t, pof, part, family, device, part, ['--format=vhdl'] if has_entry else [])
+        if has_entry:
+            # without --format: a CUPL project, fitted by max7fit
+            dest, _ = t.project(pof, part + ' cupl')
+            check((dest / 'recovered.pld').is_file() and not (dest / 'recovered.qsf').exists(), part)
+            check(re.search(r'(?im)^device\s+epm7160stqfp100\s*;', (dest / 'recovered.pld').read_text()), part)
 
     pof = t.fit('EPM7512AETC144-10', 'epm7128aetqfp100', label='ae')
     data = pof.read_bytes()
