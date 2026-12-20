@@ -642,7 +642,7 @@ typedef struct {
     pair_t *pair;
     unsigned char *mask;        /* the larger state size */
     unsigned char *status;      /* npins + 1 */
-    unsigned char *stack;       /* (ninputs + 1) cubes of ninputs levels */
+    unsigned char *stack;       /* (ninputs + 1) cubes of ninputs levels and a flag */
     unsigned char *spare;       /* next states of the split probes */
     unsigned char *result;      /* the three-valued next states */
     unsigned char *witness;     /* the binary assignment of a cube */
@@ -661,7 +661,7 @@ static int init_cubes(cubes_t *cx, pair_t *pair, uint64_t max_evaluations)
     size_t width = pair->ninputs ? pair->ninputs : 1;
     cx->mask = malloc(larger ? larger : 1);
     cx->status = malloc((size_t)pair->pins[0].npins + 1);
-    cx->stack = malloc((width + 1) * width);
+    cx->stack = malloc((width + 1) * (width + 1));
     cx->spare = malloc(pair->sizes[0] + pair->sizes[1] + 1);
     cx->result = malloc(pair->sizes[0] + pair->sizes[1] + 1);
     cx->witness = malloc(width);
@@ -885,9 +885,11 @@ static int cube_successors(cubes_t *cx, seq_graph_t *graph, size_t head,
 {
     pair_t *pair = cx->pair;
     unsigned n = pair->ninputs;
-    size_t width = n ? n : 1, top = 1, total = graph->state_size;
+    /* A cube, then whether its binary assignment has been stepped. */
+    size_t width = (n ? n : 1) + 1, top = 1, total = graph->state_size;
     unsigned char *stack = cx->stack, *witness = cx->witness;
-    memset(stack, CUBE_X, width);
+    memset(stack, CUBE_X, width - 1);
+    stack[width - 1] = 0;
     while (top) {
         unsigned char *cube = stack + --top * width;
         if (cx->evaluations >= cx->max_evaluations) {
@@ -900,18 +902,36 @@ static int cube_successors(cubes_t *cx, seq_graph_t *graph, size_t head,
         int left = 0, right = 0;
         long unknown = eval_cube(cx, current, next, cube, &pin, &left, &right);
         for (unsigned j = 0; j < n; j++) binary &= cube[j] != CUBE_X;
+        for (unsigned j = 0; j < n; j++) witness[j] = cube[j] == CUBE_X ? 0 : cube[j];
         if (!binary && !pin && unknown) {
+            /* Before the cube is split, its binary assignment: an unknown
+             * output or a difference there ends the search without
+             * splitting down to it. The half with the split input at 0
+             * has the same assignment. */
+            if (!cube[width - 1]) {
+                for (unsigned j = 0; j < n; j++) pair->drive[pair->inputs[j]] = witness[j];
+                int step = step_pair(pair, current, cx->spare, pair->drive, &pin, &left, &right);
+                if (step >= 1) {
+                    if (step == 1)
+                        return cube_trace(graph, head, witness, pair->inputs, n, pin, left, right,
+                                          &pair->preload, cx->combinational);
+                    cube_trace(graph, head, witness, pair->inputs, n, 0, 0, 0, &pair->preload,
+                               cx->combinational);
+                    return 2;
+                }
+            }
             int j = split_input(cx, current, cube);
             unsigned char *one = stack + (top + 1) * width;
-            memcpy(one, cube, n);
+            memcpy(one, cube, width);
             cube[j] = 0;
+            cube[width - 1] = 1;
             one[j] = 1;
+            one[width - 1] = 0;
             top += 2;
             continue;
         }
         /* One binary assignment stands for the cube; stepping it as the
          * exhaustive check does also confirms the three-valued step. */
-        for (unsigned j = 0; j < n; j++) witness[j] = cube[j] == CUBE_X ? 0 : cube[j];
         if (*transitions == max_transitions) {
             if (limit(sample, "transition limit of %" PRIu64
                       " reached with unexplored input cubes (%zu state pairs found)\n",
