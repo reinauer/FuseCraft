@@ -4905,12 +4905,18 @@ each control bit was derived by differential probe fits and checked
 against the fitter's implemented equations; the decoder comments list
 it. `xc7300_fast.h` is generated from probe fits: the pad of each cell
 from the mapping report, the clock and FOE pins each select reaches,
-and the source of every interconnect slot seen. Control columns
-outside the fast fields must keep their idle values, so high-density
-blocks are refused. The XC7236A keeps the single measured cell.
+and the source of every interconnect slot seen. A high-density block
+has one lane for products and control (XC7354 FB3 to FB6 on lanes 2,
+5, 4, 3; XC7372 FB3 to FB8 on 2, 5, 6, 7, 4, 3; XC73108 FB3 to FB12 on
+8, 4, 2, 6, 10, 11, 7, 3, 5, 9; XC7236A FB1 to FB4 on 0 to 3); its
+48-bit control word is compared against the idle value and every
+changed bit must be one the probes explained. Shared rows 0 to 4, 8
+to 12, 16 and 17 feed D1 and D2 through bits 25 to 32 and 37 to 40.
 `jedsim_xepld` synthesizes XOR maps for all 12 packages, a multi-block
 XC7336 map with registers, preset and reset, FOE, XOR and both
-feedback polarities, and the rejected cases.
+feedback polarities, export chains, toggle registers, an XC73108
+high-density block with shared products, a UIM node and the ALU, a
+second XC7236A block, and the rejected cases.
 
 ### PAL, GAL and MAPL compatibility
 

@@ -183,7 +183,7 @@ def fast(tool):
     # inverted, first product presetting. Clearing selects otherwise.
     # FB1_5, pin 12: D flip-flop on clock 0 (pin 5), reset by /B.
     f.cell(1, 5, [1, 3, 5, 7, 8], [[(B, True)], [(A, False)], None, None, None])
-    # FB1_6, pin 13: inverted A XOR B under FOE0 (pin 39).
+    # FB1_6, pin 13: inverted A under FOE0 (pin 39), exporting B.
     f.cell(1, 6, [0, 2, 3, 5, 6], [[(A, False)], [(B, False)], None, None, None])
     # FB1_7, buried: A * B, read inverted by its own block.
     f.cell(1, 7, [2, 3, 4, 5, 7], [None, [(A, False), (B, False)], None, None, None])
@@ -200,9 +200,11 @@ def fast(tool):
         text = ' $ '.join(' + '.join(' '.join(t['literals']) for t in g) for g in q['groups'])
         got[q['signal'] + ('.' + q['ext'] if q['ext'] else '')] = (
             '!(%s)' % text if q['negated'] else text)
+    # FB1_6 clears bit 6: its input is its first product and it lends
+    # the others to FB1_7.
     want = {'P12.d': 'P28', 'P12.ck': 'P5', 'P12.ar': '!P42',
-            'FB1_6': '!(P42 $ P28)', 'P13': 'FB1_6', 'P13.oe': 'P39',
-            'FB1_7': 'P28 P42', 'P15': '!FB1_7 + P28',
+            'P13': '!P28', 'P13.oe': 'P39',
+            'FB1_7': 'P28 P42 + P42', 'P15': '!FB1_7 + P28',
             'P26.d': '!P12', 'P26.ck': 'P6', 'P26.ap': 'P42'}
     assert got == want, got
     for fmt in ('verilog', 'vhdl'):
@@ -279,6 +281,113 @@ def exports(tool):
     assert equations(tool, f).get('P12.d'), equations(tool, f)
 
 
+def toggles(tool):
+    """Bit 9 clear on the XC7318 and XC7336: a toggle flip-flop."""
+    A = 32   # pin 28
+    f = Fast('xc7336pc44')
+    f.cell(1, 5, [1, 5, 7, 9], [None, [(A, False)], None, None, None])
+    assert equations(tool, f) == {'P12.t': 'P28', 'P12.ck': 'P6'}, equations(tool, f)
+    # A combinational cell has no toggle.
+    f = Fast('xc7336pc44')
+    f.cell(1, 5, [1, 2, 5, 7, 9], [None, [(A, False)], None, None, None])
+    assert 'cell configuration' in equations(tool, f)
+
+
+class Dense:
+    """High-density cells of block FB6 (lane 6) of the XC73108 PC84, or
+    of another part and lane, over the image of design(part); bits are
+    toggled against their idle level."""
+    def __init__(self, part='xc73108pc84', lane=6):
+        self.part, self.data, self.lane = part, design(part), lane
+        self.lines = {}
+
+    def toggle(self, m, bits, lane=None):
+        for bit in bits:
+            self.data[128*bit + control_row(m)] ^= 1 << (self.lane if lane is None else lane)
+
+    def line(self, slots):
+        """A UIM line of the block reading (the AND of) slots."""
+        n = len(self.lines)
+        self.lines[tuple(slots)] = n
+        for slot in slots:
+            self.data[(128+slot)*64 + 32 + n] |= 1 << self.lane
+        return n
+
+    def row(self, r, lits):
+        """Product row r from (line, negated) pairs, None for constant 0."""
+        cols = range(48) if lits is None else [2*j + (not neg) for j, neg in lits]
+        for col in cols:
+            self.data[128*col + r] |= 1 << self.lane
+
+    def cell(self, m, bits, products):
+        self.toggle(m, bits)
+        base = 96-8*m if m <= 6 else 24+8*(m-7)
+        for k, lits in enumerate(products):
+            if lits != []:
+                self.row(base + k, lits)
+
+
+def dense(tool):
+    """High-density cells: ALU, register controls, shared rows, output
+    polarity and enables, UIM AND lines; refusals for what no fit shows."""
+    def build(extra=None):
+        d = Dense()
+        a, b = d.line([32]), d.line([33])          # pins 79 and 80
+        both = d.line([32, 33])
+        # FB6_1, pin 56: D1 AND D2 into a register on fast clock 0
+        # (pin 9) that powers up high: bit 10 in use, 18 driven, 20
+        # block in use, 21 and 24 AND, 46 clock 0, 47 preload.
+        d.cell(1, [10, 18, 20, 21, 24, 46, 47], [[(a, False)], None, None, None, [(b, True)]])
+        # FB6_2, pin 57: combinational D1 XOR D2 (21-23, 45-46) with
+        # shared row 1 (bit 26) in D2, inverted pad (19) under FOE0
+        # (17 and 18), and the UIM AND of both pins.
+        d.cell(2, [10, 17, 18, 19, 21, 22, 23, 26, 45, 46],
+               [[(both, False)], None, None, None, [(b, False)]])
+        d.row(1, [(a, False), (b, True)])
+        d.toggle(6, [20])                          # the block uses shared rows
+        if extra:
+            extra(d)
+        return d
+    d = build()
+    got = equations(tool, d)
+    # The design's own XOR cell is P13; one-term intermediates such as
+    # P56_D1 and P56_D2 are folded into their reader.
+    assert got == {'P13': '!(!P79 !P80 + P79 P80)', 'P56.d': 'P79 !P80', 'P56.ck': 'P9',
+                   'UIM6_2': 'P79 P80', 'FB6_2': 'UIM6_2 $ P80 + P79 !P80', 'P57': '!FB6_2',
+                   'P57.oe': 'P76'}, got
+    Path('xe.jed').write_bytes(image(d.part, d.data))
+    p = subprocess.run([tool, '--equations', '--format=json', 'xe.jed'], text=True,
+                       capture_output=True, timeout=15)
+    signals = {s['name']: s for s in json.loads(p.stdout)['signals']}
+    assert signals['P56']['initial'] == 1 and signals['UIM6_2']['role'] == 'intermediate'
+    for extra, err in [(lambda d: d.toggle(1, [33]), 'arithmetic carry'),
+                       (lambda d: d.toggle(1, [13]), 'input register'),
+                       (lambda d: d.toggle(1, [34]), 'cell configuration'),
+                       (lambda d: d.toggle(6, [20]), 'block configuration'),
+                       (lambda d: d.toggle(3, [15]), 'input polarity')]:
+        assert err in equations(tool, build(extra)), (err, equations(tool, build(extra)))
+
+
+def fast_pads(tool):
+    """XC7354 fast block pads entering a UIM AND inverted: bit 4 of the
+    cell in lane 4 (FB1) or 5 (FB2). FB6 (lane 3) of the XC7354 PC44
+    reads pins 13 (FB1_6) and 36 (FB2_4) on one line into cell 1, pin 18."""
+    def build(extra=None):
+        d = Dense('xc7354pc44', 3)
+        n = d.line([5, 19])
+        d.cell(1, [10, 18, 20, 45, 46], [[(n, False)], None, None, None, None])
+        d.toggle(6, [4], lane=4)
+        d.toggle(4, [4], lane=5)
+        if extra:
+            extra(d)
+        return d
+    got = equations(tool, build())
+    assert got == {'UIM6_0': '!P13 !P36', 'P18': '!(UIM6_0)', 'P8': '!(!P28 !P42 + P28 P42)'}, got
+    for extra in (lambda d: d.toggle(1, [4], lane=4),    # FB1_1 has no pad
+                  lambda d: d.toggle(2, [4], lane=4)):   # pin 8, not read
+        assert 'input polarity' in equations(tool, build(extra))
+
+
 def signature(tool):
     """XACT 6.0.1 writes up to eight signature bytes, one per cell."""
     eight = {m: range(8) for m in (5, 6, 7, 8)}
@@ -323,13 +432,46 @@ def check(tool):
             assert g == run('-d', part)
             run('-d', 'xc7354pc44', error='MAKEPRG')
             run(error='JEDEC')
-        # Lane 3 is the fourth fast block of the XC7336.
-        inactive = 'inactive cell' if part == 'xc7336pc44' else 'block'
+        # Lane 3 is the fourth fast block of the XC7336, a high-density
+        # block on the wider dies and unused on the XC7318.
+        inactive = 'block' if part == 'xc7318pc44' else 'product input' if part == 'xc7236apc44' else 'inactive cell'
         for addr, err in [(97, 'configuration'), (56, inactive)]:
             d = design(part)
             d[addr] ^= 8
             Path('xe.jed').write_bytes(image(part, d))
             run(error=err)
+
+
+def a36(tool):
+    """A second XC7236A cell, FB4_4 on pin 30, reading pin 35 and the
+    feedback of FB2_7 (pin 9) through the UIM."""
+    part = 'xc7236apc44'
+    data = design(part)
+    for col in (18, 45, 46):
+        data[128*col + control_row(4)] ^= 8
+    data[(128+1)*64 + 32] |= 8           # line 0: slot 1, pin 35
+    data[(128+86)*64 + 33] |= 8          # line 1: slot 86, FB2_7
+    for row, cols in zip(product_rows(4, False), [[1], [2], None, None, None]):
+        for col in cols if cols else range(48):
+            data[128*col + row] |= 8
+    Path('xe.jed').write_bytes(image(part, data))
+    p = subprocess.run([tool, '--equations', '--format=json', 'xe.jed'], text=True,
+                       capture_output=True, timeout=15)
+    assert not p.returncode, p.stderr
+    got = {}
+    for q in json.loads(p.stdout)['equations']:
+        got[q['signal'] + ('.' + q['ext'] if q['ext'] else '')] = (
+            q['negated'], ' + '.join(' '.join(t['literals']) for g in q['groups'] for t in g))
+    # The feedback is the sum, the value of P9 before its inversion.
+    want = {'P9': (1, '!P6 !P8 + P6 P8'), 'P30': (1, 'P35 + !P9')}
+    assert got == want, got
+    # Cell configuration and clocks the fits did not show.
+    for col, err in [(19, 'configuration'), (46, 'product clock')]:
+        d = dict(data)
+        d[128*col + control_row(4)] ^= 8
+        Path('xe.jed').write_bytes(image(part, d))
+        p = subprocess.run([tool, '--equations', 'xe.jed'], text=True, capture_output=True, timeout=15)
+        assert p.returncode == 2 and err in p.stderr, (col, p.stderr)
 
 
 if __name__ == '__main__':
@@ -342,6 +484,10 @@ if __name__ == '__main__':
             fast(tool)
             fast_inputs(tool)
             exports(tool)
+            toggles(tool)
+            dense(tool)
+            fast_pads(tool)
+            a36(tool)
             signature(tool)
         finally:
             os.chdir(previous)

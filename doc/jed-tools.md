@@ -1904,41 +1904,72 @@ device with `-d` for MAKEPRG or XACT 6.0.1 HPREP6 Intel HEX. Use
 unsupported logic. The signature (four bytes from MAKEJED, up to eight
 from XACT 6.0.1, where it is the design name) does not affect logic.
 
-Readback covers the fast function blocks: FB1 to FB4 of the XC7336,
-FB1 and FB2 of the other XC7300 parts. Each cell gives a sum of up to
-four products, optionally XORed with the first product, an output
-inversion, a D flip-flop on fast clock 0 or 1, a preset or reset
-product (preset only on the XC7354, XC7372 and XC73108), an output
-that is always enabled, buried or enabled by FOE0 or FOE1, and
-feedback through the universal interconnect matrix. A cell read back
-by its own block can see its inverted output. Buried cells become
-nodes named `FB<block>_<cell>`. Lines 12 to 23 of a fast block can
-read FastInput pins instead of the interconnect matrix (`.FI` in XACT
-6.0.1). The XC7354, XC7372 and XC73108 use the output inversion bit to
-select a fast input; their outputs are always inverted, as in every
-fit. Unverified fast input lines are rejected: the fifth line of the
-XC7318, XC7336 and XC7354 (the fitter keeps pin 1 as master reset),
-the first and last line of the XC7372 PC68 and every line of the
-XC7354 PC84.
+Readback covers every function block of the XC7318, XC7336, XC7354,
+XC7372 and XC73108, and the XC7236A in part (below). A fast block cell gives a sum of up to four
+products, an output inversion, a D or (XC7318, XC7336) toggle
+flip-flop on fast clock 0 or 1, a preset or reset product (preset only
+on the XC7354, XC7372 and XC73108), an output that is always enabled,
+buried or enabled by FOE0 or FOE1, and feedback through the universal
+interconnect matrix (UIM). A cell read back by its own block can see
+its inverted output. A cell can instead take its first product alone
+and lend its other four, with what it received, to the next cell
+(`.EXPORT`). Lines 12 to 23 of a fast block can read FastInput pins
+instead of the UIM (`.FI` in XACT 6.0.1). The XC7354, XC7372 and
+XC73108 use the output inversion bit to select a fast input; their
+fast outputs are always inverted, as in every fit.
 
-| Device | Package | Fast function blocks |
+A high-density cell combines two sums with its ALU: D1, its first four
+products less those used as controls plus up to four of the block's
+shared products, and D2, its fifth product plus up to eight shared
+products, of which the last three can be gated by the cell's own
+output (`.FBK`) or that of the cell before it (`.SHIFT`). Any of the
+16 functions of D1 and D2 is decoded; those of both sums use
+intermediate signals named `<cell>_D1` and `<cell>_D2`. The register
+takes fast clock 0 or 1 or a product clock, set and reset products and
+a power-up level (`.PRLD`); the output can be inverted after the
+register and enabled always, by FOE0 or FOE1 or by a product. Several
+sources ANDed on one UIM line (a UIM node) become an intermediate
+`UIM<block>_<line>`; the fitter inverts pads into such a line with a
+bit in the cell of the pad, for the FastInput pins in cells 1 to 6 of
+the third and fourth lanes, and for the fast block pads of the XC7354
+in the same cell of lanes 4 (FB1) and 5 (FB2); fast block pads of the
+XC7372 and XC73108 are outputs only. Buried cells become nodes named
+`FB<block>_<cell>`.
+
+Power-up follows the data sheet: fast block registers start high, or
+low under a reset product; high-density registers start at their
+preload level (low unless `.PRLD = VCC`). The MR pin is not modelled
+as a reset. On the XC7318, XC7336 and XC7354 PC44 it can be a logic
+input (`MRINPUT`), read on fast block line 16 or, on the XC7336,
+through the UIM.
+
+Rejected with a diagnostic: the arithmetic carry (`.ADD`), input
+registers and latches, an inverted pad whose polarity bit was not
+measured, unverified fast input lines (the fifth line while pin 1 is
+the master reset, the first and last line of the XC7372 PC68), pin 1
+as a logic input on the XC7354 PC68 and PC84, a local feedback read
+with the inversion bit set, products lent past the last cell or to an
+unused cell, and pads or routes not seen in the probe fits.
+
+The XC7236A has four high-density blocks with 21 UIM lines each. Its
+fits used only combinational cells or registers on the first two fast
+clocks, with outputs enabled always or by the FOE pin 32 and no shared
+products; other configurations are rejected.
+
+| Device | Package | Function blocks |
 | --- | --- | --- |
-| XC7318 | PC44 | FB1, FB2 |
-| XC7336 | PC44 | FB1 to FB4 |
-| XC7354 | PC44, PC68, PC84 | FB1, FB2 |
-| XC7372 | PC68, PC84 | FB1, FB2 |
-| XC73108 | PC84, PQ160, PG144, BG225 | FB1, FB2 |
-| XC7236A | PC44 | one cell of FB2 |
+| XC7318 | PC44 | FB1, FB2 (fast) |
+| XC7336 | PC44 | FB1 to FB4 (fast) |
+| XC7354 | PC44, PC68, PC84 | FB1, FB2 (fast), FB3 to FB6 |
+| XC7372 | PC68, PC84 | FB1, FB2 (fast), FB3 to FB8 |
+| XC73108 | PC84, PQ160, PG144, BG225 | FB1, FB2 (fast), FB3 to FB12 |
+| XC7236A | PC44 | FB1 to FB4 (high-density, combinational or fast clock) |
 
 The PG144 and BG225 vector numbers follow XACT's pin report order,
 the 144 positions of the three outer rings row by row. Use `ball` in
-graph JSON for the physical labels. High-density blocks, shared
-products, products lent to a neighbouring cell (also from a register
-whose XOR product is disconnected), several sources ANDed
-on one interconnect line and pads or routes not seen in the probe fits
-are rejected. Power-up state and the MR pin are not modelled. Portable
-exports omit placement, timing and the programmer signature. There is
-no native XEPLD fitter in LinCUPL.
+graph JSON for the physical labels. Portable exports omit placement,
+timing and the programmer signature. There is no native XEPLD fitter
+in LinCUPL.
 
 ### Altera MAX 7000
 
