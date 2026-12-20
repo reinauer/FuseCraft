@@ -4528,20 +4528,33 @@ design (the global clear with a product clear, data through the XOR
 input, inverted toggles), fitted and replayed the same way (120,000
 output samples each), shows six more (0207, 020c, 0215, 1149, 124d,
 1304) and three that were accepted on some families only: 0329 (AE),
-026d (S) and 032d (S and AE). Every family accepts these nine too. Of
-the other Quartus II settings, three stay on S and AE and six on S.
-MAX+PLUS II 10.2 S images of the max7 corpus used 29 settings that no
+026d (S) and 032d (S and AE). Every family accepts these nine too. Two
+more probe designs, fitted and replayed the same way, take the rest of
+the Quartus II 13.0 forms of the corpus: counters on either global
+clock with the global clear, toggles whose term is the complement of
+one product, registers that always toggle on a product clock with a
+clear and a preset or the global clear, D registers of one product or
+through the XOR input on a product clock, inverted and XOR sums on
+GCLK1 with the global clear, and registers on a constant clock that
+hold what their clear and preset gave them. They show twelve more
+(014d, 01bf, 01ef, 022f, 026b, 033f, 034d, 036d, 1240, 1243, 124a,
+134d) and three that were accepted on some families only: 006d and
+0169 (S) and 01af (S and AE), alike on all three families, so every
+family accepts these 15. Of the other Quartus II settings, two stay
+on S and AE and four on S.
+MAX+PLUS II 10.2 S images of the max7 corpus used 30 settings that no
 probe fit had shown: D and toggle registers on either global clock or a
 product clock with a product clear, a product preset, the global clear
-or a clock enable, plain, inverted or as direct products, and
-combinational sums with a shared expander in row 0. Control probes of
+or a clock enable, plain, inverted, through the XOR input or as direct
+products, and combinational sums with a shared expander in row 0.
+Control probes of
 those forms, fitted by MAX+PLUS II 10.2 to S, AE and B parts of 32 to
-512 cells and replayed against their designs, show all 29 alike on the
+512 cells and replayed against their designs, show all 30 alike on the
 three families, so every family accepts them.
 `max7fit` keeps to the settings of all three families on AE and B, and
 on S also to those of the earlier Quartus II S fits; it uses neither
-the ten GCLK1 settings nor the other 91 of the Quartus II probes, nor
-the 29 of the MAX+PLUS II corpus probes.
+the ten GCLK1 settings nor the other 103 of the Quartus II probes, nor
+the 30 of the MAX+PLUS II corpus probes.
 MAX+PLUS II 10.2 fits of control probes (both global clocks, inverted
 and product clocks, clock enable, global and product clear, product
 preset, toggle registers, the six global enables, parallel expanders,
@@ -4560,9 +4573,9 @@ use the second global clock as GCLK2 and as GCLK1 inverted, power up
 high, enable the last-LAB output through the second global enable and
 drive it as an open drain; an EPM7064SLC44 image enables it through
 the fifth position of the first enable selector, pin 11. The ten
-GCLK1 settings, the 106 of the Quartus II probes and the 29 of the
+GCLK1 settings, the 121 of the Quartus II probes and the 30 of the
 MAX+PLUS II corpus probes are decoded on all three families, and the
-three Quartus II settings of S and AE on EPM7032S and EPM7032AE and
+two Quartus II settings of S and AE on EPM7032S and EPM7032AE and
 refused on B. A toggle register with clock enable and a product preset (119f)
 runs a vector sequence on all three families. A chain of two shared expanders
 feeds a sum on all three families, and the 512-cell unused pad reads
