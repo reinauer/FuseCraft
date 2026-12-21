@@ -42,7 +42,9 @@ static void usage(FILE *fp)
             "  open_drain = a b  (PROPERTY only) these outputs drive low only\n"
             "  -usercode <hex>   the JTAG user code: up to 4 hex digits on S parts, 8 on\n"
             "                    AE and B (default erased: FFFF or FFFFFFFF)\n"
-            "  -nocheck          do not read the POF back\n");
+            "  -nocheck          do not read the POF back\n"
+            "  -bddnodes <n>     the most BDD nodes the mapping holds at once (default\n"
+            "                    8388608); logic that needs more fails the try it is in\n");
 }
 
 static int same(const char *a, const char *b)
@@ -148,6 +150,7 @@ typedef struct {
     int r;                  /* as max7_fit */
     int done;               /* net and fit hold something */
     int pad_choices;        /* XMapStats.pad_choices */
+    int too_large;          /* the mapping failed on logic too large to work with */
 } Run;
 
 /* the macrocell of a pin, for the mapping */
@@ -198,8 +201,19 @@ static int run_variant(const char *design, const char *part_name, const max7_par
     opt.density = variant & 1;
     /* S registers power up low (AE and B ones as set) */
     opt.init_low = part->order[7] == 'S';
+    /* logic too large to work with fails only this variant */
+    opt.quiet = 1;
     XMapStats st;
-    if (!xc95_map(net, &opt, &st)) return 0;
+    run->too_large = 0;
+    if (!xc95_map(net, &opt, &st)) {
+        if (!st.message[0]) return 0;
+        xnet_free(net);
+        memset(&run->fit, 0, sizeof(run->fit));
+        snprintf(run->fit.message, sizeof(run->fit.message), "%s", st.message);
+        run->r = 0;
+        run->too_large = 1;
+        return 1;
+    }
     run->pad_choices = st.pad_choices;
     run->done = 1;
     /* counted as inputs of their terms, the shared expanders change no
@@ -262,6 +276,7 @@ int main(int argc, char **argv)
 {
     const char *design = NULL, *part_name = NULL, *output = NULL, *jtag = NULL, *slew = NULL, *usercode = NULL;
     int check = 1;
+    unsigned long bdd_nodes = 8ul << 20;
     if (cli_version_option(argc, argv, "max7fit")) return 0;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -277,6 +292,13 @@ int main(int argc, char **argv)
             *to = argv[++i];
         } else if (!strcmp(a, "-nocheck")) {
             check = 0;
+        } else if (!strcmp(a, "-bddnodes") && i + 1 < argc) {
+            char *end;
+            bdd_nodes = strtoul(argv[++i], &end, 10);
+            if (*end || bdd_nodes < 1000) {
+                fprintf(stderr, "max7fit: -bddnodes takes a count of at least 1000\n");
+                return 2;
+            }
         } else if (a[0] == '-' && a[1]) {
             fprintf(stderr, "max7fit: unknown option %s\n", a);
             usage(stderr);
@@ -297,7 +319,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "max7fit: cannot read %s\n", design);
         return 2;
     }
-    xbdd_init(8u << 20);
+    xbdd_init(bdd_nodes);
     static XNet head;
     xnet_init(&head);
     head.prop_class = "altera";
@@ -413,7 +435,22 @@ int main(int argc, char **argv)
             if ((variant & 2) && runs[variant - 2].done && !runs[variant - 2].pad_choices) continue;
             /* once one fits, the others search their placement less */
             mo.quick = best && best->r > 0;
+            size_t held = xbdd_nodes();
             if (!run_variant(design, part_name, part, mo, variant, run)) return 2;
+            /* The BDD manager keeps the functions of the variants and
+             * passes before, which may need the same ones again; logic
+             * too large to work with in what they left is tried once
+             * more with the manager empty, where no run holds functions
+             * (and the covers of its functions go too). */
+            if (run->too_large && held > 2) {
+                int holds = 0;
+                for (int v = 0; v < VARIANTS; v++) holds |= runs[v].done;
+                if (!holds) {
+                    xc95_min_reset();
+                    xbdd_init(xbdd_node_limit());
+                    if (!run_variant(design, part_name, part, mo, variant, run)) return 2;
+                }
+            }
             numbered |= run->fit.numbered > 0;
             useful |= run->fit.late_useful > 0;
             if (!best || (run->r > 0 && (best->r <= 0 || run->fit.cells < best->fit.cells ||

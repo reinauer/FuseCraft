@@ -1956,6 +1956,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/max7fit_numbered.py"
             "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(max7fit_numbered PROPERTIES TIMEOUT 600)
+    add_test(NAME max7fit_bdd_nodes
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/max7fit_bdd_nodes.py"
+            "$<TARGET_FILE_DIR:cupl>")
+    set_tests_properties(max7fit_bdd_nodes PROPERTIES TIMEOUT 300)
     add_test(NAME max7fit_expander_chain
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/max7fit_expander_chain.py"
             "$<TARGET_FILE_DIR:cupl>")
