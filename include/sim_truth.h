@@ -34,6 +34,9 @@ typedef struct {
     /* Set on failure when the map is admitted but its used inputs exceed
      * the limit: only the size of the table prevented it. */
     int input_limit;
+    /* Set on failure when this reader cannot decode the map at all (a
+     * POF, or a device that only the sequential reader decodes). */
+    int unreadable;
 } sim_truth_t;
 
 /* Return 1 with a complete table, or 0 with a reason. No adjacent .pld or

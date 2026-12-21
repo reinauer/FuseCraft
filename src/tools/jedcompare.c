@@ -26,6 +26,9 @@ static void usage(FILE *out)
                  "Prove physical pin equivalence of two JEDEC files.\n"
                  "Uses the same JEDEC device decoders and simulation model as csim -f.\n"
                  "The default checks every combinational binary input and output enable (0/1/Z).\n"
+                 "Maps that only the sequential reader decodes (POF files, and devices such as\n"
+                 "MAX 7000, ispLSI or XC7300) are read as --sequential reads them and proven by\n"
+                 "input cubes, as --wide does, whatever the number of inputs.\n"
                  "--sequential explores all reachable paired states from configured power-up.\n"
                  "Sequential mode includes physical output feedback and prints shortest input traces.\n"
                  "--registers proves equivalence from power-up for any number of inputs by\n"
@@ -177,7 +180,7 @@ int main(int argc, char **argv)
     jed_sample_t sample = {0, JED_SAMPLE_DEFAULT_LENGTH, 1, 0};
     int sequential = 0, sequential_limits = 0, list_state = 0, sample_options = 0, registers = 0;
     int wide = 0;
-    int limited = 0, match_unknown = 0;
+    int limited = 0, match_unknown = 0, built[2] = {0, 0};
     int npaths = 0, options = 1, result = 2;
 
     memset(&ignore, 0, sizeof(ignore));
@@ -293,6 +296,15 @@ int main(int argc, char **argv)
         unsigned flags = ignore.count ? SIM_TRUTH_ALLOW_UNKNOWN : 0;
         if (!sim_jed_truth_ex(paths[i], library, device_name, max_inputs, flags,
                               &tables[i], error, sizeof(error))) {
+            /* A map the truth tables cannot read at all (a POF, or a
+             * device only the sequential reader decodes) is read as
+             * --sequential and --registers read it: both maps are then
+             * proven by input cubes. */
+            if (tables[i].unreadable) {
+                result = jedcompare_wide_combinational(paths, library, device_name, &ignore,
+                                                       &sample, 1, 1);
+                goto done;
+            }
             /* Only a table too large to build may be sampled or split
              * into input cubes instead. */
             if ((sample.count || wide) && tables[i].input_limit) {
@@ -305,6 +317,10 @@ int main(int argc, char **argv)
             fprintf(stderr, "jedcompare: inconclusive: %s: %s\n", paths[i], error);
             goto done;
         }
+        built[i] = 1;
+    }
+    for (int i = 0; i < 2; i++) {
+        if (!built[i]) continue;
         if (ignore.count && unknown_output(paths[i], &tables[i], &ignore)) goto done;
         printf("%s: %s, %u used inputs, %u outputs\n", paths[i], tables[i].device,
                tables[i].ninputs, tables[i].noutputs);
@@ -315,7 +331,7 @@ int main(int argc, char **argv)
     }
     if (wide) {
         result = jedcompare_wide_combinational(paths, library, device_name, &ignore, &sample,
-                                               limited);
+                                               limited, 0);
         goto done;
     }
     /* compare() has checked and reported the interface unless a table
