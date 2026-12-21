@@ -6,7 +6,9 @@ feedback hold their level, matched latches prove equal, a latch that
 behaves differently gives a real counterexample, a loop without a
 settled level is reported as an oscillation, and a difference that
 depends on the order in which two cells of a loop switch is reported as
-a race, not as a difference."""
+a race, not as a difference. Two fits of one latch that each map cuts at
+another cell still prove equal, cut again at the cells of the same
+names."""
 import os
 from pathlib import Path
 import re
@@ -39,6 +41,18 @@ NOR = ('Name nor; Device epm7032splcc44;\n'
 ONE = ('Name one; Device epm7032splcc44;\n'
        'Pin 4 = s; Pin 5 = r; Pin 8 = y; Pin 9 = z;\n'
        'Pinnode = qb;\nqb = !r & s # !r & qb;\ny = !s & !qb;\nz = qb;\n')
+
+# A latch of two cells, qa (LC2) and qb (LC1), with e = x # w on a pin.
+# Where qb reads qa in two terms, the map is cut at qa, the net the loop
+# reads most; where qb reads it once, through e, at the lower cell, qb.
+CUT = ('Name cut; Device epm7032splcc44;\n'
+       'Pin 4 = d; Pin 5 = g; Pin 6 = x; Pin 8 = w; Pin 9 = y; Pin 11 = z; Pin 12 = e;\n'
+       'Pinnode 45 = qb; Pinnode 46 = qa;\n'
+       'qa = d & g # qb & !g;\ny = qa; z = qb; e = x # w;\n')
+CUT_TERMS = CUT + 'qb = qa & x # qa & w;\n'
+CUT_PIN = CUT + 'qb = qa & e;\n'
+# ... and one that lets go of the level while d is low.
+CUT_OTHER = CUT + 'qb = qa & e & d;\n'
 
 
 def main():
@@ -148,6 +162,18 @@ def main():
         # difference either.
         out = compare('--sequential', '--sample', '200', nor, one, code=None)
         assert 'Not equivalent' not in out, out
+
+        # The two maps cut the latch at different cells, whose held
+        # levels do not pair; cut again at the cell of the left map's
+        # cut, the right one proves equal, either way round.
+        terms, pin_e, other = fit('terms', CUT_TERMS), fit('pin e', CUT_PIN), fit('other', CUT_OTHER)
+        for left, right in ((terms, pin_e), (pin_e, terms)):
+            out = compare('--registers', left, right)
+            assert re.search(r'Equivalent from power-up: 3 outputs, .*held loop levels 1 and 1',
+                             out), out
+        # A latch that behaves differently is not proven.
+        out = compare('--registers', terms, other, code=2)
+        assert 'P9 is not proven: the registers it reads do not match' in out, out
 
         # Maps without loops keep their storage and verdicts.
         assert '(no storage)' in compare('--list-state', open_)
