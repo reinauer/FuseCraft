@@ -2506,6 +2506,7 @@ family of the map selects the target:
 | ispLSI 1000, 1000E, 1048C, 2000, 2000A, 2000E, 2000VE, 2000VL | ispLEVER Classic 2.1, ABEL with an `.xpn` pin file |
 | XC7318, XC7336, XC7354 (PC44, PC68), XC7372, XC73108 | XACT 6.0.1, PLUSASM with the pins locked in the source and a VMF for XACT 5.0 |
 | GAL, PAL and other maps that export as native CUPL | CUPL, compiled by `cupl -jxm1` and checked by `csim -f` with test vectors |
+| GAL16V8, GAL20V8, GAL22V10, PAL22V10 and the small combinational PALs with `--format=verilog` or `--format=vhdl` | LinCUPL Verilog or VHDL with a `.pins` file, compiled by `cupl -j --top recovered` and checked by `csim -f` with test vectors |
 | any other (FLASH370, Ultra37000, XC7354 PC84, XC7236A, CoolRunner-II, ATF150x BE) | refused; export HDL with `--equations --format=vhdl --profile=portable` |
 
 In the IDE, **File > New Project from JED/POF** runs this command, then
@@ -2726,6 +2727,63 @@ changed.
 
 cupl writes no G field, so a secured original is reported as not
 carried.
+
+#### Verilog and VHDL
+
+```sh
+jedsim --project recovered --format=verilog design.jed
+cd recovered
+cupl -j --top recovered --pins recovered.pins g22v10 recovered.v
+csim -f recovered
+jedcompare --sequential original.jed recovered.jed
+```
+
+With `--format=verilog` or `--format=vhdl`, a GAL16V8, GAL20V8,
+GAL22V10, PAL22V10 or small combinational PAL map (PAL10L8 to PAL20P2,
+the devices of [Verilog designs](verilog.md#device-support)) becomes a
+project for LinCUPL's own Verilog or VHDL front end instead:
+`recovered.v` or `recovered.vhd`, a module or entity `recovered` with a
+port for each used pin, `recovered.pins` with the pin of each port, and
+`recovered.si`. `validate.py` compiles them with `cupl -j --top
+recovered --pins recovered.pins DEVICE` and checks the result with the
+vectors and `jedcompare` as for a CUPL project. Without `--format`, or
+with `--format=cupl`, the map is still a CUPL project.
+
+The ports are named after their pins (`P23`, or `P23_name` with a pin
+name of the map), and the vectors name the package pins, so `csim -f`
+checks them without the source. The source states the logic of the map
+as gates and registers, with the asynchronous reset, the synchronous
+preset of the GAL22V10 and each output enable; the power-up state is
+that of the device. Where the original drives a pin from the complement
+of a register, `cupl --top` keeps the register in the macrocell of that
+pin with an active-low output, as the original has it.
+
+A combinational output that other logic reads is an `inout` port, and
+the readers read the pin, as the GAL does: an output enable of one
+product term that reads another output then still fits, where the logic
+behind that output would not. On a GAL16V8 or GAL20V8 the registered
+outputs are enabled by the active-low output enable pin (pin 11 or 13)
+even where the map does not name it. A loop through the pin of an output
+that can be disabled is pad feedback and is kept.
+
+cupl writes no PartNo for an HDL design, so a signature of the original
+is reported as not carried, besides the device options that are not.
+
+jedsim refuses, with the reason, the maps that `cupl --top` cannot
+express:
+
+- devices without a Verilog or VHDL mapping, such as PAL16L8, PAL16R8,
+  GAL18V10, ATF750C or ATF2500 (omit `--format` for a CUPL project where
+  the map has one);
+- a combinational loop, such as a latch of two cross-coupled outputs,
+  since the front ends reject combinational cycles;
+- on a GAL16V8 or GAL20V8 in registered mode, a registered output whose
+  data is a constant or its own state: without the power-up level,
+  which `cupl --top` does not take, synthesis turns the register into a
+  constant, and the combinational output that remains cannot share the
+  output enable pin of the registered outputs;
+- latches, dual-edge registers, an asynchronous preset and open-drain
+  outputs, which no supported GAL has but the decoder could report.
 
 ### Recovering a Xilinx ISE project
 

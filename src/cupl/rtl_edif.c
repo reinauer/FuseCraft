@@ -28,13 +28,18 @@ typedef struct {
 } Reg;
 
 typedef struct {
-    int driver, visit, pin, internal, readers;
+    int driver, visit, pin, internal, readers, negated;
     EdFrame *frame;
     EdTop *input, *output, *bound;
     const Gate *gate;
     Reg reg;
     const char *symbol, *expression, *enable, *reset, *preset, *clock;
     EdWire *folded;
+    /* The level of an always-enabled bidirectional pin that this gate
+     * drives through a buffer or inverter: what its other readers read. */
+    const char *alias;
+    EdFrame *alias_frame;
+    EdWire *alias_port;
 } Wire;
 
 typedef struct {
@@ -361,8 +366,10 @@ static void drivers(Lower *l)
         Wire *w = info(l, output_wire);
         if (w->driver && !(w->driver == D_PORT && w->input->direction == ED_INOUT))
             ed_error(r, f->node, "multiple drivers at '%s'", f->name);
-        if (w->input && (w->input->direction != ED_INOUT ||
-                        !g || strcmp(g->model, "$_TBUF_")))
+        /* A gate other than a tristate buffer drives an always-enabled
+         * bidirectional pin, whose readers read the pad (combinational
+         * feedback through the pin). */
+        if (w->input && (w->input->direction != ED_INOUT || !g))
             ed_error(r, f->node, "bidirectional signal requires a tristate driver");
         w->driver = is_reg ? D_REG : !strcmp(g->model, "$_TBUF_") ? D_TBUF : D_GATE;
         w->frame = f;
@@ -411,10 +418,71 @@ static Wire *source(Lower *l, EdWire *wire, int *negative)
     return NULL;
 }
 
+/* The register whose complement w is (an inverter reading its Q), or
+ * NULL. */
+static Wire *complement_of(Lower *l, Wire *w)
+{
+    if (w->driver != D_GATE || strcmp(w->gate->model, "$_NOT_")) return NULL;
+    Wire *q = info(l, cell_pin(l, w->frame, "A", ED_INPUT));
+    return q->driver == D_REG ? q : NULL;
+}
+
+/* Whether the tristate buffer w may hold the register it complements:
+ * on a device whose registered outputs share the active-low enable pin,
+ * only a buffer enabled by that pin does; another output that copies
+ * the complement is a combinational output with its own enable. */
+static int register_enable(Lower *l, Wire *w)
+{
+    if (!(l->device->flags & RTL_SHARED_ENABLE)) return 1;
+    int negative = 0;
+    Wire *en = source(l, cell_pin(l, w->frame, "E", ED_INPUT), &negative);
+    return en && en->input && en->driver == D_PORT && negative && en->input->pin == l->device->enable_pin;
+}
+
+/* An output that is the complement of a register: the register takes
+ * the output's macrocell with an active-low pin (PIN n = !q), as a CUPL
+ * design writes it, instead of a buried macrocell of its own. Its reset
+ * and power-up levels are those of the register, so the pin shows their
+ * complement as the inverter did. */
+static void bind_complements(Lower *l)
+{
+    if (l->device->flags & RTL_FITTER) return;
+    /* Outputs with an enable first: where an always-enabled output also
+     * reads the complement, the register belongs to the enabled one. */
+    for (int pass = 0; pass < 2; pass++)
+    for (EdTop *p = l->reader.ports; p; p = p->next) {
+        if (p->direction == ED_INPUT) continue;
+        Wire *w = info(l, p->wire), *q = NULL;
+        if ((w->driver == D_TBUF) != !pass) continue;
+        if (w->driver == D_TBUF) {
+            if ((w->input && w->readers) || !register_enable(l, w)) continue;
+            EdWire *a = cell_pin(l, w->frame, "A", ED_INPUT);
+            q = complement_of(l, info(l, a));
+            if (!q || q->output || q->bound) continue;
+            q->folded = p->wire;
+            w->folded = a;
+        } else {
+            q = complement_of(l, w);
+            if (!q || q->output || q->bound || w->input) continue;
+        }
+        q->bound = p;
+        q->negated = 1;
+    }
+}
+
+/* The register bound to port p with an active-low pin, or NULL. */
+static Wire *negated_register(Lower *l, EdTop *p)
+{
+    for (int i = 1; i <= l->reader.nwires; i++)
+        if (l->wires[i].driver == D_REG && l->wires[i].negated && l->wires[i].bound == p) return &l->wires[i];
+    return NULL;
+}
+
 static void bind_registers(Lower *l)
 {
     EdRead *r = &l->reader;
     int internal_count = 0;
+    bind_complements(l);
     for (int i = 1; i <= r->nwires; i++) {
         Wire *w = &l->wires[i];
         if (w->driver != D_TBUF) continue;
@@ -503,8 +571,37 @@ static void visit(Lower *l, EdWire *wire, unsigned depth)
 static const char *input(Lower *l, EdFrame *f, const char *pin)
 {
     EdWire *wire = cell_pin(l, f, pin, ED_INPUT);
+    Wire *w = info(l, wire);
+    if (w->alias && f != w->alias_frame) {
+        visit(l, w->alias_port, 0);
+        return w->alias;
+    }
     visit(l, wire, 0);
-    return info(l, wire)->symbol;
+    return w->symbol;
+}
+
+/* An always-enabled bidirectional pin driven by a copy or the complement
+ * of a gate: the other readers of the gate read the pad instead, as a
+ * GAL reads a combinational output through its pin. Synthesis cancels
+ * the inversion of such a pin that the source reads (!p of p = !x reads
+ * x), which would expand the logic of x where the pin, a single product
+ * term, fits. */
+static void feedback_aliases(Lower *l)
+{
+    if (l->device->flags & RTL_FITTER) return;
+    for (EdTop *p = l->reader.ports; p; p = p->next) {
+        if (p->direction != ED_INOUT) continue;
+        Wire *w = info(l, p->wire);
+        if (w->input != p || w->driver != D_GATE) continue;
+        int negative = !strcmp(w->gate->model, "$_NOT_");
+        if (!negative && strcmp(w->gate->model, "$_BUF_")) continue;
+        EdWire *a = cell_pin(l, w->frame, "A", ED_INPUT);
+        Wire *x = info(l, a);
+        if (x->driver != D_GATE || x->alias || x->input) continue;
+        x->alias = negative ? format(l, "!(%s)", p->mapped) : p->mapped;
+        x->alias_frame = w->frame;
+        x->alias_port = p->wire;
+    }
 }
 
 static const char *inverted(Lower *l, const char *s, int negative)
@@ -629,7 +726,7 @@ static void equations(Lower *l, const char *design)
                  "Company;\nAssembly;\nLocation;\nDevice %s;\n\n",
             design, l->device->name);
     for (EdTop *p = l->reader.ports; p; p = p->next)
-        fprintf(out, "PIN %d = %s;\n", p->pin, p->mapped);
+        fprintf(out, "PIN %d = %s%s;\n", p->pin, negated_register(l, p) ? "!" : "", p->mapped);
     for (int i = 1; i <= l->reader.nwires; i++) {
         Wire *w = &l->wires[i];
         if (w->driver == D_REG && w->internal) {
@@ -658,6 +755,7 @@ static void equations(Lower *l, const char *design)
         if (p->direction == ED_INPUT) continue;
         Wire *w = info(l, p->wire);
         if (w->driver == D_REG && w->bound == p) continue;
+        if (negated_register(l, p)) continue;
         if (w->driver == D_TBUF) {
             Wire *data = info(l, cell_pin(l, w->frame, "A", ED_INPUT));
             if (w->folded && data->bound == p) continue;
@@ -743,6 +841,7 @@ int rtl_edif_to_cupl(const char *edif_path, const char *pins_path,
         library(l, library_path, device);
         constraints(l, pins_path);
         drivers(l);
+        feedback_aliases(l);
         bind_registers(l);
         controls(l);
         for (EdTop *p = l->reader.ports; p; p = p->next) {
@@ -753,6 +852,12 @@ int rtl_edif_to_cupl(const char *edif_path, const char *pins_path,
                     ed_error(&l->reader, p->node, "pin %d has no output enable", p->pin);
                 visit(l, cell_pin(l, w->frame, "A", ED_INPUT), 0);
                 if (!w->folded) w->enable = input(l, w->frame, "E");
+            } else if (w->input == p && w->driver == D_GATE) {
+                /* The logic of an always-enabled bidirectional pin: its
+                 * equation is the pin's, and its readers read the pad. */
+                for (unsigned i = 0; i < 5 && w->gate->inputs[i]; i++)
+                    visit(l, cell_pin(l, w->frame, w->gate->inputs[i], ED_INPUT), 1);
+                w->visit = 2;
             } else visit(l, p->wire, 0);
         }
         /* Evaluate only reachable combinational logic. Control-only clock

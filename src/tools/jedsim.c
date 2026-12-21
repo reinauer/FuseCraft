@@ -78,7 +78,9 @@ static void usage(FILE *out)
                  "--devices lists decoder models. --formats FILE checks the selected image.\n"
                  "--project DIR writes an editable project for the family of the map:\n"
                  "  ATF150x AS, MAX 7000, ispMACH 4000, GAL and PAL maps become CUPL\n"
-                 "  projects (GAL and PAL with test vectors), XC9500 maps Xilinx ISE\n"
+                 "  projects (GAL and PAL with test vectors; GAL16V8, GAL20V8, GAL22V10,\n"
+                 "  PAL22V10 and the small combinational PALs with --format=verilog or\n"
+                 "  vhdl LinCUPL Verilog or VHDL projects), XC9500 maps Xilinx ISE\n"
                  "  projects (VHDL, or Verilog with --format=verilog). MAX 7000 parts\n"
                  "  without a CUPL entry, or with --format=vhdl or verilog, become\n"
                  "  Quartus II 13.0 projects. MAX 5000 and MAX 9000 maps, and MAX 7000\n"
@@ -836,6 +838,10 @@ static int write_project(const char *project, const char *path, const char *libr
     } else if (!strcmp(family, "atf150x-be")) {
         fprintf(stderr, "jedsim: %s: ATF150x BE projects need a BE fitter profile\n", path);
         return EXIT_ERROR;
+    } else if (target && (vhdl || verilog) && sim_hdl_model(decoded)) {
+        /* A GAL or PAL that cupl --top maps: a LinCUPL Verilog or VHDL
+         * project. */
+        ok = sim_hdl_project(project, path, library, device, flags, pins, vhdl, &env, message, sizeof(message));
     } else {
         /* A GAL, PAL or other PLD: a CUPL project if its map exports as
          * native CUPL. */
@@ -853,8 +859,14 @@ static int write_project(const char *project, const char *path, const char *libr
             return validate ? run_validation(project, tools) : 0;
         }
         if (!native || (target && strcmp(target, "cupl"))) {
-            if (native)
-                fprintf(stderr, "jedsim: %s: a %s project is a CUPL project; omit --format\n", path, decoded);
+            if (native && (vhdl || verilog))
+                fprintf(stderr, "jedsim: %s: %s has no LinCUPL Verilog or VHDL mapping (cupl --top maps "
+                                "GAL16V8, GAL20V8, GAL22V10, PAL22V10 and the small combinational PALs, "
+                                "PAL10L8 to PAL20P2); omit --format for a CUPL project\n", path, decoded);
+            else if (native)
+                fprintf(stderr, "jedsim: %s: a %s project is a CUPL project, or for a GAL or PAL that "
+                                "cupl --top maps a Verilog or VHDL project; omit --format or use "
+                                "--format=verilog or --format=vhdl\n", path, decoded);
             else
                 fprintf(stderr, "jedsim: %s: no project target for %s%s%s; export HDL with "
                                 "--equations --format=vhdl --profile=portable\n", path,

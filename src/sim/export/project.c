@@ -612,6 +612,94 @@ done:
     return ok;
 }
 
+/* ---- GAL and PAL: a LinCUPL Verilog or VHDL project ---- */
+
+int sim_hdl_project(const char *dest, const char *path, const char *library,
+                    const char *device, unsigned flags, const char *pins, int vhdl,
+                    const sim_project_env_t *env, char *error, size_t size)
+{
+    const char *source = vhdl ? "recovered.vhd" : "recovered.v";
+    static const char *const simulate[] = {"csim", "{library}", "-f", "recovered", NULL};
+    char target[48] = "", command[160], lost[512], why[256] = "", vectors_note[300] = "";
+    char signature_note[96] = "";
+    stage_t stage;
+    sim_options_t options;
+    sim_equations_t e;
+    eq_metadata_t meta = {0};
+    const char *original = NULL;
+    int ok = 0, vectors = 0;
+    if (size) *error = '\0';
+    if (!*dest || !access(dest, F_OK)) {
+        snprintf(error, size, "project needs a new directory");
+        return 0;
+    }
+    if (!sim_load_options(path, library, device, flags, &options, error, size)) return 0;
+    snprintf(options.family, sizeof(options.family), "pld");
+    if (!stage_open(&stage, dest, error, size)) {
+        sim_options_free(&options);
+        return 0;
+    }
+    const char *hdl_path = stage_file(&stage, source), *pins_path = stage_file(&stage, "recovered.pins");
+    FILE *hdl = fopen(hdl_path, "wb"), *constraints = fopen(pins_path, "wb");
+    if (!hdl || !constraints) snprintf(error, size, "cannot write project %s", dest);
+    else ok = sim_lincupl_hdl_sources(hdl, constraints, path, library, device, flags, pins, vhdl,
+                                      target, sizeof(target), error, size);
+    if (hdl && fclose(hdl)) ok = 0;
+    if (constraints && fclose(constraints)) ok = 0;
+    /* cupl writes no G field: an unsecured map is rebuilt as it was. */
+    if (option_is(&options, "security", "off")) carry(&options, "security");
+    /* Test vectors with the levels of the original. The HDL names its
+     * ports after the pins, so the vectors name the package pins (P1,
+     * P2, ...), which csim -f takes without the source. */
+    int loaded = ok && sim_load_export(NULL, path, library, device, flags, &e, NULL, &meta, error, size);
+    if (ok && !loaded) ok = 0;
+    if (loaded) {
+        for (unsigned i = 0; i < e.nsignals; i++) {
+            sim_eq_signal_t *sig = &e.signals[i];
+            if (sig->role == SIM_EQ_NODE || sig->role == SIM_EQ_INTERMEDIATE || !sig->pin ||
+                sig->pin > e.npins) continue;
+            snprintf(sig->name, sizeof(sig->name), "P%u", sig->pin);
+            sig->low = 0;
+        }
+        snprintf(e.device, sizeof(e.device), "%s", target);
+        const char *si_path = stage_file(&stage, "recovered.si");
+        FILE *si = si_path ? fopen(si_path, "wb") : NULL;
+        const char *partno = !meta.signature[0] ? "00" : meta.printable ? meta.partno : "";
+        vectors = si && sim_write_vectors(si, path, library, device, flags, &e, partno, why, sizeof(why));
+        if (si && (ferror(si) || fclose(si))) vectors = 0;
+        if (!vectors) {
+            if (si_path) remove(si_path);
+            snprintf(vectors_note, sizeof(vectors_note), "No test vectors: %s", *why ? why : "cannot write recovered.si");
+        }
+        /* cupl --top takes no PartNo: the user signature is not rebuilt. */
+        if (meta.signature[0] && strspn(meta.signature, "0") != strlen(meta.signature))
+            snprintf(signature_note, sizeof(signature_note), "Not carried over: the signature %s%s%s%s",
+                     meta.signature, meta.printable ? " (" : "", meta.printable ? meta.partno : "",
+                     meta.printable ? ")" : "");
+        free(meta.labels);
+        sim_equations_free(&e);
+    }
+    snprintf(command, sizeof(command), "cupl -j --top recovered --pins recovered.pins %s %s", target, source);
+    const char *compile[] = {"cupl", "{library}", "-j", "--top", "recovered", "--pins", "recovered.pins",
+                             target, source, NULL};
+    manifest_t m = {
+        .device = target, .target = vhdl ? "vhdl" : "verilog", .tool = "LinCUPL", .source = source,
+        .constraints = "recovered.pins", .decoder = device && *device ? device : NULL, .profile = "native",
+        .command = command, .output = "recovered.jed",
+        .steps = {compile, vectors ? simulate : NULL},
+        .preserved = {"digital logic", "pin assignments", "device options"},
+        .warnings = {"Check timing separately", *vectors_note ? vectors_note : NULL}
+    };
+    if (*signature_note) m.warnings[*vectors_note ? 2 : 1] = signature_note;
+    lost_options(&m, &options, lost, sizeof(lost));
+    if (ok) ok = copy_original(&stage, path, &original);
+    m.original = original;
+    if (ok) ok = write_script(&stage) && write_manifest(&stage, &m, &options, env);
+    ok = stage_close(&stage, dest, ok, error, size);
+    sim_options_free(&options);
+    return ok;
+}
+
 /* ---- XC9500: a Xilinx ISE project ---- */
 
 /* "XC9536-15-PC44" names TARGET ("xc9536pc44") with a speed grade.

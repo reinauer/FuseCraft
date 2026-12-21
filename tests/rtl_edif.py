@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Exercise native gate lowering and reject unrepresentable hardware."""
 import json
+import re
 from pathlib import Path
 import subprocess
 import struct
@@ -158,15 +159,25 @@ def main():
             error='unsupported asynchronous reset')
         source, mapping = run(registered,
             [('$_DFF_P_', {'C': 'clk', 'D': 'd', 'Q': 'state'}),
-             ('$_NOT_', {'A': 'state', 'Y': 'q'})])
+             ('$_AND_', {'A': 'state', 'B': 'd', 'Y': 'q'})])
         internal = [s for s in mapping['signals'] if s['internal']]
         assert len(internal) == 1 and internal[0]['pin'] not in (1, 2, 14)
         assert '.oe = \'b\'0;' in source
         source, mapping = run(registered,
             [('$_DFF_P_', {'C': 'clk', 'D': 'd', 'Q': 'state'}),
-             ('$_NOT_', {'A': 'state', 'Y': 'q'})], device='g16v8')
+             ('$_AND_', {'A': 'state', 'B': 'd', 'Y': 'q'})], device='g16v8')
         assert [s for s in mapping['signals'] if s['internal']][0]['direction'] == 'output'
         assert '.oe = \'b\'0;' not in source
+        # The complement of a register takes the register into the
+        # macrocell of its pin, active low, on both architectures.
+        for device in ('g22v10', 'g16v8'):
+            source, mapping = run(registered,
+                [('$_DFF_P_', {'C': 'clk', 'D': 'd', 'Q': 'state'}),
+                 ('$_NOT_', {'A': 'state', 'Y': 'q'})], device=device)
+            assert not [s for s in mapping['signals'] if s['internal']], mapping
+            assert re.search(r'(?m)^PIN 14 = !(\w+);$', source), source
+            symbol = re.search(r'(?m)^PIN 14 = !(\w+);$', source).group(1)
+            assert f'{symbol}.d = ' in source and f'\n{symbol} = ' not in source, source
         # Reading a bidirectional combinational port must read the pad,
         # including when its own driver is disabled, not substitute A.
         bidirectional = [('a', 'INPUT', 2), ('en', 'INPUT', 3),
