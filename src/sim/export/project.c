@@ -1685,6 +1685,19 @@ static int lc4k_lct(FILE *out, const sim_equations_t *e, sim_options_t *o, const
         for (unsigned g = 0; g < e->equations[i].ngroups; g++)
             if (e->equations[i].group[g].nterms > widest) widest = e->equations[i].group[g].nterms;
     if (widest > 16) fputs("Max_PTerm_Split = 16;\n", out);
+    /* A map that uses the XOR of a cell: the ABEL declares those signals
+     * 'xor', and D/T synthesis is turned off, so that every register
+     * keeps the type and the XOR of the map. With D/T synthesis on,
+     * ispLEVER still made T flip-flops of 11 of the 32 XOR registers of
+     * a reference counter, and the 224 product terms instead of 160 did
+     * not fit under the pin locks. */
+    int xor_cell = 0;
+    for (unsigned i = 0; i < e->nequations; i++) {
+        const char *x = e->equations[i].ext;
+        if (e->equations[i].ngroups == 2 && (!*x || !strcmp(x, "d") || !strcmp(x, "l") || !strcmp(x, "t")))
+            xor_cell = 1;
+    }
+    if (xor_cell) fputs("DT_Synthesis = No;\n", out);
     fprintf(out, "Zero_hold_time = %s;\n", option_is(o, "zero-hold", "on") ? "Yes" : "No");
     carry(o, "zero-hold");
     if (sim_option_find(o, "security")) {

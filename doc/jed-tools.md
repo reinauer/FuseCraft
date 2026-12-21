@@ -2988,7 +2988,9 @@ projects too:
   map stay nodes, so each block needs no more inputs and product terms
   than in the original placement; a map with a sum of more than 16
   product terms also lets the fitter split sums at 16 terms, so that
-  part of a wide sum can move to a block with room), the zero hold time and security
+  part of a wide sum can move to a block with room; a map that uses the
+  XOR of a cell turns D/T synthesis off, so that each register keeps
+  its type and its XOR), the zero hold time and security
   (`[Global Constraints]`), a location for each used pin (a pin number,
   or a ball on the grid arrays), the power-up level of each register
   (`[Register Powerup]`), the termination (`[Pullup]`, of all pins, or

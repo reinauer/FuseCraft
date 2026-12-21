@@ -265,6 +265,10 @@ y = DOWN;
     xor = re.findall(r"(?m)^  (\w+) pin istype 'reg,buffer,xor';$", abl)
     check(len(xor) == 1 and len(re.findall(r"(?m)^  \w+ pin istype 'reg,buffer';$", abl)) == 3, abl)
     check(re.search(r'(?m)^  %s := \(' % xor[0], abl) and re.search(r'(?m)^ +\$ \(', abl), abl)
+    # ... and its project keeps the D register: D/T synthesis off.
+    check('DT_Synthesis = No;' in section((dest / 'recovered.lct').read_text(), 'Global Constraints'), dest)
+    dest, manifest = t.project(jed, 'counter-plain')
+    check('DT_Synthesis' not in (dest / 'recovered.lct').read_text(), dest)
 
     # The ZE oscillator and timer: an OSCTIMER instance with the divider of
     # the map, its inputs driven by the map or held at 0.
