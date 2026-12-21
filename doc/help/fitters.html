@@ -531,6 +531,10 @@ node) of the design gives a warning.  Several statements of one list
 property add up.  Run by hand, <tt>max7fit design.pla -jtag off -slew slow -usercode A5C3</tt> does the
 same and wins over the property (<tt>-slew</tt> also over <tt>output_fast</tt>); <tt>-p EPM7128SLC84-15</tt> names the part
 (with a speed grade, which goes into the POF), <tt>-o</tt> the POF.
+<tt>-bddnodes 2000000</tt> limits the BDD nodes the mapping holds (8388608
+by default): logic that needs more fails the try it is in, after once more
+with the nodes of the tries before cleared, and the fitter goes on with
+the next.
 <tt>-p</tt> also names the MAX 7000AE and 7000B parts
 (<tt>epm7032aeplcc44</tt>, <tt>epm7064btqfp100</tt>, <tt>EPM7128AETC144-5</tt>,
 <tt>EPM7256BFC256-5</tt> and the other packages of the jedsim reader), the
