@@ -2957,7 +2957,10 @@ projects too:
   every read inverted, its reset and preset swapped and its power-up
   level inverted. A T input behind the inverter of the cell (`!q.t` in
   `jedsim --equations`) is written as the complement of its sum,
-  `q.T = !(...)`. A ZE map that uses the oscillator or the timer gets an
+  `q.T = !(...)`. A signal whose equation uses the XOR of its cell (two
+  sums joined by `$`) is declared `'xor'`: without it ispLEVER's D/T
+  synthesis may merge the two sums, which can take twice the product
+  terms of the map and then not fit under its pin locks. A ZE map that uses the oscillator or the timer gets an
   instance of ispLEVER's `OSCTIMER` macro (declared `external`, so that
   the linker keeps it as the primitive) with the timer divider of the
   map (`XLAT_OSCTIMER(..., 1048576)`); the equations read its `OSCOUT`

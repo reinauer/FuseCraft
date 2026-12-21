@@ -27,7 +27,8 @@
  * and every register 'buffer', since an ispMACH 4000 cell has no inverter
  * after its register; a complemented T, J, K, S or R equation (the
  * inverter before the input) is written as the complement of its sum,
- * q.T = !(...). The ispMACH 4000ZE oscillator and timer (the nodes
+ * q.T = !(...); a signal whose equation uses the XOR of the cell is
+ * declared 'xor', so that the compiler keeps the XOR. The ispMACH 4000ZE oscillator and timer (the nodes
  * OSCOUT, TIMEROUT, DYNOSCDIS and TIMERRES of the decoder) become an
  * instance of ispLEVER's OSCTIMER macro, declared EXTERNAL so that the
  * linker keeps it as the primitive, with the timer divider of the map:
@@ -279,6 +280,19 @@ static int declared(const sim_equations_t *e, unsigned i)
     return !s->ext[0] && !s->unused;
 }
 
+/* The data equation of the signal uses the XOR of the cell (two sums).
+ * ispLEVER keeps that XOR only for a signal declared 'xor': otherwise
+ * its D/T synthesis may expand both sums into one, which can take twice
+ * the product terms of the map and no longer fit under its pin locks. */
+static int xor_form(const sim_equations_t *e, unsigned signal)
+{
+    for (unsigned i = 0; i < e->nequations; i++) {
+        const sim_eq_equation_t *eq = &e->equations[i];
+        if (eq->signal == signal && eq->ngroups == 2 && ext_index(eq->ext) <= 3) return 1;
+    }
+    return 0;
+}
+
 /* The pin of a register shows the complement of its state. */
 static int inverted(const sim_equations_t *e, unsigned signal)
 {
@@ -348,11 +362,12 @@ static int write_abel(FILE *out, const sim_equations_t *e, const char *library, 
                 fprintf(out, "  %s%s %s", s->low ? "!" : "", name, kind ? "node" : "pin");
                 if (kind < 2 && s->pin && !isplever)
                     fprintf(out, " %u", kind == 1 ? abel_node(e->device, s->pin) : s->pin);
+                const char *x = isplever && xor_form(e, i) ? ",xor" : "";
                 if (eq_source_storage(e, i))
-                    fprintf(out, " istype 'reg,%s'",
-                            (pin_level ? s->low : inverted(e, i)) ? "invert" : "buffer");
+                    fprintf(out, " istype 'reg,%s%s'",
+                            (pin_level ? s->low : inverted(e, i)) ? "invert" : "buffer", x);
                 else if (has_equation(e, i))
-                    fputs(" istype 'com'", out);
+                    fprintf(out, " istype 'com%s'", x);
                 fputs(";\n", out);
             }
             if (kind == 2 || !more) break;

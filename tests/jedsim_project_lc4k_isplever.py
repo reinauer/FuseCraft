@@ -46,6 +46,14 @@ pinnode = n;
 n.t = !(a & b & c & d); n.ck = clk;
 y = n & a;
 """
+# A counter: jedinspect --config and jededit route product term 0 of
+# one register to the XOR of its cell.
+COUNTER = """Name cnt; Partno x; Date x; Revision x; Designer x; Company x; Assembly x; Location x;
+Device lc4032v-tq44;
+pin = clk; pin = e; pin = [q0..3];
+q0.d = q0 $ e; q1.d = q1 $ (e & q0); q2.d = q2 $ (e & q0 & q1); q3.d = q3 $ (e & q0 & q1 & q2);
+[q0..3].ck = clk;
+"""
 FILES = {'original.jed', 'project.json', 'recovered.abl', 'recovered.lct', 'validate.py'}
 # A sum of 17 minterms of even parity: no two merge.
 WIDE = """Name wide; Partno x; Date x; Revision x; Designer x; Company x; Assembly x; Location x;
@@ -242,6 +250,21 @@ y = DOWN;
     abl = (dest / 'recovered.abl').read_text()
     check(re.search(r'(?m)^  %s_M%s\.T = !\(!P\d+$' % (mc.group(1)[0], mc.group(1)[1:]), abl) and
           re.search(r'(?m)^ +# !P\d+\);$', abl) and not re.search(r'(?m)^  !\w+\.T ', abl), abl)
+
+    # A register that uses the XOR of its cell is declared 'xor' (ispLEVER
+    # keeps the XOR then); the others are not.
+    jed = t.fit(COUNTER, 'counter')
+    cfg = t.run('jedinspect', ['--config', jed], root).stdout
+    cells = [c for c in re.findall(r'(?m)^mc (\w+) xor=off .*func=d ', cfg)
+             if len(re.findall(r'(?m)^pt %s \d+ (?!0$)' % c, cfg)) >= 2]
+    check(cells, cfg)
+    (root / 'counter.cfg').write_text(cfg.replace(f'mc {cells[0]} xor=off ', f'mc {cells[0]} xor=pt0 '))
+    t.run('jededit', ['--config', 'counter.cfg', '-o', 'counter.jed'], root)
+    dest, manifest = t.project(root / 'counter.jed', 'counter')
+    abl = (dest / 'recovered.abl').read_text()
+    xor = re.findall(r"(?m)^  (\w+) pin istype 'reg,buffer,xor';$", abl)
+    check(len(xor) == 1 and len(re.findall(r"(?m)^  \w+ pin istype 'reg,buffer';$", abl)) == 3, abl)
+    check(re.search(r'(?m)^  %s := \(' % xor[0], abl) and re.search(r'(?m)^ +\$ \(', abl), abl)
 
     # The ZE oscillator and timer: an OSCTIMER instance with the divider of
     # the map, its inputs driven by the map or held at 0.
