@@ -4,6 +4,7 @@
  * Explore paired reachable states without matching internal registers.
  */
 #include "jedcompare_seq.h"
+#include "jedrace.h"
 #include "sim_seq.h"
 
 #include <inttypes.h>
@@ -316,6 +317,7 @@ void jedcompare_print_ignored(unsigned compared, const jed_ignore_t *ignore)
 /* Two loaded models with a common interface. */
 typedef struct {
     const char *const *paths;
+    const char *library, *device;
     sim_seq_model_t *models[2];
     sim_seq_view_t pins[2];
     unsigned char *drive, *output[2];
@@ -334,6 +336,8 @@ static int load_pair(pair_t *pair, const char *const paths[2], const char *libra
 {
     char error[256];
     pair->paths = paths;
+    pair->library = library;
+    pair->device = device;
     pair->ignore = ignore;
     pair->flags = ignore && ignore->count ? SIM_SEQ_ALLOW_UNKNOWN : 0;
     for (int i = 0; i < 2; i++) {
@@ -499,6 +503,45 @@ static int step_pair(pair_t *pair, const unsigned char *current, unsigned char *
     return unknown ? 3 : -1;
 }
 
+/* A difference at *pin after the input trace vectors[steps][ninputs]
+ * (from the preload assignment root), found with each combinational loop
+ * held at its cut nets: confirmed only if it holds for every order in
+ * which the cells of a loop switch (jedrace_confirm). Returns 1 if it
+ * does or no map has a loop (*pin, *left and *right as confirmed), else
+ * 2 after reporting the race or the reason. */
+static int confirm_difference(const pair_t *pair, uint32_t root, const unsigned char *vectors,
+                              size_t steps, unsigned *pin, int *left, int *right)
+{
+    jedrace_level_t levels[2][MAX_ASSIGNMENTS];
+    const jedrace_level_t *preload[2] = {levels[0], levels[1]};
+    unsigned count[2];
+    char error[512];
+    for (int side = 0; side < 2; side++) {
+        count[side] = pair->preload.count[side];
+        for (unsigned i = 0; i < count[side]; i++) {
+            const preload_assignment_t *a = &pair->preload.assignments[side][i];
+            levels[side][i].name = a->name;
+            levels[side][i].level = preload_value(a, root);
+        }
+    }
+    int was_left = *left, was_right = *right;
+    unsigned was = *pin;
+    error[0] = '\0';
+    int result = jedrace_confirm(pair->paths, pair->library, pair->device, pair->ignore, preload,
+                                 count, pair->inputs, pair->ninputs, vectors, steps, pair->loops,
+                                 pin, left, right, error, sizeof(error));
+    if (result == 1 || result < 0) return 1;
+    if (result == 0)
+        fprintf(stderr, "jedcompare: inconclusive: race: P%u is %c versus %c with each "
+                "combinational loop held at its cut nets, but not for every order in which the "
+                "cells of a loop switch: %s\n", was, was_left, was_right, error);
+    else
+        fprintf(stderr, "jedcompare: inconclusive: P%u is %c versus %c with each combinational "
+                "loop held at its cut nets; stepping it again with every cell of the loops as "
+                "state failed: %s\n", was, was_left, was_right, error);
+    return 2;
+}
+
 static void free_pair(pair_t *pair)
 {
     free(pair->inputs);
@@ -606,6 +649,8 @@ static int sample_pair(pair_t *pair, const jed_sample_t *sample)
             for (unsigned j = 0; j < pair->ninputs; j++) input[pair->inputs[j]] = bits[j];
             int step = step_pair(pair, current, next, input, &pin, &left, &right);
             if (step >= 0 && step != 3) {
+                if (step == 1)
+                    step = confirm_difference(pair, root, trace, s + 1, &pin, &left, &right);
                 print_preload(&pair->preload, root);
                 if (step == 1) printf("Not equivalent: P%u is %c versus %c\n", pin, left, right);
                 sample_trace(pair, sample, k, trace, s + 1);
@@ -849,8 +894,8 @@ static int split_input(cubes_t *cx, const unsigned char *current, unsigned char 
  * Exhaustive reachable-state exploration
  * --------------------------------------------------------------------- */
 
-static int input_trace(const seq_graph_t *graph, size_t parent, uint32_t input,
-                       const unsigned *pins, unsigned count,
+static int input_trace(const pair_t *pair, const seq_graph_t *graph, size_t parent,
+                       uint32_t input, const unsigned *pins, unsigned count,
                        unsigned output, int left, int right, const preload_t *preload)
 {
     uint32_t root = graph->nodes[parent].root;
@@ -867,6 +912,21 @@ static int input_trace(const seq_graph_t *graph, size_t parent, uint32_t input,
     size_t i = depth;
     for (size_t n = parent; i > 0; n = graph->nodes[n].parent)
         trace[--i] = graph->nodes[n].input;
+    int result = 1;
+    if (output) {
+        unsigned char *vectors = malloc((depth + 1) * (count ? count : 1));
+        if (!vectors) {
+            free(trace);
+            fprintf(stderr, "jedcompare: inconclusive: cannot allocate the input trace\n");
+            return 2;
+        }
+        for (i = 0; i <= depth; i++)
+            for (unsigned j = 0; j < count; j++)
+                vectors[i * count + j] = (unsigned char)((trace[i] >> j) & 1);
+        result = confirm_difference(pair, root, vectors, depth + 1, &output, &left, &right);
+        free(vectors);
+        if (result != 1) output = 0;
+    }
     print_preload(preload, root);
     if (output) printf("Not equivalent: P%u is %c versus %c\n", output, left, right);
     printf("Shortest input trace: %zu steps (step 0 settles initial inputs)\n", depth + 1);
@@ -878,14 +938,15 @@ static int input_trace(const seq_graph_t *graph, size_t parent, uint32_t input,
         putchar('\n');
     }
     free(trace);
-    return 1;
+    return result;
 }
 
 /* The input trace to a node and one more step; with input cubes each
  * node keeps the binary assignment that reached it after its state. */
-static int cube_trace(const seq_graph_t *graph, size_t parent, const unsigned char *input,
-                      const unsigned *pins, unsigned count, unsigned output, int left,
-                      int right, const preload_t *preload, int combinational)
+static int cube_trace(const pair_t *pair, const seq_graph_t *graph, size_t parent,
+                      const unsigned char *input, const unsigned *pins, unsigned count,
+                      unsigned output, int left, int right, const preload_t *preload,
+                      int combinational)
 {
     if (combinational) {
         if (output) printf("Not equivalent: P%u is %c versus %c\n", output, left, right);
@@ -905,6 +966,22 @@ static int cube_trace(const seq_graph_t *graph, size_t parent, const unsigned ch
     }
     size_t i = depth;
     for (size_t n = parent; i > 0; n = graph->nodes[n].parent) chain[--i] = n;
+    int result = 1;
+    if (output) {
+        unsigned char *vectors = malloc((depth + 1) * (count ? count : 1));
+        if (!vectors) {
+            free(chain);
+            fprintf(stderr, "jedcompare: inconclusive: cannot allocate the input trace\n");
+            return 2;
+        }
+        for (i = 0; i <= depth; i++)
+            memcpy(vectors + i * count, i < depth ?
+                   graph->states + chain[i] * graph->stride + graph->state_size : input, count);
+        result = confirm_difference(pair, graph->nodes[parent].root, vectors, depth + 1, &output,
+                                    &left, &right);
+        free(vectors);
+        if (result != 1) output = 0;
+    }
     print_preload(preload, graph->nodes[parent].root);
     if (output) printf("Not equivalent: P%u is %c versus %c\n", output, left, right);
     printf("Shortest input trace: %zu steps (step 0 settles initial inputs)\n", depth + 1);
@@ -917,7 +994,7 @@ static int cube_trace(const seq_graph_t *graph, size_t parent, const unsigned ch
         putchar('\n');
     }
     free(chain);
-    return 1;
+    return result;
 }
 
 enum { EXPLORE_ON = -1, EXPLORE_SAMPLE = -2, EXPLORE_MEMORY = -3 };
@@ -960,10 +1037,10 @@ static int cube_successors(cubes_t *cx, seq_graph_t *graph, size_t head,
                 int step = step_pair(pair, current, cx->spare, pair->drive, &pin, &left, &right);
                 if (step == 1 || step == 2) {
                     if (step == 1)
-                        return cube_trace(graph, head, witness, pair->inputs, n, pin, left, right,
-                                          &pair->preload, cx->combinational);
-                    cube_trace(graph, head, witness, pair->inputs, n, 0, 0, 0, &pair->preload,
-                               cx->combinational);
+                        return cube_trace(pair, graph, head, witness, pair->inputs, n, pin, left,
+                                          right, &pair->preload, cx->combinational);
+                    cube_trace(pair, graph, head, witness, pair->inputs, n, 0, 0, 0,
+                               &pair->preload, cx->combinational);
                     return 2;
                 }
             }
@@ -993,12 +1070,12 @@ static int cube_successors(cubes_t *cx, seq_graph_t *graph, size_t head,
         int step = step_pair(pair, current, next, pair->drive, &pin, &left, &right);
         clear_dead(cx, next);
         if (step == 2) {
-            cube_trace(graph, head, witness, pair->inputs, n, 0, 0, 0, &pair->preload,
-                       cx->combinational);
+            cube_trace(pair, graph, head, witness, pair->inputs, n, 0, 0, 0,
+                       &pair->preload, cx->combinational);
             return 2;
         }
         if (step == 1)
-            return cube_trace(graph, head, witness, pair->inputs, n, pin, left, right,
+            return cube_trace(pair, graph, head, witness, pair->inputs, n, pin, left, right,
                               &pair->preload, cx->combinational);
         if (step == 3 && !cx->unknown_pin) {
             /* As in the exhaustive check: noted, and the search goes on. */
@@ -1009,8 +1086,8 @@ static int cube_successors(cubes_t *cx, seq_graph_t *graph, size_t head,
         if (!binary && (differs || (total && memcmp(next, cx->result, total)))) {
             fprintf(stderr, "jedcompare: inconclusive: a three-valued step disagrees with "
                     "the binary step of its cube\n");
-            cube_trace(graph, head, witness, pair->inputs, n, 0, 0, 0, &pair->preload,
-                       cx->combinational);
+            cube_trace(pair, graph, head, witness, pair->inputs, n, 0, 0, 0,
+                       &pair->preload, cx->combinational);
             return 2;
         }
         if (!successors) continue;
@@ -1136,7 +1213,8 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
             int left = 0, right = 0;
             int step = step_pair(&pair, current, next, input, &pin, &left, &right);
             if (step == 2) {
-                input_trace(&graph, head, row, inputs, ninputs, 0, 0, 0, &pair.preload);
+                input_trace(&pair, &graph, head, row, inputs, ninputs, 0, 0, 0,
+                            &pair.preload);
                 goto done;
             }
             if (step == 3 && !unknown_pin) {
@@ -1147,7 +1225,7 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
                 unknown_row = row;
             }
             if (step == 1) {
-                result = input_trace(&graph, head, row, inputs, ninputs, pin, left, right,
+                result = input_trace(&pair, &graph, head, row, inputs, ninputs, pin, left, right,
                                      &pair.preload);
                 goto done;
             }
@@ -1167,10 +1245,10 @@ int jedcompare_sequential(const char *const paths[2], const char *library,
                 "reads a combinational loop whose power-up level is unknown (%zu state pairs, "
                 "no difference)\n", unknown_pin ? unknown_pin : cubes.unknown_pin, graph.count);
         if (by_cubes)
-            cube_trace(&graph, cubes.unknown_head, cubes.unknown_input, inputs, ninputs, 0, 0, 0,
-                       &pair.preload, cubes.combinational);
+            cube_trace(&pair, &graph, cubes.unknown_head, cubes.unknown_input, inputs, ninputs,
+                       0, 0, 0, &pair.preload, cubes.combinational);
         else
-            input_trace(&graph, unknown_head, unknown_row, inputs, ninputs, 0, 0, 0,
+            input_trace(&pair, &graph, unknown_head, unknown_row, inputs, ninputs, 0, 0, 0,
                         &pair.preload);
         goto done;
     }

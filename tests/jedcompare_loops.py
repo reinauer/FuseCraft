@@ -3,8 +3,10 @@
 # Copyright (c) 2026, LinCUPL team
 """Check jedcompare on combinational loops: latches built from logic
 feedback hold their level, matched latches prove equal, a latch that
-behaves differently gives a real counterexample, and a loop without a
-settled level is reported as an oscillation."""
+behaves differently gives a real counterexample, a loop without a
+settled level is reported as an oscillation, and a difference that
+depends on the order in which two cells of a loop switch is reported as
+a race, not as a difference."""
 import os
 from pathlib import Path
 import re
@@ -25,6 +27,18 @@ OPEN = HEAD + 'Pinnode = q;\nq = d & g;\ny = q;\nz = !q & r;\n'
 RING = ('Name ring; Device epm7032splcc44;\n'
         'Pin 4 = en; Pin 5 = b; Pin 8 = y; Pin 9 = z;\n'
         'Pinnode = q;\nq = !(q & en);\ny = q;\nz = b;\n')
+# A set-reset latch of two NOR cells. Set and reset both high hold both
+# cells low; released together, the cell that switches first wins: a
+# race. Held at one cut net, the loop would settle as if the other cell
+# followed at once.
+NOR = ('Name nor; Device epm7032splcc44;\n'
+       'Pin 4 = s; Pin 5 = r; Pin 8 = y; Pin 9 = z;\n'
+       'Pinnode = qa; Pinnode = qb;\nqa = !(s # qb);\nqb = !(r # qa);\ny = qa;\nz = qb;\n')
+# The same latch in one cell that holds the reset side: equal wherever
+# the NOR latch does not race.
+ONE = ('Name one; Device epm7032splcc44;\n'
+       'Pin 4 = s; Pin 5 = r; Pin 8 = y; Pin 9 = z;\n'
+       'Pinnode = qb;\nqb = !r & s # !r & qb;\ny = !s & !qb;\nz = qb;\n')
 
 
 def main():
@@ -69,6 +83,7 @@ def main():
 
         latch, pin, open_, ring = (fit('latch', LATCH), fit('pin', PIN), fit('open', OPEN),
                                    fit('ring', RING))
+        nor, one = fit('nor', NOR), fit('one', ONE)
         # The held level of each loop is storage, unknown at power-up.
         (a,), (b,) = loops(latch), loops(pin)
         assert not loops(open_)
@@ -120,6 +135,19 @@ def main():
         # Not reading the oscillating pin, the maps compare.
         out = compare('--sequential', '-i', '8', ring, ring)
         assert re.search(r'^Equivalent:', out, re.M), out
+
+        # Set and reset released together: the NOR latch races, so the
+        # level that the held model gives is no counterexample.
+        out = compare('--sequential', nor, one, code=2)
+        assert 'Not equivalent' not in out, out
+        assert 'race: P8 is 0 versus 1' in out, out
+        assert 'has no single settled level (a race)' in out, out
+        steps = re.findall(r'^Step \d+: (.*)$', out, re.M)
+        assert steps == ['P4=1 P5=1', 'P4=0 P5=0'], out
+        # Random sequences meet the race too, and do not report it as a
+        # difference either.
+        out = compare('--sequential', '--sample', '200', nor, one, code=None)
+        assert 'Not equivalent' not in out, out
 
         # Maps without loops keep their storage and verdicts.
         assert '(no storage)' in compare('--list-state', open_)

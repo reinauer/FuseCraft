@@ -324,7 +324,7 @@ target_link_libraries(jededit PRIVATE lincupl_shared)
 target_compile_options(jededit PRIVATE ${_cli_warn_flags})
 
 # The register matching of jedequiv.c uses the decision diagrams of xc95fit.
-set(LINCUPL_JEDEQUIV_SOURCES src/tools/jedequiv.c src/xc95fit/xc95_bdd.c)
+set(LINCUPL_JEDEQUIV_SOURCES src/tools/jedequiv.c src/tools/jedrace.c src/xc95fit/xc95_bdd.c)
 add_executable(jedcompare src/tools/jedcompare.c src/tools/jedcompare_seq.c
     ${LINCUPL_JEDEQUIV_SOURCES})
 target_include_directories(jedcompare PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit")

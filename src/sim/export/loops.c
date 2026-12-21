@@ -118,6 +118,18 @@ static int cyclic(const search_t *s, const unsigned *nets, unsigned n)
     return 0;
 }
 
+/* Whether the nets of one loop (tagged mark) have no cycle left. */
+static int acyclic(search_t *s, const unsigned *nets, unsigned n, unsigned *sub, unsigned *start,
+                   unsigned mark)
+{
+    for (unsigned i = 0; i < n; i++) s->index[nets[i]] = 0;
+    s->want = mark;
+    unsigned parts = components(s, nets, n, sub, start);
+    for (unsigned k = 0; k < parts; k++)
+        if (cyclic(s, sub + start[k], start[k + 1] - start[k])) return 0;
+    return 1;
+}
+
 static unsigned rank(enum gate op)
 {
     switch (op) {
@@ -235,6 +247,21 @@ int graph_find_loops(const graph_t *g, graph_loops_t *l)
                 found = 1;
             }
             if (!found) {
+                /* A cut that later cuts made redundant (such as an
+                 * expander that only reads a cut cell) would hold a level
+                 * of its own: take it back, the latest first. */
+                for (unsigned k = l->ncuts; k-- > loop->cut;) {
+                    unsigned net = l->cuts[k];
+                    l->is_cut[net] = 0;
+                    if (!acyclic(&s, nets, size, sub, substart, mark)) {
+                        l->is_cut[net] = 1;
+                        continue;
+                    }
+                    memmove(l->cuts + k, l->cuts + k + 1, (l->ncuts - k - 1) * sizeof(*l->cuts));
+                    l->ncuts--;
+                }
+                for (unsigned i = 0; i < size; i++) s.index[nets[i]] = 0;
+                nsub = components(&s, nets, size, sub, substart);
                 loop->first = l->count;
                 for (unsigned k = 0; k < nsub; k++) l->order[l->count++] = sub[substart[k]];
                 loop->end = l->count;

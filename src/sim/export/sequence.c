@@ -11,6 +11,9 @@ typedef unsigned char level_t;
 /* A loop level that went unknown because the loop did not settle (it
  * oscillates or races), kept while the loop holds it. */
 #define UNSETTLED 'U'
+/* GRAPH_LOOP_RACE: a cell of a loop whose level is not stored yet; it is
+ * taken from the held levels of the loop's cut nets at its first settle. */
+#define FRESH 'F'
 /* Loops with at most this many unknown cut nets settle by trying both
  * levels of each, not by the gates' three-valued levels alone. */
 #define EXACT_CUTS 10
@@ -31,6 +34,12 @@ typedef struct {
     level_t *feedback, *saved;
     unsigned *unknown;
     unsigned unsettled;          /* a cut net of a loop that did not settle, + 1 */
+    /* GRAPH_LOOP_RACE: the cells of each loop that are not cut nets hold
+     * levels after the cut nets, cells[first[k]..first[k + 1]) for loop
+     * k; delay marks every cell of a loop, its cut nets included. */
+    unsigned race, ncells, *cells, *first;
+    unsigned char *delay;
+    level_t *start;
 } machine_t;
 
 static const sim_truth_t *pins(const void *ctx) { return &((const machine_t *)ctx)->pins; }
@@ -42,7 +51,7 @@ static unsigned count(const void *ctx)
 static size_t bytes(const void *ctx)
 {
     const machine_t *m = ctx;
-    return 1 + 2 * m->count + m->ncuts;
+    return 1 + 2 * m->count + m->ncuts + m->ncells;
 }
 
 static void initial(void *ctx, level_t *state)
@@ -52,6 +61,7 @@ static void initial(void *ctx, level_t *state)
     for (unsigned i = 0; i < m->count; i++)
         state[1+i] = m->graph.regs[m->index[i]].init;
     memset(state + 1 + 2 * m->count, SIM_SEQ_X, m->ncuts);
+    memset(state + 1 + 2 * m->count + m->ncuts, FRESH, m->ncells);
 }
 
 static level_t invert(level_t a) { return a > 1 ? SIM_SEQ_X : !a; }
@@ -212,6 +222,93 @@ static int settle_loop(machine_t *m, const graph_loop_t *loop, level_t *held,
     return unsettled;
 }
 
+/* GRAPH_LOOP_RACE: the nets of a loop that are no cell, from the levels
+ * of its cells. */
+static void between(machine_t *m, const graph_loop_t *loop, const level_t *drive, unsigned flags)
+{
+    const graph_loops_t *l = &m->loops;
+    for (unsigned k = loop->first; k < loop->end; k++) {
+        unsigned i = l->order[k];
+        if (!m->delay[i]) m->value[i] = evaluate(m, i, drive, flags);
+    }
+}
+
+/* GRAPH_LOOP_RACE: settle loop number index with every cell (cut nets,
+ * signals, pads) as state, from the levels they held before (held[] for
+ * the cut nets, kept[] for the other cells): three-valued settling
+ * (Eichelberger). First every cell goes towards unknown where its gate
+ * gives another level, until nothing changes; then each takes what its
+ * gate gives, until nothing changes. A cell that ends at a known level
+ * ends there in every order in which the cells switch, and each cell
+ * stands for any delay; one that ends unknown although it held a known
+ * level depends on that order (a race) or never settles. Other nets of
+ * the loop follow their cells at once, as a cell evaluates its logic. */
+static void settle_race(machine_t *m, unsigned index, level_t *held, level_t *kept,
+                        const level_t *drive, unsigned flags)
+{
+    const graph_loop_t *loop = &m->loops.loops[index];
+    const unsigned *cuts = m->loops.cuts + loop->cut, *cells = m->cells + m->first[index];
+    unsigned ncells = m->first[index + 1] - m->first[index], total = loop->ncuts + ncells;
+    level_t *v = m->value, *start = m->start, *f = m->start + total;
+    int fresh = 0;
+    for (unsigned k = 0; k < loop->ncuts; k++)
+        v[cuts[k]] = held[k] == UNSETTLED ? SIM_SEQ_X : held[k];
+    for (unsigned j = 0; j < ncells; j++) fresh |= kept[j] == FRESH;
+    if (fresh) {
+        /* Not stored yet: as the cut nets' levels give them. */
+        propagate(m, loop, drive, flags);
+        for (unsigned j = 0; j < ncells; j++)
+            if (kept[j] == FRESH) kept[j] = v[cells[j]];
+    }
+    for (unsigned j = 0; j < ncells; j++) v[cells[j]] = kept[j] == UNSETTLED ? SIM_SEQ_X : kept[j];
+#define CELL(k) ((k) < loop->ncuts ? cuts[k] : cells[(k) - loop->ncuts])
+    int known = 1;
+    for (unsigned k = 0; k < total; k++) {
+        start[k] = v[CELL(k)];
+        if (start[k] > 1) known = 0;
+    }
+    for (int phase = 0; phase < 2; phase++) {
+        int changed = 1;
+        for (unsigned round = 0; changed && round <= total + 1; round++) {
+            between(m, loop, drive, flags);
+            for (unsigned k = 0; k < total; k++) {
+                f[k] = evaluate(m, CELL(k), drive, flags);
+                /* The levels around the loop are known if its gates give
+                 * known levels from the known levels it held. */
+                if (!phase && !round && f[k] > 1) known = 0;
+            }
+            changed = 0;
+            for (unsigned k = 0; k < total; k++) {
+                level_t x = phase ? f[k] : meet(v[CELL(k)], f[k]);
+                if (x != v[CELL(k)]) changed = 1;
+                v[CELL(k)] = x;
+            }
+        }
+        if (changed)
+            for (unsigned k = 0; k < total; k++) v[CELL(k)] = SIM_SEQ_X;
+    }
+    between(m, loop, drive, flags);
+    int lost = 0;
+    for (unsigned k = 0; k < total; k++) {
+        int was = k < loop->ncuts ? held[k] : kept[k - loop->ncuts];
+        if (v[CELL(k)] > 1 && (known || was == UNSETTLED)) lost = 1;
+    }
+    if (lost && !m->unsettled) {
+        /* Named by a cut net that lost its level, else by the first. */
+        unsigned name = cuts[0];
+        for (unsigned k = loop->ncuts; k-- > 0;)
+            if (v[cuts[k]] > 1) name = cuts[k];
+        m->unsettled = name + 1;
+    }
+    for (unsigned k = 0; k < total; k++) {
+        level_t x = v[CELL(k)];
+        if (x > 1 && lost) x = UNSETTLED;
+        if (k < loop->ncuts) held[k] = x;
+        else kept[k - loop->ncuts] = x;
+    }
+#undef CELL
+}
+
 /* All nets in dependency order, each loop settled from held[]. */
 static void settle_loops(machine_t *m, level_t *held, const level_t *drive, unsigned flags)
 {
@@ -221,7 +318,11 @@ static void settle_loops(machine_t *m, level_t *held, const level_t *drive, unsi
     for (unsigned k = 0; k < l->count;) {
         if (next < l->nloops && l->loops[next].first == k) {
             const graph_loop_t *loop = &l->loops[next++];
-            settle_loop(m, loop, held + loop->cut, drive, flags);
+            if (m->race)
+                settle_race(m, next - 1, held + loop->cut, held + m->ncuts + m->first[next - 1],
+                            drive, flags);
+            else
+                settle_loop(m, loop, held + loop->cut, drive, flags);
             k = loop->end;
             continue;
         }
@@ -306,6 +407,8 @@ static int unsettled_outputs(machine_t *m, const level_t *held, const level_t *d
     unsigned first = 0;
     for (unsigned k = 0; k < m->ncuts && !first; k++)
         if (held[k] == UNSETTLED) first = m->loops.cuts[k] + 1;
+    for (unsigned j = 0; j < m->ncells && !first; j++)
+        if (held[m->ncuts + j] == UNSETTLED) first = m->cells[j] + 1;
     if (!first) return 1;
     unsigned char *marked = calloc(g->count, 2);
     unsigned *stack = malloc((size_t)g->count * sizeof(*stack));
@@ -318,6 +421,8 @@ static int unsettled_outputs(machine_t *m, const level_t *held, const level_t *d
     unsigned char *seen = marked + g->count;
     for (unsigned k = 0; k < m->ncuts; k++)
         if (held[k] == UNSETTLED) marked[m->loops.cuts[k]] = 1;
+    for (unsigned j = 0; j < m->ncells; j++)
+        if (held[m->ncuts + j] == UNSETTLED) marked[m->cells[j]] = 1;
     unsigned pin = 0;
     for (unsigned i = 0; i < m->view.noutputs; i++) {
         unsigned p = m->view.outputs[i];
@@ -408,6 +513,10 @@ static void destroy(void *ctx)
 {
     machine_t *m = ctx;
     graph_loops_free(&m->loops);
+    free(m->cells);
+    free(m->first);
+    free(m->delay);
+    free(m->start);
     free(m->feedback);
     free(m->saved);
     free(m->unknown);
@@ -475,6 +584,39 @@ static int keepers(const void *ctx, unsigned *pin)
     return 0;
 }
 
+/* GRAPH_LOOP_RACE: the cells of each loop. In a graph built from
+ * equations a cell is a signal (a macrocell, an expander, a pad) and
+ * evaluates its logic at once; elsewhere every net of a loop is one. Cut
+ * nets and pads are cells too. */
+static int race_cells(machine_t *m, const graph_t *g)
+{
+    const graph_loops_t *l = &m->loops;
+    unsigned largest = 0;
+    m->race = 1;
+    m->delay = calloc(g->count + 1, 1);
+    m->first = calloc(l->nloops + 1, sizeof(*m->first));
+    m->cells = malloc((g->count + 1) * sizeof(*m->cells));
+    if (!m->delay || !m->first || !m->cells) return 0;
+    for (unsigned k = 0; k < l->nloops; k++) {
+        const graph_loop_t *loop = &l->loops[k];
+        m->first[k] = m->ncells;
+        for (unsigned i = loop->first; i < loop->end; i++) {
+            unsigned n = l->order[i];
+            int signal = g->nsignals ? n >= 2 && n - 2 < g->nsignals : 1;
+            if (l->is_cut[n]) m->delay[n] = 1;
+            else if (signal || g->nets[n].op == G_PAD) {
+                m->delay[n] = 1;
+                m->cells[m->ncells++] = n;
+            }
+        }
+        unsigned total = loop->ncuts + m->ncells - m->first[k];
+        if (total > largest) largest = total;
+    }
+    m->first[l->nloops] = m->ncells;
+    m->start = malloc(2 * (size_t)largest + 1);
+    return m->start != NULL;
+}
+
 sim_seq_model_t *graph_sequence(graph_t *g, unsigned *binding, char *error, size_t size)
 {
     return graph_sequence_ex(g, binding, 0, error, size);
@@ -500,6 +642,7 @@ sim_seq_model_t *graph_sequence_ex(graph_t *g, unsigned *binding, unsigned flags
             m->saved = malloc(m->ncuts);
             m->unknown = malloc(m->ncuts * sizeof(*m->unknown));
             if (!m->feedback || !m->saved || !m->unknown) goto fail;
+            if ((flags & GRAPH_LOOP_RACE) && !race_cells(m, g)) goto fail;
         } else {
             graph_loops_free(&m->loops);
         }

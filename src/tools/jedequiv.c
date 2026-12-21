@@ -29,7 +29,10 @@
  */
 #include "platform.h"
 #include "jedequiv.h"
+#include "jedrace.h"
 #include "xc95_bdd.h"
+
+#include "sim_seq.h"
 
 #include <limits.h>
 #include <stdint.h>
@@ -37,7 +40,11 @@
 #include <string.h>
 
 #define NODE_LIMIT 6000000u
+/* Tried once where NODE_LIMIT is not enough (about 1 GB at most). */
+#define NODE_LIMIT_LARGE 24000000u
 #define MEMO_NONE (-2)
+/* Pairings of held nets tried where simulation leaves a choice. */
+#define PAIRING_ATTEMPTS 16u
 #define MEMO_BUSY (-3)
 
 typedef struct {
@@ -65,6 +72,7 @@ typedef struct {
     int fresh;                 /* a variable for its level while its loop settles */
     XBdd race;                 /* where its loop does not settle (first cut only) */
     uint64_t reach;            /* the output pins that read it, hashed */
+    uint64_t *seen, *high;     /* its simulated levels (held nets): known, 1; or NULL */
 } reg_t;
 
 typedef struct {
@@ -79,6 +87,17 @@ typedef struct {
     int loop, missing;
     const char *what;          /* the failing part, for the message */
     char why[192];
+    /* With loops, a difference is held back for jedrace_confirm: its pin
+     * and input levels (per pin, 0 or 1, 2 where any level will do). */
+    unsigned char *held_inputs;
+    unsigned held_pin;
+    uint64_t *trace;           /* simulated levels of the held nets */
+    unsigned words;            /* per held net and kind (known, level) */
+    unsigned attempt;          /* pairing attempt: how ties are broken */
+    size_t limit;              /* decision diagram nodes */
+    int simulated;
+    int by_pins;               /* last resort: pair held nets by output pins alone */
+    int ties;                  /* the pairing chose among equal candidates */
 } ctx_t;
 
 static int var_of_class(const ctx_t *c, unsigned cls) { return c->rep_var[cls]; }
@@ -458,6 +477,16 @@ static void reset_memo(ctx_t *c)
     for (unsigned r = 0; r < c->nregs; r++) c->regs[r].next = MEMO_NONE;
 }
 
+/* Whether a proof that stopped because the diagrams outgrew the node
+ * limit may start again with the larger one. */
+static int larger(ctx_t *c)
+{
+    if (c->why[0] || c->loop || c->missing || !xbdd_full() || c->limit >= NODE_LIMIT_LARGE)
+        return 0;
+    c->limit = NODE_LIMIT_LARGE;
+    return 1;
+}
+
 static void fail_reason(ctx_t *c, char *error, size_t size)
 {
     if (c->why[0]) snprintf(error, size, "%s", c->why);
@@ -469,7 +498,7 @@ static void fail_reason(ctx_t *c, char *error, size_t size)
 
 /* One assignment that makes f true, as pin levels; registers are named
  * by their map and storage number. Returns 1 if f depends on no register. */
-static int witness(const ctx_t *c, XBdd f, FILE *out)
+static int witness(const ctx_t *c, XBdd f, FILE *out, unsigned char *levels)
 {
     int combinational = 1;
     for (XBdd x = f; x > XBDD_TRUE;) {
@@ -478,10 +507,11 @@ static int witness(const ctx_t *c, XBdd f, FILE *out)
             if (var_of_class(c, c->regs[r].cls) == v) combinational = 0;
         x = xbdd_low(x) != XBDD_FALSE ? xbdd_low(x) : xbdd_high(x);
     }
-    if (!combinational || !out) return combinational;
-    fputs("Inputs:", out);
+    if (!combinational || (!out && !levels)) return combinational;
+    if (out) fputs("Inputs:", out);
     int any = 0;
     for (unsigned p = 1; p <= c->npins; p++) {
+        if (levels) levels[p] = 2;
         if (c->pin_var[p] < 0) continue;
         int value = 0;
         for (XBdd x = f; x > XBDD_TRUE;) {
@@ -490,10 +520,11 @@ static int witness(const ctx_t *c, XBdd f, FILE *out)
             if (v == c->pin_var[p]) value = next == xbdd_high(x) && next != xbdd_low(x);
             x = next;
         }
-        fprintf(out, " P%u=%d", p, value);
+        if (levels) levels[p] = (unsigned char)value;
+        if (out) fprintf(out, " P%u=%d", p, value);
         any = 1;
     }
-    fputs(any ? "\n" : " (none)\n", out);
+    if (out) fputs(any ? "\n" : " (none)\n", out);
     return 1;
 }
 
@@ -515,9 +546,14 @@ static int compare_pins(ctx_t *c, const jed_ignore_t *ignore, jedequiv_stats_t *
         }
         st->outputs++;
         if (diff == XBDD_FALSE) continue;
-        if (witness(c, diff, NULL)) {
+        if (witness(c, diff, NULL, NULL)) {
+            if (c->held_inputs) {
+                c->held_pin = p;
+                witness(c, diff, NULL, c->held_inputs);
+                return 1;
+            }
             if (out) fprintf(out, "Not equivalent: P%u differs\n", p);
-            witness(c, diff, out);
+            witness(c, diff, out, NULL);
             return 1;
         }
         snprintf(error, size, "P%u is not proven: the registers it reads do not match", p);
@@ -536,7 +572,7 @@ static int align_phases(ctx_t *c)
         int *v = &c->rep_var[c->regs[r].cls];
         if (*v < 0 || c->regs[r].var < *v) *v = c->regs[r].var;
     }
-    xbdd_init(NODE_LIMIT);
+    xbdd_init(c->limit);
     reset_memo(c);
     for (unsigned r = 0; r < c->nregs; r++)
         if (c->regs[r].loop && !c->regs[r].side && !signature(c, &c->regs[r])) return 0;
@@ -612,6 +648,199 @@ static int reach_pins(ctx_t *c, int s)
     return 1;
 }
 
+/* Simulated levels of the held nets: both maps stepped from power-up with
+ * the same random input sequences, each loop held at its cut nets as
+ * jedcompare --sequential steps it. Held nets that behave alike agree
+ * wherever both are known (up to a polarity); that guides the pairing
+ * of held nets, as simulation guides register correspondence. */
+#define SIG_SEQUENCES 48u
+#define SIG_STEPS 40u
+
+static uint64_t sig_random(uint64_t *x)
+{
+    uint64_t z = (*x += UINT64_C(0x9E3779B97F4A7C15));
+    z = (z ^ (z >> 30)) * UINT64_C(0xBF58476D1CE4E5B9);
+    z = (z ^ (z >> 27)) * UINT64_C(0x94D049BB133111EB);
+    return z ^ (z >> 31);
+}
+
+static sim_seq_model_t *held_model(const graph_t *g)
+{
+    graph_t copy = *g;
+    char error[128];
+    copy.nets = malloc((g->count ? g->count : 1) * sizeof(*copy.nets));
+    copy.pins = malloc(((size_t)g->npins + 1) * sizeof(*copy.pins));
+    copy.regs = malloc(((size_t)g->nregs + 1) * sizeof(*copy.regs));
+    if (!copy.nets || !copy.pins || !copy.regs) {
+        graph_free(&copy);
+        return NULL;
+    }
+    memcpy(copy.nets, g->nets, g->count * sizeof(*copy.nets));
+    memcpy(copy.pins, g->pins, ((size_t)g->npins + 1) * sizeof(*copy.pins));
+    memcpy(copy.regs, g->regs, ((size_t)g->nregs + 1) * sizeof(*copy.regs));
+    copy.capacity = copy.count;
+    sim_seq_model_t *m = graph_sequence_ex(&copy, NULL, GRAPH_LOOP_STATE, error, sizeof(error));
+    if (!m) graph_free(&copy);
+    return m;
+}
+
+static void simulate_held(ctx_t *c)
+{
+    sim_seq_model_t *m[2] = {NULL, NULL};
+    unsigned char *state[2] = {NULL, NULL}, *next[2] = {NULL, NULL};
+    unsigned char *drive = malloc((size_t)c->npins + 1), *out = malloc((size_t)c->npins + 1);
+    unsigned char *status = malloc((size_t)c->npins + 1);
+    unsigned *inputs = malloc(((size_t)c->npins + 1) * sizeof(*inputs)), ninputs = 0;
+    unsigned nheld = 0;
+    for (unsigned r = 0; r < c->nregs; r++) nheld += c->regs[r].loop;
+    c->words = (SIG_SEQUENCES * SIG_STEPS + 63) / 64;
+    c->trace = calloc((size_t)nheld * 2 * c->words + 1, sizeof(*c->trace));
+    if (!drive || !out || !status || !inputs || !c->trace) goto fail;
+    for (int s = 0; s < 2; s++) {
+        m[s] = held_model(c->side[s].g);
+        if (!m[s] || sim_seq_loop_count(m[s]) != c->side[s].loops.ncuts) goto fail;
+        state[s] = calloc(1, sim_seq_state_size(m[s]) + 1);
+        next[s] = calloc(1, sim_seq_state_size(m[s]) + 1);
+        if (!state[s] || !next[s]) goto fail;
+        sim_seq_view_t view;
+        sim_seq_view(m[s], &view);
+        if (view.npins != c->npins) goto fail;
+        for (unsigned i = 0; i < view.ninputs; i++) {
+            unsigned j = 0;
+            while (j < ninputs && inputs[j] != view.inputs[i]) j++;
+            if (j == ninputs) inputs[ninputs++] = view.inputs[i];
+        }
+    }
+    /* Each held net's two rows of bits, in register order. */
+    unsigned row = 0;
+    for (unsigned r = 0; r < c->nregs; r++) {
+        if (!c->regs[r].loop) continue;
+        c->regs[r].seen = c->trace + (size_t)row * 2 * c->words;
+        c->regs[r].high = c->regs[r].seen + c->words;
+        row++;
+    }
+    uint64_t rng = UINT64_C(0x6A09E667F3BCC909);
+    char error[256];
+    for (unsigned q = 0; q < SIG_SEQUENCES; q++) {
+        /* Each sequence starts from random levels and flips each input
+         * with its own rate, from every step to every 32nd, so that
+         * levels are held as well as written. */
+        unsigned rate = 1u << (sig_random(&rng) % 6);
+        for (int s = 0; s < 2; s++) sim_seq_initial(m[s], state[s]);
+        memset(drive, 0, (size_t)c->npins + 1);
+        for (unsigned j = 0; j < ninputs; j++) drive[inputs[j]] = (unsigned char)(sig_random(&rng) & 1);
+        for (unsigned t = 0; t < SIG_STEPS; t++) {
+            unsigned bit = q * SIG_STEPS + t;
+            for (unsigned j = 0; t && j < ninputs; j++)
+                if (sig_random(&rng) % (2 * rate) == 0) drive[inputs[j]] ^= 1;
+            for (int s = 0; s < 2; s++) {
+                if (!sim_seq_step_n(m[s], state[s], next[s], drive, SIM_SEQ_ALLOW_UNKNOWN, out,
+                                    status, (size_t)c->npins + 1, error, sizeof(error)))
+                    goto fail;
+                memcpy(state[s], next[s], sim_seq_state_size(m[s]));
+            }
+            for (unsigned r = 0; r < c->nregs; r++) {
+                reg_t *x = &c->regs[r];
+                if (!x->loop) continue;
+                const graph_loops_t *l = &c->side[x->side].loops;
+                unsigned k = 0;
+                while (k < l->ncuts && l->cuts[k] != x->index) k++;
+                unsigned n = sim_seq_storage_count(m[x->side]);
+                int v = sim_seq_storage_value(m[x->side], state[x->side], n - l->ncuts + k);
+                if (v != '0' && v != '1') continue;
+                x->seen[bit / 64] |= UINT64_C(1) << (bit % 64);
+                if (v == '1') x->high[bit / 64] |= UINT64_C(1) << (bit % 64);
+            }
+        }
+    }
+    goto done;
+fail:
+    for (unsigned r = 0; r < c->nregs; r++) c->regs[r].seen = c->regs[r].high = NULL;
+done:
+    for (int s = 0; s < 2; s++) {
+        free(state[s]);
+        free(next[s]);
+        if (m[s]) sim_seq_free(m[s]);
+    }
+    free(drive);
+    free(out);
+    free(status);
+    free(inputs);
+}
+
+/* How well two held nets agree in simulation with the polarity flip
+ * between them: -1 if they disagree once, else the steps where both are
+ * known (both -0 without simulated levels). */
+static long agree(const ctx_t *c, const reg_t *x, const reg_t *y, int flip)
+{
+    if (!x->seen || !y->seen) return 0;
+    long both = 0;
+    uint64_t mask = flip ? ~UINT64_C(0) : 0;
+    for (unsigned w = 0; w < c->words; w++) {
+        uint64_t k = x->seen[w] & y->seen[w];
+        if (k & (x->high[w] ^ y->high[w] ^ mask)) return -1;
+        for (uint64_t b = k; b; b &= b - 1) both++;
+    }
+    return both;
+}
+
+/* The order of equal candidates in a later pairing attempt. */
+static uint64_t tie(const ctx_t *c, unsigned i, unsigned j)
+{
+    uint64_t x = ((uint64_t)c->attempt << 40) ^ ((uint64_t)i << 20) ^ j;
+    return c->attempt ? sig_random(&x) : 0;
+}
+
+/* Before the first round: each held net of the right map takes the left
+ * one it agrees with best in simulation (and that polarity), the two in a
+ * class of their own; the rest stay in the class of held nets. Equal
+ * candidates go by the output pins that read them, then (in a later
+ * attempt) in another order. Returns 0 without simulated levels. */
+static int pair_by_simulation(ctx_t *c, unsigned held)
+{
+    int any = 0;
+    for (unsigned r = 0; r < c->nregs; r++)
+        if (c->regs[r].loop && c->regs[r].seen) any = 1;
+    if (!any) return 0;
+    unsigned char *taken = calloc(c->nregs + 1, 1);
+    if (!taken) return 0;
+    for (;;) {
+        /* The best agreeing pair left, so strong matches go first. */
+        long best = 0;
+        unsigned bx = 0, by = 0;
+        int bflip = 0;
+        for (unsigned i = 0; i < c->nregs; i++) {
+            const reg_t *x = &c->regs[i];
+            if (!x->loop || x->side || taken[i]) continue;
+            for (unsigned j = 0; j < c->nregs; j++) {
+                const reg_t *y = &c->regs[j];
+                if (!y->loop || !y->side || taken[j]) continue;
+                for (int flip = 0; flip < 2; flip++) {
+                    long a = agree(c, x, y, flip);
+                    if (a <= 0 || a < best) continue;
+                    if (a == best) {
+                        int was = c->regs[bx].reach == c->regs[by].reach;
+                        int is = x->reach == y->reach;
+                        c->ties = 1;
+                        if (is < was || (is == was && tie(c, i, j) >= tie(c, bx, by))) continue;
+                    }
+                    best = a;
+                    bx = i;
+                    by = j;
+                    bflip = flip;
+                }
+            }
+        }
+        if (best <= 0) break;
+        taken[bx] = taken[by] = 1;
+        c->regs[bx].cls = c->regs[by].cls = c->nclasses++;
+        c->regs[by].phase = c->regs[bx].phase ^ bflip;
+    }
+    free(taken);
+    (void)held;
+    return 1;
+}
+
 /* After a stable round: a class with more than one held net of a map
  * would assume that they power up alike. Keep one of each map, the pair
  * read by the same output pins where there is one, and pair the others
@@ -640,6 +869,16 @@ static int split_held(ctx_t *c)
         for (unsigned i = 0; i < nl; i++) {
             reg_t *x = &c->regs[left[i]];
             unsigned cls = i ? c->nclasses++ : k, pick = nr;
+            long best = 0;
+            for (unsigned j = 0; j < nr; j++) {
+                if (right[j] == UINT_MAX) continue;
+                const reg_t *y = &c->regs[right[j]];
+                long a = c->by_pins ? 0 : agree(c, x, y, x->phase ^ y->phase);
+                if (a > best) {
+                    best = a;
+                    pick = j;
+                }
+            }
             for (unsigned j = 0; j < nr && pick == nr; j++)
                 if (right[j] != UINT_MAX && c->regs[right[j]].reach == x->reach) pick = j;
             for (unsigned j = 0; j < nr && pick == nr; j++)
@@ -723,8 +962,12 @@ static int settles(ctx_t *c, FILE *out)
     return 1;
 }
 
-int jedequiv_graphs(const graph_t *a, const graph_t *b, const jed_ignore_t *ignore,
-                    jedequiv_stats_t *stats, FILE *out, char *error, size_t size)
+/* jedequiv_graphs(); with held (npins + 1 bytes), a difference between
+ * maps with combinational loops is not printed but returned in held[]
+ * and *held_pin, as compare_pins() keeps it. */
+static int equiv(const graph_t *a, const graph_t *b, const jed_ignore_t *ignore,
+                 jedequiv_stats_t *stats, FILE *out, char *error, size_t size,
+                 unsigned char *held, unsigned *held_pin)
 {
     jedequiv_stats_t local;
     if (!stats) stats = &local;
@@ -740,6 +983,7 @@ int jedequiv_graphs(const graph_t *a, const graph_t *b, const jed_ignore_t *igno
     }
     ctx_t c;
     memset(&c, 0, sizeof(c));
+    c.limit = NODE_LIMIT;
     c.side[0].g = a;
     c.side[1].g = b;
     c.npins = a->npins;
@@ -815,9 +1059,16 @@ int jedequiv_graphs(const graph_t *a, const graph_t *b, const jed_ignore_t *igno
         fail_reason(&c, error, size);
         goto done;
     }
+    rep = malloc((c.nregs + 1) * sizeof(*rep));
+    fresh = malloc((c.nregs + 1) * sizeof(*fresh));
+    if (!rep || !fresh) goto oom;
+    unsigned first_known, loops;
+retry:
     /* One class for every register with a known power-up level, one for
      * the held nets of loops. */
-    unsigned first_known = c.nregs, loops = c.nregs;
+    first_known = loops = c.nregs;
+    for (unsigned r = 0; r < c.nregs; r++)
+        if (c.regs[r].loop) c.regs[r].phase = 0;
     c.nclasses = 0;
     for (unsigned r = 0; r < c.nregs; r++) {
         if (c.regs[r].known) {
@@ -835,12 +1086,15 @@ int jedequiv_graphs(const graph_t *a, const graph_t *b, const jed_ignore_t *igno
     }
     for (unsigned r = 0; r < c.nregs; r++)
         if (!c.regs[r].known && !c.regs[r].loop) c.regs[r].cls = c.nclasses++;
-    rep = malloc((c.nregs + 1) * sizeof(*rep));
-    fresh = malloc((c.nregs + 1) * sizeof(*fresh));
-    if (!rep || !fresh) goto oom;
     if (loops < c.nregs && !align_phases(&c)) {
+        if (larger(&c)) goto retry;
         fail_reason(&c, error, size);
         goto done;
+    }
+    if (loops < c.nregs) {
+        if (!c.simulated) simulate_held(&c);
+        c.simulated = 1;
+        if (!c.by_pins) pair_by_simulation(&c, loops);
     }
     for (;;) {
         /* The class variable is that of its member met first. */
@@ -849,11 +1103,12 @@ int jedequiv_graphs(const graph_t *a, const graph_t *b, const jed_ignore_t *igno
             int *v = &c.rep_var[c.regs[r].cls];
             if (*v < 0 || c.regs[r].var < *v) *v = c.regs[r].var;
         }
-        xbdd_init(NODE_LIMIT);
+        xbdd_init(c.limit);
         reset_memo(&c);
         stats->rounds++;
         for (unsigned r = 0; r < c.nregs; r++) {
             if (!signature(&c, &c.regs[r])) {
+                if (larger(&c)) goto retry;
                 fail_reason(&c, error, size);
                 goto done;
             }
@@ -893,7 +1148,31 @@ int jedequiv_graphs(const graph_t *a, const graph_t *b, const jed_ignore_t *igno
             if (c.regs[r].cls == k) sides |= 1 << c.regs[r].side;
         if (sides == 3) stats->matched++;
     }
+    if (held && (c.side[0].loops.ncuts || c.side[1].loops.ncuts)) c.held_inputs = held;
+    stats->outputs = 0;
     result = compare_pins(&c, ignore, stats, out, error, size);
+    if (result == 2 && larger(&c)) {
+        stats->matched = 0;
+        goto retry;
+    }
+    if (result == 2 && c.ties && c.attempt + 1 < PAIRING_ATTEMPTS &&
+        strstr(error, "the registers it reads do not match")) {
+        /* Another pairing of held nets that agree equally well. */
+        c.attempt++;
+        c.ties = 0;
+        stats->matched = 0;
+        goto retry;
+    }
+    if (result == 2 && c.simulated && !c.by_pins &&
+        strstr(error, "the registers it reads do not match")) {
+        /* Last, the held nets paired by the output pins that read them. */
+        c.by_pins = 1;
+        c.attempt = 0;
+        c.ties = 0;
+        stats->matched = 0;
+        goto retry;
+    }
+    if (held_pin) *held_pin = c.held_pin;
     for (unsigned p = 1; p <= c.npins; p++)
         if (c.pin_var[p] >= 0) stats->inputs++;
     goto done;
@@ -915,7 +1194,68 @@ done:
     free(c.pin_var);
     free(c.regs);
     free(c.rep_var);
+    free(c.trace);
     return result;
+}
+
+/* A difference of maps with combinational loops that depends on no
+ * register or held level, found at the input levels held[] (2: any): it
+ * must hold for every order in which the cells of a loop switch too,
+ * stepped once from power-up with those levels. */
+static int confirm_inputs(const char *const paths[2], const char *library, const char *device,
+                          const jed_ignore_t *ignore, const unsigned char *held, unsigned npins,
+                          unsigned pin, FILE *out, char *error, size_t size)
+{
+    unsigned *inputs = malloc(((size_t)npins + 1) * sizeof(*inputs));
+    unsigned char *levels = malloc((size_t)npins + 1);
+    unsigned n = 0, found = pin;
+    int left = 0, right = 0, result = 2;
+    char why[512];
+    if (!inputs || !levels) {
+        snprintf(error, size, "out of memory");
+        goto done;
+    }
+    for (unsigned p = 1; p <= npins; p++) {
+        if (held[p] > 1) continue;
+        inputs[n] = p;
+        levels[n++] = held[p];
+    }
+    why[0] = '\0';
+    unsigned none[2] = {0, 0};
+    result = jedrace_confirm(paths, library, device, ignore, NULL, none, inputs, n, levels, 1, 1,
+                             &found, &left, &right, why, sizeof(why));
+    if (result == 1 || result < 0) {
+        if (out) {
+            fprintf(out, "Not equivalent: P%u differs\n", found);
+            fputs("Inputs:", out);
+            for (unsigned i = 0; i < n; i++) fprintf(out, " P%u=%u", inputs[i], levels[i]);
+            fputs(n ? "\n" : " (none)\n", out);
+        }
+        result = 1;
+    } else if (result == 0) {
+        snprintf(error, size, "race: P%u differs for the inputs below with each combinational "
+                 "loop held at its cut nets, but not for every order in which the cells of a "
+                 "loop switch: %s", pin, why);
+        if (out) {
+            fputs("Inputs:", out);
+            for (unsigned i = 0; i < n; i++) fprintf(out, " P%u=%u", inputs[i], levels[i]);
+            fputs(n ? "\n" : " (none)\n", out);
+        }
+        result = 2;
+    } else {
+        snprintf(error, size, "P%u differs with each combinational loop held at its cut nets; "
+                 "stepping it again with every cell of the loops as state failed: %s", pin, why);
+    }
+done:
+    free(inputs);
+    free(levels);
+    return result;
+}
+
+int jedequiv_graphs(const graph_t *a, const graph_t *b, const jed_ignore_t *ignore,
+                    jedequiv_stats_t *stats, FILE *out, char *error, size_t size)
+{
+    return equiv(a, b, ignore, stats, out, error, size, NULL, NULL);
 }
 
 int jedequiv_files(const char *left, const char *right, const char *library,
@@ -940,8 +1280,16 @@ int jedequiv_files(const char *left, const char *right, const char *library,
             return 2;
         }
     }
-    int result = jedequiv_graphs(&g[0], &g[1], ignore, stats, out, error, size);
+    unsigned npins = g[0].npins;
+    unsigned char *held = calloc((size_t)npins + 1, 1);
+    unsigned pin = 0;
+    int result = held ? equiv(&g[0], &g[1], ignore, stats, out, error, size, held, &pin) : 2;
+    if (!held) snprintf(error, size, "out of memory");
     graph_free(&g[0]);
     graph_free(&g[1]);
+    if (result == 1 && pin)
+        result = confirm_inputs(paths, library, device, ignore, held, npins, pin, out, error,
+                                size);
+    free(held);
     return result;
 }
