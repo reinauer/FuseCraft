@@ -62,8 +62,14 @@ sim_seq_model_t *graph_sequence(graph_t *g, unsigned *binding, char *error, size
  * then give, so that a level is known only where every order of the
  * changes ends there. A loop that leaves a known level unknown although
  * its inputs are known oscillates or races; the outputs it reaches are
- * reported as unsettled. */
-enum { GRAPH_LOOP_STATE = 1u << 0 };
+ * reported as unsettled.
+ * GRAPH_LOOP_RACE (with GRAPH_LOOP_STATE) settles each loop with all its
+ * cells as state instead (stored after the cut nets): three-valued
+ * settling from the levels they held, so that a level is known only where
+ * every order in which the cells switch ends there; a loop whose level
+ * depends on that order is reported as a race. jedcompare steps a
+ * counterexample again with it before it reports a difference. */
+enum { GRAPH_LOOP_STATE = 1u << 0, GRAPH_LOOP_RACE = 1u << 1 };
 sim_seq_model_t *graph_sequence_ex(graph_t *g, unsigned *binding, unsigned flags,
                                    char *error, size_t size);
 

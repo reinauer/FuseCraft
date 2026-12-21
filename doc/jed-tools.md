@@ -779,7 +779,9 @@ its level lives in a loop of the logic. In the maps of the devices that
 EPLDs, ispLSI 1000, XC7300, FLASH370, Ultra37000 and CoolRunner-II),
 `--sequential` and `--registers` cut each loop at feedback nets: the
 nets that most of the loop reads, as the output of a cell is, until the
-rest of the loop has no cycle. A cut net holds the level it last settled
+rest of the loop has no cycle; a cut that later cuts made unnecessary
+(such as an expander that only reads a cut cell) is taken back. A cut net
+holds the level it last settled
 at and is listed by `--list-state` as `L<net>`, after the registers, with
 an unknown power-up level (`L<net>=X`); it can be preloaded like a
 register. The ispMACH 4000 model holds its loops in the same way. Without
@@ -790,8 +792,25 @@ settles from its held levels: first towards unknown wherever a level
 changes, then to the levels its gates give from there, both for every
 level its unknown cut nets may have. A level is known only where every
 order of the changes at the cut nets ends there. The logic between the
-cut nets settles at once, so a race between two cells of one loop that
-are not both cut nets is not seen. A loop that leaves a known level
+cut nets settles at once, so this search does not see a race between two
+cells of one loop that are not both cut nets. Before it reports a
+difference, `jedcompare` therefore steps the trace again with every cell
+of each loop as state (each macrocell, expander and pad of the loop; in
+the ispMACH 4000 graph every gate): from the levels the cells held, each
+cell first goes towards unknown wherever its logic gives another level,
+until nothing changes, and then takes what its logic gives (three-valued
+settling). A level known after that is the one every order in which the
+cells switch ends at. The difference is reported only if the output has
+known, different levels in both maps then; otherwise the result is
+inconclusive and names the race:
+
+```text
+jedcompare: inconclusive: race: P8 is 0 versus 1 with each combinational loop held at its cut nets, but not for every order in which the cells of a loop switch: left map: P8 is indeterminate: the combinational loop through LC5 has no single settled level (a race)
+```
+
+followed by the trace. `--registers` checks its counterexamples (which
+depend on no register) the same way, one step from power-up with the
+input levels it found. A loop that leaves a known level
 unknown although its inputs are known oscillates, as a ring oscillator
 does, or races, as a set-reset latch released from both inputs does. The
 outputs it reaches are unsettled, and `--sequential` stops with the loop:
@@ -814,9 +833,14 @@ level their loop settles at, as a function of the held levels, the
 inputs, the registers and the loops before it, computed as the
 sequential model does. A cut net may match the complement of one of the
 other map. As their power-up level is unknown, a group holds at most one
-cut net of each map (paired by the output pins that read them where
-several behave alike), and the proof holds for every power-up level the
-two share. Held levels are those a loop can keep: settled for some
+cut net of each map, and the proof holds for every power-up level the
+two share. The pairs come from simulation: both maps are stepped with
+the same random input sequences, and cut nets whose levels agree
+wherever both are known (up to polarity) are paired, the best agreeing
+first; equal candidates go by the output pins that read them, and when
+the pairing does not prove the maps, other orders of equal candidates
+are tried (up to 16 pairings), and last the pairing by the output pins
+alone. Held levels are those a loop can keep: settled for some
 levels around it, as after any step; a loop is taken to power up
 settled too, so both sides of a cross-coupled latch are not high at
 once after its inputs let go. A loop that could oscillate or race from
@@ -982,7 +1006,8 @@ comparison prints the input levels and exits with status 1. Any other
 difference, a register whose power-up level is unknown that an output
 depends on, a combinational loop that could oscillate or race (see
 [Combinational loops](#combinational-loops)), or functions too large to
-build, make the result inconclusive (status 2),
+build (6 million decision diagram nodes, then once more with 24 million,
+about 1 GB), make the result inconclusive (status 2),
 without a claim that the maps differ; the exhaustive modes may still
 decide them. Maps of different packages are not compared. `-i` leaves
 pins out as in the other modes. `--registers` cannot be combined with
