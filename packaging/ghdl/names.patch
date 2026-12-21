@@ -1,0 +1,19 @@
+--- a/src/synth/netlists-disp_common.adb
++++ b/src/synth/netlists-disp_common.adb
+@@ -109,7 +109,15 @@
+             Wr ("]");
+          when Sname_Version
+            | Sname_Unique =>
+-            Wr ("n");
++            --  LinCUPL: a VHDL basic identifier neither starts with an
++            --  underscore nor contains two in a row, so the Verilog
++            --  names _n<N> and <prefix>__n<N> cannot be user names.
++            case Lang is
++               when Language_Vhdl =>
++                  Wr ("n");
++               when Language_Verilog =>
++                  Wr ("_n");
++            end case;
+             Put_Name_Version (N);
+       end case;
+    end Put_Name_Inner;

@@ -13,7 +13,8 @@ import subprocess
 import sys
 import tarfile
 
-from ghdl_source import ROOT, VERSION, COMMIT, fetch_source, download, extract, apply_port_adapter, bundle_sources
+from ghdl_source import (ROOT, VERSION, COMMIT, fetch_source, download, extract, apply_port_adapter,
+                         apply_names_patch, bundle_sources)
 
 ADAWP_VERSION = '24.0.0'
 ADAWP_URL = 'https://github.com/godunko/adawebpack/releases/download/24.0.0/adawebpack-24.0.0.tar.gz'
@@ -102,6 +103,7 @@ def runtime_text(name, text):
 def prepare(work):
     source, archive = fetch_source(work)
     apply_port_adapter(source)
+    apply_names_patch(source)
     tool_archive = download(ADAWP_URL, work / 'download/adawebpack-24.0.0.tar.gz', ADAWP_SHA256)
     toolchain = work / 'toolchain/adawebpack'
     if not (toolchain / 'bin/llvm-gcc').is_file():
@@ -292,7 +294,8 @@ def main():
     source, archive, toolchain = prepare(work)
     prefix = library_prefix(work, args.native_prefix, args.jobs)
     compile_and_link(work, output, source, toolchain, prefix / 'lib/ghdl', args.jobs)
-    changes = ['packaging/ghdl/ports.patch', 'packaging/ghdl/lincupl_ports.ads',
+    changes = ['packaging/ghdl/ports.patch', 'packaging/ghdl/names.patch',
+               'packaging/ghdl/lincupl_ports.ads',
                'packaging/ghdl/lincupl_ports.adb', 'packaging/ghdl/lincupl_analysis.ads',
                'packaging/ghdl/lincupl_analysis.adb', 'packaging/ghdl/lincupl_ghdl.adb',
                'packaging/ghdl/wasm/', 'tools/build_ghdl_wasm.py']

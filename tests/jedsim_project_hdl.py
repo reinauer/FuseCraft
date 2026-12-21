@@ -118,7 +118,8 @@ def check_project(dest, manifest, device, fmt):
     assert manifest['steps'][1][0] == 'csim' and manifest['steps'][1][-2:] == ['-f', 'recovered'], manifest
     assert manifest['validation'].startswith('PASS: recovered.jed is equivalent'), manifest
     text = (dest / source).read_text()
-    # No net may be called n<N>, a name GHDL's netlist uses for its own.
+    # No net may be called n<N>, a name GHDL runtimes built before
+    # packaging/ghdl/names.patch use for their own nets.
     assert not re.search(r'\bn\d+\b', text), text
     pins = (dest / 'recovered.pins').read_text().splitlines()
     ports = [line.split(' : ') for line in pins if not line.startswith('#')]

@@ -763,6 +763,11 @@ add_test(NAME vhdl_input COMMAND "${Python3_EXECUTABLE}"
     --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl"
     ${_vhdl_test_options})
 set_tests_properties(vhdl_input PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+add_test(NAME vhdl_net_names COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/vhdl_net_names.py"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl"
+    ${_vhdl_test_options})
+set_tests_properties(vhdl_net_names PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 if(UNIX)
     add_executable(ghdl_wasm_fs_test tests/ghdl_wasm_fs.c
         packaging/ghdl/wasm/ghdl_wasm_fs.c)
