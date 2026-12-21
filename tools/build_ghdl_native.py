@@ -15,7 +15,8 @@ import subprocess
 import tarfile
 import tempfile
 
-from ghdl_source import ROOT, VERSION, COMMIT, SHA256, fetch_source, bundle_sources, download, extract, apply_port_adapter
+from ghdl_source import (ROOT, VERSION, COMMIT, SHA256, fetch_source, bundle_sources, download, extract,
+                         apply_port_adapter, apply_names_patch)
 
 GNAT_VERSION = '14.2.0-1'
 GNAT_ARCHIVES = {
@@ -43,6 +44,7 @@ def macos_gnat(work, architecture):
 BACKEND = 'interpretation-synthesis'
 ENTRY = 'lincupl_ghdl_native'
 MODIFICATIONS = ('packaging/ghdl/ports.patch', 'packaging/ghdl/simulation.patch',
+                 'packaging/ghdl/names.patch',
                  'packaging/ghdl/lincupl_ports.ads', 'packaging/ghdl/lincupl_ports.adb',
                  'packaging/ghdl/lincupl_analysis.ads', 'packaging/ghdl/lincupl_analysis.adb',
                  'packaging/ghdl/lincupl_vcd.ads', 'packaging/ghdl/lincupl_vcd.adb',
@@ -321,6 +323,7 @@ def main():
         raise RuntimeError(f'Refusing nonempty directory without GHDL runtime metadata: {prefix}')
     source, archive = fetch_source(work)
     apply_port_adapter(source)
+    apply_names_patch(source)
     apply_simulation_patch(source)
     target = 'Windows' if args.windows_cross else platform.system()
     architectures = args.macos_architectures if target == 'Darwin' else [None]

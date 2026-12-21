@@ -30,6 +30,23 @@ accepted. The patch also replaces two settings that GHDL 6.1 renamed,
 as its `--interp` mode in `ghdlrun.adb` uses them. Synthesis, analysis
 and the library catalogs are unchanged.
 
+## Net names
+
+GHDL names the nets it creates for itself `n<N>`, or `<prefix>_n<N>`
+when it derives them from a name, such as the output of a component
+instance labeled `a`, and does not check those names against the
+design's own. A VHDL signal `n2`, or `a_n2` beside an
+instance labeled `a`, was then declared twice in the Verilog netlist and
+tied to an unrelated net, and Yosys reported conflicting drivers.
+
+`names.patch` changes `netlists-disp_common.adb` so that the Verilog
+writer spells these nets `_n<N>` and `<prefix>__n<N>`: a VHDL basic
+identifier neither starts with an underscore nor contains two in a row,
+so no user signal can have either name. The VHDL writer (`--out=vhdl`)
+keeps upstream's spelling. An extended identifier such as `\_n12\` can
+still be spelled like one of GHDL's nets, since Verilog treats the
+escaped name `\_n12 ` and `_n12` as the same identifier.
+
 ## Waveforms
 
 GHDL's VCD writer (`grt-vcd.adb`), GHW writer (`grt-waves.adb`) and VPI

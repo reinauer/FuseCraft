@@ -1131,9 +1131,11 @@ static int lincupl_check(const graph_t *g, char *error, size_t size)
 }
 
 /* Copy the model from in to out with the nets named net<N> instead of
- * n<N>: GHDL's Verilog netlist names its own nets n<N> and declares a
- * VHDL signal of the same name twice, which Yosys then reads as two
- * drivers of one net. */
+ * n<N>: upstream GHDL's Verilog netlist names its own nets n<N> and
+ * declares a VHDL signal of the same name twice, which Yosys then reads
+ * as two drivers of one net. The bundled runtime writes its nets as
+ * _n<N> (packaging/ghdl/names.patch); net<N> also keeps a runtime built
+ * before that patch working. */
 static int rename_nets(FILE *in, FILE *out)
 {
     int c, previous = '\n';

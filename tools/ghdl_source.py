@@ -86,6 +86,34 @@ def apply_port_adapter(source):
         shutil.copy2(path, driver / path.name)
 
 
+def apply_names_patch(source):
+    """Give GHDL's own nets Verilog names that no VHDL name can spell.
+
+    Upstream writes the nets it creates as n<N>, or <prefix>_n<N>, in
+    Verilog and VHDL alike, without checking them against the design's
+    names, so a VHDL signal n2 or u_n2 is declared twice and tied to an
+    unrelated net. names.patch writes them as _n<N> and <prefix>__n<N> in
+    Verilog: a VHDL basic identifier neither starts with an underscore nor
+    contains two in a row. The VHDL writer is unchanged."""
+    patch = ROOT / 'packaging/ghdl/names.patch'
+    name = 'src/synth/netlists-disp_common.adb'
+    stamp = source / '.lincupl-names-patch.sha256'
+    fingerprint = hashlib.sha256(patch.read_bytes()).hexdigest()
+    if stamp.is_file() and stamp.read_text().strip() == fingerprint:
+        return
+    # Start from the verified archive's file, so a changed patch replaces
+    # an older one in a cached source tree.
+    archive = source.parent / 'download' / f'ghdl-{VERSION}.tar.gz'
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != SHA256:
+        raise RuntimeError('Cannot restore the GHDL netlist writer')
+    with tarfile.open(archive) as package:
+        member = next(m for m in package.getmembers() if m.name.endswith('/' + name))
+        with package.extractfile(member) as original:
+            (source / name).write_bytes(original.read())
+    subprocess.run(['patch', '-p1', '-i', str(patch)], cwd=source, check=True)
+    stamp.write_text(fingerprint + '\n')
+
+
 def bundle_sources(source, archive, destination, modifications=(), runtime_sources=None,
                    runtime_notices=()):
     destination = Path(destination).resolve()
