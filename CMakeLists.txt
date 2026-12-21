@@ -2061,6 +2061,9 @@ if(Python3_EXECUTABLE)
     add_test(NAME jedcompare_wide
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_wide.py" "$<TARGET_FILE_DIR:jedcompare>")
     set_tests_properties(jedcompare_wide PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
+    add_test(NAME jedcompare_pof
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_pof.py" "$<TARGET_FILE_DIR:jedcompare>")
+    set_tests_properties(jedcompare_pof PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
     add_test(NAME jed2atf
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/jed2atf.py" "$<TARGET_FILE_DIR:jed2atf>")
     set_tests_properties(jed2atf PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)

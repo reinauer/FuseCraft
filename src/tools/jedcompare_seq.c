@@ -1285,7 +1285,7 @@ done:
 
 int jedcompare_wide_combinational(const char *const paths[2], const char *library,
                                   const char *device, const jed_ignore_t *ignore,
-                                  const jed_sample_t *sample, int print_ignored)
+                                  const jed_sample_t *sample, int print_ignored, int headers)
 {
     pair_t pair;
     cubes_t cubes;
@@ -1295,7 +1295,7 @@ int jedcompare_wide_combinational(const char *const paths[2], const char *librar
     char reason[160];
     memset(&pair, 0, sizeof(pair));
     memset(&cubes, 0, sizeof(cubes));
-    int result = load_pair(&pair, paths, library, device, ignore, 1);
+    int result = load_pair(&pair, paths, library, device, ignore, !headers);
     if (result >= 0) goto done;
     result = 2;
     for (int i = 0; i < 2; i++) {

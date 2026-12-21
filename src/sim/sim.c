@@ -1019,7 +1019,7 @@ int sim_jed_truth_ex(const char *path, const char *library, const char *device,
                      unsigned max_inputs, unsigned flags, sim_truth_t *table,
                      char *error, size_t error_size)
 {
-    volatile int result = 0;
+    volatile int result = 0, loaded = 0;
     memset(table, 0, sizeof(*table));
     snprintf(error, error_size, "could not decode or simulate the JEDEC file");
     if (max_inputs > SIM_TRUTH_MAX_INPUTS) {
@@ -1043,9 +1043,11 @@ int sim_jed_truth_ex(const char *path, const char *library, const char *device,
     if (setjmp(g_abort_jmp) == 0) {
         g_dir_prefix = dup_string("", "initialization");
         load_jedec_file(path, 0);
+        loaded = 1;
         sim_allocate();
         result = build_truth_table(max_inputs, flags, table, error, error_size);
     }
+    if (!result && !loaded) table->unreadable = 1;
     g_seq_unstable = NULL;
     g_truth_error = NULL;
     g_truth_error_size = 0;

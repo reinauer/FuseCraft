@@ -219,6 +219,18 @@ limit](#beyond-the-input-limit)) proves the maps without the bound, or
 `--sample` (see below) asks for random input sequences instead; their
 absence of differences is not a proof.
 
+csim's JEDEC reader, which gives the truth tables, reads no POF files
+and none of the devices whose readers build a logic graph (MAX 7000,
+MAX 9000, MAX 5000, classic EPLD, ispLSI, XC7300, FLASH370, Ultra37000,
+CoolRunner-II). Where it cannot read one of the two maps at all, both
+are read as `--sequential` and `--registers` read them and proven by
+input cubes, as `--wide` proves them, whatever the number of inputs. A
+POF can so be compared with itself, with another POF or with a JEDEC
+file of another device (`jedcompare original.pof converted.jed`). A
+map with registers or latches stays inconclusive here (`storage`), as
+the default check is combinational; `--sequential` or `--registers`
+compares it.
+
 For example, comparing AND with OR reports a reproducible counterexample:
 
 ```text
