@@ -331,9 +331,14 @@ def check(tool):
 
 def main():
     tool = os.path.abspath(sys.argv[1])
+    prev = os.getcwd()
     with tempfile.TemporaryDirectory() as tmp:
         os.chdir(tmp)
-        check(tool)
+        try:
+            check(tool)
+        finally:
+            # Windows cannot remove the working directory.
+            os.chdir(prev)
     print('ispLSI 2000 maps decoded')
 
 
