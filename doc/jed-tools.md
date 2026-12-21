@@ -852,7 +852,12 @@ wherever both are known (up to polarity) are paired, the best agreeing
 first; equal candidates go by the output pins that read them, and when
 the pairing does not prove the maps, other orders of equal candidates
 are tried (up to 16 pairings), and last the pairing by the output pins
-alone. Held levels are those a loop can keep: settled for some
+alone. Two fits of one loop may read its cells in other numbers, so that
+each map cuts it at another cell (in a latch of two cells, one map at
+the first, the other at the second) and no pairing matches: then the
+right map is cut again at the cells of the names the left map is cut at,
+as far as its loops allow, and the cut nets of the same names are
+paired; only a proof counts from that last try. Held levels are those a loop can keep: settled for some
 levels around it, as after any step; a loop is taken to power up
 settled too, so both sides of a cross-coupled latch are not high at
 once after its inputs let go. A loop that could oscillate or race from

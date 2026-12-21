@@ -26,6 +26,12 @@
  * per cut net; one that could oscillate or race for some inputs and held
  * levels it can keep (settled for some levels around it, as after a step
  * and, taken so, at power-up) has no next level: no proof.
+ *
+ * Two fits of one loop may read its cells in other numbers, so that the
+ * maps cut it at different cells, whose held levels do not pair. Where
+ * the held nets do not match, the right map is cut again at the cells of
+ * the names the left one is cut at, and its held nets are paired by those
+ * names (equiv_recut); only a proof counts from that try.
  */
 #include "platform.h"
 #include "jedequiv.h"
@@ -97,6 +103,7 @@ typedef struct {
     size_t limit;              /* decision diagram nodes */
     int simulated;
     int by_pins;               /* last resort: pair held nets by output pins alone */
+    int by_name;               /* recut: pair held nets by the names of their cells */
     int ties;                  /* the pairing chose among equal candidates */
 } ctx_t;
 
@@ -841,6 +848,25 @@ static int pair_by_simulation(ctx_t *c, unsigned held)
     return 1;
 }
 
+/* Before the first round, cut alike (equiv_recut): each held net of the
+ * right map in a class of its own with the left one of its name. */
+static void pair_by_name(ctx_t *c)
+{
+    char x[64], y[64];
+    for (unsigned i = 0; i < c->nregs; i++) {
+        if (!c->regs[i].loop || c->regs[i].side) continue;
+        graph_net_name(c->side[0].g, c->regs[i].index, x, sizeof(x));
+        if (!strncmp(x, "net ", 4)) continue;
+        for (unsigned j = 0; j < c->nregs; j++) {
+            if (!c->regs[j].loop || !c->regs[j].side || c->regs[j].cls != c->regs[i].cls) continue;
+            graph_net_name(c->side[1].g, c->regs[j].index, y, sizeof(y));
+            if (strcmp(x, y)) continue;
+            c->regs[i].cls = c->regs[j].cls = c->nclasses++;
+            break;
+        }
+    }
+}
+
 /* After a stable round: a class with more than one held net of a map
  * would assume that they power up alike. Keep one of each map, the pair
  * read by the same output pins where there is one, and pair the others
@@ -967,7 +993,7 @@ static int settles(ctx_t *c, FILE *out)
  * and *held_pin, as compare_pins() keeps it. */
 static int equiv(const graph_t *a, const graph_t *b, const jed_ignore_t *ignore,
                  jedequiv_stats_t *stats, FILE *out, char *error, size_t size,
-                 unsigned char *held, unsigned *held_pin)
+                 unsigned char *held, unsigned *held_pin, int recut)
 {
     jedequiv_stats_t local;
     if (!stats) stats = &local;
@@ -989,8 +1015,37 @@ static int equiv(const graph_t *a, const graph_t *b, const jed_ignore_t *ignore,
     c.npins = a->npins;
     int result = 2;
     unsigned *rep = NULL, *fresh = NULL;
-    for (int s = 0; s < 2; s++)
-        if (!graph_find_loops(c.side[s].g, &c.side[s].loops)) goto oom;
+    if (!graph_find_loops(a, &c.side[0].loops)) goto oom;
+    if (!recut) {
+        if (!graph_find_loops(b, &c.side[1].loops)) goto oom;
+    } else {
+        /* The right map cut where the left one is, at the cells of the
+         * same names, as far as its loops allow. */
+        const graph_loops_t *l = &c.side[0].loops;
+        unsigned char *prefer = calloc(b->count + 1, 1);
+        char (*names)[64] = malloc(((size_t)l->ncuts + 1) * sizeof(*names));
+        if (!prefer || !names) {
+            free(prefer);
+            free(names);
+            goto oom;
+        }
+        for (unsigned k = 0; k < l->ncuts; k++) graph_net_name(a, l->cuts[k], names[k], sizeof(names[k]));
+        for (unsigned n = 0; n < b->count; n++) {
+            char name[64];
+            graph_net_name(b, n, name, sizeof(name));
+            if (!strncmp(name, "net ", 4)) continue;
+            for (unsigned k = 0; k < l->ncuts && !prefer[n]; k++) prefer[n] = !strcmp(name, names[k]);
+        }
+        int found = graph_find_loops_prefer(b, &c.side[1].loops, prefer);
+        free(prefer);
+        free(names);
+        if (!found) goto oom;
+        /* The simulation that pairs held nets cuts as csim does: pair
+         * them by name instead. */
+        c.simulated = 1;
+        c.by_pins = 1;
+        c.by_name = 1;
+    }
     unsigned total = a->nregs + b->nregs + c.side[0].loops.ncuts + c.side[1].loops.ncuts + 1;
     c.pin_var = malloc((c.npins + 1) * sizeof(*c.pin_var));
     c.regs = calloc(total, sizeof(*c.regs));
@@ -1094,7 +1149,8 @@ retry:
     if (loops < c.nregs) {
         if (!c.simulated) simulate_held(&c);
         c.simulated = 1;
-        if (!c.by_pins) pair_by_simulation(&c, loops);
+        if (c.by_name) pair_by_name(&c);
+        else if (!c.by_pins) pair_by_simulation(&c, loops);
     }
     for (;;) {
         /* The class variable is that of its member met first. */
@@ -1198,6 +1254,26 @@ done:
     return result;
 }
 
+/* equiv(); where the held nets of the two maps do not pair, the right
+ * map cut again at the cells the left one is cut at: two fits of one
+ * loop may read its cells in other numbers, so that each map cuts it at
+ * another cell. Only a proof counts from that try. */
+static int equiv_recut(const graph_t *a, const graph_t *b, const jed_ignore_t *ignore,
+                       jedequiv_stats_t *stats, FILE *out, char *error, size_t size,
+                       unsigned char *held, unsigned *held_pin)
+{
+    int result = equiv(a, b, ignore, stats, out, error, size, held, held_pin, 0);
+    if (result != 2 || !strstr(error, "the registers it reads do not match")) return result;
+    jedequiv_stats_t again;
+    char why[256];
+    if (equiv(a, b, ignore, &again, NULL, why, sizeof(why), NULL, NULL, 1) == 0) {
+        if (stats) *stats = again;
+        error[0] = '\0';
+        return 0;
+    }
+    return result;
+}
+
 /* A difference of maps with combinational loops that depends on no
  * register or held level, found at the input levels held[] (2: any): it
  * must hold for every order in which the cells of a loop switch too,
@@ -1255,7 +1331,7 @@ done:
 int jedequiv_graphs(const graph_t *a, const graph_t *b, const jed_ignore_t *ignore,
                     jedequiv_stats_t *stats, FILE *out, char *error, size_t size)
 {
-    return equiv(a, b, ignore, stats, out, error, size, NULL, NULL);
+    return equiv_recut(a, b, ignore, stats, out, error, size, NULL, NULL);
 }
 
 int jedequiv_files(const char *left, const char *right, const char *library,
@@ -1283,7 +1359,7 @@ int jedequiv_files(const char *left, const char *right, const char *library,
     unsigned npins = g[0].npins;
     unsigned char *held = calloc((size_t)npins + 1, 1);
     unsigned pin = 0;
-    int result = held ? equiv(&g[0], &g[1], ignore, stats, out, error, size, held, &pin) : 2;
+    int result = held ? equiv_recut(&g[0], &g[1], ignore, stats, out, error, size, held, &pin) : 2;
     if (!held) snprintf(error, size, "out of memory");
     graph_free(&g[0]);
     graph_free(&g[1]);

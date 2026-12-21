@@ -48,6 +48,7 @@ typedef struct {
     const unsigned *tag;         /* the nets of one search share a tag */
     unsigned want;
     const unsigned char *cut;    /* a cut net does not read its operands */
+    const unsigned char *prefer; /* nets to cut first, or NULL */
     unsigned *index, *low;       /* zero: not visited in this search */
     unsigned char *onstack;
     unsigned *stack, *frame, *edge;
@@ -155,7 +156,10 @@ static unsigned choose(const search_t *s, const unsigned *nets, unsigned n, unsi
     unsigned best = nets[0];
     for (unsigned i = 1; i < n; i++) {
         unsigned c = nets[i];
-        if (fan[c] != fan[best]) {
+        int pc = s->prefer && s->prefer[c], pb = s->prefer && s->prefer[best];
+        if (pc != pb) {
+            if (pc) best = c;
+        } else if (fan[c] != fan[best]) {
             if (fan[c] > fan[best]) best = c;
         } else if (rank(s->g->nets[c].op) != rank(s->g->nets[best].op)) {
             if (rank(s->g->nets[c].op) > rank(s->g->nets[best].op)) best = c;
@@ -180,13 +184,16 @@ void graph_loops_free(graph_loops_t *l)
     memset(l, 0, sizeof(*l));
 }
 
-int graph_find_loops(const graph_t *g, graph_loops_t *l)
+int graph_find_loops(const graph_t *g, graph_loops_t *l) { return graph_find_loops_prefer(g, l, NULL); }
+
+int graph_find_loops_prefer(const graph_t *g, graph_loops_t *l, const unsigned char *prefer)
 {
     memset(l, 0, sizeof(*l));
     unsigned n = g->count;
     search_t s;
     memset(&s, 0, sizeof(s));
     s.g = g;
+    s.prefer = prefer;
     unsigned *tag = calloc(n + 1, sizeof(*tag));
     unsigned *list = malloc((n + 1) * sizeof(*list));
     unsigned *comp = malloc((n + 1) * sizeof(*comp));

@@ -91,6 +91,9 @@ typedef struct {
 } graph_loops_t;
 /* Returns 0 when out of memory. */
 int graph_find_loops(const graph_t *g, graph_loops_t *loops);
+/* The same, cutting a net with prefer[net] set before any other of its
+ * loop (prefer may be NULL). */
+int graph_find_loops_prefer(const graph_t *g, graph_loops_t *loops, const unsigned char *prefer);
 void graph_loops_free(graph_loops_t *loops);
 /* The pin a net drives or is, the cell of a signal, or "net N". */
 void graph_net_name(const graph_t *g, unsigned net, char *name, size_t size);
