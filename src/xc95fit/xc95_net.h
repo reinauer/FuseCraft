@@ -159,7 +159,8 @@ typedef struct {
     int node_base;
     int pad_takes;          /* a pad node that buffers or inverts a node takes
                              * its logic even where other nodes read it too:
-                             * 1 the first such pad, 2 the last */
+                             * 1 the first such pad, 2 the last (or, where
+                             * it cannot, the last of the others that can) */
     int ce_term;            /* the clock enable may stay a product term though the
                              * XC9500 has none (MAX 7000) */
     int expanders;          /* a buried node that is one product term or its

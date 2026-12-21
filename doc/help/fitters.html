@@ -571,7 +571,10 @@ settings of all three families where they save cells.  Where they do
 not fit so, the fitter tries again reading the shared expanders as the
 original fit does: an expander counts as the inputs of its term, it may
 be the XOR term together with another literal, and each node keeps the
-inputs the design gives it.  Where the numbered nodes still cannot all
+inputs the design gives it.  A numbered node that holds its value keeps
+the cover the design gives it where the cover without glitches (below)
+would take more cells, as the cell of its number held that cover in the
+original fit, with the same glitches.  Where the numbered nodes still cannot all
 take their cells (a number that names no cell, two nodes with one number,
 a LAB that cannot hold what its cells read), the fitter warns and places
 the nodes freely.</p>
@@ -609,7 +612,12 @@ serve as a global clock, clear or enable.  A clock enable of one product
 term uses the product term of the cell next to a global clock; any other
 clock enable, or one on a register clocked by a product term, is built into
 the register's data.  The MAX 7000 has no latch, which becomes logic that
-holds its value through its own feedback.</p>
+holds its value through its own feedback, with a cover that changes
+without a glitch: the terms that keep the value do not hand over through
+it.  The XOR term of a cell may be a single input, a term of the sum, or
+the literals that all terms of the function share, so that
+<tt>y = c &amp; !h</tt> takes the terms of <tt>c &amp; h</tt> and
+<tt>c</tt> as the XOR term, as MAX+PLUS&nbsp;II fits it.</p>
 <p>A D register with a product-term clock, clear and preset takes the
 setting of MAX+PLUS&nbsp;II's fits for it (<tt>123e</tt>), whose data is two
 product terms, the second through the XOR input; a wider sum borrows the

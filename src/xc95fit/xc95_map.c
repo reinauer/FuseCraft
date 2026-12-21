@@ -24,7 +24,8 @@
  *    terms either. A pin that only buffers or inverts a register or a
  *    latch no other node reads takes that node over; with
  *    opt->pad_takes any node, the other readers reading the pin's node
- *    instead (the first or the last pad that buffers it).
+ *    instead (the first or the last pad that buffers it; where the last
+ *    cannot take it, the last of the others that can).
  * 3. A buried node with an output enable (XC9500, gated: it reads 1
  *    while the enable is off) keeps the enable only where that is one
  *    product term and its function then takes fewer terms than
@@ -45,10 +46,13 @@
  *    term (the XOR term), the term being a single input or a term of the
  *    plain sum; for a register the same for T = D ^ Q (not with an XOR
  *    term under opt->t_plain). With opt->cell_rows the XOR term may also
- *    be any two literals of a small function or a term of a sum longer
- *    than opt->pterms, and a form without XOR term is taken where it
- *    needs no more macrocells. A node that holds its own value gets a
- *    cover without glitches instead (map_holding).
+ *    be any two literals of a small function, a term of a sum longer
+ *    than opt->pterms or the literals that all terms of the function or
+ *    of its complement share, and a form without XOR term is taken where
+ *    it needs no more macrocells. A node that holds its own value gets a
+ *    cover without glitches instead (map_holding); with opt->cell_rows a
+ *    node the design numbers (XSig.number) keeps its own form where that
+ *    takes fewer macrocells.
  * 5. A function that still does not fit is split: an XOR of inputs
  *    (f = x1 ^ .. ^ xk ^ g) into XOR nodes of up to four inputs, a
  *    function of too many inputs by moving the less used inputs into
@@ -274,7 +278,7 @@ static int best_form(Map *m, XBdd target, int own, int max, Form *best, const XN
         int *sup = xmalloc((size_t)(nsup < MAX_SUPPORT ? nsup : MAX_SUPPORT) * sizeof(int) + 1);
         memcpy(sup, m->support, (size_t)(nsup < MAX_SUPPORT ? nsup : MAX_SUPPORT) * sizeof(int));
         int wide = m->opt->cell_rows != NULL;
-        XBdd *cand = xmalloc(((size_t)(nsup < MAX_SUPPORT ? nsup : 0) + XOR_CANDIDATES +
+        XBdd *cand = xmalloc(((size_t)(nsup < MAX_SUPPORT ? nsup : 0) + XOR_CANDIDATES + 2 +
                               (wide && nsup <= XOR_LIT_PAIRS ? 2 * (size_t)nsup * (size_t)nsup : 0)) *
                              sizeof(XBdd));
         int ncand = 0;
@@ -298,6 +302,25 @@ static int best_form(Map *m, XBdd target, int own, int max, Form *best, const XN
                             XBdd cube = xbdd_and(xbdd_lit(sup[a], pol & 1), xbdd_lit(sup[b], pol >> 1));
                             if (cube >= 0) cand[ncand++] = cube;
                         }
+        }
+        if (wide && ncand && nsup < MAX_SUPPORT) {
+            /* with opt->cell_rows also the literals that every term of g,
+             * or of its complement, has: g = c & !h is the XOR of c and
+             * c & h, whose terms may be few where those of g are many */
+            for (int pol = 0; pol < 2; pol++) {
+                XBdd f = pol ? xbdd_not(g) : g, cube = XBDD_TRUE;
+                int lits = 0;
+                for (int a = 0; a < nsup && cube >= 0; a++) {
+                    for (int neg = 0; neg < 2; neg++)
+                        if (xbdd_and(f, xbdd_lit(sup[a], !neg)) == XBDD_FALSE) {
+                            cube = xbdd_and(cube, xbdd_lit(sup[a], neg));
+                            lits++;
+                            break;
+                        }
+                }
+                /* a single literal is a candidate already */
+                if (cube >= 0 && lits > 1) cand[ncand++] = cube;
+            }
         }
         /* with opt->expander_inputs also a shared expander and any other
          * literal, as the term the MAX 7000 XOR input reads: a wider
@@ -536,9 +559,28 @@ static int data_terms(Map *m, const XNode *n, XBdd f, int max)
  * f has more than max terms */
 static int holding_cover(Map *m, XBdd f, int q, int neg, XCover *out);
 
-static int node_cost(Map *m, const XNode *n, XBdd f, int max, int *terms)
+/* A node the design numbers for a macrocell (XSig.number, max7fit's
+ * recovered fits), itself or through the pad that took it over */
+static int numbered_node(const Map *m, const XNode *n)
+{
+    const XNet *net = m->net;
+    int number = net->sig[n->sig].number;
+    if (number <= 0 && n->absorbed) number = net->sig[net->node[n->absorbed - 1].sig].number;
+    return number > 0;
+}
+
+/* the macrocells of f in its best form, as if it held nothing */
+static int plain_cells(Map *m, const XNode *n, XBdd f, int max, int *terms)
 {
     Form form;
+    XBdd target = n->kind == XN_TFF ? xbdd_xor(f, xbdd_var(n->sig)) : f;
+    int t = best_form(m, target, is_register(n) ? n->sig : -1, max, &form, n);
+    *terms = t;
+    return t < 0 ? -1 : form_cells(m, n, &form);
+}
+
+static int node_cost(Map *m, const XNode *n, XBdd f, int max, int *terms)
+{
     if (m->opt->cell_rows && !is_register(n) && f >= 2 && xbdd_depends(f, n->sig)) {
         /* a node that holds its value takes the terms of its holding
          * cover (map_holding) */
@@ -550,17 +592,22 @@ static int node_cost(Map *m, const XNode *n, XBdd f, int max, int *terms)
             int tn = holding_cover(m, xbdd_not(f), n->sig, 1, &c);
             xcover_free(&c);
             int t = tp < 0 ? tn : tn < 0 || tp < tn ? tp : tn;
+            Form form = { t, 0, 0, f, XBDD_FALSE };
+            int cells = t < 0 || t > max ? -1 : form_cells(m, n, &form);
+            /* a numbered node keeps its own cover where that takes fewer
+             * macrocells (map_holding) */
+            if (numbered_node(m, n)) {
+                int pt, pc = plain_cells(m, n, f, max, &pt);
+                if (pc >= 0 && (cells < 0 || pc < cells)) {
+                    *terms = pt;
+                    return pc;
+                }
+            }
             *terms = t;
-            if (t < 0 || t > max) return -1;
-            form = (Form){ t, 0, 0, f, XBDD_FALSE };
-            return form_cells(m, n, &form);
+            return cells;
         }
     }
-    XBdd target = n->kind == XN_TFF ? xbdd_xor(f, xbdd_var(n->sig)) : f;
-    int t = best_form(m, target, is_register(n) ? n->sig : -1, max, &form, n);
-    *terms = t;
-    if (t < 0) return -1;
-    return form_cells(m, n, &form);
+    return plain_cells(m, n, f, max, terms);
 }
 
 /* the macrocells node n takes in a form */
@@ -687,8 +734,16 @@ static void absorb(Map *m, IntList *fanin, int *readers)
     XNet *net = m->net;
     int nn = net->n_node;
     int *reader = xmalloc((size_t)net->n_sig * sizeof(int));
+    /* with opt->pad_takes 2, pads that left a node to a later pad; they
+     * try again, the last first, where no later pad took it (as one that
+     * a numbered node does not name, or a register whose complement
+     * would power up high) */
+    int *deferred = xmalloc((size_t)nn * sizeof(int) + 1);
+    int n_deferred = 0;
     count_readers(m, fanin, readers, reader);
-    for (int i = 0; i < nn; i++) {
+    for (int q = 0; q < nn + n_deferred; q++) {
+        int retry = q >= nn;
+        int i = retry ? deferred[nn + n_deferred - 1 - q] : q;
         XNode *y = &net->node[i];
         if (y->dead || !y->pad || y->keep || y->kind != XN_COMB || y->f < 2) continue;
         if (xbdd_low(y->f) > 1 || xbdd_high(y->f) > 1) continue;    /* not a literal */
@@ -697,7 +752,7 @@ static void absorb(Map *m, IntList *fanin, int *readers)
         /* with opt->pad_takes any node, whatever reads it: they read
          * the pad node instead */
         int shared = m->opt->pad_takes && j >= 0 && readers[s] > 1;
-        if (shared) {
+        if (shared && !retry) {
             /* the first or the last of the pads that buffer it */
             int later = 0;
             for (int k = i + 1; k < nn && !later; k++) {
@@ -705,7 +760,10 @@ static void absorb(Map *m, IntList *fanin, int *readers)
                 later = !z->dead && z->pad && !z->keep && z->kind == XN_COMB && z->f >= 2 && xbdd_low(z->f) <= 1 &&
                         xbdd_high(z->f) <= 1 && xbdd_top(z->f) == s;
             }
-            if (later && m->opt->pad_takes == 2) continue;
+            if (later && m->opt->pad_takes == 2) {
+                deferred[n_deferred++] = i;
+                continue;
+            }
             if (later) m->st->pad_choices++;
         }
         if (j < 0 || j == i || (!shared && (readers[s] != 1 || reader[s] != i))) continue;
@@ -774,6 +832,7 @@ static void absorb(Map *m, IntList *fanin, int *readers)
         n->dead = 1;
         m->st->collapsed++;
     }
+    free(deferred);
     free(reader);
 }
 
@@ -1430,6 +1489,22 @@ static int map_holding(Map *m, int i)
     int tp = holding_cover(m, n->f, q, 0, &pos);
     int tn = holding_cover(m, xbdd_not(n->f), q, 1, &neg);
     int r = -1;
+    if (m->opt->cell_rows && numbered_node(m, n)) {
+        /* A node the design numbers for a macrocell comes from a fit in
+         * which that cell held the node's own cover, the terms of the
+         * cells around it taken by other numbered nodes: where the cover
+         * without glitches takes more macrocells, the node keeps its own
+         * cover (and the glitches that fit had). */
+        int t = tp < 0 ? tn : tn < 0 || tp < tn ? tp : tn, pt;
+        Form form = { t, 0, 0, n->f, XBDD_FALSE };       /* as node_cost weighs it */
+        int cells = t < 0 ? -1 : form_cells(m, n, &form);
+        int pc = plain_cells(m, n, n->f, m->opt->pterms, &pt);
+        if (pc >= 0 && (cells < 0 || pc < cells)) {
+            xcover_free(&pos);
+            xcover_free(&neg);
+            return 0;
+        }
+    }
     if (tp >= 0 || tn >= 0) {
         int inv = tn >= 0 && (tp < 0 || tn < tp);
         n->reg = 0;
