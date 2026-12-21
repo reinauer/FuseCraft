@@ -68,6 +68,19 @@ int sim_ise_sources(FILE *hdl, FILE *ucf, const char *path, const char *library,
                     unsigned flags, const char *pins, int vhdl, char *target, size_t target_size,
                     int *keeper, sim_options_t *opts, char *error, size_t size);
 
+/* A LinCUPL Verilog or VHDL project for a GAL or PAL map: the HDL,
+ * a .pins file, test vectors and the cupl --top command that compiles
+ * them. sim_hdl_model() says whether cupl --top maps the device. */
+int sim_hdl_model(const char *device);
+int sim_hdl_project(const char *dest, const char *path, const char *library,
+                    const char *device, unsigned flags, const char *pins, int vhdl,
+                    const sim_project_env_t *env, char *error, size_t size);
+/* The HDL and the pin constraints (NAME : PIN) of one design; target
+ * receives the device mnemonic that cupl takes. */
+int sim_lincupl_hdl_sources(FILE *hdl, FILE *constraints, const char *path, const char *library,
+                            const char *device, unsigned flags, const char *pins, int vhdl,
+                            char *target, size_t target_size, char *error, size_t size);
+
 /* Quartus II 13.0 project for a MAX 7000 programming file: the
  * synthesizable HDL, a .qsf with the device, pin locations and device
  * options, and the command to rebuild it. */

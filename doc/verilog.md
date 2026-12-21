@@ -92,7 +92,17 @@ recompile, rather than editing the generated equations.
 | ispMACH 4000 (LC4032 to LC4512 and LA4032 to LA4128) package interfaces | machfitr, local clock/reset/preset controls and buried registers. |
 
 Other architectures, including ATF750C and ATF2500, currently report that
-they have no supported RTL mapping. A matching JEDEC decoder or CUPL
+they have no supported RTL mapping.
+
+A GAL16V8, GAL20V8, GAL22V10, PAL22V10 or small combinational PAL fuse
+map can be turned back into a Verilog or VHDL project for these
+devices: `jedsim --project DIR --format=verilog design.jed` (or
+`--format=vhdl`) writes the source, its `.pins` file and test vectors,
+and `--validate` compiles them with `cupl --top` and proves the new map
+equivalent to the original. jedsim refuses maps of other devices, and
+maps with a combinational loop such as a latch of gates, with the
+reason; see "Recovering an editable project" in
+[jed-tools.md](jed-tools.md#verilog-and-vhdl). A matching JEDEC decoder or CUPL
 device description alone does not establish a Verilog register mapping.
 
 The native mapper checks its generated device capabilities against the
@@ -104,7 +114,10 @@ than applying the shipped model to different hardware.
 Combinational intermediates expand into Boolean equations; each wire in
 the Verilog does not consume another output pin. Registers require real
 storage resources. On GAL22V10 an internal register uses an otherwise
-free output macrocell with that pin disabled. On V8 devices the mapper
+free output macrocell with that pin disabled. An output that is the
+complement of a register (`assign q_n = ~q;`) gets that register in its
+own macrocell with an active-low pin, so it takes no second macrocell;
+the register keeps its reset and power-up level. On V8 devices the mapper
 reports internal registers as reserved, driven output pins because the
 global enable cannot disable them individually. CPLD fitters allocate
 buried registers without assigning them package pins.

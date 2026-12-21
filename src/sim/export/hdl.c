@@ -12,6 +12,7 @@
 #include "locate.h"
 #include "../../lc4k/lc4k_dev.h"
 #include "max7.h"
+#include "rtl_devices.h"
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -88,6 +89,7 @@ static void native_verilog_reg(FILE *f, const storage_t *r)
     fputs(")\n    ", f);
     if (r->clear) fprintf(f, "if (n%u) n%u <= 1'b0;\n    else ", r->clear, q);
     if (r->preset) fprintf(f, "if (n%u) n%u <= 1'b1;\n    else ", r->preset, q);
+    if (r->sync_set) fprintf(f, "if (n%u) n%u <= 1'b1;\n    else ", r->sync_set, q);
     if (r->enable != 1) fprintf(f, "if (n%u) ", r->enable);
     fprintf(f, "n%u <= ", q);
     if (r->toggle) fprintf(f, "n%u ^ ", q);
@@ -104,17 +106,20 @@ static void native_vhdl_reg(FILE *f, const storage_t *r)
     if (r->clear) fprintf(f, "n%u = '1' then n%u <= '0';\n    elsif ", r->clear, q);
     if (r->preset) fprintf(f, "n%u = '1' then n%u <= '1';\n    elsif ", r->preset, q);
     fprintf(f, "rising_edge(n%u) then\n", r->clock);
+    if (r->sync_set) fprintf(f, "      if n%u = '1' then n%u <= '1';\n      else\n", r->sync_set, q);
     if (r->enable != 1) fprintf(f, "      if n%u = '1' then\n", r->enable);
     fprintf(f, "      n%u <= ", q);
     if (r->toggle) fprintf(f, "n%u xor ", q);
     fprintf(f, "n%u;\n", r->data);
     if (r->enable != 1) fputs("      end if;\n", f);
+    if (r->sync_set) fputs("      end if;\n", f);
     fputs("    end if;\n  end process;\n", f);
 }
 
-/* The native profile targets the XC9500 families in Xilinx ISE and
- * MAX 7000 in Quartus II. */
-enum { PORTABLE, NATIVE_ISE, NATIVE_QUARTUS };
+/* The native profile targets the XC9500 families in Xilinx ISE,
+ * MAX 7000 in Quartus II and the GALs and PALs of LinCUPL's own Verilog
+ * and VHDL front ends (cupl --top). */
+enum { PORTABLE, NATIVE_ISE, NATIVE_QUARTUS, NATIVE_LINCUPL };
 static int native_vendor(const graph_t *g)
 {
     return !strncmp(g->device, "xc95", 4) ? NATIVE_ISE : !strncmp(g->device, "epm7", 4) ? NATIVE_QUARTUS : 0;
@@ -152,7 +157,8 @@ static void write_hdl(FILE *f, const graph_t *g, int vhdl, int native, const uns
 {
     if (native)
         fprintf(f, "%s %s synthesizable model for %s, package pins\n", vhdl ? "--" : "//",
-                g->device, native == NATIVE_QUARTUS ? "Quartus II" : "Xilinx ISE");
+                g->device, native == NATIVE_QUARTUS ? "Quartus II" :
+                native == NATIVE_LINCUPL ? "LinCUPL (cupl --top recovered)" : "Xilinx ISE");
     else
         fprintf(f, "%s %s functional model, package pin levels\n", vhdl ? "--" : "//", g->device);
     int drains = 0;
@@ -189,8 +195,9 @@ static void write_hdl(FILE *f, const graph_t *g, int vhdl, int native, const uns
                      n.op == G_STATE ? "reg" : "wire", i);
         if (n.op == G_STATE) {
             int init = g->regs[n.a].init;
-            /* An unknown power-up state has no synthesizable form. */
-            if (!native || init != SIM_SEQ_X)
+            /* An unknown power-up state has no synthesizable form;
+             * LinCUPL takes the power-up state from the device. */
+            if (!native || (init != SIM_SEQ_X && native != NATIVE_LINCUPL))
                 fprintf(f, vhdl ? " := '%c'" : " = 1'b%c", init == SIM_SEQ_X ? 'X' : '0'+init);
         }
         fputs(";\n", f);
@@ -830,6 +837,362 @@ int sim_ise_sources(FILE *hdl, FILE *ucf, const char *path, const char *library,
             }
         }
         if (ferror(hdl) || ferror(ucf)) {
+            snprintf(error, size, "error writing source");
+            ok = 0;
+        }
+    }
+    graph_free(&g);
+    return ok;
+}
+
+/* A GAL or PAL that LinCUPL's own Verilog and VHDL front ends map
+ * (cupl --top): the devices of the native RTL table that cupl compiles
+ * itself, without a CPLD fitter. */
+static const rtl_device_t *hdl_model(const char *device)
+{
+    for (size_t i = 0; device && i < lincupl_rtl_device_count; i++)
+        if (!strcasecmp(lincupl_rtl_devices[i].name, device))
+            return lincupl_rtl_devices[i].flags & RTL_FITTER ? NULL : &lincupl_rtl_devices[i];
+    return NULL;
+}
+
+int sim_hdl_model(const char *device)
+{
+    return hdl_model(device) != NULL;
+}
+
+/* Whether net is storage seen through wires and inverters. */
+static int stored(const graph_t *g, unsigned net)
+{
+    for (unsigned depth = 0; net < g->count && depth < 64; depth++) {
+        net_t n = g->nets[net];
+        if (n.op == G_STATE) return 1;
+        if (n.op != G_WIRE && n.op != G_NOT) return 0;
+        net = n.a;
+    }
+    return 0;
+}
+
+/* Append net n to the graph as *id; 0 when out of memory. */
+static int append_net(graph_t *g, net_t n, unsigned *id)
+{
+    if (g->count == g->capacity) {
+        net_t *grown = realloc(g->nets, (size_t)(g->capacity + 64) * sizeof(*grown));
+        if (!grown) return 0;
+        g->nets = grown;
+        g->capacity += 64;
+    }
+    *id = g->count++;
+    g->nets[*id] = n;
+    return 1;
+}
+
+/* A GAL reads a combinational output through its pin. The decoder reads
+ * the pin of an output as the logic that drives it; for cupl --top the
+ * readers read the pin again (an inout port), so that an output enable or
+ * another output reading it keeps the product terms of the original
+ * instead of the expanded logic. Where the output can be disabled, the
+ * source then reads what the device reads: the pin. Register feedback
+ * stays internal, as in the device. Returns 0 when out of memory. */
+static int pad_feedback(graph_t *g)
+{
+    unsigned size = g->count + 2 * g->npins + 1;
+    unsigned char *chain = calloc(size, 1), *live = calloc(size, 1);
+    unsigned *stack = malloc(size * sizeof(*stack)), depth = 0;
+    if (!chain || !live || !stack) {
+        free(chain);
+        free(live);
+        free(stack);
+        return 0;
+    }
+    /* The live nets: those that a pad or storage reads. */
+#define LIVE(net) do { unsigned n_ = (net); if (n_ < g->count && !live[n_]) { live[n_] = 1; stack[depth++] = n_; } } while (0)
+    for (unsigned i = 1; i <= g->npins; i++)
+        if (g->pins[i].output) {
+            LIVE(g->pins[i].drive);
+            LIVE(g->pins[i].enable);
+        }
+    for (unsigned r = 0; r < g->nregs; r++) {
+        const storage_t *t = &g->regs[r];
+        if (!t->q) continue;
+        LIVE(t->data);
+        LIVE(t->clock);
+        LIVE(t->enable);
+        LIVE(t->clear);
+        LIVE(t->preset);
+        LIVE(t->sync_set);
+    }
+    while (depth) {
+        net_t n = g->nets[stack[--depth]];
+        if (n.op == G_NOT || n.op == G_WIRE || n.op == G_AND || n.op == G_OR || n.op == G_XOR) LIVE(n.a);
+        if (n.op == G_AND || n.op == G_OR || n.op == G_XOR) LIVE(n.b);
+    }
+#undef LIVE
+    for (unsigned i = 1; i <= g->npins; i++) {
+        pad_t *p = &g->pins[i];
+        if (!p->output || !p->enable || p->drive < 2 || p->drive >= g->count || stored(g, p->drive))
+            continue;
+        /* The drive and the nets it is a wire or an inversion of: 1 for
+         * the level of the pin, 2 for its complement. */
+        memset(chain, 0, g->count);
+        unsigned char level = 1;
+        int copy = 0;
+        for (unsigned n = p->drive, steps = 0; n < g->count && steps < 64 && !chain[n]; steps++) {
+            if (n < 2 || g->nets[n].op == G_CONST || g->nets[n].op == G_PAD) {
+                copy = level == 1;
+                break;
+            }
+            if (g->nets[n].op == G_STATE) break;
+            chain[n] = level;
+            if (g->nets[n].op == G_NOT) level = (unsigned char)(3 - level);
+            else if (g->nets[n].op != G_WIRE) break;
+            n = g->nets[n].a;
+        }
+        /* An always-enabled copy of another pin or of a constant stays
+         * an output: synthesis would join the two ports into one net. */
+        if (copy && p->enable == 1) continue;
+        /* Only a pin that live logic, storage or an enable reads. */
+        int read = 0;
+        for (unsigned n = 0; n < g->count && !read; n++) {
+            net_t t = g->nets[n];
+            if (!live[n] || chain[n]) continue;
+            if (t.op == G_NOT || t.op == G_WIRE || t.op == G_AND || t.op == G_OR || t.op == G_XOR)
+                read = chain[t.a] || ((t.op == G_AND || t.op == G_OR || t.op == G_XOR) && chain[t.b]);
+        }
+        for (unsigned r = 0; r < g->nregs && !read; r++) {
+            const storage_t *t = &g->regs[r];
+            unsigned in[] = {t->data, t->clock, t->enable, t->clear, t->preset, t->sync_set};
+            for (size_t k = 0; k < sizeof(in) / sizeof(*in); k++)
+                if (t->q && in[k] < g->count && chain[in[k]]) read = 1;
+        }
+        for (unsigned j = 1; j <= g->npins && !read; j++)
+            if (g->pins[j].output && g->pins[j].enable < g->count && chain[g->pins[j].enable]) read = 1;
+        if (!read) continue;
+        unsigned pad = 0;
+        for (unsigned n = 0; n < g->count && !pad; n++)
+            if (g->nets[n].op == G_PAD && g->nets[n].a == i) pad = n;
+        /* The pin, and its complement for readers of a complement. */
+        int complement = 0;
+        for (unsigned n = 0; n < g->count; n++) complement |= chain[n] == 2;
+        unsigned inverse = 0;
+        if ((!pad && !append_net(g, (net_t){G_PAD, i, 0}, &pad)) ||
+            (complement && !append_net(g, (net_t){G_NOT, pad, 0}, &inverse))) {
+            free(chain);
+            free(live);
+            free(stack);
+            return 0;
+        }
+        unsigned with[3] = {0, pad, inverse};
+        for (unsigned n = 0; n < g->count; n++) {
+            net_t *t = &g->nets[n];
+            if (chain[n] || n == pad || n == inverse || t->op == G_PAD || t->op == G_CONST ||
+                t->op == G_STATE || t->op == G_UNUSED) continue;
+            if (t->a < g->count && chain[t->a]) t->a = with[chain[t->a]];
+            if ((t->op == G_AND || t->op == G_OR || t->op == G_XOR) && t->b < g->count && chain[t->b])
+                t->b = with[chain[t->b]];
+        }
+        for (unsigned r = 0; r < g->nregs; r++) {
+            unsigned *in[] = {&g->regs[r].data, &g->regs[r].clock, &g->regs[r].enable, &g->regs[r].clear,
+                              &g->regs[r].preset, &g->regs[r].sync_set};
+            for (size_t k = 0; k < sizeof(in) / sizeof(*in); k++)
+                if (g->regs[r].q && *in[k] < g->count && chain[*in[k]]) *in[k] = with[chain[*in[k]]];
+        }
+        for (unsigned j = 1; j <= g->npins; j++)
+            if (g->pins[j].output && g->pins[j].enable < g->count && chain[g->pins[j].enable])
+                g->pins[j].enable = with[chain[g->pins[j].enable]];
+        live[pad] = 1;
+        if (inverse) live[inverse] = 1;
+        p->input = 1;
+    }
+    free(chain);
+    free(live);
+    free(stack);
+    return 1;
+}
+
+/* GAL16V8 and GAL20V8: the registered outputs share the active-low
+ * output enable pin. The decoder leaves them enabled when the map does
+ * not name that pin; the model enables them by the pin, as cupl --top
+ * expects of a registered output, so that a register that synthesis
+ * folds into a constant still floats with the others. 0 when out of
+ * memory. */
+static int shared_enable(graph_t *g, const rtl_device_t *d, char *error, size_t size)
+{
+    if (!d || !(d->flags & RTL_SHARED_ENABLE) || !d->enable_pin || d->enable_pin > g->npins) return 1;
+    unsigned pad = 0, enable = 0;
+    for (unsigned i = 1; i <= g->npins; i++) {
+        pad_t *p = &g->pins[i];
+        if (!p->output || !stored(g, p->drive)) continue;
+        /* A registered output is the register of its own signal (net
+         * signal + 2); an output that copies another register is a
+         * combinational output with its own enable. */
+        unsigned q = p->drive;
+        while (g->nets[q].op != G_STATE) q = g->nets[q].a;
+        if (g->nets[q].a + 2 != p->drive) continue;
+        /* A register whose data is a constant or its own state: synthesis
+         * (without the power-up level, which cupl --top does not take)
+         * replaces it by a constant, and a combinational output of the
+         * registered mode cannot be enabled by the output enable pin. */
+        const storage_t *r = &g->regs[g->nets[q].a];
+        unsigned data = r->data;
+        for (unsigned steps = 0; data < g->count && steps < 64 &&
+             (g->nets[data].op == G_WIRE || g->nets[data].op == G_NOT); steps++) data = g->nets[data].a;
+        if (!r->sync_set && !r->clear && (data < 2 || data == q)) {
+            snprintf(error, size, "%s: the register of %s has %s data, so synthesis replaces it by a "
+                     "constant, and a combinational output cannot use the output enable of pin %u that "
+                     "the registered outputs share", g->device, p->name,
+                     data < 2 ? "constant" : "its own state as", d->enable_pin);
+            return 0;
+        }
+        if (p->enable != 1) continue;
+        if (!pad) {
+            for (unsigned n = 0; n < g->count && !pad; n++)
+                if (g->nets[n].op == G_PAD && g->nets[n].a == d->enable_pin) pad = n;
+            if ((!pad && !append_net(g, (net_t){G_PAD, d->enable_pin, 0}, &pad)) ||
+                !append_net(g, (net_t){G_NOT, pad, 0}, &enable)) {
+                snprintf(error, size, "out of memory");
+                return 0;
+            }
+            /* A pin that was no port gets its port name (prepare_names). */
+            pad_t *oe = &g->pins[d->enable_pin];
+            if (!oe->input && !oe->output) snprintf(oe->name, sizeof(oe->name), "P%u", d->enable_pin);
+            oe->input = 1;
+        }
+        p->enable = enable;
+    }
+    return 1;
+}
+
+/* What the LinCUPL front ends cannot take from the graph of a map:
+ * storage other than a rising-edge register (cupl --top rejects
+ * latches), and registers that read a pad of their own cell (registered
+ * bidirectional pad feedback). */
+static int lincupl_check(const graph_t *g, char *error, size_t size)
+{
+    for (unsigned i = 0; i < g->nregs; i++) {
+        const storage_t *r = &g->regs[i];
+        char name[64];
+        if (!r->q) continue;
+        graph_net_name(g, r->q, name, sizeof(name));
+        if (r->latch || r->dual) {
+            snprintf(error, size, "%s: the %s of %s has no form in LinCUPL Verilog or VHDL",
+                     g->device, r->latch ? "latch" : "dual-edge register", name);
+            return 0;
+        }
+        if (r->preset && r->clear && !r->reset_first) {
+            snprintf(error, size, "%s: the register of %s goes unknown when clear and preset are both "
+                     "active, which LinCUPL Verilog and VHDL cannot express", g->device, name);
+            return 0;
+        }
+        if (r->preset) {
+            snprintf(error, size, "%s: the register of %s has an asynchronous preset, which the "
+                     "LinCUPL GAL mapper does not take", g->device, name);
+            return 0;
+        }
+    }
+    for (unsigned i = 1; i <= g->npins; i++) {
+        if (g->pins[i].output && g->pins[i].drain) {
+            snprintf(error, size, "%s: LinCUPL Verilog and VHDL cannot express open drain on %s",
+                     g->device, g->pins[i].name);
+            return 0;
+        }
+    }
+    /* A latch of gates, such as two cross-coupled outputs: Yosys and
+     * cupl --top reject the combinational cycle. */
+    /* A loop through the pin of an output that can be disabled passes a
+     * tristate buffer, which the front ends take as pad feedback. */
+    graph_loops_t loops;
+    unsigned char *tristate = calloc(g->count + 1, 1);
+    for (unsigned n = 0; tristate && n < g->count; n++) {
+        net_t t = g->nets[n];
+        tristate[n] = t.op == G_PAD && t.a <= g->npins && g->pins[t.a].output && g->pins[t.a].enable != 1;
+    }
+    if (!tristate || !graph_find_loops_prefer(g, &loops, tristate)) {
+        free(tristate);
+        snprintf(error, size, "out of memory");
+        return 0;
+    }
+    unsigned cut = 0;
+    int cyclic = 0;
+    for (unsigned k = 0; k < loops.ncuts && !cyclic; k++)
+        if (!tristate[loops.cuts[k]]) {
+            cyclic = 1;
+            cut = loops.cuts[k];
+        }
+    free(tristate);
+    if (cyclic) {
+        char name[64];
+        graph_net_name(g, cut, name, sizeof(name));
+        snprintf(error, size, "%s: the map holds a combinational loop through %s (a latch of gates), "
+                 "and LinCUPL Verilog and VHDL reject combinational cycles", g->device, name);
+    }
+    graph_loops_free(&loops);
+    return !cyclic;
+}
+
+/* Copy the model from in to out with the nets named net<N> instead of
+ * n<N>: GHDL's Verilog netlist names its own nets n<N> and declares a
+ * VHDL signal of the same name twice, which Yosys then reads as two
+ * drivers of one net. */
+static int rename_nets(FILE *in, FILE *out)
+{
+    int c, previous = '\n';
+    rewind(in);
+    while ((c = getc(in)) != EOF) {
+        if (c == 'n' && !isalnum(previous) && previous != '_') {
+            int next = getc(in);
+            if (next != EOF) ungetc(next, in);
+            if (next != EOF && isdigit(next)) {
+                fputs("net", out);
+                previous = 't';
+                continue;
+            }
+        }
+        putc(c, out);
+        previous = c;
+    }
+    return !ferror(in) && !ferror(out);
+}
+
+int sim_lincupl_hdl_sources(FILE *hdl, FILE *constraints, const char *path, const char *library,
+                            const char *device, unsigned flags, const char *pins, int vhdl,
+                            char *target, size_t target_size, char *error, size_t size)
+{
+    graph_t g = {0};
+    sim_equations_t e;
+    if (!sim_load_export(&g, path, library, device, flags, &e, pins, NULL, error, size)) return 0;
+    /* The equations are gone with the graph: the device is the graph's. */
+    int ok = 1;
+    if (!sim_hdl_model(g.device)) {
+        snprintf(error, size, "%s has no LinCUPL Verilog or VHDL mapping (cupl --top maps GAL16V8, "
+                 "GAL20V8, GAL22V10, PAL22V10 and the small combinational PALs, PAL10L8 to PAL20P2)",
+                 g.device);
+        ok = 0;
+    }
+    if (ok && !pad_feedback(&g)) {
+        snprintf(error, size, "out of memory");
+        ok = 0;
+    }
+    if (ok) ok = prepare_names(&g, error, size) && shared_enable(&g, hdl_model(g.device), error, size) &&
+                 lincupl_check(&g, error, size);
+    if (ok) {
+        snprintf(target, target_size, "%s", g.device);
+        FILE *model = tmpfile();
+        if (model) {
+            write_hdl(model, &g, vhdl, NATIVE_LINCUPL, NULL);
+            ok = rename_nets(model, hdl);
+            fclose(model);
+        }
+        if (!model || !ok) {
+            snprintf(error, size, "cannot write the HDL model");
+            ok = 0;
+        }
+        fprintf(constraints, "# %s package pins recovered by jedsim\n", g.device);
+        for (unsigned i = 1; ok && i <= g.npins; i++) {
+            const pad_t *p = &g.pins[i];
+            if (p->input || p->output) fprintf(constraints, "%s : %u\n", p->name, i);
+        }
+        if (ok && (ferror(hdl) || ferror(constraints))) {
             snprintf(error, size, "error writing source");
             ok = 0;
         }

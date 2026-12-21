@@ -115,6 +115,14 @@ register values, inferred latches, unresolved logic and unsupported
 register controls are also rejected. Use explicit reset logic and
 simulation vectors to establish and check state.
 
+`jedsim --project DIR --format=vhdl design.jed` turns a GAL16V8,
+GAL20V8, GAL22V10, PAL22V10 or small combinational PAL fuse map back
+into a VHDL project for these devices, with its `.pins` file and test
+vectors; `--validate` compiles it with `cupl --top` and proves the new
+map equivalent to the original. Maps of other devices, and maps with a
+combinational loop such as a latch of gates, are refused with the
+reason ([jed-tools.md](jed-tools.md#verilog-and-vhdl)).
+
 VHDL and Verilog sources cannot share a project hierarchy. Simulation
 uses LinCUPL's vectors or the fitted netlist's timing simulation; the
 compile workflow does not run VHDL testbenches itself.

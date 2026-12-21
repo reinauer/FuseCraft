@@ -2119,6 +2119,14 @@ if(Python3_EXECUTABLE)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project.py" "$<TARGET_FILE_DIR:jedsim>")
     add_test(NAME jedsim_project_pld COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project_pld.py" "$<TARGET_FILE_DIR:jedsim>")
+    set(_project_hdl_options ${_rtl_test_options})
+    if(LINCUPL_GHDL_PREFIX)
+        list(APPEND _project_hdl_options --ghdl "${LINCUPL_GHDL_PREFIX}/bin/ghdl${CMAKE_EXECUTABLE_SUFFIX}")
+    endif()
+    add_test(NAME jedsim_project_hdl COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project_hdl.py" "$<TARGET_FILE_DIR:jedsim>"
+        ${_project_hdl_options})
+    set_tests_properties(jedsim_project_hdl PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     add_test(NAME jedcompare_counted COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedcompare_counted.py" "$<TARGET_FILE:jedcompare>")
     add_test(NAME jedsim_packages COMMAND "${Python3_EXECUTABLE}" -B
