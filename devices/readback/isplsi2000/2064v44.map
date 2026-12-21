@@ -126,6 +126,7 @@ dedicated Y1 106 2
 dedicated Y2 3 2
 dedicated I3 3 1
 dedicated Y0 106 19
+y1reset 108 0
 pool 0 0 0 0 1
 pool 0 0 1 1 1
 pool 0 0 2 2 1
@@ -589,6 +590,4 @@ output u14 2
 output u15 3
 class u02 u03 u04 u05 u02 u03 u04 u05 u12 u13 u14 u15 u12 u13 u14 u15
 class l04 l05 l02 l03 l04 l05 l02 l03 l14 l15 l12 l13 l14 l15 l12 l13
-const clock 2 1
-const clock 3 1
 const drain 0 1
