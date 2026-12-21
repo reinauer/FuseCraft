@@ -2318,7 +2318,8 @@ Readback covers the routing pool, the four-product fast path, the
 product steering and sum sharing, XOR with a product or with another
 sum, combinational and registered outputs on Y0, Y1, Y2 or a product
 clock, the clear from the reset pin or a product, the dedicated
-inputs, output enables (always, GOE0, GOE1 or a megablock product)
+inputs that are not also ISP pins (those need `ISP OFF`; maps that use
+them are refused), output enables (always, GOE0, GOE1 or a megablock product)
 with either output polarity, pull-ups, the slew rate and open drain
 on the packages that have it (the 2128E LT176 and the VE and VL 2128
 in 160-, 176- and 208-pin packages and the 2192 BGA). An open-drain
