@@ -39,7 +39,15 @@ external fitter required by a selected device.
 - Open CUPL (`.pld`), Verilog (`.v`/`.sv`), VHDL (`.vhd`/`.vhdl`),
   vector (`.si`), include and device source files in Monaco. Generated
   text artifacts are read-only. Each open file keeps its own undo history.
-- Create source files and rename them from the explorer and editor tabs.
+- **New file** offers the desktop IDE's New actions: **New design** (the
+  New Project wizard: header fields, language, device, pins with a live
+  preview of the source and, for Verilog and VHDL, the `.pins`
+  constraints and `.rtl.json` settings), **New simulation** (the .si
+  wizard for the current design: its signals with pins, active-low marks
+  and roles, and a preview of the vectors; build an RTL, ABEL-HDL or
+  PALASM design first) and **Other file** by name (a `.pld` starts as the
+  IDE's empty design). Both wizards run `cupl --new-design` and
+  `cupl --new-simulation`, so they write what the desktop dialogs write.
   New files never overwrite an existing path; renaming checks the saved
   revision and preserves the original bytes. Update includes and companion
   file names when renaming a design.
@@ -293,9 +301,9 @@ The frontend needs Node.js/npm only at build time. Its version still comes
 from the root LinCUPL project. The native `webcupl /path/to/project`
 launcher remains available and continues to use native tool processes.
 
-The first visit opens the counter example. **New project** creates a
-starter design and matching vectors in browser storage; download the
-current browser project before replacing it. Header buttons open a folder,
+The first visit opens the counter example. **New project** opens the New
+Project wizard and makes its design a new project in browser storage;
+download the current browser project before replacing it. Header buttons open a folder,
 selected files or a ZIP, and download the complete project as a ZIP.
 Picking files reads local bytes; nothing is uploaded. Some browsers label
 the folder-import confirmation “Upload”; that gives the page local access,

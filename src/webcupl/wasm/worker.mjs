@@ -5,6 +5,15 @@ self.onmessage = async ({ data }) => {
   self.onmessage = null;
   const { id, ...job } = data;
   try {
+    // A batch of generator runs (File > New Project previews): each in its
+    // own module, one result each.
+    if (job.tool === "generate") {
+      const results = [];
+      for (const request of job.requests)
+        results.push(await runTool({ ...request, tool: "cupl", library: job.library, files: [] }));
+      self.postMessage({ id, result: results });
+      return;
+    }
     const run =
       job.tool === "timing"
         ? (await import("./timing.mjs")).runTiming

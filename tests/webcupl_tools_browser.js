@@ -7,6 +7,7 @@ async function webcuplToolsBrowserCheck(page, newProject = false) {
   const jed = `${name}.jed`;
   async function create(path) {
     await page.getByRole('button', { name: 'New file', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Other file', exact: true }).click();
     await page.getByRole('textbox', { name: 'File name', exact: true }).fill(path);
     await page.getByRole('button', { name: 'Create file', exact: true }).click();
     await page.getByRole('tab', { name: path.split('/').pop(), exact: true }).waitFor();
@@ -15,7 +16,7 @@ async function webcuplToolsBrowserCheck(page, newProject = false) {
     await page.evaluate(() => { window.webcuplTestConfirm = window.confirm; window.confirm = () => true; });
     try {
       await page.getByRole('button', { name: 'New project', exact: true }).click();
-      await page.getByRole('textbox', { name: 'Project name', exact: true }).fill(`Tools ${suffix}`);
+      await page.getByRole('dialog').getByLabel('Name', { exact: true }).fill(`Tools ${suffix}`);
       await page.getByRole('button', { name: 'Create project', exact: true }).click();
       await page.locator('.project-breadcrumb').filter({ hasText: `Tools ${suffix}` }).waitFor();
     } finally {

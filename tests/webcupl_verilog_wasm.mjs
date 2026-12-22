@@ -97,3 +97,35 @@ for (const basename of ['fitted logic', 'fitted "logic"']) {
   }
   console.log('ATF1502 '+basename+': fitted and simulated through ABS and standalone JEDEC');
 }
+// File > New Project and New Simulation: the generators read their spec or
+// design from standard input, and the wizard's Verilog design synthesizes
+// and simulates with the vectors of the .si wizard.
+{
+  const wizardDir = 'new design';
+  const spec = 'name=wizard\ndevice=g22v10\nlanguage=verilog\nfile=wizard\n' +
+    'input=*;a;0\ninput=*;b;0\noutput=*;y;1\n';
+  const generator = (args, input, extra = []) => runTool({tool:'cupl',cwd:wizardDir,library,files:[],input,
+    args:[...args,'-u','/library/lincupl.dl',...extra]});
+  const written = await generator(['--new-design','-'], spec, ['--output-dir','.']);
+  assert.equal(written.status,0,written.stderr.join('\n'));
+  assert.deepEqual(written.files.map((file) => file.path).sort(), [wizardDir+'/wizard.pins', wizardDir+'/wizard.v']);
+  const printed = await generator(['--new-design','-'], spec, ['--print','source']);
+  const sourceText = new TextDecoder().decode(written.files.find((file) => file.path.endsWith('.v')).data);
+  assert.equal(printed.stdout.map((line) => line + '\n').join(''), sourceText);
+  const module = await generator(['--new-design','-'], spec, ['--print','module']);
+  assert.deepEqual(module.stdout, ['wizard']);
+  const settings = {top:'wizard',device:'g22v10',sources:['wizard.v'],pinFile:'wizard.pins',includeDirectories:[],defines:{}};
+  const synthesized = await runVerilog({source:wizardDir+'/wizard.v',cwd:wizardDir,library,args:['-jalxn','-m4'],
+    files:[...written.files,{path:wizardDir+'/wizard.rtl.json',data:encode(JSON.stringify(settings))}]});
+  assert.equal(synthesized.status,0,[...synthesized.stdout,...synthesized.stderr].join('\n'));
+  const synth = synthesized.files.find((file) => file.path === wizardDir+'/wizard.synth');
+  assert.ok(synth, 'The synthesis wrote no CUPL text');
+  const vectors = await generator(['--new-simulation','--from-pld','-'], new TextDecoder().decode(synth.data));
+  assert.equal(vectors.status,0,vectors.stderr.join('\n'));
+  assert.ok(vectors.stdout.some((line) => line.startsWith('ORDER:')), vectors.stdout.join('\n'));
+  const simulated = await runTool({tool:'csim',args:['-lnw','wizard'],cwd:wizardDir,library,
+    files:[...synthesized.files,{path:wizardDir+'/wizard.si',data:encode(vectors.stdout.map((line) => line + '\n').join(''))}]});
+  assert.equal(simulated.status,0,[...simulated.stdout,...simulated.stderr].join('\n'));
+  assert.ok(simulated.files.some((file) => file.path === wizardDir+'/wizard.wo'));
+  console.log('New Project and New Simulation wizards: generated, synthesized and simulated');
+}

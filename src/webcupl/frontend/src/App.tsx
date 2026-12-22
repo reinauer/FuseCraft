@@ -57,7 +57,9 @@ import { maxVcdBytes, parseVcd, type VcdDocument } from './vcd';
 import TimingPanel, { type TimingSelection } from './TimingPanel';
 import { parseTimingReport, type TimingReport } from './timing';
 import Pinout from './Pinout';
-import ProjectDialog from './ProjectDialogs';
+import ProjectDialog, { NewFileChooser } from './ProjectDialogs';
+import NewDesignDialog, { type NewDesignFile } from './NewDesignDialog';
+import NewSimulationDialog from './NewSimulationDialog';
 import ToolDialog from './ToolDialog';
 import VectorEditor from './VectorEditor';
 import AboutDialog from './AboutDialog';
@@ -135,11 +137,8 @@ function resize(e: PointerEvent<HTMLElement>, update: (dx: number, dy: number) =
   };
 }
 export interface ProjectActions {
-  createProject?(
-    name: string,
-    save: () => Promise<void>,
-    language?: 'cupl' | 'verilog' | 'vhdl',
-  ): Promise<void>;
+  // A project of the New Project wizard's files.
+  createProject?(name: string, save: () => Promise<void>, files: NewDesignFile[]): Promise<void>;
   openFiles(save: () => Promise<void>): Promise<void>;
   openFolder(save: () => Promise<void>): Promise<void>;
   download(): Promise<void>;
@@ -191,7 +190,13 @@ export default function App({
     [query, setQuery] = useState(''),
     [fileFilter, setFileFilter] = useState('');
   const [position, setPosition] = useState({ line: 1, column: 1 });
-  const [fileDialog, setFileDialog] = useState<'project' | 'file' | 'rename' | null>(null);
+  const [fileDialog, setFileDialog] = useState<'file' | 'rename' | null>(null);
+  // File > New: the chooser, the New Project wizard (for a new project or
+  // a design in this one) and the New Simulation wizard
+  const [newDialog, setNewDialog] = useState<'choose' | 'project' | 'design' | 'simulation' | null>(
+    null,
+  );
+  const [simulationSource, setSimulationSource] = useState('');
   const [fileError, setFileError] = useState('');
   const [managing, setManaging] = useState(false);
   const [showTools, setShowTools] = useState(false);
@@ -573,19 +578,21 @@ export default function App({
       setLaunching(false);
     }
   }
-  async function manageFile(name: string, language: 'cupl' | 'verilog' | 'vhdl' = 'cupl') {
+  async function manageFile(name: string) {
     setManaging(true);
     setFileError('');
     try {
       await saveAll();
-      if (fileDialog === 'project') {
-        await projectActions?.createProject?.(name, saveAll, language);
-      } else if (fileDialog === 'file') {
-        const text = /\.pld$/i.test(name)
-          ? 'Name Design;\nDevice g22v10;\n\nPin 2 = a;\nPin 23 = q;\n\nq = a;\n'
-          : /\.si$/i.test(name)
-            ? 'ORDER: a,q;\nVECTORS:\n0L\n1H\n'
-            : '';
+      if (fileDialog === 'file') {
+        // A .pld starts as the IDE's New Empty PLD.
+        let text = '';
+        if (/\.pld$/i.test(name)) {
+          const [empty] = await backend.tools.generate([
+            { kind: 'design', input: 'name=Design1\n', print: 'source' },
+          ]);
+          if (empty.status !== 0) throw new Error(empty.errors || 'The generator failed');
+          text = empty.output;
+        }
         if (isRtl(name)) {
           const additions = defaultVerilogFiles(name);
           const existing = await backend.files.describe();
@@ -627,9 +634,34 @@ export default function App({
       setManaging(false);
     }
   }
-  function showFileDialog(kind: 'project' | 'file' | 'rename') {
+  function showFileDialog(kind: 'file' | 'rename') {
     setFileError('');
     setFileDialog(kind);
+  }
+  // The New Project wizard's files, added to this project.
+  async function addDesign(files: NewDesignFile[], source: string) {
+    const existing = await backend.files.describe();
+    const conflict = files.find((file) => existing.files.some((old) => old.path === file.path));
+    if (conflict)
+      throw new Error(`Choose a new design name. This file already exists: ${conflict.path}`);
+    for (const file of files) await backend.files.create(file.path, file.text);
+    await refresh();
+    for (const file of files.filter((f) => /\.pins$/i.test(f.path))) await openFile(file.path);
+    await openFile(source);
+    setNewDialog(null);
+  }
+  async function newSimulation() {
+    if (!target) {
+      showError(new Error('Select a design first: the New Simulation wizard reads its signals.'));
+      return;
+    }
+    try {
+      await saveAll();
+      setSimulationSource(target);
+      setNewDialog('simulation');
+    } catch (error) {
+      showError(error);
+    }
   }
   async function reloadFile() {
     if (!active) return;
@@ -664,7 +696,7 @@ export default function App({
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (projectActions?.locked) return;
-      if (fileDialog || showTools || showVerilog || showAbout) return;
+      if (fileDialog || newDialog || showTools || showVerilog || showAbout) return;
       if (e.key === 'Escape') {
         setModal(null);
         return;
@@ -688,7 +720,7 @@ export default function App({
     }
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [busy, fileDialog, showTools, showVerilog, showAbout, compiler]);
+  }, [busy, fileDialog, newDialog, showTools, showVerilog, showAbout, compiler]);
   async function download() {
     if (!active) return;
     const file = buffers[active];
@@ -744,7 +776,13 @@ export default function App({
       name: 'Create a new file',
       detail: 'Files',
       icon: FilePlus2,
-      run: () => showFileDialog('file'),
+      run: () => setNewDialog('choose'),
+    },
+    {
+      name: 'New simulation vectors',
+      detail: 'Files',
+      icon: Activity,
+      run: () => void newSimulation(),
     },
     {
       name: 'Compiler and JEDEC tools',
@@ -831,7 +869,7 @@ export default function App({
                 aria-label="New project"
                 title="New project"
                 disabled={busy}
-                onClick={() => showFileDialog('project')}
+                onClick={() => setNewDialog('project')}
               >
                 <FolderPlus size={17} />
               </button>
@@ -978,7 +1016,7 @@ export default function App({
                   aria-label="New file"
                   title="New file"
                   disabled={busy}
-                  onClick={() => showFileDialog('file')}
+                  onClick={() => setNewDialog('choose')}
                 >
                   <FilePlus2 size={15} />
                 </button>
@@ -1703,19 +1741,53 @@ export default function App({
       {fileDialog && (
         <ProjectDialog
           kind={fileDialog}
-          name={
-            fileDialog === 'rename'
-              ? active
-              : fileDialog === 'file'
-                ? 'design.pld'
-                : 'Untitled project'
-          }
+          name={fileDialog === 'rename' ? active : 'Untitled.pld'}
           busy={managing}
           error={fileError}
           onClose={() => {
             if (!managing) setFileDialog(null);
           }}
-          onSubmit={(name, language) => void manageFile(name, language)}
+          onSubmit={(name) => void manageFile(name)}
+        />
+      )}
+      {newDialog === 'choose' && (
+        <NewFileChooser
+          design={target}
+          onClose={() => setNewDialog(null)}
+          onChoose={(choice) => {
+            if (choice === 'file') {
+              setNewDialog(null);
+              showFileDialog('file');
+            } else if (choice === 'simulation') void newSimulation();
+            else setNewDialog('design');
+          }}
+        />
+      )}
+      {(newDialog === 'project' || newDialog === 'design') && (
+        <NewDesignDialog
+          mode={newDialog === 'project' ? 'project' : 'file'}
+          tools={backend.tools}
+          designer={workspace?.designer}
+          onClose={() => setNewDialog(null)}
+          onCreate={async (name, files, source) => {
+            await saveAll();
+            if (newDialog === 'design') return addDesign(files, source);
+            await projectActions?.createProject?.(name, saveAll, files);
+            setNewDialog(null);
+          }}
+        />
+      )}
+      {newDialog === 'simulation' && simulationSource && (
+        <NewSimulationDialog
+          source={simulationSource}
+          files={backend.files}
+          tools={backend.tools}
+          onClose={() => setNewDialog(null)}
+          onCreated={async (path) => {
+            setNewDialog(null);
+            await refresh();
+            await openFile(path);
+          }}
         />
       )}
       {showVerilog && (

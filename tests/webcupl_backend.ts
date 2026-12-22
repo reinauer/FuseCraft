@@ -77,6 +77,31 @@ test("local workspace adapter", { timeout: 45000 }, async (t) => {
     );
 
     await t.test(
+      "the New Project and New Simulation wizards reach the native generators",
+      async () => {
+        const workspace = await backend.files.describe();
+        assert.ok(workspace.designer);
+        const devices = await backend.tools.devices();
+        assert.equal(devices.length, workspace.deviceCount);
+        assert.ok(devices.some((device) => device.name === "g22v10"));
+        const [source, pins] = await backend.tools.generate([
+          { kind: "design", input: "name=Gate\ninput=*;a;0\n", print: "source" },
+          { kind: "design", input: "name=Gate\n", print: "pins" },
+        ]);
+        assert.equal(source.status, 0);
+        assert.match(source.output, /^Name +Gate ;$/m);
+        assert.equal(pins.status, 1);
+        assert.match(pins.errors, /only Verilog and VHDL/);
+        const design = await backend.files.read("counter.pld");
+        const [vectors] = await backend.tools.generate([
+          { kind: "simulation", fromPld: true, input: design.text },
+        ]);
+        assert.match(vectors.output, /^ORDER: /m);
+        await assert.rejects(backend.tools.generate([]), /between one and eight/);
+      },
+    );
+
+    await t.test(
       "reload reconnects without exposing the launch token",
       async () => {
         const reloaded = new URL(url);
