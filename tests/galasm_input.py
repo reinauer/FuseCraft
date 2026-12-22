@@ -506,8 +506,11 @@ def main():
             else:
                 original.write_text(
                     'PartNo; Revision; Date; Designer; Company; Assembly; Location;\n' + text)
+            # A Latin-1 design (tests/new_simulation/quirks.pld) has its
+            # messages quote Latin-1 text.
             result = subprocess.run([tool['cupl'], '-j', '-u', library, 'original.pld'],
-                                    cwd=work, capture_output=True, text=True, timeout=120)
+                                    cwd=work, capture_output=True, text=True,
+                                    errors='replace', timeout=120)
             # the JEDEC file is named after the Name of the design
             jeds = list(work.glob('*.jed'))
             if len(jeds) == 1 and jeds[0].name != 'original.jed':
