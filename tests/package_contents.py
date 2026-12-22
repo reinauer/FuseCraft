@@ -26,6 +26,7 @@ ALLOWED = {
     "lincupl.cat": "device groups worked out from lincupl.dl",
     "verilog": "cell libraries of the fitters' Verilog netlists",
     "help": "the help pages (doc/help)",
+    "licenses": "notices of the third-party code and data compiled into the programs",
     "iverilog": "bundled Icarus Verilog (LINCUPL_ICARUS_PREFIX)",
     "yosys": "bundled Yosys (LINCUPL_YOSYS_PREFIX)",
     "ghdl": "bundled GHDL (LINCUPL_GHDL_PREFIX)",
@@ -53,6 +54,11 @@ def main():
         assert (share / "lincupl.dl").is_file(), "the installation has no lincupl.dl"
         unexpected = sorted(entry.name for entry in share.iterdir() if entry.name not in ALLOWED)
         assert not unexpected, f"unexpected entries in share/lincupl: {unexpected}"
+        notices = {"espresso-COPYRIGHT", "prjcombine-LICENSE", "re4k-LICENSE"}
+        if cache_value(build, "LINCUPL_BUILD_MACHFITR") in ("ON", "TRUE", "1", "YES"):
+            notices.add("openmachxl-LICENSE")
+        missing = sorted(name for name in notices if not (share / "licenses" / name).is_file())
+        assert not missing, f"third-party notices missing from share/lincupl/licenses: {missing}"
         digests = vendor_data.local_digests()
         found = vendor_data.find(prefix, digests)
         assert not found, f"WinCUPL files in the installation: {found}"

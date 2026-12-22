@@ -2,6 +2,7 @@
 #include "../common/project_access.h"
 #include <QProcessEnvironment>
 
+#include "../common/about_dialog.h"
 #include "../common/cupl_highlighter.h"
 #include "../common/help_window.h"
 #include "../common/source_tree.h"
@@ -62,6 +63,7 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QTreeWidget>
+#include <QUrl>
 #include <cstdio>
 #include <utility>
 
@@ -280,6 +282,98 @@ bool checkHelp() {
         help->setPalette(light);
     }
     help->close();
+    return ok;
+}
+
+// The About dialog's "Third-party software" list names every component that
+// ships with this layout of the program, and its License links lead to the
+// notices staged or installed with it (share/lincupl/licenses, the HDL tool
+// trees, Contents/Resources of the Mac app).
+bool checkAboutThirdParty() {
+    const QDir app(QCoreApplication::applicationDirPath());
+    const QString data = AboutDialog::dataDirectory();
+    const auto bundled = [&](const QString &relative) {
+        return QFileInfo::exists(app.filePath(QStringLiteral("../Resources/") + relative)) ||
+               (!data.isEmpty() && QFileInfo::exists(QDir(data).filePath(relative)));
+    };
+    QStringList expected{QStringLiteral("Qt"), QStringLiteral("Berkeley Espresso"),
+                         QStringLiteral("Project Combine"), QStringLiteral("RE4k")};
+#ifdef Q_OS_WIN
+    if (QFileInfo::exists(app.filePath(QStringLiteral("machfitr.exe"))))
+#else
+    if (QFileInfo::exists(app.filePath(QStringLiteral("machfitr"))))
+#endif
+        expected << QStringLiteral("OpenMACHXL");
+    if (bundled(QStringLiteral("yosys"))) expected << QStringLiteral("Yosys") << QStringLiteral("ABC");
+    if (bundled(QStringLiteral("iverilog"))) expected << QStringLiteral("Icarus Verilog");
+    if (bundled(QStringLiteral("ghdl"))) expected << QStringLiteral("GHDL") << QStringLiteral("GNAT runtime");
+    if (QFileInfo::exists(app.filePath(QStringLiteral("../Frameworks/Sparkle.framework"))))
+        expected << QStringLiteral("Sparkle");
+
+    // The dialog of Help > About LinCUPL, checked while it runs.
+    MainWindow window;
+    QAction *about = nullptr;
+    for (QAction *action : window.findChildren<QAction *>())
+        if (action->text().startsWith(QStringLiteral("&About LinCUPL"))) about = action;
+    if (!check(about != nullptr, "Help menu has About LinCUPL")) return false;
+    bool ok = true;
+    bool seen = false;
+    QTimer poll;
+    QObject::connect(&poll, &QTimer::timeout, [&] {
+        auto *dialog = dynamic_cast<AboutDialog *>(QApplication::activeModalWidget());
+        if (!dialog) return;
+        poll.stop();
+        seen = true;
+        auto *list = dialog->findChild<QLabel *>(QStringLiteral("thirdParty"));
+        auto *toggle = dialog->findChild<QToolButton *>(QStringLiteral("thirdPartyDisclosure"));
+        auto *details = dialog->findChild<QToolButton *>(QStringLiteral("detailsDisclosure"));
+        if (!check(list && toggle && details, "About dialog has Library details and Third-party software")) {
+            ok = false;
+            dialog->reject();
+            return;
+        }
+        QStringList missing;
+        for (const QString &name : expected)
+            if (!list->text().contains(name.toHtmlEscaped())) missing << name;
+        ok &= check(missing.isEmpty(), "About dialog lists every bundled third-party component",
+                    missing.join(QStringLiteral(", ")));
+
+        // Qt's notices ship with the Mac app and the Windows package; a
+        // system Qt (Linux, Homebrew) has the web page instead.
+        const bool qtNotices = QFileInfo::exists(app.filePath(QStringLiteral("../Resources/licenses/Qt"))) ||
+                               QFileInfo::exists(app.filePath(QStringLiteral("../licenses/Qt")));
+        QStringList unresolved;
+        for (const auto &component : AboutDialog::thirdPartyComponents()) {
+            const bool required = component.name != QStringLiteral("Qt") || qtNotices;
+            const QString href = QUrl::fromLocalFile(component.licenseFile).toString().toHtmlEscaped();
+            if (component.licenseFile.isEmpty() ? required && !data.isEmpty()
+                                                : !QFileInfo::exists(component.licenseFile) ||
+                                                  !list->text().contains(href))
+                unresolved << component.name;
+        }
+        ok &= check(unresolved.isEmpty(), "About dialog's License links open the bundled notices",
+                    unresolved.join(QStringLiteral(", ")));
+
+        const int collapsed = dialog->height();
+        ok &= check(list->isHidden(), "Third-party software starts collapsed");
+        details->click();
+        toggle->click();
+        QApplication::processEvents();
+        ok &= check(!list->isHidden() && toggle->arrowType() == Qt::DownArrow &&
+                        dialog->height() > collapsed,
+                    "Third-party software opens beside Library details and grows the dialog",
+                    QStringLiteral("%1 -> %2").arg(collapsed).arg(dialog->height()));
+        const QString png = qEnvironmentVariable("LINCUPL_SELFTEST_ABOUT_PNG");
+        if (!png.isEmpty()) dialog->grab().save(png);
+        dialog->reject();
+    });
+    poll.start(20);
+    QTimer::singleShot(10000, &poll, [&] {
+        poll.stop();
+        if (auto *modal = QApplication::activeModalWidget()) modal->close();
+    });
+    about->trigger();
+    ok &= check(seen, "Help > About LinCUPL opens the About dialog");
     return ok;
 }
 
@@ -3137,6 +3231,7 @@ int run() {
     }
 
     allOk &= checkHelp();
+    allOk &= checkAboutThirdParty();
 
     if (allOk) {
         std::fprintf(stdout, "=== lincupl --self-test PASSED ===\n");

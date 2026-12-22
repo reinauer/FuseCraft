@@ -114,7 +114,7 @@ def stage(build, root, version):
         for tool in TOOLS:
             shutil.copy2(installed / "bin" / tool, prefix / "bin" / tool)
         shutil.copytree(installed / "share", prefix / "share",
-                        ignore=lambda directory, names: ["help"] if Path(directory).name == "lincupl" else [])
+                        ignore=lambda directory, names: ["help", "licenses"] if Path(directory).name == "lincupl" else [])
     for name in ("README.md", "LICENSE"):
         shutil.copy2(ROOT / name, root / PREFIX / "share/doc/lincupl" / name)
     licenses = root / PREFIX / "share/doc/lincupl/licenses"
@@ -122,6 +122,7 @@ def stage(build, root, version):
     shutil.copy2(ROOT / "third_party/espresso/COPYRIGHT", licenses / "espresso-COPYRIGHT")
     shutil.copy2(ROOT / "third_party/openmachxl/LICENSE", licenses / "openmachxl-LICENSE")
     shutil.copy2(ROOT / "third_party/prjcombine/LICENSE-0BSD.txt", licenses / "prjcombine-LICENSE")
+    shutil.copy2(ROOT / "third_party/re4k/LICENSE-MIT.txt", licenses / "re4k-LICENSE")
     (root / PATHS_ENTRY).parent.mkdir(parents=True)
     (root / PATHS_ENTRY).write_text(f"/{PREFIX}/bin\n")
     (root / VERSION_MARKERS).mkdir()

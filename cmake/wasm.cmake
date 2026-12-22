@@ -54,6 +54,8 @@ configure_file("${CMAKE_SOURCE_DIR}/third_party/espresso/COPYRIGHT"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/Espresso-COPYRIGHT.txt" COPYONLY)
 configure_file("${CMAKE_SOURCE_DIR}/third_party/prjcombine/LICENSE-0BSD.txt"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/prjcombine-LICENSE.txt" COPYONLY)
+configure_file("${CMAKE_SOURCE_DIR}/third_party/re4k/LICENSE-MIT.txt"
+    "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/re4k-LICENSE.txt" COPYONLY)
 set(_wasm_fitter_files)
 if(TARGET machfitr)
     configure_file("${CMAKE_SOURCE_DIR}/third_party/openmachxl/LICENSE"
@@ -117,6 +119,7 @@ install(FILES
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/Emscripten-LICENSE.txt"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/Espresso-COPYRIGHT.txt"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/prjcombine-LICENSE.txt"
+    "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/re4k-LICENSE.txt"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/LICENSE"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/fitters.mjs"
     ${_wasm_fitter_files}

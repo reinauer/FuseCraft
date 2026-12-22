@@ -55,11 +55,25 @@ foreach ($library in 'atf150x_cells.v', 'xc95xl_cells.v', 'lc4k_cells.v', 'lincu
 }
 Copy-Item README.md, LICENSE, wincupl-extract-data $package
 Copy-Item doc/windows.md "$package/WINDOWS.md"
+# The notices of the code and data compiled into the programs come with the
+# installation (share/lincupl/licenses); the About dialogs link to them.
+foreach ($notice in 'espresso-COPYRIGHT', 'openmachxl-LICENSE', 'prjcombine-LICENSE', 're4k-LICENSE') {
+    if (!(Test-Path "$package/share/lincupl/licenses/$notice")) {
+        throw "Missing third-party notice: share/lincupl/licenses/$notice"
+    }
+}
+if (!(Test-Path "$icarus/share/lincupl/icarus-sources/licenses/COPYING")) {
+    throw 'Missing Icarus license'
+}
+if (!(Test-Path "$package/share/lincupl/yosys/sources/LICENSES.txt")) {
+    throw 'Missing Yosys notices'
+}
 New-Item -ItemType Directory -Force "$package/licenses", dist | Out-Null
-Copy-Item third_party/espresso/COPYRIGHT "$package/licenses/espresso-COPYRIGHT"
-Copy-Item third_party/openmachxl/LICENSE "$package/licenses/openmachxl-LICENSE"
-Copy-Item third_party/prjcombine/LICENSE-0BSD.txt "$package/licenses/prjcombine-LICENSE"
 python cmake/qt-notices.py "$env:RUNNER_TEMP/QtSources" "$package/licenses/Qt"
+if (!(Get-ChildItem -Recurse -File "$package/licenses/Qt" -Filter 'LGPL-3.0-only.txt' |
+      Where-Object { $_.FullName -match '[\\/]qtbase[\\/]' })) {
+    throw 'Missing Qt license: licenses/Qt/.../qtbase/LICENSES/LGPL-3.0-only.txt'
+}
 
 $archive = Join-Path $PWD "dist/$name.zip"
 Compress-Archive -Path $package -DestinationPath $archive

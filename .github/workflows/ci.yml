@@ -148,10 +148,13 @@ jobs:
           cmake --install build --prefix "$PWD/package/$package"
           cp README.md LICENSE wincupl-extract-data "package/$package/"
           python3 tools/vendor_data.py "package/$package"
-          mkdir -p "package/$package/licenses" dist
-          cp third_party/espresso/COPYRIGHT "package/$package/licenses/espresso-COPYRIGHT"
-          cp third_party/openmachxl/LICENSE "package/$package/licenses/openmachxl-LICENSE"
-          cp third_party/prjcombine/LICENSE-0BSD.txt "package/$package/licenses/prjcombine-LICENSE"
+          mkdir -p dist
+          # The notices the About dialogs link to come with the installation.
+          for notice in share/lincupl/licenses/{espresso-COPYRIGHT,openmachxl-LICENSE,prjcombine-LICENSE,re4k-LICENSE} \
+                        share/lincupl/iverilog/share/lincupl/icarus-sources/licenses/COPYING \
+                        share/lincupl/yosys/sources/LICENSES.txt share/lincupl/ghdl/sources/LICENSES.txt; do
+            test -f "package/$package/$notice" || { echo "::error::Missing notice: $notice"; exit 1; }
+          done
           python3 tools/build_ghdl_native.py --test-prefix "package/$package/share/lincupl/ghdl"
           python3 tests/vhdl_input.py --bin "package/$package/bin" \
             --library "package/$package/share/lincupl/lincupl.dl" \
@@ -658,7 +661,11 @@ jobs:
           curl -fsSL -o "$archive" \
             "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz"
           echo "$SPARKLE_SHA256  $archive" | shasum -a 256 -c -
-          tar -xJf "$archive" -C build/sparkle Sparkle.framework bin/sign_update
+          # LICENSE goes into the app beside the framework (tools/macos-package.py).
+          if ! tar -xJf "$archive" -C build/sparkle Sparkle.framework bin/sign_update LICENSE; then
+            tar -tJf "$archive" | grep -v '^Sparkle.framework/\|\.lproj/' || true
+            exit 1
+          fi
           echo "LINCUPL_SPARKLE_FRAMEWORK=$PWD/build/sparkle/Sparkle.framework" >> "$GITHUB_ENV"
 
       - name: Build native application and tools

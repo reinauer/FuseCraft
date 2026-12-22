@@ -308,7 +308,10 @@ Connect. Direct-download releases continue to use the DMG workflow above.
 
 Both distribution channels include the same Qt notices, source-download
 instructions and build recipe. Store packaging does not change the licenses
-of LinCUPL or its dependencies.
+of LinCUPL or its dependencies. The direct-download app also carries
+Sparkle's license in `Contents/Resources/licenses/Sparkle`; `--sparkle`
+expects it as `LICENSE` beside `Sparkle.framework`, as in Sparkle's release
+archive.
 
 ### Building with modified Qt
 
