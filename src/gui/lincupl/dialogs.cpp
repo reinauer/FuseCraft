@@ -4,6 +4,7 @@
 #include "code_editor.h"
 #include "../common/cupl_highlighter.h"
 #include "tool_paths.h"
+#include "newdesign.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -37,6 +38,9 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cstdlib>
+#include <deque>
+#include <vector>
 
 namespace {
 
@@ -703,43 +707,6 @@ void NewDesignDialog::syncPinRows() {
     updatePreview();
 }
 
-void NewDesignDialog::defaultPinNumbers(const DeviceInfo &device, int inputs, int outputs,
-                                        const QSet<int> &taken, QStringList *inputPins,
-                                        QStringList *outputPins) {
-    QList<int> plainInputs, clockInputs, outputPinsFirst, outputPinsLater;
-    for (const DevicePin &p : device.pinRoles) {
-        if (taken.contains(p.pin) || (p.roles & DevicePinReserved)) continue;
-        if (p.roles & DevicePinOutput) {
-            // The template's equations are combinational.
-            ((p.roles & DevicePinCombinational) ? outputPinsFirst : outputPinsLater).append(p.pin);
-        } else if (p.roles & DevicePinInput) {
-            ((p.roles & DevicePinClock) ? clockInputs : plainInputs).append(p.pin);
-        }
-    }
-    const QList<int> outputOrder = outputPinsFirst + outputPinsLater;
-    QSet<int> used;
-    outputPins->clear();
-    for (int i = 0; i < outputs; ++i) {
-        if (i < outputOrder.size()) {
-            used.insert(outputOrder.at(i));
-            outputPins->append(QString::number(outputOrder.at(i)));
-        } else {
-            outputPins->append(QString());
-        }
-    }
-    QList<int> inputOrder = plainInputs + clockInputs;
-    for (const DevicePin &p : device.pinRoles) {
-        if ((p.roles & DevicePinOutput) && (p.roles & DevicePinInput) && !used.contains(p.pin) &&
-            !taken.contains(p.pin)) {
-            inputOrder.append(p.pin);
-        }
-    }
-    inputPins->clear();
-    for (int i = 0; i < inputs; ++i) {
-        inputPins->append(i < inputOrder.size() ? QString::number(inputOrder.at(i)) : QString());
-    }
-}
-
 NewDesignSpec NewDesignDialog::spec() const {
     NewDesignSpec s;
     s.name = m_nameEdit->text().trimmed().isEmpty() ? QStringLiteral("NewDesign") : m_nameEdit->text().trimmed();
@@ -771,468 +738,138 @@ NewDesignSpec NewDesignDialog::spec() const {
     return s;
 }
 
-QString NewDesignDialog::generatePldTemplate(const NewDesignSpec &spec) {
-    QStringList lines;
-    lines << QStringLiteral("Name     %1 ;").arg(spec.name);
-    lines << QStringLiteral("PartNo   %1 ;").arg(spec.partno);
-    lines << QStringLiteral("Date     %1 ;").arg(spec.date.isEmpty()
-                                                     ? QDate::currentDate().toString(QStringLiteral("MM/dd/yyyy"))
-                                                     : spec.date);
-    lines << QStringLiteral("Revision %1 ;").arg(spec.revision);
-    lines << QStringLiteral("Designer %1 ;").arg(spec.designer);
-    lines << QStringLiteral("Company  %1 ;").arg(spec.company);
-    lines << QStringLiteral("Assembly %1 ;").arg(spec.assembly);
-    lines << QStringLiteral("Location %1 ;").arg(spec.location);
-    lines << QStringLiteral("Device   %1 ;").arg(spec.device);
-    lines << QString();
-
-    auto formatDecl = [](const QString &kw, const NewPinEntry &p, const QString &fallbackName) {
-        const QString sig = (p.activeLow ? QStringLiteral("!") : QString()) +
-                            (p.name.isEmpty() ? fallbackName : p.name);
-        const QString lhs = p.pinNumber.isEmpty()
-                                ? kw
-                                : QStringLiteral("%1 %2").arg(kw, p.pinNumber);
-        QString line = QStringLiteral("%1 = %2 ;").arg(lhs.leftJustified(12), sig);
-        if (!p.comment.isEmpty()) {
-            line += QStringLiteral(" /* %1 */").arg(p.comment);
-        }
-        return line;
-    };
-
-    lines << QStringLiteral("/* *************** INPUT PINS *********************/");
-    for (int i = 0; i < spec.inputs.size(); ++i) {
-        lines << formatDecl(QStringLiteral("PIN"), spec.inputs.at(i), QStringLiteral("in%1").arg(i));
-    }
-    lines << QString();
-
-    lines << QStringLiteral("/* *************** OUTPUT PINS ********************/");
-    for (int i = 0; i < spec.outputs.size(); ++i) {
-        lines << formatDecl(QStringLiteral("PIN"), spec.outputs.at(i), QStringLiteral("out%1").arg(i));
-    }
-    lines << QString();
-
-    if (!spec.pinnodes.isEmpty()) {
-        lines << QStringLiteral("/* *************** PINNODES ***********************/");
-        for (int i = 0; i < spec.pinnodes.size(); ++i) {
-            lines << formatDecl(QStringLiteral("PINNODE"), spec.pinnodes.at(i), QStringLiteral("node%1").arg(i));
-        }
-        lines << QString();
-    }
-
-    lines << QStringLiteral("/* *************** LOGIC EQUATIONS ****************/");
-    if (!spec.outputs.isEmpty()) {
-        QString rhs = QStringLiteral("'b'0");
-        if (!spec.inputs.isEmpty()) {
-            QStringList inNames;
-            for (const NewPinEntry &in : spec.inputs) {
-                if (!in.name.isEmpty()) {
-                    inNames.append(in.name);
-                }
-            }
-            if (!inNames.isEmpty()) {
-                rhs = inNames.join(QStringLiteral(" & "));
-            }
-        }
-        for (int i = 0; i < spec.outputs.size(); ++i) {
-            const QString outName = spec.outputs.at(i).name.isEmpty()
-                                        ? QStringLiteral("out%1").arg(i)
-                                        : spec.outputs.at(i).name;
-            lines << QStringLiteral("%1 = %2 ;").arg(outName, i == 0 ? rhs : QStringLiteral("'b'0"));
-        }
-    }
-    lines << QString();
-    return lines.join(QLatin1Char('\n'));
-}
-
+// The generators are LinCUPL's C code (src/shared/newdesign.c), which
+// `cupl --new-design` runs too; these wrappers hand them the dialog's spec.
 namespace {
 
-// A pin as the generated sources name it.
-struct TemplatePin {
-    QString name;
-    QString pin;   // the package pin number, or empty
-    bool activeLow = false;
-    QString comment;
+static_assert(static_cast<int>(NewDesignLanguage::Cupl) == ND_CUPL &&
+                  static_cast<int>(NewDesignLanguage::Verilog) == ND_VERILOG &&
+                  static_cast<int>(NewDesignLanguage::Vhdl) == ND_VHDL &&
+                  static_cast<int>(NewDesignLanguage::Abel) == ND_ABEL &&
+                  static_cast<int>(NewDesignLanguage::Palasm) == ND_PALASM,
+              "NewDesignLanguage numbers the languages as newdesign.h does");
+
+// A spec in the form of newdesign.h; its strings live as long as it does.
+class CDesignSpec {
+public:
+    explicit CDesignSpec(const NewDesignSpec &spec) {
+        const QString *fields[9] = {&spec.name, &spec.partno, &spec.date, &spec.revision,
+                                    &spec.designer, &spec.company, &spec.assembly,
+                                    &spec.location, &spec.device};
+        const char **header[9] = {&m_spec.header.name, &m_spec.header.partno, &m_spec.header.date,
+                                  &m_spec.header.revision, &m_spec.header.designer,
+                                  &m_spec.header.company, &m_spec.header.assembly,
+                                  &m_spec.header.location, &m_spec.header.device};
+        for (int i = 0; i < 9; ++i) *header[i] = text(*fields[i]);
+        m_spec.language = static_cast<int>(spec.language);
+        const QList<NewPinEntry> *groups[3] = {&spec.inputs, &spec.outputs, &spec.pinnodes};
+        for (int g = 0; g < 3; ++g) {
+            for (const NewPinEntry &e : *groups[g]) {
+                m_pins[g].push_back(
+                    nd_pin{text(e.pinNumber), text(e.name), e.activeLow ? 1 : 0, text(e.comment)});
+            }
+        }
+        m_spec.inputs = m_pins[0].data();
+        m_spec.ninputs = static_cast<int>(m_pins[0].size());
+        m_spec.outputs = m_pins[1].data();
+        m_spec.noutputs = static_cast<int>(m_pins[1].size());
+        m_spec.pinnodes = m_pins[2].data();
+        m_spec.npinnodes = static_cast<int>(m_pins[2].size());
+    }
+    CDesignSpec(const CDesignSpec &) = delete;
+    CDesignSpec &operator=(const CDesignSpec &) = delete;
+
+    const nd_spec *get() const { return &m_spec; }
+
+private:
+    const char *text(const QString &s) {
+        m_text.push_back(s.toUtf8());
+        return m_text.back().constData();
+    }
+
+    std::deque<QByteArray> m_text;
+    std::vector<nd_pin> m_pins[3];
+    nd_spec m_spec{};
 };
 
-QList<TemplatePin> templatePins(const QList<NewPinEntry> &entries, const QString &prefix) {
-    static const QRegularExpression number(QStringLiteral("^\\d+$"));
-    QList<TemplatePin> pins;
-    for (int i = 0; i < entries.size(); ++i) {
-        const NewPinEntry &e = entries.at(i);
-        pins.append({e.name.isEmpty() ? QStringLiteral("%1%2").arg(prefix).arg(i) : e.name,
-                     number.match(e.pinNumber).hasMatch() ? e.pinNumber : QString(),
-                     e.activeLow, e.comment});
-    }
-    return pins;
-}
-
-// The header fields, one per line, behind a comment marker: Verilog, VHDL
-// and ABEL-HDL have no statements for them.
-QStringList headerComment(const NewDesignSpec &spec, const QString &marker) {
-    const QString date = spec.date.isEmpty()
-                             ? QDate::currentDate().toString(QStringLiteral("MM/dd/yyyy"))
-                             : spec.date;
-    const QList<std::pair<const char *, QString>> fields = {
-        {"Name", spec.name}, {"PartNo", spec.partno}, {"Date", date},
-        {"Revision", spec.revision}, {"Designer", spec.designer}, {"Company", spec.company},
-        {"Assembly", spec.assembly}, {"Location", spec.location}, {"Device", spec.device}};
-    QStringList lines;
-    for (const auto &field : fields) {
-        lines << QStringLiteral("%1 %2 %3").arg(marker, QString::fromLatin1(field.first).leftJustified(8),
-                                               field.second);
-    }
-    return lines;
-}
-
-// A declaration followed by its description as a comment.
-QString withComment(const QString &code, const QString &marker, const QString &comment) {
-    return comment.isEmpty() ? code : QStringLiteral("%1 %2 %3").arg(code.leftJustified(28), marker, comment);
-}
-
-// The placeholder logic every template shares: the first output is the AND
-// of the inputs, the others are 0. Verilog and VHDL ports carry pin levels,
-// so active-low pins are inverted there to keep the CUPL meaning.
-QString andOfInputs(const QList<TemplatePin> &inputs, const QString &op, const QString &notOp,
-                    bool levels) {
-    QStringList terms;
-    for (const TemplatePin &in : inputs) {
-        terms << ((levels && in.activeLow) ? notOp + in.name : in.name);
-    }
-    return terms.join(op);
-}
-
-QString vhdlComment(const TemplatePin &pin) {
-    QStringList notes;
-    if (pin.activeLow) notes << QStringLiteral("active low");
-    if (!pin.comment.isEmpty()) notes << pin.comment;
-    return notes.join(QStringLiteral("; "));
+// The text of a generator, which it allocated.
+QString takeText(char *text) {
+    const QString result = text ? QString::fromUtf8(text) : QString();
+    free(text);
+    return result;
 }
 
 } // namespace
 
+QString NewDesignDialog::generatePldTemplate(const NewDesignSpec &spec) {
+    return takeText(nd_cupl_source(CDesignSpec(spec).get()));
+}
+
 QString NewDesignDialog::languageName(NewDesignLanguage language) {
-    switch (language) {
-    case NewDesignLanguage::Cupl: return QStringLiteral("CUPL");
-    case NewDesignLanguage::Verilog: return QStringLiteral("Verilog");
-    case NewDesignLanguage::Vhdl: return QStringLiteral("VHDL");
-    case NewDesignLanguage::Abel: return QStringLiteral("ABEL-HDL");
-    case NewDesignLanguage::Palasm: return QStringLiteral("PALASM");
-    }
-    return QString();
+    return QString::fromLatin1(nd_language_name(static_cast<int>(language)));
 }
 
 QString NewDesignDialog::sourceSuffix(NewDesignLanguage language) {
-    switch (language) {
-    case NewDesignLanguage::Cupl: return QStringLiteral("pld");
-    case NewDesignLanguage::Verilog: return QStringLiteral("v");
-    case NewDesignLanguage::Vhdl: return QStringLiteral("vhd");
-    case NewDesignLanguage::Abel: return QStringLiteral("abl");
-    case NewDesignLanguage::Palasm: return QStringLiteral("pds");
-    }
-    return QString();
+    return QString::fromLatin1(nd_source_suffix(static_cast<int>(language)));
 }
 
 QString NewDesignDialog::sourceFilter(NewDesignLanguage language) {
-    switch (language) {
-    case NewDesignLanguage::Cupl: return QStringLiteral("CUPL Source Files (*.pld *.PLD)");
-    case NewDesignLanguage::Verilog: return QStringLiteral("Verilog Source Files (*.v *.sv)");
-    case NewDesignLanguage::Vhdl: return QStringLiteral("VHDL Source Files (*.vhd *.vhdl)");
-    case NewDesignLanguage::Abel: return QStringLiteral("ABEL-HDL Source Files (*.abl *.ABL)");
-    case NewDesignLanguage::Palasm: return QStringLiteral("PALASM Source Files (*.pds *.PDS)");
-    }
-    return QString();
+    return QString::fromLatin1(nd_source_filter(static_cast<int>(language)));
 }
 
 QString NewDesignDialog::moduleName(const NewDesignSpec &spec) {
-    const bool vhdl = spec.language == NewDesignLanguage::Vhdl;
-    QString name;
-    for (const QChar c : spec.name) {
-        const bool word = (c >= QLatin1Char('a') && c <= QLatin1Char('z')) ||
-                          (c >= QLatin1Char('A') && c <= QLatin1Char('Z')) ||
-                          (c >= QLatin1Char('0') && c <= QLatin1Char('9'));
-        name += word ? c : QLatin1Char('_');
-    }
-    if (vhdl) {
-        // VHDL identifiers have no leading, trailing or doubled underscores.
-        while (name.contains(QStringLiteral("__"))) name.replace(QStringLiteral("__"), QStringLiteral("_"));
-        while (name.startsWith(QLatin1Char('_'))) name.remove(0, 1);
-        while (name.endsWith(QLatin1Char('_'))) name.chop(1);
-    }
-    if (name.isEmpty() || (name.at(0) >= QLatin1Char('0') && name.at(0) <= QLatin1Char('9'))) {
-        name.prepend(vhdl ? QStringLiteral("d") : QStringLiteral("d_"));
-    }
-    return name;
+    return takeText(nd_module_name(CDesignSpec(spec).get()));
 }
 
 QStringList NewDesignDialog::unnumberedPins(const NewDesignSpec &spec) {
-    QList<TemplatePin> pins;
-    switch (spec.language) {
-    case NewDesignLanguage::Palasm:
-        pins = templatePins(spec.pinnodes, QStringLiteral("node"));
-        Q_FALLTHROUGH();
-    case NewDesignLanguage::Verilog:
-    case NewDesignLanguage::Vhdl:
-        pins = templatePins(spec.inputs, QStringLiteral("in")) +
-               templatePins(spec.outputs, QStringLiteral("out")) + pins;
-        break;
-    case NewDesignLanguage::Cupl:
-    case NewDesignLanguage::Abel:
-        // A fitter places pins without numbers.
-        break;
-    }
-    QStringList names;
-    for (const TemplatePin &pin : pins) {
-        if (pin.pin.isEmpty()) names << pin.name;
-    }
-    return names;
+    int count = 0;
+    char **names = nd_unnumbered_pins(CDesignSpec(spec).get(), &count);
+    QStringList result;
+    for (int i = 0; i < count; ++i) result << QString::fromUtf8(names[i]);
+    nd_free_strings(names, count);
+    return result;
 }
 
 QString NewDesignDialog::generateTemplate(const NewDesignSpec &spec) {
-    switch (spec.language) {
-    case NewDesignLanguage::Cupl: return generatePldTemplate(spec);
-    case NewDesignLanguage::Verilog: return generateVerilogTemplate(spec);
-    case NewDesignLanguage::Vhdl: return generateVhdlTemplate(spec);
-    case NewDesignLanguage::Abel: return generateAbelTemplate(spec);
-    case NewDesignLanguage::Palasm: return generatePalasmTemplate(spec);
-    }
-    return QString();
+    return takeText(nd_source(CDesignSpec(spec).get()));
 }
 
 QString NewDesignDialog::generateVerilogTemplate(const NewDesignSpec &spec) {
-    const QList<TemplatePin> inputs = templatePins(spec.inputs, QStringLiteral("in"));
-    const QList<TemplatePin> outputs = templatePins(spec.outputs, QStringLiteral("out"));
-    const QString top = moduleName(spec);
-    QStringList lines = headerComment(spec, QStringLiteral("//"));
-    lines << QStringLiteral("//");
-    lines << QStringLiteral("// The project settings (.rtl.json) name the device; the pin");
-    lines << QStringLiteral("// constraints (.pins) give the package pin of each port.");
-    lines << QString();
-
-    QStringList ports;
-    QStringList comments;
-    for (const TemplatePin &in : inputs) {
-        ports << QStringLiteral("input  wire %1").arg(in.name);
-        comments << vhdlComment(in);
-    }
-    for (const TemplatePin &out : outputs) {
-        ports << QStringLiteral("output wire %1").arg(out.name);
-        comments << vhdlComment(out);
-    }
-    if (ports.isEmpty()) {
-        lines << QStringLiteral("module %1;").arg(top);
-    } else {
-        lines << QStringLiteral("module %1 (").arg(top);
-        for (int i = 0; i < ports.size(); ++i) {
-            const QString port = QStringLiteral("    ") + ports.at(i) +
-                                 (i + 1 < ports.size() ? QStringLiteral(",") : QString());
-            lines << withComment(port, QStringLiteral("//"), comments.at(i));
-        }
-        lines << QStringLiteral(");");
-    }
-    lines << QString();
-
-    const QList<TemplatePin> nodes = templatePins(spec.pinnodes, QStringLiteral("node"));
-    if (!nodes.isEmpty()) {
-        lines << QStringLiteral("    // Buried nodes: declare them as wires or registers.");
-        for (const TemplatePin &node : nodes) {
-            lines << withComment(QStringLiteral("    // %1").arg(node.name), QStringLiteral("-"), node.comment);
-        }
-        lines << QString();
-    }
-
-    for (int i = 0; i < outputs.size(); ++i) {
-        QString rhs = QStringLiteral("1'b0");
-        if (i == 0 && !inputs.isEmpty()) rhs = andOfInputs(inputs, QStringLiteral(" & "), QStringLiteral("~"), true);
-        if (outputs.at(i).activeLow) {
-            rhs = (i == 0 && !inputs.isEmpty()) ? QStringLiteral("~(%1)").arg(rhs) : QStringLiteral("1'b1");
-        }
-        lines << QStringLiteral("    assign %1 = %2;").arg(outputs.at(i).name, rhs);
-    }
-    if (!outputs.isEmpty()) lines << QString();
-    lines << QStringLiteral("endmodule");
-    lines << QString();
-    return lines.join(QLatin1Char('\n'));
+    return takeText(nd_verilog_source(CDesignSpec(spec).get()));
 }
 
 QString NewDesignDialog::generateVhdlTemplate(const NewDesignSpec &spec) {
-    const QList<TemplatePin> inputs = templatePins(spec.inputs, QStringLiteral("in"));
-    const QList<TemplatePin> outputs = templatePins(spec.outputs, QStringLiteral("out"));
-    const QString top = moduleName(spec);
-    QStringList lines = headerComment(spec, QStringLiteral("--"));
-    lines << QStringLiteral("--");
-    lines << QStringLiteral("-- The project settings (.rtl.json) name the device; the pin");
-    lines << QStringLiteral("-- constraints (.pins) give the package pin of each port.");
-    lines << QString();
-    lines << QStringLiteral("library ieee;");
-    lines << QStringLiteral("use ieee.std_logic_1164.all;");
-    lines << QString();
-    lines << QStringLiteral("entity %1 is").arg(top);
-    QStringList ports;
-    QStringList comments;
-    for (const TemplatePin &in : inputs) {
-        ports << QStringLiteral("%1 : in  std_logic").arg(in.name);
-        comments << vhdlComment(in);
-    }
-    for (const TemplatePin &out : outputs) {
-        ports << QStringLiteral("%1 : out std_logic").arg(out.name);
-        comments << vhdlComment(out);
-    }
-    if (!ports.isEmpty()) {
-        lines << QStringLiteral("    port (");
-        for (int i = 0; i < ports.size(); ++i) {
-            const QString port = QStringLiteral("        ") + ports.at(i) +
-                                 (i + 1 < ports.size() ? QStringLiteral(";") : QString());
-            lines << withComment(port, QStringLiteral("--"), comments.at(i));
-        }
-        lines << QStringLiteral("    );");
-    }
-    lines << QStringLiteral("end entity;");
-    lines << QString();
-    lines << QStringLiteral("architecture rtl of %1 is").arg(top);
-    const QList<TemplatePin> nodes = templatePins(spec.pinnodes, QStringLiteral("node"));
-    if (!nodes.isEmpty()) {
-        lines << QStringLiteral("    -- Buried nodes: declare them as signals.");
-        for (const TemplatePin &node : nodes) {
-            lines << withComment(QStringLiteral("    -- signal %1 : std_logic;").arg(node.name),
-                                 QStringLiteral("-"), node.comment);
-        }
-    }
-    lines << QStringLiteral("begin");
-    for (int i = 0; i < outputs.size(); ++i) {
-        QString rhs = QStringLiteral("'0'");
-        if (i == 0 && !inputs.isEmpty()) {
-            rhs = andOfInputs(inputs, QStringLiteral(" and "), QStringLiteral("not "), true);
-        }
-        if (outputs.at(i).activeLow) {
-            rhs = (i == 0 && !inputs.isEmpty()) ? QStringLiteral("not (%1)").arg(rhs) : QStringLiteral("'1'");
-        }
-        lines << QStringLiteral("    %1 <= %2;").arg(outputs.at(i).name, rhs);
-    }
-    lines << QStringLiteral("end architecture;");
-    lines << QString();
-    return lines.join(QLatin1Char('\n'));
+    return takeText(nd_vhdl_source(CDesignSpec(spec).get()));
 }
 
 QString NewDesignDialog::generatePinConstraints(const NewDesignSpec &spec) {
-    QStringList lines;
-    lines << QStringLiteral("# Package pins of %1 on %2: one \"port : pin\" per line.")
-                 .arg(moduleName(spec), spec.device);
-    for (const TemplatePin &pin : templatePins(spec.inputs, QStringLiteral("in")) +
-                                      templatePins(spec.outputs, QStringLiteral("out"))) {
-        if (pin.pin.isEmpty()) {
-            lines << QStringLiteral("# %1 : (choose a package pin)").arg(pin.name);
-        } else {
-            lines << QStringLiteral("%1 : %2").arg(pin.name, pin.pin);
-        }
-    }
-    lines << QString();
-    return lines.join(QLatin1Char('\n'));
+    return takeText(nd_pin_constraints(CDesignSpec(spec).get()));
 }
 
 QString NewDesignDialog::generateAbelTemplate(const NewDesignSpec &spec) {
-    const QList<TemplatePin> inputs = templatePins(spec.inputs, QStringLiteral("in"));
-    const QList<TemplatePin> outputs = templatePins(spec.outputs, QStringLiteral("out"));
-    const QList<TemplatePin> nodes = templatePins(spec.pinnodes, QStringLiteral("node"));
-    // A double quote starts or ends an ABEL-HDL comment; a quote ends a string.
-    NewDesignSpec header = spec;
-    for (QString *field : {&header.name, &header.partno, &header.date, &header.revision,
-                           &header.designer, &header.company, &header.assembly,
-                           &header.location, &header.device}) {
-        field->replace(QLatin1Char('"'), QLatin1Char('\''));
-    }
-    const QString top = moduleName(spec);
-    QString title = spec.name;
-    title.remove(QLatin1Char('\''));
-    QStringList lines;
-    lines << QStringLiteral("module %1").arg(top);
-    lines << QStringLiteral("title '%1'").arg(title);
-    lines << headerComment(header, QStringLiteral("\""));
-    lines << QString();
-    lines << QStringLiteral("declarations");
-    lines << QStringLiteral("    device '%1';").arg(QString(spec.device).remove(QLatin1Char('\'')));
-    lines << QString();
-    auto declare = [&](const TemplatePin &p, const QString &kind, const QString &suffix) {
-        QString code = QStringLiteral("    %1%2 %3").arg(p.activeLow ? QStringLiteral("!") : QString(), p.name, kind);
-        const QString number = p.pin.isEmpty() ? QString() : QStringLiteral(" ") + p.pin;
-        code += number + suffix + QLatin1Char(';');
-        QString comment = p.comment;
-        comment.replace(QLatin1Char('"'), QLatin1Char('\''));
-        lines << withComment(code, QStringLiteral("\""), comment);
-    };
-    lines << QStringLiteral("    \" Input pins");
-    for (const TemplatePin &in : inputs) declare(in, QStringLiteral("pin"), QString());
-    lines << QString();
-    lines << QStringLiteral("    \" Output pins");
-    for (const TemplatePin &out : outputs) declare(out, QStringLiteral("pin"), QStringLiteral(" istype 'com'"));
-    if (!nodes.isEmpty()) {
-        lines << QString();
-        lines << QStringLiteral("    \" Buried nodes");
-        for (const TemplatePin &node : nodes) declare(node, QStringLiteral("node"), QStringLiteral(" istype 'com'"));
-    }
-    lines << QString();
-    lines << QStringLiteral("equations");
-    for (int i = 0; i < outputs.size(); ++i) {
-        const QString rhs = (i == 0 && !inputs.isEmpty())
-                                ? andOfInputs(inputs, QStringLiteral(" & "), QString(), false)
-                                : QStringLiteral("0");
-        lines << QStringLiteral("    %1 = %2;").arg(outputs.at(i).name, rhs);
-    }
-    lines << QString();
-    lines << QStringLiteral("end %1").arg(top);
-    lines << QString();
-    return lines.join(QLatin1Char('\n'));
+    return takeText(nd_abel_source(CDesignSpec(spec).get()));
 }
 
 QString NewDesignDialog::generatePalasmTemplate(const NewDesignSpec &spec) {
-    const QList<TemplatePin> inputs = templatePins(spec.inputs, QStringLiteral("in"));
-    const QList<TemplatePin> outputs = templatePins(spec.outputs, QStringLiteral("out"));
-    const QList<TemplatePin> nodes = templatePins(spec.pinnodes, QStringLiteral("node"));
-    QStringList lines;
-    lines << QStringLiteral("TITLE    %1").arg(spec.name);
-    lines << QStringLiteral("PATTERN  %1").arg(spec.partno);
-    lines << QStringLiteral("REVISION %1").arg(spec.revision);
-    lines << QStringLiteral("AUTHOR   %1").arg(spec.designer);
-    lines << QStringLiteral("COMPANY  %1").arg(spec.company);
-    lines << QStringLiteral("DATE     %1").arg(spec.date.isEmpty()
-                                                    ? QDate::currentDate().toString(QStringLiteral("MM/dd/yyyy"))
-                                                    : spec.date);
-    // PALASM has no header lines for these.
-    lines << QStringLiteral("; Assembly %1").arg(spec.assembly);
-    lines << QStringLiteral("; Location %1").arg(spec.location);
-    lines << QString();
-    lines << QStringLiteral("CHIP %1 %2").arg(moduleName(spec), spec.device);
-    lines << QString();
-    auto declare = [&](const TemplatePin &p, const QString &kind, const QString &suffix) {
-        const QString name = (p.activeLow ? QStringLiteral("/") : QString()) + p.name;
-        if (p.pin.isEmpty()) {
-            lines << QStringLiteral("; %1 ? %2%3 (choose a pin number)").arg(kind, name, suffix);
-            return;
-        }
-        lines << withComment(QStringLiteral("%1 %2 %3%4").arg(kind, p.pin, name, suffix),
-                             QStringLiteral(";"), p.comment);
-    };
-    lines << QStringLiteral("; Input pins");
-    for (const TemplatePin &in : inputs) declare(in, QStringLiteral("PIN"), QString());
-    lines << QString();
-    lines << QStringLiteral("; Output pins");
-    for (const TemplatePin &out : outputs) declare(out, QStringLiteral("PIN"), QStringLiteral(" COMBINATORIAL"));
-    if (!nodes.isEmpty()) {
-        lines << QString();
-        lines << QStringLiteral("; Buried nodes");
-        for (const TemplatePin &node : nodes) declare(node, QStringLiteral("NODE"), QString());
+    return takeText(nd_palasm_source(CDesignSpec(spec).get()));
+}
+
+void NewDesignDialog::defaultPinNumbers(const DeviceInfo &device, int inputs, int outputs,
+                                        const QSet<int> &taken, QStringList *inputPins,
+                                        QStringList *outputPins) {
+    std::vector<nd_pin_role> roles;
+    for (const DevicePin &p : device.pinRoles) roles.push_back(nd_pin_role{p.pin, p.roles});
+    const std::vector<int> takenPins(taken.cbegin(), taken.cend());
+    std::vector<int> numbers[2] = {std::vector<int>(static_cast<size_t>(std::max(inputs, 0))),
+                                   std::vector<int>(static_cast<size_t>(std::max(outputs, 0)))};
+    nd_default_pin_numbers(roles.data(), static_cast<int>(roles.size()), std::max(inputs, 0),
+                           std::max(outputs, 0), takenPins.data(), static_cast<int>(takenPins.size()),
+                           numbers[0].data(), numbers[1].data());
+    QStringList *lists[2] = {inputPins, outputPins};
+    for (int g = 0; g < 2; ++g) {
+        lists[g]->clear();
+        for (int pin : numbers[g]) lists[g]->append(pin ? QString::number(pin) : QString());
     }
-    lines << QString();
-    lines << QStringLiteral("EQUATIONS");
-    lines << QString();
-    for (int i = 0; i < outputs.size(); ++i) {
-        if (outputs.at(i).pin.isEmpty()) continue;
-        const QString rhs = (i == 0 && !inputs.isEmpty())
-                                ? andOfInputs(inputs, QStringLiteral(" * "), QString(), false)
-                                : QStringLiteral("GND");
-        lines << QStringLiteral("%1 = %2").arg(outputs.at(i).name, rhs);
-    }
-    lines << QString();
-    return lines.join(QLatin1Char('\n'));
 }
 
 void NewDesignDialog::languageChanged() {
@@ -1549,82 +1186,23 @@ PldDesignSummary NewSimDialog::parsePldForSimulation(const QString &pldText) {
 }
 
 QString NewSimDialog::generateSiTemplate(const PldDesignSummary &summary, int vectorCount) {
-    QStringList lines;
-    lines << QStringLiteral("Name     %1;").arg(summary.name);
-    lines << QStringLiteral("PartNo   %1;").arg(summary.partno);
-    lines << QStringLiteral("Date     %1;").arg(summary.date);
-    lines << QStringLiteral("Revision %1;").arg(summary.revision);
-    lines << QStringLiteral("Designer %1;").arg(summary.designer);
-    lines << QStringLiteral("Company  %1;").arg(summary.company);
-    lines << QStringLiteral("Assembly %1;").arg(summary.assembly);
-    lines << QStringLiteral("Location %1;").arg(summary.location);
-    lines << QStringLiteral("Device   %1;").arg(summary.device);
-    lines << QString();
-    lines << QStringLiteral("/****************************************************************/");
-    lines << QStringLiteral("/* Simulation Vectors generated by LinCUPL                      */");
-    lines << QStringLiteral("/****************************************************************/");
-    lines << QString();
-
-    QList<PldSignalInfo> inputs;
-    QList<PldSignalInfo> outputs;
+    const QByteArray fields[9] = {summary.name.toUtf8(), summary.partno.toUtf8(),
+                                  summary.date.toUtf8(), summary.revision.toUtf8(),
+                                  summary.designer.toUtf8(), summary.company.toUtf8(),
+                                  summary.assembly.toUtf8(), summary.location.toUtf8(),
+                                  summary.device.toUtf8()};
+    const nd_header header{fields[0].constData(), fields[1].constData(), fields[2].constData(),
+                           fields[3].constData(), fields[4].constData(), fields[5].constData(),
+                           fields[6].constData(), fields[7].constData(), fields[8].constData()};
+    std::deque<QByteArray> names;
+    std::vector<nd_signal> signalList;
     for (const PldSignalInfo &s : summary.signalsList) {
-        if (!s.include) continue;
-        if (s.isOutput) outputs.append(s);
-        else inputs.append(s);
+        names.push_back(s.name.toUtf8());
+        const int role = s.isOutput ? ND_SIGNAL_OUTPUT : s.isClock ? ND_SIGNAL_CLOCK : ND_SIGNAL_INPUT;
+        signalList.push_back(nd_signal{names.back().constData(), s.activeLow ? 1 : 0, role, s.include ? 1 : 0});
     }
-
-    QStringList orderTokens;
-    for (const PldSignalInfo &in : inputs) {
-        orderTokens.append((in.activeLow ? QStringLiteral("!") : QString()) + in.name);
-    }
-    if (!inputs.isEmpty() && !outputs.isEmpty()) {
-        orderTokens.append(QStringLiteral("%2"));
-    }
-    for (const PldSignalInfo &out : outputs) {
-        orderTokens.append((out.activeLow ? QStringLiteral("!") : QString()) + out.name);
-    }
-
-    if (orderTokens.isEmpty()) {
-        lines << QStringLiteral("ORDER: ;");
-        lines << QString();
-        lines << QStringLiteral("VECTORS:");
-        return lines.join(QLatin1Char('\n'));
-    }
-
-    lines << QStringLiteral("ORDER: %1;").arg(orderTokens.join(QStringLiteral(", ")));
-    lines << QString();
-    lines << QStringLiteral("VECTORS:");
-
-    const int nVec = qMax(1, vectorCount);
-    // Count non-clock inputs so we can step binary stimulus patterns automatically
-    int stimBits = 0;
-    for (const PldSignalInfo &in : inputs) {
-        if (!in.isClock) ++stimBits;
-    }
-
-    for (int v = 0; v < nVec; ++v) {
-        QString row;
-        int bitIdx = stimBits - 1;
-        for (const PldSignalInfo &in : inputs) {
-            if (in.isClock) {
-                row.append(QLatin1Char('C'));
-            } else {
-                const int bitVal = (bitIdx >= 0 && bitIdx < 20) ? ((v >> bitIdx) & 1) : 0;
-                row.append(bitVal ? QLatin1Char('1') : QLatin1Char('0'));
-                --bitIdx;
-            }
-        }
-        if (!inputs.isEmpty() && !outputs.isEmpty()) {
-            row.append(QStringLiteral("  "));
-        }
-        for (int o = 0; o < outputs.size(); ++o) {
-            // '*' lets CSIM compute actual simulated outputs without false mismatch errors
-            row.append(QLatin1Char('*'));
-        }
-        lines << row;
-    }
-    lines << QString();
-    return lines.join(QLatin1Char('\n'));
+    return takeText(nd_simulation(&header, signalList.data(), static_cast<int>(signalList.size()),
+                                  vectorCount));
 }
 
 NewSimDialog::NewSimDialog(const QString &pldText,

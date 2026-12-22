@@ -1,0 +1,34 @@
+TITLE    4bit Zähler-"v2" 100%1 it's 😀!
+PATTERN  P/N 42 %2
+REVISION A'1
+AUTHOR   Jürgen "JJ" O'Neil
+COMPANY  ACME; Inc. 😀
+DATE     01/02/2027
+; Assembly Board #3
+; Location U7
+
+CHIP d_4bit_Z_hler__v2__100_1_it_s____ g22v10
+
+; Input pins
+PIN 2 clk                    ; Clock "main"
+PIN 3 /reset                 ; Active-low */ reset
+PIN 4 a_very_long_input_name_beyond_columns
+PIN 5 /in3                   ; unnamed; %1 'q'
+PIN 6 dätä                   ; ü
+PIN 7 e😀                    ; emoji
+
+; Output pins
+PIN 14 /q0 COMBINATORIAL     ; first output
+PIN 15 out1 COMBINATORIAL
+PIN 16 /Q_2 COMBINATORIAL
+
+; Buried nodes
+; NODE ? state0 (choose a pin number)
+; NODE ? /st1 (choose a pin number)
+; NODE ? node2 (choose a pin number)
+
+EQUATIONS
+
+q0 = clk * reset * a_very_long_input_name_beyond_columns * in3 * dätä * e😀
+out1 = GND
+Q_2 = GND

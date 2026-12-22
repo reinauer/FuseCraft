@@ -1,0 +1,31 @@
+# New Simulation: 24 inputs, of which only the last 20 count up.
+# The expected file is the IDE wizard's .si for these signals.
+name=Design1
+date=12/22/2026
+device=g16v8a
+vectors=40
+input=;w0;0
+input=;w1;0
+input=;w2;0
+input=;w3;1
+input=;w4;0
+input=;w5;0
+input=;w6;0
+input=;w7;0
+input=;w8;0
+input=;w9;0
+input=;w10;0
+input=;w11;0
+input=;w12;0
+input=;w13;0
+input=;w14;0
+input=;w15;0
+input=;w16;0
+input=;w17;0
+input=;w18;0
+input=;w19;0
+input=;w20;0
+input=;w21;0
+input=;w22;0
+input=;w23;0
+output=;y;0

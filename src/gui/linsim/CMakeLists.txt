@@ -87,6 +87,11 @@ include(../common/app_sandbox.cmake)
 lincupl_gui_project_access(linsim)
 
 target_include_directories(linsim PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+# device_library.cpp reads the pin roles of a device with LinCUPL's C
+# code (src/shared/newdesign.c).
+enable_language(C)
+target_sources(linsim PRIVATE ../../shared/newdesign.c)
+target_include_directories(linsim PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../shared")
 
 target_compile_definitions(linsim PRIVATE
     LINCUPL_VERSION="${LINCUPL_VERSION}"

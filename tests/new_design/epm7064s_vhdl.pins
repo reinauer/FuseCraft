@@ -1,0 +1,3 @@
+# Package pins of x_y on epm7064splcc44: one "port : pin" per line.
+o1 : 4
+o2 : 5

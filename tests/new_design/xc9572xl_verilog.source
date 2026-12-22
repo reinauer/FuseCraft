@@ -1,0 +1,22 @@
+// Name     NewDesign
+// PartNo   00
+// Date     12/22/2026
+// Revision 01
+// Designer Engineer
+// Company  LinCUPL
+// Assembly None
+// Location None
+// Device   xc9572xlvq64
+//
+// The project settings (.rtl.json) name the device; the pin
+// constraints (.pins) give the package pin of each port.
+
+module NewDesign (
+    input  wire in0,
+    input  wire in1,
+    output wire out0
+);
+
+    assign out0 = in0 & in1;
+
+endmodule

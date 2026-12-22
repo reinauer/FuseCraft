@@ -1,4 +1,5 @@
 #include "device_library.h"
+#include "newdesign.h"
 
 #include <QByteArray>
 #include <QFile>
@@ -38,113 +39,24 @@ QString readBoundedCString(const uint8_t *buf, int maxLen) {
     return QString::fromLatin1(reinterpret_cast<const char *>(buf), len).trimmed();
 }
 
-// The records of a section of a device image, or nullptr if the section
-// header does not describe records of `width` bytes within the image.
-const uint8_t *sectionRecords(const uint8_t *rec, uint32_t recSize, int section,
-                              uint32_t width, uint32_t *count) {
-    const uint8_t *header = rec + section * kDlSecHdrSize;
-    const uint32_t n = readU16LE(header + 4);
-    const uint32_t offset = readU32LE(header + 8);
-    *count = 0;
-    if (readU16LE(header + 6) != width || offset > recSize || n > (recSize - offset) / width) {
-        return nullptr;
-    }
-    *count = n;
-    return rec + offset;
-}
-
-// The roles of the package pins (1..pins). A pin record (section 6) is an
-// input of the AND array; its kind tells power and unconnected pins, clock
-// and enable inputs and the feedback of a macrocell. A node record
-// (section 7) on a package pin is a macrocell driving it, combinational if
-// it has no extension. Fitter devices have no node records: a pin with
-// feedback is an output of the fitter. The device attributes (section 3)
-// name the ground and supply pins.
+// The roles of the package pins (1..pins), read by LinCUPL's C code
+// (src/shared/newdesign.c), which also numbers the pins of `cupl
+// --new-design`.
 QList<DevicePin> readPinRoles(const uint8_t *rec, uint32_t recSize, int pins) {
-    enum {
-        KindGround = 2, KindSupply = 3, KindNegativeSupply = 4, KindClock = 5,
-        KindFeedback = 7, KindOutputEnable = 9, KindRegisterFeedback = 11,
-        KindClockInput = 12, KindCombinational = 16, KindNotConnected = 19
-    };
-    enum { ExtNone = 0, ExtD = 1, ExtS = 8, ExtR = 9, ExtJ = 10, ExtK = 11, ExtT = 27, ExtL = 28 };
-    constexpr uint32_t kAttrSize = 152;
-    constexpr uint32_t kPinSize = 16;
-    constexpr uint32_t kNodeSize = 39;
-
+    static_assert(unsigned(DevicePinInput) == unsigned(ND_PIN_INPUT) &&
+                      unsigned(DevicePinOutput) == unsigned(ND_PIN_OUTPUT) &&
+                      unsigned(DevicePinCombinational) == unsigned(ND_PIN_COMBINATIONAL) &&
+                      unsigned(DevicePinClock) == unsigned(ND_PIN_CLOCK) &&
+                      unsigned(DevicePinReserved) == unsigned(ND_PIN_RESERVED),
+                  "DevicePinRole has the flags of newdesign.h");
     QList<DevicePin> result;
     if (pins <= 0) {
         return result;
     }
-    std::vector<unsigned> roles(static_cast<size_t>(pins) + 1, 0u);
-    std::vector<unsigned> feedback(static_cast<size_t>(pins) + 1, 0u);
-    auto valid = [pins](unsigned pin) { return pin >= 1 && pin <= static_cast<unsigned>(pins); };
-
-    uint32_t count = 0;
-    if (const uint8_t *attr = sectionRecords(rec, recSize, 3, kAttrSize, &count); attr && count >= 1) {
-        for (unsigned pin : {static_cast<unsigned>(attr[2]), static_cast<unsigned>(attr[3])}) {
-            if (valid(pin)) roles[pin] |= DevicePinReserved;
-        }
-    }
-    if (const uint8_t *pinRecs = sectionRecords(rec, recSize, 6, kPinSize, &count)) {
-        for (uint32_t i = 0; i < count; ++i) {
-            const uint8_t *p = pinRecs + i * kPinSize;
-            const unsigned pin = readU16LE(p + 2);
-            if (!valid(pin)) continue;
-            switch (p[5]) {
-            case KindGround:
-            case KindSupply:
-            case KindNegativeSupply:
-            case KindNotConnected:
-                roles[pin] |= DevicePinReserved;
-                break;
-            case KindClock:
-            case KindOutputEnable:
-            case KindClockInput:
-                roles[pin] |= DevicePinInput | DevicePinClock;
-                break;
-            case KindFeedback:
-            case KindRegisterFeedback:
-            case KindCombinational:
-                roles[pin] |= DevicePinInput;
-                feedback[pin] = 1;
-                break;
-            default:
-                roles[pin] |= DevicePinInput;
-                break;
-            }
-        }
-    }
-    bool macrocells = false;
-    if (const uint8_t *nodeRecs = sectionRecords(rec, recSize, 7, kNodeSize, &count)) {
-        for (uint32_t i = 0; i < count; ++i) {
-            const uint8_t *n = nodeRecs + i * kNodeSize;
-            const unsigned pin = readU16LE(n + 2);
-            if (!valid(pin)) continue;
-            switch (n[4]) {
-            case ExtNone:
-                roles[pin] |= DevicePinOutput | DevicePinCombinational;
-                macrocells = true;
-                break;
-            case ExtD: case ExtS: case ExtR: case ExtJ: case ExtK: case ExtT: case ExtL:
-                roles[pin] |= DevicePinOutput;
-                macrocells = true;
-                break;
-            default:
-                break;
-            }
-        }
-    }
-    for (int pin = 1; pin <= pins; ++pin) {
-        unsigned r = roles[static_cast<size_t>(pin)];
-        if (!macrocells && feedback[static_cast<size_t>(pin)]) {
-            r |= DevicePinOutput | DevicePinCombinational;
-        }
-        if (r & DevicePinReserved) {
-            r = DevicePinReserved;
-        }
-        if (r != 0) {
-            result.append(DevicePin{pin, r});
-        }
+    std::vector<nd_pin_role> roles(static_cast<size_t>(pins));
+    const int count = nd_image_pin_roles(rec, recSize, pins, roles.data());
+    for (int i = 0; i < count; ++i) {
+        result.append(DevicePin{roles[static_cast<size_t>(i)].pin, roles[static_cast<size_t>(i)].roles});
     }
     return result;
 }

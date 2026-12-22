@@ -1,0 +1,4 @@
+# Package pins of NewDesign on xc9572xlvq64: one "port : pin" per line.
+in0 : 2
+in1 : 4
+out0 : 1

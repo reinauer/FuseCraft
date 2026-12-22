@@ -1,0 +1,25 @@
+module d_9lives
+title '9lives'
+" Name     9lives
+" PartNo   00
+" Date     12/22/2026
+" Revision 01
+" Designer Engineer
+" Company  LinCUPL
+" Assembly None
+" Location None
+" Device   lc4064v-tq100
+
+declarations
+    device 'lc4064v-tq100';
+
+    " Input pins
+    a pin 12;
+    !b pin 23;
+    c pin 27;
+
+    " Output pins
+
+equations
+
+end d_9lives

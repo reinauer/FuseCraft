@@ -1,0 +1,35 @@
+// Name     4bit Zähler-"v2" 100%1 it's 😀!
+// PartNo   P/N 42 %2
+// Date     01/02/2027
+// Revision A'1
+// Designer Jürgen "JJ" O'Neil
+// Company  ACME; Inc. 😀
+// Assembly Board #3
+// Location U7
+// Device   g22v10
+//
+// The project settings (.rtl.json) name the device; the pin
+// constraints (.pins) give the package pin of each port.
+
+module d_4bit_Z_hler__v2__100_1_it_s____ (
+    input  wire clk,         // Clock "main"
+    input  wire reset,       // active low; Active-low */ reset
+    input  wire a_very_long_input_name_beyond_columns,
+    input  wire in3,         // active low; unnamed; %1 'q'
+    input  wire dätä,        // ü
+    input  wire e😀,         // emoji
+    output wire q0,          // active low; first output
+    output wire out1,
+    output wire Q_2          // active low
+);
+
+    // Buried nodes: declare them as wires or registers.
+    // state0                - buried "st"
+    // st1
+    // node2
+
+    assign q0 = ~(clk & ~reset & a_very_long_input_name_beyond_columns & ~in3 & dätä & e😀);
+    assign out1 = 1'b0;
+    assign Q_2 = 1'b1;
+
+endmodule

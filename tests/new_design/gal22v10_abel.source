@@ -1,0 +1,39 @@
+module d_4bit_Z_hler__v2__100_1_it_s____
+title '4bit Zähler-"v2" 100%1 its 😀!'
+" Name     4bit Zähler-'v2' 100%1 it's 😀!
+" PartNo   P/N 42 %2
+" Date     01/02/2027
+" Revision A'1
+" Designer Jürgen 'JJ' O'Neil
+" Company  ACME; Inc. 😀
+" Assembly Board #3
+" Location U7
+" Device   g22v10
+
+declarations
+    device 'g22v10';
+
+    " Input pins
+    clk pin 2;               " Clock 'main'
+    !reset pin 3;            " Active-low */ reset
+    a_very_long_input_name_beyond_columns pin 4;
+    !in3 pin 5;              " unnamed; %1 'q'
+    dätä pin 6;              " ü
+    e😀 pin 7;               " emoji
+
+    " Output pins
+    !q0 pin 14 istype 'com'; " first output
+    out1 pin 15 istype 'com';
+    !Q_2 pin 16 istype 'com';
+
+    " Buried nodes
+    state0 node istype 'com'; " buried 'st'
+    !st1 node istype 'com';
+    node2 node istype 'com';
+
+equations
+    q0 = clk & reset & a_very_long_input_name_beyond_columns & in3 & dätä & e😀;
+    out1 = 0;
+    Q_2 = 0;
+
+end d_4bit_Z_hler__v2__100_1_it_s____

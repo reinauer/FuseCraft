@@ -1,0 +1,10 @@
+# Package pins of d_4bit_Z_hler__v2__100_1_it_s____ on g22v10: one "port : pin" per line.
+clk : 2
+reset : 3
+a_very_long_input_name_beyond_columns : 4
+in3 : 5
+dätä : 6
+e😀 : 7
+q0 : 14
+out1 : 15
+Q_2 : 16

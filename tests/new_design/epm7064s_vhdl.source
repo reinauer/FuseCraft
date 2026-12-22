@@ -1,0 +1,28 @@
+-- Name     __x__y__
+-- PartNo   00
+-- Date     12/22/2026
+-- Revision 01
+-- Designer Engineer
+-- Company  LinCUPL
+-- Assembly None
+-- Location None
+-- Device   epm7064splcc44
+--
+-- The project settings (.rtl.json) name the device; the pin
+-- constraints (.pins) give the package pin of each port.
+
+library ieee;
+use ieee.std_logic_1164.all;
+
+entity x_y is
+    port (
+        o1 : out std_logic;  -- active low
+        o2 : out std_logic
+    );
+end entity;
+
+architecture rtl of x_y is
+begin
+    o1 <= '1';
+    o2 <= '0';
+end architecture;

@@ -1,0 +1,40 @@
+-- Name     4bit Zähler-"v2" 100%1 it's 😀!
+-- PartNo   P/N 42 %2
+-- Date     01/02/2027
+-- Revision A'1
+-- Designer Jürgen "JJ" O'Neil
+-- Company  ACME; Inc. 😀
+-- Assembly Board #3
+-- Location U7
+-- Device   g22v10
+--
+-- The project settings (.rtl.json) name the device; the pin
+-- constraints (.pins) give the package pin of each port.
+
+library ieee;
+use ieee.std_logic_1164.all;
+
+entity d4bit_Z_hler_v2_100_1_it_s is
+    port (
+        clk : in  std_logic; -- Clock "main"
+        reset : in  std_logic; -- active low; Active-low */ reset
+        a_very_long_input_name_beyond_columns : in  std_logic;
+        in3 : in  std_logic; -- active low; unnamed; %1 'q'
+        dätä : in  std_logic; -- ü
+        e😀 : in  std_logic; -- emoji
+        q0 : out std_logic;  -- active low; first output
+        out1 : out std_logic;
+        Q_2 : out std_logic  -- active low
+    );
+end entity;
+
+architecture rtl of d4bit_Z_hler_v2_100_1_it_s is
+    -- Buried nodes: declare them as signals.
+    -- signal state0 : std_logic; - buried "st"
+    -- signal st1 : std_logic;
+    -- signal node2 : std_logic;
+begin
+    q0 <= not (clk and not reset and a_very_long_input_name_beyond_columns and not in3 and dätä and e😀);
+    out1 <= '0';
+    Q_2 <= '1';
+end architecture;
