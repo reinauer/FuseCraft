@@ -284,16 +284,9 @@ AboutDialog::AboutDialog(const QString &name, const QString &icon,
     connect(thirdParty, &QLabel::linkActivated, this, &openLink);
 
     auto *footer = new QHBoxLayout;
-    const Component &qt = components.first();
-    QString licenseText = tr("LinCUPL: BSD-2-Clause<br/>"
-        "Uses <a style=\"color: #8be2de\" href=\"%1\">Qt %2 (LGPLv3)</a>")
-        .arg(linkUrl(qt.licenseFile, qt.licenseFallback).toHtmlEscaped(), qt.version.toHtmlEscaped());
-    if (!qt.sourceFile.isEmpty())
-        licenseText += tr(" · <a style=\"color: #8be2de\" href=\"%1\">Source</a>")
-            .arg(QUrl::fromLocalFile(qt.sourceFile).toString().toHtmlEscaped());
-    auto *license = new QLabel(licenseText, this);
+    // Qt, like every other component, is in the third-party list above.
+    auto *license = new QLabel(tr("LinCUPL: BSD-2-Clause"), this);
     license->setObjectName(QStringLiteral("license"));
-    license->setOpenExternalLinks(true);
     footer->addWidget(license);
     footer->addStretch();
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);

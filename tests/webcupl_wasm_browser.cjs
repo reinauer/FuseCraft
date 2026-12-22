@@ -40,6 +40,36 @@ const timingDesigns = {
     "p.d = !p & pck; p.ck = clk; p.ar = rst;\n",
 };
 
+// Help > About lists every third-party component, and each License and
+// Source link resolves within the site; Qt-style duplicates stay out of the
+// line naming LinCUPL's own license.
+async function checkAbout(page, site) {
+  await page.goto(site);
+  await page.getByRole("button", { name: "About WebCUPL" }).click();
+  const dialog = page.locator("dialog.about-dialog");
+  await dialog.locator("summary", { hasText: "Third-party software" }).click();
+  const rows = dialog.locator(".about-third-party tr");
+  const names = await rows.locator("td:first-child").allInnerTexts();
+  for (const name of ["Yosys", "Icarus Verilog", "GHDL", "Espresso", "React"])
+    assert.ok(
+      names.some((text) => text.includes(name)),
+      `About does not list ${name}: ${names.join(", ")}`,
+    );
+  assert.equal(
+    (await dialog.locator(".about-license").innerText()).trim(),
+    "LinCUPL: BSD-2-Clause",
+  );
+  const links = await dialog
+    .locator(".about-third-party a")
+    .evaluateAll((anchors) => anchors.map((anchor) => anchor.href));
+  const unique = [...new Set(links)];
+  for (const link of unique) {
+    const response = await page.request.head(link);
+    assert.equal(response.status(), 200, `About link ${link}`);
+  }
+  return { components: names.length, links: unique.length };
+}
+
 async function main() {
   const directory = resolve(process.argv[2] || "build/wasm");
   const screenshots = resolve(
@@ -102,12 +132,13 @@ async function main() {
     "webcupl_timing_wasm_browser.js",
     "webcuplTimingWasmBrowserCheck",
   );
-  const runs = [{ name: "parity" }];
+  const runs = [{ name: "parity" }, { name: "about", browsers: ["chromium"] }];
   for (const design of Object.keys(timingDesigns))
     runs.push({ name: "timing-" + design, design });
   try {
     for (const kind of ["chromium", "firefox"]) {
       for (const run of runs) {
+        if (run.browsers && !run.browsers.includes(kind)) continue;
         const browser = await playwright[kind].launch({
           headless: true,
           ...(kind === "chromium" && process.env.PLAYWRIGHT_CHROMIUM_CHANNEL
@@ -121,7 +152,9 @@ async function main() {
         page.on("pageerror", (error) => errors.push(String(error)));
         try {
           let result;
-          if (run.design) {
+          if (run.name === "about") {
+            result = await checkAbout(page, origin + "/site/");
+          } else if (run.design) {
             result = await timing(
               page,
               origin + "/site/",

@@ -68,6 +68,21 @@
   margin: 10px 0 0;
   overflow-wrap: anywhere;
 }
+.about-third-party table {
+  margin-top: 10px;
+  border-collapse: collapse;
+}
+.about-third-party td {
+  padding: 1px 14px 1px 0;
+  vertical-align: top;
+}
+.about-third-party td:last-child {
+  padding-right: 0;
+  white-space: nowrap;
+}
+.about-library + .about-third-party {
+  margin-top: 8px;
+}
 .about-footer {
   display: flex;
   justify-content: space-between;

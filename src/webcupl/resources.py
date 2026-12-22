@@ -20,15 +20,26 @@ for package in ('react', 'react-dom', 'scheduler', 'lucide-react',
     extra = folder / 'ThirdPartyNotices.txt'
     if extra.is_file():
         notices.append(extra.read_text(encoding='utf-8'))
+# The code and data compiled into LinCUPL's own programs, which both the
+# native service and the browser build run.
+source = Path(__file__).resolve().parents[2]
+for title, path in (('Espresso', 'third_party/espresso/COPYRIGHT'),
+                    ('XC9500XL device tables (Project Combine)', 'third_party/prjcombine/LICENSE-0BSD.txt'),
+                    ('ispMACH 4000 device tables (RE4k)', 'third_party/re4k/LICENSE-MIT.txt')):
+    notices.append(f'=== {title} ===\n\n' + (source / path).read_text(encoding='utf-8'))
 (assets / 'licenses.txt').write_text('\n\n'.join(notices), encoding='utf-8')
 if str(output) == '-':
-    source = Path(__file__).resolve().parents[2]
     with (assets / 'licenses.txt').open('a', encoding='utf-8') as stream:
         stream.write('\n\n=== LinCUPL ===\n\n' + (source / 'LICENSE').read_text(encoding='utf-8'))
-        stream.write('\n\n=== Espresso ===\n\n' +
-                     (source / 'third_party/espresso/COPYRIGHT').read_text(encoding='utf-8'))
-        stream.write('\n\n=== XC9500XL device tables (Project Combine) ===\n\n' +
-                     (source / 'third_party/prjcombine/LICENSE-0BSD.txt').read_text(encoding='utf-8'))
+        if (assets / 'wasm/OpenMACHXL-LICENSE.txt').is_file():
+            stream.write('\n\n=== OpenMACHXL ===\n\n' +
+                         (assets / 'wasm/OpenMACHXL-LICENSE.txt').read_text(encoding='utf-8'))
+        stream.write('\n\n=== Emscripten runtime ===\n\n' +
+                     (assets / 'wasm/Emscripten-LICENSE.txt').read_text(encoding='utf-8'))
+        stream.write('\n\n=== Yosys and ABC ===\n\n'
+                     'The Verilog synthesizer is a separate program.\n'
+                     'Its sources: wasm/yosys/sources/yosys-0.71.tar.gz\n\n' +
+                     (assets / 'wasm/yosys/LICENSES.txt').read_text(encoding='utf-8'))
         stream.write('\n\n=== Icarus Verilog ===\n\n'
                      'The timing simulator is a separate GPL-licensed program.\n'
                      'Complete corresponding sources, build scripts and patches:\n'
