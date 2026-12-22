@@ -294,6 +294,7 @@ set(LINCUPL_SHARED_SOURCES
     src/shared/jedwrite.c
     src/shared/locate.c
     src/shared/newdesign.c
+    src/shared/newsim.c
     src/shared/phase.c
     src/shared/runfit.c
     src/shared/setsort.c
@@ -1808,6 +1809,13 @@ if(Python3_EXECUTABLE)
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/new_design.py"
                 "$<TARGET_FILE_DIR:cupl>")
     set_tests_properties(cupl_new_design PROPERTIES TIMEOUT 120)
+    # cupl --new-simulation --from-pld reads a design as the IDE's New
+    # Simulation wizard does (tests/new_simulation)
+    add_test(NAME cupl_new_simulation
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/new_simulation.py"
+                "$<TARGET_FILE_DIR:cupl>")
+    set_tests_properties(cupl_new_simulation PROPERTIES TIMEOUT 120)
     set_tests_properties(fuse_plot_arithmetic cupl_plot_bounds cupl_fusemap_bounds PROPERTIES TIMEOUT 120)
     if(NOT WIN32)
         add_executable(cupl_minimize_input_test tests/cupl_minimize_input.c)

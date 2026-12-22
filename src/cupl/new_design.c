@@ -12,7 +12,12 @@
  *   output=23;q;1           (* numbers the pin from the device library)
  *   pinnode=;t;0
  *
- * Empty or missing fields take the dialog's defaults.
+ * Empty or missing fields take the dialog's defaults. --new-simulation
+ * also reads the wizard's own list of signals (what --from-pld finds in a
+ * design and --print spec prints):
+ *
+ *   signal=23;q;1;output;1  pin;name;active-low;role;include, with \\,
+ *                           \; and \n escaping those characters
  */
 
 #include "platform.h"
@@ -40,12 +45,25 @@ static const char *const header_keys[HEADER_FIELDS] = {
 static const char *const header_defaults[HEADER_FIELDS] = {
     "NewDesign", "00", "", "01", "Engineer", "LinCUPL", "None", "None", "g16v8a"};
 
+/* the New Simulation wizard's, for a design without the field */
+static const char *const simulation_defaults[HEADER_FIELDS] = {
+    "Design1", "00", "", "01", "Engineer", "LinCUPL", "None", "None", "g16v8a"};
+
 struct spec_pin {
     char *number;
     char *name;
     int active_low;
     char *comment;
     int automatic;   /* number "*": the device's default */
+};
+
+/* a signal= line: the New Simulation wizard's row */
+struct spec_signal {
+    char *pin;
+    char *name;
+    int active_low;
+    int role;        /* enum nd_signal_role */
+    int include;
 };
 
 struct spec_file {
@@ -62,6 +80,10 @@ struct spec_file {
     int *order_kind;
     int *order_index;
     int norder;
+    /* signal= lines, for --new-simulation */
+    struct spec_signal *signals;
+    int nsignals;
+    int signals_cap;
 };
 
 static void spec_free(struct spec_file *s)
@@ -74,6 +96,11 @@ static void spec_free(struct spec_file *s)
     }
     free(s->order_kind);
     free(s->order_index);
+    for (int i = 0; i < s->nsignals; i++) {
+        free(s->signals[i].pin);
+        free(s->signals[i].name);
+    }
+    free(s->signals);
     free(s->text);
 }
 
@@ -97,7 +124,7 @@ static int same_key(const char *a, const char *b)
     return strcasecmp(a, b) == 0;
 }
 
-static char *read_all(const char *path)
+static char *read_all_n(const char *path, size_t *length)
 {
     FILE *fp = strcmp(path, "-") == 0 ? stdin : fopen(path, "rb");
     char *text = NULL;
@@ -121,7 +148,14 @@ static char *read_all(const char *path)
     }
     if (text) text[len] = '\0';
     if (fp != stdin) fclose(fp);
+    *length = len;
     return text;
+}
+
+static char *read_all(const char *path)
+{
+    size_t length;
+    return read_all_n(path, &length);
 }
 
 /* A number as the dialog reads one (QString::toInt): an optional sign and
@@ -198,6 +232,94 @@ static int add_pin(struct spec_file *s, int kind, char *value, const char *path,
     return 1;
 }
 
+/* Cut a signal= value at the ';' not escaped; the fields keep their escapes. */
+static int split_escaped(char *value, char **fields, int max)
+{
+    int n = 1;
+    fields[0] = value;
+    for (char *p = value; *p; p++) {
+        if (*p == '\\' && p[1]) {
+            p++;
+        } else if (*p == ';') {
+            if (n == max) return -1;
+            *p = '\0';
+            fields[n++] = p + 1;
+        }
+    }
+    return n;
+}
+
+/* A field without its escapes, newly allocated. */
+static char *unescape(const char *s)
+{
+    char *out = (char *)malloc(strlen(s) + 1), *p = out;
+    if (!out) return NULL;
+    for (; *s; s++) {
+        if (*s == '\\' && s[1]) {
+            s++;
+            *p++ = *s == 'n' ? '\n' : *s == 'r' ? '\r' : *s;
+        } else {
+            *p++ = *s;
+        }
+    }
+    *p = '\0';
+    return out;
+}
+
+static int add_signal(struct spec_file *s, char *value, const char *path, int line)
+{
+    char *fields[5] = {NULL, NULL, NULL, NULL, NULL};
+    struct spec_signal *sig;
+    const int n = split_escaped(value, fields, 5);
+    if (n < 0) {
+        fprintf(stderr, "%s:%d: a signal is pin;name;active-low;role;include\n", path, line);
+        return -1;
+    }
+    for (int i = 0; i < 5; i++) fields[i] = trim(fields[i] ? fields[i] : (char *)"");
+    if (s->nsignals == s->signals_cap) {
+        int cap = s->signals_cap ? s->signals_cap * 2 : 16;
+        struct spec_signal *p =
+            (struct spec_signal *)realloc(s->signals, (size_t)cap * sizeof(*p));
+        if (!p) return 0;
+        s->signals = p;
+        s->signals_cap = cap;
+    }
+    sig = &s->signals[s->nsignals];
+    memset(sig, 0, sizeof(*sig));
+    if (strcmp(fields[2], "1") == 0) {
+        sig->active_low = 1;
+    } else if (fields[2][0] && strcmp(fields[2], "0") != 0) {
+        fprintf(stderr, "%s:%d: active low is 0 or 1, not \"%s\"\n", path, line, fields[2]);
+        return -1;
+    }
+    if (!fields[3][0] || same_key(fields[3], "input")) {
+        sig->role = ND_SIGNAL_INPUT;
+    } else if (same_key(fields[3], "clock")) {
+        sig->role = ND_SIGNAL_CLOCK;
+    } else if (same_key(fields[3], "output")) {
+        sig->role = ND_SIGNAL_OUTPUT;
+    } else {
+        fprintf(stderr, "%s:%d: a signal's role is input, clock or output, not \"%s\"\n", path,
+                line, fields[3]);
+        return -1;
+    }
+    if (!fields[4][0] || strcmp(fields[4], "1") == 0) {
+        sig->include = 1;
+    } else if (strcmp(fields[4], "0") != 0) {
+        fprintf(stderr, "%s:%d: include is 0 or 1, not \"%s\"\n", path, line, fields[4]);
+        return -1;
+    }
+    sig->pin = unescape(fields[0]);
+    sig->name = unescape(fields[1]);
+    if (!sig->pin || !sig->name) {
+        free(sig->pin);
+        free(sig->name);
+        return 0;
+    }
+    s->nsignals++;
+    return 1;
+}
+
 /* Read a spec; 0 on success, else an error was reported. */
 static int spec_read(struct spec_file *s, const char *path, int simulation)
 {
@@ -257,6 +379,20 @@ static int spec_read(struct spec_file *s, const char *path, int simulation)
             }
         }
         if (done) continue;
+        if (same_key(key, "signal")) {
+            int r;
+            if (!simulation) {
+                fprintf(stderr, "%s:%d: signal lines are for --new-simulation\n", path, number);
+                return 1;
+            }
+            r = add_signal(s, value, path, number);
+            if (r < 0) return 1;
+            if (r == 0) {
+                fprintf(stderr, "cupl: out of memory\n");
+                return 1;
+            }
+            continue;
+        }
         if (same_key(key, "language")) {
             s->language = value[0] ? nd_language_from_key(value) : ND_CUPL;
             if (s->language < 0) {
@@ -275,6 +411,22 @@ static int spec_read(struct spec_file *s, const char *path, int simulation)
             fprintf(stderr, "%s:%d: unknown key \"%s\"\n", path, number, key);
             return 1;
         }
+    }
+    if (s->nsignals > 0) {
+        if (s->norder > 0) {
+            fprintf(stderr, "%s: give the signals either as signal= lines or as pins\n", path);
+            return 1;
+        }
+        /* the wizard's header of a design: missing fields are its defaults,
+         * the others stay as given */
+        for (int k = 0; k < HEADER_FIELDS; k++) {
+            if (!s->header[k]) s->header[k] = k == H_DATE ? NULL : simulation_defaults[k];
+        }
+        if (!s->header[H_DATE]) {
+            nd_today(s->date, sizeof(s->date));
+            s->header[H_DATE] = s->date;
+        }
+        return 0;
     }
     for (int k = 0; k < HEADER_FIELDS; k++) {
         if (!s->header[k] || !s->header[k][0]) s->header[k] = header_defaults[k];
@@ -441,9 +593,8 @@ static int output_path(char *out, size_t size, const char *dir, const char *stem
 }
 
 /* The name of the files written: the spec's file=, else the design name. */
-static const char *output_stem(const struct spec_file *s)
+static const char *file_stem(const char *stem)
 {
-    const char *stem = s->file ? s->file : s->header[H_NAME];
     if (!stem[0] || strcmp(stem, ".") == 0 || strcmp(stem, "..") == 0 || strchr(stem, '/') ||
         strchr(stem, '\\')) {
         fprintf(stderr, "cupl: \"%s\" is no file name; give one with file= in the spec\n", stem);
@@ -452,16 +603,280 @@ static const char *output_stem(const struct spec_file *s)
     return stem;
 }
 
+static const char *output_stem(const struct spec_file *s)
+{
+    return file_stem(s->file ? s->file : s->header[H_NAME]);
+}
+
 static void new_design_usage(void)
 {
     fprintf(stderr,
             "USAGE: cupl --new-design spec [-u library] [--print what] [--output-dir dir]\n"
-            "       cupl --new-simulation spec [-u library] [--output-dir dir]\n"
+            "       cupl --new-simulation spec [-u library] [--print si|spec] [--output-dir dir]\n"
+            "       cupl --new-simulation --from-pld design [--print si|spec] [--output-dir dir]\n"
             "what: source (default), pins, spec, module or unnumbered\n");
 }
 
+/* A value of a spec line: \\, ; and newlines escaped. */
+static void put_escaped(FILE *out, const char *s)
+{
+    for (; *s; s++) {
+        if (*s == '\\' || *s == ';') {
+            fputc('\\', out);
+            fputc(*s, out);
+        } else if (*s == '\n') {
+            fputs("\\n", out);
+        } else if (*s == '\r') {
+            fputs("\\r", out);
+        } else {
+            fputc(*s, out);
+        }
+    }
+}
+
+/* Whether text is UTF-8. */
+static int valid_utf8(const unsigned char *s, size_t n)
+{
+    size_t i = 0;
+    while (i < n) {
+        const unsigned c = s[i];
+        size_t need, k;
+        unsigned v;
+        if (c < 0x80) {
+            i++;
+            continue;
+        }
+        if (c >= 0xc2 && c <= 0xdf) need = 1, v = c & 0x1f;
+        else if (c >= 0xe0 && c <= 0xef) need = 2, v = c & 0x0f;
+        else if (c >= 0xf0 && c <= 0xf4) need = 3, v = c & 0x07;
+        else return 0;
+        if (n - i <= need) return 0;
+        for (k = 1; k <= need; k++) {
+            if ((s[i + k] & 0xc0) != 0x80) return 0;
+            v = (v << 6) | (s[i + k] & 0x3fu);
+        }
+        if ((need == 2 && (v < 0x800 || (v >= 0xd800 && v < 0xe000))) ||
+            (need == 3 && (v < 0x10000 || v > 0x10ffff))) {
+            return 0;
+        }
+        i += need + 1;
+    }
+    return 1;
+}
+
+/* The design text as UTF-8: a file that is not UTF-8 is read as Latin-1,
+ * as the IDE reads a design that is not open. */
+static char *design_text(char *raw, size_t n, size_t *length)
+{
+    char *out, *p;
+    if (valid_utf8((const unsigned char *)raw, n)) {
+        *length = n;
+        return raw;
+    }
+    out = (char *)malloc(n * 2 + 1);
+    if (!out) {
+        free(raw);
+        return NULL;
+    }
+    p = out;
+    for (size_t i = 0; i < n; i++) {
+        const unsigned char c = (unsigned char)raw[i];
+        if (c < 0x80) {
+            *p++ = (char)c;
+        } else {
+            *p++ = (char)(0xc0 | (c >> 6));
+            *p++ = (char)(0x80 | (c & 0x3f));
+        }
+    }
+    *p = '\0';
+    *length = (size_t)(p - out);
+    free(raw);
+    return out;
+}
+
+static const char *const role_keys[3] = {"input", "clock", "output"};
+
+/* The wizard's .si, or with --print spec its signals as a spec: from a
+ * spec (signal= lines, or the pins of a New Project spec) or from the
+ * design --from-pld reads. */
+static int new_simulation(const char *spec_path, const char *pld_path, const char *library,
+                          const char *print, const char *dir)
+{
+    struct spec_file s;
+    struct nd_pld_summary pld;
+    int have_spec = 0, have_pld = 0, rc = 1, n = 0, vectors = 8;
+    struct nd_signal *signals = NULL;
+    const char **pins = NULL;
+    char **names = NULL;
+    const char *header[HEADER_FIELDS];
+    const char *file = NULL;
+    char *text = NULL, *stem_copy = NULL;
+    struct nd_header h;
+
+    memset(&s, 0, sizeof(s));
+    if (print && strcmp(print, "si") != 0 && strcmp(print, "spec") != 0) {
+        new_design_usage();
+        return 1;
+    }
+    if (pld_path) {
+        size_t raw_length, length;
+        char *raw = read_all_n(pld_path, &raw_length), *design;
+        if (!raw) {
+            fprintf(stderr, "cupl: cannot read %s\n", pld_path);
+            return 1;
+        }
+        design = design_text(raw, raw_length, &length);
+        if (!design) goto oom;
+        if (nd_parse_pld(design, length, &pld) != 0) {
+            free(design);
+            fprintf(stderr, "cupl: cannot read the signals of %s: out of memory, or a list of "
+                            "more than a million signals\n", pld_path);
+            return 1;
+        }
+        free(design);
+        have_pld = 1;
+        for (int k = 0; k < HEADER_FIELDS; k++) header[k] = pld.header[k];
+        signals = (struct nd_signal *)calloc((size_t)pld.nsignals + 1, sizeof(*signals));
+        pins = (const char **)calloc((size_t)pld.nsignals + 1, sizeof(*pins));
+        if (!signals || !pins) goto oom;
+        for (int i = 0; i < pld.nsignals; i++) {
+            const struct nd_pld_signal *p = &pld.list[i];
+            signals[i].name = p->name;
+            signals[i].active_low = p->active_low;
+            signals[i].role = p->output ? ND_SIGNAL_OUTPUT : p->clock ? ND_SIGNAL_CLOCK : ND_SIGNAL_INPUT;
+            signals[i].include = 1;
+            pins[i] = p->pin;
+        }
+        n = pld.nsignals;
+        /* the design's name: dir/counter.pld writes counter.si */
+        if (strcmp(pld_path, "-") != 0) {
+            const char *base = pld_path, *dot;
+            for (const char *q = pld_path; *q; q++) {
+                if (*q == '/' || *q == '\\') base = q + 1;
+            }
+            dot = strrchr(base, '.');
+            stem_copy = dot && dot > base ? (char *)malloc((size_t)(dot - base) + 1) : NULL;
+            if (stem_copy) {
+                memcpy(stem_copy, base, (size_t)(dot - base));
+                stem_copy[dot - base] = '\0';
+                file = stem_copy;
+            } else if (base[0]) {
+                file = base;
+            }
+        }
+    } else {
+        if (spec_read(&s, spec_path, 1) != 0) return 1;
+        have_spec = 1;
+        if (spec_number_pins(&s, library) != 0) goto done;
+        for (int k = 0; k < HEADER_FIELDS; k++) header[k] = s.header[k];
+        vectors = s.vectors;
+        file = s.file;
+        signals = (struct nd_signal *)calloc((size_t)(s.norder + s.nsignals) + 1, sizeof(*signals));
+        pins = (const char **)calloc((size_t)(s.norder + s.nsignals) + 1, sizeof(*pins));
+        names = (char **)calloc((size_t)(s.norder + s.nsignals) + 1, sizeof(char *));
+        if (!signals || !pins || !names) goto oom;
+        for (int i = 0; i < s.nsignals; i++) {
+            signals[i].name = s.signals[i].name;
+            signals[i].active_low = s.signals[i].active_low;
+            signals[i].role = s.signals[i].role;
+            signals[i].include = s.signals[i].include;
+            pins[i] = s.signals[i].pin;
+        }
+        n = s.nsignals;
+        /* the wizard's signals of the generated design: inputs (clocks
+         * by name) and pinnodes, then the outputs */
+        for (int pass = 0; pass < 3; pass++) {
+            for (int o = 0; o < s.norder; o++) {
+                const int k = s.order_kind[o], i = s.order_index[o];
+                const struct spec_pin *p = &s.pins[k][i];
+                const int want = k == KIND_OUTPUT ? 2 : k == KIND_PINNODE ? 1 : 0;
+                if (want != pass) continue;
+                if (p->name[0]) {
+                    signals[n].name = p->name;
+                } else {
+                    const char *prefix = k == KIND_OUTPUT ? "out" : k == KIND_PINNODE ? "node" : "in";
+                    names[n] = (char *)malloc(strlen(prefix) + 12);
+                    if (!names[n]) goto oom;
+                    sprintf(names[n], "%s%d", prefix, i);
+                    signals[n].name = names[n];
+                }
+                pins[n] = p->number ? p->number : "";
+                signals[n].active_low = p->active_low;
+                signals[n].include = 1;
+                if (k == KIND_OUTPUT) {
+                    signals[n].role = ND_SIGNAL_OUTPUT;
+                } else if (k == KIND_CLOCK || nd_looks_like_clock(signals[n].name, pins[n])) {
+                    signals[n].role = ND_SIGNAL_CLOCK;
+                } else {
+                    signals[n].role = ND_SIGNAL_INPUT;
+                }
+                n++;
+            }
+        }
+    }
+
+    h.name = header[H_NAME];
+    h.partno = header[H_PARTNO];
+    h.date = header[H_DATE];
+    h.revision = header[H_REVISION];
+    h.designer = header[H_DESIGNER];
+    h.company = header[H_COMPANY];
+    h.assembly = header[H_ASSEMBLY];
+    h.location = header[H_LOCATION];
+    h.device = header[H_DEVICE];
+    text = nd_simulation(&h, signals, n, vectors);
+    if (!text) goto oom;
+
+    if (dir) {
+        char path[PATH_MAX];
+        const char *stem = file_stem(file ? file : header[H_NAME]);
+        if (!stem) goto done;
+        if (!output_path(path, sizeof(path), dir, stem, "si")) {
+            fprintf(stderr, "cupl: the path in %s is too long\n", dir);
+            goto done;
+        }
+        if (exists(path)) {
+            fprintf(stderr, "cupl: Choose a new name. This file already exists:\n%s\n", path);
+            goto done;
+        }
+        if (!write_text(path, text)) goto done;
+    }
+    if (print && strcmp(print, "spec") == 0) {
+        for (int k = 0; k < HEADER_FIELDS; k++) printf("%s=%s\n", header_keys[k], header[k]);
+        printf("vectors=%d\n", vectors);
+        if (file) printf("file=%s\n", file);
+        for (int i = 0; i < n; i++) {
+            fputs("signal=", stdout);
+            put_escaped(stdout, pins[i] ? pins[i] : "");
+            fputc(';', stdout);
+            put_escaped(stdout, signals[i].name);
+            printf(";%d;%s;%d\n", signals[i].active_low, role_keys[signals[i].role],
+                   signals[i].include);
+        }
+    } else if (print || !dir) {
+        fputs(text, stdout);
+    }
+    rc = 0;
+    goto done;
+oom:
+    fprintf(stderr, "cupl: out of memory\n");
+done:
+    fflush(stdout);
+    free(text);
+    if (names) {
+        for (int i = 0; i < n; i++) free(names[i]);
+        free(names);
+    }
+    free(signals);
+    free(pins);
+    free(stem_copy);
+    if (have_pld) nd_free_pld_summary(&pld);
+    if (have_spec) spec_free(&s);
+    return rc;
+}
+
 static int new_design(const char *spec_path, const char *library, const char *print,
-                      const char *dir, int simulation)
+                      const char *dir)
 {
     struct spec_file s;
     struct nd_spec spec;
@@ -469,7 +884,7 @@ static int new_design(const char *spec_path, const char *library, const char *pr
     char *text = NULL, *pin_text = NULL, **missing = NULL;
     int nmissing = 0, rc = 1;
 
-    if (spec_read(&s, spec_path, simulation) != 0 || spec_number_pins(&s, library) != 0) goto done;
+    if (spec_read(&s, spec_path, 0) != 0 || spec_number_pins(&s, library) != 0) goto done;
     for (int k = 0; k < 3; k++) {
         pins[k] = (struct nd_pin *)calloc((size_t)s.counts[k] + 1, sizeof(struct nd_pin));
         if (!pins[k]) goto oom;
@@ -477,70 +892,6 @@ static int new_design(const char *spec_path, const char *library, const char *pr
     spec_design(&s, &spec, pins);
     {
         const int rtl = s.language == ND_VERILOG || s.language == ND_VHDL;
-
-        if (simulation) {
-            /* the wizard's signals of the generated design: inputs (clocks
-             * by name) and pinnodes, then the outputs */
-            struct nd_signal *signals =
-                (struct nd_signal *)calloc((size_t)s.norder + 1, sizeof(*signals));
-            char **names = (char **)calloc((size_t)s.norder + 1, sizeof(char *));
-            int n = 0;
-            if (!signals || !names) {
-                free(signals);
-                free(names);
-                goto oom;
-            }
-            for (int pass = 0; pass < 3; pass++) {
-                for (int o = 0; o < s.norder; o++) {
-                    const int k = s.order_kind[o], i = s.order_index[o];
-                    const struct spec_pin *p = &s.pins[k][i];
-                    const int want = k == KIND_OUTPUT ? 2 : k == KIND_PINNODE ? 1 : 0;
-                    if (want != pass) continue;
-                    if (p->name[0]) {
-                        signals[n].name = p->name;
-                    } else {
-                        const char *prefix = k == KIND_OUTPUT ? "out" : k == KIND_PINNODE ? "node" : "in";
-                        names[n] = (char *)malloc(strlen(prefix) + 12);
-                        if (names[n]) sprintf(names[n], "%s%d", prefix, i);
-                        signals[n].name = names[n] ? names[n] : "";
-                    }
-                    signals[n].active_low = p->active_low;
-                    signals[n].include = 1;
-                    if (k == KIND_OUTPUT) {
-                        signals[n].role = ND_SIGNAL_OUTPUT;
-                    } else if (k == KIND_CLOCK ||
-                               nd_looks_like_clock(signals[n].name, p->number ? p->number : "")) {
-                        signals[n].role = ND_SIGNAL_CLOCK;
-                    } else {
-                        signals[n].role = ND_SIGNAL_INPUT;
-                    }
-                    n++;
-                }
-            }
-            text = nd_simulation(&spec.header, signals, n, s.vectors);
-            for (int i = 0; i < n; i++) free(names[i]);
-            free(names);
-            free(signals);
-            if (!text) goto oom;
-            if (dir) {
-                char path[PATH_MAX];
-                const char *stem = output_stem(&s);
-                if (!stem) goto done;
-                if (!output_path(path, sizeof(path), dir, stem, "si")) {
-                    fprintf(stderr, "cupl: the path in %s is too long\n", dir);
-                    goto done;
-                }
-                if (exists(path)) {
-                    fprintf(stderr, "cupl: Choose a new name. This file already exists:\n%s\n", path);
-                    goto done;
-                }
-                if (!write_text(path, text)) goto done;
-            } else {
-                fputs(text, stdout);
-            }
-            rc = 0;
-            goto done;
-        }
 
         text = nd_source(&spec);
         pin_text = rtl ? nd_pin_constraints(&spec) : NULL;
@@ -611,7 +962,7 @@ done:
 
 int cupl_new_design_main(int argc, char **argv)
 {
-    const char *spec = NULL, *library = NULL, *print = NULL, *dir = NULL;
+    const char *spec = NULL, *pld = NULL, *library = NULL, *print = NULL, *dir = NULL;
     int mode = -1;
 
     for (int i = 1; i < argc && mode < 0; i++) {
@@ -628,7 +979,11 @@ int cupl_new_design_main(int argc, char **argv)
         } else if (strcmp(argv[i], "--new-simulation") == 0) {
             if (mode == 0) mode = 2;
             else if (mode < 0) mode = 1;
+            /* --new-simulation --from-pld design takes no spec */
+            if (i + 1 < argc && strcmp(argv[i + 1], "--from-pld") == 0) continue;
             value = &spec;
+        } else if (strcmp(argv[i], "--from-pld") == 0) {
+            value = &pld;
         } else if (strcmp(argv[i], "-u") == 0) {
             value = &library;
         } else if (strcmp(argv[i], "--print") == 0) {
@@ -645,7 +1000,8 @@ int cupl_new_design_main(int argc, char **argv)
         }
         *value = argv[i];
     }
-    if (mode < 0 || mode == 2 || !spec || (mode == 1 && print)) {
+    if (mode < 0 || mode == 2 || (mode == 0 && (!spec || pld)) ||
+        (mode == 1 && (spec ? pld != NULL : pld == NULL))) {
         new_design_usage();
         return 1;
     }
@@ -653,5 +1009,6 @@ int cupl_new_design_main(int argc, char **argv)
     /* the files have LF line ends on every host */
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
-    return new_design(spec, library, print, dir, mode == 1);
+    if (mode == 1) return new_simulation(spec, pld, library, print, dir);
+    return new_design(spec, library, print, dir);
 }

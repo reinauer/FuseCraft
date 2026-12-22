@@ -1,0 +1,27 @@
+Name     Adder;
+PartNo   00;
+Date     12/22/2026;
+Revision 01;
+Designer Engineer;
+Company  LinCUPL;
+Assembly None;
+Location None;
+Device   g22v10;
+
+/* outputs assigned inside a function are the arguments of its calls */
+function adder_slice(X, Y, Cin, Cout) {
+    Cout = X & Y # X & Cin # Y & Cin;
+    adder_slice = X $ Y $ Cin;
+}
+
+Pin [2..5] = [a0..3];
+Pin [6..9] = [b0..3];
+Pin 10 = cin;
+Pin [14..17] = [s0..3];
+Pin [18..20] = [c0..2];
+Pin 21 = cout;
+
+s0 = adder_slice(a0, b0, cin, c0);
+s1 = adder_slice(a1, b1, c0, c1);
+s2 = adder_slice(a2, b2, c1, c2);
+s3 = adder_slice(a3, b3, c2, cout);

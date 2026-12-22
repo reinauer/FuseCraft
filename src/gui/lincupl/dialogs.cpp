@@ -926,262 +926,50 @@ void NewDesignDialog::updatePreview() {
 // ===========================================================================
 // 3. NewSimDialog (.SI Scaffolder)
 // ===========================================================================
+// The wizard reads the design with LinCUPL's C code (src/shared/newsim.c),
+// which `cupl --new-simulation --from-pld` runs too.
 QStringList NewSimDialog::expandSignalListExpr(const QString &expr) {
-    QString inner = expr.trimmed();
-    if (inner.startsWith(QLatin1Char('[')) && inner.endsWith(QLatin1Char(']'))) {
-        inner = inner.mid(1, inner.size() - 2).trimmed();
-    }
-
+    const QByteArray text = expr.toUtf8();
+    int count = 0;
+    char **names = nd_expand_signal_list(text.constData(), &count);
     QStringList out;
-    const QStringList parts = inner.split(QLatin1Char(','), Qt::SkipEmptyParts);
-    static const QRegularExpression rangeRe(
-        QStringLiteral("^(!?)([A-Za-z_$][A-Za-z0-9_$]*?)(\\d+)\\s*\\.\\.\\s*(?:[A-Za-z_$][A-Za-z0-9_$]*?)?(\\d+)$"));
-
-    for (const QString &rawPart : parts) {
-        const QString tok = rawPart.trimmed();
-        const QRegularExpressionMatch rm = rangeRe.match(tok);
-        if (rm.hasMatch()) {
-            const QString bang = rm.captured(1);
-            const QString prefix = rm.captured(2);
-            const int startIdx = rm.captured(3).toInt();
-            const int endIdx = rm.captured(4).toInt();
-            const int step = (startIdx <= endIdx) ? 1 : -1;
-            for (int v = startIdx;; v += step) {
-                out.append(QStringLiteral("%1%2%3").arg(bang, prefix).arg(v));
-                if (v == endIdx) {
-                    break;
-                }
-            }
-        } else if (!tok.isEmpty()) {
-            out.append(tok);
-        }
-    }
+    for (int i = 0; i < count; ++i) out.append(QString::fromUtf8(names[i]));
+    nd_free_strings(names, count);
     return out;
 }
 
 PldDesignSummary NewSimDialog::parsePldForSimulation(const QString &pldText) {
     PldDesignSummary sum;
-    sum.date = QDate::currentDate().toString(QStringLiteral("MM/dd/yyyy"));
-
-    const QString clean = stripCuplComments(ErrorCatalog::normalizeConsoleText(pldText));
-
-    // Parse ';' terminated statements (excluding SEQUENCE { ... } braces handled separately)
-    auto matchHeader = [&](const QString &kw, QString &dst) {
-        const QRegularExpression re(
-            QStringLiteral("\\b%1\\s+([^;\\n]+)\\s*;").arg(kw),
-            QRegularExpression::CaseInsensitiveOption);
-        const QRegularExpressionMatch m = re.match(clean);
-        if (m.hasMatch()) {
-            dst = m.captured(1).trimmed();
-        }
-    };
-
-    matchHeader(QStringLiteral("Name"), sum.name);
-    matchHeader(QStringLiteral("Partno"), sum.partno);
-    matchHeader(QStringLiteral("Date"), sum.date);
-    matchHeader(QStringLiteral("Revision"), sum.revision);
-    matchHeader(QStringLiteral("Designer"), sum.designer);
-    matchHeader(QStringLiteral("Company"), sum.company);
-    matchHeader(QStringLiteral("Assembly"), sum.assembly);
-    matchHeader(QStringLiteral("Location"), sum.location);
-    matchHeader(QStringLiteral("Device"), sum.device);
-
-    // Collect FIELD declarations
-    static const QRegularExpression fieldRe(
-        QStringLiteral("\\bfield\\s+([A-Za-z_$][A-Za-z0-9_$]*)\\s*=\\s*(\\[[^\\]]+\\])\\s*;"),
-        QRegularExpression::CaseInsensitiveOption);
-    QRegularExpressionMatchIterator fit = fieldRe.globalMatch(clean);
-    QHash<QString, QStringList> fieldMembersByName;
-    while (fit.hasNext()) {
-        const QRegularExpressionMatch m = fit.next();
+    const QByteArray text = pldText.toUtf8();
+    nd_pld_summary parsed;
+    if (nd_parse_pld(text.constData(), static_cast<size_t>(text.size()), &parsed) != 0) {
+        sum.date = QDate::currentDate().toString(QStringLiteral("MM/dd/yyyy"));
+        return sum;
+    }
+    QString *header[ND_HEADER_FIELDS] = {&sum.name, &sum.partno, &sum.date, &sum.revision,
+                                         &sum.designer, &sum.company, &sum.assembly,
+                                         &sum.location, &sum.device};
+    for (int k = 0; k < ND_HEADER_FIELDS; ++k) *header[k] = QString::fromUtf8(parsed.header[k]);
+    for (int i = 0; i < parsed.nfields; ++i) {
         PldFieldInfo fi;
-        fi.name = m.captured(1).trimmed();
-        fi.expr = m.captured(2).trimmed();
-        for (QString mem : expandSignalListExpr(fi.expr)) {
-            if (mem.startsWith(QLatin1Char('!'))) mem = mem.mid(1);
-            fi.members.append(mem);
-        }
-        fieldMembersByName.insert(fi.name.toLower(), fi.members);
+        fi.name = QString::fromUtf8(parsed.fields[i].name);
+        fi.expr = QString::fromUtf8(parsed.fields[i].expr);
+        for (int k = 0; k < parsed.fields[i].nmembers; ++k)
+            fi.members.append(QString::fromUtf8(parsed.fields[i].members[k]));
         sum.fields.append(fi);
     }
-
-    // Identify outputs driven in equations, SEQUENCE, or TABLE
-    QSet<QString> outputNamesLower;
-    static const QRegularExpression lhsEqRe(
-        QStringLiteral("(?:^|[;\\{\\}])\\s*(?:append\\s+)?!?(\\[[^\\]]+\\]|[A-Za-z_$][A-Za-z0-9_$]*)(?:\\.[A-Za-z]+)?\\s*="),
-        QRegularExpression::CaseInsensitiveOption | QRegularExpression::MultilineOption);
-    QRegularExpressionMatchIterator eqIt = lhsEqRe.globalMatch(clean);
-    while (eqIt.hasNext()) {
-        const QRegularExpressionMatch m = eqIt.next();
-        const QString lhs = m.captured(1).trimmed();
-        for (QString s : expandSignalListExpr(lhs)) {
-            if (s.startsWith(QLatin1Char('!'))) s = s.mid(1);
-            if (!fieldMembersByName.contains(s.toLower())) {
-                outputNamesLower.insert(s.toLower());
-            } else {
-                for (const QString &fm : fieldMembersByName.value(s.toLower())) {
-                    outputNamesLower.insert(fm.toLower());
-                }
-            }
-        }
+    for (int i = 0; i < parsed.nsignals; ++i) {
+        const nd_pld_signal &s = parsed.list[i];
+        PldSignalInfo si;
+        si.name = QString::fromUtf8(s.name);
+        si.activeLow = s.active_low != 0;
+        si.pinNumber = QString::fromUtf8(s.pin);
+        si.isOutput = s.output != 0;
+        si.isClock = s.clock != 0;
+        si.include = true;
+        sum.signalsList.append(si);
     }
-
-    static const QRegularExpression seqRe(
-        QStringLiteral("\\bsequence(?:d|jk|rs|t)?\\s+(\\[[^\\]]+\\]|[A-Za-z_$][A-Za-z0-9_$]*)"),
-        QRegularExpression::CaseInsensitiveOption);
-    QRegularExpressionMatchIterator seqIt = seqRe.globalMatch(clean);
-    while (seqIt.hasNext()) {
-        const QString target = seqIt.next().captured(1).trimmed();
-        if (fieldMembersByName.contains(target.toLower())) {
-            for (const QString &fm : fieldMembersByName.value(target.toLower())) {
-                outputNamesLower.insert(fm.toLower());
-            }
-        } else {
-            for (QString s : expandSignalListExpr(target)) {
-                if (s.startsWith(QLatin1Char('!'))) s = s.mid(1);
-                outputNamesLower.insert(s.toLower());
-            }
-        }
-    }
-
-    static const QRegularExpression smOutRe(
-        QStringLiteral("\\bout\\s+!?([A-Za-z_$][A-Za-z0-9_$]*)"),
-        QRegularExpression::CaseInsensitiveOption);
-    QRegularExpressionMatchIterator smOutIt = smOutRe.globalMatch(clean);
-    while (smOutIt.hasNext()) {
-        outputNamesLower.insert(smOutIt.next().captured(1).trimmed().toLower());
-    }
-
-    // User-defined functions: parameters assigned inside the body are outputs
-    // (e.g. ADDER.PLD: function adder_slice(X, Y, Cin, Cout) { Cout = ...; }).
-    // Map those parameter positions onto the actual arguments of every call site.
-    static const QRegularExpression funcDefRe(
-        QStringLiteral("\\bfunction\\s+([A-Za-z_$][A-Za-z0-9_$]*)\\s*\\(([^)]*)\\)\\s*\\{([^}]*)\\}"),
-        QRegularExpression::CaseInsensitiveOption);
-    QRegularExpressionMatchIterator fdIt = funcDefRe.globalMatch(clean);
-    while (fdIt.hasNext()) {
-        const QRegularExpressionMatch fm = fdIt.next();
-        const QString funcName = fm.captured(1).trimmed();
-        const QStringList params = fm.captured(2).split(QLatin1Char(','), Qt::SkipEmptyParts);
-        const QString body = fm.captured(3);
-
-        QList<int> outParamIdx;
-        for (int pi = 0; pi < params.size(); ++pi) {
-            const QString pname = params.at(pi).trimmed();
-            if (pname.isEmpty()) continue;
-            const QRegularExpression assignRe(
-                QStringLiteral("(?:^|[;{\\s])!?%1(?:\\.[A-Za-z]+)?\\s*=(?![=>])")
-                    .arg(QRegularExpression::escape(pname)),
-                QRegularExpression::CaseInsensitiveOption);
-            if (assignRe.match(body).hasMatch()) {
-                outParamIdx.append(pi);
-            }
-        }
-        if (outParamIdx.isEmpty()) continue;
-
-        const QRegularExpression callRe(
-            QStringLiteral("\\b%1\\s*\\(([^)]*)\\)").arg(QRegularExpression::escape(funcName)),
-            QRegularExpression::CaseInsensitiveOption);
-        QRegularExpressionMatchIterator cIt = callRe.globalMatch(clean);
-        while (cIt.hasNext()) {
-            const QRegularExpressionMatch cm = cIt.next();
-            if (cm.capturedStart() >= fm.capturedStart() && cm.capturedStart() < fm.capturedEnd()) {
-                continue; // the definition header itself
-            }
-            const QStringList callArgs = cm.captured(1).split(QLatin1Char(','));
-            for (int idx : outParamIdx) {
-                if (idx >= callArgs.size()) continue;
-                QString arg = callArgs.at(idx).trimmed();
-                if (arg.startsWith(QLatin1Char('!'))) arg = arg.mid(1).trimmed();
-                static const QRegularExpression identRe(QStringLiteral("^[A-Za-z_$][A-Za-z0-9_$]*$"));
-                if (!identRe.match(arg).hasMatch()) continue;
-                const QString key = arg.toLower();
-                if (fieldMembersByName.contains(key)) {
-                    for (const QString &fmem : fieldMembersByName.value(key)) {
-                        outputNamesLower.insert(fmem.toLower());
-                    }
-                } else {
-                    outputNamesLower.insert(key);
-                }
-            }
-        }
-    }
-
-    static const QRegularExpression tableRe(
-        QStringLiteral("\\btable\\s+(\\[[^\\]]+\\]|[A-Za-z_$][A-Za-z0-9_$]*)\\s*=>\\s*(\\[[^\\]]+\\]|[A-Za-z_$][A-Za-z0-9_$]*)"),
-        QRegularExpression::CaseInsensitiveOption);
-    QRegularExpressionMatchIterator tabIt = tableRe.globalMatch(clean);
-    while (tabIt.hasNext()) {
-        const QString rhs = tabIt.next().captured(2).trimmed();
-        if (fieldMembersByName.contains(rhs.toLower())) {
-            for (const QString &fm : fieldMembersByName.value(rhs.toLower())) {
-                outputNamesLower.insert(fm.toLower());
-            }
-        } else {
-            for (QString s : expandSignalListExpr(rhs)) {
-                if (s.startsWith(QLatin1Char('!'))) s = s.mid(1);
-                outputNamesLower.insert(s.toLower());
-            }
-        }
-    }
-
-    // Parse PIN / PINNODE / NODE declarations
-    static const QRegularExpression pinDeclRe(
-        QStringLiteral("\\b(?:pin|pinnode|node)\\b\\s*(\\[[^\\]]+\\]|\\d+)?\\s*=\\s*(\\[[^\\]]+\\]|!?[A-Za-z_$][A-Za-z0-9_$]*)\\s*;"),
-        QRegularExpression::CaseInsensitiveOption);
-    QRegularExpressionMatchIterator pit = pinDeclRe.globalMatch(clean);
-    QSet<QString> seenLower;
-    while (pit.hasNext()) {
-        const QRegularExpressionMatch m = pit.next();
-        const QString pinExpr = m.captured(1).trimmed();
-        const QString rhsExpr = m.captured(2).trimmed();
-
-        QStringList pinsExpanded;
-        if (pinExpr.startsWith(QLatin1Char('[')) && pinExpr.endsWith(QLatin1Char(']'))) {
-            const QString inner = pinExpr.mid(1, pinExpr.size() - 2);
-            for (const QString &pt : inner.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
-                const QString t = pt.trimmed();
-                const int dots = t.indexOf(QStringLiteral(".."));
-                if (dots > 0) {
-                    const int a = t.left(dots).trimmed().toInt();
-                    const int b = t.mid(dots + 2).trimmed().toInt();
-                    const int step = (a <= b) ? 1 : -1;
-                    for (int p = a;; p += step) {
-                        pinsExpanded.append(QString::number(p));
-                        if (p == b) break;
-                    }
-                } else {
-                    pinsExpanded.append(t);
-                }
-            }
-        } else if (!pinExpr.isEmpty()) {
-            pinsExpanded.append(pinExpr);
-        }
-
-        const QStringList sigs = expandSignalListExpr(rhsExpr);
-        for (int i = 0; i < sigs.size(); ++i) {
-            QString rawSig = sigs.at(i).trimmed();
-            bool activeLow = false;
-            if (rawSig.startsWith(QLatin1Char('!'))) {
-                activeLow = true;
-                rawSig = rawSig.mid(1).trimmed();
-            }
-            if (rawSig.isEmpty() || seenLower.contains(rawSig.toLower())) {
-                continue;
-            }
-            seenLower.insert(rawSig.toLower());
-
-            PldSignalInfo si;
-            si.name = rawSig;
-            si.activeLow = activeLow;
-            si.pinNumber = (i < pinsExpanded.size()) ? pinsExpanded.at(i) : pinExpr;
-            si.isOutput = outputNamesLower.contains(rawSig.toLower());
-            si.isClock = !si.isOutput && looksLikeClock(rawSig, si.pinNumber);
-            si.include = true;
-            sum.signalsList.append(si);
-        }
-    }
-
+    nd_free_pld_summary(&parsed);
     return sum;
 }
 

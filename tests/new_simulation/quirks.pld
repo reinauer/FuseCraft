@@ -1,0 +1,25 @@
+Name     Quirks;
+PartNo   P;N;
+Date     12/22/2026;
+Revision 01;
+Designer Jürgen Müller;
+Company  LinCUPL;
+Device   g16v8a;
+
+/* pins the wizard reads, and those it leaves out */
+Pin 1 = Clock;
+Pin x1 = skipped_x;
+Pin +7 = skipped_plus;
+Pin 3 = !nreset;
+Pin [4,5] = [d0, d1];
+Pin [12..14] = [!q0..2];
+Pin 15 = st;
+Pin = floating;
+pinnode 25 = buried;
+field state = [q2..0];
+sequence state {
+  present 0 next 1 out st;
+}
+table [d0, d1] => buried { 0 => 1; }
+/* an unclosed comment ends the text
+Pin 16 = never;

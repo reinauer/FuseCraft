@@ -158,6 +158,50 @@ char *nd_simulation(const struct nd_header *header,
  * (case ignored), or on pin 1 with "ck" in its name. */
 int nd_looks_like_clock(const char *name, const char *pin);
 
+/* The New Simulation wizard's reading of a CUPL design (newsim.c): the
+ * header statements, the signals of its PIN, PINNODE and NODE declarations
+ * in their order, whether the design drives each, and its FIELDs. This is
+ * pattern matching, not the compiler: it reads what the IDE's wizard has
+ * always read, quirks included (a pin numbered x1 or +7, or named with
+ * other than ASCII letters, is left out; a header value ends at ';'). */
+#define ND_HEADER_FIELDS 9
+
+struct nd_pld_signal {
+    char *name;
+    char *pin;          /* the number, or the declaration's list as written */
+    int active_low;     /* declared !name */
+    int output;         /* driven by an equation, SEQUENCE, TABLE, OUT or function */
+    int clock;          /* an input named like a clock (nd_looks_like_clock) */
+};
+
+struct nd_pld_field {
+    char *name;
+    char *expr;         /* [a, b, q3..0] */
+    char **members;     /* without '!' */
+    int nmembers;
+};
+
+struct nd_pld_summary {
+    /* name, partno, date, revision, designer, company, assembly, location,
+     * device; a field the design lacks is the wizard's default (Design1,
+     * 00, today, 01, Engineer, LinCUPL, None, None, g16v8a) */
+    char *header[ND_HEADER_FIELDS];
+    struct nd_pld_signal *list;     /* not "signals", a Qt keyword */
+    int nsignals;
+    struct nd_pld_field *fields;
+    int nfields;
+};
+
+/* Reads `length` bytes of UTF-8 design text. Returns 0, or -1 if the memory
+ * ran out or a list expands to more than a million signals (*summary is
+ * then empty). Free with nd_free_pld_summary(). */
+int nd_parse_pld(const char *text, size_t length, struct nd_pld_summary *summary);
+void nd_free_pld_summary(struct nd_pld_summary *summary);
+/* The names of a signal list ("[a, !b, q3..0]" or one name), as the wizard
+ * expands it; *count is set. NULL if the memory ran out. Free with
+ * nd_free_strings(). */
+char **nd_expand_signal_list(const char *expr, int *count);
+
 /* Today's date as the dialogs show it, MM/DD/YYYY, into buf (>= 11 bytes). */
 void nd_today(char *buf, size_t size);
 

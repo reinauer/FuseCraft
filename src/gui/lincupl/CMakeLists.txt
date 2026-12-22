@@ -166,7 +166,7 @@ else()
     # The New Project generators and pin roles (src/shared/newdesign.c),
     # which cupl --new-design shares, are needed either way.
     enable_language(C)
-    target_sources(lincupl PRIVATE ../../shared/newdesign.c)
+    target_sources(lincupl PRIVATE ../../shared/newdesign.c ../../shared/newsim.c)
     target_include_directories(lincupl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../shared")
 endif()
 

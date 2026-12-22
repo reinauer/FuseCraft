@@ -1,0 +1,11 @@
+Name     Unicode;
+Date     12/22/2026;
+Device   g16v8a;
+Pin 2 = été;
+Pin [3,4] = [é, É];
+Pin 5 = Ka;
+Pin 1 = cK;
+PIN 6 = CLK;
+Pin 18 = y;
+é = y;
+y = CLK;
