@@ -1,5 +1,6 @@
 #include "dialogs.h"
 #include "../common/project_access.h"
+#include "../common/user_name.h"
 #include "code_editor.h"
 #include "../common/cupl_highlighter.h"
 #include "tool_paths.h"
@@ -432,7 +433,7 @@ NewDesignDialog::NewDesignDialog(DeviceLibrary *library,
     m_partnoEdit = new QLineEdit(QStringLiteral("00"), hdrGroup);
     m_dateEdit = new QLineEdit(QDate::currentDate().toString(QStringLiteral("MM/dd/yyyy")), hdrGroup);
     m_revEdit = new QLineEdit(QStringLiteral("01"), hdrGroup);
-    m_designerEdit = new QLineEdit(qEnvironmentVariable("USER", QStringLiteral("Engineer")), hdrGroup);
+    m_designerEdit = new QLineEdit(defaultDesignerName(), hdrGroup);
     m_companyEdit = new QLineEdit(QStringLiteral("LinCUPL"), hdrGroup);
     m_assemblyEdit = new QLineEdit(QStringLiteral("None"), hdrGroup);
     m_locationEdit = new QLineEdit(QStringLiteral("None"), hdrGroup);

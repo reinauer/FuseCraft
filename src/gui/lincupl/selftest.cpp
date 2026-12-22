@@ -6,6 +6,7 @@
 #include "../common/help_window.h"
 #include "../common/source_tree.h"
 #include "../common/timing_runner.h"
+#include "../common/user_name.h"
 #include "../linsim/TimedWaveformView.h"
 #include "code_editor.h"
 #include "command_line_tools.h"
@@ -1830,6 +1831,20 @@ int run() {
                        generatedPld.contains(QStringLiteral("y = a & b")),
                    "NewDesignDialog generates valid CUPL .PLD template");
     allOk &= checkNewProjectTemplates();
+    allOk &= check(designerNameFrom(QStringLiteral("Stefan Reinauer"), QStringLiteral("stepan"), true) ==
+                           QStringLiteral("Stefan Reinauer") &&
+                       designerNameFrom(QStringLiteral("J\u00fcrgen M\u00fcller,Room 2,555-1234,"),
+                                        QStringLiteral("jm"), true) == QStringLiteral("J\u00fcrgen M\u00fcller") &&
+                       designerNameFrom(QStringLiteral("& Smith"), QStringLiteral("john"), true) ==
+                           QStringLiteral("John Smith") &&
+                       designerNameFrom(QStringLiteral("A; B\tC"), QStringLiteral("x"), false) ==
+                           QStringLiteral("A B C") &&
+                       designerNameFrom(QString(), QStringLiteral("stepan"), true) == QStringLiteral("stepan") &&
+                       designerNameFrom(QStringLiteral(",,,"), QString(), true) == QStringLiteral("Engineer") &&
+                       !defaultDesignerName().isEmpty() &&
+                       !defaultDesignerName().contains(QLatin1Char(';')),
+                   "New designs name the account's full name as designer",
+                   defaultDesignerName());
 
     const PldDesignSummary parsedSummary = NewSimDialog::parsePldForSimulation(generatedPld);
     const QString generatedSi = NewSimDialog::generateSiTemplate(parsedSummary, 4);
