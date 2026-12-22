@@ -225,6 +225,16 @@ test("malformed waveform data is reported instead of displaying invented states"
   );
 });
 
+test("csim notes on header lines and test values are not mismatches", () => {
+  const wave = parseWaveform(
+    "notes.wo",
+    "#WAVEFORM\n#H Name     x;\n#H PartNo   00;\n#E 0025 \n\n#H ORDER: a, b;\n" +
+      "#V 0001 0L\n#E 0021 C\n#V 0002 1H\n#E 0019 L b\n",
+  );
+  assert.equal(wave.count, 2);
+  assert.deepEqual(wave.errors, [{ vector: 1, expected: "L", pin: "b" }]);
+});
+
 test("source pins and diagnostics retain polarity, ranges and line numbers", () => {
   const design = parseDesign("Device g22v10; Pin [2..5] = ![q3..q0];");
   assert.deepEqual(
