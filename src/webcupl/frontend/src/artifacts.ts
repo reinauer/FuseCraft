@@ -191,7 +191,11 @@ export function parseWaveform(
       vectors.push(match[1].toUpperCase());
     } else if (/^#E\s/i.test(line)) {
       const match = /^#E\s+\d+\s+([01CKPLHZX*N])\s+(\S+)$/i.exec(line);
-      if (!match || !vectors.length) throw new Error(`Invalid waveform error: ${line}`);
+      // Other #E lines are csim's notes on a header line or a test value
+      // (#E 0025 after a header field the design names otherwise), not
+      // mismatches; linsim skips them too.
+      if (!match) continue;
+      if (!vectors.length) throw new Error(`Invalid waveform error: ${line}`);
       errors.push({ vector: vectors.length - 1, expected: match[1].toUpperCase(), pin: match[2] });
     }
   }

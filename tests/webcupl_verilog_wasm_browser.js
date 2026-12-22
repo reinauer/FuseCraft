@@ -121,6 +121,14 @@ async function webcuplVerilogWasmBrowserCheck(
         "clock"
       )
         throw new Error("The wizard did not take the RTL clk for a clock");
+      // The design is combinational: csim refuses C on its inputs.
+      await wizard
+        .getByLabel("clk role", { exact: true })
+        .selectOption("input");
+      await wizard
+        .getByLabel("Simulation preview")
+        .filter({ hasText: "VECTORS:\n00" })
+        .waitFor();
       await wizard
         .getByRole("button", { name: "Create simulation", exact: true })
         .click();
