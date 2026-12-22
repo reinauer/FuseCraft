@@ -19,6 +19,18 @@ with tempfile.TemporaryDirectory(prefix="LinCUPL package ") as tmp:
         z.extractall(root)
     package, = root.iterdir()
     bindir = package / "bin"
+    # The notices the About dialogs link to (src/gui/common/about_dialog.cpp).
+    notices = package / "share/lincupl/licenses"
+    missing = [name for name in ("espresso-COPYRIGHT", "openmachxl-LICENSE",
+                                 "prjcombine-LICENSE", "re4k-LICENSE")
+               if not (notices / name).is_file()]
+    assert not missing, f"third-party notices missing from share/lincupl/licenses: {missing}"
+    assert any("qtbase" in path.parts for path in
+               (package / "licenses/Qt").rglob("LGPL-3.0-only.txt")), "no Qt license text"
+    icarus_sources = package / "share/lincupl/iverilog/share/lincupl/icarus-sources"
+    assert (icarus_sources / "licenses/COPYING").is_file(), "no Icarus license"
+    assert (icarus_sources / "source-manifest.json").is_file(), "no Icarus source manifest"
+    assert (package / "share/lincupl/yosys/sources/LICENSES.txt").is_file(), "no Yosys notices"
     # No program may hold the source tree's path (tools/source_paths.py).
     held = source_paths.find(bindir, source_paths.spellings())
     assert not held, f"programs that hold the source tree's path: {held}"

@@ -705,6 +705,32 @@ if(NOT EMSCRIPTEN)
     install(FILES ${_verilog_cells} DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/verilog")
 endif()
 
+# Notices of the third-party code and data compiled into the programs:
+# Espresso (cupl, xc95fit, max7fit), the Project Combine and RE4k device
+# databases (the shared tables) and OpenMACHXL (machfitr). Staged to
+# share/lincupl/licenses, where the About dialog of the build tree finds
+# them, and installed there. The Mac app keeps them in Contents/Resources
+# (tools/macos-package.py).
+set(_third_party_notices
+    "third_party/espresso/COPYRIGHT=espresso-COPYRIGHT"
+    "third_party/prjcombine/LICENSE-0BSD.txt=prjcombine-LICENSE"
+    "third_party/re4k/LICENSE-MIT.txt=re4k-LICENSE")
+if(LINCUPL_BUILD_MACHFITR)
+    list(APPEND _third_party_notices "third_party/openmachxl/LICENSE=openmachxl-LICENSE")
+endif()
+set(_third_party_notice_files)
+foreach(_notice IN LISTS _third_party_notices)
+    string(REPLACE "=" ";" _notice "${_notice}")
+    list(GET _notice 0 _notice_source)
+    list(GET _notice 1 _notice_name)
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${_notice_source}"
+        "${LINCUPL_BUILD_SHARE_DIR}/licenses/${_notice_name}" COPYONLY)
+    list(APPEND _third_party_notice_files "${LINCUPL_BUILD_SHARE_DIR}/licenses/${_notice_name}")
+endforeach()
+if(NOT EMSCRIPTEN)
+    install(FILES ${_third_party_notice_files} DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/licenses")
+endif()
+
 # Help pages of the GUI programs (doc/help): staged into
 # ${LINCUPL_BUILD_SHARE_DIR}/help, with the Qt Help files made from them
 # when Qt Help is used, and installed to share/lincupl/help.
@@ -2617,6 +2643,7 @@ install(FILES doc/jed-tools.md doc/device-language.md doc/device-implementation.
 # wincupl-extract-data puts the WinCUPL files the regression tests compare
 # against, and they are not LinCUPL's to distribute.  Each file of the
 # installed share/lincupl has its own install() rule instead: lincupl.dl,
-# lincupl.cat, the Verilog cell libraries, the help pages (doc/help) and the
-# Icarus, Yosys and GHDL trees (cmake/icarus.cmake, yosys.cmake, ghdl.cmake).
+# lincupl.cat, the Verilog cell libraries, the help pages (doc/help), the
+# third-party notices (licenses) and the Icarus, Yosys and GHDL trees
+# (cmake/icarus.cmake, yosys.cmake, ghdl.cmake).
 # tests/package_contents.py installs the build and checks the result.
