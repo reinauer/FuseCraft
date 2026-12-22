@@ -78,7 +78,8 @@ is that GAL unless one is given on the command line.</p>
 
 <h2 id="new-design">New designs</h2>
 <pre class="syntax">cupl --new-design spec [-u library] [--print what] [--output-dir dir]
-cupl --new-simulation spec [-u library] [--output-dir dir]</pre>
+cupl --new-simulation spec [-u library] [--print si|spec] [--output-dir dir]
+cupl --new-simulation --from-pld design [--print si|spec] [--output-dir dir]</pre>
 <p><tt>--new-design</tt> writes the files of
 <a href="getting-started.html#new-project">File &gt; New Project</a>, byte
 for byte, from a spec: a text file (<tt>-</tt> reads standard input) of
@@ -116,9 +117,40 @@ pinnodes count through binary values (an input named <tt>clk</tt> or
 outputs get <tt>*</tt>.  Given a New Project spec whose pins have plain
 numbers and names, it writes the template the wizard proposes for the
 generated CUPL design.</p>
+<p><tt>--from-pld</tt> reads a CUPL design instead (<tt>-</tt> reads
+standard input), as the New Simulation wizard reads the open design: the
+header fields (each one's first <tt>Name</tt>, <tt>PartNo</tt>, &hellip;
+up to the next <tt>;</tt>, or the wizard's defaults, <tt>Design1</tt> for
+the name), then the pins and pinnodes, the outputs of the equations,
+<tt>SEQUENCE</tt>, <tt>OUT</tt>, functions and <tt>TABLE</tt>, with
+fields and lists such as <tt>[q0..3]</tt> expanded.  A file that is not
+UTF-8 is read as Latin-1.  It keeps the wizard's quirks: a pin whose
+number is not plain digits (<tt>Pin x1</tt>, <tt>Pin +7</tt>) is left
+out, so is a pin named with letters other than ASCII ones
+(<tt>Pin 2 = &eacute;t&eacute;</tt>, though not in a list such as
+<tt>[&eacute;, f]</tt>), names differing only in case count once, a header value
+ends at the first <tt>;</tt>, an unclosed comment hides the rest of the
+file.  A design whose lists name more than a million signals is refused
+(the IDE's wizard used to run out of memory on one).
+<i>file</i> is the name of the design without its suffix.</p>
+<p><tt>--print spec</tt> prints the header fields, <tt>vectors=</tt>,
+<tt>file=</tt> and one line per signal of the wizard's table, which
+<tt>--new-simulation</tt> reads back:</p>
+<pre class="shell">signal=23;q;1;output;1</pre>
+<p><i>pin</i><tt>;</tt><i>name</i><tt>;</tt><i>active-low</i><tt>;</tt><i>role</i>
+(<tt>input</tt>, <tt>clock</tt> or <tt>output</tt>; default <tt>input</tt>)<tt>;</tt><i>include</i>
+(<tt>1</tt>, the default, or <tt>0</tt> to leave the signal out), where
+<tt>\\</tt>, <tt>\;</tt>, <tt>\n</tt> and <tt>\r</tt> stand for those
+characters.  The signals keep the order of the lines.  A spec with
+<tt>signal=</tt> lines has no <tt>input=</tt>, <tt>output=</tt>,
+<tt>pinnode=</tt> or <tt>clock=</tt> lines; its header fields are taken
+as given, even empty, and missing ones take the wizard's defaults.
+<tt>--print si</tt>, the default, prints the template.</p>
 <pre class="shell">cupl --new-design counter.spec --output-dir .
 cupl --new-design counter.spec --print pins
-cupl --new-simulation counter.spec &gt; counter.si</pre>
+cupl --new-simulation counter.spec &gt; counter.si
+cupl --new-simulation --from-pld counter.pld --print spec &gt; counter.signals
+cupl --new-simulation counter.signals --output-dir .</pre>
 
 <h2 id="output">Output files</h2>
 <table>

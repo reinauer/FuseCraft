@@ -1230,17 +1230,6 @@ void nd_default_pin_numbers(const struct nd_pin_role *roles, int nroles, int inp
  * The New Simulation wizard
  * ------------------------------------------------------------------------- */
 
-int nd_looks_like_clock(const char *name, const char *pin)
-{
-    const char *s = str(name);
-    if (same_text_nocase(s, "clk") || same_text_nocase(s, "clock")) return 1;
-    if (strcmp(str(pin), "1") != 0) return 0;
-    for (; s[0] && s[1]; s++) {
-        if ((s[0] == 'c' || s[0] == 'C') && (s[1] == 'k' || s[1] == 'K')) return 1;
-    }
-    return 0;
-}
-
 char *nd_simulation(const struct nd_header *h, const struct nd_signal *list, int count,
                     int vectors)
 {

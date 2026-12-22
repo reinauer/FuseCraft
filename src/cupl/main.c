@@ -66,7 +66,9 @@ static void cupl_usage(void) {
     printf("New designs (File > New Project and New Simulation of the IDE):\n");
     printf(" --new-design spec      print the source of a new design described by the spec\n");
     printf(" --new-simulation spec  print a simulation template (.si) for the spec's signals\n");
-    printf("   --print what         source (default), pins, spec, module or unnumbered\n");
+    printf(" --new-simulation --from-pld design  the template for the signals of a CUPL design\n");
+    printf("   --print what         source (default), pins, spec, module or unnumbered;\n");
+    printf("                        for --new-simulation si (default) or spec\n");
     printf("   --output-dir dir     write name.pld/.v/.vhd/.abl/.pds (and name.pins) or name.si there\n");
     printf("   -u library           number the pins marked * from this device library\n");
     printf("Normal exit\n");
