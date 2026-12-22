@@ -1,0 +1,33 @@
+// Name     mixed
+// PartNo   00
+// Date     12/22/2026
+// Revision 01
+// Designer Engineer
+// Company  LinCUPL
+// Assembly None
+// Location None
+// Device   f1504plcc84
+//
+// The project settings (.rtl.json) name the device; the pin
+// constraints (.pins) give the package pin of each port.
+
+module mixed (
+    input  wire a,
+    input  wire b,
+    input  wire c,
+    input  wire d,
+    input  wire e,           // active low
+    input  wire f,
+    output wire y,
+    output wire z,           // active low
+    output wire w
+);
+
+    // Buried nodes: declare them as wires or registers.
+    // n
+
+    assign y = a & b & c & d & ~e & f;
+    assign z = 1'b1;
+    assign w = 1'b0;
+
+endmodule

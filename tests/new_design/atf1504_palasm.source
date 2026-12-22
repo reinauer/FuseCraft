@@ -1,0 +1,31 @@
+TITLE    mixed
+PATTERN  00
+REVISION 01
+AUTHOR   Engineer
+COMPANY  LinCUPL
+DATE     12/22/2026
+; Assembly None
+; Location None
+
+CHIP mixed f1504plcc84
+
+; Input pins
+PIN 5 a
+; PIN ? b (choose a pin number)
+; PIN ? c (choose a pin number)
+PIN 1 d
+; PIN ? /e (choose a pin number)
+; PIN ? f (choose a pin number)
+
+; Output pins
+; PIN ? y COMBINATORIAL (choose a pin number)
+PIN 4 /z COMBINATORIAL
+PIN 019 w COMBINATORIAL
+
+; Buried nodes
+NODE 12 n
+
+EQUATIONS
+
+z = GND
+w = GND

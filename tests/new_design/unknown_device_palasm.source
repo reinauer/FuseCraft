@@ -1,0 +1,19 @@
+TITLE    nodev
+PATTERN  00
+REVISION 01
+AUTHOR   Engineer
+COMPANY  LinCUPL
+DATE     12/22/2026
+; Assembly None
+; Location None
+
+CHIP nodev nosuchdevice
+
+; Input pins
+; PIN ? a (choose a pin number)
+
+; Output pins
+; PIN ? y COMBINATORIAL (choose a pin number)
+
+EQUATIONS
+

@@ -76,6 +76,50 @@ cupl translates it to <tt>design.cupl</tt> and compiles that; the device
 is that GAL unless one is given on the command line.</p>
 <pre class="shell">cupl -ja decoder.pld</pre>
 
+<h2 id="new-design">New designs</h2>
+<pre class="syntax">cupl --new-design spec [-u library] [--print what] [--output-dir dir]
+cupl --new-simulation spec [-u library] [--output-dir dir]</pre>
+<p><tt>--new-design</tt> writes the files of
+<a href="getting-started.html#new-project">File &gt; New Project</a>, byte
+for byte, from a spec: a text file (<tt>-</tt> reads standard input) of
+<tt>key=value</tt> lines; blank lines and lines starting with <tt>#</tt>
+are skipped.</p>
+<pre class="shell">name=Counter
+device=g22v10
+language=verilog
+input=*;clk;0;Clock
+input=*;reset;1
+output=23;q;0;Count
+pinnode=;t;0</pre>
+<table>
+<tr><th>Key</th><th>Value</th></tr>
+<tr><td><tt>name</tt>, <tt>partno</tt>, <tt>date</tt>, <tt>revision</tt>, <tt>designer</tt>, <tt>company</tt>, <tt>assembly</tt>, <tt>location</tt>, <tt>device</tt></td><td>The header fields.  Empty or missing ones take the dialog's defaults (<tt>NewDesign</tt>, <tt>00</tt>, today as MM/DD/YYYY, <tt>01</tt>, <tt>Engineer</tt>, <tt>LinCUPL</tt>, <tt>None</tt>, <tt>None</tt>, <tt>g16v8a</tt>).</td></tr>
+<tr><td><tt>language</tt></td><td><tt>cupl</tt> (default), <tt>verilog</tt>, <tt>vhdl</tt>, <tt>abel</tt> or <tt>palasm</tt>.</td></tr>
+<tr><td><tt>input</tt>, <tt>output</tt>, <tt>pinnode</tt></td><td>One pin per line, in order: <i>number</i><tt>;</tt><i>name</i><tt>;</tt><i>active-low</i><tt>;</tt><i>description</i>.  An empty number leaves the pin without one; <tt>*</tt> gives an input or output the pin the dialog would choose, from the pin roles of the device in the <a href="devices.html#libraries">device library</a> (pins numbered in the spec and all pinnodes keep theirs).  An empty name is <tt>in</tt><i>n</i>, <tt>out</tt><i>n</i> or <tt>node</tt><i>n</i>.  Active low is <tt>1</tt> or <tt>0</tt> (empty).  The description is the rest of the line.</td></tr>
+<tr><td><tt>file</tt></td><td>The name of the files <tt>--output-dir</tt> writes (default: the design name).</td></tr>
+<tr><td><tt>clock</tt>, <tt>vectors</tt></td><td><tt>--new-simulation</tt> only: a clock input (<tt>C</tt> in every vector), and the number of vectors (default 8).</td></tr>
+</table>
+<p>Without <tt>--output-dir</tt> the source is printed.  <tt>--print</tt>
+prints instead <tt>pins</tt> (the pin constraints of a Verilog or VHDL
+design), <tt>spec</tt> (the spec with the defaults and the <tt>*</tt>
+numbers filled in), <tt>module</tt> (the module or entity name) or
+<tt>unnumbered</tt> (the pins a Verilog, VHDL or PALASM design still needs
+numbers for, one per line).  <tt>--output-dir</tt> writes
+<i>file</i><tt>.pld</tt>, <tt>.v</tt>, <tt>.vhd</tt>, <tt>.abl</tt> or
+<tt>.pds</tt>, and <i>file</i><tt>.pins</tt> for Verilog and VHDL; like
+the dialog it refuses pins without the numbers the language needs, and it
+never overwrites a file.</p>
+<p><tt>--new-simulation</tt> writes the <tt>.si</tt> template of
+File &gt; New Simulation for the signals of the spec: inputs, clocks and
+pinnodes count through binary values (an input named <tt>clk</tt> or
+<tt>clock</tt>, or on pin 1 with <tt>ck</tt> in its name, is a clock),
+outputs get <tt>*</tt>.  Given a New Project spec whose pins have plain
+numbers and names, it writes the template the wizard proposes for the
+generated CUPL design.</p>
+<pre class="shell">cupl --new-design counter.spec --output-dir .
+cupl --new-design counter.spec --print pins
+cupl --new-simulation counter.spec &gt; counter.si</pre>
+
 <h2 id="output">Output files</h2>
 <table>
 <tr><th>Flag</th><th>Effect</th></tr>
@@ -126,7 +170,9 @@ capacity is retried once with Espresso. See
 <tr><td id="help"><tt>--help</tt></td><td>Print the usage text and exit.  (<tt>-h</tt> is the ASCII-hex flag.)</td></tr>
 </table>
 <p>cupl exits with status 0 when the design compiled, and 1 when it had
-errors, when no design file is given or when a flag is unknown.
+errors, when no design file is given or when a flag is unknown
+(<tt>--new-design</tt>: when the spec has a mistake or no file was
+written).
 <tt>--version</tt> and <tt>--help</tt> exit with 0.</p>
 
 <h2 id="dialog">Options &gt; Compiler Options in LinCUPL</h2>

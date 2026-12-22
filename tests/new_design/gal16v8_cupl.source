@@ -1,0 +1,19 @@
+Name     NewDesign ;
+PartNo   00 ;
+Date     12/22/2026 ;
+Revision 01 ;
+Designer Engineer ;
+Company  LinCUPL ;
+Assembly None ;
+Location None ;
+Device   g16v8a ;
+
+/* *************** INPUT PINS *********************/
+PIN 2        = in0 ;
+PIN 3        = in1 ;
+
+/* *************** OUTPUT PINS ********************/
+PIN 12       = out0 ;
+
+/* *************** LOGIC EQUATIONS ****************/
+out0 = in0 & in1 ;

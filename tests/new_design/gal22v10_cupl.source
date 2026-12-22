@@ -1,0 +1,32 @@
+Name     4bit Zähler-"v2" 100%1 it's 😀! ;
+PartNo   P/N 42 %2 ;
+Date     01/02/2027 ;
+Revision A'1 ;
+Designer Jürgen "JJ" O'Neil ;
+Company  ACME; Inc. 😀 ;
+Assembly Board #3 ;
+Location U7 ;
+Device   g22v10 ;
+
+/* *************** INPUT PINS *********************/
+PIN 2        = clk ; /* Clock "main" */
+PIN 3        = !reset ; /* Active-low */ reset */
+PIN 4        = a_very_long_input_name_beyond_columns ;
+PIN 5        = !in3 ; /* unnamed; %1 'q' */
+PIN 6        = dätä ; /* ü */
+PIN 7        = e😀 ; /* emoji */
+
+/* *************** OUTPUT PINS ********************/
+PIN 14       = !q0 ; /* first output */
+PIN 15       = out1 ;
+PIN 16       = !Q_2 ;
+
+/* *************** PINNODES ***********************/
+PINNODE      = state0 ; /* buried "st" */
+PINNODE [30..31] = !st1 ;
+PINNODE      = node2 ;
+
+/* *************** LOGIC EQUATIONS ****************/
+q0 = clk & reset & a_very_long_input_name_beyond_columns & dätä & e😀 ;
+out1 = 'b'0 ;
+Q_2 = 'b'0 ;

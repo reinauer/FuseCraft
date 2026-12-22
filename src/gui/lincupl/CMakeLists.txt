@@ -162,6 +162,12 @@ endif()
 if(TARGET lincupl_shared)
     target_link_libraries(lincupl PRIVATE lincupl_shared)
     target_compile_definitions(lincupl PRIVATE LINCUPL_HAS_ABSDUMP=1)
+else()
+    # The New Project generators and pin roles (src/shared/newdesign.c),
+    # which cupl --new-design shares, are needed either way.
+    enable_language(C)
+    target_sources(lincupl PRIVATE ../../shared/newdesign.c)
+    target_include_directories(lincupl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../shared")
 endif()
 
 if(TARGET Qt6::PrintSupport)

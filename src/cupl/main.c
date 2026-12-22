@@ -63,6 +63,12 @@ static void cupl_usage(void) {
     printf(" --architecture name   select an architecture of --top\n");
     printf(" --generic NAME=value  override a generic (repeatable)\n");
     printf(" --library-source NAME=file  add a dependency library source\n");
+    printf("New designs (File > New Project and New Simulation of the IDE):\n");
+    printf(" --new-design spec      print the source of a new design described by the spec\n");
+    printf(" --new-simulation spec  print a simulation template (.si) for the spec's signals\n");
+    printf("   --print what         source (default), pins, spec, module or unnumbered\n");
+    printf("   --output-dir dir     write name.pld/.v/.vhd/.abl/.pds (and name.pins) or name.si there\n");
+    printf("   -u library           number the pins marked * from this device library\n");
     printf("Normal exit\n");
 }
 
@@ -76,6 +82,10 @@ int main(int argc, char **argv) {
     if (cli_has_option(argc, argv, "--help")) {
         cupl_usage();
         return 0;
+    }
+    {
+        int rc = cupl_new_design_main(argc, argv);
+        if (rc >= 0) return rc;
     }
     switch (cupl_parse_options(argc, argv, &opt)) {
     case CUPL_OPTIONS_USAGE:

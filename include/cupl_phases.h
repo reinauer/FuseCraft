@@ -64,6 +64,10 @@ int csim_parse_options(int argc, char **argv, struct csim_options *opt);
 int cupl_driver_run(const struct cupl_options *opt);
 int csim_driver_run(const struct csim_options *opt);
 
+/* cupl --new-design / --new-simulation (src/cupl/new_design.c): the exit
+ * status, or -1 if the command line asks for neither. */
+int cupl_new_design_main(int argc, char **argv);
+
 /* Entry points of the compiler phases and the simulators.  argv is the
  * argument vector the driver builds for each phase (phase name, work
  * directory, library, id, device, source file, flags, ...).  The result is

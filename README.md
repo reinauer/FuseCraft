@@ -252,6 +252,21 @@ Steps 3 to 6 look for `lincupl.dl` only. WinCUPL's `Atmel.dl` and
 `LIBCUPL` (a directory given there may hold `Atmel.dl` or `cupl.dl`
 instead of `lincupl.dl`).
 
+**New designs.** `cupl --new-design spec` writes the starting source of
+a design, as the IDE's File > New Project does, from a spec of `key=value`
+lines (header fields, `language=cupl|verilog|vhdl|abel|palasm`, and one
+`input=`, `output=` or `pinnode=` line per pin: `number;name;active-low;description`,
+where the number `*` takes the dialog's default pin of the device).
+`--output-dir dir` writes the files (and the `.pins` constraints of a
+Verilog or VHDL design) instead of printing the source;
+`cupl --new-simulation spec` writes a `.si` template. See
+[Compiler options](doc/help/compiler-options.html#new-design).
+
+```sh
+printf 'name=gates\ndevice=g22v10\nlanguage=vhdl\ninput=*;a;0\ninput=*;b;0\noutput=*;y;0\n' > gates.spec
+cupl --new-design gates.spec --output-dir .   # writes gates.vhd and gates.pins
+```
+
 **GUI.** Open designs with `lincupl [file.pld …]` and test vectors or
 waveforms with `linsim [file.si | file.wo …]`. The help pages (Help >
 Contents) describe the CUPL language, the simulator, the devices and every

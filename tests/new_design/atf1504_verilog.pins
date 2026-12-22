@@ -1,0 +1,10 @@
+# Package pins of mixed on f1504plcc84: one "port : pin" per line.
+a : 5
+# b : (choose a package pin)
+# c : (choose a package pin)
+d : 1
+# e : (choose a package pin)
+# f : (choose a package pin)
+# y : (choose a package pin)
+z : 4
+w : 019

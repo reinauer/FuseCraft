@@ -293,6 +293,7 @@ set(LINCUPL_SHARED_SOURCES
     src/shared/jedsum.c
     src/shared/jedwrite.c
     src/shared/locate.c
+    src/shared/newdesign.c
     src/shared/phase.c
     src/shared/runfit.c
     src/shared/setsort.c
@@ -303,7 +304,7 @@ target_include_directories(lincupl_shared PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/sr
 target_compile_options(lincupl_shared PRIVATE ${_cli_warn_flags})
 target_link_libraries(cupl_phases PUBLIC lincupl_shared lincupl_espresso)
 
-add_executable(cupl src/cupl/main.c)
+add_executable(cupl src/cupl/main.c src/cupl/new_design.c)
 target_link_libraries(cupl PRIVATE cupl_phases)
 target_compile_options(cupl PRIVATE ${_cli_warn_flags})
 
@@ -873,8 +874,8 @@ if(TARGET Qt6::Widgets)
         "${CMAKE_SOURCE_DIR}/tests/waveforms/timed_aliases.vcd")
     add_executable(device_categories_test tests/device_categories.cpp
         src/gui/lincupl/device_library.cpp src/gui/lincupl/tool_paths.cpp
-        src/gui/common/library_setting.cpp)
-    target_include_directories(device_categories_test PRIVATE src/gui/lincupl)
+        src/gui/common/library_setting.cpp src/shared/newdesign.c)
+    target_include_directories(device_categories_test PRIVATE src/gui/lincupl src/shared)
     target_link_libraries(device_categories_test PRIVATE Qt6::Core)
     target_compile_features(device_categories_test PRIVATE cxx_std_17)
     add_dependencies(device_categories_test lincupl_dl)
@@ -1801,6 +1802,12 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}"
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/cupl_console_output.py"
                 "$<TARGET_FILE_DIR:cupl>")
+    # cupl --new-design writes the IDE's New Project files (tests/new_design)
+    add_test(NAME cupl_new_design
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/new_design.py"
+                "$<TARGET_FILE_DIR:cupl>")
+    set_tests_properties(cupl_new_design PROPERTIES TIMEOUT 120)
     set_tests_properties(fuse_plot_arithmetic cupl_plot_bounds cupl_fusemap_bounds PROPERTIES TIMEOUT 120)
     if(NOT WIN32)
         add_executable(cupl_minimize_input_test tests/cupl_minimize_input.c)
