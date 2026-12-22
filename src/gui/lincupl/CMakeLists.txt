@@ -42,6 +42,8 @@ set(LINCUPL_SOURCES
     ../common/cupl_highlighter.cpp
     ../common/line_endings.h
     ../common/line_endings.cpp
+    ../common/user_name.h
+    ../common/user_name.cpp
     code_editor.h
     code_editor.cpp
     pin_diagram.h
@@ -149,6 +151,10 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 target_link_libraries(lincupl PRIVATE Qt6::Widgets)
+if(WIN32)
+    # The full name of the account for the designer of a new design.
+    target_link_libraries(lincupl PRIVATE secur32 netapi32)
+endif()
 
 # The decoded view of the .abs file (src/shared/absdump.c) comes from the
 # shared library of the command-line programs; built on its own, the GUI

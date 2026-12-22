@@ -58,6 +58,8 @@ set(LINSIM_SOURCES
     ../common/cupl_highlighter.cpp
     ../common/line_endings.h
     ../common/line_endings.cpp
+    ../common/user_name.h
+    ../common/user_name.cpp
     ../common/timing_report.h
     ../common/timing_report.cpp
     ../common/timing_widget.h
@@ -93,6 +95,10 @@ include(../common/source_tree.cmake)
 lincupl_source_tree_file(linsim)
 
 target_link_libraries(linsim PRIVATE Qt6::Widgets)
+if(WIN32)
+    # The full name of the account for the designer of a new design.
+    target_link_libraries(linsim PRIVATE secur32 netapi32)
+endif()
 
 if(TARGET Qt6::PrintSupport)
     target_link_libraries(linsim PRIVATE Qt6::PrintSupport)

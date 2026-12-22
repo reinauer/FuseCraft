@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 #include "../common/project_access.h"
+#include "../common/user_name.h"
 #include "Dialogs.h"
 #include "TimedWaveformView.h"
 #include "../common/action_icons.h"
@@ -83,6 +84,7 @@ QList<MainWindow *> &windowRegistry() {
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), doc_(SimDocument::createDefaultNew()) {
+    doc_.header.designer = defaultDesignerName();
     windowRegistry().append(this);
     setWindowTitle(QStringLiteral("LinSIM — Logic simulation"));
     resize(1240, 780);
@@ -1962,6 +1964,7 @@ bool MainWindow::runTimingSimulation(quint64 vectorPeriodPs, bool interactive, Q
 
 void MainWindow::onFileNew() {
     SimDocument fresh = SimDocument::createDefaultNew();
+    fresh.header.designer = defaultDesignerName();
     DesignPropertiesDialog dlg(fresh.header, fresh.fileBase, this);
     if (dlg.exec() != QDialog::Accepted) return;
 
