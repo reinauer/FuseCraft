@@ -45,10 +45,6 @@ bool ErrorCatalog::loadCatalog(const QString &filePath, QString *errorOut) {
 
     m_entries.clear();
     m_byCode.clear();
-    m_catalogPath = QFileInfo(filePath).canonicalFilePath();
-    if (m_catalogPath.isEmpty()) {
-        m_catalogPath = filePath;
-    }
 
     CuplErrorEntry current;
     QStringList bodyLines;
