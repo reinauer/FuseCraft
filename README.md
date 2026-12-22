@@ -304,7 +304,8 @@ The ispMACH 4000 device tables in `src/lc4k/lc4k_tables.c` are generated,
 for the LC4032, LC4064 and LC4128 dies, from the fuse maps of RE4k, which
 is under the MIT license (`third_party/re4k/LICENSE-MIT.txt`).
 Installations and packages carry these notices in `share/lincupl/licenses`
-(the Mac app in `Contents/Resources`), and the About dialogs of LinCUPL and
+(also in `licenses` at the top of the Linux and Windows archives; the Mac
+app in `Contents/Resources`), and the About dialogs of LinCUPL and
 LinSim list every third-party component of the build, with links to its
 license and, for the bundled Yosys, Icarus Verilog and GHDL, to its source.
 The device libraries and example designs

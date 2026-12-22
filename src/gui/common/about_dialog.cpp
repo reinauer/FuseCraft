@@ -134,28 +134,28 @@ QList<AboutDialog::Component> AboutDialog::thirdPartyComponents() {
         components.append({QStringLiteral("Sparkle"),
                            info.value(QStringLiteral("CFBundleShortVersionString")).toString(),
                            QStringLiteral("MIT"),
-                           firstExisting({applicationPath(QStringLiteral("../Resources/licenses/Sparkle/LICENSE"))}),
+                           firstExisting({applicationPath(QStringLiteral("../Resources/licenses/Sparkle/LICENSE.txt"))}),
                            QStringLiteral("https://github.com/sparkle-project/Sparkle"), {}});
     }
 
     // Code and data compiled into LinCUPL's own programs.
     components.append({QStringLiteral("Berkeley Espresso"), QStringLiteral("2.5.1"),
-                       QStringLiteral("BSD-style (UC Berkeley)"), lincuplNotice(QStringLiteral("espresso-COPYRIGHT")),
+                       QStringLiteral("BSD-style (UC Berkeley)"), lincuplNotice(QStringLiteral("espresso-COPYRIGHT.txt")),
                        QStringLiteral("https://github.com/chipsalliance/espresso"), {}});
 #ifdef Q_OS_WIN
     const QString machfitr = applicationPath(QStringLiteral("machfitr.exe"));
 #else
     const QString machfitr = applicationPath(QStringLiteral("machfitr"));
 #endif
-    const QString openMachXl = lincuplNotice(QStringLiteral("openmachxl-LICENSE"));
+    const QString openMachXl = lincuplNotice(QStringLiteral("openmachxl-LICENSE.txt"));
     if (QFileInfo::exists(machfitr) || !openMachXl.isEmpty())
         components.append({QStringLiteral("OpenMACHXL"), {}, QStringLiteral("BSD-2-Clause"), openMachXl,
                            QStringLiteral("https://github.com/reinauer/OpenMachXL"), {}});
     components.append({QStringLiteral("Project Combine"), {}, QStringLiteral("0BSD"),
-                       lincuplNotice(QStringLiteral("prjcombine-LICENSE")),
+                       lincuplNotice(QStringLiteral("prjcombine-LICENSE.txt")),
                        QStringLiteral("https://codeberg.org/prjunnamed/prjcombine"), {}});
     components.append({QStringLiteral("RE4k"), {}, QStringLiteral("MIT"),
-                       lincuplNotice(QStringLiteral("re4k-LICENSE")),
+                       lincuplNotice(QStringLiteral("re4k-LICENSE.txt")),
                        QStringLiteral("https://github.com/bcrist/re4k"), {}});
 
     // The bundled HDL tools: separate programs, each with its sources.

@@ -21,10 +21,14 @@ with tempfile.TemporaryDirectory(prefix="LinCUPL package ") as tmp:
     bindir = package / "bin"
     # The notices the About dialogs link to (src/gui/common/about_dialog.cpp).
     notices = package / "share/lincupl/licenses"
-    missing = [name for name in ("espresso-COPYRIGHT", "openmachxl-LICENSE",
-                                 "prjcombine-LICENSE", "re4k-LICENSE")
+    missing = [name for name in ("espresso-COPYRIGHT.txt", "openmachxl-LICENSE.txt",
+                                 "prjcombine-LICENSE.txt", "re4k-LICENSE.txt")
                if not (notices / name).is_file()]
     assert not missing, f"third-party notices missing from share/lincupl/licenses: {missing}"
+    top = [name for name in ("espresso-COPYRIGHT.txt", "openmachxl-LICENSE.txt",
+                             "prjcombine-LICENSE.txt", "re4k-LICENSE.txt")
+           if not (package / "licenses" / name).is_file()]
+    assert not top, f"third-party notices missing from licenses: {top}"
     assert any("qtbase" in path.parts for path in
                (package / "licenses/Qt").rglob("LGPL-3.0-only.txt")), "no Qt license text"
     icarus_sources = package / "share/lincupl/iverilog/share/lincupl/icarus-sources"

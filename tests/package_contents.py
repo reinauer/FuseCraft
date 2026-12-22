@@ -54,9 +54,9 @@ def main():
         assert (share / "lincupl.dl").is_file(), "the installation has no lincupl.dl"
         unexpected = sorted(entry.name for entry in share.iterdir() if entry.name not in ALLOWED)
         assert not unexpected, f"unexpected entries in share/lincupl: {unexpected}"
-        notices = {"espresso-COPYRIGHT", "prjcombine-LICENSE", "re4k-LICENSE"}
+        notices = {"espresso-COPYRIGHT.txt", "prjcombine-LICENSE.txt", "re4k-LICENSE.txt"}
         if cache_value(build, "LINCUPL_BUILD_MACHFITR") in ("ON", "TRUE", "1", "YES"):
-            notices.add("openmachxl-LICENSE")
+            notices.add("openmachxl-LICENSE.txt")
         missing = sorted(name for name in notices if not (share / "licenses" / name).is_file())
         assert not missing, f"third-party notices missing from share/lincupl/licenses: {missing}"
         digests = vendor_data.local_digests()

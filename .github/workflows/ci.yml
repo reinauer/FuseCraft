@@ -150,11 +150,14 @@ jobs:
           python3 tools/vendor_data.py "package/$package"
           mkdir -p dist
           # The notices the About dialogs link to come with the installation.
-          for notice in share/lincupl/licenses/{espresso-COPYRIGHT,openmachxl-LICENSE,prjcombine-LICENSE,re4k-LICENSE} \
+          for notice in share/lincupl/licenses/{espresso-COPYRIGHT.txt,openmachxl-LICENSE.txt,prjcombine-LICENSE.txt,re4k-LICENSE.txt} \
                         share/lincupl/iverilog/share/lincupl/icarus-sources/licenses/COPYING \
                         share/lincupl/yosys/sources/LICENSES.txt share/lincupl/ghdl/sources/LICENSES.txt; do
             test -f "package/$package/$notice" || { echo "::error::Missing notice: $notice"; exit 1; }
           done
+          # A copy at the top of the archive, where people who unpack it look.
+          mkdir -p "package/$package/licenses"
+          cp "package/$package"/share/lincupl/licenses/*.txt "package/$package/licenses/"
           python3 tools/build_ghdl_native.py --test-prefix "package/$package/share/lincupl/ghdl"
           python3 tests/vhdl_input.py --bin "package/$package/bin" \
             --library "package/$package/share/lincupl/lincupl.dl" \
