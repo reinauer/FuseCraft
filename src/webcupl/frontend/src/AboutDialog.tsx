@@ -4,6 +4,79 @@ import { ArrowUpRight } from 'lucide-react';
 import appIcon from '../../../gui/common/icons/png/lincupl-256.png';
 import './about-dialog.css';
 
+// What the page carries besides LinCUPL's own code, as in the About dialog of
+// the desktop apps. NOTICES holds every text; the browser build also serves
+// each program's own notice beside its WebAssembly.
+const NOTICES = './licenses.txt';
+const THIRD_PARTY: {
+  name: string;
+  license: string;
+  notice?: string;
+  source?: string;
+  browser?: boolean;
+}[] = [
+  {
+    name: 'Berkeley Espresso 2.5.1',
+    license: 'BSD-style (UC Berkeley)',
+    notice: './wasm/Espresso-COPYRIGHT.txt',
+  },
+  {
+    name: 'OpenMACHXL',
+    license: 'BSD-2-Clause',
+    notice: './wasm/OpenMACHXL-LICENSE.txt',
+    browser: true,
+  },
+  { name: 'Project Combine', license: '0BSD', notice: './wasm/prjcombine-LICENSE.txt' },
+  { name: 'RE4k', license: 'MIT', notice: './wasm/re4k-LICENSE.txt' },
+  {
+    name: 'Yosys 0.71',
+    license: 'ISC',
+    notice: './wasm/yosys/LICENSES.txt',
+    source: './wasm/yosys/sources/yosys-0.71.tar.gz',
+    browser: true,
+  },
+  {
+    name: 'ABC (in Yosys)',
+    license: 'BSD-style (UC Berkeley)',
+    notice: './wasm/yosys/LICENSES.txt',
+    source: './wasm/yosys/sources/yosys-0.71.tar.gz',
+    browser: true,
+  },
+  {
+    name: 'Icarus Verilog 13.0',
+    license: 'GPL-2.0-or-later',
+    notice: './wasm/Icarus-COPYING.txt',
+    source: './wasm/iverilog-v13_0-sources.tar.gz',
+    browser: true,
+  },
+  {
+    name: 'GHDL 6.1.0',
+    license: 'GPL-2.0-or-later',
+    notice: './wasm/ghdl/LICENSES.txt',
+    source: './wasm/ghdl/sources/ghdl-6.1.0-sources.tar.gz',
+    browser: true,
+  },
+  {
+    name: 'GNAT runtime (in GHDL)',
+    license: 'GPL-3.0-or-later WITH GCC-exception-3.1',
+    notice: './wasm/ghdl/LICENSES.txt',
+    browser: true,
+  },
+  {
+    name: 'Emscripten runtime',
+    license: 'MIT, NCSA',
+    notice: './wasm/Emscripten-LICENSE.txt',
+    browser: true,
+  },
+  { name: 'React', license: 'MIT' },
+  { name: 'Monaco Editor', license: 'MIT' },
+  { name: 'DOMPurify', license: 'MPL-2.0 or Apache-2.0' },
+  { name: 'Marked', license: 'MIT' },
+  { name: 'Lucide', license: 'ISC' },
+  { name: 'fflate', license: 'MIT' },
+  { name: 'Inter, JetBrains Mono', license: 'OFL-1.1' },
+];
+
 export default function AboutDialog({
   version,
   library,
@@ -68,38 +141,42 @@ export default function AboutDialog({
             </p>
           </details>
         )}
+        <details className="about-library about-third-party">
+          <summary>Third-party software</summary>
+          <table>
+            <tbody>
+              {THIRD_PARTY.filter((item) => __LINCUPL_BROWSER__ || !item.browser).map((item) => (
+                <tr key={item.name}>
+                  <td>{item.name}</td>
+                  <td>{item.license}</td>
+                  <td>
+                    <a
+                      href={__LINCUPL_BROWSER__ ? (item.notice ?? NOTICES) : NOTICES}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      License
+                    </a>
+                    {item.source && (
+                      <>
+                        {' · '}
+                        <a href={item.source} download>
+                          Source
+                        </a>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
         <footer className="about-footer">
           <div>
             <a className="about-website" href="https://cupl.dev/" target="_blank" rel="noreferrer">
               cupl.dev <ArrowUpRight size={15} aria-hidden="true" />
             </a>
-            <p className="about-license">
-              LinCUPL: BSD-2-Clause ·{' '}
-              <a href="./licenses.txt" target="_blank" rel="noreferrer">
-                Third-party notices
-              </a>
-              {__LINCUPL_BROWSER__ && (
-                <>
-                  {' '}
-                  ·{' '}
-                  <a href="./wasm/iverilog-v13_0-sources.tar.gz" download>
-                    Icarus source materials
-                  </a>
-                  {' · '}
-                  <a href="./wasm/yosys/LICENSES.txt" target="_blank" rel="noreferrer">
-                    Yosys notices
-                  </a>
-                  {' · '}
-                  <a href="./wasm/yosys/sources/yosys-0.71.tar.gz" download>
-                    Yosys source materials
-                  </a>
-                  {' · '}
-                  <a href="./wasm/ghdl/sources/ghdl-6.1.0-sources.tar.gz" download>
-                    GHDL source materials
-                  </a>
-                </>
-              )}
-            </p>
+            <p className="about-license">LinCUPL: BSD-2-Clause</p>
           </div>
           <button ref={close} type="button" className="about-close" onClick={onClose}>
             Close

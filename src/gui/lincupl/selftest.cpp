@@ -337,6 +337,11 @@ bool checkAboutThirdParty() {
             if (!list->text().contains(name.toHtmlEscaped())) missing << name;
         ok &= check(missing.isEmpty(), "About dialog lists every bundled third-party component",
                     missing.join(QStringLiteral(", ")));
+        // Qt is listed with the others, not again under LinCUPL's license.
+        auto *license = dialog->findChild<QLabel *>(QStringLiteral("license"));
+        ok &= check(license && !license->text().contains(QStringLiteral("Qt")),
+                    "About dialog names Qt only in the third-party list",
+                    license ? license->text() : QStringLiteral("no license line"));
 
         // Qt's notices ship with the Mac app and the Windows package; a
         // system Qt (Linux, Homebrew) has the web page instead.
