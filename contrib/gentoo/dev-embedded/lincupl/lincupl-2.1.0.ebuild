@@ -18,7 +18,7 @@ if [ "${PV}" == "9999" ] ; then
 else
 	# GitHub's tag tarball leaves out the third_party/openmachxl submodule
 	# (machfitr): fetch the commit v${PV} points at and put it in place.
-	OPENMACHXL_COMMIT="748accc75d5f80035ff35f683168db911f318931"
+	OPENMACHXL_COMMIT="f4bff6283424d4b0ebc70c5f41eb8c05f9cb1622"
 	SRC_URI="
 		https://github.com/reinauer/${MY_PN}/archive/refs/tags/v${PV}.tar.gz -> ${P}.tar.gz
 		https://github.com/reinauer/OpenMachXL/archive/${OPENMACHXL_COMMIT}.tar.gz -> openmachxl-${OPENMACHXL_COMMIT}.tar.gz
