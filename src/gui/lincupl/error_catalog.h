@@ -36,7 +36,6 @@ public:
     // A catalog file in the same format
     bool loadCatalog(const QString &filePath, QString *errorOut = nullptr);
     bool isLoaded() const { return !m_entries.isEmpty(); }
-    QString catalogPath() const { return m_catalogPath; }
 
     const QList<CuplErrorEntry> &entries() const { return m_entries; }
     QStringList modules() const;
@@ -60,7 +59,6 @@ private:
                                     const QString &message);
     static int findVectorLineInSiOrSo(const QString &filePath, int vectorNum, bool isSoFile);
 
-    QString m_catalogPath;
     QList<CuplErrorEntry> m_entries;
     QHash<QString, int> m_byCode;
 };

@@ -2402,13 +2402,9 @@ void MainWindow::actionAbout() {
         tr("Design, compile and simulate programmable logic."),
         tr("Logic design: write equations or HDL, assign pins, fit, "
            "simulate and generate JEDEC files."),
-        QStringLiteral(
-            "<p><b>Active Library:</b> %1 (%2 devices)<br/>"
-            "<b>Error Catalog:</b> %3 (%4 entries)</p>")
+        QStringLiteral("<p><b>Active Library:</b> %1 (%2 devices)</p>")
             .arg(m_deviceLib.libraryPath().toHtmlEscaped(),
-                 QString::number(m_deviceLib.devices().size()),
-                 m_errorCatalog.catalogPath().toHtmlEscaped(),
-                 QString::number(m_errorCatalog.entries().size())), this);
+                 QString::number(m_deviceLib.devices().size())), this);
     // Closing an informational dialog has no accepted/rejected action.
     (void)dialog.exec();
 }
