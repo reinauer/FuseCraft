@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: BSD-2-Clause
-import { defaultVerilogFiles } from '../../wasm/verilog_project.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { zipSync, unzipSync } from 'fflate';
 import App from './App';
@@ -224,7 +223,7 @@ export default function BrowserApp() {
   async function createProject(
     name: string,
     save: () => Promise<void>,
-    language: 'cupl' | 'verilog' | 'vhdl' = 'cupl',
+    files: { path: string; text: string }[],
   ) {
     if (
       !confirm(
@@ -239,22 +238,7 @@ export default function BrowserApp() {
       const copy = browserProject.current!;
       await copy.createProject(
         name,
-        language !== 'cupl'
-          ? defaultVerilogFiles(language === 'vhdl' ? 'counter.vhd' : 'counter.v').map(
-              ({ path, text }) => ({
-                path,
-                data: encoder.encode(text),
-              }),
-            )
-          : [
-              {
-                path: 'design.pld',
-                data: encoder.encode(
-                  'Name Design;\nDevice g22v10;\n\nPin 2 = a;\nPin 23 = q;\n\nq = a;\n',
-                ),
-              },
-              { path: 'design.si', data: encoder.encode('ORDER: a,q;\nVECTORS:\n0L\n1H\n') },
-            ],
+        files.map(({ path, text }) => ({ path, data: encoder.encode(text) })),
       );
       try {
         await forgetDirectory();

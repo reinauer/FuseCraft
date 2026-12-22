@@ -2,7 +2,7 @@
 import { isRtl, isVhdl, designStem, readVerilogProject } from '../../wasm/verilog_project.mjs';
 import { parseDesign, parseDiagnostics, parseWaveform, type DeviceCatalog } from './artifacts.ts';
 import type { BrowserToolProject, BrowserFile } from './browser_storage.ts';
-import type { Diagnostic, Job, WorkspaceBackend } from './workspace';
+import type { Diagnostic, GeneratorResult, Job, WorkspaceBackend } from './workspace';
 import {
   addLc4kPreload,
   makeTimingStimulus,
@@ -203,6 +203,68 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
       };
       worker.postMessage({ id: active.id, tool, args, files, library, cwd, ...extra });
     });
+  }
+  // The generators of File > New Project and New Simulation, in a worker of
+  // their own: they neither wait for nor stop a running job.
+  async function generate(
+    requests: Parameters<WorkspaceBackend['tools']['generate']>[0],
+  ): Promise<GeneratorResult[]> {
+    const { library } = await loadAssets();
+    const runs = requests.map((request) => {
+      if (
+        !['design', 'simulation'].includes(request.kind) ||
+        typeof request.input !== 'string' ||
+        (request.fromPld && request.kind !== 'simulation')
+      )
+        throw new Error('Unknown generator request');
+      return {
+        args: [
+          request.kind === 'design' ? '--new-design' : '--new-simulation',
+          ...(request.fromPld ? ['--from-pld'] : []),
+          '-',
+          '-u',
+          '/library/lincupl.dl',
+          ...(request.print ? ['--print', request.print] : []),
+          ...(request.write ? ['--output-dir', '.'] : []),
+        ],
+        input: request.input,
+      };
+    });
+    const results = await new Promise<Result[]>((resolve, reject) => {
+      const worker = new Worker(assetUrl('wasm/worker.js'), { type: 'module' });
+      const id = crypto.randomUUID();
+      const deadline = setTimeout(() => {
+        worker.terminate();
+        reject(new Error('The generator did not finish'));
+      }, 30000);
+      const finish = () => {
+        clearTimeout(deadline);
+        worker.terminate();
+      };
+      worker.onerror = (event) => {
+        finish();
+        reject(new Error(event.message || 'The generator could not start'));
+      };
+      worker.onmessageerror = () => {
+        finish();
+        reject(new Error('The generator result could not be read'));
+      };
+      worker.onmessage = ({ data }) => {
+        if (data.id !== id || data.line !== undefined) return;
+        finish();
+        if (data.error) reject(new Error(data.error));
+        else resolve(data.result);
+      };
+      worker.postMessage({ id, tool: 'generate', requests: runs, library });
+    });
+    return results.map((result, index) => ({
+      status: result.status,
+      output: result.stdout.map((line) => line + '\n').join(''),
+      errors: result.stderr.map((line) => line + '\n').join(''),
+      files: requests[index].write
+        ? result.files.map((file) => ({ path: file.path, text: decode([file], file.path) }))
+        : [],
+    }));
   }
   async function executeTiming(
     active: Job,
@@ -643,6 +705,13 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
           error.pin = labels.get(error.pin.toLowerCase()) || error.pin;
         });
         return wave;
+      },
+      generate,
+      async devices() {
+        const { catalog } = await loadAssets();
+        return Object.entries(catalog)
+          .map(([name, device]) => ({ name, ...device }))
+          .sort((a, b) => a.name.localeCompare(b.name));
       },
     },
   };

@@ -1031,3 +1031,64 @@ test("ABEL-HDL builds compile their module and read pins from its CUPL translati
     ],
   );
 });
+
+test("the New Project and New Simulation generators run cupl in a worker of their own", async () => {
+  const f = await fixture();
+  try {
+    const pending = f.backend.tools.generate([
+      { kind: "design", input: "name=Gate\n", print: "source" },
+      { kind: "design", input: "name=Gate\nfile=gate\n", write: true },
+      { kind: "simulation", fromPld: true, input: source, print: "spec" },
+    ]);
+    await until(() => f.workers.length > 0, "The generator worker did not start");
+    const worker = f.workers[0];
+    const request = worker.request as unknown as {
+      id: string;
+      tool: string;
+      library: Uint8Array;
+      requests: { args: string[]; input: string }[];
+    };
+    assert.equal(request.tool, "generate");
+    assert.deepEqual(Array.from(request.library), [0, 1, 2, 3]);
+    assert.deepEqual(
+      request.requests.map((run) => run.args),
+      [
+        ["--new-design", "-", "-u", "/library/lincupl.dl", "--print", "source"],
+        ["--new-design", "-", "-u", "/library/lincupl.dl", "--output-dir", "."],
+        ["--new-simulation", "--from-pld", "-", "-u", "/library/lincupl.dl", "--print", "spec"],
+      ],
+    );
+    assert.equal(request.requests[2].input, source);
+    // A running job neither blocks nor stops the generator.
+    assert.equal((await f.backend.tools.status()).running, false);
+    worker.onmessage?.({
+      data: {
+        id: request.id,
+        result: [
+          { status: 0, stdout: ["Name Gate;", ""], stderr: [], files: [] },
+          {
+            status: 0,
+            stdout: [],
+            stderr: [],
+            files: [{ path: "gate.pld", data: Uint8Array.from([0x63, 0x61, 0x66, 0xe9]) }],
+          },
+          { status: 1, stdout: [], stderr: ["cupl: cannot read -"], files: [] },
+        ],
+      },
+    });
+    const results = await pending;
+    assert.deepEqual(results, [
+      { status: 0, output: "Name Gate;\n\n", errors: "", files: [] },
+      { status: 0, output: "", errors: "", files: [{ path: "gate.pld", text: "café" }] },
+      { status: 1, output: "", errors: "cupl: cannot read -\n", files: [] },
+    ]);
+    assert.equal(worker.terminated, true);
+    await assert.rejects(
+      f.backend.tools.generate([{ kind: "design", input: "", fromPld: true }]),
+      /Unknown generator request/,
+    );
+    assert.deepEqual(await f.backend.tools.devices(), []);
+  } finally {
+    await f.cleanup();
+  }
+});

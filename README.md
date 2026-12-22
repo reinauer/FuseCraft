@@ -259,7 +259,12 @@ lines (header fields, `language=cupl|verilog|vhdl|abel|palasm`, and one
 where the number `*` takes the dialog's default pin of the device).
 `--output-dir dir` writes the files (and the `.pins` constraints of a
 Verilog or VHDL design) instead of printing the source;
-`cupl --new-simulation spec` writes a `.si` template. See
+`cupl --new-simulation spec` writes a `.si` template, and
+`cupl --new-simulation --from-pld design.pld` the template File > New
+Simulation proposes for a design (`--print spec` lists its signals as
+`signal=pin;name;active-low;role;include` lines, which `--new-simulation`
+reads back). WebCUPL's New Project and New Simulation dialogs run these
+generators too. See
 [Compiler options](doc/help/compiler-options.html#new-design).
 
 ```sh

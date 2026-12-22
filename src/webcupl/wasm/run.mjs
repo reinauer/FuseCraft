@@ -54,6 +54,8 @@ function invoke(module, args) {
 
 // Each invocation owns fresh globals and a virtual filesystem. No host files
 // are mounted, including under Node. The worker can terminate the whole job.
+// input is the text of standard input (cupl --new-design - reads its spec
+// there); without it the tools read an empty standard input.
 export async function runTool({
   tool,
   args,
@@ -62,6 +64,7 @@ export async function runTool({
   epoch,
   cwd = "",
   fitterMode = "legacy",
+  input = "",
   onOutput,
 }) {
   if (
@@ -83,6 +86,13 @@ export async function runTool({
     throw new Error("Unknown fitter mode");
   for (const file of files) projectPath(file.path);
   const directory = cwd ? projectPath(cwd) : "/project";
+  if (typeof input !== "string") throw new Error("Standard input must be text");
+  const stdinBytes = new TextEncoder().encode(input);
+  let stdinOffset = 0;
+  // The new-design generators run no fitter.
+  const generator =
+    tool === "cupl" &&
+    args.some((arg) => arg === "--new-design" || arg === "--new-simulation");
   const stdout = [],
     stderr = [];
   const common = {
@@ -94,7 +104,8 @@ export async function runTool({
       stderr.push(line);
       onOutput?.("stderr", line);
     },
-    stdin: () => null,
+    stdin: () =>
+      stdinOffset < stdinBytes.length ? stdinBytes[stdinOffset++] : null,
     preRun: [
       ({ FS, ENV }) => {
         FS.mkdir("/library");
@@ -111,8 +122,9 @@ export async function runTool({
   // Prepare the fitters before entering the compiler so its synchronous
   // phase handoff remains unchanged. Each fitter owns its virtual files.
   const engines = new Map();
-  const requested =
-    tool === "cupl"
+  const requested = generator
+    ? []
+    : tool === "cupl"
       ? availableFitters
       : tool === "machfitr" || tool === "xc95fit"
         ? [tool]
@@ -155,7 +167,7 @@ export async function runTool({
     thisProgram: tool,
   });
   writeFiles(module.FS, files);
-  if (tool === "cupl") {
+  if (tool === "cupl" && !generator) {
     module.FS.mkdir("/bin");
     const names = availableFitters.flatMap((name) =>
       name === "fit150x" ? ["fit1502", "fit1504", "fit1508"] : [name],

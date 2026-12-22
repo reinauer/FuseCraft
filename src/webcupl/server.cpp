@@ -4,6 +4,7 @@
 #include "../gui/lincupl/verilog_project.h"
 #include "../gui/linsim/SimDocument.h"
 #include "../gui/common/timing_runner.h"
+#include "../gui/common/user_name.h"
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
@@ -25,6 +26,7 @@
 #include <QSaveFile>
 #include <QStringDecoder>
 #include <QTcpServer>
+#include <QTemporaryDir>
 #include <QTcpSocket>
 #include <QTextStream>
 #include <QTimer>
@@ -314,6 +316,65 @@ class Workspace : public QObject {
                                            {"message", d.message},
                                            {"vector", d.vectorNumber}});
     }
+    // cupl --new-design or --new-simulation (File > New Project and New
+    // Simulation): the spec, or the design text with fromPld, on standard
+    // input; with write the files --output-dir writes, from a scratch folder.
+    QJsonObject generate(const QJsonObject &request, QString *failure) {
+        const QString kind = request["kind"].toString();
+        const QString print = request["print"].toString();
+        const bool fromPld = request["fromPld"].toBool();
+        const bool write = request["write"].toBool();
+        const QByteArray input = request["input"].toString().toUtf8();
+        const QStringList designPrints{"", "source", "pins", "spec", "module", "unnumbered"};
+        const QStringList simulationPrints{"", "si", "spec"};
+        if ((kind != "design" && kind != "simulation") || !request["input"].isString() ||
+            !(kind == "design" ? designPrints : simulationPrints).contains(print) ||
+            (fromPld && kind != "simulation")) {
+            *failure = "Unknown generator request";
+            return {};
+        }
+        if (input.size() > maxFile) {
+            *failure = "The generator input exceeds 4 MiB";
+            return {};
+        }
+        QTemporaryDir scratch;
+        if (write && !scratch.isValid()) {
+            *failure = "Could not create a scratch folder";
+            return {};
+        }
+        QStringList args{kind == "design" ? "--new-design" : "--new-simulation"};
+        if (fromPld) args << "--from-pld";
+        args << "-" << "-u" << library;
+        if (!print.isEmpty()) args << "--print" << print;
+        if (write) args << "--output-dir" << scratch.path();
+#ifdef Q_OS_WIN
+        const QString executable = tools + "/cupl.exe";
+#else
+        const QString executable = tools + "/cupl";
+#endif
+        QProcess generator;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.remove("LIBCUPL");
+        generator.setProcessEnvironment(env);
+        generator.start(executable, args);
+        generator.write(input);
+        generator.closeWriteChannel();
+        if (!generator.waitForFinished(20000)) {
+            generator.kill();
+            generator.waitForFinished();
+            *failure = "The generator did not finish";
+            return {};
+        }
+        QJsonArray written;
+        if (write)
+            for (const QFileInfo &file : QDir(scratch.path()).entryInfoList(QDir::Files, QDir::Name))
+                written.append(QJsonObject{{"path", file.fileName()},
+                                           {"text", QString::fromUtf8(readFile(file.filePath()))}});
+        return {{"status", generator.exitStatus() == QProcess::NormalExit ? generator.exitCode() : -1},
+                {"output", QString::fromUtf8(generator.readAllStandardOutput())},
+                {"errors", QString::fromUtf8(generator.readAllStandardError())},
+                {"files", written}};
+    }
     void launch() {
         const QFileInfo info(path(source));
         const QString tool = phase == "compile" ? "cupl" : phase == "compare" ? "jedcompare" : "csim";
@@ -451,7 +512,31 @@ class Workspace : public QObject {
                                  {"files", files()},
                                  {"version", LINCUPL_VERSION},
                                  {"deviceCount", devices.devices().size()},
-                                 {"library", devices.libraryName()}});
+                                 {"library", devices.libraryName()},
+                                 {"designer", defaultDesignerName()}});
+        if (endpoint == "/api/devices" && method == "GET") {
+            QJsonArray list;
+            for (const DeviceInfo &device : devices.devices())
+                list.append(QJsonObject{{"name", device.mnemonic.toLower()},
+                                        {"pins", device.pins},
+                                        {"package", device.packageGroup},
+                                        {"fuses", int(device.fuses)},
+                                        {"terms", device.productTerms}});
+            return json(socket, {{"devices", list}});
+        }
+        if (endpoint == "/api/generate" && method == "POST") {
+            const QJsonArray requests = data["requests"].toArray();
+            if (requests.isEmpty() || requests.size() > 8)
+                return error(socket, 400, "Send between one and eight generator requests");
+            QJsonArray results;
+            for (const auto &request : requests) {
+                QString failure;
+                const QJsonObject result = generate(request.toObject(), &failure);
+                if (!failure.isEmpty()) return error(socket, 400, failure);
+                results.append(result);
+            }
+            return json(socket, {{"results", results}});
+        }
         if (endpoint == "/api/job" && method == "GET")
             return json(socket, job());
         if (endpoint == "/api/file" && method == "POST") {

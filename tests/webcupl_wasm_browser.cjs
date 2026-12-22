@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Run wasm_browser.js (the native/WebAssembly parity cases replayed in
-// browser workers) and webcupl_timing_wasm_browser.js (a timing simulation
-// in the complete static site) in headless Chromium and Firefox.
+// browser workers), webcupl_timing_wasm_browser.js (a timing simulation
+// in the complete static site) and webcupl_new_design_browser.js (the New
+// Project and New Simulation wizards against native cupl) in headless
+// Chromium and Firefox.
 //
-//   node tests/webcupl_wasm_browser.cjs build/wasm
+//   node tests/webcupl_wasm_browser.cjs build/wasm [screenshots] [native bin]
 //
 // build/wasm/parity.json must come from
 //   node tests/wasm_parity.mjs build/native/bin build/wasm/bin build/wasm/parity.json
@@ -12,6 +14,7 @@ const { createServer } = require("node:http");
 const { readFile, stat, mkdir } = require("node:fs/promises");
 const { resolve, extname, join, sep } = require("node:path");
 const { createReadStream } = require("node:fs");
+const { execFileSync } = require("node:child_process");
 const { once } = require("node:events");
 const playwright = require(
   process.env.PLAYWRIGHT_MODULE ||
@@ -132,7 +135,25 @@ async function main() {
     "webcupl_timing_wasm_browser.js",
     "webcuplTimingWasmBrowserCheck",
   );
-  const runs = [{ name: "parity" }, { name: "about", browsers: ["chromium"] }];
+  const newDesign = await load(
+    "webcupl_new_design_browser.js",
+    "webcuplNewDesignBrowserCheck",
+  );
+  // The native cupl of the parity cases (build/native/bin beside build/wasm)
+  const nativeBin = resolve(
+    process.argv[4] || join(directory, "..", "native", "bin"),
+  );
+  const native = (args, input) =>
+    execFileSync(
+      join(nativeBin, process.platform === "win32" ? "cupl.exe" : "cupl"),
+      args,
+      { input, encoding: "utf8" },
+    );
+  const runs = [
+    { name: "parity" },
+    { name: "about", browsers: ["chromium"] },
+    { name: "new-design" },
+  ];
   for (const design of Object.keys(timingDesigns))
     runs.push({ name: "timing-" + design, design });
   try {
@@ -154,6 +175,8 @@ async function main() {
           let result;
           if (run.name === "about") {
             result = await checkAbout(page, origin + "/site/");
+          } else if (run.name === "new-design") {
+            result = await newDesign(page, origin + "/site/", native);
           } else if (run.design) {
             result = await timing(
               page,
@@ -178,7 +201,7 @@ async function main() {
               path: join(screenshots, `${kind}-${run.name}-failure.png`),
             })
             .catch(() => {});
-          if (run.design)
+          if (run.design || run.name === "new-design")
             console.error(
               await page
                 .locator("body")

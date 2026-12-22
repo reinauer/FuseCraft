@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-import type { Workspace, WorkspaceBackend } from './workspace';
+import type { DeviceSummary, GeneratorResult, Workspace, WorkspaceBackend } from './workspace';
 
 export interface LocalConnection {
   url: URL;
@@ -57,6 +57,9 @@ export function createLocalBackend(version: string, connection: LocalConnection)
       stop: () => request('stop', 'POST', {}),
       design: (path) => request(`design?${query(path)}`),
       waveform: (path) => request(`waveform?${query(path)}`),
+      generate: async (requests) =>
+        (await request<{ results: GeneratorResult[] }>('generate', 'POST', { requests })).results,
+      devices: async () => (await request<{ devices: DeviceSummary[] }>('devices')).devices,
     },
   };
 }

@@ -30,9 +30,19 @@ async function webcuplVerilogWasmBrowserCheck(
     await page
       .getByRole("button", { name: "New project", exact: true })
       .click();
-    let dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Project name").fill(title + " counter");
-    await dialog.getByLabel("Design language").selectOption(language);
+    // File > New Project: the wizard's design with the ports clk, reset and
+    // count0 on a 22V10.
+    let dialog = page.getByRole("dialog", { name: "New project" });
+    await dialog.getByLabel("Name", { exact: true }).fill("counter");
+    await dialog.getByLabel("Language", { exact: true }).selectOption(language);
+    await dialog.getByLabel("Device", { exact: true }).fill("g22v10");
+    await dialog.getByLabel("Input 1 name", { exact: true }).fill("clk");
+    await dialog.getByLabel("Input 2 name", { exact: true }).fill("reset");
+    await dialog.getByLabel("Output 1 name", { exact: true }).fill("count0");
+    await dialog
+      .getByLabel("Pin constraints preview")
+      .filter({ hasText: "count0 :" })
+      .waitFor();
     await dialog
       .getByRole("button", { name: "Create project", exact: true })
       .click();
@@ -86,28 +96,52 @@ async function webcuplVerilogWasmBrowserCheck(
         "The new Verilog example compiled with unexpected diagnostics",
       );
     const pins = await page.locator(".pin-name").allTextContents();
-    if (!pins.includes("count[0]") || !pins.includes("clk"))
+    if (!pins.includes("count0") || !pins.includes("clk"))
       throw new Error(
         "The chip diagram did not retain Verilog port labels: " +
           pins.join(","),
       );
     if (simulate) {
+      // File > New > New simulation reads the synthesized design and shows
+      // its ports by their RTL names.
+      await page.getByRole("button", { name: "New file", exact: true }).click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "New simulation", exact: true })
+        .click();
+      const wizard = page.getByRole("dialog", {
+        name: "New simulation file (.si)",
+      });
+      await wizard
+        .getByLabel("Simulation preview")
+        .filter({ hasText: "ORDER:" })
+        .waitFor();
+      if (
+        (await wizard.getByLabel("clk role", { exact: true }).inputValue()) !==
+        "clock"
+      )
+        throw new Error("The wizard did not take the RTL clk for a clock");
+      await wizard
+        .getByRole("button", { name: "Create simulation", exact: true })
+        .click();
+      await page.getByRole("tab", { name: "counter.si", exact: true }).waitFor();
       await page.getByRole("button", { name: "Simulate", exact: true }).click();
       await page
-        .getByText("5 vectors", { exact: true })
+        .getByText("8 vectors", { exact: true })
         .waitFor({ timeout: 120000 });
       await page.getByText("Complete", { exact: true }).waitFor();
+      // The wizard's header is that of the synthesized CUPL text, whose
+      // empty fields it fills, as the desktop wizard does: csim notes the
+      // difference, but reports no error.
       if (
-        (await page
+        await page
           .getByRole("tab", { name: /^Problems/ })
-          .locator("span")
-          .innerText()) !== "0"
+          .locator("span.has-errors")
+          .count()
       )
-        throw new Error(
-          "The supplied Verilog vectors simulated with unexpected diagnostics",
-        );
+        throw new Error("The wizard's vectors simulated with errors");
       const wave = await page.locator(".signal-row").allTextContents();
-      if (!wave.some((name) => name.includes("count[0]")))
+      if (!wave.some((name) => name.includes("count0")))
         throw new Error("The waveform lost its original Verilog labels");
     }
     const cachedSynthesis = await page.evaluate(async () => {
@@ -144,7 +178,7 @@ async function webcuplVerilogWasmBrowserCheck(
           .getByRole("button", { name: "Simulate", exact: true })
           .click();
         await page
-          .getByText("5 vectors", { exact: true })
+          .getByText("8 vectors", { exact: true })
           .waitFor({ timeout: 120000 });
         await page.getByText("Complete", { exact: true }).waitFor();
       } finally {

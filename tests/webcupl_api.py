@@ -49,6 +49,58 @@ with tempfile.TemporaryDirectory(prefix='webcupl-api-') as temporary:
         assert request('/api/workspace', extra={'Host': 'example.org'})[0] == 403
         status, workspace = request('/api/workspace')
         assert status == 200 and len(workspace['files']) == 2
+        assert isinstance(workspace['designer'], str) and workspace['designer']
+        assert ';' not in workspace['designer']
+
+        # File > New Project and New Simulation run the native generators.
+        status, devices = request('/api/devices')
+        assert status == 200 and len(devices['devices']) == workspace['deviceCount']
+        g22v10 = next(d for d in devices['devices'] if d['name'] == 'g22v10')
+        assert g22v10['pins'] == 24 and g22v10['package'], g22v10
+        cupl = binary.parent / ('cupl.exe' if binary.suffix == '.exe' else 'cupl')
+        spec = ('name=Gate\ndevice=g22v10\nlanguage=verilog\ninput=*;a;0\ninput=*;b;1;Clock\n'
+                'output=*;q;1\npinnode=;t;0\n')
+
+        def native(*args, stdin):
+            done = subprocess.run([str(cupl), *args], input=stdin.encode(), capture_output=True,
+                                  timeout=30)
+            return done.returncode, done.stdout.decode()
+
+        prints = ['spec', 'source', 'pins', 'module', 'unnumbered']
+        status, generated = request('/api/generate', 'POST', {'requests': [
+            {'kind': 'design', 'input': spec, 'print': p} for p in prints]})
+        assert status == 200, generated
+        for p, result in zip(prints, generated['results']):
+            assert (result['status'], result['output']) == native(
+                '--new-design', '-', '--print', p, stdin=spec), (p, result)
+        assert 'input=' in generated['results'][0]['output'] and '*' not in generated['results'][0]['output']
+        status, written = request('/api/generate', 'POST', {'requests': [
+            {'kind': 'design', 'input': spec + 'file=gate\n', 'write': True}]})
+        files = {f['path']: f['text'] for f in written['results'][0]['files']}
+        assert status == 200 and sorted(files) == ['gate.pins', 'gate.v'], written
+        assert files['gate.v'] == native('--new-design', '-', stdin=spec)[1]
+        assert not (root / 'gate.v').exists()
+        design = (source / 'counter.pld').read_text(encoding='latin-1')
+        status, simulation = request('/api/generate', 'POST', {'requests': [
+            {'kind': 'simulation', 'fromPld': True, 'input': design, 'print': 'spec'},
+            {'kind': 'simulation', 'fromPld': True, 'input': design}]})
+        assert status == 200
+        signals, si = simulation['results']
+        assert signals['output'] == native('--new-simulation', '--from-pld', '-', '--print', 'spec',
+                                           stdin=design)[1]
+        assert si['output'] == native('--new-simulation', '--from-pld', '-', stdin=design)[1]
+        assert 'signal=' in signals['output'] and 'ORDER:' in si['output']
+        status, again = request('/api/generate', 'POST', {'requests': [
+            {'kind': 'simulation', 'input': signals['output']}]})
+        assert again['results'][0]['output'] == si['output']
+        status, failed = request('/api/generate', 'POST', {'requests': [
+            {'kind': 'design', 'input': 'input=*;a;bad\n'}]})
+        assert status == 200 and failed['results'][0]['status'] == 1
+        assert 'active low' in failed['results'][0]['errors']
+        for bad in ({'kind': 'design', 'input': '', 'fromPld': True}, {'kind': 'shell', 'input': ''},
+                    {'kind': 'design', 'input': '', 'print': 'si'}, {'kind': 'design'}):
+            assert request('/api/generate', 'POST', {'requests': [bad]})[0] == 400, bad
+        assert request('/api/generate', 'POST', {'requests': []})[0] == 400
         assert request('/api/file?path=../outside.pld')[0] == 404
         original = request('/api/file?path=counter.pld')[1]
         assert original['editable'] and original['encoding'] == 'UTF-8'

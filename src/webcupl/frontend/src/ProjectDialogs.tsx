@@ -1,34 +1,24 @@
 // SPDX-License-Identifier: BSD-2-Clause
 import { useEffect, useId, useRef, useState } from 'react';
-import { ArrowRight, FilePlus2, FolderPlus, LoaderCircle, Pencil, X } from 'lucide-react';
+import { Activity, ArrowRight, FilePlus2, FolderPlus, LoaderCircle, Pencil, X } from 'lucide-react';
 import './project-dialogs.css';
 
 export interface ProjectDialogProps {
-  kind: 'project' | 'file' | 'rename';
+  kind: 'file' | 'rename';
   name?: string;
-  onSubmit(name: string, language?: 'cupl' | 'verilog' | 'vhdl'): void | Promise<void>;
+  onSubmit(name: string): void | Promise<void>;
   onClose(): void;
   error?: string;
   busy?: boolean;
 }
 
 const labels = {
-  project: {
-    title: 'A new place for your ideas.',
-    eyebrow: 'NEW PROJECT',
-    label: 'Project name',
-    placeholder: 'My logic project',
-    description: 'Start a fresh workspace for your next logic design.',
-    hint: 'Your project stays on this device.',
-    submit: 'Create project',
-    icon: FolderPlus,
-  },
   file: {
     title: 'Give your next idea a file.',
     eyebrow: 'NEW SOURCE FILE',
     label: 'File name',
     placeholder: 'logic.pld',
-    description: 'Add a design, simulation vectors, or a shared include.',
+    description: 'Add a file by name: a .pld starts as an empty CUPL design.',
     hint: '.pld · .abl · .pds · .v · .sv · .vhd · .vhdl · .si · .pins · .json — folders such as logic/counter.pld work too.',
     submit: 'Create file',
     icon: FilePlus2,
@@ -56,7 +46,6 @@ export default function ProjectDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(name);
-  const [language, setLanguage] = useState<'cupl' | 'verilog' | 'vhdl'>('cupl');
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState('');
   const id = useId();
@@ -80,7 +69,7 @@ export default function ProjectDialog({
     setLocalError('');
     setSubmitting(true);
     try {
-      await onSubmit(value.trim(), language);
+      await onSubmit(value.trim());
     } catch (error) {
       setLocalError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -123,23 +112,9 @@ export default function ProjectDialog({
         <p className="project-dialog-description" id={`${id}-description`}>
           {copy.description}
         </p>
-        {kind === 'project' && (
-          <label>
-            Design language
-            <select
-              value={language}
-              onChange={(event) => setLanguage(event.target.value as 'cupl' | 'verilog' | 'vhdl')}
-              disabled={pending}
-            >
-              <option value="cupl">CUPL equations</option>
-              <option value="verilog">Verilog RTL</option>
-              <option value="vhdl">VHDL RTL</option>
-            </select>
-          </label>
-        )}
         <label htmlFor={`${id}-input`}>{copy.label}</label>
         <div className={`project-dialog-field${message ? ' has-error' : ''}`}>
-          {kind !== 'project' && <span aria-hidden="true">/</span>}
+          <span aria-hidden="true">/</span>
           <input
             id={`${id}-input`}
             ref={input}
@@ -151,7 +126,7 @@ export default function ProjectDialog({
             placeholder={copy.placeholder}
             disabled={pending}
             required
-            maxLength={kind === 'project' ? 120 : 1024}
+            maxLength={1024}
             autoComplete="off"
             spellCheck={false}
             aria-invalid={Boolean(message)}
@@ -183,6 +158,102 @@ export default function ProjectDialog({
             {pending ? <LoaderCircle size={15} className="spin" /> : <ArrowRight size={15} />}
             {copy.submit}
           </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+// File > New: the IDE's new designs, simulations and other files.
+export function NewFileChooser({
+  design,
+  onChoose,
+  onClose,
+}: {
+  // the design a new simulation is for, if any
+  design: string;
+  onChoose(choice: 'design' | 'simulation' | 'file'): void;
+  onClose(): void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
+  const choices = [
+    {
+      choice: 'design' as const,
+      icon: FolderPlus,
+      title: 'New design',
+      detail: 'The New Project wizard: header, device, pins and a generated source.',
+      disabled: false,
+    },
+    {
+      choice: 'simulation' as const,
+      icon: Activity,
+      title: 'New simulation',
+      detail: design
+        ? `A .si file with the signals of ${design}.`
+        : 'Select a design first: the wizard reads its signals.',
+      disabled: !design,
+    },
+    {
+      choice: 'file' as const,
+      icon: FilePlus2,
+      title: 'Other file',
+      detail: 'Any file by name: a source, include, pin constraints or vectors.',
+      disabled: false,
+    },
+  ];
+  return (
+    <dialog
+      className="project-dialog"
+      ref={dialog}
+      aria-labelledby={`${id}-title`}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <form method="dialog" onSubmit={(event) => event.preventDefault()}>
+        <div className="project-dialog-heading">
+          <span className="project-dialog-icon">
+            <FilePlus2 size={22} strokeWidth={1.6} />
+          </span>
+          <button
+            type="button"
+            className="project-dialog-close"
+            aria-label="Close dialog"
+            onClick={onClose}
+          >
+            <X size={17} />
+          </button>
+        </div>
+        <p className="project-dialog-eyebrow">NEW</p>
+        <h2 id={`${id}-title`}>What would you like to add?</h2>
+        <div className="new-file-choices">
+          {choices.map(({ choice, icon: Icon, title, detail, disabled }) => (
+            <button
+              key={choice}
+              type="button"
+              className="new-file-choice"
+              disabled={disabled}
+              aria-label={title}
+              onClick={() => onChoose(choice)}
+            >
+              <Icon size={18} strokeWidth={1.7} />
+              <span>
+                <strong>{title}</strong>
+                <small>{detail}</small>
+              </span>
+            </button>
+          ))}
         </div>
       </form>
     </dialog>

@@ -45,7 +45,7 @@ add_executable(webcupl server.cpp "${CMAKE_CURRENT_BINARY_DIR}/web_assets.cpp"
     ../gui/linsim/SimDocument.cpp ../gui/common/line_endings.cpp
     ../gui/common/timing_stimulus.cpp ../gui/common/timing_runner.cpp
     ../gui/common/vcd_document.cpp
-    ../gui/common/project_write.cpp
+    ../gui/common/project_write.cpp ../gui/common/user_name.cpp
     ../gui/lincupl/error_catalog.cpp ../gui/lincupl/device_library.cpp
     ../gui/lincupl/verilog_project.cpp ../shared/newdesign.c)
 # device_library.cpp reads pin roles with src/shared/newdesign.c
@@ -55,6 +55,10 @@ set_target_properties(webcupl PROPERTIES AUTOMOC ON)
 target_compile_definitions(webcupl PRIVATE QT_NO_KEYWORDS)
 target_compile_options(webcupl PRIVATE ${_cli_warn_flags})
 target_link_libraries(webcupl PRIVATE Qt6::Core Qt6::Network Qt6::Gui)
+if(WIN32)
+    # the account's display name for the designer of new designs (user_name.cpp)
+    target_link_libraries(webcupl PRIVATE secur32 netapi32)
+endif()
 add_dependencies(webcupl cupl csim jedcompare xc95fit ${LINCUPL_MACHFITR_PROGRAMS}
     ${LINCUPL_FIT150X_PROGRAMS} lincupl_data)
 if(TARGET lincupl_icarus)
@@ -127,3 +131,6 @@ add_test(NAME webcupl_site COMMAND "${Python3_EXECUTABLE}"
 add_test(NAME webcupl_vectors COMMAND "${WEB_CUPL_NODE}" --experimental-strip-types
     "${CMAKE_SOURCE_DIR}/tests/webcupl_vectors.ts" "$<TARGET_FILE_DIR:cupl>")
 set_tests_properties(webcupl_vectors PROPERTIES TIMEOUT 60)
+add_test(NAME webcupl_new_design COMMAND "${WEB_CUPL_NODE}" --experimental-strip-types
+    "${CMAKE_SOURCE_DIR}/tests/webcupl_new_design.ts" "$<TARGET_FILE_DIR:cupl>")
+set_tests_properties(webcupl_new_design PROPERTIES TIMEOUT 60)

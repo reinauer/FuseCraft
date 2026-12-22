@@ -12,6 +12,8 @@ export interface Workspace {
   version: string;
   library: string;
   deviceCount?: number;
+  // The account's name for the Designer field of new designs, if known.
+  designer?: string;
 }
 export interface ProjectDocument {
   text: string;
@@ -75,12 +77,37 @@ export interface ProjectStorage {
   create(path: string, text: string): Promise<ProjectDocument>;
   rename(path: string, newPath: string, revision: string): Promise<{ revision: string }>;
 }
+// A run of cupl --new-design (kind design) or --new-simulation: input is the
+// spec, or with fromPld the text of a design. print chooses what it prints;
+// write returns the files --output-dir would write.
+export interface GeneratorRequest {
+  kind: 'design' | 'simulation';
+  input: string;
+  fromPld?: boolean;
+  print?: 'source' | 'pins' | 'spec' | 'module' | 'unnumbered' | 'si';
+  write?: boolean;
+}
+export interface GeneratorResult {
+  status: number;
+  output: string;
+  errors: string;
+  files: { path: string; text: string }[];
+}
+export interface DeviceSummary {
+  name: string;
+  pins: number;
+  package: string;
+  fuses: number;
+  terms: number;
+}
 export interface ToolRunner {
   status(): Promise<Job>;
   run(source: string, action: ToolAction, options?: ToolOptions): Promise<Job>;
   stop(): Promise<Job>;
   design(path: string): Promise<Design>;
   waveform(path: string): Promise<WaveData>;
+  generate(requests: GeneratorRequest[]): Promise<GeneratorResult[]>;
+  devices(): Promise<DeviceSummary[]>;
 }
 export interface WorkspaceBackend {
   files: ProjectStorage;
