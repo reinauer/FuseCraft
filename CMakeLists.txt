@@ -712,11 +712,11 @@ endif()
 # them, and installed there. The Mac app keeps them in Contents/Resources
 # (tools/macos-package.py).
 set(_third_party_notices
-    "third_party/espresso/COPYRIGHT=espresso-COPYRIGHT"
-    "third_party/prjcombine/LICENSE-0BSD.txt=prjcombine-LICENSE"
-    "third_party/re4k/LICENSE-MIT.txt=re4k-LICENSE")
+    "third_party/espresso/COPYRIGHT=espresso-COPYRIGHT.txt"
+    "third_party/prjcombine/LICENSE-0BSD.txt=prjcombine-LICENSE.txt"
+    "third_party/re4k/LICENSE-MIT.txt=re4k-LICENSE.txt")
 if(LINCUPL_BUILD_MACHFITR)
-    list(APPEND _third_party_notices "third_party/openmachxl/LICENSE=openmachxl-LICENSE")
+    list(APPEND _third_party_notices "third_party/openmachxl/LICENSE=openmachxl-LICENSE.txt")
 endif()
 set(_third_party_notice_files)
 foreach(_notice IN LISTS _third_party_notices)

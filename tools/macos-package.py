@@ -350,8 +350,8 @@ def verify(app):
                      "licenses/Icarus/source-manifest.json", "licenses/Icarus/licenses/COPYING",
                      "licenses/Yosys/LICENSES.txt", "licenses/Yosys/source-manifest.json",
                      "licenses/GHDL/source-manifest.json", "licenses/GHDL/COPYING.RUNTIME",
-                     "LICENSE", "espresso-COPYRIGHT", "openmachxl-LICENSE", "prjcombine-LICENSE",
-                     "re4k-LICENSE"):
+                     "LICENSE", "espresso-COPYRIGHT.txt", "openmachxl-LICENSE.txt", "prjcombine-LICENSE.txt",
+                     "re4k-LICENSE.txt"):
         if not (contents / "Resources" / resource).is_file():
             raise RuntimeError(f"Missing resource: {resource}")
     vendor = vendor_data.find(contents)
@@ -369,8 +369,8 @@ def verify(app):
             raise RuntimeError("Sparkle needs an https SUFeedURL and SUPublicEDKey in Info.plist")
         if (contents / "Frameworks" / SPARKLE / "Versions/B/XPCServices").exists():
             raise RuntimeError("The direct-download app must not carry Sparkle's XPC services")
-        if not (contents / "Resources/licenses/Sparkle/LICENSE").is_file():
-            raise RuntimeError("Missing resource: licenses/Sparkle/LICENSE")
+        if not (contents / "Resources/licenses/Sparkle/LICENSE.txt").is_file():
+            raise RuntimeError("Missing resource: licenses/Sparkle/LICENSE.txt")
     run("codesign", "--verify", "--deep", "--strict", app)
     verify_sandbox(app, info, binaries)
     print(f"Verified {len(binaries)} Mach-O files: universal, macOS {info['LSMinimumSystemVersion']}, self-contained")
@@ -528,10 +528,10 @@ def bundle(args):
     (vhdl_runtime / "sources").symlink_to(os.path.relpath(vhdl_notices, vhdl_runtime), target_is_directory=True)
     shutil.copy2(ROOT / "packaging/macos/LinCUPL.icns", resources)
     shutil.copy2(ROOT / "LICENSE", resources / "LICENSE")
-    shutil.copy2(ROOT / "third_party/espresso/COPYRIGHT", resources / "espresso-COPYRIGHT")
-    shutil.copy2(ROOT / "third_party/openmachxl/LICENSE", resources / "openmachxl-LICENSE")
-    shutil.copy2(ROOT / "third_party/prjcombine/LICENSE-0BSD.txt", resources / "prjcombine-LICENSE")
-    shutil.copy2(ROOT / "third_party/re4k/LICENSE-MIT.txt", resources / "re4k-LICENSE")
+    shutil.copy2(ROOT / "third_party/espresso/COPYRIGHT", resources / "espresso-COPYRIGHT.txt")
+    shutil.copy2(ROOT / "third_party/openmachxl/LICENSE", resources / "openmachxl-LICENSE.txt")
+    shutil.copy2(ROOT / "third_party/prjcombine/LICENSE-0BSD.txt", resources / "prjcombine-LICENSE.txt")
+    shutil.copy2(ROOT / "third_party/re4k/LICENSE-MIT.txt", resources / "re4k-LICENSE.txt")
     qt_licenses(prefix, resources / "licenses/Qt")
     shutil.copy2(ROOT / "doc/macos.md", resources / "MACOS.md")
     if args.distribution == "direct":
@@ -562,7 +562,7 @@ def bundle(args):
             raise ValueError(f"Sparkle's license is missing: {sparkle_license} "
                              "(extract LICENSE from the Sparkle release archive)")
         (resources / "licenses/Sparkle").mkdir(parents=True)
-        shutil.copy2(sparkle_license, resources / "licenses/Sparkle/LICENSE")
+        shutil.copy2(sparkle_license, resources / "licenses/Sparkle/LICENSE.txt")
         shutil.copytree(args.sparkle, frameworks / SPARKLE, symlinks=True,
                         ignore=shutil.ignore_patterns("Headers", "PrivateHeaders", "Modules",
                                                       "XPCServices", "_CodeSignature"))

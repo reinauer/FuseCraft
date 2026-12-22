@@ -57,7 +57,7 @@ Copy-Item README.md, LICENSE, wincupl-extract-data $package
 Copy-Item doc/windows.md "$package/WINDOWS.md"
 # The notices of the code and data compiled into the programs come with the
 # installation (share/lincupl/licenses); the About dialogs link to them.
-foreach ($notice in 'espresso-COPYRIGHT', 'openmachxl-LICENSE', 'prjcombine-LICENSE', 're4k-LICENSE') {
+foreach ($notice in 'espresso-COPYRIGHT.txt', 'openmachxl-LICENSE.txt', 'prjcombine-LICENSE.txt', 're4k-LICENSE.txt') {
     if (!(Test-Path "$package/share/lincupl/licenses/$notice")) {
         throw "Missing third-party notice: share/lincupl/licenses/$notice"
     }
@@ -69,6 +69,8 @@ if (!(Test-Path "$package/share/lincupl/yosys/sources/LICENSES.txt")) {
     throw 'Missing Yosys notices'
 }
 New-Item -ItemType Directory -Force "$package/licenses", dist | Out-Null
+# A copy at the top of the zip, where people who unpack it look.
+Copy-Item "$package/share/lincupl/licenses/*.txt" "$package/licenses/"
 python cmake/qt-notices.py "$env:RUNNER_TEMP/QtSources" "$package/licenses/Qt"
 if (!(Get-ChildItem -Recurse -File "$package/licenses/Qt" -Filter 'LGPL-3.0-only.txt' |
       Where-Object { $_.FullName -match '[\\/]qtbase[\\/]' })) {

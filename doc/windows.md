@@ -30,5 +30,6 @@ ctest --test-dir build -C Release --output-on-failure
 Qt is dynamically linked. Its license texts are in `licenses/Qt`; the
 matching Qt source is available from <https://download.qt.io/archive/qt/>.
 The notices of the code and data compiled into LinCUPL's programs
-(Espresso, OpenMACHXL, Project Combine, RE4k) are in `share\lincupl\licenses`;
+(Espresso, OpenMACHXL, Project Combine, RE4k) are in `licenses` at the top
+of the zip and in `share\lincupl\licenses`;
 Help > About lists all third-party components with links to their notices.
