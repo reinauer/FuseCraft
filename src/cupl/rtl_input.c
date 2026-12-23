@@ -560,7 +560,7 @@ static int preprocess_vhdl(const struct cupl_options *opt, const char *output)
     VHDL_ARG("--work=", work, 1);
     VHDL_ARG("", "--out=verilog", 0);
     VHDL_ARG("-o=", output, 0);
-    VHDL_ARG("--lincupl-ports=", metadata, 0);
+    VHDL_ARG("--fusecraft-ports=", metadata, 0);
     for (unsigned i = 0; i < opt->vhdl_generic_count; i++)
         VHDL_ARG("-g", opt->vhdl_generics[i], 0);
     for (unsigned i = 0; i < opt->vhdl_library_count; i++) {

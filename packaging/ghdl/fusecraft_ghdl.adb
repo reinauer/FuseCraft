@@ -4,15 +4,15 @@ with Ghdlmain;
 with Ghdllocal;
 with Ghdlprint;
 with Ghdlsynth;
-with Lincupl_Analysis;
+with Fusecraft_Analysis;
 
-procedure Lincupl_Ghdl is
+procedure Fusecraft_Ghdl is
 begin
    Ghdlmain.Version_String := new String'("analysis and synthesis");
-   Lincupl_Analysis.Register;
+   Fusecraft_Analysis.Register;
    Ghdlsynth.Register_Commands;
    Ghdllocal.Register_Commands;
    Ghdlprint.Register_Commands;
    Ghdlmain.Register_Commands;
    Ghdlmain.Main;
-end Lincupl_Ghdl;
+end Fusecraft_Ghdl;

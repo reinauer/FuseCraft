@@ -147,15 +147,15 @@ export async function preprocessVhdl(files, source, project, onOutput, runner) {
   const primary = source.slice(prefix.length);
   const sourcePath = (path) => "/project/" + prefix + path;
   const work = project.workLibrary.toLowerCase();
-  const output = "/lincupl-vhdl.v",
-    metadata = "/lincupl-vhdl.ports";
+  const output = "/fusecraft-vhdl.v",
+    metadata = "/fusecraft-vhdl.ports";
   const args = [
     "--synth",
     `--std=${project.vhdlStandard}`,
     `--work=${work}`,
     "--out=verilog",
     `-o=${output}`,
-    `--lincupl-ports=${metadata}`,
+    `--fusecraft-ports=${metadata}`,
     ...Object.entries(project.generics).map(
       ([name, value]) => `-g${name}=${value}`,
     ),

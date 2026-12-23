@@ -77,7 +77,7 @@ def main():
     run("cmake", "--build", build, "--parallel", args.jobs, env=env)
     run("cmake", "--install", build, env=env)
     metadata = dict(CONFIG, source_url=url)
-    (prefix / "lincupl-qt.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    (prefix / "fusecraft-qt.json").write_text(json.dumps(metadata, indent=2) + "\n")
     run("python3", ROOT / "cmake/qt-notices.py", source, prefix / "licenses")
     # Ship the matching source and the complete adjustment/build recipe.
     source_delivery = prefix / "licenses/source"

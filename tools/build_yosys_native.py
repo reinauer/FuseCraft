@@ -87,7 +87,7 @@ def verify_dependencies(prefix, metadata):
 
 def smoke_test(prefix):
     suffix = '.exe' if (prefix / 'bin/yosys.exe').is_file() else ''
-    with tempfile.TemporaryDirectory(prefix='lincupl yosys ') as directory:
+    with tempfile.TemporaryDirectory(prefix='fusecraft yosys ') as directory:
         root = Path(directory)
         runtime = root / "relocated runtime's $tools"
         shutil.copytree(prefix / 'bin', runtime / 'bin')
@@ -111,12 +111,12 @@ def validate_prefix(prefix):
     if not any(prefix.iterdir()):
         return
     try:
-        metadata = json.loads((prefix / 'lincupl-yosys.json').read_text())
+        metadata = json.loads((prefix / 'fusecraft-yosys.json').read_text())
     except (OSError, ValueError):
         metadata = {}
     if not isinstance(metadata, dict) or not all(
             key in metadata for key in ('version', 'commit', 'target')):
-        raise RuntimeError(f'Refusing nonempty prefix without a LinCUPL Yosys runtime: {prefix}')
+        raise RuntimeError(f'Refusing nonempty prefix without a FuseCraft Yosys runtime: {prefix}')
 
 
 def publish_runtime(runtime, prefix):
@@ -126,7 +126,7 @@ def publish_runtime(runtime, prefix):
     prefix.mkdir(parents=True, exist_ok=True)
     for name in ('bin', 'share/yosys', 'sources'):
         shutil.copytree(runtime / name, prefix / name, dirs_exist_ok=True)
-    shutil.copy2(runtime / 'lincupl-yosys.json', prefix / 'lincupl-yosys.json')
+    shutil.copy2(runtime / 'fusecraft-yosys.json', prefix / 'fusecraft-yosys.json')
 
 
 def macos_parser_options(prefixes=(Path('/opt/homebrew'), Path('/usr/local'))):
@@ -207,7 +207,7 @@ def build_runtime(args, work, stage, runtime):
         'macos_deployment_target': args.macos_deployment_target,
         'macos_architectures': args.macos_architectures,
     }
-    (runtime / 'lincupl-yosys.json').write_text(json.dumps(metadata, indent=2) + '\n')
+    (runtime / 'fusecraft-yosys.json').write_text(json.dumps(metadata, indent=2) + '\n')
     verify_dependencies(runtime, metadata)
     smoke_test(runtime)
 
@@ -224,7 +224,7 @@ def main():
     args = parser.parse_args()
     if args.test_prefix:
         prefix = args.test_prefix.resolve()
-        verify_dependencies(prefix, json.loads((prefix / 'lincupl-yosys.json').read_text()))
+        verify_dependencies(prefix, json.loads((prefix / 'fusecraft-yosys.json').read_text()))
         smoke_test(prefix)
         return
     if args.jobs < 1:

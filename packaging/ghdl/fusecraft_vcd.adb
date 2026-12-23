@@ -33,7 +33,7 @@ with Grt.Options;
 with Grt.Errors;
 with Grt.Fcvt;
 
-package body Lincupl_Vcd is
+package body Fusecraft_Vcd is
    Filename : String_Access;
    Output : FILEs := NULL_Stream;
 
@@ -754,4 +754,4 @@ package body Lincupl_Vcd is
    begin
       Register_Hooks (Vcd_Hooks'Access);
    end Register;
-end Lincupl_Vcd;
+end Fusecraft_Vcd;

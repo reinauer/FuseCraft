@@ -24,7 +24,7 @@ GCC_SHA256 = 'a7b39bc69cbf9e25826c5a60ab26477001f7c08d85cec04bc0e29cabed6f3cc9'
 GCC_UNITS = '''gnat a-chahan a-chlat1 a-strmap a-stmaco a-strsea a-strunb__shared
 s-bitops s-bytswa s-imglli s-vs_lli s-vallli s-valllli s-vallllu s-valllf
 g-sechas g-sehash g-sha1 g-bytswa g-hesora i-c i-cstrea s-crtl'''.split()
-IMAGE = 'lincupl-ghdl-wasm:6.1.0'
+IMAGE = 'fusecraft-ghdl-wasm:6.1.0'
 ADAPTERS = ROOT / 'packaging/ghdl/wasm'
 
 
@@ -52,7 +52,7 @@ def replace_checked(text, before, after):
 
 
 def ghdl_text(name, text):
-    if name == 'lincupl_ghdl.adb':
+    if name == 'fusecraft_ghdl.adb':
         text = replace_checked(text, 'with Ghdlprint;\n', '')
         text = replace_checked(text, '   Ghdlprint.Register_Commands;\n', '')
         text = 'with System.Init;\nwith System.Standard_Library;\n' + text
@@ -147,7 +147,7 @@ def prepare(work):
     write(flattened / 'default_paths.ads', paths)
     version = (source / 'src/version.in').read_text()
     for name, value in {'VER': VERSION, 'REF': 'v' + VERSION, 'HASH': COMMIT,
-                        'DESC': 'LinCUPL browser synthesis'}.items():
+                        'DESC': 'FuseCraft browser synthesis'}.items():
         version = version.replace('@' + name + '@', value)
     write(flattened / 'version.ads', version)
     write(flattened / 'ghdlsynth_maybe.ads', 'with Ghdlsynth;\npackage Ghdlsynth_Maybe renames Ghdlsynth;\n')
@@ -162,7 +162,7 @@ def prepare(work):
  for Runtime ("Ada") use "{work / 'runtime'}";
  for Source_Dirs use ("source", "runtime/adainclude");
  for Object_Dir use "objects";
- for Main use ("lincupl_ghdl.adb");
+ for Main use ("fusecraft_ghdl.adb");
  package Compiler is
   for Default_Switches ("Ada") use
    ("--target=wasm32", "-O1", "-gnat12", "-gnatg", "-gnatyN", "-gnatws");
@@ -181,7 +181,7 @@ def compile_and_link(work, output, source, toolchain, libraries, jobs):
     bind = run('llvm-gnatbind', '-n', '-Lghdlwasm_', '--RTS=' + str(work / 'runtime'),
                '-aO' + str(objects), '-aI' + str(work / 'runtime/adainclude'),
                '-aI' + str(work / 'source'), '-o', 'b_ghdlwasm.adb', '-O',
-               'lincupl_ghdl.ali', cwd=objects, env=env, capture_output=True, text=True)
+               'fusecraft_ghdl.ali', cwd=objects, env=env, capture_output=True, text=True)
     linked = [line.strip() for line in bind.stdout.splitlines() if line.strip().endswith('.o')]
     if not linked:
         raise RuntimeError('GNAT binder did not supply the synthesis object list')
@@ -197,7 +197,7 @@ def compile_and_link(work, output, source, toolchain, libraries, jobs):
         '-sMAXIMUM_MEMORY=2147483648', '-sTOTAL_STACK=16777216',
         '-sEXIT_RUNTIME=1', '-sINVOKE_RUN=0', '-sNODEJS_CATCH_EXIT=0',
         '-sNODEJS_CATCH_REJECTION=0',
-        '-sEXPORTED_FUNCTIONS=["_lincupl_ghdl_run","_malloc","_free"]',
+        '-sEXPORTED_FUNCTIONS=["_fusecraft_ghdl_run","_malloc","_free"]',
         '-sEXPORTED_RUNTIME_METHODS=["FS"]', '-sFORCE_FILESYSTEM=1',
         '--preload-file', str(libraries) + '@/opt/ghdl/lib/ghdl',
         '-o', output / 'ghdl-core.js', cwd=objects, env=env)
@@ -217,7 +217,7 @@ if (typeof process === 'object' && process.versions?.node) {
 
 def library_prefix(work, requested, jobs):
     prefix = requested or ROOT / 'build/ghdl-native/install'
-    metadata = prefix / 'lincupl-ghdl.json'
+    metadata = prefix / 'fusecraft-ghdl.json'
     if not metadata.is_file() or json.loads(metadata.read_text()).get('commit') != COMMIT:
         prefix = work / 'native'
         run(sys.executable, ROOT / 'tools/build_ghdl_native.py', '--work', work / 'native-build',
@@ -278,7 +278,7 @@ def main():
         # matching prebuilt catalogs when present; otherwise the container
         # builds them with its own pinned prerequisites.
         prefix = (args.native_prefix or ROOT / 'build/ghdl-native/install').resolve()
-        metadata = prefix / 'lincupl-ghdl.json'
+        metadata = prefix / 'fusecraft-ghdl.json'
         reuse = metadata.is_file() and json.loads(metadata.read_text()).get('commit') == COMMIT
         run('docker', 'build', '--platform', 'linux/amd64', '-t', IMAGE,
             '-f', ROOT / 'packaging/ghdl/wasm.Dockerfile', ROOT / 'packaging/ghdl')
@@ -295,9 +295,9 @@ def main():
     prefix = library_prefix(work, args.native_prefix, args.jobs)
     compile_and_link(work, output, source, toolchain, prefix / 'lib/ghdl', args.jobs)
     changes = ['packaging/ghdl/ports.patch', 'packaging/ghdl/names.patch',
-               'packaging/ghdl/lincupl_ports.ads',
-               'packaging/ghdl/lincupl_ports.adb', 'packaging/ghdl/lincupl_analysis.ads',
-               'packaging/ghdl/lincupl_analysis.adb', 'packaging/ghdl/lincupl_ghdl.adb',
+               'packaging/ghdl/fusecraft_ports.ads',
+               'packaging/ghdl/fusecraft_ports.adb', 'packaging/ghdl/fusecraft_analysis.ads',
+               'packaging/ghdl/fusecraft_analysis.adb', 'packaging/ghdl/fusecraft_ghdl.adb',
                'packaging/ghdl/wasm/', 'tools/build_ghdl_wasm.py']
     bundle_sources(source, archive, output / 'sources', changes, work / 'runtime/adainclude',
                    emscripten_notices())

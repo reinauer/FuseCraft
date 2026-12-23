@@ -2,8 +2,8 @@
 set(FUSECRAFT_ICARUS_PREFIX "" CACHE PATH "Bundled native Icarus installation prefix")
 if(FUSECRAFT_ICARUS_PREFIX)
     foreach(_required IN ITEMS bin/iverilog${CMAKE_EXECUTABLE_SUFFIX}
-            bin/vvp${CMAKE_EXECUTABLE_SUFFIX} lincupl-icarus.json
-            share/lincupl/icarus-sources/iverilog-v13_0-sources.tar.gz)
+            bin/vvp${CMAKE_EXECUTABLE_SUFFIX} fusecraft-icarus.json
+            share/fusecraft/icarus-sources/iverilog-v13_0-sources.tar.gz)
         if(NOT EXISTS "${FUSECRAFT_ICARUS_PREFIX}/${_required}")
             message(FATAL_ERROR "Incomplete Icarus bundle: ${FUSECRAFT_ICARUS_PREFIX}/${_required}")
         endif()

@@ -8,36 +8,36 @@ package body Filesystem is
    use type Interfaces.Integer_64;
 
    function C_Open (Name : System.Address; Writing : Integer) return Integer;
-   pragma Import (C, C_Open, "lincupl_fs_open");
+   pragma Import (C, C_Open, "fusecraft_fs_open");
    function C_Close (Fd : Integer) return Integer;
-   pragma Import (C, C_Close, "lincupl_fs_close");
+   pragma Import (C, C_Close, "fusecraft_fs_close");
    function C_Length (Fd : Integer) return Integer;
-   pragma Import (C, C_Length, "lincupl_fs_length");
+   pragma Import (C, C_Length, "fusecraft_fs_length");
    function C_Read
      (Fd : Integer; Buffer : System.Address; Length : Natural) return Integer;
-   pragma Import (C, C_Read, "lincupl_fs_read");
+   pragma Import (C, C_Read, "fusecraft_fs_read");
    function C_Write
      (Fd : Integer; Buffer : System.Address; Length : Natural) return Integer;
-   pragma Import (C, C_Write, "lincupl_fs_write");
+   pragma Import (C, C_Write, "fusecraft_fs_write");
    function C_Kind (Name : System.Address; Kind : Integer) return Integer;
-   pragma Import (C, C_Kind, "lincupl_fs_kind");
+   pragma Import (C, C_Kind, "fusecraft_fs_kind");
    function C_Mtime (Name : System.Address) return Interfaces.Integer_64;
-   pragma Import (C, C_Mtime, "lincupl_fs_mtime");
+   pragma Import (C, C_Mtime, "fusecraft_fs_mtime");
    function C_Getcwd return Thin_String_Ptr;
-   pragma Import (C, C_Getcwd, "lincupl_fs_getcwd");
+   pragma Import (C, C_Getcwd, "fusecraft_fs_getcwd");
    procedure C_Free (Value : Thin_String_Ptr);
-   pragma Import (C, C_Free, "lincupl_fs_free");
+   pragma Import (C, C_Free, "fusecraft_fs_free");
    function C_Delete (Name : System.Address) return Integer;
-   pragma Import (C, C_Delete, "lincupl_fs_delete");
+   pragma Import (C, C_Delete, "fusecraft_fs_delete");
    function C_Rename (Before, After : System.Address) return Integer;
-   pragma Import (C, C_Rename, "lincupl_fs_rename");
+   pragma Import (C, C_Rename, "fusecraft_fs_rename");
    function C_Now
      (Year, Month, Day, Seconds, Milliseconds : out Integer) return Integer;
-   pragma Import (C, C_Now, "lincupl_fs_now");
+   pragma Import (C, C_Now, "fusecraft_fs_now");
    function C_Getenv (Name : System.Address) return Thin_String_Ptr;
    pragma Import (C, C_Getenv, "getenv");
    function C_Locate (Name : System.Address) return Thin_String_Ptr;
-   pragma Import (C, C_Locate, "lincupl_fs_locate");
+   pragma Import (C, C_Locate, "fusecraft_fs_locate");
    function Strlen (Value : Thin_String_Ptr) return Natural;
    pragma Import (C, Strlen, "strlen");
 

@@ -12,29 +12,29 @@
 static int saved_argc, saved_status;
 static char **saved_argv;
 extern void ghdlwasm_init(void);
-extern void _ada_lincupl_ghdl(void *static_link);
+extern void _ada_fusecraft_ghdl(void *static_link);
 
-int lincupl_arg_count(void) { return saved_argc - 1; }
-int lincupl_arg_length(int index) { return (int)strlen(saved_argv[index]); }
-void lincupl_arg_copy(int index, char *buffer) {
+int fusecraft_arg_count(void) { return saved_argc - 1; }
+int fusecraft_arg_length(int index) { return (int)strlen(saved_argv[index]); }
+void fusecraft_arg_copy(int index, char *buffer) {
     memcpy(buffer, saved_argv[index], strlen(saved_argv[index]));
 }
-void lincupl_exit_status(int status) { saved_status = status; }
-int lincupl_ghdl_run(int argc, char **argv) {
+void fusecraft_exit_status(int status) { saved_status = status; }
+int fusecraft_ghdl_run(int argc, char **argv) {
     saved_argc = argc;
     saved_argv = argv;
     saved_status = 0;
     ghdlwasm_init();
-    _ada_lincupl_ghdl(NULL);
+    _ada_fusecraft_ghdl(NULL);
     fflush(NULL);
     return saved_status;
 }
 
 static char cwd[PATH_MAX];
-int lincupl_cwd_length(void) {
+int fusecraft_cwd_length(void) {
     return getcwd(cwd, sizeof(cwd)) ? (int)strlen(cwd) : -1;
 }
-void lincupl_cwd_copy(char *buffer) { memcpy(buffer, cwd, strlen(cwd)); }
+void fusecraft_cwd_copy(char *buffer) { memcpy(buffer, cwd, strlen(cwd)); }
 
 struct directory_search {
     DIR *directory;
@@ -42,7 +42,7 @@ struct directory_search {
     const char *name;
     int mask;
 };
-void *lincupl_dir_open(const char *path, const char *pattern, int mask) {
+void *fusecraft_dir_open(const char *path, const char *pattern, int mask) {
     struct directory_search *search = calloc(1, sizeof(*search));
     if (!search) return NULL;
     search->directory = opendir(path);
@@ -56,7 +56,7 @@ void *lincupl_dir_open(const char *path, const char *pattern, int mask) {
     }
     return search;
 }
-int lincupl_dir_next(struct directory_search *search) {
+int fusecraft_dir_next(struct directory_search *search) {
     struct dirent *entry;
     for (;;) {
         errno = 0;
@@ -77,10 +77,10 @@ int lincupl_dir_next(struct directory_search *search) {
         return (int)strlen(search->name);
     }
 }
-void lincupl_dir_copy(struct directory_search *search, char *buffer) {
+void fusecraft_dir_copy(struct directory_search *search, char *buffer) {
     memcpy(buffer, search->name, strlen(search->name));
 }
-void lincupl_dir_close(struct directory_search *search) {
+void fusecraft_dir_close(struct directory_search *search) {
     closedir(search->directory);
     free(search->path); free(search->pattern); free(search);
 }

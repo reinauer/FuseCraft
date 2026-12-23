@@ -8,7 +8,7 @@ with Vhdl.Nodes; use Vhdl.Nodes;
 with Elab.Vhdl_Context; use Elab.Vhdl_Context;
 with Elab.Vhdl_Objtypes; use Elab.Vhdl_Objtypes;
 
-package body Lincupl_Ports is
+package body Fusecraft_Ports is
    function Basic_Identifier (Name : String) return Boolean is
    begin
       if Name'Length = 0 or else Name (Name'First) not in 'a' .. 'z'
@@ -120,4 +120,4 @@ package body Lincupl_Ports is
       Close;
       Success := True;
    end Write;
-end Lincupl_Ports;
+end Fusecraft_Ports;

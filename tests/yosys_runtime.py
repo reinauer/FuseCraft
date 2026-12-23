@@ -48,7 +48,7 @@ class RuntimeInstallation(unittest.TestCase):
             metadata = {'version': 'test', 'commit': 'test', 'target': 'test'}
             for base in (runtime, prefix):
                 base.mkdir()
-                (base / 'lincupl-yosys.json').write_text(json.dumps(metadata))
+                (base / 'fusecraft-yosys.json').write_text(json.dumps(metadata))
             for name in ('bin/yosys', 'share/yosys/simlib.v', 'sources/LICENSES.txt'):
                 path = runtime / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -68,7 +68,7 @@ class RuntimeInstallation(unittest.TestCase):
             prefix = Path(directory)
             for record in ('[]', 'null', '{}', 'invalid'):
                 with self.subTest(record=record):
-                    (prefix / 'lincupl-yosys.json').write_text(record)
+                    (prefix / 'fusecraft-yosys.json').write_text(record)
                     with self.assertRaisesRegex(RuntimeError, 'Refusing nonempty prefix'):
                         builder.validate_prefix(prefix)
 

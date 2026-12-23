@@ -78,16 +78,16 @@ def main():
     for name, (directory, variables) in specs.items():
         folder = build / directory
         (folder / 'dep').mkdir(exist_ok=True)
-        helper = folder / 'lincupl-wasm.mk'
-        text = f'lincupl-objects: {variables}\n\t@printf "%s\\n" $(sort {variables}) > lincupl-objects.txt\n'
+        helper = folder / 'fusecraft-wasm.mk'
+        text = f'fusecraft-objects: {variables}\n\t@printf "%s\\n" $(sort {variables}) > fusecraft-objects.txt\n'
         if name == 'vpi':
             for obj, symbol in [('sys_table.o', 'system'), ('v2005_math.o', 'v2005'),
                                 ('v2009_table.o', 'v2009'), ('va_math.o', 'va')]:
-                text += f'{obj}: CPPFLAGS += -Dvlog_startup_routines=lincupl_{symbol}_startup\n'
+                text += f'{obj}: CPPFLAGS += -Dvlog_startup_routines=fusecraft_{symbol}_startup\n'
         helper.write_text(text)
         run(['make', '-f', 'Makefile', '-f', helper.name, f'-j{args.jobs}',
-             'lincupl-objects'], folder, env)
-        objects[name] = [folder / obj for obj in (folder / 'lincupl-objects.txt').read_text().split()]
+             'fusecraft-objects'], folder, env)
+        objects[name] = [folder / obj for obj in (folder / 'fusecraft-objects.txt').read_text().split()]
 
     flags = ['-O2', '-fexceptions', '-sMODULARIZE=1', '-sEXPORT_ES6=1',
              '-sENVIRONMENT=web,worker,node', '-sINVOKE_RUN=0', '-sEXIT_RUNTIME=1',

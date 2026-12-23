@@ -70,7 +70,7 @@ def bundle_sources(source: Path, destination: Path, recipe_paths=(), patch_paths
         for path in recipes + patches:
             path = path.resolve()
             relative = path.relative_to(ROOT) if path.is_relative_to(ROOT) else Path(path.name)
-            output.add(path, arcname=f"{top}/lincupl/{relative}")
+            output.add(path, arcname=f"{top}/fusecraft/{relative}")
             materials[str(relative)] = hashlib.sha256(path.read_bytes()).hexdigest()
     license_dir = destination / "licenses"
     license_dir.mkdir(exist_ok=True)

@@ -14,7 +14,7 @@
  with Synth.Disp_Vhdl;
  with Synth.Vhdl_Foreign;
  with Synth.Vhdl_Insts;
-+with Lincupl_Ports;
++with Fusecraft_Ports;
  
  package body Ghdlsynth is
     function Decode_Command (Cmd : Command_Synth; Name : String)
@@ -22,10 +22,10 @@
           Cmd.Disp_Inline := False;
        elsif Option = "--disp-noid" then
           Cmd.Disp_Id := False;
-+      elsif Option'Length > 16
-+        and then Option (1 .. 16) = "--lincupl-ports="
++      elsif Option'Length > 18
++        and then Option (1 .. 18) = "--fusecraft-ports="
 +      then
-+         Cmd.Port_File := new String'(Option (17 .. Option'Last));
++         Cmd.Port_File := new String'(Option (19 .. Option'Last));
        elsif Option'Length > 3 and then Option (1 .. 3) = "-o=" then
           Cmd.Ofile := new String'(Option (4 .. Option'Last));
        elsif Option'Length > 6 and then Option (1 .. 6) = "--out=" then
@@ -39,7 +39,7 @@
 +              ("port metadata requires a VHDL top entity");
 +            Success := False;
 +         else
-+            Lincupl_Ports.Write
++            Fusecraft_Ports.Write
 +              (Vhdl.Utils.Get_Entity_From_Configuration (Config),
 +               Inst, Cmd.Port_File, Success);
 +         end if;
