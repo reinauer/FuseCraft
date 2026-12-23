@@ -1,5 +1,4 @@
 #include "WaveformWindow.h"
-#include "../common/environment.h"
 #include "../common/project_access.h"
 #include "../common/user_name.h"
 #include "WaveformDialogs.h"
@@ -356,7 +355,7 @@ QString WaveformWindow::findCliBinary(const QString &toolName) {
 
 QStringList WaveformWindow::discoverLibraryCandidates() {
     QStringList dirs;
-    const QString envShare = fusecraftEnvironment("FUSECRAFT_SHARE");
+    const QString envShare = qEnvironmentVariable("FUSECRAFT_SHARE");
     if (!envShare.isEmpty()) dirs.append(envShare);
 
     const QString appDir = QCoreApplication::applicationDirPath();

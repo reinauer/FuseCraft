@@ -12,8 +12,9 @@ comes with an IDE and a waveform editor.
 FuseCraft was called LinCUPL up to version 2.1. Version 3.0 renamed the
 application, its packages, its install folders and its environment
 variables; the command-line tools (`cupl`, `csim`, `jedsim`, ...) and file
-formats keep their names. Old `LINCUPL_*` variables, `share/lincupl` folders
-and settings still work for now; see [Renamed from LinCUPL](#renamed-from-lincupl).
+formats keep their names. Set `FUSECRAFT_*` instead of `LINCUPL_*` variables;
+`share/lincupl` folders and LinCUPL's settings are still found; see
+[Renamed from LinCUPL](#renamed-from-lincupl).
 
 Verilog, SystemVerilog and VHDL projects use the same device mapper, including
 small GAL16V8, GAL20V8 and GAL22V10 designs, ATF150x and XC9500XL CPLDs.
@@ -299,9 +300,9 @@ FuseCraft 3.0 is the release after LinCUPL 2.1. What changed:
   `lincupl` command any more. The command-line tools keep their names.
 - Data is installed in `share/fusecraft` instead of `share/lincupl`.
   The tools still find the data of an older `share/lincupl` installation.
-- Environment variables are called `FUSECRAFT_*`. The old `LINCUPL_*` names
-  are still read, with a warning, when the new one is not set; they will be
-  dropped in 4.0. CMake options are called `FUSECRAFT_*` now.
+- Environment variables are called `FUSECRAFT_*` (for example
+  `FUSECRAFT_SHARE` instead of `LINCUPL_SHARE`); the `LINCUPL_*` names are
+  not read any more. CMake options are called `FUSECRAFT_*` now.
 - Settings move from `LinCUPL` to `FuseCraft` (for example
   `~/.config/FuseCraft` on Linux, `HKCU\Software\FuseCraft` on Windows,
   `~/Library/Preferences/com.fusecraft.FuseCraft.plist` on macOS).

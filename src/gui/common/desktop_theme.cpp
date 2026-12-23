@@ -1,5 +1,4 @@
 #include "desktop_theme.h"
-#include "environment.h"
 
 #include <QActionGroup>
 #include <QApplication>
@@ -21,7 +20,7 @@ bool systemIsDark() {
 #endif
 }
 QString settingsName() {
-    const QString profile = fusecraftEnvironment("FUSECRAFT_SETTINGS_PROFILE");
+    const QString profile = qEnvironmentVariable("FUSECRAFT_SETTINGS_PROFILE");
     return profile.isEmpty() ? QStringLiteral("Appearance")
                              : QStringLiteral("Appearance-%1").arg(profile);
 }
@@ -165,7 +164,7 @@ public:
 void DesktopTheme::install(QApplication &app) {
     // Separate installations can opt into their own preferences namespace. The
     // environment is inherited by the companion application on handoff.
-    const QString profile = fusecraftEnvironment("FUSECRAFT_SETTINGS_PROFILE");
+    const QString profile = qEnvironmentVariable("FUSECRAFT_SETTINGS_PROFILE");
     if (!profile.isEmpty()) {
         const QString display = app.applicationDisplayName();
         app.setApplicationName(app.applicationName() + QLatin1Char('-') + profile);

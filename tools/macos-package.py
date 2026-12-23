@@ -35,12 +35,8 @@ SHARED_DATA = ("fusecraft.dl", "fusecraft.cat", "verilog", "help")
 
 
 def environment(name, default=None):
-    """$FUSECRAFT_<name>, or until 4.0 its LinCUPL name $LINCUPL_<name> with a warning."""
-    value = os.environ.get("FUSECRAFT_" + name)
-    if value is None and "LINCUPL_" + name in os.environ:
-        print(f"warning: LINCUPL_{name} is deprecated; set FUSECRAFT_{name} instead", file=sys.stderr)
-        value = os.environ["LINCUPL_" + name]
-    return default if value is None else value
+    """$FUSECRAFT_<name>, or `default` when it is not set."""
+    return os.environ.get("FUSECRAFT_" + name, default)
 
 
 

@@ -11,7 +11,6 @@
 
 #include "recover_project.h"
 
-#include "../common/environment.h"
 #include "../common/project_access.h"
 #include "device_library.h"
 #include "dialogs.h"
@@ -190,7 +189,7 @@ const QList<Vendor> &vendors() {
 QStringList RecoverJob::toolCommand(const QString &tool) const {
     QString setting;
     for (const Vendor &vendor : vendors())
-        if (vendor.programs.contains(tool)) setting = fusecraftEnvironment(vendor.variable);
+        if (vendor.programs.contains(tool)) setting = qEnvironmentVariable(vendor.variable);
     if (setting.isEmpty()) {
         const QString path = toolPath(tool);
         return path.isEmpty() ? QStringList() : QStringList{path};

@@ -1826,7 +1826,7 @@ bool checkSettingsMigration(const QString &isolated) {
         oldLook.sync();
     }
     const QString profile = qEnvironmentVariable("FUSECRAFT_SETTINGS_PROFILE");
-    if (profile.isEmpty() && !qEnvironmentVariableIsSet("LINCUPL_SETTINGS_PROFILE")) {
+    if (profile.isEmpty()) {
         SettingsMigration::importLinCuplSettings();
         QSettings look(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("FuseCraft"),
                        QStringLiteral("Appearance"));

@@ -19,7 +19,6 @@
  * temporary directory.
  */
 #include "platform.h"
-#include "env.h"
 #include "banner.h"
 #include "cli.h"
 #include "locate.h"
@@ -89,7 +88,7 @@ static char *main_find_fitter_dir(void)
     static const char *const fixed[] = { "/usr/local/share/fusecraft/Fitters", "/usr/share/fusecraft/Fitters",
                                          "/usr/local/share/lincupl/Fitters", "/usr/share/lincupl/Fitters" };
     char cand[PATH_MAX], probe[PATH_MAX + 16], resolved[PATH_MAX], exe_dir[PATH_MAX];
-    const char *share = fusecraft_getenv("FUSECRAFT_SHARE");
+    const char *share = getenv("FUSECRAFT_SHARE");
 
     if (share != NULL && share[0] != '\0') {
         snprintf(cand, sizeof(cand), "%s/Fitters", share);
@@ -1995,7 +1994,7 @@ static int main_retry_without_xor_gate(void)
 {
     char exe[PATH_MAX];
     const char *progs[2] = { exe, NULL };
-    const char *gate = fusecraft_getenv("FUSECRAFT_FIT150X_XOR_GATE");
+    const char *gate = getenv("FUSECRAFT_FIT150X_XOR_GATE");
     int r;
 
     if (g_tt2_gate_xors == NULL || g_tt2_gate_xors->count == 0 || g_fit_fewer_terms != 0
@@ -2084,7 +2083,7 @@ static void main_run_job(const char *command)
  * mode; unset, empty or anything else gives the legacy mode */
 static void main_select_mode(void)
 {
-    const char *v = fusecraft_getenv("FUSECRAFT_FIT150X_MODE");
+    const char *v = getenv("FUSECRAFT_FIT150X_MODE");
 
     g_fit_mode = v != NULL && strcmp(v, "extended") == 0 ? FIT_MODE_EXTENDED : FIT_MODE_LEGACY;
 }

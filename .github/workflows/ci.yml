@@ -628,7 +628,7 @@ jobs:
           fi
           {
             echo "FUSECRAFT_CODESIGN_IDENTITY=$identity"
-            echo "LINCUPL_SIGNING_KEYCHAIN=$keychain"
+            echo "FUSECRAFT_SIGNING_KEYCHAIN=$keychain"
           } >> "$GITHUB_ENV"
           installer_identity="$(security find-identity -v "$keychain" \
             | awk '/Developer ID Installer/ { print $2; exit }')"
@@ -809,8 +809,8 @@ jobs:
         if: always() && env.SIGN_MACOS == 'true'
         shell: bash
         run: |
-          if [[ -n "${LINCUPL_SIGNING_KEYCHAIN:-}" ]]; then
-            security delete-keychain "$LINCUPL_SIGNING_KEYCHAIN" || true
+          if [[ -n "${FUSECRAFT_SIGNING_KEYCHAIN:-}" ]]; then
+            security delete-keychain "$FUSECRAFT_SIGNING_KEYCHAIN" || true
           fi
           rm -f "$RUNNER_TEMP/fusecraft-notary-key.p8"
 

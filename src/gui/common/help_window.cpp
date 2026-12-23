@@ -1,5 +1,4 @@
 #include "help_window.h"
-#include "environment.h"
 
 #include "cupl_highlighter.h"
 
@@ -98,7 +97,7 @@ namespace Help {
 
 QString helpDirectory() {
     QStringList candidates;
-    const QString envShare = fusecraftEnvironment("FUSECRAFT_SHARE");
+    const QString envShare = qEnvironmentVariable("FUSECRAFT_SHARE");
     if (!envShare.isEmpty()) {
         candidates << QDir(envShare).filePath(QStringLiteral("help"));
     }

@@ -16,7 +16,6 @@
  *                and .iosr)
  */
 #include "tt_priv.h"
-#include "env.h"
 
 static void tt2_dots_to_underscores(char *s)
 {
@@ -937,7 +936,7 @@ static void tt2_xor_operand_size(FitEntity *entity, int id, int *p, int *q)
  * $FUSECRAFT_FIT150X_XOR_GATE is "off" */
 static int tt2_use_xor_gate(void)
 {
-    const char *env = fusecraft_getenv("FUSECRAFT_FIT150X_XOR_GATE");
+    const char *env = getenv("FUSECRAFT_FIT150X_XOR_GATE");
 
     return env == NULL || util_str_icmp(env, "off") != 0;
 }
