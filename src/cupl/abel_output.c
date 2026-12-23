@@ -487,6 +487,10 @@ static void put_declarations(void)
             }
             if (sg->registered) {
                 put(" istype 'reg,%s'", sg->active_low ? "invert" : "buffer");
+            } else if (sg->has_eq && sg->is_node && sg->pin == 0) {
+                /* without 'keep', the ABEL-HDL input collapses a node
+                 * without a number into its users */
+                put(" istype 'com,keep'");
             } else if (sg->has_eq) {
                 put(" istype 'com'");
             }

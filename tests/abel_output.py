@@ -19,9 +19,6 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # designs whose .abl is not compiled back, and why
 NOT_COMPILED = {
-    # the ABEL-HDL input rebuilds the 8-input parities of the minimized sums
-    # as one long XOR chain, which cupl's expansion cannot finish in memory
-    'tests/pla_xor/gx.pld': 'the ABEL-HDL input expands the parity sums too far',
 }
 
 # directories whose .pld designs are compiled
@@ -30,10 +27,10 @@ DESIGN_DIRS = [
     'tests/max7fit', 'third_party/openmachxl/tests/machfitr-pla-reference',
 ]
 
-def run(args, cwd, timeout=120):
+def run(args, cwd, timeout=120, env=None):
     try:
         result = subprocess.run([str(a) for a in args], cwd=cwd, capture_output=True,
-                                text=True, timeout=timeout)
+                                text=True, timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
         return -1, 'timeout'
     return result.returncode, result.stdout + result.stderr
@@ -114,6 +111,36 @@ def compare_fitter_input(work, back, detail):
     return None, detail + '\nthe fitter inputs differ' if left and right else detail
 
 
+def kept_form(out):
+    """The form a compile kept for a fitter that reads XORs (doc/pla-xor.md),
+    when it fitted the design both ways: 'XOR form' or 'multiplied-out form'."""
+    m = re.search(r'keeping the (XOR form|multiplied-out form)', out)
+    return m.group(1) if m else None
+
+
+def compare_xor_forms(cupl, jedcompare, library, device, source, abl, work):
+    """Both designs compiled again with their XORs kept for the fitter
+    (LINCUPL_PLA_XOR=on). -za writes the equations of the XOR form, so
+    where the original then multiplies out and keeps that, while the
+    .abl's sum of products is too large to fit that way, the XOR forms
+    are what correspond."""
+    env = dict(os.environ, LINCUPL_PLA_XOR='on')
+    jeds = []
+    for name, path in (('xor', source), ('xor-abl', abl)):
+        folder = work / name
+        folder.mkdir()
+        shutil.copy(path, folder)
+        rc, out = run([cupl, '-j', '-u', library, folder / path.name], folder, env=env)
+        jed = sorted(folder.glob('*.jed'))
+        if rc != 0 or not jed:
+            return None, f'{path.name} does not compile with LINCUPL_PLA_XOR=on'
+        jeds.append(jed[0])
+    verdict, detail = compare_fitter_input(work / 'xor', work / 'xor-abl', 'XOR forms')
+    if verdict is None:
+        verdict, detail = compare(jedcompare, library, device, jeds[0], jeds[1], work)
+    return verdict, 'XOR forms (LINCUPL_PLA_XOR=on): ' + detail
+
+
 def cupl_designs():
     """(name, device or None, source text, include directory) of every design."""
     designs = []
@@ -185,6 +212,7 @@ def main():
                 failures.append(f'{name}: .abl written although refused')
                 continue
             rc, out = run([cupl, '-j', '-u', library, source], work)
+            original_form = kept_form(out)
             jed = sorted(work.glob('*.jed'))
             if rc != 0 or not jed:
                 counts['skipped'] += 1
@@ -204,6 +232,7 @@ def main():
                 failures.append(f'{name}: the .abl does not compile\n{out[-3000:]}\n'
                                 + abl.read_text())
                 continue
+            abl_form = kept_form(out)
             if fuses(jed[0]) == fuses(jed2[0]):
                 counts['identical'] += 1
                 if args.verbose:
@@ -219,6 +248,9 @@ def main():
                 verdict, detail = compare(jedcompare, library, device, jed[0], jed2[0], work)
             if verdict is None:
                 verdict, detail = compare_fitter_input(work, back, detail)
+            if verdict not in ('equivalent', 'sampled') and original_form != abl_form:
+                verdict, detail = compare_xor_forms(cupl, jedcompare, library, device, source,
+                                                    abl, work)
             if verdict is None and ('cannot be simulated' in detail or 'invalid JEDEC' in detail):
                 counts['unverified'] += 1
                 unverified.append(f'{name}: {detail.splitlines()[-1]}')
