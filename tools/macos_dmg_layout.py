@@ -166,7 +166,7 @@ def verify_layout(mount):
     if icons.get("arrangeBy") != "none":
         raise ValueError("Finder must preserve the explicit icon positions")
     positions = {}
-    for name, expected in (("LinCUPL.app", (190, 232)), ("Applications", (530, 232))):
+    for name, expected in (("FuseCraft.app", (190, 232)), ("Applications", (530, 232))):
         value = records.get((name, "Iloc"))
         if not isinstance(value, bytes) or len(value) != 16:
             raise ValueError(f"Finder layout is missing the position of {name}")

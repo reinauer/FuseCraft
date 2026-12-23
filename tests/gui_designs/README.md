@@ -1,7 +1,7 @@
 # Designs for the GUI self-tests
 
 FuseCraft's own designs and test vectors, written for the self-test of the
-GUI and its waveform editor (`lincupl --self-test`). Each `.PLD`
+GUI and its waveform editor (`fusecraft --self-test`). Each `.PLD`
 compiles with FuseCraft's `cupl`, and each `.SI` simulates with `csim` with
 no errors.
 

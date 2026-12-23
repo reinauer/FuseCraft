@@ -26,7 +26,7 @@ def main():
                 "LIBCUPL", "FITTERDIR", "QTDIR", "CFFIXED_USER_HOME"):
             env.pop(key)
     env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
-    command = [str(app / "Contents/MacOS/lincupl")]
+    command = [str(app / "Contents/MacOS/fusecraft")]
     if args.architecture:
         command = ["/usr/bin/arch", "-" + args.architecture] + command
     # /private/tmp is outside the application's private sandbox container.

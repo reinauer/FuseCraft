@@ -2,7 +2,7 @@
 
 `cmake --install` and the packages (Linux and Windows archives, the macOS
 disk image and command-line package) put FuseCraft's data files in
-`<prefix>/share/lincupl` (`LinCUPL.app/Contents/Resources/share/lincupl`
+`<prefix>/share/lincupl` (`FuseCraft.app/Contents/Resources/share/lincupl`
 on macOS). Every file there is FuseCraft's own or comes from a third-party
 project under that project's licence. None of them comes from WinCUPL.
 `tests/package_contents.py` (ctest `package_contents`) installs the build
@@ -34,7 +34,7 @@ check that no installed program holds that path.
 
 The error message catalog behind **Help > Error Messages** and the
 explanations in the Diagnostics list are part of the FuseCraft program
-(`src/gui/lincupl/error_catalog.txt`), not a file in `share/lincupl`.
+(`src/gui/fusecraft/error_catalog.txt`), not a file in `share/lincupl`.
 `tests/error_catalog.py` checks that it explains every message the tools
 print.
 

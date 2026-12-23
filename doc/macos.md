@@ -47,8 +47,8 @@ cmake -S . -B build/macos -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DLINCUPL_USE_QTHELP=OFF
 cmake --build build/macos --parallel 8
 python3 tools/macos-package.py
-python3 tests/macos_package.py build/package/LinCUPL.app
-python3 tools/macos-dmg.py build/package/LinCUPL.app build/FuseCraft.dmg
+python3 tests/macos_package.py build/package/FuseCraft.app
+python3 tools/macos-dmg.py build/package/FuseCraft.app build/FuseCraft.dmg
 ```
 
 The Qt build uses bundled dependency sources instead of Homebrew libraries.
@@ -84,7 +84,7 @@ For direct distribution, supply a Developer ID Application identity:
 export LINCUPL_CODESIGN_IDENTITY='Developer ID Application: Your Name (TEAMID)'
 export LINCUPL_NOTARY_PROFILE='your-notarytool-keychain-profile'
 python3 tools/macos-package.py --output build/signed
-python3 tools/macos-dmg.py build/signed/LinCUPL.app build/FuseCraft-signed.dmg
+python3 tools/macos-dmg.py build/signed/FuseCraft.app build/FuseCraft-signed.dmg
 ```
 
 Nested executables and frameworks are signed individually before the app.
@@ -180,11 +180,11 @@ time. If the shell does not answer within ten seconds, the app does not ask.
 Move the app to its permanent location first. To install from Terminal, run:
 
 ```sh
-/Applications/LinCUPL.app/Contents/Resources/install-command-line-tools.sh
+/Applications/FuseCraft.app/Contents/Resources/install-command-line-tools.sh
 ```
 
 This creates links in `~/.local/bin` for `cupl`, `csim`, the fitters, JEDEC tools,
-and the `lincupl` application. Pass another directory as the sole
+and the `fusecraft` application. Pass another directory as the sole
 argument to install there. The installer checks all destinations first, leaves
 existing files and unrelated links untouched, and accepts links that already
 point to this app. A `linsim` link an earlier version made to this app is
@@ -343,9 +343,9 @@ URL changes.
 ## Validation
 
 ```sh
-python3 tools/macos-package.py --verify build/package/LinCUPL.app
-python3 tests/macos_package.py build/package/LinCUPL.app --architecture arm64
-python3 tests/macos_package.py build/package/LinCUPL.app --architecture x86_64
+python3 tools/macos-package.py --verify build/package/FuseCraft.app
+python3 tests/macos_package.py build/package/FuseCraft.app --architecture arm64
+python3 tests/macos_package.py build/package/FuseCraft.app --architecture x86_64
 ```
 
 The package test copies and renames the app into a temporary path containing
@@ -382,7 +382,7 @@ External tools remain available in the direct-download edition.
 The signed sandbox regression can be run with:
 
 ```sh
-python3 tests/macos_sandbox.py build/sandbox-package/LinCUPL.app
+python3 tests/macos_sandbox.py build/sandbox-package/FuseCraft.app
 ```
 
 The first run uses a native folder picker; choose the exact test folder requested

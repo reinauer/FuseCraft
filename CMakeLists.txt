@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(lincupl
+project(fusecraft
     VERSION 3.0.0
     DESCRIPTION "Native CUPL compiler, simulator and ATF150x fitters"
     LANGUAGES C
@@ -461,7 +461,7 @@ if(LINCUPL_BUILD_MACHFITR)
 endif()
 
 # ------------------------------------------------------------------------------
-# Qt6 GUI Discovery & Conditional Target (lincupl)
+# Qt6 GUI Discovery & Conditional Target (fusecraft)
 # ------------------------------------------------------------------------------
 if(LINCUPL_BUILD_GUI)
     include(CheckLanguage)
@@ -525,11 +525,11 @@ if(LINCUPL_BUILD_GUI)
 endif()
 
 if(LINCUPL_BUILD_GUI AND Qt6Widgets_FOUND
-   AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/gui/lincupl/CMakeLists.txt"
-   AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/gui/lincupl/main.cpp")
-    add_subdirectory(src/gui/lincupl)
-    if(TARGET lincupl)
-        set_target_properties(lincupl PROPERTIES
+   AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/gui/fusecraft/CMakeLists.txt"
+   AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/gui/fusecraft/main.cpp")
+    add_subdirectory(src/gui/fusecraft)
+    if(TARGET fusecraft)
+        set_target_properties(fusecraft PROPERTIES
             MACOSX_BUNDLE FALSE
             WIN32_EXECUTABLE "${WIN32}"
             RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
@@ -538,7 +538,7 @@ if(LINCUPL_BUILD_GUI AND Qt6Widgets_FOUND
 endif()
 
 if(LINCUPL_APP_STORE)
-    if(NOT TARGET lincupl)
+    if(NOT TARGET fusecraft)
         message(FATAL_ERROR "LINCUPL_APP_STORE requires the Qt GUI application")
     endif()
     foreach(_sandbox_tool IN ITEMS cupl csim cbld backpin cfitr jedinspect jededit
@@ -660,7 +660,7 @@ endif()
 add_dependencies(lincupl_shared lincupl_dl)
 add_dependencies(lincupl_data lincupl_dl)
 foreach(_tgt IN ITEMS cupl csim cbld backpin cfitr jedcompare jedsim jed2atf jed2pld ${LINCUPL_FIT150X_PROGRAMS} xc95fit max7fit
-        lincupl)
+        fusecraft)
     if(TARGET ${_tgt})
         add_dependencies(${_tgt} lincupl_data)
     endif()
@@ -723,9 +723,9 @@ endif()
 # Help pages of the GUI program (doc/help): staged into
 # ${LINCUPL_BUILD_SHARE_DIR}/help, with the Qt Help files made from them
 # when Qt Help is used, and installed to share/lincupl/help.
-if(TARGET lincupl)
+if(TARGET fusecraft)
     add_subdirectory(doc/help)
-    add_dependencies(lincupl lincupl_help)
+    add_dependencies(fusecraft lincupl_help)
 endif()
 
 # ------------------------------------------------------------------------------
@@ -841,7 +841,7 @@ endif()
 if(TARGET Qt6::Widgets)
     add_executable(timing_report_test tests/timing_report.cpp
         src/gui/common/timing_report.cpp src/gui/common/timing_widget.cpp
-        src/gui/lincupl/pin_diagram.cpp src/gui/waveform/WaveformView.cpp
+        src/gui/fusecraft/pin_diagram.cpp src/gui/waveform/WaveformView.cpp
         src/gui/waveform/SimDocument.cpp src/gui/common/line_endings.cpp
         src/gui/common/project_write.cpp)
     set_target_properties(timing_report_test PROPERTIES AUTOMOC ON)
@@ -857,16 +857,16 @@ if(TARGET Qt6::Widgets)
     add_test(NAME vcd_document COMMAND vcd_document_test
         "${CMAKE_SOURCE_DIR}/tests/waveforms/timed_aliases.vcd")
     add_executable(device_categories_test tests/device_categories.cpp
-        src/gui/lincupl/device_library.cpp src/gui/lincupl/tool_paths.cpp
+        src/gui/fusecraft/device_library.cpp src/gui/fusecraft/tool_paths.cpp
         src/gui/common/library_setting.cpp src/shared/newdesign.c)
-    target_include_directories(device_categories_test PRIVATE src/gui/lincupl src/shared)
+    target_include_directories(device_categories_test PRIVATE src/gui/fusecraft src/shared)
     target_link_libraries(device_categories_test PRIVATE Qt6::Core)
     target_compile_features(device_categories_test PRIVATE cxx_std_17)
     add_dependencies(device_categories_test lincupl_dl)
     add_test(NAME device_categories COMMAND device_categories_test "${LINCUPL_BUILD_SHARE_DIR}")
     add_executable(library_setting_test tests/library_setting_test.cpp
-        src/gui/common/library_setting.cpp src/gui/lincupl/tool_paths.cpp)
-    target_include_directories(library_setting_test PRIVATE src/gui/common src/gui/lincupl)
+        src/gui/common/library_setting.cpp src/gui/fusecraft/tool_paths.cpp)
+    target_include_directories(library_setting_test PRIVATE src/gui/common src/gui/fusecraft)
     target_link_libraries(library_setting_test PRIVATE Qt6::Core)
     target_compile_features(library_setting_test PRIVATE cxx_std_17)
     add_dependencies(library_setting_test lincupl_dl)
@@ -2624,8 +2624,8 @@ endif()
 set(_install_targets cupl csim cbld backpin cfitr jedinspect jededit jedcompare jedsim jed2atf jed2pld jed2svf
     ${LINCUPL_FIT150X_PROGRAMS}
     xc95fit max7fit ${LINCUPL_MACHFITR_PROGRAMS})
-if(TARGET lincupl)
-    list(APPEND _install_targets lincupl)
+if(TARGET fusecraft)
+    list(APPEND _install_targets fusecraft)
 endif()
 
 install(TARGETS ${_install_targets}

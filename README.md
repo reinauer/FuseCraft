@@ -35,14 +35,14 @@ GAL20RA10, `.pld` files whose first line names the GAL; see
 
 ## Screenshots
 
-`lincupl` editing a GAL22V10 counter, with its source pin assignments in the
+`fusecraft` editing a GAL22V10 counter, with its source pin assignments in the
 device inspector:
 
 ![FuseCraft editing a GAL22V10 counter in dark mode](doc/images/lincupl.png)
 
-The waveform editor of `lincupl` (Run > Waveform Editor, F12) showing the
+The waveform editor of `fusecraft` (Run > Waveform Editor, F12) showing the
 counter's simulated waveforms and test-vector results (the screenshot is
-from before the waveform editor became part of `lincupl`; its window
+from before the waveform editor became part of `fusecraft`; its window
 title and toolbar differ slightly now):
 
 ![The waveform editor showing the counter waveforms in dark mode](doc/images/linsim.png)
@@ -75,7 +75,7 @@ and [static hosting setup](doc/webcupl-hosting.md).
 | `cbld` | Lists the devices of a device library (`.dl`) and builds libraries |
 | `backpin` | Writes the pins a fitter chose back into the `.pld` file |
 | `cfitr` | Helper that runs an external fitter and records its exit status |
-| `lincupl` | IDE: editor, compile and simulate, device browser, waveform viewer and test-vector editor for `.si`/`.wo`/`.vcd` files, help (Qt 6) |
+| `fusecraft` | IDE: editor, compile and simulate, device browser, waveform viewer and test-vector editor for `.si`/`.wo`/`.vcd` files, help (Qt 6) |
 
 ## Building
 
@@ -280,11 +280,11 @@ printf 'name=gates\ndevice=g22v10\nlanguage=vhdl\ninput=*;a;0\ninput=*;b;0\noutp
 cupl --new-design gates.spec --output-dir .   # writes gates.vhd and gates.pins
 ```
 
-**GUI.** Open designs with `lincupl [file.pld …]`; a `.wo` file given to
-`lincupl` opens in its waveform editor, and **Run > Waveform Editor** (F12)
+**GUI.** Open designs with `fusecraft [file.pld …]`; a `.wo` file given to
+`fusecraft` opens in its waveform editor, and **Run > Waveform Editor** (F12)
 or **File > Open Waveforms** show the test vectors of a `.si` file as
 waveforms. (The waveform editor was the separate program `linsim` before;
-its settings are taken over the first time `lincupl` starts.) The help pages (Help >
+its settings are taken over the first time `fusecraft` starts.) The help pages (Help >
 Contents) describe the CUPL language, the simulator, the devices and every
 option. Their sources are in `doc/help`.
 
@@ -319,7 +319,7 @@ src/lc4k/      ispMACH 4000 device tables and the configuration text of jedinspe
 src/tools/     cbld, backpin, cfitr
 src/jed2svf/   jed2svf: SVF and XSVF programming files, and their playback
 src/shared/    code used by several programs (library files, paths, checksums)
-src/gui/       lincupl, its waveform editor (src/gui/waveform) and their shared code
+src/gui/       fusecraft, its waveform editor (src/gui/waveform) and their shared code
 doc/help/      help pages and the example designs they show
 third_party/espresso/  Berkeley Espresso 2.5.1 (minimization level -m4)
 third_party/openmachxl/  OpenMACHXL, for machfitr (git submodule)

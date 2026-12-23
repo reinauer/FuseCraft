@@ -49,14 +49,14 @@ class SigningTests(unittest.TestCase):
                     iterator.close()
 
     def test_system_only_modules_need_no_framework_load_commands(self):
-        path = Path("LinCUPL.app/Contents/Helpers/icarus-vvp.tgt")
+        path = Path("FuseCraft.app/Contents/Helpers/icarus-vvp.tgt")
         with patch.object(package, "architecture_rpaths", return_value={"arm64": set()}), \
                 patch.object(package, "run") as run:
             package.update_framework_rpaths(path, uses_frameworks=False)
             run.assert_not_called()
 
     def test_framework_search_paths_replace_the_build_prefix(self):
-        path = Path("LinCUPL.app/Contents/MacOS/lincupl")
+        path = Path("FuseCraft.app/Contents/MacOS/fusecraft")
         paths = {"arm64": {"/build/qt/lib"}, "x86_64": {"/build/qt/lib"}}
         with patch.object(package, "architecture_rpaths", return_value=paths), \
                 patch.object(package, "run") as run:
@@ -105,7 +105,7 @@ class SigningTests(unittest.TestCase):
                              {"icarus-iverilog", "icarus-vvp", "icarus-ivl"})
 
     def test_nested_simulator_executables_inherit_the_sandbox(self):
-        contents = Path("LinCUPL.app/Contents")
+        contents = Path("FuseCraft.app/Contents")
         for relative in ("bin/iverilog", "bin/vvp", "lib/ivl/ivl", "lib/ivl/ivlpp", "lib/ivl/vhdlpp"):
             path = contents / "Helpers" / f"icarus-{Path(relative).name}"
             self.assertEqual(package.helper_identifier(contents, path, "org.lincupl.LinCUPL"),
@@ -144,7 +144,7 @@ class SigningTests(unittest.TestCase):
             self.assertFalse(Path((real_binary.parent / "../share/yosys").readlink()).is_absolute())
 
     def test_synthesis_helpers_inherit_the_sandbox(self):
-        contents = Path("LinCUPL.app/Contents")
+        contents = Path("FuseCraft.app/Contents")
         for name in ("yosys", "yosys-abc"):
             self.assertEqual(package.helper_identifier(contents,
                              contents / "Helpers/yosys/bin" / name, "org.lincupl.LinCUPL"),

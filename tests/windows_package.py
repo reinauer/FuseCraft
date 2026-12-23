@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory(prefix="FuseCraft package ") as tmp:
         assert p.returncode == code, (tool, p.returncode, p.stdout, p.stderr)
         return p
 
-    run("lincupl", "--quit-after", "100")
+    run("fusecraft", "--quit-after", "100")
     run("jedinspect", "--help")
     run("jedcompare", "--help")
     run("webcupl", "--version")
@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory(prefix="FuseCraft package ") as tmp:
     run("csim", "-l", "test")
     run("csim", "-fl", "test")
     # The waveform file opens in the application's waveform editor.
-    run("lincupl", "--quit-after", "500", str(root / "test.wo"))
+    run("fusecraft", "--quit-after", "500", str(root / "test.wo"))
     report = run("jedinspect", "--json", "test.jed")
     assert b'"fuses"' in report.stdout
     # The installed synthesis and preprocessing tools must be found without

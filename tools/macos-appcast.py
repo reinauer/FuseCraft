@@ -95,13 +95,13 @@ def ed25519_verify(public, message, signature):
 
 
 def app_info(dmg):
-    """Info.plist of the LinCUPL.app inside the disk image."""
+    """Info.plist of the FuseCraft.app inside the disk image."""
     with tempfile.TemporaryDirectory(prefix="lincupl-appcast-") as temporary:
         mount = Path(temporary) / "mount"
         subprocess.run(["hdiutil", "attach", "-readonly", "-noautoopen", "-nobrowse",
                         "-mountpoint", str(mount), str(dmg)], check=True, stdout=subprocess.DEVNULL)
         try:
-            return plistlib.loads((mount / "LinCUPL.app/Contents/Info.plist").read_bytes())
+            return plistlib.loads((mount / "FuseCraft.app/Contents/Info.plist").read_bytes())
         finally:
             subprocess.run(["hdiutil", "detach", str(mount)], check=False, stdout=subprocess.DEVNULL)
 

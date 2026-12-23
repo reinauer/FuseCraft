@@ -13,8 +13,8 @@ if(LINCUPL_ICARUS_PREFIX)
             "${LINCUPL_ICARUS_PREFIX}" "${LINCUPL_BUILD_SHARE_DIR}/iverilog"
         COMMENT "Staging Icarus with its corresponding sources and licenses"
         VERBATIM)
-    if(TARGET lincupl)
-        add_dependencies(lincupl lincupl_icarus)
+    if(TARGET fusecraft)
+        add_dependencies(fusecraft lincupl_icarus)
     endif()
     install(DIRECTORY "${LINCUPL_ICARUS_PREFIX}/"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/iverilog"

@@ -25,7 +25,7 @@ const files = new Map([
 ]);
 const release = {
   version: (await readFile(join(root, "CMakeLists.txt"), "utf8")).match(
-    /project\(lincupl\s+VERSION\s+([\d.]+)/,
+    /project\(fusecraft\s+VERSION\s+([\d.]+)/,
   )[1],
   build: "test-build",
   assets: [...files].map(([path, contents]) => ({

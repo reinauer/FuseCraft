@@ -20,7 +20,7 @@ esac
 resources=$(CDPATH= cd -P "$(dirname "$0")" && pwd -P)
 contents=${resources%/*}
 channel=$(/usr/libexec/PlistBuddy -c 'Print :LinCUPLDistributionChannel' \
-    "$contents/Info.plist" 2>/dev/null) || fail 'Run the installer from LinCUPL.app/Contents/Resources.'
+    "$contents/Info.plist" 2>/dev/null) || fail 'Run the installer from FuseCraft.app/Contents/Resources.'
 [ "$channel" = direct ] || fail 'Terminal tools require the direct-download app. Sandboxed helpers cannot run independently.'
 
 destination=${1-${HOME:?HOME must be set}/.local/bin}
@@ -58,11 +58,14 @@ done
 
 mkdir -p "$destination"
 destination=$(CDPATH= cd -P "$destination" && pwd -P)
-# The waveform editor, once the separate program linsim, is part of lincupl
-# now: remove the link to it that an earlier version made, and only that.
-if [ ! -e "$contents/MacOS/linsim" ] && correct_link linsim; then
-    rm -f "$destination/linsim"
-fi
+# The waveform editor, once the separate program linsim, is part of the
+# application now, and the application, once lincupl, is fusecraft: remove
+# the links to them that an earlier version made, and only those.
+for former in linsim lincupl; do
+    if [ ! -e "$contents/MacOS/$former" ] && correct_link "$former"; then
+        rm -f "$destination/$former"
+    fi
+done
 for tool in $tools; do
     if ! correct_link "$tool"; then
         # Passing the directory prevents an existing tool directory from being

@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import vendor_data  # noqa: E402
 CONFIG = json.loads((ROOT / "cmake/macos-qt.json").read_text())
-TOOLS = ("lincupl", "cupl", "csim", "cbld", "backpin", "cfitr",
+TOOLS = ("fusecraft", "cupl", "csim", "cbld", "backpin", "cfitr",
          "jedinspect", "jededit", "jedcompare", "jedsim", "jed2atf", "jed2pld", "jed2svf", "fit1502", "fit1504", "fit1508",
          "xc95fit", "max7fit", "machfitr")
 MAGIC = {bytes.fromhex(value) for value in
@@ -279,7 +279,7 @@ def verify_sandbox(app, info, binaries):
     if signed_entitlements(app) != expected:
         raise ValueError("The app signature has unexpected or missing sandbox entitlements")
     for path in binaries:
-        if path == contents / "MacOS/lincupl":
+        if path == contents / "MacOS/fusecraft":
             continue
         identifier = helper_identifier(contents, path, info["CFBundleIdentifier"])
         is_helper = identifier is not None
@@ -474,7 +474,7 @@ def bundle(args):
     if any(metadata.get(key) != value for key, value in CONFIG.items()):
         raise RuntimeError("Qt prefix does not match cmake/macos-qt.json; rebuild it")
     entitlements, certificate = signing_settings(args, build, metadata)
-    app = destination / "LinCUPL.app"
+    app = destination / "FuseCraft.app"
     if app.exists():
         raise RuntimeError(f"Output already exists; choose a new output directory: {app}")
     contents = app / "Contents"
@@ -550,7 +550,7 @@ def bundle(args):
             shutil.copy2(source, target)
     # In-app updates: a build linked with Sparkle gets the framework, without
     # its headers and without the XPC services, which only sandboxed apps use.
-    sparkle = SPARKLE_LIBRARY in dependencies(binaries / "lincupl")
+    sparkle = SPARKLE_LIBRARY in dependencies(binaries / "fusecraft")
     if sparkle:
         if args.distribution != "direct":
             raise ValueError("Only the direct-download app updates itself; rebuild without Sparkle")
@@ -603,7 +603,7 @@ def bundle(args):
         update_framework_rpaths(path, uses_frameworks)
     info = {
         "CFBundleName": "FuseCraft", "CFBundleDisplayName": "FuseCraft",
-        "CFBundleIdentifier": args.bundle_id, "CFBundleExecutable": "lincupl",
+        "CFBundleIdentifier": args.bundle_id, "CFBundleExecutable": "fusecraft",
         "CFBundlePackageType": "APPL", "CFBundleIconFile": "LinCUPL.icns",
         "CFBundleShortVersionString": args.version,
         "CFBundleVersion": args.build_number or args.version,
@@ -652,7 +652,7 @@ def bundle(args):
             app_entitlements.write_bytes(plistlib.dumps(entitlements))
         for path in macho_files(contents):
             # Sign nested code before the enclosing app; libraries have no entitlements.
-            if path == binaries / "lincupl":
+            if path == binaries / "fusecraft":
                 continue
             options = []
             identifier = helper_identifier(contents, path, args.bundle_id)

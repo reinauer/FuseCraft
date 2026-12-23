@@ -50,7 +50,7 @@ def assemble(app: Path, destination: Path, mac_app_store_url="") -> None:
         raise ValueError("Build the complete static FuseCraft Web application first")
     if destination.exists() and any(destination.iterdir()):
         raise ValueError("Use an empty output directory for each website build")
-    version = re.search(r"project\(lincupl\s+VERSION\s+([\d.]+)",
+    version = re.search(r"project\(fusecraft\s+VERSION\s+([\d.]+)",
                         (ROOT / "CMakeLists.txt").read_text()).group(1)
     downloads = download_section(mac_app_store_url)
     destination.mkdir(parents=True, exist_ok=True)

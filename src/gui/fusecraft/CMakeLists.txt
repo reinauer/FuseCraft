@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.16)
 include("${CMAKE_CURRENT_LIST_DIR}/../common/lincupl_version.cmake")
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-    project(lincupl VERSION ${LINCUPL_VERSION} LANGUAGES CXX)
+    project(fusecraft VERSION ${LINCUPL_VERSION} LANGUAGES CXX)
     if(APPLE)
         foreach(_qt_prefix "/opt/homebrew/opt/qt" "/usr/local/opt/qt")
             if(EXISTS "${_qt_prefix}" AND NOT "${_qt_prefix}" IN_LIST CMAKE_PREFIX_PATH)
@@ -95,28 +95,28 @@ set(LINCUPL_SOURCES
     selftest.cpp
 )
 
-add_executable(lincupl ${LINCUPL_SOURCES})
+add_executable(fusecraft ${LINCUPL_SOURCES})
 include(../common/app_icon.cmake)
-lincupl_app_icon(lincupl lincupl)
-# The source types named by MimeType= in lincupl.desktop.
+lincupl_app_icon(fusecraft lincupl)
+# The source types named by MimeType= in fusecraft.desktop.
 if(NOT APPLE AND NOT WIN32)
     include(GNUInstallDirs)
     install(FILES ../common/lincupl-mime.xml
         DESTINATION "${CMAKE_INSTALL_DATADIR}/mime/packages" RENAME lincupl.xml)
 endif()
-lincupl_action_icons(lincupl)
+lincupl_action_icons(fusecraft)
 include(../common/about_dialog.cmake)
-lincupl_about_dialog(lincupl)
+lincupl_about_dialog(fusecraft)
 include(../common/qt_macos_accessibility.cmake)
-lincupl_mac_accessibility(lincupl)
+lincupl_mac_accessibility(fusecraft)
 include(../common/help.cmake)
-lincupl_help_window(lincupl)
+lincupl_help_window(fusecraft)
 include(../common/app_sandbox.cmake)
-lincupl_gui_project_access(lincupl)
+lincupl_gui_project_access(fusecraft)
 # FuseCraft's error message catalog (Help > Error Messages, the Diagnostics
 # explanations), written for FuseCraft; tests/error_catalog.py keeps it in
 # step with the messages of the tools.
-qt_add_resources(lincupl lincupl_errors
+qt_add_resources(fusecraft lincupl_errors
     PREFIX "/errors"
     FILES error_catalog.txt)
 
@@ -129,19 +129,19 @@ if(APPLE AND LINCUPL_SPARKLE_FRAMEWORK AND NOT LINCUPL_APP_STORE)
     endif()
     enable_language(OBJCXX)
     get_filename_component(_lincupl_sparkle_dir "${LINCUPL_SPARKLE_FRAMEWORK}" DIRECTORY)
-    target_sources(lincupl PRIVATE software_update_mac.mm)
+    target_sources(fusecraft PRIVATE software_update_mac.mm)
     set_source_files_properties(software_update_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-    set_target_properties(lincupl PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED ON)
-    target_compile_options(lincupl PRIVATE "-F${_lincupl_sparkle_dir}")
+    set_target_properties(fusecraft PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED ON)
+    target_compile_options(fusecraft PRIVATE "-F${_lincupl_sparkle_dir}")
     # The packaged app finds the framework in Contents/Frameworks; the build
     # tree finds it where it was given.
-    target_link_options(lincupl PRIVATE "-F${_lincupl_sparkle_dir}"
+    target_link_options(fusecraft PRIVATE "-F${_lincupl_sparkle_dir}"
         "LINKER:-rpath,@executable_path/../Frameworks" "LINKER:-rpath,${_lincupl_sparkle_dir}")
-    target_link_libraries(lincupl PRIVATE "-framework Sparkle" "-framework Foundation")
-    target_compile_definitions(lincupl PRIVATE LINCUPL_HAS_SPARKLE=1)
+    target_link_libraries(fusecraft PRIVATE "-framework Sparkle" "-framework Foundation")
+    target_compile_definitions(fusecraft PRIVATE LINCUPL_HAS_SPARKLE=1)
 endif()
 
-set_target_properties(lincupl PROPERTIES
+set_target_properties(fusecraft PROPERTIES
     AUTOMOC ON
     MACOSX_BUNDLE FALSE
     CXX_STANDARD 17
@@ -149,39 +149,39 @@ set_target_properties(lincupl PROPERTIES
     CXX_EXTENSIONS OFF
 )
 
-target_include_directories(lincupl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(fusecraft PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
-target_compile_definitions(lincupl PRIVATE
+target_compile_definitions(fusecraft PRIVATE
     LINCUPL_VERSION="${LINCUPL_VERSION}"
 )
 include(../common/source_tree.cmake)
-lincupl_source_tree_file(lincupl)
+lincupl_source_tree_file(fusecraft)
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(lincupl PRIVATE -Wall -Wextra)
+    target_compile_options(fusecraft PRIVATE -Wall -Wextra)
 endif()
 
-target_link_libraries(lincupl PRIVATE Qt6::Widgets)
+target_link_libraries(fusecraft PRIVATE Qt6::Widgets)
 if(WIN32)
     # The full name of the account for the designer of a new design.
-    target_link_libraries(lincupl PRIVATE secur32 netapi32)
+    target_link_libraries(fusecraft PRIVATE secur32 netapi32)
 endif()
 
 # The decoded view of the .abs file (src/shared/absdump.c) comes from the
 # shared library of the command-line programs; built on its own, the GUI
 # shows the .abs file as hex only.
 if(TARGET lincupl_shared)
-    target_link_libraries(lincupl PRIVATE lincupl_shared)
-    target_compile_definitions(lincupl PRIVATE LINCUPL_HAS_ABSDUMP=1)
+    target_link_libraries(fusecraft PRIVATE lincupl_shared)
+    target_compile_definitions(fusecraft PRIVATE LINCUPL_HAS_ABSDUMP=1)
 else()
     # The New Project generators and pin roles (src/shared/newdesign.c),
     # which cupl --new-design shares, are needed either way.
     enable_language(C)
-    target_sources(lincupl PRIVATE ../../shared/newdesign.c ../../shared/newsim.c)
-    target_include_directories(lincupl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../shared")
+    target_sources(fusecraft PRIVATE ../../shared/newdesign.c ../../shared/newsim.c)
+    target_include_directories(fusecraft PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../shared")
 endif()
 
 if(TARGET Qt6::PrintSupport)
-    target_compile_definitions(lincupl PRIVATE LINCUPL_HAS_PRINTSUPPORT=1)
-    target_link_libraries(lincupl PRIVATE Qt6::PrintSupport)
+    target_compile_definitions(fusecraft PRIVATE LINCUPL_HAS_PRINTSUPPORT=1)
+    target_link_libraries(fusecraft PRIVATE Qt6::PrintSupport)
 endif()

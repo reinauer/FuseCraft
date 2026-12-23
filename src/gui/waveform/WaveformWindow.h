@@ -4,7 +4,7 @@
 #include "SimDocument.h"
 #include "WaveformView.h"
 #include "../common/vcd_document.h"
-#include "../lincupl/device_library.h"
+#include "../fusecraft/device_library.h"
 
 #include <QMainWindow>
 

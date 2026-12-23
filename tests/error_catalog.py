@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The GUI error catalog (src/gui/lincupl/error_catalog.txt) has one entry
+"""The GUI error catalog (src/gui/fusecraft/error_catalog.txt) has one entry
 for every message number the FuseCraft tools print, with the summary taken
 verbatim from the message tables in the sources, and nothing else.
 
@@ -15,7 +15,7 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
-CATALOG = ROOT / 'src' / 'gui' / 'lincupl' / 'error_catalog.txt'
+CATALOG = ROOT / 'src' / 'gui' / 'fusecraft' / 'error_catalog.txt'
 
 # module suffix, source file, name of the message table (index = code)
 TABLES = [

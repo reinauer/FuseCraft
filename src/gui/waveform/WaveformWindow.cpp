@@ -12,8 +12,8 @@
 #include "../common/source_tree.h"
 #include "../common/timing_widget.h"
 #include "../common/timing_runner.h"
-#include "../lincupl/pin_diagram.h"
-#include "../lincupl/verilog_project.h"
+#include "../fusecraft/pin_diagram.h"
+#include "../fusecraft/verilog_project.h"
 
 #include <QApplication>
 #include <QClipboard>

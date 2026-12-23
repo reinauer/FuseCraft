@@ -128,7 +128,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for tool in cupl csim cbld backpin cfitr jedinspect jededit jedcompare jedsim jed2atf jed2pld jed2svf fit1502 fit1504 fit1508 xc95fit max7fit machfitr lincupl; do
+          for tool in cupl csim cbld backpin cfitr jedinspect jededit jedcompare jedsim jed2atf jed2pld jed2svf fit1502 fit1504 fit1508 xc95fit max7fit machfitr fusecraft; do
             test -x "build/bin/$tool"
           done
 
@@ -699,25 +699,25 @@ jobs:
             echo "::notice::Rosetta is unavailable; the Intel GHDL slice was not run"
           fi
           # Without WinCUPL's files: the self-tests use FuseCraft's own data
-          build/macos/bin/lincupl --self-test
+          build/macos/bin/fusecraft --self-test
 
       - name: Assemble and verify application
         run: |
           python3 tools/macos-package.py
-          python3 tests/macos_package.py build/package/LinCUPL.app
-          python3 tools/build_icarus_native.py --test-prefix build/package/LinCUPL.app/Contents/Resources/iverilog
-          python3 tools/build_yosys_native.py --test-prefix build/package/LinCUPL.app/Contents/Resources/share/lincupl/yosys
-          python3 tools/build_ghdl_native.py --test-prefix build/package/LinCUPL.app/Contents/Resources/share/lincupl/ghdl
+          python3 tests/macos_package.py build/package/FuseCraft.app
+          python3 tools/build_icarus_native.py --test-prefix build/package/FuseCraft.app/Contents/Resources/iverilog
+          python3 tools/build_yosys_native.py --test-prefix build/package/FuseCraft.app/Contents/Resources/share/lincupl/yosys
+          python3 tools/build_ghdl_native.py --test-prefix build/package/FuseCraft.app/Contents/Resources/share/lincupl/ghdl
 
       - name: Create disk image
         run: |
           version="$(git describe --tags --always)"
-          python3 tools/macos-dmg.py build/package/LinCUPL.app "dist/lincupl-$version-macos-universal.dmg"
-          cp build/package/LinCUPL.app/Contents/Resources/licenses/Qt/SOURCE.md dist/Qt-source.md
-          ditto -c -k --keepParent build/package/LinCUPL.app/Contents/Resources/licenses/Qt/source dist/Qt-rebuild.zip
-          cp build/package/LinCUPL.app/Contents/Resources/licenses/Icarus/iverilog-v13_0-sources.tar.gz dist/
-          cp build/package/LinCUPL.app/Contents/Resources/licenses/Yosys/yosys-0.71.tar.gz dist/yosys-0.71-sources.tar.gz
-          cp build/package/LinCUPL.app/Contents/Resources/share/lincupl/ghdl/sources/ghdl-6.1.0-sources.tar.gz dist/
+          python3 tools/macos-dmg.py build/package/FuseCraft.app "dist/lincupl-$version-macos-universal.dmg"
+          cp build/package/FuseCraft.app/Contents/Resources/licenses/Qt/SOURCE.md dist/Qt-source.md
+          ditto -c -k --keepParent build/package/FuseCraft.app/Contents/Resources/licenses/Qt/source dist/Qt-rebuild.zip
+          cp build/package/FuseCraft.app/Contents/Resources/licenses/Icarus/iverilog-v13_0-sources.tar.gz dist/
+          cp build/package/FuseCraft.app/Contents/Resources/licenses/Yosys/yosys-0.71.tar.gz dist/yosys-0.71-sources.tar.gz
+          cp build/package/FuseCraft.app/Contents/Resources/share/lincupl/ghdl/sources/ghdl-6.1.0-sources.tar.gz dist/
 
       # The update feed of a release: the app reads appcast.xml from the
       # latest release and installs only DMGs signed with this key.

@@ -39,7 +39,7 @@ PREINSTALL = """#!/bin/sh
 /bin/rm -rf "${3%/}/usr/local/lincupl/version"
 exit 0
 """
-GUI = ("lincupl",)
+GUI = ("fusecraft",)
 TOOLS = tuple(tool for tool in package.TOOLS if tool not in GUI)
 SYSTEM_LIBRARIES = ("/usr/lib/", "/System/Library/")
 

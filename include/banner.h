@@ -1,7 +1,7 @@
 #ifndef LINCUPL_BANNER_H
 #define LINCUPL_BANNER_H
 
-/* Name, version and copyright that every lincupl program prints in its
+/* Name, version and copyright that every FuseCraft program prints in its
  * banner and writes into the headers of its output files.  LINCUPL_VERSION
  * is the project version from CMakeLists.txt, passed on the compiler
  * command line. */
