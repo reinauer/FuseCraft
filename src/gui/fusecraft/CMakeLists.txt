@@ -26,6 +26,8 @@ set(LINCUPL_SOURCES
     main.cpp
     ../common/desktop_theme.cpp
     ../common/desktop_theme.h
+    ../common/settings_migration.cpp
+    ../common/settings_migration.h
     ../common/library_setting.cpp
     ../common/library_setting.h
     ../common/source_tree.h

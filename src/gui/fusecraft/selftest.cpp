@@ -1,5 +1,6 @@
 #include "selftest.h"
 #include "../common/project_access.h"
+#include "../common/settings_migration.h"
 #include <QProcessEnvironment>
 
 #include "../common/about_dialog.h"
@@ -1747,6 +1748,82 @@ bool checkNewProjectTemplates() {
 // simulating" open the design's waveforms in a window of the application;
 // the window's Open Design in Editor comes back to the main window.  The
 // design (sim, its .pld) has just been simulated.
+// The settings of LinCUPL are taken over once, where FuseCraft has none of
+// its own, and are left in place.  Only ever in the self-test's settings
+// directory `isolated`: nothing is written unless every store is there.
+bool checkSettingsMigration(const QString &isolated) {
+    const auto inside = [&isolated](const QSettings &settings) {
+        return QFileInfo(settings.fileName()).absoluteFilePath().startsWith(QFileInfo(isolated).absoluteFilePath());
+    };
+    QSettings old(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("LinCUPL"),
+                  QStringLiteral("SettingsMigrationTest"));
+    QSettings current(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("FuseCraft"),
+                      QStringLiteral("SettingsMigrationTest"));
+    const QSettings oldApp(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("LinCUPL"),
+                           QStringLiteral("LinCUPL"));
+    const QSettings oldAppearance(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("LinCUPL"),
+                                  QStringLiteral("Appearance"));
+    const QSettings app;
+    if (!check(QSettings::defaultFormat() == QSettings::IniFormat && inside(old) && inside(current) &&
+                   inside(oldApp) && inside(oldAppearance) && inside(app),
+               "The settings of the migration test are isolated",
+               old.fileName() + QLatin1Char(' ') + oldApp.fileName() + QLatin1Char(' ') + app.fileName()))
+        return false;
+
+    bool ok = true;
+    const QByteArray bookmark("\x00\x01" "bookmark" "\xff", 11);
+    old.setValue(QStringLiteral("recentProjects"), QStringList{QStringLiteral("/a/b.pld"), QStringLiteral("/c.pld")});
+    old.setValue(QStringLiteral("paths/deviceLibrary"), QStringLiteral("default"));
+    old.setValue(QStringLiteral("projectAccess/bookmark"), bookmark);
+    old.setValue(QStringLiteral("fonts/editor"), QStringLiteral("Menlo,13"));
+    old.sync();
+    current.setValue(QStringLiteral("fonts/editor"), QStringLiteral("Courier,11"));
+    const int copied = SettingsMigration::importLinCuplSettings(old, current);
+    ok &= check(copied == 3 &&
+                    current.value(QStringLiteral("recentProjects")).toStringList() ==
+                        QStringList({QStringLiteral("/a/b.pld"), QStringLiteral("/c.pld")}) &&
+                    current.value(QStringLiteral("paths/deviceLibrary")).toString() == QStringLiteral("default") &&
+                    current.value(QStringLiteral("projectAccess/bookmark")).toByteArray() == bookmark &&
+                    current.value(QStringLiteral("fonts/editor")).toString() == QStringLiteral("Courier,11"),
+                "LinCUPL settings are taken over where FuseCraft has none of its own", QString::number(copied));
+    old.setValue(QStringLiteral("project/reopenLast"), false);
+    old.sync();
+    ok &= check(SettingsMigration::importLinCuplSettings(old, current) == 0 &&
+                    !current.contains(QStringLiteral("project/reopenLast")) &&
+                    old.value(QStringLiteral("fonts/editor")).toString() == QStringLiteral("Menlo,13") &&
+                    old.value(QStringLiteral("projectAccess/bookmark")).toByteArray() == bookmark,
+                "LinCUPL settings are taken over only once and are never changed or removed");
+
+    // The stores of the application and its appearance, as at startup
+    {
+        QSettings oldStore(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("LinCUPL"),
+                           QStringLiteral("LinCUPL"));
+        QSettings oldLook(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("LinCUPL"),
+                          QStringLiteral("Appearance"));
+        oldStore.setValue(QStringLiteral("selfTestMigration/value"), 7);
+        oldLook.setValue(QStringLiteral("selfTestMigration/mode"), QStringLiteral("dark"));
+        oldStore.sync();
+        oldLook.sync();
+    }
+    const QString profile = qEnvironmentVariable("FUSECRAFT_SETTINGS_PROFILE");
+    if (profile.isEmpty() && !qEnvironmentVariableIsSet("LINCUPL_SETTINGS_PROFILE")) {
+        SettingsMigration::importLinCuplSettings();
+        QSettings look(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("FuseCraft"),
+                       QStringLiteral("Appearance"));
+        QSettings mine;
+        ok &= check(inside(look) && mine.value(QStringLiteral("selfTestMigration/value")).toInt() == 7 &&
+                        look.value(QStringLiteral("selfTestMigration/mode")).toString() == QStringLiteral("dark"),
+                    "The settings and appearance of LinCUPL are taken over at startup", look.fileName());
+        mine.remove(QStringLiteral("selfTestMigration"));
+        mine.remove(QStringLiteral("migration"));
+        look.remove(QStringLiteral("selfTestMigration"));
+        look.remove(QStringLiteral("migration"));
+    }
+    old.clear();
+    current.clear();
+    return ok;
+}
+
 bool checkWaveformEditor(MainWindow &win, const QString &sim, const QString &pld) {
     bool ok = true;
     const auto flushDeletes = [] {
@@ -1868,6 +1945,7 @@ int run() {
         allOk &= check(probe.fileName().startsWith(settingsDir.path()),
                        "QSettings isolated to temporary directory", probe.fileName());
     }
+    allOk &= checkSettingsMigration(settingsDir.path());
 
     // Live tool runs catch broken sibling-binary discovery.
     // Set FUSECRAFT_SELFTEST_ALLOW_MISSING_TOOLS=1 to permit a GUI-only standalone build.

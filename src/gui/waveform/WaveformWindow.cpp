@@ -2431,8 +2431,9 @@ WaveformWindow *WaveformWindow::windowFor(const QString &path) {
 
 int WaveformWindow::importLinSimSettings() {
     // The settings of the program linsim (organization LinCUPL, application
-    // linsim), where it kept them.
-    QSettings old(QCoreApplication::organizationName(), QStringLiteral("linsim"));
+    // linsim), where it kept them; the application itself was LinCUPL then.
+    QSettings old(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("LinCUPL"),
+                  QStringLiteral("linsim"));
     return importLinSimSettings(old);
 }
 

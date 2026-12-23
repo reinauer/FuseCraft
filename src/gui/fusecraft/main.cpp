@@ -8,11 +8,14 @@
 #include "../common/qt_macos_accessibility.h"
 #include "../common/file_open.h"
 #include "../common/project_access.h"
+#include "../common/settings_migration.h"
 #include <QScopeGuard>
 
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QFileInfo>
+#include <QSettings>
+#include <QTemporaryDir>
 #include <QTimer>
 #ifdef FUSECRAFT_APP_STORE
 #include "../common/sandbox_test.h"
@@ -22,8 +25,9 @@ int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
     FileOpenHandler fileOpen(&app);
     installMacAccessibilityWorkaround();
-    QApplication::setOrganizationName(QStringLiteral("LinCUPL"));
-    QApplication::setApplicationName(QStringLiteral("LinCUPL"));
+    // The settings live under FuseCraft; LinCUPL's are taken over below.
+    QApplication::setOrganizationName(QStringLiteral("FuseCraft"));
+    QApplication::setApplicationName(QStringLiteral("FuseCraft"));
     QApplication::setApplicationVersion(QStringLiteral(LINCUPL_VERSION));
     lincuplSetAppIcon(QStringLiteral("lincupl"));
 
@@ -64,6 +68,24 @@ int main(int argc, char *argv[]) {
     parser.addOption(fileRestoreOpt);
 #endif
     parser.process(app);
+    // The self-test never reads or writes the user's settings: from here on
+    // every QSettings of the default format (also the appearance's) is an
+    // INI file in a temporary directory.  The self-test isolates them again.
+    QTemporaryDir selfTestSettings;
+    if (parser.isSet(selfTestOpt)) {
+        if (!selfTestSettings.isValid()) return 1;
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, selfTestSettings.path());
+    }
+    bool sandboxTest = false;
+#ifdef FUSECRAFT_APP_STORE
+    sandboxTest = parser.isSet(workflowOpt) || parser.isSet(restoreOpt) ||
+                  parser.isSet(fileWorkflowOpt) || parser.isSet(fileRestoreOpt);
+#endif
+    // FuseCraft was LinCUPL up to 2.1: take over its settings once, before
+    // anything reads them.  Not for the tests, which have settings of their own.
+    if (!parser.isSet(selfTestOpt) && !sandboxTest)
+        SettingsMigration::importLinCuplSettings();
 #ifdef FUSECRAFT_APP_STORE
     if (parser.isSet(workflowOpt) || parser.isSet(restoreOpt))
         QApplication::setApplicationName(QStringLiteral("FuseCraft Sandbox Test"));

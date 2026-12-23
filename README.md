@@ -301,7 +301,8 @@ FuseCraft 3.0 is the release after LinCUPL 2.1. What changed:
   are still read, with a warning, when the new one is not set; they will be
   dropped in 4.0. CMake options are called `FUSECRAFT_*` now.
 - Settings move from `LinCUPL` to `FuseCraft` (for example
-  `~/.config/FuseCraft` on Linux, `HKCU\Software\FuseCraft` on Windows).
+  `~/.config/FuseCraft` on Linux, `HKCU\Software\FuseCraft` on Windows,
+  `~/Library/Preferences/com.fusecraft.FuseCraft.plist` on macOS).
   The first start copies the LinCUPL settings and leaves the old ones in
   place.
 - Release files are called `fusecraft-v<version>-*`. Projects saved in the
