@@ -21,7 +21,7 @@ def main():
     args = parser.parse_args()
     vendor = vendor_data.find(args.app)
     assert not vendor, f"WinCUPL files in the application: {vendor}"
-    # Only LinCUPL and LinSim run from the build tree look in the source tree,
+    # Only LinCUPL run from the build tree looks in the source tree,
     # and no program prints __FILE__ (tools/source_paths.py).
     source = source_paths.find(args.app / "Contents/MacOS", source_paths.spellings())
     assert not source, f"programs that hold the source tree's path: {source}"
@@ -49,8 +49,7 @@ def main():
                 raise AssertionError(f"{tool}: {result.returncode}\n{result.stdout}\n{result.stderr}")
             return result.stdout
 
-        for gui in ("lincupl", "linsim"):
-            run(gui, "--quit-after", "100")
+        run("lincupl", "--quit-after", "100")
         for tool in ("jedinspect", "jedcompare"):
             run(tool, "--help")
         (project / "test.pld").write_text(
@@ -59,6 +58,8 @@ def main():
         run("cupl", "-jaxm1", "test.pld")
         run("csim", "-l", "test")
         run("csim", "-fl", "test")
+        # The waveform file opens in the application's waveform editor.
+        run("lincupl", "--quit-after", "500", "test.wo")
         assert '"fuses"' in run("jedinspect", "--json", "test.jed")
         for part, pins in (("1502", 44), ("1504", 44), ("1508", 84)):
             (project / "test.pld").write_text(

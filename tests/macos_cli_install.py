@@ -44,6 +44,21 @@ class CommandLineInstallTests(unittest.TestCase):
         return subprocess.run([str(self.installer), str(directory or self.destination)],
                               text=True, capture_output=True, timeout=10)
 
+    def test_removes_only_the_link_to_the_former_linsim(self):
+        # Earlier versions shipped linsim beside lincupl and linked it too.
+        self.destination.mkdir()
+        (self.destination / "linsim").symlink_to(self.binaries / "linsim")
+        other = self.root / "elsewhere"
+        other.mkdir()
+        (other / "linsim").symlink_to(self.root / "Other.app/Contents/MacOS/linsim")
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.destination / "linsim").is_symlink())
+        self.assertTrue((self.destination / "lincupl").is_symlink())
+        result = self.install(other)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((other / "linsim").is_symlink())
+
     def test_links_all_tools_and_repeated_install_preserves_them(self):
         first = self.install()
         self.assertEqual(first.returncode, 0, first.stderr)

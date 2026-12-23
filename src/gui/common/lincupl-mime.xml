@@ -18,6 +18,23 @@
     <comment>PALASM source</comment>
     <glob pattern="*.pds"/>
   </mime-type>
+  <!-- csim's files: the test vectors (.si), the listing (.so) and the
+       waveform file (.wo), which opens in the waveform editor. -->
+  <mime-type type="text/x-cupl-simulation">
+    <sub-class-of type="text/plain"/>
+    <comment>CUPL simulation input</comment>
+    <glob pattern="*.si"/>
+  </mime-type>
+  <mime-type type="text/x-cupl-listing">
+    <sub-class-of type="text/plain"/>
+    <comment>CUPL simulation listing</comment>
+    <glob pattern="*.so"/>
+  </mime-type>
+  <mime-type type="text/x-cupl-waveform">
+    <sub-class-of type="text/plain"/>
+    <comment>CUPL simulation waveforms</comment>
+    <glob pattern="*.wo"/>
+  </mime-type>
   <!-- GALasm (galette) sources share .pld with CUPL; their first line names
        the GAL. Leading comments are not matched here; cupl reads them all. -->
   <mime-type type="text/x-galasm">
