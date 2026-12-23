@@ -66,8 +66,8 @@ with exit status 1 when any vector failed.</p>
 <h2 id="tips">Working with the listing</h2>
 <ul>
 <li>Write <tt>*</tt> for outputs whose value is not known yet, simulate,
-and check the listing; <a href="sim-linsim.html#assign">Assign Simulator
-Results</a> in LinSim copies the simulated values into the vectors.</li>
+and check the listing; <a href="sim-waveform-editor.html#assign">Assign Simulator
+Results</a> in the waveform editor copies the simulated values into the vectors.</li>
 <li>Mismatches right after reset often come from an active-low pin: the
 vectors give the <a href="sim-language.html#polarity">logical value</a>,
 not the pin level.</li>
@@ -77,7 +77,7 @@ contents around each clock.</li>
 
 <h2 id="wo">The waveform file (.wo)</h2>
 <p>csim also writes the <tt>.wo</tt> file with the header, the signals and
-the simulated vectors.  <a href="sim-linsim.html">LinSim</a> reads it to
+the simulated vectors.  The <a href="sim-waveform-editor.html">waveform editor</a> reads it to
 draw the waveforms and to merge the simulated values into the vectors it
 shows.</p>
 <p class="seealso">See also: <a href="errors.html">Error messages</a>.</p>

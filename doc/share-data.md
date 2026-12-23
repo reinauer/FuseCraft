@@ -9,13 +9,12 @@ project under that project's licence. None of them comes from WinCUPL.
 into a temporary prefix and checks it, and the packaging steps check their
 archives the same way with `tools/vendor_data.py`.
 
-Run from the build tree, LinCUPL and LinSim also look in the source tree:
-for the self-test designs in `tests/gui_designs/` and for the tools and
-data of a `build/` directory there. They read its path from
-`lincupl.source-tree` and `linsim.source-tree`, which the build writes
-beside them. The path is not compiled into the programs, and the files are
-neither installed nor packaged, so an installed or packaged LinCUPL or
-LinSim never looks in the source tree of the machine that built it.
+Run from the build tree, LinCUPL also looks in the source tree: for the
+self-test designs in `tests/gui_designs/` and for the tools and data of a
+`build/` directory there. It reads its path from `lincupl.source-tree`,
+which the build writes beside it. The path is not compiled into the
+program, and the file is neither installed nor packaged, so an installed or
+packaged LinCUPL never looks in the source tree of the machine that built it.
 The other programs do not hold it either: espresso's `fail()` prints a
 fixed file name rather than `__FILE__`, and GCC and Clang builds without
 debug information (Release, MinSizeRel) also compile with
@@ -25,11 +24,11 @@ check that no installed program holds that path.
 
 | Path | Comes from | Used by |
 | --- | --- | --- |
-| `lincupl.dl` | Compiled at build time from `devices/` by `tools/devcompile.py` | cupl, csim, cbld, backpin and the device tools (default library); LinCUPL and LinSim |
+| `lincupl.dl` | Compiled at build time from `devices/` by `tools/devcompile.py` | cupl, csim, cbld, backpin and the device tools (default library); LinCUPL |
 | `lincupl.cat` | Generated at build time from the device library by `tools/devcategories.py` | The device browser of LinCUPL (maker and family groups) |
 | `verilog/atf150x_cells.v`, `verilog/xc95xl_cells.v`, `verilog/lincupl_timing_checks.v` | LinCUPL (`src/fit150x/`, `src/xc95fit/`, `src/shared/`) | Simulation of the Verilog netlists the fitters write (`-str Verilog_sim`); the timing tests |
 | `verilog/lc4k_cells.v` | OpenMACHXL (`third_party/openmachxl`, BSD 2-Clause) | Simulation of machfitr's ispMACH 4000 netlists |
-| `help/` | LinCUPL (`doc/help/`) | Help in LinCUPL and LinSim |
+| `help/` | LinCUPL (`doc/help/`) | Help in LinCUPL |
 | `help/examples/` | LinCUPL (`doc/help/examples/`) | The designs the help pages quote; LinCUPL's Open dialogs start there |
 | `iverilog/`, `yosys/`, `ghdl/` (in the packages that bundle these tools) | Icarus Verilog, Yosys and GHDL, built by `tools/build_*_native.py`; their sources and licences come with them | Verilog and VHDL input, timing simulation |
 
@@ -51,7 +50,7 @@ comparison with WinCUPL, and some can be used by choice:
 | `Atmel.dl`, `cupl.dl` | WinCUPL's device libraries. The regression tests compare `lincupl.dl` and the compiler's output against them. Use one with `-u` or `LIBCUPL`, or choose it in **Options > Environment & Tool Paths**; the default search no longer finds them. |
 | `Atmel.cat` | WinCUPL's device categories. Not used while `lincupl.cat` is there; the device browser falls back to it only if `lincupl.cat` is missing. |
 | `CuplErr.txt` | WinCUPL's error message catalog. Not used; LinCUPL has its own. `tests/error_catalog.py --compare` checks that LinCUPL's does not copy it. |
-| `Examples/Atmel/` | WinCUPL's example designs. `tests/csim_jed.py` compares csim with them when they are present. The self-tests of LinCUPL and LinSim use LinCUPL's own designs in `tests/gui_designs/`. |
+| `Examples/Atmel/` | WinCUPL's example designs. `tests/csim_jed.py` compares csim with them when they are present. The self-test of LinCUPL uses LinCUPL's own designs in `tests/gui_designs/`. |
 | `Fitters/atmel.std` | The gate library of Atmel's ATF150x fitters. fit150x has its own built-in library and uses this one only where it is present; `tests/fit150x_builtin.py` compares the two. |
 | `FIT1500.M`, `TTL.M`, `Macro/` | WinCUPL's macro files, for designs written for WinCUPL that include them: `$INCLUDE` finds them in `share/lincupl` and `share/lincupl/Macro`, and **Insert Macro** lists `Macro/`. |
 | `Fitters/FIT1500.MAC` | Not used. |

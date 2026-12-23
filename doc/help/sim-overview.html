@@ -56,7 +56,7 @@ file</a>.</p>
 <table>
 <tr><th>Flag</th><th>Effect</th></tr>
 <tr><td><tt>-l</tt></td><td>Write the listing (<tt>.so</tt>) and the waveform file (<tt>.wo</tt>).</td></tr>
-<tr><td><tt>-w</tt></td><td>The same; used by LinSim.</td></tr>
+<tr><td><tt>-w</tt></td><td>The same; used by the waveform editor.</td></tr>
 <tr><td><tt>-j</tt></td><td>Add the vectors to the JEDEC file, for device programmers that test the programmed part.  A design with a pin without a number gets no vectors; csim names the first such pin in note <tt>[0033sa]</tt>.</td></tr>
 <tr><td><tt>-n</tt></td><td>The JEDEC file is named after the design file, as with cupl's <tt>-n</tt>.</td></tr>
 <tr><td><tt>-f</tt></td><td>Simulate the fuse map of the JEDEC file; no absolute file is needed.  See <a href="#jedec">simulating a JEDEC file</a>.</td></tr>
@@ -499,7 +499,7 @@ was read.  <tt>STUCKH</tt> and <tt>STUCKL</tt> take the first fuse of a
 product term of an output or of its enable, reset or preset term; the
 rows of a macrocell that is an input are no faults.</p>
 
-<h2 id="lincupl">In LinCUPL and LinSim</h2>
+<h2 id="lincupl">In LinCUPL</h2>
 <ul>
 <li><b>Run &gt; Device Dependent Simulate</b> (<kbd>F10</kbd>) simulates
 the open design; <b>Compile &amp; Simulate</b> (<kbd>F11</kbd>) compiles
@@ -509,8 +509,9 @@ first.  <b>Device Independent Simulate</b> (<kbd>Shift+F10</kbd>) uses the
 Options</a>.</li>
 <li><b>File &gt; New Simulation (.SI)</b> starts a <tt>.si</tt> file with
 the header and the pins of the open design.</li>
-<li><a href="sim-linsim.html">LinSim</a> (<kbd>F12</kbd>) shows the
-vectors as waveforms, edits them and runs csim.</li>
+<li>The <a href="sim-waveform-editor.html">waveform editor</a> (<b>Run &gt; Waveform
+Editor</b>, <kbd>F12</kbd>) shows the vectors as waveforms, edits them and
+runs csim.</li>
 </ul>
 <p class="seealso">See also: <a href="sim-directives.html">Simulator
 directives</a>, <a href="output-files.html#simulator">simulator output

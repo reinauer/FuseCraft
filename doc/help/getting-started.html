@@ -110,10 +110,15 @@ output that differs from the expected value.  See
 <a href="sim-overview.html">the simulator</a> and
 <a href="sim-language.html">test vector files</a>.</p>
 
-<h2 id="linsim">Waveforms</h2>
-<p><b>Run &gt; Launch Waveform Simulator</b> (<kbd>F12</kbd>) opens the
-test vectors of the design in <a href="sim-linsim.html">LinSim</a>, which
-shows them as waveforms, lets you edit them and runs the simulator.</p>
+<h2 id="waveforms">Waveforms</h2>
+<p><b>Run &gt; Waveform Editor</b> (<kbd>F12</kbd>) opens the simulated
+waveforms of the design, or its test vectors before the first simulation,
+in the <a href="sim-waveform-editor.html">waveform editor</a>, a window of its
+own that shows them as waveforms, lets you edit them and runs the
+simulator.  <b>File &gt; Open Waveforms</b> opens any <tt>.si</tt>,
+<tt>.wo</tt> or <tt>.vcd</tt> file there, and a <tt>.wo</tt> file opened
+from <b>File &gt; Open</b>, the project files or the Finder goes there
+too.</p>
 
 <h2 id="new-project">New Project</h2>
 <p><b>File &gt; New Project</b> asks for the header of the design (name,
@@ -194,7 +199,7 @@ XACT).  It is recorded in
 <tt>validate.log</tt>.  The report lists the device, what was carried
 over and what was not, and the result.  Then the source opens as the
 project, and the test vectors in a tab, where <b>Run &gt; Simulate</b>
-checks them and LinSim shows them.</p>
+checks them and the waveform editor shows them.</p>
 <p>A map whose family has no project target (for example CoolRunner-II,
 FLASH370, or a part without a CUPL entry) gets no project: the report shows
 why, and <b>Export Verilog</b> or <b>Export VHDL</b> writes the logic of the
