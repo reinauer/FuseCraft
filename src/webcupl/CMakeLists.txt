@@ -42,7 +42,7 @@ add_custom_command(
     COMMENT "Building and embedding the WebCUPL interface"
     VERBATIM)
 add_executable(webcupl server.cpp "${CMAKE_CURRENT_BINARY_DIR}/web_assets.cpp"
-    ../gui/linsim/SimDocument.cpp ../gui/common/line_endings.cpp
+    ../gui/waveform/SimDocument.cpp ../gui/common/line_endings.cpp
     ../gui/common/timing_stimulus.cpp ../gui/common/timing_runner.cpp
     ../gui/common/vcd_document.cpp
     ../gui/common/project_write.cpp ../gui/common/user_name.cpp

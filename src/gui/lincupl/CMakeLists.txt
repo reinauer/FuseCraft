@@ -76,10 +76,21 @@ set(LINCUPL_SOURCES
     ../common/timing_runner.h
     ../common/timing_stimulus.cpp
     ../common/timing_stimulus.h
-    ../linsim/SimDocument.cpp
-    ../linsim/WaveformView.cpp
     ../common/vcd_document.cpp
-    ../linsim/TimedWaveformView.cpp
+    # The waveform editor (Run > Waveform Editor, .si/.wo/.vcd documents).
+    ../waveform/ColorTheme.h
+    ../waveform/SimDocument.h
+    ../waveform/SimDocument.cpp
+    ../waveform/WaveformView.h
+    ../waveform/WaveformView.cpp
+    ../waveform/TimedWaveformView.h
+    ../waveform/TimedWaveformView.cpp
+    ../waveform/WaveformDialogs.h
+    ../waveform/WaveformDialogs.cpp
+    ../waveform/WaveformWindow.h
+    ../waveform/WaveformWindow.cpp
+    ../waveform/WaveformSelfTest.h
+    ../waveform/WaveformSelfTest.cpp
     selftest.h
     selftest.cpp
 )

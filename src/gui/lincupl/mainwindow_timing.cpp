@@ -8,8 +8,8 @@
 #include "../common/timing_widget.h"
 #include "../common/project_access.h"
 #include "../common/source_tree.h"
-#include "../linsim/WaveformView.h"
-#include "../linsim/TimedWaveformView.h"
+#include "../waveform/WaveformView.h"
+#include "../waveform/TimedWaveformView.h"
 
 #include <QComboBox>
 #include <QCoreApplication>
@@ -154,7 +154,8 @@ void MainWindow::buildTimingWorkbench() {
     toolbar->addAction(QStringLiteral("Fit"), this, [this] {
         if (m_waveformMode->currentIndex()) m_timedWaveformView->zoomFit(); else m_waveformView->zoomFit();
     });
-    toolbar->addAction(QStringLiteral("Edit vectors in LinSIM"), this, &MainWindow::actionLaunchLinSim);
+    toolbar->addAction(QStringLiteral("Edit Vectors"), this, &MainWindow::actionShowWaveforms)
+        ->setObjectName(QStringLiteral("EditVectors"));
     toolbar->addSeparator();
     toolbar->addAction(m_runTimingAction);
     toolbar->addAction(m_cancelTimingAction);

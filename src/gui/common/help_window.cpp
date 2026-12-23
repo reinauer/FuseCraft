@@ -140,8 +140,8 @@ void addHelpMenuActions(QMenu *menu, Context context) {
         }
     }
     contents->setShortcuts(keys);
-    // One menu per main window (LinSim opens a window per document): a
-    // window shortcut keeps F1 unambiguous when several are open.
+    // One menu per main window (the waveform editor opens a window per
+    // document): a window shortcut keeps F1 unambiguous when several are open.
     contents->setShortcutContext(Qt::WindowShortcut);
     menu->addAction(QStringLiteral("&Index"), menu, []() { showIndex(); });
     menu->addAction(QStringLiteral("&Search"), menu, []() { showSearch(); });

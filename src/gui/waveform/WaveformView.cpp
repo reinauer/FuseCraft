@@ -15,7 +15,7 @@
 
 #include <cmath>
 
-#ifdef LINSIM_HAS_PRINTSUPPORT
+#ifdef LINCUPL_HAS_PRINTSUPPORT
 #include <QPageLayout>
 #include <QPageSize>
 #include <QPdfWriter>
@@ -1982,14 +1982,14 @@ bool WaveformEditorWidget::exportPng(const QString &path, QString *errorOut) con
 }
 
 bool WaveformEditorWidget::exportPdf(const QString &path, QString *errorOut, bool colors) const {
-#ifdef LINSIM_HAS_PRINTSUPPORT
+#ifdef LINCUPL_HAS_PRINTSUPPORT
     QPdfWriter pdf(path);
     pdf.setPageSize(QPageSize(QPageSize::A4));
     pdf.setPageOrientation(QPageLayout::Landscape);
     pdf.setResolution(300);
     pdf.setTitle(doc_ && !doc_->header.name.isEmpty()
-                     ? QStringLiteral("LinSim Waveform - %1").arg(doc_->header.name)
-                     : QStringLiteral("LinSim Waveform"));
+                     ? QStringLiteral("Waveforms - %1").arg(doc_->header.name)
+                     : QStringLiteral("Waveforms"));
 
     QPainter painter(&pdf);
     if (!painter.isActive()) {
@@ -2008,7 +2008,7 @@ bool WaveformEditorWidget::exportPdf(const QString &path, QString *errorOut, boo
                               ? QStringLiteral("Design: %1   |   Device: %2   |   Vectors: %3")
                                     .arg(doc_->header.name, doc_->header.device)
                                     .arg(doc_->vectors.size())
-                              : QStringLiteral("LinSim Waveform");
+                              : QStringLiteral("Waveforms");
     const int titleH = painter.fontMetrics().height() + 24;
     painter.drawText(QRect(0, 0, pageRect.width(), titleH), Qt::AlignLeft | Qt::AlignVCenter, title);
 

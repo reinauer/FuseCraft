@@ -12,6 +12,7 @@
 #include "pin_diagram.h"
 #include "dialogs.h"
 #include "tool_paths.h"
+#include "../waveform/WaveformWindow.h"
 
 #include <QAction>
 #include <QApplication>
@@ -76,6 +77,7 @@ MainWindow::MainWindow(QWidget *parent)
     buildMenusAndToolbars();
     m_fonts.loadFromSettings();
     applyFontSettings(m_fonts);
+    installWaveformHooks();
 
     m_process = new QProcess(this);
     m_process->setProcessChannelMode(QProcess::MergedChannels);
@@ -118,7 +120,35 @@ MainWindow::MainWindow(QWidget *parent)
     }
 }
 
+namespace {
+// The main windows the waveform windows come back to: the latest one.
+QList<MainWindow *> &waveformHosts() {
+    static QList<MainWindow *> hosts;
+    return hosts;
+}
+} // namespace
+
+void MainWindow::installWaveformHooks() {
+    waveformHosts().append(this);
+    WaveformWindow::Hooks hooks;
+    hooks.openInEditor = [](const QString &design) {
+        if (waveformHosts().isEmpty()) return;
+        MainWindow *host = waveformHosts().last();
+        if (!design.isEmpty()) host->openFile(design, true);
+        if (host->isMinimized()) host->showNormal();
+        host->show();
+        host->raise();
+        host->activateWindow();
+    };
+    hooks.showAbout = [](QWidget *parent) {
+        if (!waveformHosts().isEmpty()) waveformHosts().last()->showAboutDialog(parent);
+    };
+    WaveformWindow::setHooks(hooks);
+}
+
 MainWindow::~MainWindow() {
+    waveformHosts().removeAll(this);
+    if (waveformHosts().isEmpty()) WaveformWindow::setHooks({});
     if (m_timingRunner) {
         disconnect(m_timingRunner, nullptr, this, nullptr);
         m_timingRunner->cancel();
@@ -435,6 +465,24 @@ void MainWindow::buildMenusAndToolbars() {
     fileMenu->addAction(lincuplIcon(QStringLiteral("project")), QStringLiteral("Open Pro&ject..."),
                         QKeySequence(QStringLiteral("Ctrl+Shift+O")),
                         this, &MainWindow::actionOpenProject);
+    // .si, .wo and .vcd files in a window of the waveform editor.
+    fileMenu->addAction(lincuplIcon(QStringLiteral("waveforms")), QStringLiteral("Open &Waveforms..."), this, [this] {
+        QString startDir;
+        const QString current = designWaveformFile();
+        if (!current.isEmpty()) startDir = QFileInfo(current).absolutePath();
+        else if (CodeEditor *ed = currentEditor(); ed && !ed->filePath().isEmpty())
+            startDir = QFileInfo(ed->filePath()).absolutePath();
+        const QStringList files = QFileDialog::getOpenFileNames(
+            this, QStringLiteral("Open Simulation or Waveform File"), startDir,
+            QStringLiteral("Simulation & Waveform Files (*.si *.SI *.wo *.WO *.vcd *.VCD);;"
+                           "Simulation Input (*.si *.SI);;Waveform Output (*.wo *.WO);;"
+                           "Timed Recording (*.vcd *.VCD);;All Files (*)"));
+        for (const QString &file : files) {
+            QString error;
+            if (!openWaveforms(file, &error) && !error.isEmpty())
+                QMessageBox::warning(this, QStringLiteral("Open Waveforms"), error);
+        }
+    })->setObjectName(QStringLiteral("OpenWaveforms"));
 #ifdef LINCUPL_APP_STORE
     fileMenu->addAction(QStringLiteral("Open Project Folder..."), this, [this] {
         const QString folder = ProjectAccess::chooseDirectory(this,
@@ -605,10 +653,11 @@ void MainWindow::buildMenusAndToolbars() {
         this, &MainWindow::actionCompileAndSimulate);
     runMenu->addAction(m_runTimingAction);
     runMenu->addSeparator();
-    QAction *actLinSim = runMenu->addAction(
-        lincuplIcon(QStringLiteral("app-linsim")),
-        QStringLiteral("Launch &Waveform Simulator (linsim)"), QKeySequence(Qt::Key_F12),
-        this, &MainWindow::actionLaunchLinSim);
+    QAction *actWaveforms = runMenu->addAction(
+        lincuplIcon(QStringLiteral("waveforms")),
+        QStringLiteral("&Waveform Editor"), QKeySequence(Qt::Key_F12),
+        this, &MainWindow::actionShowWaveforms);
+    actWaveforms->setObjectName(QStringLiteral("ShowWaveforms"));
 
     // --- Utilities Menu ---
     QMenu *utilMenu = menuBar()->addMenu(QStringLiteral("&Utilities"));
@@ -689,7 +738,7 @@ void MainWindow::buildMenusAndToolbars() {
     auto *spacer = new QWidget(tb);
     spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     tb->addWidget(spacer);
-    addButton(actLinSim, QStringLiteral("Waveforms"));
+    addButton(actWaveforms, QStringLiteral("Waveforms"));
     addButton(actCompOpts, QStringLiteral("Settings"));
     // These actions are intentionally available in menus only.
     Q_UNUSED(actNewWiz);
@@ -845,6 +894,16 @@ bool MainWindow::openFile(const QString &filePath, bool activateTab) {
     }
     if (QFileInfo(filePath).suffix().compare(QStringLiteral("vcd"), Qt::CaseInsensitive) == 0)
         return openRecording(filePath);
+    // A .wo file is the simulated waveform: it opens in the waveform editor.
+    if (QFileInfo(filePath).suffix().compare(QStringLiteral("wo"), Qt::CaseInsensitive) == 0) {
+        QString error;
+        if (openWaveforms(filePath, &error)) {
+            addRecentFile(QFileInfo(filePath).absoluteFilePath());
+            return true;
+        }
+        if (!error.isEmpty()) statusBar()->showMessage(error, 8000);
+        return false;
+    }
     if (!ProjectAccess::ensureFile(filePath, this)) return false;
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly)) {
@@ -1069,19 +1128,19 @@ bool MainWindow::maybeSaveAllBeforeClose() {
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {
-#ifdef LINCUPL_APP_STORE
-    for (QProcess *simulator : m_simulators) {
-        if (simulator->state() != QProcess::NotRunning) {
-            QMessageBox::information(this, QStringLiteral("LinSIM Is Open"),
-                QStringLiteral("Close the LinSIM windows before quitting LinCUPL so you can save any waveform edits."));
-            event->ignore();
-            return;
-        }
-    }
-#endif
     if (!maybeSaveAllBeforeClose()) {
         event->ignore();
         return;
+    }
+    // Closing the main window quits the application: the waveform windows
+    // close first, each asking to save its changes.
+    QList<QPointer<WaveformWindow>> waveforms;
+    for (WaveformWindow *w : WaveformWindow::windows()) waveforms.append(w);
+    for (const QPointer<WaveformWindow> &w : waveforms) {
+        if (w && !w->close()) {
+            event->ignore();
+            return;
+        }
     }
     QSettings settings;
     settings.setValue(QStringLiteral("ui/geometry"), saveGeometry());
@@ -1964,8 +2023,8 @@ void MainWindow::onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus
         }
     } else if (finishedJob == JobKind::Simulate) {
         refreshCompanionTabs(m_activeJobSourcePath, true);
-        if (m_lastRunOk && m_simulatorOpts.autoOpenLinSim) {
-            actionLaunchLinSim();
+        if (m_lastRunOk && m_simulatorOpts.showWaveformsAfterSimulating) {
+            actionShowWaveforms();
         }
     } else if (finishedJob == JobKind::Backpin) {
         finishBackpin();
@@ -2101,7 +2160,7 @@ void MainWindow::updateCompanionSidebar() {
         item->setIcon(0, lincuplIcon(source ? (spec.ext == QStringLiteral("si")
                                                ? QStringLiteral("new-si") : QStringLiteral("new"))
                                            : (spec.ext == QStringLiteral("wo")
-                                               ? QStringLiteral("app-linsim") : QStringLiteral("document"))));
+                                               ? QStringLiteral("waveforms") : QStringLiteral("document"))));
         if (CodeEditor *editor = currentEditor()) {
             if (editor->filePath() == found) m_companionTree->setCurrentItem(item);
         }
@@ -2132,10 +2191,6 @@ void MainWindow::onCompanionItemDoubleClicked(QTreeWidgetItem *item, int /*colum
     if (!item) return;
     const QString path = item->data(0, Qt::UserRole).toString();
     if (path.isEmpty()) {
-        return;
-    }
-    if (path.endsWith(QStringLiteral(".wo"), Qt::CaseInsensitive)) {
-        actionLaunchLinSim();
         return;
     }
     openFile(path, true);
@@ -2268,56 +2323,37 @@ void MainWindow::actionCompileAndSimulate() {
     startCompile(false);
 }
 
-void MainWindow::actionLaunchLinSim() {
-    const QString linsimExe = ToolPaths::findExecutable(QStringLiteral("linsim"));
-    if (linsimExe.isEmpty()) {
-        QMessageBox::information(
-            this, QStringLiteral("Waveform Simulator (linsim)"),
-            QStringLiteral("Could not locate sibling 'linsim' binary in <appDir>, build/bin, or PATH."));
-        return;
-    }
-
-    QStringList args;
+QString MainWindow::designWaveformFile() const {
     const QString base = !activeDesignSiPath().isEmpty() ? activeDesignSiPath() : activeDesignPldPath();
-    if (!base.isEmpty()) {
-        const QString wo = findCompanionFile(base, QStringLiteral("wo"));
-        const QString si = findCompanionFile(base, QStringLiteral("si"));
-        if (!wo.isEmpty()) args << wo;
-        else if (!si.isEmpty()) args << si;
-    }
+    if (base.isEmpty()) return QString();
+    const QString wo = findCompanionFile(base, QStringLiteral("wo"));
+    return wo.isEmpty() ? findCompanionFile(base, QStringLiteral("si")) : wo;
+}
 
-    const QString workDir = base.isEmpty() ? QDir::currentPath() : QFileInfo(base).absolutePath();
-#ifdef LINCUPL_APP_STORE
-    if (!base.isEmpty() && !ProjectAccess::ensureFile(base, this)) return;
-    auto *simulator = new QProcess(this);
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    QString accessError;
-    if (!ProjectAccess::prepareChild(env, &accessError)) {
-        delete simulator;
-        QMessageBox::warning(this, QStringLiteral("Launch Failed"), accessError);
-        return;
+bool MainWindow::openWaveforms(const QString &requested, QString *error) {
+    if (error) error->clear();
+    const QString path = requested.isEmpty() ? designWaveformFile() : requested;
+    if (path.isEmpty()) {
+        WaveformWindow *w = WaveformWindow::newWindow();
+        w->raise();
+        w->activateWindow();
+        return true;
     }
-    simulator->setProcessEnvironment(env);
-    simulator->setWorkingDirectory(workDir);
-    m_simulators.append(simulator);
-    connect(simulator, &QProcess::finished, this, [this, simulator] {
-        m_simulators.removeAll(simulator);
-        simulator->deleteLater();
-    });
-    simulator->start(linsimExe, args);
-    const bool started = simulator->waitForStarted();
-    if (!started) {
-        m_simulators.removeAll(simulator);
-        simulator->deleteLater();
+    // A window that shows the file takes up what the simulator wrote since;
+    // one with unsaved changes keeps them.
+    if (WaveformWindow *w = WaveformWindow::windowFor(path); w && !w->hasUnsavedChanges()) {
+        if (!w->openDocument(path, error)) return false;
     }
-#else
-    const bool started = QProcess::startDetached(linsimExe, args, workDir);
-#endif
-    if (!started) {
-        QMessageBox::warning(this, QStringLiteral("Launch Failed"),
-                             QStringLiteral("Failed to launch:\n%1").arg(linsimExe));
-    } else {
-        statusBar()->showMessage(QStringLiteral("Launched linsim: %1").arg(args.join(QLatin1Char(' '))), 4000);
+    if (!WaveformWindow::openInWindow(path, nullptr, error)) return false;
+    statusBar()->showMessage(QStringLiteral("Waveforms of %1").arg(QFileInfo(path).fileName()), 4000);
+    return true;
+}
+
+void MainWindow::actionShowWaveforms() {
+    QString error;
+    if (!openWaveforms(QString(), &error)) {
+        QMessageBox::warning(this, QStringLiteral("Waveform Editor"),
+                             error.isEmpty() ? QStringLiteral("The waveforms could not be opened.") : error);
     }
 }
 
@@ -2397,6 +2433,10 @@ void MainWindow::actionErrorMessagesCatalog() {
 }
 
 void MainWindow::actionAbout() {
+    showAboutDialog(this);
+}
+
+void MainWindow::showAboutDialog(QWidget *parent) {
     AboutDialog dialog(
         QStringLiteral("LinCUPL"), QStringLiteral("lincupl"),
         tr("Design, compile and simulate programmable logic."),
@@ -2404,7 +2444,7 @@ void MainWindow::actionAbout() {
            "simulate and generate JEDEC files."),
         QStringLiteral("<p><b>Active Library:</b> %1 (%2 devices)</p>")
             .arg(m_deviceLib.libraryPath().toHtmlEscaped(),
-                 QString::number(m_deviceLib.devices().size())), this);
+                 QString::number(m_deviceLib.devices().size())), parent);
     // Closing an informational dialog has no accepted/rejected action.
     (void)dialog.exec();
 }
@@ -2717,5 +2757,20 @@ void MainWindow::rebuildWindowMenu() {
         a->setCheckable(true);
         a->setChecked(i == m_tabWidget->currentIndex());
         connect(a, &QAction::triggered, this, [this, i]() { m_tabWidget->setCurrentIndex(i); });
+    }
+    // The windows of the waveform editor.
+    const QList<WaveformWindow *> waveforms = WaveformWindow::windows();
+    if (!waveforms.isEmpty()) m_windowMenu->addSeparator();
+    for (WaveformWindow *w : waveforms) {
+        QString name = QStringLiteral("Waveforms: %1").arg(w->documentDisplayName());
+        if (w->hasUnsavedChanges()) name += QStringLiteral(" *");
+        name.replace(QLatin1Char('&'), QStringLiteral("&&"));
+        connect(m_windowMenu->addAction(name), &QAction::triggered, this, [win = QPointer<WaveformWindow>(w)]() {
+            if (!win) return;
+            if (win->isMinimized()) win->showNormal();
+            win->show();
+            win->raise();
+            win->activateWindow();
+        });
     }
 }

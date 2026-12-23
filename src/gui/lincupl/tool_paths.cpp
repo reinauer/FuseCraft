@@ -154,7 +154,6 @@ QString findExecutable(const QString &toolName) {
         QStringLiteral("bin"),
         QStringLiteral("build/bin"),
         QStringLiteral("build"),
-        QStringLiteral("src/gui/linsim"),
         QStringLiteral("src/gui/lincupl"),
     };
     for (const QString &root : candidateRootDirs()) {

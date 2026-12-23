@@ -4,7 +4,6 @@
 #include <QFileDialog>
 
 namespace ProjectAccess {
-bool openEditor(const QString &) { return false; }
 void selectedSaveFile(const QString &) {}
 void initialize() {}
 void shutdown() {}

@@ -142,7 +142,7 @@ void writeSimulatorOptions(QSettings &s, const SimulatorOptions &o) {
     s.setValue(kSimulatorGroup + QStringLiteral("writeListing"), o.writeListing);
     s.setValue(kSimulatorGroup + QStringLiteral("appendVectorsToJedec"), o.appendVectorsToJedec);
     s.setValue(kSimulatorGroup + QStringLiteral("usePldFilename"), o.usePldFilename);
-    s.setValue(kSimulatorGroup + QStringLiteral("autoOpenLinSim"), o.autoOpenLinSim);
+    s.setValue(kSimulatorGroup + QStringLiteral("autoOpenLinSim"), o.showWaveformsAfterSimulating);
 }
 
 } // namespace
@@ -246,7 +246,7 @@ void SimulatorOptions::migrateLegacySettings(QSettings &s) {
                      s.value(QStringLiteral("simulator/waveformFile"), true).toBool();
     o.appendVectorsToJedec = s.value(QStringLiteral("simulator/appendVectorsToJedec"), false).toBool();
     o.usePldFilename = s.value(QStringLiteral("simulator/usePldFilename"), false).toBool();
-    o.autoOpenLinSim = s.value(QStringLiteral("simulator/autoOpenLinSim"), false).toBool();
+    o.showWaveformsAfterSimulating = s.value(QStringLiteral("simulator/autoOpenLinSim"), false).toBool();
     s.remove(QStringLiteral("simulator"));
     writeSimulatorOptions(s, o);
 }
@@ -261,7 +261,8 @@ void SimulatorOptions::loadFromSettings() {
     appendVectorsToJedec = s.value(kSimulatorGroup + QStringLiteral("appendVectorsToJedec"),
                                    d.appendVectorsToJedec).toBool();
     usePldFilename = s.value(kSimulatorGroup + QStringLiteral("usePldFilename"), d.usePldFilename).toBool();
-    autoOpenLinSim = s.value(kSimulatorGroup + QStringLiteral("autoOpenLinSim"), d.autoOpenLinSim).toBool();
+    showWaveformsAfterSimulating = s.value(kSimulatorGroup + QStringLiteral("autoOpenLinSim"),
+                                          d.showWaveformsAfterSimulating).toBool();
 }
 
 void SimulatorOptions::saveToSettings() const {
@@ -417,7 +418,7 @@ SimulatorOptionsDialog::SimulatorOptionsDialog(const SimulatorOptions &initial, 
     makeBox(m_chkListing, "writeListing",
             QStringLiteral("Write the simulation listing and waveform file (.so, .wo)"),
             QStringLiteral("<p><tt>csim -l</tt><br>The listing shows every vector with the "
-                           "simulated values; LinSim shows the waveform file.  Without it "
+                           "simulated values; the waveform editor shows the waveform file.  Without it "
                            "the vectors appear only in the build log.</p>"));
     makeBox(m_chkAppendJed, "appendVectorsToJedec",
             QStringLiteral("Add the test vectors to the JEDEC file"),
@@ -429,9 +430,11 @@ SimulatorOptionsDialog::SimulatorOptionsDialog(const SimulatorOptions &initial, 
                            "same name, so that the vectors go into the JEDEC file the "
                            "compiler wrote.</p>"));
     vbox->addSpacing(6);
-    makeBox(m_chkAutoLinSim, "autoOpenLinSim",
-            QStringLiteral("Open LinSim after simulating"),
-            QStringLiteral("Shows the waveform file in LinSim after a successful simulation."));
+    // The key is the one of earlier versions, which opened the waveforms
+    // in the separate program linsim.
+    makeBox(m_chkShowWaveforms, "autoOpenLinSim",
+            QStringLiteral("Show the waveforms after simulating"),
+            QStringLiteral("Opens the waveform file in the waveform editor after a successful simulation."));
     layout->addWidget(group);
 
     auto *previewRow = new QHBoxLayout();
@@ -459,7 +462,7 @@ void SimulatorOptionsDialog::applyToWidgets(const SimulatorOptions &opts) {
     m_chkListing->setChecked(opts.writeListing);
     m_chkAppendJed->setChecked(opts.appendVectorsToJedec);
     m_chkUsePldName->setChecked(opts.usePldFilename);
-    m_chkAutoLinSim->setChecked(opts.autoOpenLinSim);
+    m_chkShowWaveforms->setChecked(opts.showWaveformsAfterSimulating);
     updatePreview();
 }
 
@@ -468,7 +471,7 @@ SimulatorOptions SimulatorOptionsDialog::options() const {
     o.writeListing = m_chkListing->isChecked();
     o.appendVectorsToJedec = m_chkAppendJed->isChecked();
     o.usePldFilename = m_chkUsePldName->isChecked();
-    o.autoOpenLinSim = m_chkAutoLinSim->isChecked();
+    o.showWaveformsAfterSimulating = m_chkShowWaveforms->isChecked();
     return o;
 }
 
@@ -578,7 +581,6 @@ void EnvironmentPathsDialog::refreshDetectedTools() {
     lines << fmt(QStringLiteral("csim"), ToolPaths::findExecutable(QStringLiteral("csim")));
     lines << fmt(QStringLiteral("cbld"), ToolPaths::findExecutable(QStringLiteral("cbld")));
     lines << fmt(QStringLiteral("backpin"), ToolPaths::findExecutable(QStringLiteral("backpin")));
-    lines << fmt(QStringLiteral("linsim"), ToolPaths::findExecutable(QStringLiteral("linsim")));
     lines << fmt(QStringLiteral("Atmel.cat"), ToolPaths::findAtmelCat());
     m_statusLabel->setText(lines.join(QStringLiteral("<br/>")));
 

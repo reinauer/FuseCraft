@@ -2,8 +2,8 @@
 
 #include <QString>
 
-// The device library setting of LinCUPL (paths/deviceLibrary) and LinSim
-// (Simulator/libraryPath).
+// The device library setting of LinCUPL (paths/deviceLibrary) and of its
+// waveform editor (waveformEditor/Simulator/libraryPath).
 //
 // The library that comes with LinCUPL is stored as the word "default", not
 // as a path: a path into the application would break when the disk image it

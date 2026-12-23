@@ -211,19 +211,6 @@ bool selectFile(const QString &file, bool writing, QWidget *parent, QString *err
 }
 
 namespace ProjectAccess {
-bool openEditor(const QString &file) {
-    NSURL *bundle = NSBundle.mainBundle.bundleURL;
-    if (![bundle.pathExtension isEqualToString:@"app"]) return false;
-    NSWorkspaceOpenConfiguration *configuration = [NSWorkspaceOpenConfiguration configuration];
-    configuration.activates = YES;
-    if (file.isEmpty()) {
-        [[NSWorkspace sharedWorkspace] openApplicationAtURL:bundle configuration:configuration completionHandler:nil];
-    } else {
-        [[NSWorkspace sharedWorkspace] openURLs:@[[NSURL fileURLWithPath:file.toNSString()]]
-            withApplicationAtURL:bundle configuration:configuration completionHandler:nil];
-    }
-    return true;
-}
 bool enabled() {
     static const bool sandboxed = [] {
         SecTaskRef task = SecTaskCreateFromSelf(kCFAllocatorDefault);

@@ -84,7 +84,7 @@ signals:
     void cursorChanged(const QString &statusSummary);
     void signalSelectionChanged(int sigIndex);
 
-    // Requests handled by MainWindow dialogs
+    // Requests handled by WaveformWindow dialogs
     void requestAddSignal();
     void requestRenameSignal(int sigIndex);
     void requestDeleteSignal(int sigIndex);

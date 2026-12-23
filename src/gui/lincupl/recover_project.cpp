@@ -878,7 +878,7 @@ QString RecoverReportDialog::reportHtml(const RecoverJob &job) {
         row(QStringLiteral("Constraints"), escaped(m.value(QStringLiteral("constraints")).toString()));
         if (!r.vectors.isEmpty())
             row(QStringLiteral("Test vectors"), escaped(QFileInfo(r.vectors).fileName()) +
-                QStringLiteral(" (Run &gt; Simulate checks them; LinSim opens them)"));
+                QStringLiteral(" (Run &gt; Simulate checks them; Run &gt; Waveform Editor shows them)"));
         row(QStringLiteral("Carried over"), escaped(stringList(m.value(QStringLiteral("preserved"))).join(QStringLiteral(", "))));
         const QJsonObject options = m.value(QStringLiteral("options")).toObject();
         QStringList lost;

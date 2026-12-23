@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #pragma once
 
-#include "../linsim/SimDocument.h"
+#include "../waveform/SimDocument.h"
 
 #include <QObject>
 #include <QProcess>

@@ -1,9 +1,9 @@
 #pragma once
 
 // Syntax highlighting for CUPL design files (.pld, macro files), simulator
-// input files (.si) and the listings made from them (.lst, .so), shared by
-// LinCUPL and LinSim, and for the other design languages LinCUPL compiles:
-// Verilog, VHDL, ABEL-HDL (.abl), PALASM (.pds) and GALasm (.pld files
+// input files (.si) and the listings made from them (.lst, .so), in the
+// editor and the waveform editor, and for the other design languages LinCUPL
+// compiles: Verilog, VHDL, ABEL-HDL (.abl), PALASM (.pds) and GALasm (.pld files
 // whose first line names the GAL).
 //
 // Each line is scanned once, left to right, so a word is coloured by what

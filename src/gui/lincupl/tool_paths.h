@@ -5,7 +5,7 @@
 
 namespace ToolPaths {
 
-// Locate a sibling CLI/GUI executable (cupl, csim, cbld, backpin, cfitr, linsim).
+// Locate a sibling CLI/GUI executable (cupl, csim, cbld, backpin, cfitr, ...).
 // Checks QSettings custom overrides first, then <appDir>, ../bin, build/bin, and PATH.
 QString findExecutable(const QString &toolName);
 
