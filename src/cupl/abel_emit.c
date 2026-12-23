@@ -507,7 +507,10 @@ static int supported_traits(const char *library, const char *out, dev_traits *t)
             t->family = FAM_CPLD;
             t->fitter = 1;
             t->has_io = 1;
-            t->exts = lib_extensions(&li);
+            /* CUPL takes the clock of a register as .ck, which machfitr
+             * reads as the register's clock term and routes from the
+             * clock pin it names, numbered or not */
+            t->exts = lib_extensions(&li) | 1u << CE_CK;
             t->clock_pin = lib_pin_of_type(&li, LT_CLOCK);
             t->nodes = 1;
             t->node = node_same;
@@ -1138,8 +1141,9 @@ static int ref_of(emitter *e, int s, int ext)
         return 0;
     case ROLE_COM:
         /* The pin follows what drives it from outside while the output is
-         * disabled: read it, not the sum, where the device can. */
-        if (ext == AX_PIN && has_io(e, s) && sg->pin && !sg->is_node)
+         * disabled: read it, not the sum, where the device can; a pin
+         * without a number is one too where a fitter places it. */
+        if (ext == AX_PIN && has_io(e, s) && (sg->pin || e->dev.fitter) && !sg->is_node)
             return leaf(e, s, CX_IO, in->p ^ al);
         if (ext == AX_NONE || ext == AX_FB || ext == AX_PIN) return leaf(e, s, CX_VAR, in->p ^ al);
         if (ext == AX_COM || ext == AX_D) return inline_value(e, s, ext);

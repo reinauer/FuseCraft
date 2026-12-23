@@ -1355,6 +1355,73 @@ end
     return 0
 
 
+def check_mach_clock(cupl, library, root):
+    """The clock of a MACH register reaches machfitr as its clock term
+    (.ck, the PLA's .C), from a clock pin with a number or without one, as
+    in a CUPL design; returns the failures."""
+    failures = 0
+    work = root / 'machclock'
+    work.mkdir()
+    text = """module mc
+device 'MACH111';
+clk{pin} pin{number};
+a, b pin;
+q0, q1 pin istype 'reg';
+equations
+[q0, q1].clk = clk{pin};
+q0 := a & b;
+q1 := q0 # a;
+end
+"""
+    for name, pin, number in [('unnumbered', '', ''), ('numbered', '', ' 13'),
+                              ('second', '2', ' 35')]:
+        (work / f'{name}.abl').write_text(text.format(pin=pin, number=number))
+        rc, out = run([cupl, '-j', '-u', library, f'{name}.abl'], work)
+        synth = work / f'{name}.synth'
+        lines = {l.strip() for l in (synth.read_text() if synth.exists() else '').splitlines()}
+        pla = work / f'{name}.pla'
+        outputs = next((l.split()[1:] for l in (pla.read_text() if pla.exists() else '').splitlines()
+                        if l.startswith('.ob')), [])
+        want = {f'q0.ck = clk{pin};', f'q1.ck = clk{pin};'}
+        if rc != 0 or not want <= lines or not {'q0.C', 'q1.C'} <= set(outputs):
+            print(f'mach clock {name}: {sorted(want - lines)} missing or no .C in {outputs}\n'
+                  f'{out[-2000:]}')
+            failures += 1
+        else:
+            print(f'mach clock {name}: clk{pin} is the clock term of the registers')
+    return failures
+
+
+def check_unnumbered_pin_read(cupl, library, root):
+    """x.PIN of a combinational output without a pin number reads the pin
+    (.io) where a fitter places it, as for a numbered one; returns the
+    failures."""
+    failures = 0
+    work = root / 'pinread_unnumbered'
+    work.mkdir()
+    text = """module pu
+a, en, c pin;
+y, z pin istype 'com';
+equations
+y = a; y.oe = en;
+z = y.PIN & c;
+end
+"""
+    for device in ('mach111', 'xc9536pc44', 'f1502plcc44'):
+        name = device.replace('pc44', '').replace('plcc44', '')
+        (work / f'{name}.abl').write_text(text)
+        rc, out = run([cupl, '-j', '-u', library, device, f'{name}.abl'], work)
+        synth = work / f'{name}.synth'
+        lines = {l.strip() for l in (synth.read_text() if synth.exists() else '').splitlines()}
+        want = {'z = y.io & c;'}
+        if rc != 0 or not want <= lines:
+            print(f'pin read {device}: {sorted(want - lines)} missing\n{out[-2000:]}')
+            failures += 1
+        else:
+            print(f'pin read {device}: y.PIN of a pin without a number reads y.io')
+    return failures
+
+
 def run(args, cwd):
     result = subprocess.run([str(a) for a in args], cwd=cwd, capture_output=True,
                             text=True, timeout=90)
@@ -1424,6 +1491,8 @@ def main():
             if rc == 0 or expected not in out or (work / 'e.jed').exists():
                 print(f'error case {index}: expected "{expected}"\n{out[-2000:]}')
                 failures += 1
+        failures += check_mach_clock(cupl, library, root)
+        failures += check_unnumbered_pin_read(cupl, library, root)
     if failures:
         print(f'{failures} failure(s)')
         return 1
