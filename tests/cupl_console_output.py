@@ -14,7 +14,7 @@ import tempfile
 
 bindir = Path(sys.argv[1]).resolve()
 exe = bindir / ('cupl.exe' if os.name == 'nt' else 'cupl')
-library = bindir.parent / 'share/lincupl/lincupl.dl'
+library = bindir.parent / 'share/fusecraft/lincupl.dl'
 env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
 
 HEADER = ('Name {name}; Partno x; Date x; Revision 01; Designer x; Company x;\n'

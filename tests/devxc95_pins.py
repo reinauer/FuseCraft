@@ -233,7 +233,7 @@ def compile_design(exe, library, device, source, root, label):
     work = root / label
     work.mkdir()
     (work / 'test.pld').write_text(f'Name test; Device {device}; {source}\n')
-    env = dict(os.environ, LINCUPL_SHARE=str(exe.parent.parent / 'share/lincupl'))
+    env = dict(os.environ, LINCUPL_SHARE=str(exe.parent.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)
     proc = subprocess.run([str(exe), '-bam1', '-u', str(library), 'test.pld'], cwd=work,

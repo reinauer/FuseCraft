@@ -78,8 +78,8 @@ int main(int argc, char **argv) {
     QTemporaryDir tmp;
     check(tmp.isValid(), "temporary directory");
     qunsetenv("LINCUPL_SHARE");
-    const QDir data(tmp.filePath(QStringLiteral("share/lincupl")));
-    check(QDir().mkpath(data.path()), "create share/lincupl");
+    const QDir data(tmp.filePath(QStringLiteral("share/fusecraft")));
+    check(QDir().mkpath(data.path()), "create share/fusecraft");
     const QString atmelCat = data.filePath(QStringLiteral("Atmel.cat"));
     const QString ownCat = data.filePath(QStringLiteral("lincupl.cat"));
     check(writeFile(atmelCat, "GAL:\r\ng16v8,\r\ng22v10\r\n|\r\ng22v10lcc;\r\n\r\nOther:\r\nvirtual;\r\n"),

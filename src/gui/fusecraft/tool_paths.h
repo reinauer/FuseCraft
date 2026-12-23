@@ -36,7 +36,7 @@ QString findDeviceCategories();
 // Locate FuseCraft's example designs (where the Open dialogs start).
 QString findExamplesDir();
 
-// Locate a CUPL macro library directory (share/lincupl/Macro); FuseCraft
+// Locate a CUPL macro library directory (share/fusecraft/Macro); FuseCraft
 // ships none, wincupl-extract-data can put WinCUPL's there.
 QString findMacroDir();
 

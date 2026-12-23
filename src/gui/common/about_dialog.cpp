@@ -109,8 +109,9 @@ void openLink(const QString &link) {
 } // namespace
 
 QString AboutDialog::dataDirectory() {
-    for (const QString &relative : {QStringLiteral("../Resources/share/lincupl"),
-                                    QStringLiteral("../share/lincupl")}) {
+    for (const QString &relative : {QStringLiteral("../Resources/share/fusecraft"),
+                                    QStringLiteral("../share/fusecraft"),
+                                    QStringLiteral("../share/lincupl")}) { // LinCUPL 2.x
         const QString path = applicationPath(relative);
         if (QFileInfo(path).isDir()) return path;
     }

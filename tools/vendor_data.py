@@ -3,14 +3,14 @@
 """Find WinCUPL files in a FuseCraft package.
 
 wincupl-extract-data copies files of Microchip's WinCUPL installer into
-share/lincupl for the regression tests that compare against them.  They
+share/fusecraft for the regression tests that compare against them.  They
 are not FuseCraft's and must never be packaged.  This module names them and
 finds them in a directory, a .zip or a .tar.gz:
 
   - by name: every file the extractor writes under a fixed name
     (Atmel.dl, cupl.dl, Atmel.cat, CuplErr.txt, ...), in any letter case;
   - by place: anything in an Examples/Atmel directory;
-  - by content: when the extracted files are present in share/lincupl of
+  - by content: when the extracted files are present in share/fusecraft of
     this checkout, any file with the same bytes as one of them, whatever
     it is called.
 
@@ -28,7 +28,7 @@ EXTRACTOR = ROOT / "wincupl-extract-data"
 
 
 def extracted_names():
-    """The paths, relative to share/lincupl, of the files the extractor
+    """The paths, relative to share/fusecraft, of the files the extractor
     writes under fixed names, read from its own table."""
     namespace = {"__name__": "wincupl_extract_data", "__file__": str(EXTRACTOR)}
     exec(compile(EXTRACTOR.read_text(), str(EXTRACTOR), "exec"), namespace)
@@ -43,8 +43,13 @@ def in_examples(path):
     return any(a == "examples" and b == "atmel" for a, b in zip(parts, parts[1:]))
 
 
-def local_digests(share=ROOT / "share/lincupl"):
+def local_digests(share=None):
     """SHA-256 of the extracted files present in this checkout, by size."""
+    if share is None:
+        # Files extracted before the rename are in share/lincupl.
+        share = ROOT / "share/fusecraft"
+        if not share.is_dir():
+            share = ROOT / "share/lincupl"
     digests = {}
     if not share.is_dir():
         return digests

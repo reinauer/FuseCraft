@@ -68,4 +68,4 @@ install(FILES ${_icarus_files}
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/lincupl_timing_checks.v"
     ${_lc4k_cell_install}
     "${CMAKE_SOURCE_DIR}/src/webcupl/wasm/timing.mjs"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/wasm")
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/wasm")

@@ -119,7 +119,7 @@ class SigningTests(unittest.TestCase):
             root = Path(temporary)
             prefix = root / "prefix"
             contents = root / "Original.app/Contents"
-            runtime = contents / "Resources/share/lincupl/yosys"
+            runtime = contents / "Resources/share/fusecraft/yosys"
             for name in ("yosys", "yosys-abc"):
                 path = prefix / "bin" / name
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -133,7 +133,7 @@ class SigningTests(unittest.TestCase):
             self.assertEqual(len(list(package.macho_files(contents / "Helpers"))), 2)
             moved = root / "Renamed app with spaces.app"
             contents.parent.rename(moved)
-            runtime = moved / "Contents/Resources/share/lincupl/yosys"
+            runtime = moved / "Contents/Resources/share/fusecraft/yosys"
             real_binary = (runtime / "bin/yosys").resolve()
             self.assertEqual(real_binary.parent, (moved / "Contents/Helpers/yosys/bin").resolve())
             self.assertEqual((real_binary.parent / "yosys-abc").read_bytes(),
@@ -160,7 +160,7 @@ class SigningTests(unittest.TestCase):
             root = Path(temporary)
             prefix = root / "prefix"
             contents = root / "Original.app/Contents"
-            runtime = contents / "Resources/share/lincupl/ghdl"
+            runtime = contents / "Resources/share/fusecraft/ghdl"
             (prefix / "bin").mkdir(parents=True)
             (prefix / "bin/ghdl").write_bytes(bytes.fromhex("cafebabe") + b"ghdl")
             library = prefix / "lib/ghdl/ieee/v08"
@@ -172,7 +172,7 @@ class SigningTests(unittest.TestCase):
             self.assertEqual(len(list(package.macho_files(contents / "Helpers"))), 1)
             moved = root / "Renamed VHDL app.app"
             contents.parent.rename(moved)
-            runtime = moved / "Contents/Resources/share/lincupl/ghdl"
+            runtime = moved / "Contents/Resources/share/fusecraft/ghdl"
             real_binary = (runtime / "bin/ghdl").resolve()
             self.assertEqual(real_binary.parent,
                              (moved / "Contents/Helpers/ghdl/bin").resolve())

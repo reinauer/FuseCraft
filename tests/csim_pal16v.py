@@ -35,7 +35,7 @@ def jed(bits, name=None, qp=20):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     checks = maps = 0

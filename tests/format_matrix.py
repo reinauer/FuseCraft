@@ -85,7 +85,7 @@ UNPROVED = {
 class Tools:
     def __init__(self, bindir, ghdl, galette=None):
         self.bin = bindir
-        self.library = bindir.parent / 'share/lincupl/lincupl.dl'
+        self.library = bindir.parent / 'share/fusecraft/lincupl.dl'
         self.iverilog = shutil.which('iverilog')
         self.vvp = shutil.which('vvp')
         self.ghdl = ghdl_simulator.find(bindir, ghdl)

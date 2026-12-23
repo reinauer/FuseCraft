@@ -401,7 +401,7 @@ value: the data sheets give maximum values.</li>
 </ul>
 <p>The cells are in <tt>atf150x_cells.v</tt>, in the
 <tt>verilog</tt> directory of FuseCraft's data files
-(<tt>share/lincupl/verilog</tt>); compile it with the netlist.  Its
+(<tt>share/fusecraft/verilog</tt>); compile it with the netlist.  Its
 cells have zero delays of their own, so without the SDF file the netlist
 simulates the logic only.  Annotate the instance of the design from the
 testbench:</p>
@@ -409,7 +409,7 @@ testbench:</p>
 initial $sdf_annotate("counter.sdo", dut);</pre>
 <p>With Icarus Verilog, and <tt>atf150x_cells.v</tt> copied next to the
 design (or named with its path in the installation, such as
-<tt>/usr/local/share/lincupl/verilog/atf150x_cells.v</tt>):</p>
+<tt>/usr/local/share/fusecraft/verilog/atf150x_cells.v</tt>):</p>
 <pre class="shell">iverilog -gspecify -o sim counter_tb.v counter.vo atf150x_cells.v
 vvp sim</pre>
 <p>The netlist itself does not annotate unless asked: compiled with
@@ -488,7 +488,7 @@ options.  The cells of the netlist are in <tt>lc4k_cells.v</tt>, installed besid
 <tt>atf150x_cells.v</tt>; compiled with <tt>LINCUPL_SDF_ANNOTATE</tt>
 defined, the netlist annotates itself from <tt><i>design</i>.sdo</tt>:</p>
 <pre class="shell">iverilog -g2012 -gspecify -DLINCUPL_SDF_ANNOTATE -o sim design_tb.v design.vo \
-  /usr/local/share/lincupl/verilog/lc4k_cells.v</pre>
+  /usr/local/share/fusecraft/verilog/lc4k_cells.v</pre>
 <p>An output with an output enable has two sources: <tt>x.io</tt> reads
 its pin, which carries what drives it from outside while the output is
 disabled, and the bare name <tt>x</tt> reads the pin too, unless the

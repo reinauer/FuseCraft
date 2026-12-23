@@ -80,7 +80,7 @@ class RuntimePermissionsTests(unittest.TestCase):
         project.mkdir()
         (project / 'CMakeLists.txt').write_text('''cmake_minimum_required(VERSION 3.21)
 project(runtime_permissions NONE)
-install(DIRECTORY "${RUNTIME_PREFIX}/" DESTINATION share/lincupl/ghdl
+install(DIRECTORY "${RUNTIME_PREFIX}/" DESTINATION share/fusecraft/ghdl
         USE_SOURCE_PERMISSIONS)
 ''')
         build, stage = self.root / 'build', self.root / 'staged install'
@@ -89,7 +89,7 @@ install(DIRECTORY "${RUNTIME_PREFIX}/" DESTINATION share/lincupl/ghdl
                        check=True, capture_output=True, text=True)
         subprocess.run(['cmake', '--install', str(build), '--prefix', str(stage)],
                        check=True, capture_output=True, text=True)
-        installed = stage / 'share/lincupl/ghdl'
+        installed = stage / 'share/fusecraft/ghdl'
         ghdl.verify_permissions(installed)
         self.assertEqual(installed.stat().st_mode & 0o777, 0o755)
         self.assertEqual((installed / 'bin/ghdl').stat().st_mode & 0o777, 0o755)

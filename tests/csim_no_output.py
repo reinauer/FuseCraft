@@ -8,7 +8,7 @@ import tempfile
 
 bindir = Path(sys.argv[1]).resolve()
 suffix = '.exe' if os.name == 'nt' else ''
-library = bindir.parent / 'share/lincupl/lincupl.dl'
+library = bindir.parent / 'share/fusecraft/lincupl.dl'
 env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
 
 with tempfile.TemporaryDirectory(prefix='cupl-name-empty-') as tmp:

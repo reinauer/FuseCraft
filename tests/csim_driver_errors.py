@@ -8,7 +8,7 @@ import tempfile
 
 bindir = Path(sys.argv[1]).resolve()
 exe = bindir / ('csim.exe' if os.name == 'nt' else 'csim')
-library = bindir.parent / 'share/lincupl/lincupl.dl'
+library = bindir.parent / 'share/fusecraft/lincupl.dl'
 with tempfile.TemporaryDirectory(prefix='csim-driver-errors-') as tmp:
     root = Path(tmp)
     nested = root / 'nested'

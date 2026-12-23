@@ -47,7 +47,7 @@ def check_ecl_g8_mode_records(actual, original, name):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     names = tuple(sys.argv[2:]) or ('p1020g8', 'p1020g8lcc')

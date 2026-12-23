@@ -2,7 +2,7 @@
  * tt_tt2prop.c - part of the .tt2 reader: "#$ PROPERTY ATMEL name [=]
  * value ...".  The names are compared without regard to case; the same
  * option globals are written again from the command line after the file
- * has been read (share/lincupl/FIT1500.M describes the properties from the
+ * has been read (share/fusecraft/FIT1500.M describes the properties from the
  * user's side).
  */
 #include "tt_priv.h"

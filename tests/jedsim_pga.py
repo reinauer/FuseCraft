@@ -39,7 +39,7 @@ def test(tool, languages):
         assert r.returncode == 2 and r.stderr and not r.stdout, flags
     path.with_suffix('.pld').write_text(run([*args, '--pld', '--profile=portable']))
     run([tool.with_name('cupl' + tool.suffix), '-a', '-u',
-         tool.parent.parent / 'share/lincupl/lincupl.dl', 'regs.pld'])
+         tool.parent.parent / 'share/fusecraft/lincupl.dl', 'regs.pld'])
     steps = ['00000', '10000', '11000', '11100', '11110', '11111', '00000', '01111']
     expect = ['LLLL', 'LLLL', 'HLLL', 'HHLL', 'HHHL', 'HHHH', 'HHHH', 'LLLL']
     cmds = []

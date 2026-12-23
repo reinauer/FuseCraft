@@ -549,7 +549,7 @@ def main():
         if bindir is not None:
             share = root / 'share'
             share.mkdir()
-            installed = bindir.parent / 'share/lincupl/lincupl.dl'
+            installed = bindir.parent / 'share/fusecraft/lincupl.dl'
             assert installed.read_bytes() == data, 'build did not use the default manifest'
             (share / 'lincupl.dl').write_bytes(data)
             explicit = root / 'models.dl'

@@ -130,7 +130,7 @@ def main():
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
     bindir = args.bin_dir.resolve()
-    share = (args.share or bindir.parent / 'share/lincupl').resolve()
+    share = (args.share or bindir.parent / 'share/fusecraft').resolve()
     paths = [share / name for name in ('Atmel.dl', 'cupl.dl')]
     if not all(p.is_file() for p in paths):
         print('SKIP: Atmel.dl and cupl.dl references are required')

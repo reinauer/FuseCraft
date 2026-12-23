@@ -37,7 +37,7 @@ import tempfile
 
 bindir = Path(sys.argv[1]).resolve()
 suffix = '.exe' if os.name == 'nt' else ''
-library = bindir.parent / 'share/lincupl/lincupl.dl'
+library = bindir.parent / 'share/fusecraft/lincupl.dl'
 checks = 0
 
 DESIGN = """Name cnt; Partno 00; Date 01/01/26; Revision 01; Designer test;

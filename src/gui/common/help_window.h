@@ -2,7 +2,7 @@
 
 // The help window of FuseCraft.
 //
-// The pages come from doc/help and are found in share/lincupl/help next to
+// The pages come from doc/help and are found in share/fusecraft/help next to
 // the program (build tree or installation).  Built with Qt Help
 // (LINCUPL_HAS_QTHELP), the window reads them from lincupl.qch through a
 // QHelpEngine and offers contents, index and full-text search.  Without it

@@ -81,7 +81,7 @@ def test():
     for part, pin, out in [('ep600', 2, 22), ('ep600lcc', 3, 26),
                            ('ep900', 2, 36), ('ep900lcc', 3, 40), ('ep1800', 50, 2)]:
         Path('source.pld').write_text(f'Name source; Device {part}; Pin {pin}=x; Pin {out}=y; y=x;\n')
-        run('cupl', '-jxm1', '-u', str(BIN.parent/'share/lincupl/lincupl.dl'), 'source.pld')
+        run('cupl', '-jxm1', '-u', str(BIN.parent/'share/fusecraft/lincupl.dl'), 'source.pld')
         graph = json.loads(run(*args, '--format=graph-json', 'source.jed'))
         assert graph['device'] == part
         result = run('jedsim', '--no-names', '-e', f'step;set P{pin}=1;step', 'source.jed')

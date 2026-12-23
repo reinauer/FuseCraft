@@ -25,7 +25,7 @@ import tempfile
 
 bindir = Path(sys.argv[1]).resolve()
 suffix = '.exe' if os.name == 'nt' else ''
-library = bindir.parent / 'share/lincupl/lincupl.dl'
+library = bindir.parent / 'share/fusecraft/lincupl.dl'
 env = dict(os.environ, LIBCUPL=str(library))
 for key in ('LINCUPL_SHARE', 'LINCUPL_FITTERS', 'FITTERDIR', 'LINCUPL_PLA_XOR'):
     env.pop(key, None)

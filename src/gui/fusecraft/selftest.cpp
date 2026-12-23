@@ -289,7 +289,7 @@ bool checkHelp() {
 
 // The About dialog's "Third-party software" list names every component that
 // ships with this layout of the program, and its License links lead to the
-// notices staged or installed with it (share/lincupl/licenses, the HDL tool
+// notices staged or installed with it (share/fusecraft/licenses, the HDL tool
 // trees, Contents/Resources of the Mac app).
 bool checkAboutThirdParty() {
     const QDir app(QCoreApplication::applicationDirPath());
@@ -1948,7 +1948,7 @@ int run() {
             QSettings s;
             const QVariant before = s.value(QStringLiteral("paths/deviceLibrary"));
             s.setValue(QStringLiteral("paths/deviceLibrary"),
-                       QStringLiteral("/Volumes/LinCUPL/FuseCraft.app/Contents/Resources/share/lincupl/lincupl.dl"));
+                       QStringLiteral("/Volumes/LinCUPL/LinCUPL.app/Contents/Resources/share/lincupl/lincupl.dl"));
             const QString active = ToolPaths::activeDeviceLibrary();
             allOk &= check(QFileInfo(active).fileName() == QStringLiteral("lincupl.dl") &&
                                s.value(QStringLiteral("paths/deviceLibrary")).toString() == QStringLiteral("default") &&
@@ -2878,7 +2878,7 @@ int run() {
                 if (d.name == QStringLiteral("Ten_Bit_Counter") && d.params.size() == 10) hasCounter = true;
             }
             // WinCUPL's macro libraries, there when wincupl-extract-data
-            // has put them in share/lincupl/Macro
+            // has put them in share/fusecraft/Macro
             if (ToolPaths::findMacroDir().isEmpty()) {
                 std::fprintf(stdout, "[INFO] no Macro/*.MAC libraries; macro discovery check skipped\n");
             } else {

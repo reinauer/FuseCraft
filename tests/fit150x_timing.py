@@ -190,7 +190,7 @@ y = a & b;
 
 class Fitter:
     def __init__(self, bindir, root):
-        self.library = bindir.parent / 'share/lincupl/lincupl.dl'
+        self.library = bindir.parent / 'share/fusecraft/lincupl.dl'
         self.cupl = bindir / ('cupl.exe' if os.name == 'nt' else 'cupl')
         self.root = root
         self.count = 0

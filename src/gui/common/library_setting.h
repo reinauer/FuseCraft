@@ -21,7 +21,7 @@ bool isDefault(const QString &stored);
 // True when `path` is a file of a FuseCraft installation: anything in a disk
 // image volume named FuseCraft..., anything in a FuseCraft application bundle or
 // in the bundle of the running application (`applicationDir`, the directory
-// of the program), and the lincupl.dl of any share/lincupl directory
+// of the program), and the lincupl.dl of any share/fusecraft directory
 // (installation prefixes and build trees).
 bool isInInstallation(const QString &path, const QString &applicationDir);
 

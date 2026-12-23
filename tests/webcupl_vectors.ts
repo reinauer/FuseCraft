@@ -231,7 +231,7 @@ test(
   { skip: !process.argv[2] },
   async () => {
     const binary = resolve(process.argv[2]);
-    const library = join(dirname(binary), "share/lincupl");
+    const library = join(dirname(binary), "share/fusecraft");
     const directory = await mkdtemp(join(tmpdir(), "webcupl-vectors-"));
     try {
       const source =

@@ -365,13 +365,14 @@ int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz) {
  * Locate the default CUPL device library (.dl) on the host system:
  *   1. LIBCUPL environment variable (file path or directory)
  *   2. LINCUPL_SHARE environment variable (directory or file path)
- *   3. Relative to executable path (../share/lincupl, share/lincupl,
- *      ../../share/lincupl, ../Shared)
- *   4. Relative to working directory (., ../share/lincupl, share/lincupl,
- *      ../../share/lincupl, ../Shared)
+ *   3. Relative to executable path (../share/fusecraft, share/fusecraft,
+ *      ../../share/fusecraft, ../Shared)
+ *   4. Relative to working directory (., ../share/fusecraft, share/fusecraft,
+ *      ../../share/fusecraft, ../Shared)
  *   5. The installed data directory (LINCUPL_DATADIR, from CMake), then the
- *      standard system share prefixes (/usr/local/share/lincupl, /usr/share/lincupl)
- * Steps 2 to 5 look for lincupl.dl only: WinCUPL's Atmel.dl and cupl.dl
+ *      standard system share prefixes (/usr/local/share/fusecraft, /usr/share/fusecraft)
+ *   6. The same places with share/lincupl, where LinCUPL 2.x installed them
+ * Steps 2 to 6 look for lincupl.dl only: WinCUPL's Atmel.dl and cupl.dl
  * are used when named with LIBCUPL or -u.
  * Returns 1 when an existing library (or explicit LIBCUPL) is found, 0 otherwise.
  */
@@ -404,11 +405,16 @@ int lincupl_find_default_dl(char *out, size_t out_sz) {
     if (lincupl_get_exe_dir(exe_dir, sizeof(exe_dir))) {
         static const char *const rel_dirs[] = {
             "",
+            "/../Resources/share/fusecraft",
+            "/../share/fusecraft",
+            "/share/fusecraft",
+            "/../../share/fusecraft",
+            "/../Shared",
+            /* where LinCUPL 2.x installed its data */
             "/../Resources/share/lincupl",
             "/../share/lincupl",
             "/share/lincupl",
-            "/../../share/lincupl",
-            "/../Shared"
+            "/../../share/lincupl"
         };
         for (size_t i = 0; i < sizeof(rel_dirs) / sizeof(rel_dirs[0]); i++) {
             char dir_cand[PATH_MAX];
@@ -422,12 +428,21 @@ int lincupl_find_default_dl(char *out, size_t out_sz) {
     {
         static const char *const cwd_dirs[] = {
             ".",
-            "../share/lincupl",
-            "share/lincupl",
-            "../../share/lincupl",
+            "../share/fusecraft",
+            "share/fusecraft",
+            "../../share/fusecraft",
             "../Shared",
 #ifdef LINCUPL_DATADIR
             LINCUPL_DATADIR,
+#endif
+            "/usr/local/share/fusecraft",
+            "/usr/share/fusecraft",
+            /* where LinCUPL 2.x installed its data */
+            "../share/lincupl",
+            "share/lincupl",
+            "../../share/lincupl",
+#ifdef LINCUPL_LEGACY_DATADIR
+            LINCUPL_LEGACY_DATADIR,
 #endif
             "/usr/local/share/lincupl",
             "/usr/share/lincupl"

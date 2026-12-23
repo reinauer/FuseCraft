@@ -31,7 +31,7 @@ def row(bits,number,*columns):
 
 
 def main():
-    bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/lincupl/lincupl.dl'
+    bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/lincupl.dl'
     env=dict(os.environ,LINCUPL_SHARE=str(library.parent));env.pop('LIBCUPL',None);env.pop('FITTERDIR',None)
     text=(ROOT/'devices/families/pal22vp10.dev').read_text()
     hardware=model.models(syntax.parse(text));data=devcompile.compile_text(text)

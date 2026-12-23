@@ -25,7 +25,7 @@ def main():
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
     bindir = args.bin_dir.resolve()
-    share = bindir.parent / 'share/lincupl'
+    share = bindir.parent / 'share/fusecraft'
     env = dict(os.environ, LINCUPL_SHARE=str(share))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)

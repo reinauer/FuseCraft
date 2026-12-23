@@ -117,8 +117,11 @@ void TimingSimulationRunner::discoverIcarus(TimingSimulationOptions *options) {
     }
     const QDir app(QCoreApplication::applicationDirPath());
     const QStringList prefixes = {app.filePath(QStringLiteral("../Helpers/iverilog")),
-                                  app.filePath(QStringLiteral("../share/lincupl/iverilog")),
+                                  app.filePath(QStringLiteral("../share/fusecraft/iverilog")),
                                   app.filePath(QStringLiteral("../Resources/iverilog")),
+                                  app.filePath(QStringLiteral("../libexec/fusecraft/iverilog")),
+                                  // where LinCUPL 2.x installed it
+                                  app.filePath(QStringLiteral("../share/lincupl/iverilog")),
                                   app.filePath(QStringLiteral("../libexec/lincupl/iverilog")),
                                   app.filePath(QStringLiteral("iverilog"))};
     for (const QString &prefix : prefixes) {
@@ -526,8 +529,8 @@ bool TimingSimulationRunner::prepareSimulation(QString *errorOut) {
     }
     if (!options_.libraryPath.isEmpty())
         candidates << QFileInfo(options_.libraryPath).dir().filePath(QStringLiteral("verilog/") + cellName);
-    candidates << app.filePath(QStringLiteral("../Resources/share/lincupl/verilog/") + cellName)
-               << app.filePath(QStringLiteral("../share/lincupl/verilog/") + cellName);
+    candidates << app.filePath(QStringLiteral("../Resources/share/fusecraft/verilog/") + cellName)
+               << app.filePath(QStringLiteral("../share/fusecraft/verilog/") + cellName);
     QString cellPath;
     for (const QString &candidate : candidates)
         if (QFileInfo(candidate).isFile()) { cellPath = candidate; break; }

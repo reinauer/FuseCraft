@@ -22,7 +22,7 @@ CELLS = [(19-i, 9*i, 8) for i in range(8)]
 
 
 def main():
-    bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/lincupl/lincupl.dl'
+    bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/lincupl.dl'
     env=dict(os.environ,LINCUPL_SHARE=str(library.parent));env.pop('LIBCUPL',None);env.pop('FITTERDIR',None)
     text=(ROOT/'devices/families/pal18v8.dev').read_text()
     h,=model.models(syntax.parse(text));data=devcompile.compile_text(text)

@@ -13,7 +13,7 @@ import tempfile
 def main():
     bindir = Path(sys.argv[1]).resolve()
     library = None
-    for directory in [bindir.parent / 'share/lincupl',
+    for directory in [bindir.parent / 'share/fusecraft',
                       Path(os.environ.get('LINCUPL_SHARE', '/nonexistent'))]:
         for name in ['lincupl.dl', 'Atmel.dl', 'cupl.dl']:
             if (directory / name).is_file():

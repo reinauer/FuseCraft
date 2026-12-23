@@ -161,7 +161,7 @@ def main():
     parser.add_argument('--skip-metadata', action='store_true', help='run geometry and feedback checks only')
     args = parser.parse_args()
     bindir = args.bin_dir.resolve()
-    candidates = [bindir.parent / 'share/lincupl/lincupl.dl',
+    candidates = [bindir.parent / 'share/fusecraft/lincupl.dl',
                   Path(os.environ.get('LINCUPL_SHARE', '/nonexistent')) / 'lincupl.dl']
     library = args.library.resolve() if args.library else next((p for p in candidates if p.is_file()), None)
     if library is None:

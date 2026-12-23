@@ -39,7 +39,7 @@ def write_map(path,bits,name,pins):
 
 
 def main():
-    bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/lincupl/lincupl.dl'
+    bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/lincupl.dl'
     packages=sys.argv[2:]or['dip','lcc']
     assert set(packages)<={'dip','lcc'},packages
     env=dict(os.environ,LINCUPL_SHARE=str(library.parent));env.pop('LIBCUPL',None)

@@ -46,15 +46,17 @@ bool isInInstallation(const QString &path, const QString &applicationDir) {
     if (p.isEmpty() || p == QStringLiteral(".")) {
         return false;
     }
-    // A disk image of FuseCraft, mounted as /Volumes/LinCUPL, "FuseCraft 1", ...
-    static const QRegularExpression volume(QStringLiteral("^/Volumes/LinCUPL[^/]*/"),
+    // A disk image of FuseCraft, mounted as /Volumes/FuseCraft, "FuseCraft 1", ...,
+    // or of LinCUPL before the rename
+    static const QRegularExpression volume(QStringLiteral("^/Volumes/(FuseCraft|LinCUPL)[^/]*/"),
                                            QRegularExpression::CaseInsensitiveOption);
     if (volume.match(p).hasMatch()) {
         return true;
     }
-    // A FuseCraft application bundle wherever it is, also renamed
+    // A FuseCraft (or LinCUPL) application bundle wherever it is, also renamed
     static const QRegularExpression bundle(
-        QStringLiteral("(^|/)[^/]*lincupl[^/]*\\.app/Contents/|\\.app/Contents/Resources/share/lincupl/"),
+        QStringLiteral("(^|/)[^/]*(fusecraft|lincupl)[^/]*\\.app/Contents/|"
+                       "\\.app/Contents/Resources/share/(fusecraft|lincupl)/"),
         QRegularExpression::CaseInsensitiveOption);
     if (bundle.match(p).hasMatch() || startsWithDirectory(p, runningBundle(applicationDir))) {
         return true;
@@ -62,7 +64,8 @@ bool isInInstallation(const QString &path, const QString &applicationDir) {
     // The library of an installation prefix or a build tree
     const QFileInfo info(p);
     return info.fileName().compare(QStringLiteral("lincupl.dl"), Qt::CaseInsensitive) == 0 &&
-           info.path().endsWith(QStringLiteral("/share/lincupl"), Qt::CaseInsensitive);
+           (info.path().endsWith(QStringLiteral("/share/fusecraft"), Qt::CaseInsensitive) ||
+            info.path().endsWith(QStringLiteral("/share/lincupl"), Qt::CaseInsensitive));
 }
 
 QString forStorage(const QString &chosen, const QString &applicationDir) {

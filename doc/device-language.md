@@ -7,8 +7,8 @@ A reference `.dl` is an optional comparison input.
 
 ## Building libraries
 
-The normal CMake build generates `share/lincupl/lincupl.dl` in the build
-directory and installs it under `<prefix>/share/lincupl`. Its sources are
+The normal CMake build generates `share/fusecraft/lincupl.dl` in the build
+directory and installs it under `<prefix>/share/fusecraft`. Its sources are
 listed by `devices/manifest.json`. The same compilation also generates C
 decoder tables from validated hardware objects for the supported shared
 models described below. `csim -f` and `jedcompare` use these tables through
@@ -33,7 +33,7 @@ are never overwritten. The CMake build uses a temporary file and replaces
 its generated library and decoder source only after both have been generated
 successfully. A failed build does not mark the pair up to date.
 
-From the finished library the build also writes `share/lincupl/lincupl.cat`,
+From the finished library the build also writes `share/fusecraft/lincupl.cat`,
 the groups of the GUI's device browser, and installs it next to
 `lincupl.dl`:
 

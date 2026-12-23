@@ -359,16 +359,18 @@ QStringList WaveformWindow::discoverLibraryCandidates() {
     if (!envShare.isEmpty()) dirs.append(envShare);
 
     const QString appDir = QCoreApplication::applicationDirPath();
-    dirs.append(QDir(appDir).filePath(QStringLiteral("../Resources/share/lincupl")));
-    dirs.append(QDir(appDir).filePath(QStringLiteral("../share/lincupl")));
-    dirs.append(QDir(appDir).filePath(QStringLiteral("share/lincupl")));
+    dirs.append(QDir(appDir).filePath(QStringLiteral("../Resources/share/fusecraft")));
+    dirs.append(QDir(appDir).filePath(QStringLiteral("../share/fusecraft")));
+    dirs.append(QDir(appDir).filePath(QStringLiteral("share/fusecraft")));
     dirs.append(QDir(appDir).filePath(QStringLiteral("../Shared")));
-    dirs.append(QDir::current().filePath(QStringLiteral("share/lincupl")));
-    dirs.append(QDir::current().filePath(QStringLiteral("../share/lincupl")));
+    dirs.append(QDir::current().filePath(QStringLiteral("share/fusecraft")));
+    dirs.append(QDir::current().filePath(QStringLiteral("../share/fusecraft")));
     if (!SourceTree::root().isEmpty()) {
-        dirs.append(QDir(SourceTree::root()).filePath(QStringLiteral("build/share/lincupl")));
-        dirs.append(QDir(SourceTree::root()).filePath(QStringLiteral("share/lincupl")));
+        dirs.append(QDir(SourceTree::root()).filePath(QStringLiteral("build/share/fusecraft")));
+        dirs.append(QDir(SourceTree::root()).filePath(QStringLiteral("share/fusecraft")));
     }
+    // Where LinCUPL 2.x installed its data
+    dirs.append(QDir(appDir).filePath(QStringLiteral("../share/lincupl")));
 
     QStringList out;
     const QString envLib = qEnvironmentVariable("LIBCUPL");
@@ -1963,8 +1965,8 @@ bool WaveformWindow::runTimingSimulation(quint64 vectorPeriodPs, bool interactiv
     options.outputPath = QFileInfo(source).dir().filePath(QFileInfo(source).completeBaseName() + QStringLiteral(".timing.vcd"));
     const QDir app(QCoreApplication::applicationDirPath());
     const QStringList cells = {QDir(QFileInfo(options.libraryPath).absolutePath()).filePath(QStringLiteral("verilog/atf150x_cells.v")),
-        app.filePath(QStringLiteral("../Resources/share/lincupl/verilog/atf150x_cells.v")),
-        app.filePath(QStringLiteral("../share/lincupl/verilog/atf150x_cells.v"))};
+        app.filePath(QStringLiteral("../Resources/share/fusecraft/verilog/atf150x_cells.v")),
+        app.filePath(QStringLiteral("../share/fusecraft/verilog/atf150x_cells.v"))};
     for (const QString &path : cells) if (QFileInfo(path).isFile()) { options.cellsPath = path; break; }
     if (!ProjectAccess::prepareChild(options.environment, errorOut)) return false;
     timingInteractive_ = interactive;

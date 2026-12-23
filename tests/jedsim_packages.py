@@ -57,7 +57,7 @@ def check(bindir):
 
     for path, count, meta in images():
         if count >= 256:
-            run('seq_api_test', bindir.parent / 'share/lincupl/lincupl.dl', 'counted', path, str(count))
+            run('seq_api_test', bindir.parent / 'share/fusecraft/lincupl.dl', 'counted', path, str(count))
         graph = json.loads(run('jedsim', '--no-names', '--equations', '--format=graph-json', path))
         assert graph['npins'] == count
         balls = {p['pin']: p['ball'] for p in graph['ports']}

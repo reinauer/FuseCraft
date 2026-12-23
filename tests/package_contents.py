@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""Install the build and check what its share/lincupl holds.
+"""Install the build and check what its share/fusecraft holds.
 
-Every entry of the installed share/lincupl must be one that FuseCraft makes
+Every entry of the installed share/fusecraft must be one that FuseCraft makes
 or bundles (ALLOWED), and no file may come from WinCUPL (tools/vendor_data.py),
-even when wincupl-extract-data has filled share/lincupl of the source tree.
+even when wincupl-extract-data has filled share/fusecraft of the source tree.
 In a build without debug information, no installed program may hold the
 path of the source tree (tools/source_paths.py).
 
@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import source_paths  # noqa: E402
 import vendor_data  # noqa: E402
 
-# The top level of the installed share/lincupl, and where each entry comes from.
+# The top level of the installed share/fusecraft, and where each entry comes from.
 ALLOWED = {
     "lincupl.dl": "compiled from devices/ (tools/devcompile.py)",
     "lincupl.cat": "device groups worked out from lincupl.dl",
@@ -50,15 +50,15 @@ def main():
         if config:
             command += ["--config", config]
         subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
-        share = prefix / "share/lincupl"
+        share = prefix / "share/fusecraft"
         assert (share / "lincupl.dl").is_file(), "the installation has no lincupl.dl"
         unexpected = sorted(entry.name for entry in share.iterdir() if entry.name not in ALLOWED)
-        assert not unexpected, f"unexpected entries in share/lincupl: {unexpected}"
+        assert not unexpected, f"unexpected entries in share/fusecraft: {unexpected}"
         notices = {"espresso-COPYRIGHT.txt", "prjcombine-LICENSE.txt", "re4k-LICENSE.txt"}
         if cache_value(build, "LINCUPL_BUILD_MACHFITR") in ("ON", "TRUE", "1", "YES"):
             notices.add("openmachxl-LICENSE.txt")
         missing = sorted(name for name in notices if not (share / "licenses" / name).is_file())
-        assert not missing, f"third-party notices missing from share/lincupl/licenses: {missing}"
+        assert not missing, f"third-party notices missing from share/fusecraft/licenses: {missing}"
         digests = vendor_data.local_digests()
         found = vendor_data.find(prefix, digests)
         assert not found, f"WinCUPL files in the installation: {found}"
@@ -73,7 +73,7 @@ def main():
             assert not held, f"installed programs that hold the source path: {held}"
         present = sorted(entry.name for entry in share.iterdir())
         checked = "names, places and contents" if digests else "names and places"
-        print(f"PASS: share/lincupl holds {', '.join(present)}; no WinCUPL files ({checked} checked)")
+        print(f"PASS: share/fusecraft holds {', '.join(present)}; no WinCUPL files ({checked} checked)")
 
 
 if __name__ == "__main__":

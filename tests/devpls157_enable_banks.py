@@ -24,7 +24,7 @@ ENABLE_FIRST = {pin: 2106 if pin < 17 else 2104 for pin in range(13, 19)}
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     original = catalog.entries(devcompile.compile_directory(

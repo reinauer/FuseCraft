@@ -59,7 +59,7 @@ enable, fitted to lc4032v-tq48 with PROPERTY lattice { tPD = 7.5;
 timing_netlist = on }, reports the delays the LC4032V-75 specifies, and
 cupl writes design.vo and design.sdo. With Icarus Verilog on PATH the
 netlist, annotated from its SDF file and compiled with the cell library
-staged in share/lincupl/verilog, shows the reported tPD, tCO, tR, tOE and
+staged in share/fusecraft/verilog, shows the reported tPD, tCO, tR, tOE and
 tOD.
 
 Timing targets: PROPERTY lattice { tpd_target = 50; fmax_target = 1000 }
@@ -86,7 +86,7 @@ suffix = '.exe' if os.name == 'nt' else ''
 if not (bindir / ('machfitr' + suffix)).is_file():
     print('machfitr was not built')
     sys.exit(77)
-library = bindir.parent / 'share/lincupl/lincupl.dl'
+library = bindir.parent / 'share/fusecraft/lincupl.dl'
 env = dict(os.environ, LIBCUPL=str(library))
 for key in ('LINCUPL_SHARE', 'LINCUPL_FITTERS', 'FITTERDIR', 'LINCUPL_PLA_XOR'):
     env.pop(key, None)
@@ -801,7 +801,7 @@ with tempfile.TemporaryDirectory(prefix='machfitr_lc4k ') as tmp:
         checks += step_reads(work, jed, pins, seed)
 
     # The path delays and the timing simulation netlist.
-    checks += check_timed(work, bindir.parent / 'share/lincupl/verilog/lc4k_cells.v')
+    checks += check_timed(work, bindir.parent / 'share/fusecraft/verilog/lc4k_cells.v')
     checks += check_targets(work)
     checks += check_timing_driven(work)
 

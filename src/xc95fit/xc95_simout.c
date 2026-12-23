@@ -602,7 +602,7 @@ int xc95_simout_write(XTiming *t, const char *base, const char *module, int with
     if (f) {
         fprintf(f, "// %s.vo: Verilog netlist of %s, fitted into an %s\n", module, module, t->d->name);
         fprintf(f, "// Written by xc95fit %s.\n", version);
-        fprintf(f, "//\n// The cells are those of xc95xl_cells.v (share/lincupl/verilog); the\n"
+        fprintf(f, "//\n// The cells are those of xc95xl_cells.v (share/fusecraft/verilog); the\n"
                    "// instance names give the macrocell (FB<b>_<n>), block input (FB<b>$uim<n>)\n"
                    "// or pin (P<n>) of each element.  Ports are pin levels.\n");
         if (with_sdf)

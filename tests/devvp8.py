@@ -149,7 +149,7 @@ def main():
     if not bindir:
         print('PASS: 12 VP8 models, fuse ownership, independent geometry and reviewed archival deltas')
         return
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/lincupl'))
+    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     with tempfile.TemporaryDirectory(prefix='devvp8-') as temp:
         root = Path(temp)

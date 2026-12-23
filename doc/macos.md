@@ -66,7 +66,7 @@ additional development tools.
 The default `lincupl.dl` is compiled from the checked-in device descriptions.
 The application takes only FuseCraft's own data from the build (`lincupl.dl`,
 the device groups, the Verilog cell libraries and the help pages). Files
-that `wincupl-extract-data` put into `share/lincupl` of the checkout for
+that `wincupl-extract-data` put into `share/fusecraft` of the checkout for
 the regression tests are never copied into it; `tools/macos-package.py`
 and `tests/macos_package.py` refuse an application that holds one.
 

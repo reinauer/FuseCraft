@@ -18,7 +18,7 @@ def simulates(program):
     if not program:
         return False
     program = Path(program)
-    # The macOS app links share/lincupl/ghdl/bin/ghdl to its Helpers, so
+    # The macOS app links share/fusecraft/ghdl/bin/ghdl to its Helpers, so
     # look for the metadata beside the link before resolving it.
     for root in (program.parent.parent, program.resolve().parent.parent):
         metadata = root / 'lincupl-ghdl.json'
@@ -30,7 +30,7 @@ def simulates(program):
 
 def bundled(bindir):
     """The runtime installed or staged beside FuseCraft's programs."""
-    program = Path(bindir).parent / 'share/lincupl/ghdl/bin' / ('ghdl' + SUFFIX)
+    program = Path(bindir).parent / 'share/fusecraft/ghdl/bin' / ('ghdl' + SUFFIX)
     return program if program.is_file() else None
 
 

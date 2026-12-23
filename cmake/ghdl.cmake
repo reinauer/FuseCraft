@@ -16,7 +16,7 @@ if(LINCUPL_GHDL_PREFIX)
         VERBATIM)
     add_dependencies(cupl lincupl_ghdl)
     install(DIRECTORY "${LINCUPL_GHDL_PREFIX}/"
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/ghdl"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/ghdl"
         USE_SOURCE_PERMISSIONS)
     add_test(NAME ghdl_native COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_SOURCE_DIR}/tools/build_ghdl_native.py"

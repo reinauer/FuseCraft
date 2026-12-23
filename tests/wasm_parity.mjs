@@ -21,7 +21,7 @@ assert.ok(
 const nativeBin = resolve(process.argv[2]);
 const wasmBin = resolve(process.argv[3]);
 const root = fileURLToPath(new URL("../", import.meta.url));
-const nativeLibrary = resolve(nativeBin, "../share/lincupl/lincupl.dl");
+const nativeLibrary = resolve(nativeBin, "../share/fusecraft/lincupl.dl");
 const library = await readFile(join(wasmBin, "lincupl.dl"));
 assert.ok(
   library.equals(await readFile(nativeLibrary)),

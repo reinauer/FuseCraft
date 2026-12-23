@@ -143,7 +143,7 @@ def check_no_fit(bindir, library, work, mode):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     with tempfile.TemporaryDirectory(prefix='fit150x-powerup-fallback-') as tmp:
         for mode in ('legacy', 'extended'):
             n = check_fallback(bindir, library, Path(tmp) / f'fits-{mode}', mode)

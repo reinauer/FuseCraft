@@ -758,7 +758,7 @@ class Workspace : public QObject {
                     QFileInfo(selected).completeBaseName() + QStringLiteral(".timing.vcd"));
                 const QStringList cellCandidates{
                     QFileInfo(library).dir().filePath(QStringLiteral("verilog/atf150x_cells.v")),
-                    QDir(tools).filePath(QStringLiteral("../share/lincupl/verilog/atf150x_cells.v"))};
+                    QDir(tools).filePath(QStringLiteral("../share/fusecraft/verilog/atf150x_cells.v"))};
                 for (const auto &candidate : cellCandidates) {
                     if (QFileInfo::exists(candidate)) { timing.cellsPath = candidate; break; }
                 }
@@ -875,6 +875,11 @@ int main(int argc, char **argv) {
     shutdown.start(100);
     QCoreApplication::setApplicationName("webcupl");
     QCoreApplication::setApplicationVersion(LINCUPL_VERSION);
+    // The library installed beside the program; LinCUPL 2.x put it in share/lincupl.
+    QString defaultLibrary = QCoreApplication::applicationDirPath() + "/../share/fusecraft/lincupl.dl";
+    if (!QFileInfo::exists(defaultLibrary) &&
+        QFileInfo::exists(QCoreApplication::applicationDirPath() + "/../share/lincupl/lincupl.dl"))
+        defaultLibrary = QCoreApplication::applicationDirPath() + "/../share/lincupl/lincupl.dl";
     QCommandLineParser parser;
     parser.setApplicationDescription("FuseCraft Web local logic workspace");
     parser.addHelpOption();
@@ -885,8 +890,7 @@ int main(int argc, char **argv) {
                        {"demo", "Create a persistent example project in the temporary directory"},
                        {"tools", "Directory containing cupl and csim", "directory",
                         QCoreApplication::applicationDirPath()},
-                       {"library", "Device library", "file",
-                        QCoreApplication::applicationDirPath() + "/../share/lincupl/lincupl.dl"}});
+                       {"library", "Device library", "file", defaultLibrary}});
     parser.process(app);
     bool validPort;
     const uint port = parser.value("port").toUInt(&validPort);

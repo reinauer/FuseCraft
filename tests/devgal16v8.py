@@ -44,7 +44,7 @@ def compare_records(actual, reference, name):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/lincupl'))
+    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)
     source = (ROOT / 'devices/families/gal16v8.dev').read_text()

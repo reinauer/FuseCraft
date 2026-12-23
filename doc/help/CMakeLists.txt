@@ -8,10 +8,10 @@
 # collection that registers it).  Without it the programs show the copied
 # pages and read the contents and index from lincupl.qhp themselves.
 #
-# Everything ends up in share/lincupl/help when installed.  The examples/
+# Everything ends up in share/fusecraft/help when installed.  The examples/
 # directory holds the complete designs the pages quote; they are FuseCraft's
 # example designs, which FuseCraft's Open dialogs start in, and go to
-# share/lincupl/help/examples.
+# share/fusecraft/help/examples.
 
 file(GLOB _help_pages CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.html"
@@ -66,5 +66,5 @@ endforeach()
 
 add_custom_target(lincupl_help ALL DEPENDS ${_help_outputs} ${_examples_staged})
 
-install(FILES ${_help_outputs} DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/help")
-install(FILES ${_examples_staged} DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/help/examples")
+install(FILES ${_help_outputs} DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/help")
+install(FILES ${_examples_staged} DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/help/examples")

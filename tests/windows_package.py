@@ -20,21 +20,21 @@ with tempfile.TemporaryDirectory(prefix="FuseCraft package ") as tmp:
     package, = root.iterdir()
     bindir = package / "bin"
     # The notices the About dialogs link to (src/gui/common/about_dialog.cpp).
-    notices = package / "share/lincupl/licenses"
+    notices = package / "share/fusecraft/licenses"
     missing = [name for name in ("espresso-COPYRIGHT.txt", "openmachxl-LICENSE.txt",
                                  "prjcombine-LICENSE.txt", "re4k-LICENSE.txt")
                if not (notices / name).is_file()]
-    assert not missing, f"third-party notices missing from share/lincupl/licenses: {missing}"
+    assert not missing, f"third-party notices missing from share/fusecraft/licenses: {missing}"
     top = [name for name in ("espresso-COPYRIGHT.txt", "openmachxl-LICENSE.txt",
                              "prjcombine-LICENSE.txt", "re4k-LICENSE.txt")
            if not (package / "licenses" / name).is_file()]
     assert not top, f"third-party notices missing from licenses: {top}"
     assert any("qtbase" in path.parts for path in
                (package / "licenses/Qt").rglob("LGPL-3.0-only.txt")), "no Qt license text"
-    icarus_sources = package / "share/lincupl/iverilog/share/lincupl/icarus-sources"
+    icarus_sources = package / "share/fusecraft/iverilog/share/lincupl/icarus-sources"
     assert (icarus_sources / "licenses/COPYING").is_file(), "no Icarus license"
     assert (icarus_sources / "source-manifest.json").is_file(), "no Icarus source manifest"
-    assert (package / "share/lincupl/yosys/sources/LICENSES.txt").is_file(), "no Yosys notices"
+    assert (package / "share/fusecraft/yosys/sources/LICENSES.txt").is_file(), "no Yosys notices"
     # No program may hold the source tree's path (tools/source_paths.py).
     held = source_paths.find(bindir, source_paths.spellings())
     assert not held, f"programs that hold the source tree's path: {held}"
@@ -59,7 +59,7 @@ with tempfile.TemporaryDirectory(prefix="FuseCraft package ") as tmp:
     run("webcupl", "--version")
 
     # Compile and simulate with the library shipped in the archive.
-    assert (package / "share/lincupl/lincupl.dl").is_file()
+    assert (package / "share/fusecraft/lincupl.dl").is_file()
     (root / "test.pld").write_text(
         "Name test;\nDevice g16v8;\nPIN 2 = A;\nPIN 19 = Y;\nY = !A;\n")
     (root / "test.si").write_text("ORDER: A, Y;\nVECTORS:\n0 H\n1 L\n")
@@ -87,7 +87,7 @@ with tempfile.TemporaryDirectory(prefix="FuseCraft package ") as tmp:
     run("csim", "-fl", "g22v10", "rtl")
     # VHDL synthesis must likewise use the installed compiler and portable
     # standard libraries rather than a developer's GHDL installation.
-    ghdl = package / "share/lincupl/ghdl"
+    ghdl = package / "share/fusecraft/ghdl"
     assert (ghdl / "sources/ghdl-6.1.0-sources.tar.gz").is_file()
     assert (ghdl / "sources/LICENSES.txt").is_file()
     (root / "vhdl.vhd").write_text(

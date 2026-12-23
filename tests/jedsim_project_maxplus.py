@@ -51,7 +51,7 @@ def check(ok, what):
 class Tools:
     def __init__(self, bindir, root):
         self.bindir = bindir
-        self.library = bindir.parent / 'share/lincupl/lincupl.dl'
+        self.library = bindir.parent / 'share/fusecraft/lincupl.dl'
         self.env = dict(os.environ, LINCUPL_SHARE=str(self.library.parent))
         self.env.pop('LIBCUPL', None)
         self.env.pop('LINCUPL_MAXPLUS', None)

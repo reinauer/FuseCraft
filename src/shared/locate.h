@@ -75,13 +75,14 @@ int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz);
  * Locate the default CUPL device library (.dl) on the host system:
  *   1. LIBCUPL environment variable (file path or directory)
  *   2. LINCUPL_SHARE environment variable (directory or file path)
- *   3. Relative to executable path (../share/lincupl, share/lincupl,
- *      ../../share/lincupl, ../Shared)
- *   4. Relative to working directory (., ../share/lincupl, share/lincupl,
- *      ../../share/lincupl, ../Shared)
+ *   3. Relative to executable path (../share/fusecraft, share/fusecraft,
+ *      ../../share/fusecraft, ../Shared)
+ *   4. Relative to working directory (., ../share/fusecraft, share/fusecraft,
+ *      ../../share/fusecraft, ../Shared)
  *   5. The installed data directory (LINCUPL_DATADIR, from CMake), then the
- *      standard system share prefixes (/usr/local/share/lincupl, /usr/share/lincupl)
- * Steps 2 to 5 look for lincupl.dl only: WinCUPL's Atmel.dl and cupl.dl
+ *      standard system share prefixes (/usr/local/share/fusecraft, /usr/share/fusecraft)
+ *   6. The same places with share/lincupl, where LinCUPL 2.x installed them
+ * Steps 2 to 6 look for lincupl.dl only: WinCUPL's Atmel.dl and cupl.dl
  * are used when named with LIBCUPL or -u.
  * Returns 1 when an existing library (or explicit LIBCUPL) is found, 0 otherwise.
  */

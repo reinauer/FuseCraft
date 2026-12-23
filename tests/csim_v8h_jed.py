@@ -35,7 +35,7 @@ def product(bits, row, mode, pin=None, inverted=False):
 def main():
     bindir = Path(sys.argv[1]).resolve()
     library = (Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else
-               bindir.parent / 'share/lincupl/lincupl.dl')
+               bindir.parent / 'share/fusecraft/lincupl.dl')
     env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     checks = 0

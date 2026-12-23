@@ -35,7 +35,7 @@ def main():
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
     bindir = args.bin_dir.resolve()
-    candidates = [bindir.parent / 'share/lincupl/Atmel.dl',
+    candidates = [bindir.parent / 'share/fusecraft/Atmel.dl',
                   Path(os.environ.get('LINCUPL_SHARE', '/nonexistent')) / 'Atmel.dl']
     reference = args.reference.resolve() if args.reference else next((p for p in candidates if p.is_file()), None)
     if reference is None:

@@ -95,12 +95,18 @@ QString helpDirectory() {
     }
     if (QCoreApplication::instance()) {
         const QDir app(QCoreApplication::applicationDirPath());
-        candidates << app.filePath(QStringLiteral("../Resources/share/lincupl/help"))
-                   << app.filePath(QStringLiteral("../share/lincupl/help"))
-                   << app.filePath(QStringLiteral("../../share/lincupl/help"));
+        candidates << app.filePath(QStringLiteral("../Resources/share/fusecraft/help"))
+                   << app.filePath(QStringLiteral("../share/fusecraft/help"))
+                   << app.filePath(QStringLiteral("../../share/fusecraft/help"));
     }
 #ifdef LINCUPL_DATADIR
     candidates << QStringLiteral(LINCUPL_DATADIR "/help");
+#endif
+    // Where LinCUPL 2.x installed the pages
+    if (QCoreApplication::instance())
+        candidates << QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("../share/lincupl/help"));
+#ifdef LINCUPL_LEGACY_DATADIR
+    candidates << QStringLiteral(LINCUPL_LEGACY_DATADIR "/help");
 #endif
     for (const QString &dir : candidates) {
         if (isHelpDir(dir)) {
@@ -352,7 +358,7 @@ HelpWindow::HelpWindow(QWidget *parent)
     if (!m_available) {
         m_browser->setHtml(QStringLiteral(
             "<h2>Help not found</h2><p>%1</p><p>The help pages are looked for in "
-            "<tt>share/lincupl/help</tt> next to the program, in <tt>$LINCUPL_SHARE/help</tt> "
+            "<tt>share/fusecraft/help</tt> next to the program, in <tt>$LINCUPL_SHARE/help</tt> "
             "and in the installed data directory.</p>").arg(m_problem.toHtmlEscaped()));
     }
 

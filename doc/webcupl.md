@@ -213,7 +213,7 @@ with `git submodule update --init --recursive`
 before configuring. Keep these files together. The
 Emscripten modules are factories; importing them does not run the tools.
 `cmake --install build/wasm --prefix /path/to/install` installs the bundle
-under `share/lincupl/wasm`.
+under `share/fusecraft/wasm`.
 
 `runTool()` in `run.mjs` accepts a tool name, CLI arguments, project files
 as `{path, data}` pairs, and the library bytes. Paths are relative to the

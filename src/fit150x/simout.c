@@ -1044,7 +1044,7 @@ static int so_write_netlist(SoCtx *c, const char *out_base, const char *module, 
     fprintf(f, "// %s.vo: Verilog netlist of %s, fitted into an ATF%s (%s)\n", module, module, g_family,
             g_dev_package != NULL ? g_dev_package : "");
     fprintf(f, "// Written by %s fit%s %s.\n", PROGRAM_NAME, g_family, g_version);
-    fprintf(f, "//\n// The cells are those of atf150x_cells.v (share/lincupl/verilog); the\n"
+    fprintf(f, "//\n// The cells are those of atf150x_cells.v (share/fusecraft/verilog); the\n"
                "// instance names give the macrocell (MC<n>), block input (<block>$uim<n>)\n"
                "// or pin (P<n>) of each element.  Ports are pin levels.\n");
     if (with_sdf)

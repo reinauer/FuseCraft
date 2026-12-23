@@ -18,7 +18,7 @@ def jed(bits, pins):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/lincupl'))
+    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)
     models = {n: h for n, h in descriptions().items() if h['power_down']}
@@ -120,7 +120,7 @@ def main():
                     out = run('jedcompare', ['--sequential', 'test.jed', 'test.jed'], work, 2)
                     assert 'indeterminate' in out, out
                     enable_pin = p(h['enable_pin']) if mode == 'registered' else p(5) if mode == 'complex' else 0
-                    run('v8_power_seq_test', ['test.jed', bindir.parent / 'share/lincupl/lincupl.dl',
+                    run('v8_power_seq_test', ['test.jed', bindir.parent / 'share/fusecraft/lincupl.dl',
                         input_pin, p(4), enable_pin, p(1) if mode == 'registered' else 0,
                         output, inv, int(mode == 'complex')], work)
 
