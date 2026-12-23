@@ -1,12 +1,12 @@
 # Help pages of FuseCraft.
 #
-# The pages, their stylesheet and the Qt Help project (lincupl.qhp: table of
+# The pages, their stylesheet and the Qt Help project (fusecraft.qhp: table of
 # contents, index keywords, file list) are copied to
 # ${LINCUPL_BUILD_SHARE_DIR}/help, where the programs find them when run
 # from the build tree.  With Qt Help, qhelpgenerator then compiles the
-# collection project there into lincupl.qch (the pages) and lincupl.qhc (the
+# collection project there into fusecraft.qch (the pages) and fusecraft.qhc (the
 # collection that registers it).  Without it the programs show the copied
-# pages and read the contents and index from lincupl.qhp themselves.
+# pages and read the contents and index from fusecraft.qhp themselves.
 #
 # Everything ends up in share/fusecraft/help when installed.  The examples/
 # directory holds the complete designs the pages quote; they are FuseCraft's
@@ -19,8 +19,8 @@ file(GLOB _help_pages CONFIGURE_DEPENDS
 )
 file(GLOB _help_examples CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/examples/*")
 set(_help_sources ${_help_pages}
-    "${CMAKE_CURRENT_SOURCE_DIR}/lincupl.qhp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/lincupl.qhcp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/fusecraft.qhp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/fusecraft.qhcp"
 )
 
 set(_help_stage "${LINCUPL_BUILD_SHARE_DIR}/help")
@@ -40,15 +40,15 @@ endforeach()
 set(_help_outputs ${_help_staged})
 if(LINCUPL_HAVE_QTHELP)
     add_custom_command(
-        OUTPUT "${_help_stage}/lincupl.qch" "${_help_stage}/lincupl.qhc"
-        COMMAND "${CMAKE_COMMAND}" -E remove -f "${_help_stage}/lincupl.qch" "${_help_stage}/lincupl.qhc"
-        COMMAND "${LINCUPL_QHELPGENERATOR}" -s lincupl.qhcp -o lincupl.qhc
+        OUTPUT "${_help_stage}/fusecraft.qch" "${_help_stage}/fusecraft.qhc"
+        COMMAND "${CMAKE_COMMAND}" -E remove -f "${_help_stage}/fusecraft.qch" "${_help_stage}/fusecraft.qhc"
+        COMMAND "${LINCUPL_QHELPGENERATOR}" -s fusecraft.qhcp -o fusecraft.qhc
         WORKING_DIRECTORY "${_help_stage}"
         DEPENDS ${_help_staged}
         COMMENT "Compiling the help pages with qhelpgenerator"
         VERBATIM
     )
-    list(APPEND _help_outputs "${_help_stage}/lincupl.qch" "${_help_stage}/lincupl.qhc")
+    list(APPEND _help_outputs "${_help_stage}/fusecraft.qch" "${_help_stage}/fusecraft.qhc")
 endif()
 
 set(_examples_staged)

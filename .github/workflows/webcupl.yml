@@ -126,7 +126,7 @@ jobs:
       - name: Save downloadable website artifact
         uses: actions/upload-artifact@v7
         with:
-          name: lincupl-website
+          name: fusecraft-website
           path: build/website/
           include-hidden-files: true
           if-no-files-found: error

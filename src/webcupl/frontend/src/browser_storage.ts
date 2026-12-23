@@ -230,6 +230,8 @@ export const projectFileIO = {
 export function indexedDBPersistence(factory: IDBFactory = indexedDB): BrowserPersistence {
   async function open(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
+      // The name is from before FuseCraft was renamed; it stays so the
+      // projects already saved in browsers are found.
       const request = factory.open('lincupl-webcupl', 1);
       let blocked = false;
       request.onupgradeneeded = () => request.result.createObjectStore('projects');

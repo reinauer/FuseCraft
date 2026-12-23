@@ -52,13 +52,13 @@ link. No store badge or placeholder appears before a URL is configured.
 ## Manual publication
 
 The `FuseCraft Web website` workflow builds the tools and website, checks native
-output parity and storage behavior, and produces `lincupl-website` as an
+output parity and storage behavior, and produces `fusecraft-website` as an
 artifact on GitHub. It has no publishing job, server credentials or access
 to the web server. Manual workflow runs also only build the artifact.
 
 To publish a build yourself:
 
-1. Download `lincupl-website` from a successful workflow run and extract it
+1. Download `fusecraft-website` from a successful workflow run and extract it
    locally, or use your locally assembled `build/website` directory.
 2. Inspect the landing page, download links and `/playground/` locally.
 3. Upload the complete directory to a new directory on your web server

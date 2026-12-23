@@ -29,7 +29,8 @@
         const asset = release.assets.find((candidate) => {
           if (
             typeof candidate?.name !== "string" ||
-            !candidate.name.startsWith("lincupl-") ||
+            // Releases before FuseCraft 3.0 were called lincupl-...
+            !(candidate.name.startsWith("fusecraft-") || candidate.name.startsWith("lincupl-")) ||
             !candidate.name.endsWith("-" + suffix) ||
             typeof candidate.browser_download_url !== "string"
           ) return false;

@@ -180,6 +180,8 @@ export default function App({
     [notice, setNotice] = useState('');
   const [online, setOnline] = useState(true),
     [launching, setLaunching] = useState(false);
+  // The webcupl-* keys are from before FuseCraft Web was renamed; they keep
+  // what browsers have saved.
   const [theme, setTheme] = useSaved('webcupl-theme', 'dark');
   const [sidebar, setSidebar] = useSaved('webcupl-sidebar', true),
     [inspector, setInspector] = useSaved('webcupl-inspector', true);

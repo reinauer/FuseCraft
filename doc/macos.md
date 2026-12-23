@@ -204,7 +204,7 @@ edition, for command-line work.
 
 ## Command-line package
 
-Releases also include `lincupl-<version>-macos-cli.pkg`, an installer package
+Releases also include `fusecraft-<version>-macos-cli.pkg`, an installer package
 with the command-line programs only: `cupl`, `csim`, `cbld`, `backpin`, `cfitr`,
 the fitters and the JEDEC tools, for Apple Silicon and Intel, macOS 13 or
 later. They need no Qt. The package installs them with the device library and
@@ -225,7 +225,7 @@ time.
 Build it from the universal build of the application:
 
 ```sh
-python3 tools/macos-cli-pkg.py --build build/macos --output build/LinCUPL-command-line-tools.pkg
+python3 tools/macos-cli-pkg.py --build build/macos --output build/FuseCraft-command-line-tools.pkg
 ```
 
 The script checks every program for both architectures, the 13.0 baseline and

@@ -29,7 +29,7 @@ int main(int argc, char *argv[]) {
     QApplication::setOrganizationName(QStringLiteral("FuseCraft"));
     QApplication::setApplicationName(QStringLiteral("FuseCraft"));
     QApplication::setApplicationVersion(QStringLiteral(LINCUPL_VERSION));
-    lincuplSetAppIcon(QStringLiteral("lincupl"));
+    lincuplSetAppIcon(QStringLiteral("fusecraft"));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(

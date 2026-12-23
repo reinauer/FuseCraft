@@ -2183,7 +2183,7 @@ int run() {
         const bool saved = QDir().mkpath(captureDir) && win.grab().save(QDir(captureDir).filePath(name));
         allOk &= check(saved, "Save workspace render", name);
     };
-    captureWorkspace(QStringLiteral("lincupl-welcome.png"));
+    captureWorkspace(QStringLiteral("fusecraft-welcome.png"));
 
     // Copy FuseCraft's COUNT10 self-test design (or fallback to wizard design) into tempDir.
     // The designs are in $FUSECRAFT_SELFTEST_DESIGNS, else in tests/gui_designs of the source tree.
@@ -2269,7 +2269,7 @@ int run() {
     {
         const QPixmap shot = win.grab();
         allOk &= check(!shot.isNull() && shot.width() > 200, "Offscreen render of MainWindow & CodeEditor");
-        captureWorkspace(QStringLiteral("lincupl-editor.png"));
+        captureWorkspace(QStringLiteral("fusecraft-editor.png"));
         const int sourceTabs = win.tabCount();
         const auto *activeSource = win.currentEditor();
         const QString vcdPath = QDir(tempDir.path()).filePath(QStringLiteral("recording.vcd"));
@@ -2287,7 +2287,7 @@ int run() {
                        "VCD recording preserves source tabs and exact timestamps");
         allOk &= check(!win.openRecording(tempPldPath, &error) && timed->document()->endTime == 5,
                        "Invalid VCD preserves the previous recording");
-        captureWorkspace(QStringLiteral("lincupl-timed-waveforms.png"));
+        captureWorkspace(QStringLiteral("fusecraft-timed-waveforms.png"));
         if (auto *mode = win.findChild<QComboBox *>(QStringLiteral("WorkbenchWaveformMode")))
             mode->setCurrentIndex(0);
         if (!captureDir.isEmpty()) {
@@ -2299,14 +2299,14 @@ int run() {
                     for (auto *action : appearance->actions()) {
                         if (action->data().toString() != mode) continue;
                         action->trigger();
-                        captureWorkspace(QStringLiteral("lincupl-editor-%1.png").arg(mode));
+                        captureWorkspace(QStringLiteral("fusecraft-editor-%1.png").arg(mode));
                     }
                 }
                 if (restore) restore->trigger();
             }
             auto *inspector = win.findChild<QDockWidget *>(QStringLiteral("DeviceInspectorDock"));
             if (inspector) inspector->show();
-            captureWorkspace(QStringLiteral("lincupl-inspector.png"));
+            captureWorkspace(QStringLiteral("fusecraft-inspector.png"));
             if (inspector) inspector->hide();
         }
 
@@ -2604,7 +2604,7 @@ int run() {
                            QStringLiteral("line=%1").arg(jumpedLine));
         }
 
-        captureWorkspace(QStringLiteral("lincupl-diagnostics.png"));
+        captureWorkspace(QStringLiteral("fusecraft-diagnostics.png"));
 
         // 7b. A design the ATF1502 fitter cannot fit: the compile counts as failed
         if (!ToolPaths::findExecutable(QStringLiteral("fit1502")).isEmpty()) {
@@ -2673,7 +2673,7 @@ int run() {
                                            pinBrowser->toPlainText().contains(QStringLiteral("AblGates.synth"))),
                            "The pin inspector of an ABEL-HDL design reads its CUPL translation",
                            pinBrowser ? pinBrowser->toPlainText().left(300) : QString());
-            captureWorkspace(QStringLiteral("lincupl-abel.png"));
+            captureWorkspace(QStringLiteral("fusecraft-abel.png"));
             if (CodeEditor *ed = win.editorForPath(ablPath)) {
                 QString broken = QString::fromLatin1(module);
                 broken.replace(QStringLiteral("y = a & b;"), QStringLiteral("y = a & c;"));

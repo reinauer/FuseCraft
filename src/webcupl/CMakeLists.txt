@@ -31,7 +31,7 @@ add_custom_command(
         "${CMAKE_CURRENT_SOURCE_DIR}/wasm/verilog_project.d.mts"
         "${CMAKE_SOURCE_DIR}/CMakeLists.txt"
         "${CMAKE_SOURCE_DIR}/src/gui/common/about/background@2x.png"
-        "${CMAKE_SOURCE_DIR}/src/gui/common/icons/png/lincupl-256.png"
+        "${CMAKE_SOURCE_DIR}/src/gui/common/icons/png/fusecraft-256.png"
         "${_frontend}/node_modules/.webcupl-installed" resources.py
         "${CMAKE_SOURCE_DIR}/doc/help/examples/counter.pld"
         "${CMAKE_SOURCE_DIR}/doc/help/examples/counter.si"

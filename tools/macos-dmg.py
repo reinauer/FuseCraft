@@ -68,7 +68,7 @@ def main():
         parser.error("notarization requires a Developer ID signing identity")
     run("python3", ROOT / "tools/macos-package.py", "--verify", app)
     output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="lincupl-dmg-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="fusecraft-dmg-") as temporary:
         work = Path(temporary)
         stage = work / "stage"
         stage.mkdir()
@@ -76,7 +76,7 @@ def main():
         (stage / "Applications").symlink_to("/Applications")
         (stage / ".background").mkdir()
         shutil.copy2(ROOT / "packaging/macos/background.tiff", stage / ".background/background.tiff")
-        shutil.copy2(app / "Contents/Resources/LinCUPL.icns", stage / ".VolumeIcon.icns")
+        shutil.copy2(app / "Contents/Resources/FuseCraft.icns", stage / ".VolumeIcon.icns")
         writable = work / "writable.dmg"
         # Finder resolves disk references by name even when given an alias.
         # Use a unique name until the layout is saved to avoid mounted copies.
@@ -137,7 +137,7 @@ def main():
                     if time.monotonic() >= deadline:
                         raise RuntimeError(f"Finder did not save the disk image layout: {error}") from error
                     time.sleep(0.1)
-            run("diskutil", "renameVolume", mount, "LinCUPL")
+            run("diskutil", "renameVolume", mount, "FuseCraft")
         finally:
             detach(device)
         run("hdiutil", "convert", writable, "-format", "UDZO", "-imagekey", "zlib-level=9", "-o", output)

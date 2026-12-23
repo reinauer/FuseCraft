@@ -95,7 +95,7 @@ public:
         } else if (name_ == "waveforms") {
             path({{3, 15}, {7, 15}, {7, 8}, {13, 8}, {13, 15}, {19, 15}, {19, 8}, {21, 8}});
             line(3, 21, 21, 21);
-        } else if (name_ == "app-lincupl") {
+        } else if (name_ == "app-fusecraft") {
             path({{9, 6}, {3, 12}, {9, 18}}); path({{15, 6}, {21, 12}, {15, 18}});
             line(13, 4, 11, 20);
         } else if (name_ == "add-signal" || name_ == "delete-signal") {

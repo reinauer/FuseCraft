@@ -80,6 +80,7 @@ function withFolderLock<T>(operation: () => Promise<T>): Promise<T> {
   // all folder operations across this origin so those sessions still share CAS.
   const result = localLock.then(() => {
     const locks = globalThis.navigator?.locks;
+    // Named before the rename to FuseCraft; open tabs of the previous version share it.
     return locks ? locks.request('lincupl-folder-writes', operation) : operation();
   });
   localLock = result.then(
@@ -447,6 +448,7 @@ export function directoryPersistence(factory: IDBFactory = indexedDB): Directory
     action: (store: IDBObjectStore) => IDBRequest<T>,
   ): Promise<T> {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      // Named before the rename to FuseCraft; it keeps the folders already granted.
       const request = factory.open('lincupl-webcupl-folders', 1);
       let blocked = false;
       request.onupgradeneeded = () => request.result.createObjectStore('handles');

@@ -3,12 +3,12 @@
     <docFiles>
         <generate>
             <file>
-                <input>lincupl.qhp</input>
-                <output>lincupl.qch</output>
+                <input>fusecraft.qhp</input>
+                <output>fusecraft.qch</output>
             </file>
         </generate>
         <register>
-            <file>lincupl.qch</file>
+            <file>fusecraft.qch</file>
         </register>
     </docFiles>
 </QHelpCollectionProject>

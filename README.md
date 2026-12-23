@@ -38,7 +38,7 @@ GAL20RA10, `.pld` files whose first line names the GAL; see
 `fusecraft` editing a GAL22V10 counter, with its source pin assignments in the
 device inspector:
 
-![FuseCraft editing a GAL22V10 counter in dark mode](doc/images/lincupl.png)
+![FuseCraft editing a GAL22V10 counter in dark mode](doc/images/fusecraft.png)
 
 The waveform editor of `fusecraft` (Run > Waveform Editor, F12) showing the
 counter's simulated waveforms and test-vector results (the screenshot is

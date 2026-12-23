@@ -3,7 +3,7 @@
      Index keywords for CUPL words are in the form the editor's F1 lookup
      asks for: upper case words, "$WORD", ".ext" and ":&". -->
 <QtHelpProject version="1.0">
-    <namespace>lincupl.help</namespace>
+    <namespace>fusecraft.help</namespace>
     <virtualFolder>doc</virtualFolder>
     <filterSection>
         <toc>

@@ -56,15 +56,23 @@ namespace {
 QString g_cacheDir;
 QHash<QString, std::function<void()>> g_actions;
 
-bool isHelpDir(const QString &dir) {
+// fusecraft.<suffix> in `dir`, or lincupl.<suffix> in the help of an
+// installation from before the rename (share/lincupl/help).
+QString helpFile(const QString &dir, const QString &suffix) {
     const QDir d(dir);
+    const QString current = d.filePath(QStringLiteral("fusecraft.") + suffix);
+    const QString legacy = d.filePath(QStringLiteral("lincupl.") + suffix);
+    return !QFileInfo::exists(current) && QFileInfo::exists(legacy) ? legacy : current;
+}
+
+bool isHelpDir(const QString &dir) {
 #ifdef LINCUPL_HAS_QTHELP
-    if (QFileInfo::exists(d.filePath(QStringLiteral("lincupl.qch")))) {
+    if (QFileInfo::exists(helpFile(dir, QStringLiteral("qch")))) {
         return true;
     }
 #endif
-    return QFileInfo::exists(d.filePath(QStringLiteral("lincupl.qhp")))
-           && QFileInfo::exists(d.filePath(QStringLiteral("index.html")));
+    return QFileInfo::exists(helpFile(dir, QStringLiteral("qhp")))
+           && QFileInfo::exists(QDir(dir).filePath(QStringLiteral("index.html")));
 }
 
 #ifdef LINCUPL_HAS_QTHELP
@@ -340,7 +348,7 @@ HelpWindow::HelpWindow(QWidget *parent)
     setWindowTitle(QStringLiteral("FuseCraft Help"));
     m_dir = Help::helpDirectory();
 #ifdef LINCUPL_HAS_QTHELP
-    if (!m_dir.isEmpty() && QFileInfo::exists(QDir(m_dir).filePath(QStringLiteral("lincupl.qch")))) {
+    if (!m_dir.isEmpty() && QFileInfo::exists(helpFile(m_dir, QStringLiteral("qch")))) {
         setupQtHelp();
     }
 #endif
@@ -381,22 +389,21 @@ bool HelpWindow::usesQtHelp() const {
 
 void HelpWindow::setupQtHelp() {
 #ifdef LINCUPL_HAS_QTHELP
-    const QDir dir(m_dir);
-    const QString qch = dir.filePath(QStringLiteral("lincupl.qch"));
+    const QString qch = helpFile(m_dir, QStringLiteral("qch"));
 
     // The engine writes to its collection (registration, search index), so
     // it keeps its own in the cache directory and registers the installed
-    // lincupl.qch there; the installed files may be read-only.  (The
-    // lincupl.qhc installed next to the pages is for Qt Assistant:
-    // assistant -collectionFile lincupl.qhc.)
+    // fusecraft.qch there; the installed files may be read-only.  (The
+    // fusecraft.qhc installed next to the pages is for Qt Assistant:
+    // assistant -collectionFile fusecraft.qhc.)
     QString cacheDir = g_cacheDir;
     if (cacheDir.isEmpty()) {
         cacheDir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     }
     cacheDir = QDir(cacheDir).filePath(QStringLiteral("help"));
     QDir().mkpath(cacheDir);
-    const QString collection = QDir(cacheDir).filePath(QStringLiteral("lincupl.qhc"));
-    const QString searchIndex = QDir(cacheDir).filePath(QStringLiteral(".lincupl"));
+    const QString collection = QDir(cacheDir).filePath(QStringLiteral("fusecraft.qhc"));
+    const QString searchIndex = QDir(cacheDir).filePath(QStringLiteral(".fusecraft"));
 
     const QFileInfo collInfo(collection);
     if (collInfo.exists() && collInfo.lastModified() < QFileInfo(qch).lastModified()) {
@@ -415,7 +422,7 @@ void HelpWindow::setupQtHelp() {
         return;
     }
     // Register the pages, or register them again if the collection names
-    // another lincupl.qch (e.g. of a build tree that has moved).
+    // another fusecraft.qch (e.g. of a build tree that has moved).
     const QString ns = QHelpEngineCore::namespaceName(qch);
     m_namespace = ns;
     if (canonical(m_engine->documentationFileName(ns)) != canonical(qch)) {
@@ -439,7 +446,7 @@ void HelpWindow::setupPlainPages() {
         m_problem = QStringLiteral("The help pages were not found.");
         return;
     }
-    QFile qhp(QDir(m_dir).filePath(QStringLiteral("lincupl.qhp")));
+    QFile qhp(helpFile(m_dir, QStringLiteral("qhp")));
     if (!qhp.open(QIODevice::ReadOnly)) {
         m_problem = QStringLiteral("Cannot read %1.").arg(qhp.fileName());
         return;

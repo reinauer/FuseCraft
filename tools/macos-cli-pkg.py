@@ -197,7 +197,7 @@ def verify_package(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build", type=Path, default=ROOT / "build/macos")
-    parser.add_argument("--output", type=Path, default=ROOT / "build/LinCUPL-command-line-tools.pkg")
+    parser.add_argument("--output", type=Path, default=ROOT / "build/FuseCraft-command-line-tools.pkg")
     parser.add_argument("--version", help="Release version; must match the configured build (the default)")
     parser.add_argument("--identity", default=package.environment("CODESIGN_IDENTITY", "-"),
                         help="Developer ID Application identity for the programs (default: ad-hoc)")

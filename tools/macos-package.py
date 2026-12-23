@@ -345,7 +345,7 @@ def verify(app):
             raise RuntimeError(f"Missing bundled timing simulator: {tool}")
     if not os.access(contents / "Resources/share/fusecraft/ghdl/bin/ghdl", os.X_OK):
         raise RuntimeError("Missing bundled VHDL synthesis runtime")
-    for resource in ("LinCUPL.icns", "share/fusecraft/lincupl.dl", "share/fusecraft/lincupl.cat",
+    for resource in ("FuseCraft.icns", "share/fusecraft/lincupl.dl", "share/fusecraft/lincupl.cat",
                      "share/fusecraft/help/index.html",
                      "share/fusecraft/verilog/atf150x_cells.v", "share/fusecraft/verilog/xc95xl_cells.v",
                      "share/fusecraft/verilog/lc4k_cells.v",
@@ -536,7 +536,7 @@ def bundle(args):
     vhdl_notices = resources / "licenses/GHDL"
     shutil.copytree(ghdl / "sources", vhdl_notices)
     (vhdl_runtime / "sources").symlink_to(os.path.relpath(vhdl_notices, vhdl_runtime), target_is_directory=True)
-    shutil.copy2(ROOT / "packaging/macos/LinCUPL.icns", resources)
+    shutil.copy2(ROOT / "packaging/macos/FuseCraft.icns", resources)
     shutil.copy2(ROOT / "LICENSE", resources / "LICENSE")
     shutil.copy2(ROOT / "third_party/espresso/COPYRIGHT", resources / "espresso-COPYRIGHT.txt")
     shutil.copy2(ROOT / "third_party/openmachxl/LICENSE", resources / "openmachxl-LICENSE.txt")
@@ -614,7 +614,7 @@ def bundle(args):
     info = {
         "CFBundleName": "FuseCraft", "CFBundleDisplayName": "FuseCraft",
         "CFBundleIdentifier": args.bundle_id, "CFBundleExecutable": "fusecraft",
-        "CFBundlePackageType": "APPL", "CFBundleIconFile": "LinCUPL.icns",
+        "CFBundlePackageType": "APPL", "CFBundleIconFile": "FuseCraft.icns",
         "CFBundleShortVersionString": args.version,
         "CFBundleVersion": args.build_number or args.version,
         "LSMinimumSystemVersion": CONFIG["deployment_target"],
