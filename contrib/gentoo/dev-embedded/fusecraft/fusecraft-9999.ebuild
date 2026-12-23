@@ -9,8 +9,8 @@ PYTHON_COMPAT=( python3_{11..16} )
 inherit cmake python-any-r1 xdg-utils
 
 DESCRIPTION="Development suite to design and simulate GALs, PALs, ..."
-HOMEPAGE="https://github.com/reinauer/LinCUPL"
-MY_PN="LinCUPL"
+HOMEPAGE="https://github.com/reinauer/FuseCraft"
+MY_PN="FuseCraft"
 
 if [ "${PV}" == "9999" ] ; then
         inherit git-r3
@@ -29,6 +29,7 @@ IUSE="+doc +gui"
 REQUIRED_USE="doc? ( gui )"
 
 RDEPEND="
+	!dev-embedded/lincupl
 	gui? (
 		dev-qt/qtbase:6[gui,widgets]
 		doc? (
@@ -43,8 +44,8 @@ DOCS=( LICENSE README.md )
 
 src_configure() {
 	local mycmakeargs=(
-                -DLINCUPL_USE_QTHELP=$(usex doc)
-                -DLINCUPL_BUILD_GUI=$(usex gui)
+                -DFUSECRAFT_USE_QTHELP=$(usex doc)
+                -DFUSECRAFT_BUILD_GUI=$(usex gui)
         )
 
 	cmake_src_configure

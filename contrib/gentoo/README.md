@@ -4,24 +4,35 @@ To install FuseCraft in a Gentoo Linux environment, copy the `dev-embedded`
 directory structure to your local `${PORTDIR_OVERLAY}`, usually
 `/usr/local/portage/`.
 
-Afterwards, `emerge -NDuv lincupl` installs the current release of FuseCraft and
+Afterwards, `emerge -NDuv fusecraft` installs the current release of FuseCraft and
 its dependencies.
 
 You might need to enable the unstable keywords to be able to merge the package:
 ```
 sudo mkdir -p /etc/portage/package.accept_keywords
-echo "dev-embedded/lincupl ~amd64 ~x86" | \
-    sudo tee -a /etc/portage/package.accept_keywords/lincupl
+echo "dev-embedded/fusecraft ~amd64 ~x86" | \
+    sudo tee -a /etc/portage/package.accept_keywords/fusecraft
 ```
 
 To use the live ebuild for the latest git, you have to unmask it first:
 ```
 sudo mkdir -p /etc/portage/package.accept_keywords /etc/portage/package.unmask
-echo "=dev-embedded/lincupl-9999 **" | \
-    sudo tee -a /etc/portage/package.accept_keywords/lincupl
-echo "=dev-embedded/lincupl-9999" | \
-    sudo tee -a /etc/portage/package.unmask/lincupl
+echo "=dev-embedded/fusecraft-9999 **" | \
+    sudo tee -a /etc/portage/package.accept_keywords/fusecraft
+echo "=dev-embedded/fusecraft-9999" | \
+    sudo tee -a /etc/portage/package.unmask/fusecraft
 ```
+
+FuseCraft was called LinCUPL up to version 2.1, and dev-embedded/lincupl
+still installs LinCUPL 2.1.0. The two packages install the same programs;
+emerging fusecraft takes lincupl out, and this drops it from the world set:
+```
+sudo emerge --deselect dev-embedded/lincupl
+sudo emerge -NDuv fusecraft
+```
+
+The manifest of fusecraft-3.0.0 gets the checksum of the release tarball
+once v3.0.0 is tagged (`ebuild fusecraft-3.0.0.ebuild manifest`).
 
 The package supports the following USE flags:
 
