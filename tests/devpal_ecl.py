@@ -71,7 +71,7 @@ def main():
     if not bindir:
         print('PASS: two steering PAL models, full fuse ownership and reviewed archival differences')
         return
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/lincupl'))
+    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     with tempfile.TemporaryDirectory(prefix='devpal-ecl-') as tmp:
         root = Path(tmp)

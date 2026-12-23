@@ -76,12 +76,12 @@ def main():
         try: devcompile.compile_text(source.replace(before,after,1))
         except syntax.Error: pass
         else: raise AssertionError(('accepted malformed PLA model',after))
-    env=dict(os.environ,LINCUPL_SHARE=str(bindir.parent/'share/lincupl'))
+    env=dict(os.environ,LINCUPL_SHARE=str(bindir.parent/'share/fusecraft'))
     env.pop('LIBCUPL',None);env.pop('FITTERDIR',None)
     checks,designs=0,0
     with tempfile.TemporaryDirectory(prefix='devpla-') as tmp:
         root=Path(tmp)
-        libraries={'default':bindir.parent/'share/lincupl/lincupl.dl',
+        libraries={'default':bindir.parent/'share/fusecraft/lincupl.dl',
                    'model':root/'model.dl','archive':root/'archive.dl'}
         libraries['model'].write_bytes(generated);libraries['archive'].write_bytes(archived)
         def run(tool,args,work,expected=0):

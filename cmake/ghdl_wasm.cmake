@@ -33,4 +33,4 @@ add_custom_target(ghdl_wasm_stage
     COMMENT "Staging browser VHDL synthesis and source materials"
     VERBATIM)
 install(DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/ghdl/"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/wasm/ghdl")
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/wasm/ghdl")

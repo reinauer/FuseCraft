@@ -3,7 +3,7 @@
 Download (or read a local copy of) the official Microchip/Atmel WinCUPL 5.0a
 installer archive (awincupl.exe.zip / awincupl.exe) and extract its device
 libraries (.dl), category/error catalogs, macros, fitter support data, and
-reference PLD/SI examples into share/lincupl/ using only the Python 3 standard
+reference PLD/SI examples into share/fusecraft/ using only the Python 3 standard
 library.
 """
 
@@ -420,10 +420,10 @@ def extract_wincupl_data(installer_bytes: bytes, output_dir: str) -> None:
 
 def main() -> int:
     repo_root = os.path.dirname(os.path.abspath(__file__))
-    default_out = os.path.join(repo_root, "share", "lincupl")
+    default_out = os.path.join(repo_root, "share", "fusecraft")
 
     parser = argparse.ArgumentParser(
-        description="Download and extract Atmel WinCUPL device libraries and reference examples for lincupl."
+        description="Download and extract Atmel WinCUPL device libraries and reference examples for FuseCraft."
     )
     parser.add_argument(
         "-d",

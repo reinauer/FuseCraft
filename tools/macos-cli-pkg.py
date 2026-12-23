@@ -84,11 +84,11 @@ def check_payload(root, version=None):
         raise ValueError(f"Programs in the package: {names}, expected {sorted(TOOLS)}")
     for tool in TOOLS:
         check_binary(prefix / "bin" / tool)
-    for path in package.macho_files(prefix / "share/lincupl"):
+    for path in package.macho_files(prefix / "share/fusecraft"):
         check_binary(path)
-    if not (prefix / "share/lincupl/lincupl.dl").is_file():
+    if not (prefix / "share/fusecraft/lincupl.dl").is_file():
         raise ValueError("The package has no device library")
-    if (prefix / "share/lincupl/help").exists():
+    if (prefix / "share/fusecraft/help").exists():
         raise ValueError("The package carries the GUI help")
     vendor = package.vendor_data.find(prefix)
     if vendor:
@@ -114,10 +114,10 @@ def stage(build, root, version):
         for tool in TOOLS:
             shutil.copy2(installed / "bin" / tool, prefix / "bin" / tool)
         shutil.copytree(installed / "share", prefix / "share",
-                        ignore=lambda directory, names: ["help", "licenses"] if Path(directory).name == "lincupl" else [])
+                        ignore=lambda directory, names: ["help", "licenses"] if Path(directory).name == "fusecraft" else [])
     for name in ("README.md", "LICENSE"):
-        shutil.copy2(ROOT / name, root / PREFIX / "share/doc/lincupl" / name)
-    licenses = root / PREFIX / "share/doc/lincupl/licenses"
+        shutil.copy2(ROOT / name, root / PREFIX / "share/doc/fusecraft" / name)
+    licenses = root / PREFIX / "share/doc/fusecraft/licenses"
     licenses.mkdir()
     shutil.copy2(ROOT / "third_party/espresso/COPYRIGHT", licenses / "espresso-COPYRIGHT.txt")
     shutil.copy2(ROOT / "third_party/openmachxl/LICENSE", licenses / "openmachxl-LICENSE.txt")
@@ -156,7 +156,7 @@ def build_package(args):
         stage(args.build, root, version)
         for tool in TOOLS:
             run("codesign", *signing, "--identifier", f"{IDENTIFIER}.{tool}", root / PREFIX / "bin" / tool)
-        for path in package.macho_files(root / PREFIX / "share/lincupl"):
+        for path in package.macho_files(root / PREFIX / "share/fusecraft"):
             relative = path.relative_to(root / PREFIX).as_posix().replace("/", ".")
             run("codesign", *signing, "--identifier", f"{IDENTIFIER}.runtime.{relative}", path)
         check_payload(root, version)

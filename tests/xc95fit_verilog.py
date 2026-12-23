@@ -421,7 +421,7 @@ def measure(work, module, vo, ports, setup, change, outputs, annotate):
 def main():
     global CELLS
     bindir = Path(sys.argv[1]).resolve()
-    CELLS = bindir.parent / 'share/lincupl/verilog/xc95xl_cells.v'
+    CELLS = bindir.parent / 'share/fusecraft/verilog/xc95xl_cells.v'
     check(CELLS.is_file(), f'{CELLS} is not staged')
     have_iverilog = shutil.which('iverilog') is not None and shutil.which('vvp') is not None
     checks = 0

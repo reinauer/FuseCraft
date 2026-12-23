@@ -130,8 +130,8 @@ compile workflow does not run VHDL testbenches itself.
 ## Run VHDL testbenches
 
 The bundled GHDL also simulates, so a VHDL testbench runs without
-installing anything else. It is in `share/lincupl/ghdl/bin` of the Linux
-and Windows packages and in `FuseCraft.app/Contents/Resources/share/lincupl/ghdl/bin`
+installing anything else. It is in `share/fusecraft/ghdl/bin` of the Linux
+and Windows packages and in `FuseCraft.app/Contents/Resources/share/fusecraft/ghdl/bin`
 on macOS:
 
 ```sh
@@ -195,6 +195,6 @@ macOS 13. Use `--macos-architectures arm64` for an Apple Silicon-only
 development build. Python must support `tarfile.data_filter`.
 
 The runtime is relocated and tested before installation. The CMake install
-step carries it under `share/lincupl/ghdl`, together with its license texts,
+step carries it under `share/fusecraft/ghdl`, together with its license texts,
 source archive, adapters and build recipes. GHDL remains a separate program;
 FuseCraft does not link its GUI or compiler against a GHDL library.

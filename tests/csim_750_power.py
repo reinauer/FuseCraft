@@ -54,10 +54,10 @@ def expected(samples, held='X'):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/lincupl'))
+    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     checks = 0
     with tempfile.TemporaryDirectory(prefix='csim-750-power-') as tmp:
         root = Path(tmp)

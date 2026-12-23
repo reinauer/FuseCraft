@@ -150,19 +150,19 @@ jobs:
           python3 tools/vendor_data.py "package/$package"
           mkdir -p dist
           # The notices the About dialogs link to come with the installation.
-          for notice in share/lincupl/licenses/{espresso-COPYRIGHT.txt,openmachxl-LICENSE.txt,prjcombine-LICENSE.txt,re4k-LICENSE.txt} \
-                        share/lincupl/iverilog/share/lincupl/icarus-sources/licenses/COPYING \
-                        share/lincupl/yosys/sources/LICENSES.txt share/lincupl/ghdl/sources/LICENSES.txt; do
+          for notice in share/fusecraft/licenses/{espresso-COPYRIGHT.txt,openmachxl-LICENSE.txt,prjcombine-LICENSE.txt,re4k-LICENSE.txt} \
+                        share/fusecraft/iverilog/share/lincupl/icarus-sources/licenses/COPYING \
+                        share/fusecraft/yosys/sources/LICENSES.txt share/fusecraft/ghdl/sources/LICENSES.txt; do
             test -f "package/$package/$notice" || { echo "::error::Missing notice: $notice"; exit 1; }
           done
           # A copy at the top of the archive, where people who unpack it look.
           mkdir -p "package/$package/licenses"
-          cp "package/$package"/share/lincupl/licenses/*.txt "package/$package/licenses/"
-          python3 tools/build_ghdl_native.py --test-prefix "package/$package/share/lincupl/ghdl"
+          cp "package/$package"/share/fusecraft/licenses/*.txt "package/$package/licenses/"
+          python3 tools/build_ghdl_native.py --test-prefix "package/$package/share/fusecraft/ghdl"
           python3 tests/vhdl_input.py --bin "package/$package/bin" \
-            --library "package/$package/share/lincupl/lincupl.dl" \
-            --ghdl "$PWD/package/$package/share/lincupl/ghdl/bin/ghdl" \
-            --yosys "$PWD/package/$package/share/lincupl/yosys/bin/yosys"
+            --library "package/$package/share/fusecraft/lincupl.dl" \
+            --ghdl "$PWD/package/$package/share/fusecraft/ghdl/bin/ghdl" \
+            --yosys "$PWD/package/$package/share/fusecraft/yosys/bin/yosys"
           tar -C package -czf "dist/$package.tar.gz" "$package"
           tar -tzf "dist/$package.tar.gz"
 
@@ -471,11 +471,11 @@ jobs:
       - name: Test staged VHDL synthesis workflow
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          python tools/build_ghdl_native.py --test-prefix package/stage/share/lincupl/ghdl
+          python tools/build_ghdl_native.py --test-prefix package/stage/share/fusecraft/ghdl
           python tests/vhdl_input.py --bin package/stage/bin `
-            --library package/stage/share/lincupl/lincupl.dl `
-            --ghdl "$PWD/package/stage/share/lincupl/ghdl/bin/ghdl.exe" `
-            --yosys "$PWD/package/stage/share/lincupl/yosys/bin/yosys.exe"
+            --library package/stage/share/fusecraft/lincupl.dl `
+            --ghdl "$PWD/package/stage/share/fusecraft/ghdl/bin/ghdl.exe" `
+            --yosys "$PWD/package/stage/share/fusecraft/yosys/bin/yosys.exe"
 
       - name: Check timing and packaging workflows
         run: >-
@@ -706,8 +706,8 @@ jobs:
           python3 tools/macos-package.py
           python3 tests/macos_package.py build/package/FuseCraft.app
           python3 tools/build_icarus_native.py --test-prefix build/package/FuseCraft.app/Contents/Resources/iverilog
-          python3 tools/build_yosys_native.py --test-prefix build/package/FuseCraft.app/Contents/Resources/share/lincupl/yosys
-          python3 tools/build_ghdl_native.py --test-prefix build/package/FuseCraft.app/Contents/Resources/share/lincupl/ghdl
+          python3 tools/build_yosys_native.py --test-prefix build/package/FuseCraft.app/Contents/Resources/share/fusecraft/yosys
+          python3 tools/build_ghdl_native.py --test-prefix build/package/FuseCraft.app/Contents/Resources/share/fusecraft/ghdl
 
       - name: Create disk image
         run: |
@@ -717,7 +717,7 @@ jobs:
           ditto -c -k --keepParent build/package/FuseCraft.app/Contents/Resources/licenses/Qt/source dist/Qt-rebuild.zip
           cp build/package/FuseCraft.app/Contents/Resources/licenses/Icarus/iverilog-v13_0-sources.tar.gz dist/
           cp build/package/FuseCraft.app/Contents/Resources/licenses/Yosys/yosys-0.71.tar.gz dist/yosys-0.71-sources.tar.gz
-          cp build/package/FuseCraft.app/Contents/Resources/share/lincupl/ghdl/sources/ghdl-6.1.0-sources.tar.gz dist/
+          cp build/package/FuseCraft.app/Contents/Resources/share/fusecraft/ghdl/sources/ghdl-6.1.0-sources.tar.gz dist/
 
       # The update feed of a release: the app reads appcast.xml from the
       # latest release and installs only DMGs signed with this key.
@@ -764,11 +764,11 @@ jobs:
           cp doc/help/examples/gates.pld "$work/"
           (cd "$work" && zsh -l -c 'cupl -j gates.pld')
           test -s "$work/Gates.jed"
-          python3 tools/build_ghdl_native.py --test-prefix /usr/local/lincupl/share/lincupl/ghdl
+          python3 tools/build_ghdl_native.py --test-prefix /usr/local/lincupl/share/fusecraft/ghdl
           python3 tests/vhdl_input.py --bin /usr/local/lincupl/bin \
-            --library /usr/local/lincupl/share/lincupl/lincupl.dl \
-            --ghdl /usr/local/lincupl/share/lincupl/ghdl/bin/ghdl \
-            --yosys /usr/local/lincupl/share/lincupl/yosys/bin/yosys
+            --library /usr/local/lincupl/share/fusecraft/lincupl.dl \
+            --ghdl /usr/local/lincupl/share/fusecraft/ghdl/bin/ghdl \
+            --yosys /usr/local/lincupl/share/fusecraft/yosys/bin/yosys
 
       - name: Upload native application disk image
         uses: actions/upload-artifact@v7

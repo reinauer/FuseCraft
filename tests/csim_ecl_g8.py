@@ -64,7 +64,7 @@ def vectors(modes, cells, source, observed):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     checks = maps = 0

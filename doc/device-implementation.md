@@ -532,7 +532,7 @@ options; a value `machfitr` does not take stops the fit with its message. With
 `design.vo`, a structural Verilog netlist of the device as programmed,
 and `design.sdo`, the delay of every instance in SDF 3.0, so that the
 delays along a path add up to the path delays of the report. The cells
-of the netlist are in `share/lincupl/verilog/lc4k_cells.v`, installed
+of the netlist are in `share/fusecraft/verilog/lc4k_cells.v`, installed
 beside `atf150x_cells.v` and `xc95xl_cells.v`; they have no delays of
 their own, so without the SDF file the netlist simulates the logic
 only. The netlist compiled with `LINCUPL_SDF_ANNOTATE` annotates itself
@@ -541,7 +541,7 @@ latches also check their setup and hold times and print each violation:
 
 ```sh
 iverilog -g2012 -gspecify -DLINCUPL_SDF_ANNOTATE -DLINCUPL_TIMING_CHECKS \
-  -o sim design_tb.v design.vo /usr/local/share/lincupl/verilog/lc4k_cells.v
+  -o sim design_tb.v design.vo /usr/local/share/fusecraft/verilog/lc4k_cells.v
 vvp sim
 ```
 

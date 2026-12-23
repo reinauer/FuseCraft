@@ -136,7 +136,7 @@ class Run:
         self.bindir = bindir
         self.root = root
         self.suffix = '.exe' if os.name == 'nt' else ''
-        self.library = bindir.parent / 'share/lincupl/lincupl.dl'
+        self.library = bindir.parent / 'share/fusecraft/lincupl.dl'
         self.count = 0
 
     def env(self, mode):
@@ -402,7 +402,7 @@ def iverilog_levels(work, module, vo, ports, phases, outputs, sdf=None):
 def main():
     global CELLS
     bindir = Path(sys.argv[1]).resolve()
-    CELLS = bindir.parent / 'share/lincupl/verilog/atf150x_cells.v'
+    CELLS = bindir.parent / 'share/fusecraft/verilog/atf150x_cells.v'
     check(CELLS.is_file(), f'{CELLS} is not staged')
     have_iverilog = shutil.which('iverilog') is not None and shutil.which('vvp') is not None
     checks = 0

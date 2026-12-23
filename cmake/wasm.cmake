@@ -127,9 +127,9 @@ install(FILES
     "${_wasm_runtime}/verilog.mjs" "${_wasm_runtime}/verilog_project.mjs"
     "${_wasm_runtime}/vhdl.mjs"
     "${LINCUPL_MERGED_DL}"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/wasm")
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/wasm")
 install(DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/yosys/"
-    DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/wasm/yosys")
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/wasm/yosys")
 
 option(LINCUPL_BUILD_WEB_STATIC "Build the static FuseCraft Web application" OFF)
 if(LINCUPL_BUILD_WEB_STATIC)
@@ -156,5 +156,5 @@ if(LINCUPL_BUILD_WEB_STATIC)
         WORKING_DIRECTORY "${_frontend}"
         COMMENT "Building the static FuseCraft Web application"
         VERBATIM)
-    install(DIRECTORY "${_site}/" DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/web")
+    install(DIRECTORY "${_site}/" DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/web")
 endif()

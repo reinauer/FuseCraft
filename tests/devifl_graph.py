@@ -49,13 +49,13 @@ def main():
         assert new[name] == old[name], name
         assert hashlib.sha256(new[name]).hexdigest() == fixtures['image_sha256'][name]
         assert models[name]['architecture'] == 'native_graph'
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/lincupl'))
+    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)
     checks, maps, independent, native_abs, rejected = 0, 0, 0, 0, 0
     with tempfile.TemporaryDirectory(prefix='devifl-graph-') as directory:
         root = Path(directory)
-        libraries = {'default': bindir.parent / 'share/lincupl/lincupl.dl',
+        libraries = {'default': bindir.parent / 'share/fusecraft/lincupl.dl',
                      'model': root / 'model.dl', 'archive': root / 'archive.dl'}
         libraries['model'].write_bytes(generated)
         libraries['archive'].write_bytes(archived)

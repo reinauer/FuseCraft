@@ -2,7 +2,7 @@
 // as "default", other libraries as absolute paths, and paths that earlier
 // versions stored into a LinCUPL application or disk image are migrated.
 //
-// usage: library_setting_test SHARE_DIR   (the build's share/lincupl)
+// usage: library_setting_test SHARE_DIR   (the build's share/fusecraft)
 #include "library_setting.h"
 #include "tool_paths.h"
 
@@ -58,6 +58,15 @@ int main(int argc, char **argv) {
     checkMigrate("C:\\Program Files\\LinCUPL\\share\\lincupl\\LINCUPL.DL", "default");
     checkMigrate("default", "default");
     checkMigrate("", "");
+    // The same for FuseCraft, and for LinCUPL data installed beside it.
+    checkMigrate("/Volumes/FuseCraft/FuseCraft.app/Contents/Resources/share/fusecraft/lincupl.dl", "default");
+    checkMigrate("/Volumes/FuseCraft 1/FuseCraft.app/Contents/Resources/share/fusecraft/Atmel.dl", "default");
+    checkMigrate("/Applications/FuseCraft.app/Contents/Resources/share/fusecraft/lincupl.dl", "default");
+    checkMigrate("/Users/me/Downloads/FuseCraft 2.app/Contents/Resources/share/fusecraft/Atmel.dl", "default");
+    checkMigrate("/usr/local/share/fusecraft/lincupl.dl", "default");
+    checkMigrate("/home/me/fusecraft/build/share/fusecraft/lincupl.dl", "default");
+    checkMigrate("C:\\Program Files\\FuseCraft\\share\\fusecraft\\LINCUPL.DL", "default");
+    checkMigrate("/usr/local/share/fusecraft/Atmel.dl", "/usr/local/share/fusecraft/Atmel.dl");
     // Libraries outside an installation stay as they are.
     checkMigrate("/home/me/wincupl/Atmel.dl", "/home/me/wincupl/Atmel.dl");
     checkMigrate("/usr/local/share/lincupl/Atmel.dl", "/usr/local/share/lincupl/Atmel.dl");

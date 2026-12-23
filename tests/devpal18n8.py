@@ -42,7 +42,7 @@ def audit(new, old):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     text = (ROOT / 'devices/families/pal18n8.dev').read_text()

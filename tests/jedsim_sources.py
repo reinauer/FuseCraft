@@ -171,7 +171,7 @@ def formats(runner, jed):
 def main():
     bindir = Path(sys.argv[1]).resolve()
     verbose = '--verbose' in sys.argv[2:]
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     if not library.is_file():
         print('SKIP: device library is required')
         return 77

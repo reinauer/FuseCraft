@@ -199,7 +199,7 @@ I/O error.
 
 ```sh
 jedcompare original.jed revised.jed
-jedcompare -u share/lincupl/lincupl.dl -d g22v10 original.jed revised.jed
+jedcompare -u share/fusecraft/lincupl.dl -d g22v10 original.jed revised.jed
 jedcompare --max-inputs 20 original.jed revised.jed
 ```
 
@@ -1535,14 +1535,14 @@ With `Verilog_sim sdf` (or `timing_netlist = on`) `xc95fit` also writes
 
 `-str Verilog_sim Verilog` writes the netlist alone, `OFF` neither file;
 the option changes no other output. The cell library is installed to
-`share/lincupl/verilog/xc95xl_cells.v`; its cells have no delays of their
+`share/fusecraft/verilog/xc95xl_cells.v`; its cells have no delays of their
 own, so without the SDF file the netlist simulates the logic only. A
 testbench annotates the instance (`$sdf_annotate("design.sdo", dut)`),
 or the netlist compiled with `LINCUPL_SDF_ANNOTATE` defined annotates
 itself from `design.sdo` in the current directory:
 
 ```sh
-iverilog -gspecify -o sim design_tb.v design.vo /usr/local/share/lincupl/verilog/xc95xl_cells.v
+iverilog -gspecify -o sim design_tb.v design.vo /usr/local/share/fusecraft/verilog/xc95xl_cells.v
 vvp sim
 ```
 

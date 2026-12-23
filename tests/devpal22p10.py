@@ -23,7 +23,7 @@ PLOTS={'p22p10a':'6760c3925cf61b828958112496e169d9566763c4dba4b3f08320d9a470f692
 
 
 def main():
-    bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/lincupl/lincupl.dl'
+    bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/lincupl.dl'
     env=dict(os.environ,LINCUPL_SHARE=str(library.parent));env.pop('LIBCUPL',None)
     text=(ROOT/'devices/families/pal22p10.dev').read_text()
     models=model.models(syntax.parse(text));data=devcompile.compile_text(text)

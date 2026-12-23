@@ -81,7 +81,7 @@ def main():
         if not (bindir / (tool + suffix)).exists():
             print(f'SKIP: {tool} is not built')
             return 77
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     checks = 0

@@ -22,7 +22,7 @@ MAP = [0, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14,
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     checks = designs = 0

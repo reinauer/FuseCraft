@@ -56,13 +56,13 @@ def check(part, image, pins, exhaustive, registered, refusal=None):
             assert all(1 <= int(pin) <= 200 and (not orig or int(orig) > 200)
                        for pin, orig in pairs)
             Path('result.pld').write_bytes(source)
-            run('cupl', '-a', '-u', binaries.parent / 'share/lincupl/lincupl.dl', 'result.pld')
+            run('cupl', '-a', '-u', binaries.parent / 'share/fusecraft/lincupl.dl', 'result.pld')
     if exhaustive and image == 'm7.pof':
         # A MAX 7000 part with a CUPL entry: max7fit fits the native .pld.
         source = run('jed2pld', '-s', '-o', '-', '--format=cupl', image)
         assert source == run('jedsim', '--equations', '--pld', image), part
         Path('native.pld').write_bytes(source)
-        run('cupl', '-j', '-u', binaries.parent / 'share/lincupl/lincupl.dl', 'native.pld')
+        run('cupl', '-j', '-u', binaries.parent / 'share/fusecraft/lincupl.dl', 'native.pld')
         run('jedcompare', '--sequential', image, 'native.pof')
     elif exhaustive:
         run('jed2pld', '-s', '-o', '-', '--format=cupl', image, expected=2)

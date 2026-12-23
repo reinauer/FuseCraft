@@ -17,7 +17,7 @@ if(LINCUPL_ICARUS_PREFIX)
         add_dependencies(fusecraft lincupl_icarus)
     endif()
     install(DIRECTORY "${LINCUPL_ICARUS_PREFIX}/"
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/iverilog"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/iverilog"
         USE_SOURCE_PERMISSIONS)
     add_test(NAME icarus_native COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_SOURCE_DIR}/tools/build_icarus_native.py"

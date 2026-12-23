@@ -209,7 +209,7 @@ def simulate_jedec(bindir, work, ports, trace, env):
     assert not (work / 'design.abs').exists()
     suffix = '.exe' if os.name == 'nt' else ''
     args = [str(bindir / ('csim' + suffix)), '-fl', '-u',
-            str(bindir.parent / 'share/lincupl/lincupl.dl'), 'design']
+            str(bindir.parent / 'share/fusecraft/lincupl.dl'), 'design']
     run(args, work, env)
     # A wrong expectation must fail, including when the output is floating.
     index = next(i for i, direction in enumerate(scalars.values()) if direction == 'output')

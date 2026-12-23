@@ -204,7 +204,7 @@ def check_image(image, peer, archival):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     installed = {e['name']: e for e in catalog.entries(library.read_bytes())}
     archival = {e['name']: e for e in catalog.entries(
         devcompile.compile_directory(ROOT / 'devices', ['p7c335'], hardware=False))}

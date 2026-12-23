@@ -301,8 +301,8 @@ bool MainWindow::startTimingSimulation(quint64 vectorPeriodPs, QString *error,
     } else if (!m_deviceOverride.isEmpty()) options.compilerArguments << m_deviceOverride;
     const QDir application(QCoreApplication::applicationDirPath());
     QStringList cellLibraries = {
-        application.filePath(QStringLiteral("../Resources/share/lincupl/verilog/atf150x_cells.v")),
-        application.filePath(QStringLiteral("../share/lincupl/verilog/atf150x_cells.v")),
+        application.filePath(QStringLiteral("../Resources/share/fusecraft/verilog/atf150x_cells.v")),
+        application.filePath(QStringLiteral("../share/fusecraft/verilog/atf150x_cells.v")),
         QDir(QFileInfo(options.libraryPath).absolutePath()).filePath(QStringLiteral("verilog/atf150x_cells.v"))
     };
 #ifndef LINCUPL_APP_STORE

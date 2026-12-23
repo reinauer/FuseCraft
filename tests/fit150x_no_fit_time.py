@@ -46,7 +46,7 @@ def parity_tt2(n):
 def main():
     bindir = Path(sys.argv[1]).resolve()
     suffix = '.exe' if os.name == 'nt' else ''
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     checks = 0
     with tempfile.TemporaryDirectory(prefix='fit150x-no-fit-time-') as tmp:
         root = Path(tmp)

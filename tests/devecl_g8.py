@@ -135,7 +135,7 @@ def main():
     if not bindir:
         print('PASS: two G8 models, 1352 fuse owners and strict metadata/record audit')
         return
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     defaults = {e['name']: e['image'] for e in catalog.entries(library.read_bytes())}
     env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)

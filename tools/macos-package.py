@@ -29,7 +29,7 @@ SPARKLE = "Sparkle.framework"
 SPARKLE_LIBRARY = "@rpath/Sparkle.framework/Versions/B/Sparkle"
 SPARKLE_PUBLIC_KEY = ROOT / "packaging/macos/sparkle-public-key.txt"
 UPDATE_FEED = "https://github.com/reinauer/FuseCraft/releases/latest/download/appcast.xml"
-# What the app takes from the build's share/lincupl (tests/package_contents.py
+# What the app takes from the build's share/fusecraft (tests/package_contents.py
 # lists where each comes from).
 SHARED_DATA = ("lincupl.dl", "lincupl.cat", "verilog", "help")
 
@@ -333,19 +333,19 @@ def verify(app):
     for tool in ("bin/iverilog", "bin/vvp", "lib/ivl/ivl", "lib/ivl/ivlpp"):
         if not os.access(contents / "Resources/iverilog" / tool, os.X_OK):
             raise RuntimeError(f"Missing bundled timing simulator: {tool}")
-    if not os.access(contents / "Resources/share/lincupl/ghdl/bin/ghdl", os.X_OK):
+    if not os.access(contents / "Resources/share/fusecraft/ghdl/bin/ghdl", os.X_OK):
         raise RuntimeError("Missing bundled VHDL synthesis runtime")
-    for resource in ("LinCUPL.icns", "share/lincupl/lincupl.dl", "share/lincupl/lincupl.cat",
-                     "share/lincupl/help/index.html",
-                     "share/lincupl/verilog/atf150x_cells.v", "share/lincupl/verilog/xc95xl_cells.v",
-                     "share/lincupl/verilog/lc4k_cells.v",
-                     "share/lincupl/verilog/lincupl_timing_checks.v",
+    for resource in ("LinCUPL.icns", "share/fusecraft/lincupl.dl", "share/fusecraft/lincupl.cat",
+                     "share/fusecraft/help/index.html",
+                     "share/fusecraft/verilog/atf150x_cells.v", "share/fusecraft/verilog/xc95xl_cells.v",
+                     "share/fusecraft/verilog/lc4k_cells.v",
+                     "share/fusecraft/verilog/lincupl_timing_checks.v",
                      "licenses/Qt/SOURCE.md", "licenses/Qt/LICENSES/LGPL-3.0-only.txt",
                      "licenses/Qt/LICENSES/GPL-3.0-only.txt", "licenses/Qt/source/clang-acle.patch",
                      "licenses/Qt/source/tools/macos-build-qt.py", "licenses/Qt/source/cmake/macos-qt.json",
                      "licenses/Qt/source/cmake/qt-notices.py",
                      "licenses/Icarus/iverilog-v13_0-sources.tar.gz",
-                     "share/lincupl/ghdl/lincupl-ghdl.json",
+                     "share/fusecraft/ghdl/lincupl-ghdl.json",
                      "licenses/GHDL/ghdl-6.1.0-sources.tar.gz", "licenses/GHDL/LICENSES.txt",
                      "licenses/Icarus/source-manifest.json", "licenses/Icarus/licenses/COPYING",
                      "licenses/Yosys/LICENSES.txt", "licenses/Yosys/source-manifest.json",
@@ -484,16 +484,16 @@ def bundle(args):
         directory.mkdir(parents=True, exist_ok=True)
     for name in TOOLS:
         shutil.copy2(build / "bin" / name, binaries / name)
-    # Only FuseCraft's own data: the build's share/lincupl also holds the
+    # Only FuseCraft's own data: the build's share/fusecraft also holds the
     # WinCUPL files wincupl-extract-data stages for the tests. Icarus, Yosys
     # and GHDL are copied below from their prefixes.
-    shared = build / "share/lincupl"
-    (resources / "share/lincupl").mkdir(parents=True)
+    shared = build / "share/fusecraft"
+    (resources / "share/fusecraft").mkdir(parents=True)
     for name in SHARED_DATA:
         if (shared / name).is_dir():
-            shutil.copytree(shared / name, resources / "share/lincupl" / name)
+            shutil.copytree(shared / name, resources / "share/fusecraft" / name)
         elif (shared / name).is_file():
-            shutil.copy2(shared / name, resources / "share/lincupl" / name)
+            shutil.copy2(shared / name, resources / "share/fusecraft" / name)
     icarus = args.icarus.resolve()
     icarus_metadata = json.loads((icarus / "lincupl-icarus.json").read_text())
     if (icarus_metadata.get("target") != "native" or
@@ -510,7 +510,7 @@ def bundle(args):
             version_tuple(yosys_metadata.get("macos_deployment_target", "99")) >
             version_tuple(CONFIG["deployment_target"])):
         raise RuntimeError("Rebuild the bundled synthesis tools for the macOS release baseline")
-    synthesis = resources / "share/lincupl/yosys"
+    synthesis = resources / "share/fusecraft/yosys"
     copy_yosys_runtime(yosys, synthesis, contents / "Helpers")
     notices = resources / "licenses/Yosys"
     shutil.copytree(yosys / "sources", notices)
@@ -521,7 +521,7 @@ def bundle(args):
             version_tuple(ghdl_metadata.get("macos_deployment_target", "99")) >
             version_tuple(CONFIG["deployment_target"])):
         raise RuntimeError("Rebuild the bundled VHDL runtime for the macOS release baseline")
-    vhdl_runtime = resources / "share/lincupl/ghdl"
+    vhdl_runtime = resources / "share/fusecraft/ghdl"
     copy_ghdl_runtime(ghdl, vhdl_runtime, contents / "Helpers")
     vhdl_notices = resources / "licenses/GHDL"
     shutil.copytree(ghdl / "sources", vhdl_notices)

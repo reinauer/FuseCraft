@@ -32,7 +32,7 @@ foreach ($plugin in 'platforms/qwindows.dll', 'iconengines/qsvgicon.dll', 'image
         throw "Missing Qt plugin: $plugin"
     }
 }
-$icarus = "$package/share/lincupl/iverilog"
+$icarus = "$package/share/fusecraft/iverilog"
 foreach ($tool in 'bin/iverilog.exe', 'bin/vvp.exe', 'lib/ivl/ivl.exe', 'lib/ivl/ivlpp.exe') {
     if (!(Test-Path "$icarus/$tool")) {
         throw "Missing bundled timing simulator: $tool"
@@ -41,7 +41,7 @@ foreach ($tool in 'bin/iverilog.exe', 'bin/vvp.exe', 'lib/ivl/ivl.exe', 'lib/ivl
 if (!(Test-Path "$icarus/share/lincupl/icarus-sources/iverilog-v13_0-sources.tar.gz")) {
     throw 'Missing Icarus source archive'
 }
-$ghdl = "$package/share/lincupl/ghdl"
+$ghdl = "$package/share/fusecraft/ghdl"
 foreach ($file in 'bin/ghdl.exe', 'lincupl-ghdl.json', 'lib/ghdl',
                   'sources/LICENSES.txt', 'sources/ghdl-6.1.0-sources.tar.gz') {
     if (!(Test-Path "$ghdl/$file")) {
@@ -49,28 +49,28 @@ foreach ($file in 'bin/ghdl.exe', 'lincupl-ghdl.json', 'lib/ghdl',
     }
 }
 foreach ($library in 'atf150x_cells.v', 'xc95xl_cells.v', 'lc4k_cells.v', 'lincupl_timing_checks.v') {
-    if (!(Test-Path "$package/share/lincupl/verilog/$library")) {
+    if (!(Test-Path "$package/share/fusecraft/verilog/$library")) {
         throw "Missing timing cell library: $library"
     }
 }
 Copy-Item README.md, LICENSE, wincupl-extract-data $package
 Copy-Item doc/windows.md "$package/WINDOWS.md"
 # The notices of the code and data compiled into the programs come with the
-# installation (share/lincupl/licenses); the About dialogs link to them.
+# installation (share/fusecraft/licenses); the About dialogs link to them.
 foreach ($notice in 'espresso-COPYRIGHT.txt', 'openmachxl-LICENSE.txt', 'prjcombine-LICENSE.txt', 're4k-LICENSE.txt') {
-    if (!(Test-Path "$package/share/lincupl/licenses/$notice")) {
-        throw "Missing third-party notice: share/lincupl/licenses/$notice"
+    if (!(Test-Path "$package/share/fusecraft/licenses/$notice")) {
+        throw "Missing third-party notice: share/fusecraft/licenses/$notice"
     }
 }
 if (!(Test-Path "$icarus/share/lincupl/icarus-sources/licenses/COPYING")) {
     throw 'Missing Icarus license'
 }
-if (!(Test-Path "$package/share/lincupl/yosys/sources/LICENSES.txt")) {
+if (!(Test-Path "$package/share/fusecraft/yosys/sources/LICENSES.txt")) {
     throw 'Missing Yosys notices'
 }
 New-Item -ItemType Directory -Force "$package/licenses", dist | Out-Null
 # A copy at the top of the zip, where people who unpack it look.
-Copy-Item "$package/share/lincupl/licenses/*.txt" "$package/licenses/"
+Copy-Item "$package/share/fusecraft/licenses/*.txt" "$package/licenses/"
 python cmake/qt-notices.py "$env:RUNNER_TEMP/QtSources" "$package/licenses/Qt"
 if (!(Get-ChildItem -Recurse -File "$package/licenses/Qt" -Filter 'LGPL-3.0-only.txt' |
       Where-Object { $_.FullName -match '[\\/]qtbase[\\/]' })) {

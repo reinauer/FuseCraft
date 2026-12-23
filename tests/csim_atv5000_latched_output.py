@@ -13,7 +13,7 @@ PINS=[*range(4,16),17,18,19,*range(21,32),*range(38,50),51,52,53,*range(55,66)]
 
 def main():
     bindir=Path(sys.argv[1]).resolve()
-    library=bindir.parent/'share/lincupl/lincupl.dl'
+    library=bindir.parent/'share/fusecraft/lincupl.dl'
     env=dict(os.environ,LINCUPL_SHARE=str(library.parent));env.pop('LIBCUPL',None)
     count=0
     with tempfile.TemporaryDirectory(prefix='atv5000-latched-output-') as tmp:

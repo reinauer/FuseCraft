@@ -20,7 +20,7 @@ def record(op, a=0, b=0, c=0, d=0, text='', group=1):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     entry = next(e for e in catalog.entries(library.read_bytes())
                  if e['name'] == 'g22v10')
     env = dict(os.environ, LINCUPL_SHARE=str(library.parent))

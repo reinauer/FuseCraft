@@ -14,7 +14,7 @@ if(LINCUPL_YOSYS_PREFIX)
         VERBATIM)
     add_dependencies(cupl lincupl_yosys)
     install(DIRECTORY "${LINCUPL_YOSYS_PREFIX}/"
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/yosys"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/yosys"
         USE_SOURCE_PERMISSIONS)
     add_test(NAME yosys_native COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_SOURCE_DIR}/tools/build_yosys_native.py"

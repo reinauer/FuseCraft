@@ -120,14 +120,14 @@ library used by the compiler, simulator and device tools. Reusable hardware
 families supply 453 native/PROM interfaces, and fitter families supply 334
 external-fitter contracts. These cover all 787 selected catalog entries;
 the default manifest rejects missing family descriptions. `cmake --install`
-installs it under `<prefix>/share/lincupl`; no library download is required.
+installs it under `<prefix>/share/fusecraft`; no library download is required.
 
 FuseCraft's packages contain no WinCUPL files. `wincupl-extract-data` (in the
 Linux and Windows archives too) downloads Microchip's WinCUPL 5.0a installer
 and extracts its libraries, catalogs, macros and examples into
-`share/lincupl` of a checkout, where the regression tests that compare
+`share/fusecraft` of a checkout, where the regression tests that compare
 against them find them. `cmake --install` and the macOS packaging scripts
-take nothing from there. [share/lincupl](doc/share-data.md) lists what the
+take nothing from there. [share/fusecraft](doc/share-data.md) lists what the
 packages do contain, where each file comes from, and what FuseCraft does with
 the WinCUPL files when they are there.
 
@@ -250,12 +250,13 @@ The tools look for the device library in this order:
 1. `-u file.dl`
 2. the `LIBCUPL` environment variable (a `.dl` file)
 3. the directory named by `LINCUPL_SHARE`
-4. `../share/lincupl` next to the program
-5. the current directory and `share/lincupl` below it
-6. the install prefix's `share/lincupl`, then `/usr/local/share/lincupl` and
-   `/usr/share/lincupl`
+4. `../share/fusecraft` next to the program
+5. the current directory and `share/fusecraft` below it
+6. the install prefix's `share/fusecraft`, then `/usr/local/share/fusecraft` and
+   `/usr/share/fusecraft`
+7. the same places with `share/lincupl`, where LinCUPL 2.x installed it
 
-Steps 3 to 6 look for `lincupl.dl` only. WinCUPL's `Atmel.dl` and
+Steps 3 to 7 look for `lincupl.dl` only. WinCUPL's `Atmel.dl` and
 `cupl.dl` are not part of FuseCraft; to use one, name it with `-u` or
 `LIBCUPL` (a directory given there may hold `Atmel.dl` or `cupl.dl`
 instead of `lincupl.dl`).
@@ -294,8 +295,8 @@ FuseCraft 3.0 is the release after LinCUPL 2.1. What changed:
 
 - The application is `fusecraft` (`FuseCraft.app` on macOS); there is no
   `lincupl` command any more. The command-line tools keep their names.
-- Data is installed in `share/fusecraft` and helpers in `libexec/fusecraft`.
-  The tools still find an older `share/lincupl` installation.
+- Data is installed in `share/fusecraft` instead of `share/lincupl`.
+  The tools still find the data of an older `share/lincupl` installation.
 - Environment variables are called `FUSECRAFT_*`. The old `LINCUPL_*` names
   are still read, with a warning, when the new one is not set; they will be
   dropped in 4.0. CMake options are called `FUSECRAFT_*` now.
@@ -352,7 +353,7 @@ Bureau, which is under the 0BSD license
 The ispMACH 4000 device tables in `src/lc4k/lc4k_tables.c` are generated,
 for the LC4032, LC4064 and LC4128 dies, from the fuse maps of RE4k, which
 is under the MIT license (`third_party/re4k/LICENSE-MIT.txt`).
-Installations and packages carry these notices in `share/lincupl/licenses`
+Installations and packages carry these notices in `share/fusecraft/licenses`
 (also in `licenses` at the top of the Linux and Windows archives; the Mac
 app in `Contents/Resources`), and the About dialog of FuseCraft lists
 every third-party component of the build, with links to its

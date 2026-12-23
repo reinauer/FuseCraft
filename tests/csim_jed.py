@@ -4,7 +4,7 @@ csim -f (simulate the fuse map of a JEDEC file) against csim on the compiled
 design.
 
 Every design (tests/csim_jed/*.pld, doc/help/examples/*.pld and, where the
-extracted data is there, share/lincupl/Examples/Atmel/*.PLD for the GAL16V8,
+extracted data is there, share/fusecraft/Examples/Atmel/*.PLD for the GAL16V8,
 GAL20V8 and GAL22V10) that has a .si file is compiled with "cupl -jaxm4",
 which gives both <design>.abs and the .jed file, and simulated the usual way
 ("csim -lw").  The fuse map alone is then simulated with "csim -f" in
@@ -1201,8 +1201,8 @@ def main():
     a = ap.parse_args()
     bin_dir = os.path.abspath(a.bin_dir)
     share = None
-    for cand in (a.share, os.path.join(bin_dir, '..', 'share', 'lincupl'), os.environ.get('LINCUPL_SHARE'),
-                 os.path.join(ROOT, 'share', 'lincupl')):
+    for cand in (a.share, os.path.join(bin_dir, '..', 'share', 'fusecraft'), os.environ.get('LINCUPL_SHARE'),
+                 os.path.join(ROOT, 'share', 'fusecraft')):
         if cand and any(os.path.isfile(os.path.join(cand, n)) for n in ('lincupl.dl', 'Atmel.dl', 'cupl.dl')):
             share = os.path.abspath(cand)
             break

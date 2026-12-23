@@ -88,7 +88,7 @@ def check(ok, what):
 class Tools:
     def __init__(self, bindir, root):
         self.bindir = bindir
-        self.env = dict(os.environ, LIBCUPL=str(bindir.parent / 'share/lincupl/lincupl.dl'))
+        self.env = dict(os.environ, LIBCUPL=str(bindir.parent / 'share/fusecraft/lincupl.dl'))
         for key in ('LINCUPL_SHARE', 'LINCUPL_FITTERS', 'FITTERDIR'):
             self.env.pop(key, None)
         self.root = root

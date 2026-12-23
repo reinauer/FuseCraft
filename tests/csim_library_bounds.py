@@ -18,7 +18,7 @@ bindir = Path(sys.argv[1]).resolve()
 suffix = '.exe' if os.name == 'nt' else ''
 cupl = bindir / ('cupl' + suffix)
 csim = bindir / ('csim' + suffix)
-library = bindir.parent / 'share/lincupl/lincupl.dl'
+library = bindir.parent / 'share/fusecraft/lincupl.dl'
 examples = Path(__file__).resolve().parent.parent / 'doc/help/examples'
 
 DL_HEADER_SIZE = 199

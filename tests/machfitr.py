@@ -15,7 +15,7 @@ compiler = bindir / ('cupl' + suffix)
 if not (bindir / ('machfitr' + suffix)).is_file():
     print('machfitr was not built')
     sys.exit(77)
-library = bindir.parent / 'share/lincupl/lincupl.dl'
+library = bindir.parent / 'share/fusecraft/lincupl.dl'
 env = dict(os.environ, LIBCUPL=str(library))
 for key in ('LINCUPL_SHARE', 'LINCUPL_FITTERS', 'FITTERDIR'):
     env.pop(key, None)

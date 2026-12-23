@@ -137,7 +137,7 @@ def check_enable(bindir, library, work, device, mode, pins):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     checks = 0
     with tempfile.TemporaryDirectory(prefix='fit150x-global-pins-') as tmp:
         for family, packages in DEVICES.items():

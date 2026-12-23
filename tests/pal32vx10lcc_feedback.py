@@ -37,7 +37,7 @@ def check_pal32vx10lcc_feedback(actual, original, name):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent/'share/lincupl/lincupl.dl'
+    library = bindir.parent/'share/fusecraft/lincupl.dl'
     env = dict(os.environ,LINCUPL_SHARE=str(library.parent));env.pop('LIBCUPL',None)
     checks = designs = 0
     with tempfile.TemporaryDirectory(prefix='pal32-feedback-') as temp:

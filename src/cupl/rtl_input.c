@@ -230,9 +230,10 @@ static int find_yosys(const struct cupl_options *opt, char *out, size_t size)
     if (lincupl_get_exe_dir(dir, sizeof(dir))) {
         const char *relative[] = {
             "/yosys" LINCUPL_EXE_SUFFIX,
-            "/../share/lincupl/yosys/bin/yosys" LINCUPL_EXE_SUFFIX,
-            "/../Resources/share/lincupl/yosys/bin/yosys" LINCUPL_EXE_SUFFIX,
-            "/share/lincupl/yosys/bin/yosys" LINCUPL_EXE_SUFFIX
+            "/../share/fusecraft/yosys/bin/yosys" LINCUPL_EXE_SUFFIX,
+            "/../Resources/share/fusecraft/yosys/bin/yosys" LINCUPL_EXE_SUFFIX,
+            "/share/fusecraft/yosys/bin/yosys" LINCUPL_EXE_SUFFIX,
+            "/../share/lincupl/yosys/bin/yosys" LINCUPL_EXE_SUFFIX /* LinCUPL 2.x */
         };
         for (size_t i = 0; i < sizeof(relative) / sizeof(relative[0]); i++) {
             if (snprintf(out, size, "%s%s", dir, relative[i]) < (int)size &&
@@ -265,9 +266,10 @@ static int find_ghdl(const struct cupl_options *opt, char *out, size_t size)
     if (lincupl_get_exe_dir(dir, sizeof(dir))) {
         const char *relative[] = {
             "/ghdl" LINCUPL_EXE_SUFFIX,
-            "/../share/lincupl/ghdl/bin/ghdl" LINCUPL_EXE_SUFFIX,
-            "/../Resources/share/lincupl/ghdl/bin/ghdl" LINCUPL_EXE_SUFFIX,
-            "/share/lincupl/ghdl/bin/ghdl" LINCUPL_EXE_SUFFIX
+            "/../share/fusecraft/ghdl/bin/ghdl" LINCUPL_EXE_SUFFIX,
+            "/../Resources/share/fusecraft/ghdl/bin/ghdl" LINCUPL_EXE_SUFFIX,
+            "/share/fusecraft/ghdl/bin/ghdl" LINCUPL_EXE_SUFFIX,
+            "/../share/lincupl/ghdl/bin/ghdl" LINCUPL_EXE_SUFFIX /* LinCUPL 2.x */
         };
         for (size_t i = 0; i < sizeof(relative) / sizeof(relative[0]); i++)
             if (snprintf(out, size, "%s%s", dir, relative[i]) < (int)size &&
@@ -620,9 +622,10 @@ static int find_iverilog(const struct cupl_options *opt, char *out, size_t size)
     if (lincupl_get_exe_dir(dir, sizeof(dir))) {
         const char *relative[] = {
             "/iverilog" LINCUPL_EXE_SUFFIX,
-            "/../share/lincupl/iverilog/bin/iverilog" LINCUPL_EXE_SUFFIX,
+            "/../share/fusecraft/iverilog/bin/iverilog" LINCUPL_EXE_SUFFIX,
             "/../Resources/iverilog/bin/iverilog" LINCUPL_EXE_SUFFIX,
-            "/iverilog/bin/iverilog" LINCUPL_EXE_SUFFIX
+            "/iverilog/bin/iverilog" LINCUPL_EXE_SUFFIX,
+            "/../share/lincupl/iverilog/bin/iverilog" LINCUPL_EXE_SUFFIX /* LinCUPL 2.x */
         };
         for (size_t i = 0; i < sizeof(relative) / sizeof(relative[0]); i++)
             if (snprintf(out, size, "%s%s", dir, relative[i]) < (int)size &&
@@ -680,9 +683,10 @@ static int find_ivlpp(const struct cupl_options *opt, char *out, size_t size)
     if (specified && specified[0]) return 0;
     if (lincupl_get_exe_dir(directory, sizeof(directory))) {
         const char *relative[] = {
-            "/../share/lincupl/iverilog/lib/ivl/ivlpp" LINCUPL_EXE_SUFFIX,
+            "/../share/fusecraft/iverilog/lib/ivl/ivlpp" LINCUPL_EXE_SUFFIX,
             "/../Resources/iverilog/lib/ivl/ivlpp" LINCUPL_EXE_SUFFIX,
-            "/iverilog/lib/ivl/ivlpp" LINCUPL_EXE_SUFFIX
+            "/iverilog/lib/ivl/ivlpp" LINCUPL_EXE_SUFFIX,
+            "/../share/lincupl/iverilog/lib/ivl/ivlpp" LINCUPL_EXE_SUFFIX /* LinCUPL 2.x */
         };
         for (size_t i = 0; i < sizeof(relative) / sizeof(relative[0]); i++)
             if (snprintf(out, size, "%s%s", directory, relative[i]) < (int)size &&

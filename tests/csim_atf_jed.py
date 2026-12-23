@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    candidates = [bindir.parent / 'share/lincupl/lincupl.dl',
+    candidates = [bindir.parent / 'share/fusecraft/lincupl.dl',
                   Path(os.environ.get('LINCUPL_SHARE', '/nonexistent')) / 'lincupl.dl']
     library = next((p for p in candidates if p.is_file()), None)
     if library is None:

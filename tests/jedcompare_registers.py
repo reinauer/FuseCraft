@@ -18,7 +18,7 @@ SHIFT = ('r0.d = q3; r1.d = r0; r2.d = r1; r3.d = r2; [r0..3].ck = clk;\n'
 def main():
     bindir = Path(sys.argv[1]).resolve()
     suffix = '.exe' if os.name == 'nt' else ''
-    library = bindir.parent / 'share/lincupl/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/lincupl.dl'
     if not library.is_file():
         print('SKIP: device library is required')
         return 77

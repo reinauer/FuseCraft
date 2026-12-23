@@ -12,9 +12,9 @@ The FuseCraft binaries are built with Visual C++ 2022. The archive includes the
 Visual C++ runtime and Qt libraries; no development environment is needed.
 Yosys, GHDL and Icarus are bundled as separate native programs for HDL
 synthesis and timing simulation. Keep their directories under
-`share/lincupl` with the application.
+`share/fusecraft` with the application.
 
-The archive includes `share/lincupl/lincupl.dl`, the default device library
+The archive includes `share/fusecraft/lincupl.dl`, the default device library
 with 787 device mnemonics. The tools find it beside `bin`; no download or
 Python installation is needed to use the binaries.
 
@@ -31,5 +31,5 @@ Qt is dynamically linked. Its license texts are in `licenses/Qt`; the
 matching Qt source is available from <https://download.qt.io/archive/qt/>.
 The notices of the code and data compiled into FuseCraft's programs
 (Espresso, OpenMACHXL, Project Combine, RE4k) are in `licenses` at the top
-of the zip and in `share\lincupl\licenses`;
+of the zip and in `share\fusecraft\licenses`;
 Help > About lists all third-party components with links to their notices.

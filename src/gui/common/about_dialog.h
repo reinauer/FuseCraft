@@ -26,10 +26,10 @@ public:
 
     // The components of the "Third-party software" list, with their notices
     // resolved for the layout the program runs from: the Mac app
-    // (Contents/Resources), an installation or package (PREFIX/share/lincupl,
-    // PREFIX/licenses) or the build tree (build/share/lincupl).
+    // (Contents/Resources), an installation or package (PREFIX/share/fusecraft,
+    // PREFIX/licenses) or the build tree (build/share/fusecraft).
     static QList<Component> thirdPartyComponents();
-    // The share/lincupl directory of that layout; empty if there is none.
+    // The share/fusecraft directory of that layout; empty if there is none.
     static QString dataDirectory();
 
 protected:

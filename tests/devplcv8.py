@@ -89,7 +89,7 @@ def main():
             pass
         else:
             raise AssertionError(('invalid PLC model accepted', after))
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/lincupl'))
+    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     with tempfile.TemporaryDirectory(prefix='devplc-') as tmp:
         root = Path(tmp)

@@ -206,6 +206,9 @@ QStringList findDeviceLibraries() {
 
     const QStringList relCandidates = {
         QStringLiteral("lincupl.dl"),
+        QStringLiteral("../share/fusecraft/lincupl.dl"),
+        QStringLiteral("share/fusecraft/lincupl.dl"),
+        // where LinCUPL 2.x installed it
         QStringLiteral("../share/lincupl/lincupl.dl"),
         QStringLiteral("share/lincupl/lincupl.dl"),
     };
@@ -256,6 +259,8 @@ void setActiveDeviceLibrary(const QString &path) {
 QString findAtmelCat() {
     return findDataFile({
         QStringLiteral("Atmel.cat"),
+        QStringLiteral("../share/fusecraft/Atmel.cat"),
+        QStringLiteral("share/fusecraft/Atmel.cat"),
         QStringLiteral("../share/lincupl/Atmel.cat"),
         QStringLiteral("share/lincupl/Atmel.cat"),
     });
@@ -265,6 +270,8 @@ QString findDeviceCategories() {
     // Search every location for lincupl.cat before falling back to Atmel.cat
     const QString own = findDataFile({
         QStringLiteral("lincupl.cat"),
+        QStringLiteral("../share/fusecraft/lincupl.cat"),
+        QStringLiteral("share/fusecraft/lincupl.cat"),
         QStringLiteral("../share/lincupl/lincupl.cat"),
         QStringLiteral("share/lincupl/lincupl.cat"),
     });
@@ -272,7 +279,7 @@ QString findDeviceCategories() {
 }
 
 QString findExamplesDir() {
-    // FuseCraft's example designs: share/lincupl/help/examples when installed
+    // FuseCraft's example designs: share/fusecraft/help/examples when installed
     // or built, doc/help/examples in a source tree
     const QString envShare = qEnvironmentVariable("LINCUPL_SHARE");
     if (!envShare.isEmpty()) {
@@ -284,6 +291,8 @@ QString findExamplesDir() {
     for (const QString &root : candidateRootDirs()) {
         const QDir d(root);
         const QStringList rels = {
+            QStringLiteral("../share/fusecraft/help/examples"),
+            QStringLiteral("share/fusecraft/help/examples"),
             QStringLiteral("../share/lincupl/help/examples"),
             QStringLiteral("share/lincupl/help/examples"),
             QStringLiteral("doc/help/examples"),
@@ -309,6 +318,8 @@ QString findMacroDir() {
     for (const QString &root : candidateRootDirs()) {
         const QDir d(root);
         const QStringList rels = {
+            QStringLiteral("../share/fusecraft/Macro"),
+            QStringLiteral("share/fusecraft/Macro"),
             QStringLiteral("../share/lincupl/Macro"),
             QStringLiteral("share/lincupl/Macro"),
         };

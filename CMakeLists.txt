@@ -76,11 +76,13 @@ add_compile_definitions(LINCUPL_VERSION="${LINCUPL_VERSION}")
 if(EMSCRIPTEN)
     add_compile_definitions(LINCUPL_DATADIR="/library")
 else()
-    add_compile_definitions(LINCUPL_DATADIR="${CMAKE_INSTALL_FULL_DATADIR}/lincupl")
+    add_compile_definitions(LINCUPL_DATADIR="${CMAKE_INSTALL_FULL_DATADIR}/fusecraft")
+    # Where LinCUPL 2.x installed it; searched after the new directory
+    add_compile_definitions(LINCUPL_LEGACY_DATADIR="${CMAKE_INSTALL_FULL_DATADIR}/lincupl")
 endif()
 
 # Place all CLI and GUI executables together in ${CMAKE_BINARY_DIR}/bin
-# so GUI tools immediately discover sibling CLI binaries and ../share/lincupl.
+# so GUI tools immediately discover sibling CLI binaries and ../share/fusecraft.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 foreach(_cfg IN ITEMS DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_${_cfg} "${CMAKE_BINARY_DIR}/bin")
@@ -549,10 +551,15 @@ if(LINCUPL_APP_STORE)
 endif()
 
 # ------------------------------------------------------------------------------
-# Data Files Staging (${CMAKE_BINARY_DIR}/share/lincupl/) & Installation
+# Data Files Staging (${CMAKE_BINARY_DIR}/share/fusecraft/) & Installation
 # ------------------------------------------------------------------------------
-set(LINCUPL_SOURCE_SHARE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/share/lincupl")
-set(LINCUPL_BUILD_SHARE_DIR "${CMAKE_BINARY_DIR}/share/lincupl")
+set(LINCUPL_SOURCE_SHARE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/share/fusecraft")
+# A checkout whose reference files were extracted before the rename keeps
+# them in share/lincupl.
+if(NOT EXISTS "${LINCUPL_SOURCE_SHARE_DIR}" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/share/lincupl")
+    set(LINCUPL_SOURCE_SHARE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/share/lincupl")
+endif()
+set(LINCUPL_BUILD_SHARE_DIR "${CMAKE_BINARY_DIR}/share/fusecraft")
 
 # Optional examples, macros and reference libraries are staged separately.
 # The default library always comes from the checked-in device descriptions.
@@ -671,13 +678,13 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
 endif()
 if(NOT EMSCRIPTEN)
     install(FILES "${LINCUPL_MERGED_DL}" "${LINCUPL_DEVICE_CATEGORIES}"
-            DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl" ${_device_install_depends})
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft" ${_device_install_depends})
 endif()
 
 # Cell libraries of the Verilog netlists the ATF150x fitters, xc95fit and
 # machfitr (ispMACH 4000) write (-str Verilog_sim): staged beside the device
 # library, where the tests and the macOS bundle take them from, and
-# installed to share/lincupl/verilog.
+# installed to share/fusecraft/verilog.
 set(LINCUPL_FIT150X_CELLS "${CMAKE_CURRENT_SOURCE_DIR}/src/fit150x/atf150x_cells.v")
 set(LINCUPL_XC95FIT_CELLS "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit/xc95xl_cells.v")
 set(LINCUPL_TIMING_CHECKS "${CMAKE_CURRENT_SOURCE_DIR}/src/shared/lincupl_timing_checks.v")
@@ -691,13 +698,13 @@ if(LINCUPL_BUILD_MACHFITR)
     list(APPEND _verilog_cells "${MACHXL_LC4K_CELLS}")
 endif()
 if(NOT EMSCRIPTEN)
-    install(FILES ${_verilog_cells} DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/verilog")
+    install(FILES ${_verilog_cells} DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/verilog")
 endif()
 
 # Notices of the third-party code and data compiled into the programs:
 # Espresso (cupl, xc95fit, max7fit), the Project Combine and RE4k device
 # databases (the shared tables) and OpenMACHXL (machfitr). Staged to
-# share/lincupl/licenses, where the About dialog of the build tree finds
+# share/fusecraft/licenses, where the About dialog of the build tree finds
 # them, and installed there. The Mac app keeps them in Contents/Resources
 # (tools/macos-package.py).
 set(_third_party_notices
@@ -717,12 +724,12 @@ foreach(_notice IN LISTS _third_party_notices)
     list(APPEND _third_party_notice_files "${LINCUPL_BUILD_SHARE_DIR}/licenses/${_notice_name}")
 endforeach()
 if(NOT EMSCRIPTEN)
-    install(FILES ${_third_party_notice_files} DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/licenses")
+    install(FILES ${_third_party_notice_files} DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/licenses")
 endif()
 
 # Help pages of the GUI program (doc/help): staged into
 # ${LINCUPL_BUILD_SHARE_DIR}/help, with the Qt Help files made from them
-# when Qt Help is used, and installed to share/lincupl/help.
+# when Qt Help is used, and installed to share/fusecraft/help.
 if(TARGET fusecraft)
     add_subdirectory(doc/help)
     add_dependencies(fusecraft lincupl_help)
@@ -827,7 +834,7 @@ add_test(NAME ghdl_runtime COMMAND "${Python3_EXECUTABLE}"
 add_test(NAME macos_signing COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_signing.py")
 add_test(NAME macos_dmg_layout COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_dmg_layout.py")
 add_test(NAME macos_cli_install COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_cli_install.py")
-# Installs the build into a temporary prefix and checks share/lincupl.
+# Installs the build into a temporary prefix and checks share/fusecraft.
 add_test(NAME package_contents COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/package_contents.py" "${CMAKE_BINARY_DIR}" "$<CONFIG>")
 set_tests_properties(package_contents PROPERTIES TIMEOUT 300)
@@ -1805,7 +1812,7 @@ if(Python3_EXECUTABLE)
         target_link_libraries(cupl_minimize_input_test PRIVATE cupl_phases)
         target_compile_options(cupl_minimize_input_test PRIVATE ${_cli_warn_flags})
         add_test(NAME cupl_minimize_input
-            COMMAND cupl_minimize_input_test "${CMAKE_CURRENT_BINARY_DIR}/share/lincupl/lincupl.dl")
+            COMMAND cupl_minimize_input_test "${CMAKE_CURRENT_BINARY_DIR}/share/fusecraft/lincupl.dl")
         set_tests_properties(cupl_minimize_input PROPERTIES TIMEOUT 60)
         add_executable(cupl_library_path_errors_test tests/cupl_library_path_errors.c)
         target_link_libraries(cupl_library_path_errors_test PRIVATE cupl_phases)
@@ -2634,10 +2641,10 @@ install(TARGETS ${_install_targets}
 install(FILES doc/jed-tools.md doc/device-language.md doc/device-implementation.md
     DESTINATION "${CMAKE_INSTALL_DOCDIR}")
 
-# Nothing is installed from share/lincupl of the source tree: that is where
+# Nothing is installed from share/fusecraft of the source tree: that is where
 # wincupl-extract-data puts the WinCUPL files the regression tests compare
 # against, and they are not FuseCraft's to distribute.  Each file of the
-# installed share/lincupl has its own install() rule instead: lincupl.dl,
+# installed share/fusecraft has its own install() rule instead: lincupl.dl,
 # lincupl.cat, the Verilog cell libraries, the help pages (doc/help), the
 # third-party notices (licenses) and the Icarus, Yosys and GHDL trees
 # (cmake/icarus.cmake, yosys.cmake, ghdl.cmake).

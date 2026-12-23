@@ -105,9 +105,9 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
     bin_dir = args.bin_dir.resolve()
-    candidates = [args.library, bin_dir.parent / "share/lincupl/lincupl.dl",
-                  root / "build/share/lincupl/lincupl.dl",
-                  root / "share/lincupl/lincupl.dl"]
+    candidates = [args.library, bin_dir.parent / "share/fusecraft/lincupl.dl",
+                  root / "build/share/fusecraft/lincupl.dl",
+                  root / "share/fusecraft/lincupl.dl"]
     if os.environ.get("LINCUPL_SHARE"):
         candidates.insert(1, Path(os.environ["LINCUPL_SHARE"]) / "lincupl.dl")
     library = next((p.resolve() for p in candidates if p and p.is_file()), None)
