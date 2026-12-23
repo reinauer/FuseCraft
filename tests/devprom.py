@@ -119,7 +119,7 @@ def check_hex(path, words, width):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     source = (ROOT / 'devices/families/prom.dev').read_text()

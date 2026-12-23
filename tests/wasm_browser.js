@@ -23,7 +23,7 @@ async function wasmBrowserCheck(page) {
       }
       const fixtures = await (await fetchFile("/parity.json")).json();
       const library = new Uint8Array(
-        await (await fetchFile("/bin/lincupl.dl")).arrayBuffer(),
+        await (await fetchFile("/bin/fusecraft.dl")).arrayBuffer(),
       );
       const decode = (text) =>
         Uint8Array.from(atob(text), (c) => c.charCodeAt(0));

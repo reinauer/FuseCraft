@@ -146,7 +146,7 @@ def check_table(name, description, image):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    default = bindir.parent / 'share/fusecraft/lincupl.dl'
+    default = bindir.parent / 'share/fusecraft/fusecraft.dl'
     env = dict(os.environ, FUSECRAFT_SHARE=str(default.parent))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)

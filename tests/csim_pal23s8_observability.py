@@ -43,7 +43,7 @@ def main():
     jedec = len(sys.argv) > 2 and sys.argv[2] == "--jedec"
     mode = "-fl" if jedec else "-l"
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     checks = designs = vectors_checked = 0

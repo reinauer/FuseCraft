@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""Check lincupl.cat, the device groups generated from lincupl.dl.
+"""Check fusecraft.cat, the device groups generated from fusecraft.dl.
 
 usage: devcategories.py SHARE_DIR
 
-SHARE_DIR holds the built lincupl.dl and lincupl.cat. The category file
+SHARE_DIR holds the built fusecraft.dl and fusecraft.cat. The category file
 must parse, name every device of the library exactly once, place each
 one through a rule of tools/devcategories.py and match what the rules
 give now.
@@ -43,9 +43,9 @@ def parse(text):
 
 def main():
     share = Path(sys.argv[1])
-    library = share / 'lincupl.dl'
+    library = share / 'fusecraft.dl'
     names = devcategories.read_names(library)
-    text = (share / 'lincupl.cat').read_text(encoding='ascii')
+    text = (share / 'fusecraft.cat').read_text(encoding='ascii')
     entries = parse(text)
     failures = []
 
@@ -59,9 +59,9 @@ def main():
     missing = [name for name in names if name not in seen]
     extra = [name for name in seen if name not in names]
     if missing:
-        failures.append(f'not in lincupl.cat: {", ".join(missing)}')
+        failures.append(f'not in fusecraft.cat: {", ".join(missing)}')
     if extra:
-        failures.append(f'not in lincupl.dl: {", ".join(extra)}')
+        failures.append(f'not in fusecraft.dl: {", ".join(extra)}')
 
     unplaced = [name for name in names if devcategories.classify(name) is None]
     if unplaced:
@@ -77,7 +77,7 @@ def main():
     if groups != [group for group in devcategories.GROUPS if group in groups]:
         failures.append(f'groups out of order: {groups}')
     if 'CUPL Extended' in groups:
-        failures.append('lincupl.cat still has a CUPL Extended group')
+        failures.append('fusecraft.cat still has a CUPL Extended group')
 
     # Parts whose group follows from FuseCraft's own family and fitter data
     expected = {
@@ -106,10 +106,10 @@ def main():
 
     # The installed file is what the rules give now
     with tempfile.TemporaryDirectory() as tmp:
-        regenerated = Path(tmp) / 'lincupl.cat'
+        regenerated = Path(tmp) / 'fusecraft.cat'
         sys.argv = ['devcategories.py', str(library), '-o', str(regenerated), '--strict']
         if devcategories.main() != 0 or regenerated.read_text(encoding='ascii') != text:
-            failures.append('lincupl.cat differs from what tools/devcategories.py writes')
+            failures.append('fusecraft.cat differs from what tools/devcategories.py writes')
 
     for failure in failures:
         print(f'FAIL: {failure}')

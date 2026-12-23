@@ -166,7 +166,7 @@ def check_archival(archival, peer):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     installed = {e['name']: e for e in catalog.entries(library.read_bytes())}
     archival = {e['name']: e for e in catalog.entries(devcompile.compile_directory(
         ROOT / 'devices', ['p20cg10', 'p20cg10lcc'], hardware=False))}

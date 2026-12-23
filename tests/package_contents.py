@@ -22,8 +22,8 @@ import vendor_data  # noqa: E402
 
 # The top level of the installed share/fusecraft, and where each entry comes from.
 ALLOWED = {
-    "lincupl.dl": "compiled from devices/ (tools/devcompile.py)",
-    "lincupl.cat": "device groups worked out from lincupl.dl",
+    "fusecraft.dl": "compiled from devices/ (tools/devcompile.py)",
+    "fusecraft.cat": "device groups worked out from fusecraft.dl",
     "verilog": "cell libraries of the fitters' Verilog netlists",
     "help": "the help pages (doc/help)",
     "licenses": "notices of the third-party code and data compiled into the programs",
@@ -51,7 +51,7 @@ def main():
             command += ["--config", config]
         subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
         share = prefix / "share/fusecraft"
-        assert (share / "lincupl.dl").is_file(), "the installation has no lincupl.dl"
+        assert (share / "fusecraft.dl").is_file(), "the installation has no fusecraft.dl"
         unexpected = sorted(entry.name for entry in share.iterdir() if entry.name not in ALLOWED)
         assert not unexpected, f"unexpected entries in share/fusecraft: {unexpected}"
         notices = {"espresso-COPYRIGHT.txt", "prjcombine-LICENSE.txt", "re4k-LICENSE.txt"}

@@ -36,7 +36,7 @@ def check_pal20xrp_records(actual, original, name):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     installed = {e['name']: e['image'] for e in catalog.entries(library.read_bytes())}

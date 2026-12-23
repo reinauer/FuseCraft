@@ -111,7 +111,7 @@ async function fixture(extraFiles: BrowserFile[] = []) {
       configurable: true,
       writable: true,
       value: async (input: URL) => {
-        if (input.href === "https://webcupl.test/wasm/lincupl.dl")
+        if (input.href === "https://webcupl.test/wasm/fusecraft.dl")
           return new Response(Uint8Array.from([0, 1, 2, 3]));
         if (input.href === "https://webcupl.test/devices.json")
           return new Response("{}", {
@@ -1053,9 +1053,9 @@ test("the New Project and New Simulation generators run cupl in a worker of thei
     assert.deepEqual(
       request.requests.map((run) => run.args),
       [
-        ["--new-design", "-", "-u", "/library/lincupl.dl", "--print", "source"],
-        ["--new-design", "-", "-u", "/library/lincupl.dl", "--output-dir", "."],
-        ["--new-simulation", "--from-pld", "-", "-u", "/library/lincupl.dl", "--print", "spec"],
+        ["--new-design", "-", "-u", "/library/fusecraft.dl", "--print", "source"],
+        ["--new-design", "-", "-u", "/library/fusecraft.dl", "--output-dir", "."],
+        ["--new-simulation", "--from-pld", "-", "-u", "/library/fusecraft.dl", "--print", "spec"],
       ],
     );
     assert.equal(request.requests[2].input, source);

@@ -37,7 +37,7 @@ def check_xrp4_connections(actual, original, name):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     entries = catalog.entries(devcompile.compile_directory(ROOT / 'devices', sorted(PAL20XRP4), hardware=False))

@@ -36,7 +36,7 @@ def check_pal20x_startup(actual,original,name,reader=False):
 
 def main():
     bindir=Path(sys.argv[1]).resolve()
-    library=bindir.parent/'share/fusecraft/lincupl.dl'
+    library=bindir.parent/'share/fusecraft/fusecraft.dl'
     env=dict(os.environ,FUSECRAFT_SHARE=str(library.parent));env.pop('LIBCUPL',None)
     entries=[]
     for name in sorted(PAL20X):entries.extend(catalog.entries(devcompile.compile_text((ROOT/f'devices/cupl/{name}.dev').read_text())))

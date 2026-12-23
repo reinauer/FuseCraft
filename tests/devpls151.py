@@ -40,7 +40,7 @@ def hl(bits, archive=False):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    installed = bindir.parent / 'share/fusecraft/lincupl.dl'
+    installed = bindir.parent / 'share/fusecraft/fusecraft.dl'
     env = dict(os.environ, FUSECRAFT_SHARE=str(installed.parent))
     env.pop('LIBCUPL', None)
     source = (ROOT / 'devices/families/pls151.dev').read_text()

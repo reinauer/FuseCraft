@@ -1963,8 +1963,8 @@ int run() {
                        found);
     }
 
-    // 1. Verify .dl binary parsing on lincupl.dl + lincupl.cat grouping.
-    // Only lincupl.dl, compiled from devices/, is discovered; WinCUPL's
+    // 1. Verify .dl binary parsing on fusecraft.dl + fusecraft.cat grouping.
+    // Only fusecraft.dl, compiled from devices/, is discovered; WinCUPL's
     // Atmel.dl and cupl.dl are used only when chosen or named by LIBCUPL.
     const QStringList dlFiles = ToolPaths::findDeviceLibraries();
     allOk &= check(!dlFiles.isEmpty(), "Discover .dl device libraries",
@@ -1974,30 +1974,30 @@ int run() {
     bool vendorListed = false;
     for (const QString &p : dlFiles) {
         const QString fn = QFileInfo(p).fileName();
-        if (fn.compare(QStringLiteral("lincupl.dl"), Qt::CaseInsensitive) == 0 && mergedDl.isEmpty()) {
+        if (fn.compare(QStringLiteral("fusecraft.dl"), Qt::CaseInsensitive) == 0 && mergedDl.isEmpty()) {
             mergedDl = p;
         } else if (fn.compare(QStringLiteral("Atmel.dl"), Qt::CaseInsensitive) == 0 ||
                    fn.compare(QStringLiteral("cupl.dl"), Qt::CaseInsensitive) == 0) {
             vendorListed = true;
         }
     }
-    allOk &= check(!mergedDl.isEmpty(), "Discover lincupl.dl", dlFiles.join(QStringLiteral(", ")));
+    allOk &= check(!mergedDl.isEmpty(), "Discover fusecraft.dl", dlFiles.join(QStringLiteral(", ")));
     if (qEnvironmentVariable("LIBCUPL").isEmpty() && ToolPaths::storedDeviceLibrary().isEmpty()) {
         allOk &= check(!vendorListed, "WinCUPL's Atmel.dl and cupl.dl are not discovered",
                        dlFiles.join(QStringLiteral(", ")));
     }
 
-    // lincupl.cat, generated from lincupl.dl, comes before WinCUPL's Atmel.cat
+    // fusecraft.cat, generated from fusecraft.dl, comes before WinCUPL's Atmel.cat
     const QString catPath = ToolPaths::findDeviceCategories();
-    allOk &= check(QFileInfo(catPath).fileName() == QStringLiteral("lincupl.cat"),
-                   "Locate the lincupl.cat category file", catPath);
+    allOk &= check(QFileInfo(catPath).fileName() == QStringLiteral("fusecraft.cat"),
+                   "Locate the fusecraft.cat category file", catPath);
 
     if (!mergedDl.isEmpty()) {
         DeviceLibrary mergedLib;
         QString err;
         const bool loaded = mergedLib.loadLibrary(mergedDl, &err);
         allOk &= check(loaded && mergedLib.devices().size() >= 650,
-                       "Parse lincupl.dl binary library (>= 650 devices)",
+                       "Parse fusecraft.dl binary library (>= 650 devices)",
                        err.isEmpty() ? QString::number(mergedLib.devices().size()) : err);
         if (!catPath.isEmpty()) {
             allOk &= check(mergedLib.loadCategories(catPath, &err), "Parse the device categories", err);
@@ -2005,7 +2005,7 @@ int run() {
 
         const DeviceInfo g16 = mergedLib.findDevice(QStringLiteral("g16v8a"));
         allOk &= check(g16.isValid() && g16.pins == 20 && g16.fuses == 2194 && g16.productTerms == 64,
-                       "lincupl.dl g16v8a metadata (20 pins, 2194 fuses, 64 pterms)",
+                       "fusecraft.dl g16v8a metadata (20 pins, 2194 fuses, 64 pterms)",
                        QStringLiteral("pins=%1 fuses=%2 pterms=%3 cat=%4 pkg=%5")
                            .arg(g16.pins).arg(g16.fuses).arg(g16.productTerms)
                            .arg(g16.category, g16.packageGroup));
@@ -2016,10 +2016,10 @@ int run() {
         allOk &= check(g22lcc.isValid() && g22lcc.packageGroup == QStringLiteral("LCC / PLCC"),
                        "Categories map g22v10lcc to LCC / PLCC");
         const DeviceInfo p16 = mergedLib.findDevice(QStringLiteral("p16l8"));
-        allOk &= check(p16.isValid() && p16.pins == 20, "lincupl.dl has p16l8 (20 pins)");
+        allOk &= check(p16.isValid() && p16.pins == 20, "fusecraft.dl has p16l8 (20 pins)");
         if (qEnvironmentVariable("LIBCUPL").isEmpty()) {
-            allOk &= check(QFileInfo(ToolPaths::activeDeviceLibrary()).fileName() == QStringLiteral("lincupl.dl"),
-                           "lincupl.dl is the default library", ToolPaths::activeDeviceLibrary());
+            allOk &= check(QFileInfo(ToolPaths::activeDeviceLibrary()).fileName() == QStringLiteral("fusecraft.dl"),
+                           "fusecraft.dl is the default library", ToolPaths::activeDeviceLibrary());
             // A library path that an earlier version stored into the disk
             // image becomes "default" (tests/library_setting_test.cpp
             // covers the rules); the bundled library is used.
@@ -2028,7 +2028,7 @@ int run() {
             s.setValue(QStringLiteral("paths/deviceLibrary"),
                        QStringLiteral("/Volumes/LinCUPL/LinCUPL.app/Contents/Resources/share/lincupl/lincupl.dl"));
             const QString active = ToolPaths::activeDeviceLibrary();
-            allOk &= check(QFileInfo(active).fileName() == QStringLiteral("lincupl.dl") &&
+            allOk &= check(QFileInfo(active).fileName() == QStringLiteral("fusecraft.dl") &&
                                s.value(QStringLiteral("paths/deviceLibrary")).toString() == QStringLiteral("default") &&
                                ToolPaths::missingDeviceLibrary().isEmpty(),
                            "A disk-image library setting is migrated to the default library", active);

@@ -57,7 +57,7 @@ def main():
     env = dict(os.environ, FUSECRAFT_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     checks = 0
     with tempfile.TemporaryDirectory(prefix='csim-750-power-') as tmp:
         root = Path(tmp)

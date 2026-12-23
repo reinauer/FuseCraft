@@ -13,7 +13,7 @@
 | `devices/families/*.dev` | 453 native/PROM interfaces | Hardware descriptions with the deliberate differences below |
 | `devices/fitters/*.dev` | 334 external-fitter interfaces | Compiler exchange contracts; archival images are exact except `f1502plcc44` and `f1504plcc44` |
 
-The normal build compiles and installs `lincupl.dl` from the two complete
+The normal build compiles and installs `fusecraft.dl` from the two complete
 catalogs, the three supplementary catalogs and registered hardware and fitter
 families. The format-5 manifest requires all 787 entries to come from those
 family descriptions; missing registrations fail instead of falling back to archival device images.
@@ -5063,7 +5063,7 @@ returns structured errors. `src/sim/pld` supplies geometry, device
 selection, label rules, diagnostic text, family modules and writers. The legacy command uses its original geometry and formatting
 rules, including programmer-specific files and checksum warnings.
 The 62 PAL layouts of `pal.c`, including GAL20RA10 and the ECL parts,
-come from `lincupl.dl`: `tools/pld_layouts.py` reads each entry's
+come from `fusecraft.dl`: `tools/pld_layouts.py` reads each entry's
 output arrays, rows, column pins, register, enable and asynchronous
 controls and polarity fuses at build time. Only historical labels of
 fixed pins, the equation pin of each complementary pair and the owners
@@ -5087,7 +5087,7 @@ csim or comparator operation. The compatibility models are still
 separate from some of the generated decoder tables. Keep the standalone
 acceptance cases independent when changing either path.
 
-The CMake build runs `tools/embed_jed.py` on the finished `lincupl.dl`.
+The CMake build runs `tools/embed_jed.py` on the finished `fusecraft.dl`.
 It follows mode aliases, deduplicates 16-byte blocks and links the
 dictionary into jedsim and jed2pld. The simulator applies the same
 in-memory record corrections as for a disk library. The test compares

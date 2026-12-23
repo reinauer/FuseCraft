@@ -105,11 +105,11 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parent.parent
     bin_dir = args.bin_dir.resolve()
-    candidates = [args.library, bin_dir.parent / "share/fusecraft/lincupl.dl",
-                  root / "build/share/fusecraft/lincupl.dl",
-                  root / "share/fusecraft/lincupl.dl"]
+    candidates = [args.library, bin_dir.parent / "share/fusecraft/fusecraft.dl",
+                  root / "build/share/fusecraft/fusecraft.dl",
+                  root / "share/fusecraft/fusecraft.dl"]
     if os.environ.get("FUSECRAFT_SHARE"):
-        candidates.insert(1, Path(os.environ["FUSECRAFT_SHARE"]) / "lincupl.dl")
+        candidates.insert(1, Path(os.environ["FUSECRAFT_SHARE"]) / "fusecraft.dl")
     library = next((p.resolve() for p in candidates if p and p.is_file()), None)
     if library is None:
         print("SKIP: device library missing; pass --library or set FUSECRAFT_SHARE")

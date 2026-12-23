@@ -161,8 +161,8 @@ def main():
     parser.add_argument('--skip-metadata', action='store_true', help='run geometry and feedback checks only')
     args = parser.parse_args()
     bindir = args.bin_dir.resolve()
-    candidates = [bindir.parent / 'share/fusecraft/lincupl.dl',
-                  Path(os.environ.get('FUSECRAFT_SHARE', '/nonexistent')) / 'lincupl.dl']
+    candidates = [bindir.parent / 'share/fusecraft/fusecraft.dl',
+                  Path(os.environ.get('FUSECRAFT_SHARE', '/nonexistent')) / 'fusecraft.dl']
     library = args.library.resolve() if args.library else next((p for p in candidates if p.is_file()), None)
     if library is None:
         print('SKIP: device library missing')
@@ -172,7 +172,7 @@ def main():
     checks = 0
     with tempfile.TemporaryDirectory(prefix='atf750c-mapping-') as tmp:
         root = Path(tmp)
-        canonical = root / 'lincupl.dl'
+        canonical = root / 'fusecraft.dl'
         canonical.write_bytes(without_unused_metadata(data))
 
         def run(tool, args, directory, expected=0):

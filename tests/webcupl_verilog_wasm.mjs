@@ -8,7 +8,7 @@ const directory = resolve(process.argv[2] || 'build/wasm/bin');
 const { runVerilog } = await import(pathToFileURL(join(directory, 'verilog.mjs')));
 const { runTool } = await import(pathToFileURL(join(directory, 'run.mjs')));
 const { defaultVerilogFiles } = await import(pathToFileURL(join(directory, 'verilog_project.mjs')));
-const library = new Uint8Array(await readFile(join(directory, 'lincupl.dl')));
+const library = new Uint8Array(await readFile(join(directory, 'fusecraft.dl')));
 const encode = (text) => new TextEncoder().encode(text);
 const source = 'folder with spaces/counter.v';
 const cwd = 'folder with spaces';
@@ -105,7 +105,7 @@ for (const basename of ['fitted logic', 'fitted "logic"']) {
   const spec = 'name=wizard\ndevice=g22v10\nlanguage=verilog\nfile=wizard\n' +
     'input=*;a;0\ninput=*;b;0\noutput=*;y;1\n';
   const generator = (args, input, extra = []) => runTool({tool:'cupl',cwd:wizardDir,library,files:[],input,
-    args:[...args,'-u','/library/lincupl.dl',...extra]});
+    args:[...args,'-u','/library/fusecraft.dl',...extra]});
   const written = await generator(['--new-design','-'], spec, ['--output-dir','.']);
   assert.equal(written.status,0,written.stderr.join('\n'));
   assert.deepEqual(written.files.map((file) => file.path).sort(), [wizardDir+'/wizard.pins', wizardDir+'/wizard.v']);

@@ -379,13 +379,16 @@ QStringList WaveformWindow::discoverLibraryCandidates() {
         out.append(QFileInfo(envLib).canonicalFilePath());
     }
 
-    // FuseCraft's own lincupl.dl; WinCUPL's Atmel.dl and cupl.dl are used
+    // FuseCraft's own fusecraft.dl, in each place before lincupl.dl, its
+    // LinCUPL name; WinCUPL's Atmel.dl and cupl.dl are used
     // only when chosen in Set Library or named by LIBCUPL
     for (const QString &d : dirs) {
-        const QString p = QDir(d).filePath(QStringLiteral("lincupl.dl"));
-        if (QFileInfo(p).isFile()) {
-            const QString canon = QFileInfo(p).canonicalFilePath();
-            if (!out.contains(canon)) out.append(canon);
+        for (const QString &name : {QStringLiteral("fusecraft.dl"), QStringLiteral("lincupl.dl")}) {
+            const QString p = QDir(d).filePath(name);
+            if (QFileInfo(p).isFile()) {
+                const QString canon = QFileInfo(p).canonicalFilePath();
+                if (!out.contains(canon)) out.append(canon);
+            }
         }
     }
     return out;

@@ -38,7 +38,7 @@ def check_gal16z8_feedback(actual, original, name):
 
 def main():
     from gal16z8_simple_input import corrected_input
-    bindir = Path(sys.argv[1]).resolve(); library = bindir.parent/'share/fusecraft/lincupl.dl'
+    bindir = Path(sys.argv[1]).resolve(); library = bindir.parent/'share/fusecraft/fusecraft.dl'
     env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent)); env.pop('LIBCUPL', None)
     archive_data = devcompile.compile_directory(ROOT/'devices', sorted(NAMES), hardware=False)
     entries = catalog.entries(archive_data)

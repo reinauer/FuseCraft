@@ -1203,7 +1203,7 @@ def main():
     share = None
     for cand in (a.share, os.path.join(bin_dir, '..', 'share', 'fusecraft'), os.environ.get('FUSECRAFT_SHARE'),
                  os.path.join(ROOT, 'share', 'fusecraft')):
-        if cand and any(os.path.isfile(os.path.join(cand, n)) for n in ('lincupl.dl', 'Atmel.dl', 'cupl.dl')):
+        if cand and any(os.path.isfile(os.path.join(cand, n)) for n in ('fusecraft.dl', 'lincupl.dl', 'Atmel.dl', 'cupl.dl')):
             share = os.path.abspath(cand)
             break
     if share is None:

@@ -74,7 +74,7 @@ def wide_library(original, and_width, or_width):
 def main():
     bindir = Path(sys.argv[1]).resolve()
     executable = bindir / ('cupl.exe' if os.name == 'nt' else 'cupl')
-    default = bindir.parent / 'share/fusecraft/lincupl.dl'
+    default = bindir.parent / 'share/fusecraft/fusecraft.dl'
     archive = devcompile.compile_directory(ROOT / 'devices', ['pld9000'], hardware=False)
     env = dict(os.environ, FUSECRAFT_SHARE=str(default.parent))
     env.pop('LIBCUPL', None)

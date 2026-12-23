@@ -26,7 +26,7 @@ import tempfile
 
 bindir = Path(sys.argv[1]).resolve()
 suffix = '.exe' if os.name == 'nt' else ''
-library = bindir.parent / 'share/fusecraft/lincupl.dl'
+library = bindir.parent / 'share/fusecraft/fusecraft.dl'
 env = dict(os.environ, LIBCUPL=str(library))
 for key in ('FUSECRAFT_SHARE', 'FUSECRAFT_FITTERS', 'FITTERDIR', 'FUSECRAFT_PLA_XOR',
             'FUSECRAFT_FIT150X_MODE'):

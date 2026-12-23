@@ -160,7 +160,7 @@ jobs:
           cp "package/$package"/share/fusecraft/licenses/*.txt "package/$package/licenses/"
           python3 tools/build_ghdl_native.py --test-prefix "package/$package/share/fusecraft/ghdl"
           python3 tests/vhdl_input.py --bin "package/$package/bin" \
-            --library "package/$package/share/fusecraft/lincupl.dl" \
+            --library "package/$package/share/fusecraft/fusecraft.dl" \
             --ghdl "$PWD/package/$package/share/fusecraft/ghdl/bin/ghdl" \
             --yosys "$PWD/package/$package/share/fusecraft/yosys/bin/yosys"
           tar -C package -czf "dist/$package.tar.gz" "$package"
@@ -473,7 +473,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           python tools/build_ghdl_native.py --test-prefix package/stage/share/fusecraft/ghdl
           python tests/vhdl_input.py --bin package/stage/bin `
-            --library package/stage/share/fusecraft/lincupl.dl `
+            --library package/stage/share/fusecraft/fusecraft.dl `
             --ghdl "$PWD/package/stage/share/fusecraft/ghdl/bin/ghdl.exe" `
             --yosys "$PWD/package/stage/share/fusecraft/yosys/bin/yosys.exe"
 
@@ -766,7 +766,7 @@ jobs:
           test -s "$work/Gates.jed"
           python3 tools/build_ghdl_native.py --test-prefix /usr/local/lincupl/share/fusecraft/ghdl
           python3 tests/vhdl_input.py --bin /usr/local/lincupl/bin \
-            --library /usr/local/lincupl/share/fusecraft/lincupl.dl \
+            --library /usr/local/lincupl/share/fusecraft/fusecraft.dl \
             --ghdl /usr/local/lincupl/share/fusecraft/ghdl/bin/ghdl \
             --yosys /usr/local/lincupl/share/fusecraft/yosys/bin/yosys
 

@@ -120,7 +120,7 @@ def main():
                     out = run('jedcompare', ['--sequential', 'test.jed', 'test.jed'], work, 2)
                     assert 'indeterminate' in out, out
                     enable_pin = p(h['enable_pin']) if mode == 'registered' else p(5) if mode == 'complex' else 0
-                    run('v8_power_seq_test', ['test.jed', bindir.parent / 'share/fusecraft/lincupl.dl',
+                    run('v8_power_seq_test', ['test.jed', bindir.parent / 'share/fusecraft/fusecraft.dl',
                         input_pin, p(4), enable_pin, p(1) if mode == 'registered' else 0,
                         output, inv, int(mode == 'complex')], work)
 

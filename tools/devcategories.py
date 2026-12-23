@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""Write lincupl.cat, the device groups of the FuseCraft device browser.
+"""Write fusecraft.cat, the device groups of the FuseCraft device browser.
 
-usage: devcategories.py LIBRARY.dl -o lincupl.cat [--strict]
+usage: devcategories.py LIBRARY.dl -o fusecraft.cat [--strict]
 
 The groups are worked out from the device names of the library with the
 rules below, so a device added to the library lands in its group without
@@ -193,7 +193,7 @@ def group_names(names):
 
 def render(groups):
     lines = [
-        '# FuseCraft device categories, generated from lincupl.dl by',
+        '# FuseCraft device categories, generated from fusecraft.dl by',
         '# tools/devcategories.py. Edit the rules there, not this file.',
         '# Each group names its devices, then after the bar its LCC entries.',
     ]

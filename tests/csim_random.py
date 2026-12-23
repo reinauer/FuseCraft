@@ -8,7 +8,7 @@ import tempfile
 
 bindir = Path(sys.argv[1]).resolve()
 suffix = '.exe' if os.name == 'nt' else ''
-library = bindir.parent / 'share/fusecraft/lincupl.dl'
+library = bindir.parent / 'share/fusecraft/fusecraft.dl'
 env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
 
 # What the original CSIM 5.0a lists for these vectors: it seeds its

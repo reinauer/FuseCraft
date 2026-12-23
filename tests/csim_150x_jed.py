@@ -21,7 +21,7 @@ def main():
         root = Path(temp)
         (root / 'empty').mkdir()
         mode = sys.argv[2] if len(sys.argv) > 2 else 'extended'
-        library = bindir.parent / 'share/fusecraft/lincupl.dl'
+        library = bindir.parent / 'share/fusecraft/fusecraft.dl'
         env = dict(os.environ, FITTERDIR=str(root / 'empty'), FUSECRAFT_FIT150X_MODE=mode,
                    LIBCUPL=str(library))
 

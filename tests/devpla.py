@@ -81,7 +81,7 @@ def main():
     checks,designs=0,0
     with tempfile.TemporaryDirectory(prefix='devpla-') as tmp:
         root=Path(tmp)
-        libraries={'default':bindir.parent/'share/fusecraft/lincupl.dl',
+        libraries={'default':bindir.parent/'share/fusecraft/fusecraft.dl',
                    'model':root/'model.dl','archive':root/'archive.dl'}
         libraries['model'].write_bytes(generated);libraries['archive'].write_bytes(archived)
         def run(tool,args,work,expected=0):

@@ -40,7 +40,7 @@ def main():
         if not (bindir / (tool + suffix)).exists():
             print(f'SKIP: {tool} is not built')
             return 77
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     if not library.is_file():
         print('SKIP: device library is required')
         return 77

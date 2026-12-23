@@ -136,7 +136,7 @@ end;
 
 
 def atf(tool, language):
-    runner = Runner(tool.parent, tool.parent.parent / 'share/fusecraft/lincupl.dl', Path.cwd())
+    runner = Runner(tool.parent, tool.parent.parent / 'share/fusecraft/fusecraft.dl', Path.cwd())
     for family, package, jed in fitted(runner):
         # Use the fitter report as the pin oracle for unplaced inputs.
         report = jed.with_suffix('.fit').read_text()
@@ -172,7 +172,7 @@ def main():
             os.chdir(tmp)
             shutil.copy(ROOT / 'jedsim' / 'eq22.pld', '.')
             run([tool.with_name('cupl' + tool.suffix), '-jxm1', '-u',
-                 tool.parent.parent / 'share/fusecraft/lincupl.dl', 'eq22.pld'])
+                 tool.parent.parent / 'share/fusecraft/fusecraft.dl', 'eq22.pld'])
             # Reset, OE, both register polarities and shared synchronous preset.
             data = dict(pins=dict(zip("cabdrzyuv", (1, 2, 3, 4, 5, 20, 21, 22, 23))),
                         inputs=list("cabdr"), outputs=list("zyuv"), bidir=[],

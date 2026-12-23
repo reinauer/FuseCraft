@@ -29,7 +29,7 @@ EQUATIONS = {
 def main():
     bindir = Path(sys.argv[1]).resolve()
     suffix = '.exe' if os.name == 'nt' else ''
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     checks = 0
     with tempfile.TemporaryDirectory(prefix='ATF150x preload ') as temp:
         root = Path(temp)

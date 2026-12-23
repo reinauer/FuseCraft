@@ -62,7 +62,7 @@ checks = 0
 class Tools:
     def __init__(self, bindir, root):
         self.bindir = bindir
-        self.library = bindir.parent / 'share/fusecraft/lincupl.dl'
+        self.library = bindir.parent / 'share/fusecraft/fusecraft.dl'
         self.env = dict(os.environ, FUSECRAFT_SHARE=str(self.library.parent))
         self.env.pop('LIBCUPL', None)
         self.root = root

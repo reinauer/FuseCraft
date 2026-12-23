@@ -66,7 +66,7 @@ int lincupl_get_exe_dir(char *dir_out, size_t dir_sz);
  * Resolve an explicit library path (e.g. from `-u <lib>` or `LIBCUPL=<lib>`)
  * case-insensitively on POSIX filesystems. Supports either a `.dl` file path
  * (e.g. `/path/to/atmel.dl` -> `/path/to/Atmel.dl`) or a directory containing
- * `lincupl.dl`, else `Atmel.dl` or `cupl.dl`. If not found on disk, preserves slash-normalized
+ * `fusecraft.dl`, else `lincupl.dl`, `Atmel.dl` or `cupl.dl`. If not found on disk, preserves slash-normalized
  * `raw_lib` so error diagnostics report the caller's path verbatim.
  */
 int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz);
@@ -82,8 +82,9 @@ int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz);
  *   5. The installed data directory (LINCUPL_DATADIR, from CMake), then the
  *      standard system share prefixes (/usr/local/share/fusecraft, /usr/share/fusecraft)
  *   6. The same places with share/lincupl, where LinCUPL 2.x installed them
- * Steps 2 to 6 look for lincupl.dl only: WinCUPL's Atmel.dl and cupl.dl
- * are used when named with LIBCUPL or -u.
+ * Steps 2 to 6 look for fusecraft.dl, and in each directory without it for
+ * lincupl.dl (its name in LinCUPL); WinCUPL's Atmel.dl and
+ * cupl.dl are used when named with LIBCUPL or -u.
  * Returns 1 when an existing library (or explicit LIBCUPL) is found, 0 otherwise.
  */
 int lincupl_find_default_dl(char *out, size_t out_sz);

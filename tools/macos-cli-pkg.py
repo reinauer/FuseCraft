@@ -86,7 +86,7 @@ def check_payload(root, version=None):
         check_binary(prefix / "bin" / tool)
     for path in package.macho_files(prefix / "share/fusecraft"):
         check_binary(path)
-    if not (prefix / "share/fusecraft/lincupl.dl").is_file():
+    if not (prefix / "share/fusecraft/fusecraft.dl").is_file():
         raise ValueError("The package has no device library")
     if (prefix / "share/fusecraft/help").exists():
         raise ValueError("The package carries the GUI help")

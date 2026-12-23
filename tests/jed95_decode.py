@@ -47,7 +47,7 @@ DATA5 = ROOT / 'xc9500'
 def main():
     bindir = Path(sys.argv[1]).resolve()
     suffix = '.exe' if os.name == 'nt' else ''
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     env = dict(os.environ, LIBCUPL=str(library))
     checks = 0
 

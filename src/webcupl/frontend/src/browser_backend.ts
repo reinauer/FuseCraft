@@ -142,7 +142,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     if (!assets)
       assets = (async () => {
         const [library, catalog] = await Promise.all([
-          fetch(assetUrl('wasm/lincupl.dl')),
+          fetch(assetUrl('wasm/fusecraft.dl')),
           fetch(assetUrl('devices.json')),
         ]);
         if (!library.ok || !catalog.ok)
@@ -223,7 +223,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
           ...(request.fromPld ? ['--from-pld'] : []),
           '-',
           '-u',
-          '/library/lincupl.dl',
+          '/library/fusecraft.dl',
           ...(request.print ? ['--print', request.print] : []),
           ...(request.write ? ['--output-dir', '.'] : []),
         ],

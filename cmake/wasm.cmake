@@ -70,13 +70,13 @@ if(TARGET machfitr)
 endif()
 add_custom_target(webcupl_wasm ALL
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${LINCUPL_MERGED_DL}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/lincupl.dl"
+        "${LINCUPL_MERGED_DL}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/fusecraft.dl"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         "${_wasm_runtime}/run.mjs" "${_wasm_runtime}/worker.mjs" "${_wasm_runtime}/timing.mjs"
         "${_wasm_runtime}/verilog.mjs" "${_wasm_runtime}/verilog_project.mjs"
         "${_wasm_runtime}/vhdl.mjs"
         "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
-    DEPENDS ${_wasm_tools} lincupl_dl icarus_wasm_stage yosys_wasm_stage ghdl_wasm_stage
+    DEPENDS ${_wasm_tools} fusecraft_dl icarus_wasm_stage yosys_wasm_stage ghdl_wasm_stage
     COMMENT "Staging the WebAssembly tools and device library"
     VERBATIM
 )

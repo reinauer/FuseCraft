@@ -185,7 +185,7 @@ def run_bounded(cmd, cwd, env):
 def main():
     bindir = Path(sys.argv[1]).resolve()
     suffix = '.exe' if os.name == 'nt' else ''
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     designs = [(form, comparator_design(form)) for form in ('or', 'and', 'not', 'registered', 'together')]
     designs.append(('node', node_design()))
     checks = 0

@@ -143,10 +143,10 @@ def main():
             (root / f'{name}.dl').write_bytes(devcompile.compile_directory(ROOT / 'devices' / name))
         # Build an independent combined reference with the native merger.
         cbld = bindir / ('cbld.exe' if os.name == 'nt' else 'cbld')
-        reference = root / 'reference/lincupl.dl'
+        reference = root / 'reference/fusecraft.dl'
         p = subprocess.run(['cmake', f'-DCBLD={cbld}', f'-DATMEL={paths[0]}',
                             f'-DCUPL={paths[1]}', f'-DOUT={reference}',
-                            '-P', str(ROOT / 'cmake/make_lincupl_dl.cmake')],
+                            '-P', str(ROOT / 'cmake/make_fusecraft_dl.cmake')],
                            capture_output=True, text=True, timeout=30)
         assert p.returncode == 0, (p.stdout, p.stderr)
         paths.append(reference)
@@ -159,7 +159,7 @@ def main():
                          for e in catalog.entries(devcompile.compile_directory(ROOT / 'devices' / name))}
         assert [e['name'] for e in combined if e['name'] not in supplementary] == merged
         assert len(supplementary) == 127 and not supplementary & set(merged)
-        (root / 'lincupl.dl').write_bytes(devcompile.compile_directory(ROOT / 'devices', merged, hardware=False))
+        (root / 'fusecraft.dl').write_bytes(devcompile.compile_directory(ROOT / 'devices', merged, hardware=False))
         for source in paths:
             rebuilt = root / source.name
             original_entries = catalog.entries(source.read_bytes())
@@ -192,7 +192,7 @@ def main():
             probes = root / f'{source.stem}-connection-probes'
             probes.mkdir()
             report['connection_fuses'] = check_connection_fuses(source, rebuilt, bindir, probes)
-            if source.name == 'lincupl.dl':
+            if source.name == 'fusecraft.dl':
                 probes = root / 'fitter-probes'
                 probes.mkdir()
                 report['fitter_outputs'] = check_fitter_output(source, rebuilt, bindir, probes)

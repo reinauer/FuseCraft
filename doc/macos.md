@@ -63,8 +63,8 @@ The package includes their runtimes, source archives and license notices;
 users can compile Verilog or VHDL and run timing simulation without installing
 additional development tools.
 
-The default `lincupl.dl` is compiled from the checked-in device descriptions.
-The application takes only FuseCraft's own data from the build (`lincupl.dl`,
+The default `fusecraft.dl` is compiled from the checked-in device descriptions.
+The application takes only FuseCraft's own data from the build (`fusecraft.dl`,
 the device groups, the Verilog cell libraries and the help pages). Files
 that `wincupl-extract-data` put into `share/fusecraft` of the checkout for
 the regression tests are never copied into it; `tools/macos-package.py`

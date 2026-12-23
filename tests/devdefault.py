@@ -549,9 +549,9 @@ def main():
         if bindir is not None:
             share = root / 'share'
             share.mkdir()
-            installed = bindir.parent / 'share/fusecraft/lincupl.dl'
+            installed = bindir.parent / 'share/fusecraft/fusecraft.dl'
             assert installed.read_bytes() == data, 'build did not use the default manifest'
-            (share / 'lincupl.dl').write_bytes(data)
+            (share / 'fusecraft.dl').write_bytes(data)
             explicit = root / 'models.dl'
             explicit.write_bytes(catalog.pack_library([dict(name=n, image=b) for n, b in models.items()]))
             env = dict(os.environ, FUSECRAFT_SHARE=str(share))

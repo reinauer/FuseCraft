@@ -201,13 +201,18 @@ QStringList findDeviceLibraries() {
     // cupl.dl are not part of FuseCraft; they are listed when chosen with
     // Browse... (paths/deviceLibrary) or named by LIBCUPL.
     const QString envShare = fusecraftEnvironment("FUSECRAFT_SHARE");
+    // In each place fusecraft.dl comes before lincupl.dl, its LinCUPL name.
     if (!envShare.isEmpty()) {
+        addIfValid(QDir(envShare).filePath(QStringLiteral("fusecraft.dl")));
         addIfValid(QDir(envShare).filePath(QStringLiteral("lincupl.dl")));
     }
 
     const QStringList relCandidates = {
+        QStringLiteral("fusecraft.dl"),
         QStringLiteral("lincupl.dl"),
+        QStringLiteral("../share/fusecraft/fusecraft.dl"),
         QStringLiteral("../share/fusecraft/lincupl.dl"),
+        QStringLiteral("share/fusecraft/fusecraft.dl"),
         QStringLiteral("share/fusecraft/lincupl.dl"),
         // where LinCUPL 2.x installed it
         QStringLiteral("../share/lincupl/lincupl.dl"),
@@ -237,10 +242,13 @@ QString activeDeviceLibrary() {
         return QFileInfo(envLib).canonicalFilePath();
     }
 
-    // lincupl.dl, compiled from devices/ when FuseCraft is built
+    // fusecraft.dl, compiled from devices/ when FuseCraft is built, or
+    // lincupl.dl, its LinCUPL name
     const QStringList libs = findDeviceLibraries();
     for (const QString &lib : libs) {
-        if (QFileInfo(lib).fileName().compare(QStringLiteral("lincupl.dl"), Qt::CaseInsensitive) == 0) {
+        const QString name = QFileInfo(lib).fileName();
+        if (name.compare(QStringLiteral("fusecraft.dl"), Qt::CaseInsensitive) == 0 ||
+            name.compare(QStringLiteral("lincupl.dl"), Qt::CaseInsensitive) == 0) {
             return lib;
         }
     }
@@ -268,10 +276,14 @@ QString findAtmelCat() {
 }
 
 QString findDeviceCategories() {
-    // Search every location for lincupl.cat before falling back to Atmel.cat
+    // Search every location for fusecraft.cat (in each place before
+    // lincupl.cat, its LinCUPL name) before falling back to Atmel.cat
     const QString own = findDataFile({
+        QStringLiteral("fusecraft.cat"),
         QStringLiteral("lincupl.cat"),
+        QStringLiteral("../share/fusecraft/fusecraft.cat"),
         QStringLiteral("../share/fusecraft/lincupl.cat"),
+        QStringLiteral("share/fusecraft/fusecraft.cat"),
         QStringLiteral("share/fusecraft/lincupl.cat"),
         QStringLiteral("../share/lincupl/lincupl.cat"),
         QStringLiteral("share/lincupl/lincupl.cat"),

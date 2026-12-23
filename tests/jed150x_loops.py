@@ -114,7 +114,7 @@ SEQUENCE = [
 def main():
     bindir = Path(sys.argv[1]).resolve()
     suffix = '.exe' if os.name == 'nt' else ''
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     env = dict(os.environ, LIBCUPL=str(library))
     env['PATH'] = str(bindir) + os.pathsep + env.get('PATH', '')
     runs = 0
