@@ -3,15 +3,18 @@
 """Build or verify the macOS installer package of the FuseCraft command-line tools.
 
 The package installs the command-line programs, the device library and the
-documentation under /usr/local/lincupl, and adds /usr/local/lincupl/bin to
-the PATH of new Terminal sessions through /etc/paths.d/lincupl. The GUI
+documentation under /usr/local/fusecraft, and adds /usr/local/fusecraft/bin to
+the PATH of new Terminal sessions through /etc/paths.d/fusecraft. The GUI
 programs are left out: on macOS they come in the application.
 
-An empty file /usr/local/lincupl/version/<version> names the installed
+An empty file /usr/local/fusecraft/version/<version> names the installed
 version. The sandboxed App Store app may not read files or run programs
 there, but it may test whether a path exists, so this lets it tell whether
 the tools match it. The preinstall script removes the marker of an earlier
-version, which an upgrade would otherwise leave behind.
+version, which an upgrade would otherwise leave behind, and the installation
+of a package from before 3.0 (LinCUPL), which used /usr/local/lincupl and
+/etc/paths.d/lincupl: the Installer does not delete the files of an earlier
+version.
 """
 import argparse
 import importlib.util
@@ -31,12 +34,28 @@ package = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(package)
 
 IDENTIFIER = "org.lincupl.cli"
-PREFIX = "usr/local/lincupl"
-PATHS_ENTRY = "etc/paths.d/lincupl"
+PREFIX = "usr/local/fusecraft"
+PATHS_ENTRY = "etc/paths.d/fusecraft"
 VERSION_MARKERS = f"{PREFIX}/version"
+# Where the package installed before 3.0, under the same identifier
+LEGACY_PREFIX = "usr/local/lincupl"
+LEGACY_PATHS_ENTRY = "etc/paths.d/lincupl"
 PREINSTALL = """#!/bin/sh
+target="${3%/}"
 # The payload brings the marker of this version; drop an earlier one.
-/bin/rm -rf "${3%/}/usr/local/lincupl/version"
+/bin/rm -rf "$target/usr/local/fusecraft/version"
+# Before 3.0 the package installed /usr/local/lincupl and
+# /etc/paths.d/lincupl, which the Installer leaves behind.  Remove them
+# only as that package laid them out: a directory with its version marker
+# directory and bin/cupl, and a PATH entry that names its bin directory.
+old="$target/usr/local/lincupl"
+if [ -d "$old" ] && [ ! -L "$old" ] && [ -d "$old/version" ] && [ -f "$old/bin/cupl" ]; then
+    /bin/rm -rf "$old"
+fi
+entry="$target/etc/paths.d/lincupl"
+if [ -f "$entry" ] && [ ! -L "$entry" ] && [ "$(/bin/cat "$entry")" = "/usr/local/lincupl/bin" ]; then
+    /bin/rm -f "$entry"
+fi
 exit 0
 """
 GUI = ("fusecraft",)
@@ -95,6 +114,9 @@ def check_payload(root, version=None):
         raise ValueError(f"WinCUPL files in the package: {vendor}")
     if (root / PATHS_ENTRY).read_text() != f"/{PREFIX}/bin\n":
         raise ValueError(f"/{PATHS_ENTRY} must name /{PREFIX}/bin")
+    for legacy in (LEGACY_PREFIX, LEGACY_PATHS_ENTRY):
+        if (root / legacy).exists():
+            raise ValueError(f"The package installs /{legacy}, the location before 3.0")
     # Every program must start (a missing library ends it with a signal).
     env = {"PATH": "/usr/bin:/bin", "HOME": str(root)}
     for tool in TOOLS:

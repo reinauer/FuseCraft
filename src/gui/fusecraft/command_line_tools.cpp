@@ -206,7 +206,9 @@ bool checksPackage() {
 #endif
 }
 
-QString packageRoot() { return QStringLiteral("/usr/local/lincupl"); }
+QString packageRoot() { return QStringLiteral("/usr/local/fusecraft"); }
+
+QString legacyPackageRoot() { return QStringLiteral("/usr/local/lincupl"); }
 
 PackageState packageState(const QString &root, const QString &version) {
     if (!pathExists(QDir(root).filePath(QStringLiteral("bin/cupl")))) return PackageState::NotInstalled;
@@ -215,12 +217,19 @@ PackageState packageState(const QString &root, const QString &version) {
     return PackageState::OtherVersion;
 }
 
+PackageState packageState(const QString &root, const QString &legacyRoot, const QString &version) {
+    const PackageState state = packageState(root, version);
+    if (state == PackageState::NotInstalled && pathExists(QDir(legacyRoot).filePath(QStringLiteral("bin/cupl"))))
+        return PackageState::OtherVersion;
+    return state;
+}
+
 QString packageDownloadUrl(const QString &version) {
     return QStringLiteral("https://github.com/reinauer/FuseCraft/releases/tag/v%1").arg(version);
 }
 
 void showPackageStatus(QWidget *parent) {
-    showPackageBox(parent, packageState(packageRoot(), appVersion()), false);
+    showPackageBox(parent, packageState(packageRoot(), legacyPackageRoot(), appVersion()), false);
 }
 
 QString installerPath() {
@@ -260,7 +269,7 @@ QStringList parseShellPath(const QString &output) {
 
 void offerAtStartup(QWidget *parent) {
     if (checksPackage()) {
-        const PackageState state = packageState(packageRoot(), appVersion());
+        const PackageState state = packageState(packageRoot(), legacyPackageRoot(), appVersion());
         const QSettings settings;
         if (state == PackageState::Current
             || (state == PackageState::NotInstalled && settings.value(QLatin1String(kNeverAsk), false).toBool())

@@ -8,9 +8,11 @@
 //
 // The sandboxed App Store app has no installer and may neither read files
 // nor run programs outside its container. It points to the command-line
-// package instead, which installs /usr/local/lincupl and an empty marker
-// file /usr/local/lincupl/version/<version>; whether a path exists is all
-// the sandbox lets the app learn, and all it needs.
+// package instead, which installs /usr/local/fusecraft and an empty marker
+// file /usr/local/fusecraft/version/<version>; whether a path exists is all
+// the sandbox lets the app learn, and all it needs.  Before 3.0 the package
+// installed /usr/local/lincupl; such an installation counts as another
+// version, so the app offers the update.
 
 #include <QString>
 #include <QStringList>
@@ -56,12 +58,19 @@ enum class PackageState {
 // offering an installer.
 bool checksPackage();
 
-// Where the package installs: /usr/local/lincupl.
+// Where the package installs: /usr/local/fusecraft.
 QString packageRoot();
+
+// Where the package installed before 3.0: /usr/local/lincupl.
+QString legacyPackageRoot();
 
 // The package's state under root compared with version, from file
 // existence alone.
 PackageState packageState(const QString &root, const QString &version);
+
+// As packageState(root, version), but a package found only under
+// legacyRoot, from before 3.0, is of another version.
+PackageState packageState(const QString &root, const QString &legacyRoot, const QString &version);
 
 // The release page with the package of this version.
 QString packageDownloadUrl(const QString &version);
