@@ -254,6 +254,10 @@ Buried registers have the device's ABEL-HDL node numbers:
 | GAL6001 | 26..33: the eight buried macrocells, which are alike | 25..32 |
 | MACH | without numbers, placed by the fitter | |
 
+On the MACH devices `.CLK` is the register's clock term (`.ck` in CUPL),
+which `machfitr` routes from the clock pin it names, with a number or
+without one; a pin that is no clock pin is the fitter's error.
+
 An input pin declared registered (`istype 'reg'`) on a device with
 input registers (P19R8R, P19L8R and the like) is read through its input
 register (`.dq` in CUPL), clocked by the device's input clock pin; one
@@ -545,10 +549,8 @@ counterpart:
   identifier;
 - the `virtual` device and devices the ABEL-HDL input does not support.
 
-The MACH devices are written but not proved: `jedcompare` cannot
-simulate their fuse maps, and where the clock is a pin without a number
-the ABEL-HDL input gives `machfitr` the clock pin instead of the `.CLK`
-term, so the fitter inputs differ too.
+On the MACH devices, whose fuse maps `jedcompare` cannot simulate, the
+`.abl` gives `machfitr` the same input as the design.
 
 An existing `.abl` file that `-za` did not write is left alone, with a
 warning; so is the source itself when the design is ABEL-HDL (`-za` is

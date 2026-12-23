@@ -265,16 +265,18 @@ def main():
     for reason, names in sorted(refusals.items()):
         print(f'refused ({len(names)}): {reason}: {", ".join(names[:6])}'
               + (' ...' if len(names) > 6 else ''))
+    # the MACH maps, which jedcompare cannot simulate, are proved through
+    # their fitter input: one that differs is a failure too
     for u in unverified:
         print('UNVERIFIED ' + u)
     for f in failures:
         print('FAIL ' + f)
     print(f"{counts['identical']} identical, {counts['equivalent']} proved equivalent, "
           f"{counts['sampled']} equal in 500 random sequences (no proof), "
-          f"{counts['unverified']} unverified (MACH: cannot be simulated, other fitter input), "
+          f"{counts['unverified']} unverified (cannot be simulated, other fitter input), "
           f"{counts['refused']} refused, {counts['skipped']} not compiled, "
           f'{len(failures)} failed')
-    return 1 if failures else 0
+    return 1 if failures or unverified else 0
 
 
 if __name__ == '__main__':
