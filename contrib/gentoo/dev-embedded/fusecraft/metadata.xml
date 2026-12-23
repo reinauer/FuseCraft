@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="project">
+		<email>gentoo@tk-webart.de</email>
+	</maintainer>
+	<use>
+		<flag name="doc">Build and install the documentation (requires dev-qt/qthelp)</flag>
+		<flag name="gui">Build the graphical user interface (requires QT6)</flag>
+	</use>
+	<upstream>
+		<remote-id type="github">reinauer/FuseCraft</remote-id>
+	</upstream>
+</pkgmetadata>
