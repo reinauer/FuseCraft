@@ -31,8 +31,22 @@ sudo emerge --deselect dev-embedded/lincupl
 sudo emerge -NDuv fusecraft
 ```
 
-The manifest of fusecraft-3.0.0 gets the checksum of the release tarball
-once v3.0.0 is tagged (`ebuild fusecraft-3.0.0.ebuild manifest`).
+`fusecraft-9999.ebuild` is the only ebuild of dev-embedded/fusecraft; each
+release is a symlink to it, named for the version, such as
+`fusecraft-3.0.0.ebuild`. A release builds from
+`fusecraft-v<version>-source.tar.gz`, the complete source archive that the
+release job attaches to the GitHub release (listed in its `SHA256SUMS`).
+Unlike GitHub's tag tarball it includes the `third_party/openmachxl`
+submodule, so no ebuild names a commit of its own. For a new release, add
+the symlink and record the archive's checksum once the release is published:
+
+```
+ln -s fusecraft-9999.ebuild fusecraft-X.Y.Z.ebuild
+ebuild fusecraft-X.Y.Z.ebuild manifest
+```
+
+The manifest of fusecraft-3.0.0 gets the checksum of its source archive once
+v3.0.0 is released.
 
 The package supports the following USE flags:
 

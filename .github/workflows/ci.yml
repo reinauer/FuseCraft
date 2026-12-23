@@ -822,7 +822,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      # Only the tags are needed, to find the release this one follows.
+      # The tags, to find the release this one follows, and the tagged tree
+      # for the source archive.
       - name: Fetch tags
         uses: actions/checkout@v7
         with:
@@ -842,6 +843,7 @@ jobs:
           `iverilog-v13_0-sources.tar.gz` contains complete timing simulator sources and build recipes.
           `yosys-0.71-sources.tar.gz` contains the unmodified synthesis tool sources and bundled dependency notices.
           `ghdl-6.1.0-sources.tar.gz` contains complete VHDL synthesis sources, adapters and build recipes.
+          `fusecraft-v*-source.tar.gz` is the complete source tree of this release, with the OpenMachXL submodule that GitHub's source archives lack.
           NOTICES
             if [[ -n "$previous" ]]; then
               echo
@@ -849,6 +851,28 @@ jobs:
             fi
           } > release-notes.md
           cat release-notes.md
+
+      # GitHub's tag tarball leaves out the third_party/openmachxl submodule
+      # (machfitr). This archive of the tagged tree includes it, so that a
+      # package can build a release from one download (contrib/gentoo does).
+      - name: Create complete source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          git submodule update --init --recursive
+          name="fusecraft-${GITHUB_REF_NAME}-source"
+          work="$(mktemp -d)"
+          git archive --format=tar --prefix="$name/" -o "$work/source.tar" HEAD
+          git submodule foreach --quiet --recursive \
+            "git archive --format=tar --prefix=\"$name/\$displaypath/\" -o \"$work/module-\$sha1.tar\" HEAD"
+          for module in "$work"/module-*.tar; do
+            tar --concatenate --file="$work/source.tar" "$module"
+          done
+          gzip -9n < "$work/source.tar" > "dist/$name.tar.gz"
+          rm -rf "$work"
+          tar -tzf "dist/$name.tar.gz" | grep -qx "$name/third_party/openmachxl/CMakeLists.txt"
+          tar -tzf "dist/$name.tar.gz" | grep -qx "$name/CMakeLists.txt"
 
       - name: Download binary archives
         uses: actions/download-artifact@v8
@@ -869,10 +893,11 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           archives=(dist/fusecraft-*.tar.gz dist/fusecraft-*.zip dist/fusecraft-*.dmg dist/fusecraft-*.pkg)
-          if [[ ${#archives[@]} -ne 4 ]]; then
-            echo "Expected Linux and Windows archives, the native Mac DMG and the Mac command-line package" >&2
+          if [[ ${#archives[@]} -ne 5 ]]; then
+            echo "Expected the source archive, Linux and Windows archives, the native Mac DMG and the Mac command-line package" >&2
             exit 1
           fi
+          test -s "dist/fusecraft-${GITHUB_REF_NAME}-source.tar.gz"
           test -s dist/Qt-source.md
           test -s dist/Qt-rebuild.zip
           test -s dist/appcast.xml
