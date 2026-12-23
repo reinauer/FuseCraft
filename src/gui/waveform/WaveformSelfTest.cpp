@@ -125,7 +125,7 @@ int runWaveformSelfTest() {
     {
         // In the self-test's settings directory, never in the user's.
         QSettings old(QSettings::IniFormat, QSettings::UserScope,
-                      QCoreApplication::organizationName(), QStringLiteral("linsim"));
+                      QStringLiteral("LinCUPL"), QStringLiteral("linsim"));
         st.check(QFileInfo(old.fileName()).absoluteFilePath().startsWith(QFileInfo(settingsDir).absoluteFilePath()),
                  QStringLiteral("The old LinSim settings of the self-test are isolated too"), old.fileName());
         if (!QFileInfo(old.fileName()).absoluteFilePath().startsWith(QFileInfo(settingsDir).absoluteFilePath()))

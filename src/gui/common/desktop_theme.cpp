@@ -27,7 +27,7 @@ QString settingsName() {
 }
 
 QString appearance() {
-    return QSettings(QStringLiteral("LinCUPL"), settingsName())
+    return QSettings(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("FuseCraft"), settingsName())
         .value(QStringLiteral("mode"), QStringLiteral("system")).toString();
 }
 
@@ -193,7 +193,7 @@ void DesktopTheme::addAppearanceMenu(QMenu *parent) {
         group->addAction(action);
         action->setChecked(action->data().toString() == appearance());
         QObject::connect(action, &QAction::triggered, menu, [action] {
-            QSettings(QStringLiteral("LinCUPL"), settingsName())
+            QSettings(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("FuseCraft"), settingsName())
                 .setValue(QStringLiteral("mode"), action->data());
             applyAppearance();
         });
