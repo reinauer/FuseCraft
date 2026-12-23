@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
-#include "../gui/lincupl/device_library.h"
-#include "../gui/lincupl/error_catalog.h"
-#include "../gui/lincupl/verilog_project.h"
+#include "../gui/fusecraft/device_library.h"
+#include "../gui/fusecraft/error_catalog.h"
+#include "../gui/fusecraft/verilog_project.h"
 #include "../gui/waveform/SimDocument.h"
 #include "../gui/common/timing_runner.h"
 #include "../gui/common/user_name.h"

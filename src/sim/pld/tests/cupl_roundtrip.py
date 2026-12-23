@@ -9,7 +9,7 @@ without terms that contain a signal and its complement, since those are
 never true and CUPL may drop them. Signatures are compared too when the
 writer could express them as PartNo text.
 
-Needs a CUPL compiler, such as lincupl's: set CUPL to the compiler and
+Needs a CUPL compiler, such as FuseCraft's: set CUPL to the compiler and
 LIBCUPL to cupl.dl.
 
 Usage: cupl_roundtrip.py [--count N] [--devices REGEX] [seed]

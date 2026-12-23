@@ -16,7 +16,7 @@ import type { LocalConnection } from "../src/webcupl/frontend/src/local_backend.
 test("local workspace adapter", { timeout: 45000 }, async (t) => {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const cmake = await readFile(join(root, "CMakeLists.txt"), "utf8");
-  const version = cmake.match(/project\(lincupl\s+VERSION\s+([0-9.]+)/)?.[1];
+  const version = cmake.match(/project\(fusecraft\s+VERSION\s+([0-9.]+)/)?.[1];
   assert.ok(version);
   const project = await mkdtemp(join(tmpdir(), "webcupl-backend-"));
   for (const name of ["counter.pld", "counter.si"])

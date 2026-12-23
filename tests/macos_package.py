@@ -27,7 +27,7 @@ def main():
     assert not source, f"programs that hold the source tree's path: {source}"
     with tempfile.TemporaryDirectory(prefix="FuseCraft packaged app ") as temporary:
         root = Path(temporary)
-        app = root / "Renamed LinCUPL.app"
+        app = root / "Renamed FuseCraft.app"
         subprocess.run(["ditto", str(args.app.resolve()), str(app)], check=True)
         bindir = app / "Contents/MacOS"
         env = dict(os.environ)
@@ -49,7 +49,7 @@ def main():
                 raise AssertionError(f"{tool}: {result.returncode}\n{result.stdout}\n{result.stderr}")
             return result.stdout
 
-        run("lincupl", "--quit-after", "100")
+        run("fusecraft", "--quit-after", "100")
         for tool in ("jedinspect", "jedcompare"):
             run(tool, "--help")
         (project / "test.pld").write_text(
@@ -59,7 +59,7 @@ def main():
         run("csim", "-l", "test")
         run("csim", "-fl", "test")
         # The waveform file opens in the application's waveform editor.
-        run("lincupl", "--quit-after", "500", "test.wo")
+        run("fusecraft", "--quit-after", "500", "test.wo")
         assert '"fuses"' in run("jedinspect", "--json", "test.jed")
         for part, pins in (("1502", 44), ("1504", 44), ("1508", 84)):
             (project / "test.pld").write_text(

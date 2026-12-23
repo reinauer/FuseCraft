@@ -7,7 +7,7 @@
 #include "../common/timing_runner.h"
 #include "../common/project_access.h"
 #include "../common/source_tree.h"
-#include "../lincupl/verilog_project.h"
+#include "../fusecraft/verilog_project.h"
 
 #include <QAction>
 #include <QApplication>

@@ -131,7 +131,7 @@ compile workflow does not run VHDL testbenches itself.
 
 The bundled GHDL also simulates, so a VHDL testbench runs without
 installing anything else. It is in `share/lincupl/ghdl/bin` of the Linux
-and Windows packages and in `LinCUPL.app/Contents/Resources/share/lincupl/ghdl/bin`
+and Windows packages and in `FuseCraft.app/Contents/Resources/share/lincupl/ghdl/bin`
 on macOS:
 
 ```sh

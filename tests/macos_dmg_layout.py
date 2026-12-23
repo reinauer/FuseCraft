@@ -41,7 +41,7 @@ def records(window=None, icons=None):
         entry(".", "icvp", plistlib.dumps(default_icons if icons is None else icons,
                                          fmt=plistlib.FMT_BINARY)),
         entry("Applications", "Iloc", struct.pack(">IIII", 530, 232, 0xffffffff, 0xffff0000)),
-        entry("LinCUPL.app", "Iloc", struct.pack(">IIII", 190, 232, 0xffffffff, 0xffff0000)),
+        entry("FuseCraft.app", "Iloc", struct.pack(">IIII", 190, 232, 0xffffffff, 0xffff0000)),
     ]
 
 
@@ -86,7 +86,7 @@ class LayoutTests(unittest.TestCase):
         for internal in (False, True):
             with self.subTest(internal=internal):
                 result = self.verify(store(records(), internal))
-                self.assertEqual(result["positions"]["LinCUPL.app"], (190, 232))
+                self.assertEqual(result["positions"]["FuseCraft.app"], (190, 232))
                 self.assertEqual(result["bounds"], (100, 348, 720, 508))
 
     def test_icon_only_store_is_not_a_saved_window(self):
@@ -124,7 +124,7 @@ class LayoutTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.verify(store(values))
         values = records()
-        values[-1] = entry("LinCUPL.app", "Iloc", struct.pack(">IIII", 100, 232, 0, 0))
+        values[-1] = entry("FuseCraft.app", "Iloc", struct.pack(">IIII", 100, 232, 0, 0))
         with self.assertRaisesRegex(ValueError, "Unexpected Finder position"):
             self.verify(store(values))
 

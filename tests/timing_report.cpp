@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "timing_report.h"
 #include "timing_widget.h"
-#include "../src/gui/lincupl/pin_diagram.h"
+#include "../src/gui/fusecraft/pin_diagram.h"
 #include "../src/gui/waveform/WaveformView.h"
 #include <QAbstractButton>
 

@@ -1,7 +1,7 @@
 # Windows binaries
 
 Extract the Windows x64 ZIP to a directory of your choice. Start
-`bin/lincupl.exe` for the editor and its waveform editor (**Run > Waveform Editor**).
+`bin/fusecraft.exe` for the editor and its waveform editor (**Run > Waveform Editor**).
 The command-line tools are in the same directory and run from PowerShell
 or Command Prompt. Keep the DLLs and plugin directories beside them.
 Run `bin/webcupl.exe C:\path\to\project` for the browser workspace.

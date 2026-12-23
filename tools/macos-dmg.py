@@ -72,7 +72,7 @@ def main():
         work = Path(temporary)
         stage = work / "stage"
         stage.mkdir()
-        run("ditto", app, stage / "LinCUPL.app")
+        run("ditto", app, stage / "FuseCraft.app")
         (stage / "Applications").symlink_to("/Applications")
         (stage / ".background").mkdir()
         shutil.copy2(ROOT / "packaging/macos/background.tiff", stage / ".background/background.tiff")
@@ -117,7 +117,7 @@ def main():
                     set icon size of opts to 96
                     set text size of opts to 13
                     set background picture of opts to backgroundFile
-                    set position of item "LinCUPL.app" of targetFolder to {190, 232}
+                    set position of item "FuseCraft.app" of targetFolder to {190, 232}
                     set position of item "Applications" of targetFolder to {530, 232}
                     update targetFolder
                     delay 2

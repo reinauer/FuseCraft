@@ -62,7 +62,7 @@ def stage_data(library, destination):
 def offline_manifest(destination):
     """Pin a complete static build, including its worker, to one content ID."""
     template = (root / 'src/webcupl/service-worker.js').read_text()
-    version = re.search(r'project\(lincupl\s+VERSION\s+([0-9.]+)',
+    version = re.search(r'project\(fusecraft\s+VERSION\s+([0-9.]+)',
                         (root / 'CMakeLists.txt').read_text()).group(1)
     index = destination / 'index.html'
     # Exclude our own previous marker so regeneration is reproducible.

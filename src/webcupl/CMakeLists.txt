@@ -46,8 +46,8 @@ add_executable(webcupl server.cpp "${CMAKE_CURRENT_BINARY_DIR}/web_assets.cpp"
     ../gui/common/timing_stimulus.cpp ../gui/common/timing_runner.cpp
     ../gui/common/vcd_document.cpp
     ../gui/common/project_write.cpp ../gui/common/user_name.cpp
-    ../gui/lincupl/error_catalog.cpp ../gui/lincupl/device_library.cpp
-    ../gui/lincupl/verilog_project.cpp ../shared/newdesign.c)
+    ../gui/fusecraft/error_catalog.cpp ../gui/fusecraft/device_library.cpp
+    ../gui/fusecraft/verilog_project.cpp ../shared/newdesign.c)
 # device_library.cpp reads pin roles with src/shared/newdesign.c
 target_include_directories(webcupl PRIVATE "${CMAKE_SOURCE_DIR}/src/shared")
 target_compile_features(webcupl PRIVATE cxx_std_17)

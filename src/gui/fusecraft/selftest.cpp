@@ -1014,7 +1014,7 @@ bool checkCommandLineTools() {
 #ifdef Q_OS_UNIX
     QTemporaryDir root;
     const QString home = root.filePath(QStringLiteral("home"));
-    const QString app = root.filePath(QStringLiteral("LinCUPL.app/Contents/MacOS"));
+    const QString app = root.filePath(QStringLiteral("FuseCraft.app/Contents/MacOS"));
     const QString other = root.filePath(QStringLiteral("other"));
     QDir().mkpath(app);
     QDir().mkpath(other);
@@ -1948,7 +1948,7 @@ int run() {
             QSettings s;
             const QVariant before = s.value(QStringLiteral("paths/deviceLibrary"));
             s.setValue(QStringLiteral("paths/deviceLibrary"),
-                       QStringLiteral("/Volumes/LinCUPL/LinCUPL.app/Contents/Resources/share/lincupl/lincupl.dl"));
+                       QStringLiteral("/Volumes/LinCUPL/FuseCraft.app/Contents/Resources/share/lincupl/lincupl.dl"));
             const QString active = ToolPaths::activeDeviceLibrary();
             allOk &= check(QFileInfo(active).fileName() == QStringLiteral("lincupl.dl") &&
                                s.value(QStringLiteral("paths/deviceLibrary")).toString() == QStringLiteral("default") &&
@@ -3313,10 +3313,10 @@ int run() {
     allOk &= check(runWaveformSelfTest() == 0, "Waveform editor self-test passes");
 
     if (allOk) {
-        std::fprintf(stdout, "=== lincupl --self-test PASSED ===\n");
+        std::fprintf(stdout, "=== fusecraft --self-test PASSED ===\n");
         return 0;
     }
-    std::fprintf(stderr, "=== lincupl --self-test FAILED ===\n");
+    std::fprintf(stderr, "=== fusecraft --self-test FAILED ===\n");
     return 1;
 }
 

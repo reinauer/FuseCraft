@@ -1,5 +1,5 @@
 #include "cupl_highlighter.h"
-#include "../lincupl/verilog_project.h"
+#include "../fusecraft/verilog_project.h"
 
 #include <QEvent>
 #include <QFileInfo>

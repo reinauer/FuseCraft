@@ -25,7 +25,7 @@ test(
     const root = fileURLToPath(new URL("../", import.meta.url));
     const version = (
       await readFile(join(root, "CMakeLists.txt"), "utf8")
-    ).match(/project\(lincupl\s+VERSION\s+([0-9.]+)/)?.[1];
+    ).match(/project\(fusecraft\s+VERSION\s+([0-9.]+)/)?.[1];
     assert.ok(version);
     const directory = await mkdtemp(join(tmpdir(), "webcupl-artifacts-"));
     for (const stem of ["counter", "gates"])

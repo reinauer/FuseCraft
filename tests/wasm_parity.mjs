@@ -792,7 +792,7 @@ async function compareParity() {
 
 try {
   const cmake = await readFile(join(root, "CMakeLists.txt"), "utf8");
-  const version = cmake.match(/project\(lincupl\s+VERSION\s+([0-9.]+)/)?.[1];
+  const version = cmake.match(/project\(fusecraft\s+VERSION\s+([0-9.]+)/)?.[1];
   assert.ok(version, "Overall FuseCraft version is missing");
   for (const tool of ["cupl", "csim", "jedcompare"]) {
     const pair = await runPair(tool, ["--version"], []);
