@@ -754,21 +754,33 @@ jobs:
             spctl --assess --type install --verbose=2 dist/fusecraft-*-macos-cli.pkg
           fi
           # The marker of an earlier version goes; the current one stays.
-          sudo mkdir -p /usr/local/lincupl/version
-          sudo touch /usr/local/lincupl/version/0.0.1
+          sudo mkdir -p /usr/local/fusecraft/version
+          sudo touch /usr/local/fusecraft/version/0.0.1
+          # A package from before 3.0 (/usr/local/lincupl, /etc/paths.d/lincupl)
+          # is removed; another entry in /etc/paths.d stays.
+          sudo mkdir -p /usr/local/lincupl/bin /usr/local/lincupl/version
+          sudo touch /usr/local/lincupl/bin/cupl /usr/local/lincupl/version/2.1.0
+          sudo chmod +x /usr/local/lincupl/bin/cupl
+          echo /usr/local/lincupl/bin | sudo tee /etc/paths.d/lincupl > /dev/null
+          echo /usr/local/fusecraft-ci-keep | sudo tee /etc/paths.d/fusecraft-ci-keep > /dev/null
           sudo installer -pkg dist/fusecraft-*-macos-cli.pkg -target /
           version="$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/macos/CMakeCache.txt)"
-          test "$(ls /usr/local/lincupl/version)" = "$version"
-          test "$(zsh -l -c 'command -v cupl')" = /usr/local/lincupl/bin/cupl
+          test "$(ls /usr/local/fusecraft/version)" = "$version"
+          test ! -e /usr/local/lincupl
+          test ! -e /etc/paths.d/lincupl
+          test -f /etc/paths.d/fusecraft-ci-keep
+          sudo rm -f /etc/paths.d/fusecraft-ci-keep
+          test "$(cat /etc/paths.d/fusecraft)" = /usr/local/fusecraft/bin
+          test "$(zsh -l -c 'command -v cupl')" = /usr/local/fusecraft/bin/cupl
           work="$(mktemp -d)"
           cp doc/help/examples/gates.pld "$work/"
           (cd "$work" && zsh -l -c 'cupl -j gates.pld')
           test -s "$work/Gates.jed"
-          python3 tools/build_ghdl_native.py --test-prefix /usr/local/lincupl/share/fusecraft/ghdl
-          python3 tests/vhdl_input.py --bin /usr/local/lincupl/bin \
-            --library /usr/local/lincupl/share/fusecraft/fusecraft.dl \
-            --ghdl /usr/local/lincupl/share/fusecraft/ghdl/bin/ghdl \
-            --yosys /usr/local/lincupl/share/fusecraft/yosys/bin/yosys
+          python3 tools/build_ghdl_native.py --test-prefix /usr/local/fusecraft/share/fusecraft/ghdl
+          python3 tests/vhdl_input.py --bin /usr/local/fusecraft/bin \
+            --library /usr/local/fusecraft/share/fusecraft/fusecraft.dl \
+            --ghdl /usr/local/fusecraft/share/fusecraft/ghdl/bin/ghdl \
+            --yosys /usr/local/fusecraft/share/fusecraft/yosys/bin/yosys
 
       - name: Upload native application disk image
         uses: actions/upload-artifact@v7

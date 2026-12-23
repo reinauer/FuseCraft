@@ -208,15 +208,22 @@ Releases also include `fusecraft-<version>-macos-cli.pkg`, an installer package
 with the command-line programs only: `cupl`, `csim`, `cbld`, `backpin`, `cfitr`,
 the fitters and the JEDEC tools, for Apple Silicon and Intel, macOS 13 or
 later. They need no Qt. The package installs them with the device library and
-the documentation under `/usr/local/lincupl`, and adds `/usr/local/lincupl/bin`
-to the PATH of new Terminal sessions through `/etc/paths.d/lincupl`.
+the documentation under `/usr/local/fusecraft`, and adds `/usr/local/fusecraft/bin`
+to the PATH of new Terminal sessions through `/etc/paths.d/fusecraft`.
+Packages before 3.0 (LinCUPL) used `/usr/local/lincupl` and
+`/etc/paths.d/lincupl`; since the macOS Installer does not delete the files of
+an earlier version, the preinstall script removes them when they are laid out
+as that package left them (with its `version` folder and `bin/cupl`, and a
+PATH entry naming `/usr/local/lincupl/bin`).
 
-The package also installs an empty file `/usr/local/lincupl/version/<version>`,
+The package also installs an empty file `/usr/local/fusecraft/version/<version>`,
 and its preinstall script removes the marker of an earlier version. The App
 Store edition cannot install the commands itself, and its sandbox lets it
 neither read files there nor run the programs, but it may test whether a path
-exists. At launch it checks for `/usr/local/lincupl/bin/cupl` and the marker
-of its own version. When the package is missing, or is of another version, it
+exists. At launch it checks for `/usr/local/fusecraft/bin/cupl` and the marker
+of its own version; a package found only in `/usr/local/lincupl` is from
+before 3.0 and counts as another version. When the package is missing, or is
+of another version, it
 offers **Open Download Page** (the GitHub release of its version), **Not Now**
 and **Don't Ask Again**; for another version that choice lasts until the app
 version changes. **FuseCraft > Command-Line Tools...** shows the state at any
@@ -236,10 +243,11 @@ ad-hoc signed and the package is unsigned. For distribution, set
 `FUSECRAFT_INSTALLER_IDENTITY` (Developer ID Installer, for the package) and
 `FUSECRAFT_NOTARY_PROFILE`; the package is then signed, notarized and stapled.
 
-To remove an installed package:
+To remove an installed package (the last two paths are those of packages
+before 3.0):
 
 ```sh
-sudo rm -rf /usr/local/lincupl /etc/paths.d/lincupl
+sudo rm -rf /usr/local/fusecraft /etc/paths.d/fusecraft /usr/local/lincupl /etc/paths.d/lincupl
 sudo pkgutil --forget org.lincupl.cli
 ```
 

@@ -1043,9 +1043,25 @@ bool checkCommandLineTools() {
                 "Any executable cupl on PATH counts");
 
     using CommandLineTools::PackageState;
-    const QString package = root.filePath(QStringLiteral("usr/local/lincupl"));
+    const QString package = root.filePath(QStringLiteral("usr/local/fusecraft"));
+    const QString legacy = root.filePath(QStringLiteral("usr/local/lincupl"));
+    ok &= check(CommandLineTools::packageRoot() == QStringLiteral("/usr/local/fusecraft") &&
+                    CommandLineTools::legacyPackageRoot() == QStringLiteral("/usr/local/lincupl"),
+                "The package installs under /usr/local/fusecraft, before 3.0 /usr/local/lincupl");
     ok &= check(CommandLineTools::packageState(package, QStringLiteral("2.1.0")) == PackageState::NotInstalled,
                 "No package installed");
+    ok &= check(CommandLineTools::packageState(package, legacy, QStringLiteral("3.0.0")) == PackageState::NotInstalled,
+                "No package installed, also not before 3.0");
+    // A package from before 3.0 under /usr/local/lincupl, even one with the
+    // marker of this version, is outdated: the update is offered.
+    QDir().mkpath(QDir(legacy).filePath(QStringLiteral("bin")));
+    QDir().mkpath(QDir(legacy).filePath(QStringLiteral("version")));
+    QFile::copy(program.fileName(), QDir(legacy).filePath(QStringLiteral("bin/cupl")));
+    QFile legacyMarker(QDir(legacy).filePath(QStringLiteral("version/3.0.0")));
+    ok &= check(legacyMarker.open(QIODevice::WriteOnly), "Write a version marker under /usr/local/lincupl");
+    legacyMarker.close();
+    ok &= check(CommandLineTools::packageState(package, legacy, QStringLiteral("3.0.0")) == PackageState::OtherVersion,
+                "A package under /usr/local/lincupl is of another version");
     QDir().mkpath(QDir(package).filePath(QStringLiteral("bin")));
     QFile::copy(program.fileName(), QDir(package).filePath(QStringLiteral("bin/cupl")));
     ok &= check(CommandLineTools::packageState(package, QStringLiteral("2.1.0")) == PackageState::OtherVersion,
@@ -1058,6 +1074,10 @@ bool checkCommandLineTools() {
                 "The package of another version");
     ok &= check(CommandLineTools::packageState(package, QStringLiteral("2.0.0")) == PackageState::Current,
                 "The package of this version");
+    ok &= check(CommandLineTools::packageState(package, legacy, QStringLiteral("2.0.0")) == PackageState::Current,
+                "The package of this version, with an old one left under /usr/local/lincupl");
+    ok &= check(CommandLineTools::packageState(package, legacy, QStringLiteral("3.0.0")) == PackageState::OtherVersion,
+                "The package of another version, whatever /usr/local/lincupl holds");
     ok &= check(CommandLineTools::packageDownloadUrl(QStringLiteral("2.0.0"))
                     == QStringLiteral("https://github.com/reinauer/FuseCraft/releases/tag/v2.0.0"),
                 "Download page of the matching release");
