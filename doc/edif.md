@@ -176,7 +176,7 @@ and rejection of invalid routing. These are logical checks, not hardware
 timing measurements.
 
 Use `csim -fl design` with `design.jed` and `design.si` to simulate the
-fitted result without an ABS file. LinSim exposes the same mode through
+fitted result without an ABS file. LinCUPL's waveform editor exposes the same mode through
 **Simulator > Simulate JEDEC Fuse Map**. `jedcompare` checks combinational
 maps using that decoder. Use `--sequential` for register state, physical
 output feedback and explicit or symbolic preloads. See

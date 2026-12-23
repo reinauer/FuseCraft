@@ -156,7 +156,7 @@ the design and of its packages in a value change dump:
 ghdl --elab-run --std=08 counter_tb --stop-time=1us --vcd=counter_tb.vcd
 ```
 
-LinSIM (**File > Import VCD Recording**), the LinCUPL timing view
+LinCUPL's waveform editor (**File > Import VCD Recording**), its timing view
 (**Open VCD…**) and GTKWave open the file. Its scopes are the entity,
 instance and block labels, `label(i)` for each `for ... generate`
 iteration, and one scope per package. The time unit is the simulation's

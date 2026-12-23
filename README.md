@@ -34,9 +34,12 @@ device inspector:
 
 ![LinCUPL editing a GAL22V10 counter in dark mode](doc/images/lincupl.png)
 
-`linsim` showing the counter's simulated waveforms and test-vector results:
+The waveform editor of `lincupl` (Run > Waveform Editor, F12) showing the
+counter's simulated waveforms and test-vector results (the screenshot is
+from before the waveform editor became part of `lincupl`; its window
+title and toolbar differ slightly now):
 
-![LinSIM showing the counter waveforms in dark mode](doc/images/linsim.png)
+![The waveform editor showing the counter waveforms in dark mode](doc/images/linsim.png)
 
 WebCUPL brings source editing, compilation, simulation and waveform
 inspection into a browser workspace. Run the native `webcupl` launcher
@@ -66,8 +69,7 @@ and [static hosting setup](doc/webcupl-hosting.md).
 | `cbld` | Lists the devices of a device library (`.dl`) and builds libraries |
 | `backpin` | Writes the pins a fitter chose back into the `.pld` file |
 | `cfitr` | Helper that runs an external fitter and records its exit status |
-| `lincupl` | IDE: editor, compile and simulate, device browser, help (Qt 6) |
-| `linsim` | Waveform viewer and test-vector editor for `.si`/`.wo` files (Qt 6) |
+| `lincupl` | IDE: editor, compile and simulate, device browser, waveform viewer and test-vector editor for `.si`/`.wo`/`.vcd` files, help (Qt 6) |
 
 ## Building
 
@@ -272,8 +274,11 @@ printf 'name=gates\ndevice=g22v10\nlanguage=vhdl\ninput=*;a;0\ninput=*;b;0\noutp
 cupl --new-design gates.spec --output-dir .   # writes gates.vhd and gates.pins
 ```
 
-**GUI.** Open designs with `lincupl [file.pld …]` and test vectors or
-waveforms with `linsim [file.si | file.wo …]`. The help pages (Help >
+**GUI.** Open designs with `lincupl [file.pld …]`; a `.wo` file given to
+`lincupl` opens in its waveform editor, and **Run > Waveform Editor** (F12)
+or **File > Open Waveforms** show the test vectors of a `.si` file as
+waveforms. (The waveform editor was the separate program `linsim` before;
+its settings are taken over the first time `lincupl` starts.) The help pages (Help >
 Contents) describe the CUPL language, the simulator, the devices and every
 option. Their sources are in `doc/help`.
 
@@ -290,7 +295,7 @@ src/lc4k/      ispMACH 4000 device tables and the configuration text of jedinspe
 src/tools/     cbld, backpin, cfitr
 src/jed2svf/   jed2svf: SVF and XSVF programming files, and their playback
 src/shared/    code used by several programs (library files, paths, checksums)
-src/gui/       lincupl, linsim and their shared code
+src/gui/       lincupl, its waveform editor (src/gui/waveform) and their shared code
 doc/help/      help pages and the example designs they show
 third_party/espresso/  Berkeley Espresso 2.5.1 (minimization level -m4)
 third_party/openmachxl/  OpenMACHXL, for machfitr (git submodule)
@@ -325,8 +330,8 @@ for the LC4032, LC4064 and LC4128 dies, from the fuse maps of RE4k, which
 is under the MIT license (`third_party/re4k/LICENSE-MIT.txt`).
 Installations and packages carry these notices in `share/lincupl/licenses`
 (also in `licenses` at the top of the Linux and Windows archives; the Mac
-app in `Contents/Resources`), and the About dialogs of LinCUPL and
-LinSim list every third-party component of the build, with links to its
+app in `Contents/Resources`), and the About dialog of LinCUPL lists
+every third-party component of the build, with links to its
 license and, for the bundled Yosys, Icarus Verilog and GHDL, to its source.
 The device libraries and example designs
 from the download are not covered by this license. They stay under their

@@ -1,10 +1,13 @@
 # Native macOS application
 
-The macOS package contains the Qt LinCUPL desktop application, its LinSIM
-companion and command-line tools, device descriptions and offline help.
+The macOS package contains the Qt LinCUPL desktop application with its
+waveform editor, the command-line tools, device descriptions and offline help.
 It does not require Homebrew, Qt or other development tools on the user's
-machine. Drag LinCUPL into Applications and open it from Finder. LinSIM
-can be launched from LinCUPL's simulator action.
+machine. Drag LinCUPL into Applications and open it from Finder. The
+waveform editor opens from **Run > Waveform Editor** (F12), and LinCUPL
+opens `.pld`, `.si`, `.so`, `.wo` and the other design files from Finder;
+a `.wo` file opens in the waveform editor. (Earlier versions had a separate
+`linsim` program; its settings are taken over the first time LinCUPL starts.)
 
 ## Release baseline
 
@@ -181,10 +184,11 @@ Move the app to its permanent location first. To install from Terminal, run:
 ```
 
 This creates links in `~/.local/bin` for `cupl`, `csim`, the fitters, JEDEC tools,
-and the `lincupl` and `linsim` applications. Pass another directory as the sole
+and the `lincupl` application. Pass another directory as the sole
 argument to install there. The installer checks all destinations first, leaves
 existing files and unrelated links untouched, and accepts links that already
-point to this app. It does not use `sudo` or change shell configuration.
+point to this app. A `linsim` link an earlier version made to this app is
+removed. It does not use `sudo` or change shell configuration.
 
 If the directory is not on PATH, add it in your shell configuration; for the
 default directory, use:
@@ -349,7 +353,7 @@ spaces, removes development-library environment overrides and restricts PATH
 to system tools. It launches both GUI executables, compiles and simulates a
 design, checks JEDEC decoding and runs all three ATF150x fitters. Testing the
 Intel slice on Apple Silicon requires Rosetta. Release testing should also
-exercise Finder document opening, Help and the LinSIM action on macOS 13
+exercise Finder document opening, Help and the waveform editor on macOS 13
 and the current OS, using a clean user account without development tools.
 
 Run `python3 tests/macos_signing.py` to check build-number, identity and profile
@@ -385,8 +389,8 @@ The first run uses a native folder picker; choose the exact test folder requeste
 by the script. It then checks compilation with includes, simulation, nested
 ATF1502 fitting, waveform export and a fresh launch using the saved bookmark.
 The script then opens another test document through the normal macOS file-open
-event, without a folder picker. The IDE and its LinSIM child must atomically save
-that file while neighboring files remain inaccessible. A fresh IDE launch checks
+event, without a folder picker. The IDE and its waveform editor must atomically
+save that file while neighboring files remain inaccessible. A fresh IDE launch checks
 that its file bookmark persists. Use `--file-only` to run just these document
 checks. They run separately because child processes inherit the parent's existing
 folder grants; passing a narrower bookmark cannot remove access already inherited.

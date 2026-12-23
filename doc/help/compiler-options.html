@@ -251,7 +251,7 @@ file, and XNF needs an external program (see <a href="#z"><tt>-zx</tt></a>),
 so they are left out.  Its <i>Device In File</i> and <i>Library</i>
 settings are <b>Options &gt; Devices</b> and <b>Options &gt; Environment
 &amp; Tool Paths</b> in LinCUPL, and <i>View Simulation Results</i> is
-<i>Open LinSim after simulating</i> in the simulator options.  There is no
+<i>Show the waveforms after simulating</i> in the simulator options.  There is no
 box for <tt>-q</tt>, whose message form the Diagnostics list cannot place
 on a line, nor for <tt>-w</tt> and <tt>-zq</tt>, which do the same as
 <tt>-s</tt> and <tt>-j</tt>.</p>
@@ -278,7 +278,7 @@ File</i> (<tt>-i</tt>) <i>HL file</i>, and <i>Run CSIM Simulation</i> or
 <tr><td>Write the simulation listing and waveform file (.so, .wo)</td><td><tt>-l</tt> (on by default; csim's <tt>-w</tt> does the same)</td></tr>
 <tr><td>Add the test vectors to the JEDEC file</td><td><tt>-j</tt>; not for the virtual device</td></tr>
 <tr><td>JEDEC file named after the design file</td><td><tt>-n</tt>; set it like the compiler box of the same name, so that csim finds the JEDEC file cupl wrote</td></tr>
-<tr><td>Open LinSim after simulating</td><td>opens <a href="sim-linsim.html">LinSim</a> after a successful simulation</td></tr>
+<tr><td>Show the waveforms after simulating</td><td>opens the waveform file in the <a href="sim-waveform-editor.html">waveform editor</a> after a successful simulation</td></tr>
 </table>
 <p>csim always prints the vectors in the build log, so its <tt>-v</tt>
 changes nothing; the former boxes <i>Generate Simulation Listing File</i>

@@ -10,7 +10,7 @@ workers and keeps project data in the browser.
 
 Building requires Qt 6 Core, Network and Gui, Node.js 22.12 or newer, npm,
 and the normal LinCUPL build dependencies. Qt Gui supplies the color type
-used by LinSIM's shared waveform document; the service uses QCoreApplication
+used by the desktop waveform editor's shared waveform document; the service uses QCoreApplication
 and does not open a Qt window. Frontend dependencies are pinned in the
 npm lockfile. Node.js is only used during the build.
 
@@ -76,7 +76,7 @@ external fitter required by a selected device.
   32 bits remain source edits; opening them never rewrites the file.
 - Diagnostics use the desktop application's parser. Clicking a diagnostic
   opens its source location. Compiler output remains available separately.
-- Waveforms use LinSIM's `SimDocument`, including bus values and mismatch
+- Waveforms use the desktop waveform editor's `SimDocument`, including bus values and mismatch
   records. The viewer supports zoom, scrolling and a vector cursor. The
   horizontal scale is vector steps, not propagation timing. **Open VCD**
   opens a separate recording with timestamps, two measurement cursors and

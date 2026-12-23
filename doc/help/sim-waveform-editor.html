@@ -2,18 +2,27 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>LinSim</title>
+<title>The waveform editor</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <p class="nav"><a href="index.html">Help</a> &gt; <a href="sim-overview.html">Simulation</a></p>
-<h1>LinSim</h1>
+<h1>The waveform editor</h1>
 
-<p>LinSim shows the test vectors of a <tt>.si</tt> file as waveforms, lets
-you draw and change them, and runs the simulator.  Start it from
-LinCUPL with <b>Run &gt; Launch Waveform Simulator</b> (<kbd>F12</kbd>),
-which opens the vectors of the current design, or on its own with a
-<tt>.si</tt> or <tt>.wo</tt> file.</p>
+<p>The waveform editor of LinCUPL shows the test vectors of a <tt>.si</tt>
+file as waveforms, lets you draw and change them, and runs the simulator.
+<b>Run &gt; Waveform Editor</b> (<kbd>F12</kbd>) opens the waveform file
+(<tt>.wo</tt>) of the current design, or its <tt>.si</tt> file before the
+first simulation; <b>File &gt; Open Waveforms</b> opens any <tt>.si</tt>,
+<tt>.wo</tt> or <tt>.vcd</tt> file.  A <tt>.wo</tt> file opened in any other
+way (<b>File &gt; Open</b>, the project files, the command line, the
+Finder or the file manager) opens here too, and with <i>Show the waveforms
+after simulating</i> in <a href="compiler-options.html#simdialog">Options
+&gt; Simulator Options</a> every successful simulation brings the waveforms
+up to date.</p>
+<p>The waveform editor was the separate program LinSim in earlier
+versions.  The first time LinCUPL starts it takes over LinSim's view,
+colour, printing and simulator settings, and leaves them in place.</p>
 
 <h2 id="window">The window</h2>
 <p>Each document has a window of its own with four tabs, also reached
@@ -28,12 +37,15 @@ clock limits.</li>
 <li><b>Simulation Source (.SI)</b> (<kbd>Alt+3</kbd>): the text of the
 <tt>.si</tt> file.  Edits here are taken over into the waveforms.</li>
 </ul>
-<p>The simulation console below the tabs shows the commands LinSim runs
+<p>The simulation console below the tabs shows the commands the editor runs
 and their output, with the messages in a list of their own.
 <b>View &gt; Signal Definitions</b> shows the declaration of the selected
 signal.  <b>File &gt; New Window</b> opens an empty window; the
-<b>Window</b> menu lists all open windows and can cascade or tile them,
-and <b>Open LinCUPL IDE</b> opens the design in LinCUPL.</p>
+<b>Window</b> menu lists all open waveform windows and can cascade or tile
+them, and <b>Open Design in Editor</b> shows the design in the main window,
+whose <b>Window</b> menu lists the waveform windows in turn.  Closing the
+main window closes the waveform windows too, each asking to save its
+changes.</p>
 
 <h2 id="editing">Editing vectors</h2>
 <ul>
@@ -120,7 +132,7 @@ outputs drive pins, so P vectors load those as on the other devices
 (an active asynchronous reset or preset still shows at their outputs).
 The resulting <tt>.vcd</tt> recording opens automatically under
 <b>Waveforms</b>. The command is available in LinCUPL's <b>Run</b> menu,
-LinSim's <b>Simulator</b> menu and WebCUPL's <b>Timing</b> tab. Desktop
+the waveform editor's <b>Simulator</b> menu and WebCUPL's <b>Timing</b> tab. Desktop
 packages include Icarus; a development build can also use an installed
 <tt>iverilog</tt> and <tt>vvp</tt>. WebCUPL runs the compiler, fitter and
 simulator locally in the browser.</p>
@@ -149,7 +161,7 @@ simulation. A failed or cancelled tool run keeps the previous recording.</p>
 with the line ends (CR LF or LF) of the file it was opened from;
 a document opened from a <tt>.wo</tt> file is saved as the <tt>.si</tt>
 of the same name.  <b>Save All</b> (<kbd>Ctrl+Alt+S</kbd>) saves every
-open window.  <b>Export Waveform PNG / PDF</b> and <b>Print</b> write the
+open waveform window.  <b>Export Waveform PNG / PDF</b> and <b>Print</b> write the
 waveforms; <b>Print Colors</b> chooses between the screen colours and black
 and white.  The <b>View</b> menu sets zoom, row height, the grid and its
 size, wide signal rows and the colours.</p>

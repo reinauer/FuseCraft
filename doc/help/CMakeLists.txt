@@ -1,4 +1,4 @@
-# Help pages of LinCUPL and LinSim.
+# Help pages of LinCUPL.
 #
 # The pages, their stylesheet and the Qt Help project (lincupl.qhp: table of
 # contents, index keywords, file list) are copied to

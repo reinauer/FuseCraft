@@ -14,7 +14,7 @@
                         <section title="A first design" ref="getting-started.html#first-design"/>
                         <section title="Compiling" ref="getting-started.html#compile"/>
                         <section title="Simulating" ref="getting-started.html#simulate"/>
-                        <section title="Waveforms" ref="getting-started.html#linsim"/>
+                        <section title="Waveforms" ref="getting-started.html#waveforms"/>
                         <section title="New Project" ref="getting-started.html#new-project"/>
                         <section title="New Project from JED/POF" ref="getting-started.html#from-fuse-map"/>
                         <section title="Export Fuse Map As" ref="getting-started.html#export-fuse-map"/>
@@ -148,10 +148,10 @@
                     </section>
                     <section title="Simulator directives" ref="sim-directives.html"/>
                     <section title="The simulation listing (.so)" ref="sim-listing.html"/>
-                    <section title="LinSim" ref="sim-linsim.html">
-                        <section title="Editing vectors" ref="sim-linsim.html#editing"/>
-                        <section title="Find" ref="sim-linsim.html#find"/>
-                        <section title="Simulating" ref="sim-linsim.html#simulate"/>
+                    <section title="The waveform editor" ref="sim-waveform-editor.html">
+                        <section title="Editing vectors" ref="sim-waveform-editor.html#editing"/>
+                        <section title="Find" ref="sim-waveform-editor.html#find"/>
+                        <section title="Simulating" ref="sim-waveform-editor.html#simulate"/>
                     </section>
                 </section>
             </section>
@@ -271,8 +271,9 @@
             <keyword name="C (clock)" ref="sim-language.html#vectors"/>
             <keyword name="P (preload)" ref="sim-language.html#preload"/>
             <keyword name="csim" ref="sim-overview.html#csim"/>
-            <keyword name="LinSim" ref="sim-linsim.html"/>
-            <keyword name="Assign Simulator Results" ref="sim-linsim.html#assign"/>
+            <keyword name="Waveform editor" ref="sim-waveform-editor.html"/>
+            <keyword name="LinSim" ref="sim-waveform-editor.html"/>
+            <keyword name="Assign Simulator Results" ref="sim-waveform-editor.html#assign"/>
             <keyword name="test vectors" ref="sim-language.html"/>
             <keyword name="simulation listing" ref="sim-listing.html"/>
             <keyword name="expected value" ref="sim-listing.html#errors"/>
