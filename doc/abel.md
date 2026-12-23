@@ -217,7 +217,10 @@ statement, as a CUPL design would (`LC4256V-75T100I` becomes
 
 On the PLDs every pin needs a number. On the ATF150x a pin without a
 number is placed by the fitter, and a registered `node` becomes a buried
-macrocell (`PINNODE`).
+macrocell (`PINNODE`). A combinational `node` without a number is
+collapsed into the equations that read it, unless it is declared
+`istype 'keep'`: on the devices with a fitter it then stays a node
+(`PINNODE`) that the fitter places.
 
 On the GAL22V10, nodes 25 and 26 (29 and 30 in PLCC) are the global
 asynchronous reset and synchronous preset terms: `reset node 25;` with
@@ -498,14 +501,20 @@ equivalent.  The source is written after minimization, so it holds the
 minimized product terms, not the original expressions: tables, state
 machines and macros are already expanded.  On the fitted devices it is
 written before the fitter runs; a pin the design left unnumbered stays
-unnumbered.
+unnumbered.  For a fitter that reads XORs ([XOR form](pla-xor.md)) the
+equations are those of the XOR form: where the compiler then fits the
+design multiplied out as well and keeps that, the `.abl` may keep the
+XOR form instead, when its XORs of many sums are too large to multiply
+out; with `LINCUPL_PLA_XOR=on` both keep the XOR form.
 
 The device keeps its CUPL name in lower case (`device 'g22v10';`),
 which the ABEL-HDL input takes as that device.  Each pin and node is
 declared with its number and attributes: a registered output is
 `istype 'reg,invert'` when it was declared active low, else
 `'reg,buffer'`, so that the ABEL-HDL input chooses the macrocell polarity
-the compiler chose; outputs are `'com'`.  The buried registers of the
+the compiler chose; outputs are `'com'`, and combinational nodes without
+a number `'com,keep'`, so that they stay nodes as the `PINNODE`s of the
+design did.  The buried registers of the
 ATV750 and ATV2500 get their ABEL-HDL numbers (see Devices).  A CUPL name
 that is an ABEL-HDL keyword gets a `_` appended.
 
@@ -567,6 +576,7 @@ module from a fuse map (see [the JEDEC tools](jed-tools.md)).
   statement, which is ignored when the module is compiled by itself,
   `in` as a name, `.ck` for `.clk`, a lone `;` among the declarations,
   and declarations of set names such as `[a3..a0] pin 2..5;`.
-* `'xor'`, `'keep'`, `'collapse'`, `'retain'`, `'pos'`, `'neg'` and
-  `'dc'` do not change the logic; the CUPL minimizer chooses the
-  implementation.
+* `'xor'`, `'collapse'`, `'retain'`, `'pos'`, `'neg'` and `'dc'` do
+  not change the logic; the CUPL minimizer chooses the implementation.
+  `'keep'` only keeps a combinational node without a number from being
+  collapsed (see Devices).

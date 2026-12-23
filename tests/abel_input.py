@@ -1327,6 +1327,43 @@ def check_carry(cupl, library, root):
     return failures
 
 
+def check_keep(cupl, library, root):
+    """A node without a number declared 'keep' stays a node where a fitter
+    places nodes, as cupl -za writes the PINNODEs of a CUPL design; without
+    'keep', or on a device without a fitter, it is collapsed into its users.
+    Returns the failures."""
+    failures = 0
+    work = root / 'keep'
+    work.mkdir()
+    text = """module k
+a, b, c, d pin;
+n node istype 'com,keep';
+m node istype 'com';
+y pin istype 'com';
+equations
+n = a $ b $ c;
+m = n & d;
+y = m # !n & !d;
+end
+"""
+    pal = text.replace('a, b, c, d pin;', 'a, b, c, d pin 1, 2, 3, 4;').replace('y pin', 'y pin 19')
+    for name, device, abel, want in [
+            ('fitted', 'f1504plcc84', text, ['PINNODE = n;']),
+            ('mach', 'mach111', text, ['PINNODE = n;']),
+            ('pal', 'g16v8', pal, [])]:
+        (work / f'{name}.abl').write_text(abel)
+        rc, out = run([cupl, '-j', '-u', library, device, f'{name}.abl'], work)
+        synth = work / f'{name}.synth'
+        nodes = [l.strip() for l in (synth.read_text() if synth.exists() else '').splitlines()
+                 if l.startswith('PINNODE')]
+        if rc != 0 or nodes != want:
+            print(f'keep {name}: nodes {nodes}, not {want}\n{out[-2000:]}')
+            failures += 1
+        else:
+            print(f'keep {name}: {len(nodes)} kept nodes')
+    return failures
+
+
 def check_pin_read(cupl, library, root):
     """x.PIN of a combinational output reads the pin, which follows what
     drives it from outside while the output is disabled, not the sum;
@@ -1414,6 +1451,7 @@ def main():
         failures += check_fuses(cupl, library, root)
         failures += check_order(cupl, library, root)
         failures += check_carry(cupl, library, root)
+        failures += check_keep(cupl, library, root)
         failures += check_pin_read(cupl, library, root)
         for index, (abel, device, expected) in enumerate(ERRORS):
             work = root / f'error{index}'

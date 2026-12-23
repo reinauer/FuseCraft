@@ -90,7 +90,10 @@ from the same file, from <tt>name.abl</tt> beside it, or from another
 drives take the defaults of the interface statements
 (<tt>en=1</tt>).  The design is flattened: an output that drives a pin
 of the top module becomes that pin, with its registers and attributes;
-other registers of a block are buried nodes (devices with a fitter).</p>
+other registers of a block are buried nodes (devices with a fitter).
+A combinational node without a number is collapsed into the equations
+that read it, unless it is declared <tt>istype 'keep'</tt>; on a device
+with a fitter it then stays a node that the fitter places.</p>
 
 <h2 id="symbolic">Symbolic states, fuses and XOR factors</h2>
 <p>A <tt>state_register</tt> and its <tt>state</tt> names describe a state
@@ -158,7 +161,8 @@ ABEL-HDL for the same device, which compiles back to the same fuse map
 or one <tt>jedcompare</tt> proves equivalent.  The equations are those
 after minimization, before any fitter.  The device keeps its CUPL name in lower
 case; registered outputs are <tt>'reg,invert'</tt> when declared active
-low, else <tt>'reg,buffer'</tt>; <tt>.d</tt> becomes <tt>:=</tt>,
+low, else <tt>'reg,buffer'</tt>; combinational nodes without a number
+are <tt>'com,keep'</tt>; <tt>.d</tt> becomes <tt>:=</tt>,
 <tt>.io</tt> <tt>.PIN</tt>, and the other extensions their ABEL-HDL
 names.</p>
 
