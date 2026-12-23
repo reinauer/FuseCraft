@@ -176,7 +176,7 @@ int main(int argc, char **argv) {
 #ifdef Q_OS_WIN
     options.compilerProgram += QStringLiteral(".exe");
 #endif
-    options.libraryPath = tools.filePath(QStringLiteral("../share/fusecraft/lincupl.dl"));
+    options.libraryPath = tools.filePath(QStringLiteral("../share/fusecraft/fusecraft.dl"));
     options.cellsPath = QDir(QString::fromLocal8Bit(argv[1])).filePath(QStringLiteral("src/fit150x/atf150x_cells.v"));
     options.compilerArguments = {QStringLiteral("-j"), QStringLiteral("-m4"), QStringLiteral("-u"), options.libraryPath};
     if (argc > 3) {

@@ -14,7 +14,7 @@ import tempfile
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     # A fixed time: the listings of two runs are compared, CREATED line included.
     env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent), SOURCE_DATE_EPOCH='1700000000')
     env.pop('LIBCUPL', None)

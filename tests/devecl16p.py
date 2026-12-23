@@ -58,7 +58,7 @@ def audit(new, old, name):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     source = (ROOT / 'devices/families/pal_ecl_sum.dev').read_text()

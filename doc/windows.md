@@ -14,7 +14,7 @@ Yosys, GHDL and Icarus are bundled as separate native programs for HDL
 synthesis and timing simulation. Keep their directories under
 `share/fusecraft` with the application.
 
-The archive includes `share/fusecraft/lincupl.dl`, the default device library
+The archive includes `share/fusecraft/fusecraft.dl`, the default device library
 with 787 device mnemonics. The tools find it beside `bin`; no download or
 Python installation is needed to use the binaries.
 

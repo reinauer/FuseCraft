@@ -78,7 +78,7 @@ def check(bindir, library, work, name, device, mode):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     checks = 0
     with tempfile.TemporaryDirectory(prefix='fit150x-unread-node-') as tmp:
         for name in DESIGNS:

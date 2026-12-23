@@ -61,9 +61,11 @@ bool isInInstallation(const QString &path, const QString &applicationDir) {
     if (bundle.match(p).hasMatch() || startsWithDirectory(p, runningBundle(applicationDir))) {
         return true;
     }
-    // The library of an installation prefix or a build tree
+    // The library of an installation prefix or a build tree, also under its
+    // LinCUPL name
     const QFileInfo info(p);
-    return info.fileName().compare(QStringLiteral("lincupl.dl"), Qt::CaseInsensitive) == 0 &&
+    return (info.fileName().compare(QStringLiteral("fusecraft.dl"), Qt::CaseInsensitive) == 0 ||
+            info.fileName().compare(QStringLiteral("lincupl.dl"), Qt::CaseInsensitive) == 0) &&
            (info.path().endsWith(QStringLiteral("/share/fusecraft"), Qt::CaseInsensitive) ||
             info.path().endsWith(QStringLiteral("/share/lincupl"), Qt::CaseInsensitive));
 }
@@ -84,7 +86,19 @@ QString migrate(const QString &stored, const QString &applicationDir) {
     if (isDefault(value)) {
         return value;
     }
-    return isInInstallation(value, applicationDir) ? defaultValue() : value;
+    if (isInInstallation(value, applicationDir)) {
+        return defaultValue();
+    }
+    // A copy of the library, which LinCUPL called lincupl.dl: once that is
+    // gone, the fusecraft.dl beside it
+    const QFileInfo info(value);
+    if (info.fileName().compare(QStringLiteral("lincupl.dl"), Qt::CaseInsensitive) == 0 && !info.exists()) {
+        const QString renamed = QDir(info.path()).filePath(QStringLiteral("fusecraft.dl"));
+        if (QFileInfo(renamed).isFile()) {
+            return renamed;
+        }
+    }
+    return value;
 }
 
 } // namespace LibrarySetting

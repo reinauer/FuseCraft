@@ -206,7 +206,7 @@ ctest --test-dir build/wasm --output-on-failure
 ```
 
 `build/wasm/bin` contains `cupl.mjs`, `cupl.wasm`, `csim.mjs`, `csim.wasm`,
-`fit150x.mjs`, `fit150x.wasm`, `lincupl.dl`, `run.mjs`, `worker.mjs`
+`fit150x.mjs`, `fit150x.wasm`, `fusecraft.dl`, `run.mjs`, `worker.mjs`
 plus `jedcompare` and `machfitr` module/wasm pairs, the `yosys` and `ghdl`
 runtime directories, `fitters.mjs` and license notices. Initialize submodules
 with `git submodule update --init --recursive`
@@ -223,7 +223,7 @@ stdout/stderr lines and the resulting project files. `cwd` selects a
 relative project subdirectory; `fitterMode` selects `legacy` (default)
 or `extended`. Each call creates a
 fresh module with its own globals and memory. Files live only in its
-virtual filesystem: `/project` for the project and `/library/lincupl.dl`
+virtual filesystem: `/project` for the project and `/library/fusecraft.dl`
 for device data. No host filesystem is mounted, including under Node.js.
 
 In a browser, start `worker.mjs` as a module worker and post the same

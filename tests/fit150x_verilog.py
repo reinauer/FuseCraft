@@ -136,7 +136,7 @@ class Run:
         self.bindir = bindir
         self.root = root
         self.suffix = '.exe' if os.name == 'nt' else ''
-        self.library = bindir.parent / 'share/fusecraft/lincupl.dl'
+        self.library = bindir.parent / 'share/fusecraft/fusecraft.dl'
         self.count = 0
 
     def env(self, mode):

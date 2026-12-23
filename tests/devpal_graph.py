@@ -247,7 +247,7 @@ def source(name, inputs, outputs, expression):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     manifest = json.loads((ROOT / 'devices/manifest.json').read_text())
     originals = {e['name']: e for e in catalog.entries(
         devcompile.compile_directory(ROOT / 'devices', sorted(NAMES), hardware=False))}

@@ -35,7 +35,7 @@ numbers for the same signals.</p>
 <h2 id="libraries">Device libraries</h2>
 <table>
 <tr><th>Library</th><th>Contents</th></tr>
-<tr><td><tt>lincupl.dl</tt></td><td>FuseCraft's library, compiled from the
+<tr><td><tt>fusecraft.dl</tt></td><td>FuseCraft's library, compiled from the
 device descriptions in <tt>devices/</tt> when FuseCraft is built: the devices
 of WinCUPL's two libraries and a few more.  It is the only library that
 comes with FuseCraft.</td></tr>
@@ -43,7 +43,7 @@ comes with FuseCraft.</td></tr>
 <tr><td><tt>cupl.dl</tt></td><td>WinCUPL's library of several hundred PAL, GAL, PROM and other devices of many makers.</td></tr>
 </table>
 <p>A device that is in both WinCUPL libraries is described as in
-<tt>Atmel.dl</tt> in <tt>lincupl.dl</tt>, and a design for it gives the same files as with
+<tt>Atmel.dl</tt> in <tt>fusecraft.dl</tt>, and a design for it gives the same files as with
 <tt>-u Atmel.dl</tt>.  A device of <tt>cupl.dl</tt> gives the same
 <tt>.jed</tt> as with <tt>-u cupl.dl</tt>; only the <tt>.abs</tt> file,
 which records where the device is in the library, differs.</p>
@@ -53,13 +53,14 @@ which records where the device is in the library, differs.</p>
 <li>the <tt>LIBCUPL</tt> environment variable (a <tt>.dl</tt> file or a directory);</li>
 <li>the <tt>FUSECRAFT_SHARE</tt> environment variable (a directory);</li>
 <li>the <tt>share/fusecraft</tt> directory next to the programs, then the
-installed one.  These look for <tt>lincupl.dl</tt> only.</li>
+installed one.  These look for <tt>fusecraft.dl</tt> only, or where it
+is missing for <tt>lincupl.dl</tt>, its name in LinCUPL.</li>
 </ol>
-<p>FuseCraft comes with <tt>lincupl.dl</tt> only.  <tt>Atmel.dl</tt> and
+<p>FuseCraft comes with <tt>fusecraft.dl</tt> only.  <tt>Atmel.dl</tt> and
 <tt>cupl.dl</tt> are WinCUPL's files: they are used when named with
 <tt>-u</tt> or <tt>LIBCUPL</tt>, or chosen with <b>Browse...</b> in
 FuseCraft, and a directory named there may hold one of them instead of
-<tt>lincupl.dl</tt>.</p>
+<tt>fusecraft.dl</tt>.</p>
 <p class="note">The original programs come with <tt>Atmel.dl</tt> as
 the library: a device of <tt>cupl.dl</tt> needs <tt>-u cupl.dl</tt>
 there.  With FuseCraft it can be used without <tt>-u</tt>.</p>
@@ -69,7 +70,9 @@ that comes with FuseCraft is remembered as the default rather than by its
 path, so it is found again after FuseCraft is moved, updated or started
 from another copy of the disk image.  Another library is remembered by
 its path; when that file is gone, FuseCraft says so and uses the default
-library.  An empty field goes back to the default library.
+library.  An empty field goes back to the default library.  A chosen
+<tt>lincupl.dl</tt> that is gone while a <tt>fusecraft.dl</tt> is beside it
+(the library's name since FuseCraft 3.0) is replaced by that file.
 <b>Simulator &gt; Set Library</b> of the waveform editor works the same way.</p>
 
 <h2 id="choose">Choosing a device in FuseCraft</h2>
@@ -80,7 +83,7 @@ ispMACH 4000), Lattice ispLSI/GDS, Philips/Signetics, Texas Instruments,
 Intel, National MAPL, QuickLogic, Exel, PLX Technology, EPROM/PROM and
 the virtual targets.  Parts whose maker the
 library does not establish are under Other.  The groups come from
-<tt>lincupl.cat</tt>, installed with <tt>lincupl.dl</tt>; without it
+<tt>fusecraft.cat</tt>, installed with <tt>fusecraft.dl</tt>; without it
 FuseCraft uses WinCUPL's <tt>Atmel.cat</tt>, and the devices that file does
 not name are under Other.  The list can be filtered by package (the
 <b>LCC / PLCC</b> entries are the chip-carrier pinouts, named

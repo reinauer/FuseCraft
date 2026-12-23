@@ -194,7 +194,7 @@ bool DeviceLibrary::loadCategories(const QString &catPath, QString *errorOut) {
         return false;
     }
 
-    // Lines starting with '#' are comments (lincupl.cat has a header;
+    // Lines starting with '#' are comments (fusecraft.cat has a header;
     // WinCUPL's Atmel.cat has none)
     QString content;
     const QStringList lines = QString::fromLatin1(file.readAll()).split(QLatin1Char('\n'));

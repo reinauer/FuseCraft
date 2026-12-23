@@ -7,7 +7,7 @@ A reference `.dl` is an optional comparison input.
 
 ## Building libraries
 
-The normal CMake build generates `share/fusecraft/lincupl.dl` in the build
+The normal CMake build generates `share/fusecraft/fusecraft.dl` in the build
 directory and installs it under `<prefix>/share/fusecraft`. Its sources are
 listed by `devices/manifest.json`. The same compilation also generates C
 decoder tables from validated hardware objects for the supported shared
@@ -15,7 +15,7 @@ models described below. `csim -f` and `jedcompare` use these tables through
 their shared JEDEC loader. Python is needed at build time only. To compile manually:
 
 ```sh
-python3 tools/devcompile.py devices -o /tmp/lincupl.dl
+python3 tools/devcompile.py devices -o /tmp/fusecraft.dl
 python3 tools/devcompile.py devices --catalog-only -o /tmp/catalog.dl
 python3 tools/devcompile.py devices/Atmel -o /tmp/Atmel.dl
 python3 tools/devcompile.py devices/cupl -o /tmp/cupl.dl
@@ -33,12 +33,12 @@ are never overwritten. The CMake build uses a temporary file and replaces
 its generated library and decoder source only after both have been generated
 successfully. A failed build does not mark the pair up to date.
 
-From the finished library the build also writes `share/fusecraft/lincupl.cat`,
+From the finished library the build also writes `share/fusecraft/fusecraft.cat`,
 the groups of the GUI's device browser, and installs it next to
-`lincupl.dl`:
+`fusecraft.dl`:
 
 ```sh
-python3 tools/devcategories.py /tmp/lincupl.dl -o /tmp/lincupl.cat --strict
+python3 tools/devcategories.py /tmp/fusecraft.dl -o /tmp/fusecraft.cat --strict
 ```
 
 The groups follow from the device names through the ordered rules in

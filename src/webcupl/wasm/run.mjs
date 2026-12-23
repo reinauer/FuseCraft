@@ -109,7 +109,7 @@ export async function runTool({
     preRun: [
       ({ FS, ENV }) => {
         FS.mkdir("/library");
-        FS.writeFile("/library/lincupl.dl", library);
+        FS.writeFile("/library/fusecraft.dl", library);
         FS.mkdirTree(directory);
         FS.chdir(directory);
         ENV.FUSECRAFT_SHARE = "/library";

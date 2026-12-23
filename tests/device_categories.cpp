@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// The device browser's groups: lincupl.cat names every device of lincupl.dl
+// The device browser's groups: fusecraft.cat names every device of fusecraft.dl
 // once, and without it the GUI falls back to WinCUPL's Atmel.cat.
 #include "device_library.h"
 #include "tool_paths.h"
@@ -30,24 +30,24 @@ int main(int argc, char **argv) {
     // current directory, not next to this test in the build tree.
     if (argc != 2) { std::fprintf(stderr, "usage: device_categories_test SHARE_DIR\n"); return 2; }
     const QDir share(QString::fromLocal8Bit(argv[1]));
-    const QString dl = share.filePath(QStringLiteral("lincupl.dl"));
-    const QString cat = share.filePath(QStringLiteral("lincupl.cat"));
+    const QString dl = share.filePath(QStringLiteral("fusecraft.dl"));
+    const QString cat = share.filePath(QStringLiteral("fusecraft.cat"));
 
     DeviceLibrary lib;
     QString error;
     check(lib.loadLibrary(dl, &error), qPrintable(error));
-    check(lib.devices().size() > 700, "lincupl.dl lists its devices");
+    check(lib.devices().size() > 700, "fusecraft.dl lists its devices");
     check(lib.loadCategories(cat, &error), qPrintable(error));
 
     // Every device is named by the file, so none is in the fallback group
     int unnamed = 0;
     for (const DeviceInfo &dev : lib.devices()) {
         if (dev.categoryOrder >= 100000) {
-            std::fprintf(stderr, "not in lincupl.cat: %s\n", qPrintable(dev.mnemonic));
+            std::fprintf(stderr, "not in fusecraft.cat: %s\n", qPrintable(dev.mnemonic));
             ++unnamed;
         }
     }
-    check(unnamed == 0, "lincupl.cat names every device of lincupl.dl");
+    check(unnamed == 0, "fusecraft.cat names every device of fusecraft.dl");
 
     // Each device lands in exactly one category
     const QStringList cats = lib.categories();
@@ -74,24 +74,30 @@ int main(int argc, char **argv) {
     check(lib.findDevice(QStringLiteral("epm7128stqfp100")).category == QStringLiteral("Altera"),
           "epm7128stqfp100 is an Altera part");
 
-    // Lookup: lincupl.cat first, Atmel.cat only without it
+    // Lookup: fusecraft.cat first, then lincupl.cat (its LinCUPL name),
+    // Atmel.cat only without either
     QTemporaryDir tmp;
     check(tmp.isValid(), "temporary directory");
     qunsetenv("FUSECRAFT_SHARE");
     const QDir data(tmp.filePath(QStringLiteral("share/fusecraft")));
     check(QDir().mkpath(data.path()), "create share/fusecraft");
     const QString atmelCat = data.filePath(QStringLiteral("Atmel.cat"));
-    const QString ownCat = data.filePath(QStringLiteral("lincupl.cat"));
+    const QString ownCat = data.filePath(QStringLiteral("fusecraft.cat"));
+    const QString oldCat = data.filePath(QStringLiteral("lincupl.cat"));
     check(writeFile(atmelCat, "GAL:\r\ng16v8,\r\ng22v10\r\n|\r\ng22v10lcc;\r\n\r\nOther:\r\nvirtual;\r\n"),
           "write Atmel.cat");
-    check(QFile::copy(cat, ownCat), "copy lincupl.cat");
+    check(QFile::copy(cat, ownCat), "copy fusecraft.cat");
+    check(QFile::copy(cat, oldCat), "copy fusecraft.cat as lincupl.cat");
     const QString previous = QDir::currentPath();
     QDir::setCurrent(tmp.path());
     check(canonical(ToolPaths::findDeviceCategories()) == canonical(ownCat),
-          "lincupl.cat is preferred to Atmel.cat");
-    check(QFile::remove(ownCat), "remove lincupl.cat");
+          "fusecraft.cat is preferred to lincupl.cat and Atmel.cat");
+    check(QFile::remove(ownCat), "remove fusecraft.cat");
+    check(canonical(ToolPaths::findDeviceCategories()) == canonical(oldCat),
+          "lincupl.cat is used without fusecraft.cat");
+    check(QFile::remove(oldCat), "remove lincupl.cat");
     const QString fallback = ToolPaths::findDeviceCategories();
-    check(canonical(fallback) == canonical(atmelCat), "Atmel.cat is used without lincupl.cat");
+    check(canonical(fallback) == canonical(atmelCat), "Atmel.cat is used without fusecraft.cat and lincupl.cat");
     QDir::setCurrent(previous);
 
     check(lib.loadCategories(fallback, &error), qPrintable(error));

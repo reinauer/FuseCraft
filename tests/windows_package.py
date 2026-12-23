@@ -59,7 +59,7 @@ with tempfile.TemporaryDirectory(prefix="FuseCraft package ") as tmp:
     run("webcupl", "--version")
 
     # Compile and simulate with the library shipped in the archive.
-    assert (package / "share/fusecraft/lincupl.dl").is_file()
+    assert (package / "share/fusecraft/fusecraft.dl").is_file()
     (root / "test.pld").write_text(
         "Name test;\nDevice g16v8;\nPIN 2 = A;\nPIN 19 = Y;\nY = !A;\n")
     (root / "test.si").write_text("ORDER: A, Y;\nVECTORS:\n0 H\n1 L\n")

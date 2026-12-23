@@ -122,7 +122,7 @@ def boolean():
     source = run('jedsim', '--equations', '--pld', '--profile=portable', f)
     assert re.search(r'Device\s+virtual;', source, re.I)
     Path('portable.pld').write_text(source)
-    run('cupl', '-a', '-u', BIN.parent / 'share/fusecraft/lincupl.dl', 'portable.pld')
+    run('cupl', '-a', '-u', BIN.parent / 'share/fusecraft/fusecraft.dl', 'portable.pld')
 
 
 def signatures():
@@ -180,7 +180,7 @@ def names():
     assert 'JPin9_1 label ' + 'a'*79 in labeled
     assert 'JPin34_0 label pin' in labeled and 'bad%2A/%25' in labeled
     Path('aliased.pld').write_text(labeled)
-    run('cupl', '-a', '-u', BIN.parent / 'share/fusecraft/lincupl.dl', 'aliased.pld')
+    run('cupl', '-a', '-u', BIN.parent / 'share/fusecraft/fusecraft.dl', 'aliased.pld')
     signals = json.loads(run('jedsim', *args, '--json'))['signals']
     labels = {s['pin']: s['label'] for s in signals if 'label' in s}
     assert labels == {9: 'a'*79, 34: 'pin', 12: 'bad*/%'}, labels

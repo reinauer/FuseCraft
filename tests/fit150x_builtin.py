@@ -11,7 +11,7 @@ from defects import fuses
 bindir = Path(sys.argv[1]).resolve()
 suffix = '.exe' if os.name == 'nt' else ''
 compiler = bindir / ('cupl' + suffix)
-library = bindir.parent / 'share/fusecraft/lincupl.dl'
+library = bindir.parent / 'share/fusecraft/fusecraft.dl'
 reference = Path(__file__).resolve().parent.parent / 'share/fusecraft/Fitters'
 env = dict(os.environ, LIBCUPL=str(library))
 for key in ('FUSECRAFT_SHARE', 'FUSECRAFT_FITTERS', 'FITTERDIR'):

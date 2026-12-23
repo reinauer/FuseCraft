@@ -32,7 +32,7 @@ def program(setup=(), line=()):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     entry = next(e for e in catalog.entries(library.read_bytes())
                  if e['name'] == 'g22v10')
     env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))

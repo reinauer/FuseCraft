@@ -31,7 +31,7 @@ SPARKLE_PUBLIC_KEY = ROOT / "packaging/macos/sparkle-public-key.txt"
 UPDATE_FEED = "https://github.com/reinauer/FuseCraft/releases/latest/download/appcast.xml"
 # What the app takes from the build's share/fusecraft (tests/package_contents.py
 # lists where each comes from).
-SHARED_DATA = ("lincupl.dl", "lincupl.cat", "verilog", "help")
+SHARED_DATA = ("fusecraft.dl", "fusecraft.cat", "verilog", "help")
 
 
 def environment(name, default=None):
@@ -345,7 +345,7 @@ def verify(app):
             raise RuntimeError(f"Missing bundled timing simulator: {tool}")
     if not os.access(contents / "Resources/share/fusecraft/ghdl/bin/ghdl", os.X_OK):
         raise RuntimeError("Missing bundled VHDL synthesis runtime")
-    for resource in ("FuseCraft.icns", "share/fusecraft/lincupl.dl", "share/fusecraft/lincupl.cat",
+    for resource in ("FuseCraft.icns", "share/fusecraft/fusecraft.dl", "share/fusecraft/fusecraft.cat",
                      "share/fusecraft/help/index.html",
                      "share/fusecraft/verilog/atf150x_cells.v", "share/fusecraft/verilog/xc95xl_cells.v",
                      "share/fusecraft/verilog/lc4k_cells.v",

@@ -573,7 +573,7 @@ add_custom_target(lincupl_data ALL
     VERBATIM
 )
 
-set(LINCUPL_MERGED_DL "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl")
+set(LINCUPL_MERGED_DL "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl")
 set(LINCUPL_DECODERS "${CMAKE_BINARY_DIR}/generated/device_decoders.c")
 file(GLOB_RECURSE _device_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/devices/*.dev"
@@ -591,20 +591,20 @@ add_custom_command(
     DEPENDS ${_device_sources} ${_device_compiler}
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/devcompile.py"
             "${CMAKE_CURRENT_SOURCE_DIR}/cmake/compile_devices.cmake"
-    COMMENT "Compiling lincupl.dl from device descriptions"
+    COMMENT "Compiling fusecraft.dl from device descriptions"
     VERBATIM
 )
-# The device browser's groups, worked out from the names in lincupl.dl
-set(LINCUPL_DEVICE_CATEGORIES "${LINCUPL_BUILD_SHARE_DIR}/lincupl.cat")
+# The device browser's groups, worked out from the names in fusecraft.dl
+set(LINCUPL_DEVICE_CATEGORIES "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.cat")
 add_custom_command(
     OUTPUT "${LINCUPL_DEVICE_CATEGORIES}"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/devcategories.py"
             "${LINCUPL_MERGED_DL}" -o "${LINCUPL_DEVICE_CATEGORIES}"
     DEPENDS "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/devcategories.py"
-    COMMENT "Grouping the devices of lincupl.dl"
+    COMMENT "Grouping the devices of fusecraft.dl"
     VERBATIM
 )
-add_custom_target(lincupl_dl ALL
+add_custom_target(fusecraft_dl ALL
     DEPENDS "${LINCUPL_MERGED_DL}" "${LINCUPL_DECODERS}" "${LINCUPL_DEVICE_CATEGORIES}")
 target_sources(lincupl_shared PRIVATE "${LINCUPL_DECODERS}")
 # The GAL16V8, GAL20V8, 22V10 and GAL6001 layouts of the compatibility converter.
@@ -614,7 +614,7 @@ add_custom_command(
     OUTPUT ${_gal_layouts}
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/gal_layouts.py"
             "${LINCUPL_MERGED_DL}" ${_gal_layouts}
-    DEPENDS lincupl_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/gal_layouts.py"
+    DEPENDS fusecraft_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/gal_layouts.py"
             ${_device_compiler}
     VERBATIM)
 target_sources(cupl_phases PRIVATE ${_gal_layouts})
@@ -623,7 +623,7 @@ add_custom_command(
     OUTPUT "${_jed_models}"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_jed.py"
             "${LINCUPL_MERGED_DL}" "${_jed_models}"
-    DEPENDS lincupl_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_jed.py"
+    DEPENDS fusecraft_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_jed.py"
             ${_device_compiler}
     VERBATIM)
 # The PAL layouts of the compatibility converter, from the same library.
@@ -632,7 +632,7 @@ add_custom_command(
     OUTPUT "${_pal_layouts}"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_layouts.py"
             "${LINCUPL_MERGED_DL}" "${_pal_layouts}"
-    DEPENDS lincupl_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_layouts.py"
+    DEPENDS fusecraft_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_layouts.py"
             ${_device_compiler}
     VERBATIM)
 target_sources(cupl_phases PRIVATE "${_pal_layouts}")
@@ -646,7 +646,7 @@ add_custom_command(
     OUTPUT "${_pld_geometry}"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_geometry.py"
             "${LINCUPL_MERGED_DL}" "${_pld_geometry}"
-    DEPENDS lincupl_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_geometry.py"
+    DEPENDS fusecraft_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_geometry.py"
             ${_device_compiler}
     VERBATIM)
 target_sources(cupl_phases PRIVATE "${_pld_geometry}")
@@ -656,7 +656,7 @@ add_custom_command(
     OUTPUT "${_mapl_layouts}"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/mapl_layouts.py"
             "${LINCUPL_MERGED_DL}" "${_mapl_layouts}"
-    DEPENDS lincupl_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/mapl_layouts.py"
+    DEPENDS fusecraft_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/mapl_layouts.py"
             ${_device_compiler}
     VERBATIM)
 target_sources(cupl_phases PRIVATE "${_mapl_layouts}")
@@ -665,8 +665,8 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
     set_source_files_properties("${LINCUPL_DECODERS}" PROPERTIES
         COMPILE_OPTIONS "-pedantic-errors")
 endif()
-add_dependencies(lincupl_shared lincupl_dl)
-add_dependencies(lincupl_data lincupl_dl)
+add_dependencies(lincupl_shared fusecraft_dl)
+add_dependencies(lincupl_data fusecraft_dl)
 foreach(_tgt IN ITEMS cupl csim cbld backpin cfitr jedcompare jedsim jed2atf jed2pld ${LINCUPL_FIT150X_PROGRAMS} xc95fit max7fit
         fusecraft)
     if(TARGET ${_tgt})
@@ -675,7 +675,7 @@ foreach(_tgt IN ITEMS cupl csim cbld backpin cfitr jedcompare jedsim jed2atf jed
 endforeach()
 set(_device_install_depends)
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
-    list(APPEND _device_install_depends BUILD_DEPENDS lincupl_dl)
+    list(APPEND _device_install_depends BUILD_DEPENDS fusecraft_dl)
 endif()
 if(NOT EMSCRIPTEN)
     install(FILES "${LINCUPL_MERGED_DL}" "${LINCUPL_DEVICE_CATEGORIES}"
@@ -759,16 +759,16 @@ if(FUSECRAFT_ICARUS_PREFIX)
 endif()
 add_test(NAME verilog_input COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/verilog_input.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl"
     ${_rtl_test_options})
 set_tests_properties(verilog_input PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
 add_test(NAME abel_input COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/abel_input.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl")
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl")
 set_tests_properties(abel_input PROPERTIES TIMEOUT 180)
 add_test(NAME abel_output COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/abel_output.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl")
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl")
 set_tests_properties(abel_output PROPERTIES TIMEOUT 1800)
 set(_vhdl_test_options)
 if(FUSECRAFT_GHDL_PREFIX)
@@ -779,12 +779,12 @@ if(FUSECRAFT_YOSYS_PREFIX)
 endif()
 add_test(NAME vhdl_input COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/vhdl_input.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl"
     ${_vhdl_test_options})
 set_tests_properties(vhdl_input PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME vhdl_net_names COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/vhdl_net_names.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl"
     ${_vhdl_test_options})
 set_tests_properties(vhdl_net_names PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 if(UNIX)
@@ -801,7 +801,7 @@ if(UNIX)
 endif()
 add_test(NAME fitter_paths COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/fitter_paths.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl"
     ${_rtl_test_options})
 set_tests_properties(fitter_paths PROPERTIES TIMEOUT 180)
 add_executable(rtl_edif_test tests/rtl_edif_main.c src/cupl/rtl_edif.c)
@@ -810,23 +810,23 @@ target_include_directories(rtl_edif_test PRIVATE include)
 add_dependencies(rtl_edif_test lincupl_data)
 add_test(NAME rtl_edif COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/rtl_edif.py"
-    "$<TARGET_FILE:rtl_edif_test>" "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl")
+    "$<TARGET_FILE:rtl_edif_test>" "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl")
 set_tests_properties(rtl_edif PROPERTIES TIMEOUT 60)
 add_test(NAME palasm_input COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/palasm_input.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl")
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl")
 set_tests_properties(palasm_input PROPERTIES TIMEOUT 120)
 add_executable(galasm_detect_test tests/galasm_detect.c src/cupl/galasm.c)
 target_link_libraries(galasm_detect_test PRIVATE lincupl_shared)
 target_include_directories(galasm_detect_test PRIVATE include)
 add_test(NAME galasm_input COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/galasm_input.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl"
     --detect "$<TARGET_FILE:galasm_detect_test>")
 set_tests_properties(galasm_input PROPERTIES TIMEOUT 300)
 add_test(NAME csim_physical_pins COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_physical_pins.py"
-    "$<TARGET_FILE_DIR:cupl>" "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl")
+    "$<TARGET_FILE_DIR:cupl>" "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl")
 set_tests_properties(csim_physical_pins PROPERTIES TIMEOUT 60)
 add_test(NAME yosys_runtime COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/yosys_runtime.py")
@@ -870,14 +870,14 @@ if(TARGET Qt6::Widgets)
     target_include_directories(device_categories_test PRIVATE src/gui/fusecraft src/shared)
     target_link_libraries(device_categories_test PRIVATE Qt6::Core)
     target_compile_features(device_categories_test PRIVATE cxx_std_17)
-    add_dependencies(device_categories_test lincupl_dl)
+    add_dependencies(device_categories_test fusecraft_dl)
     add_test(NAME device_categories COMMAND device_categories_test "${LINCUPL_BUILD_SHARE_DIR}")
     add_executable(library_setting_test tests/library_setting_test.cpp
         src/gui/common/library_setting.cpp src/gui/fusecraft/tool_paths.cpp)
     target_include_directories(library_setting_test PRIVATE src/gui/common src/gui/fusecraft)
     target_link_libraries(library_setting_test PRIVATE Qt6::Core)
     target_compile_features(library_setting_test PRIVATE cxx_std_17)
-    add_dependencies(library_setting_test lincupl_dl)
+    add_dependencies(library_setting_test fusecraft_dl)
     add_test(NAME library_setting COMMAND library_setting_test "${LINCUPL_BUILD_SHARE_DIR}")
     add_executable(timed_waveform_test tests/timed_waveform_test.cpp
         src/gui/common/vcd_document.cpp src/gui/waveform/TimedWaveformView.cpp)
@@ -1813,7 +1813,7 @@ if(Python3_EXECUTABLE)
         target_link_libraries(cupl_minimize_input_test PRIVATE cupl_phases)
         target_compile_options(cupl_minimize_input_test PRIVATE ${_cli_warn_flags})
         add_test(NAME cupl_minimize_input
-            COMMAND cupl_minimize_input_test "${CMAKE_CURRENT_BINARY_DIR}/share/fusecraft/lincupl.dl")
+            COMMAND cupl_minimize_input_test "${CMAKE_CURRENT_BINARY_DIR}/share/fusecraft/fusecraft.dl")
         set_tests_properties(cupl_minimize_input PROPERTIES TIMEOUT 60)
         add_executable(cupl_library_path_errors_test tests/cupl_library_path_errors.c)
         target_link_libraries(cupl_library_path_errors_test PRIVATE cupl_phases)
@@ -2645,8 +2645,8 @@ install(FILES doc/jed-tools.md doc/device-language.md doc/device-implementation.
 # Nothing is installed from share/fusecraft of the source tree: that is where
 # wincupl-extract-data puts the WinCUPL files the regression tests compare
 # against, and they are not FuseCraft's to distribute.  Each file of the
-# installed share/fusecraft has its own install() rule instead: lincupl.dl,
-# lincupl.cat, the Verilog cell libraries, the help pages (doc/help), the
+# installed share/fusecraft has its own install() rule instead: fusecraft.dl,
+# fusecraft.cat, the Verilog cell libraries, the help pages (doc/help), the
 # third-party notices (licenses) and the Icarus, Yosys and GHDL trees
 # (cmake/icarus.cmake, yosys.cmake, ghdl.cmake).
 # tests/package_contents.py installs the build and checks the result.

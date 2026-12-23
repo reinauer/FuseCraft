@@ -103,7 +103,7 @@ a14 = !n5 & !n8 # i9 & i1 & a6 # !a6 & n5 & n14;
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     with tempfile.TemporaryDirectory(prefix='fit150x-preassign-doubling-') as tmp:

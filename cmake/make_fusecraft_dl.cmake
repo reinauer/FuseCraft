@@ -1,14 +1,14 @@
-# Builds lincupl.dl, the default device library of the FuseCraft tools: the
+# Builds fusecraft.dl, the default device library of the FuseCraft tools: the
 # devices of Atmel.dl, then those that only cupl.dl has, copied with cbld -b.
 # Atmel.dl's devices keep their directory slots and image offsets, so a design
 # for one of them gives the same output as with Atmel.dl itself.
 #
-#   cmake -DCBLD=<cbld> -DATMEL=<Atmel.dl> -DCUPL=<cupl.dl> -DOUT=<lincupl.dl>
-#         -P make_lincupl_dl.cmake
+#   cmake -DCBLD=<cbld> -DATMEL=<Atmel.dl> -DCUPL=<cupl.dl> -DOUT=<fusecraft.dl>
+#         -P make_fusecraft_dl.cmake
 
 foreach(_v CBLD ATMEL CUPL OUT)
     if(NOT DEFINED ${_v})
-        message(FATAL_ERROR "make_lincupl_dl.cmake: ${_v} is not set")
+        message(FATAL_ERROR "make_fusecraft_dl.cmake: ${_v} is not set")
     endif()
     get_filename_component(${_v} "${${_v}}" ABSOLUTE)
 endforeach()

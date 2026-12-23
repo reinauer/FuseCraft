@@ -115,7 +115,7 @@ sudo dnf install gcc gcc-c++ cmake qt6-qtbase-devel python3    # Fedora
 
 ### Device libraries
 
-The build compiles the checked-in descriptions into `lincupl.dl`, the default
+The build compiles the checked-in descriptions into `fusecraft.dl`, the default
 library used by the compiler, simulator and device tools. Reusable hardware
 families supply 453 native/PROM interfaces, and fitter families supply 334
 external-fitter contracts. These cover all 787 selected catalog entries;
@@ -142,12 +142,13 @@ entries that the complete catalogs lack.
 and [implementation notes](doc/device-implementation.md) for compilation,
 validation and deliberate differences.
 
-Next to `lincupl.dl` the build writes `lincupl.cat`, the device groups of the
+Next to `fusecraft.dl` the build writes `fusecraft.cat`, the device groups of the
 GUI's device browser (Atmel, GAL, PAL, Altera, Xilinx, ...).
 `tools/devcategories.py` works them out from the device names with a table
 of naming rules, so a new device that follows its family's naming lands in
 its group; the `devcategories` test fails for a name that no rule places.
-The GUI reads WinCUPL's `Atmel.cat` only when `lincupl.cat` is missing.
+The GUI reads WinCUPL's `Atmel.cat` only when neither `fusecraft.cat` nor
+`lincupl.cat` (its name in LinCUPL) is there.
 
 ## Usage
 
@@ -256,10 +257,11 @@ The tools look for the device library in this order:
    `/usr/share/fusecraft`
 7. the same places with `share/lincupl`, where LinCUPL 2.x installed it
 
-Steps 3 to 7 look for `lincupl.dl` only. WinCUPL's `Atmel.dl` and
+Steps 3 to 7 look for `fusecraft.dl` only, or in a place without it for
+`lincupl.dl`, the library's name in LinCUPL. WinCUPL's `Atmel.dl` and
 `cupl.dl` are not part of FuseCraft; to use one, name it with `-u` or
 `LIBCUPL` (a directory given there may hold `Atmel.dl` or `cupl.dl`
-instead of `lincupl.dl`).
+instead of `fusecraft.dl`).
 
 **New designs.** `cupl --new-design spec` writes the starting source of
 a design, as the IDE's File > New Project does, from a spec of `key=value`

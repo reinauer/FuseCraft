@@ -187,7 +187,7 @@ def check(bindir, library, work, name, device, body, mode):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     checks = 0
     with tempfile.TemporaryDirectory(prefix='fit150x-register-feedback-') as tmp:
         for name, device, body in RUNS:

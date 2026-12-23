@@ -58,7 +58,7 @@ def steps_of(config):
 def main():
     bindir = Path(sys.argv[1]).resolve()
     suffix = '.exe' if os.name == 'nt' else ''
-    env = dict(os.environ, LIBCUPL=str(bindir.parent / 'share/fusecraft/lincupl.dl'))
+    env = dict(os.environ, LIBCUPL=str(bindir.parent / 'share/fusecraft/fusecraft.dl'))
     checks = 0
 
     def run(tool, args, cwd, stdin=None, expected=0):

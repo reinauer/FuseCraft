@@ -205,7 +205,7 @@ export class DirectoryProject implements BrowserToolProject {
       name: this.handle.name,
       root: `directory:${this.id}`,
       version: this.version,
-      library: 'lincupl.dl',
+      library: 'fusecraft.dl',
       files: files
         .filter((file) => io.textTypes.has(io.suffix(file.path)))
         .map((file) => ({

@@ -23,8 +23,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    candidates = [bindir.parent / 'share/fusecraft/lincupl.dl',
-                  Path(os.environ.get('FUSECRAFT_SHARE', '/nonexistent')) / 'lincupl.dl']
+    candidates = [bindir.parent / 'share/fusecraft/fusecraft.dl',
+                  Path(os.environ.get('FUSECRAFT_SHARE', '/nonexistent')) / 'fusecraft.dl']
     library = next((p for p in candidates if p.is_file()), None)
     if library is None:
         print('SKIP: device library missing')

@@ -176,7 +176,7 @@ class Design:
 def main():
     bindir = Path(sys.argv[1]).resolve()
     suffix = '.exe' if os.name == 'nt' else ''
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     checks = 0
     with tempfile.TemporaryDirectory(prefix='fit150x-constctl-') as tmp:
         root = Path(tmp)

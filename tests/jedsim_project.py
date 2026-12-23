@@ -40,7 +40,7 @@ z = (a # b) & (b # c) & (a # c);
 
 
 def main(bindir, root):
-    r = Runner(bindir, bindir.parent / 'share/fusecraft/lincupl.dl', root)
+    r = Runner(bindir, bindir.parent / 'share/fusecraft/fusecraft.dl', root)
     for family, package, jed in fitted(r):
         dest = root / ('read back ' + family + package)
         args = ['--equations', '--pld', '--no-names', '--project', dest, jed]
@@ -109,7 +109,7 @@ def options(r, root):
     assert (dest / 'validate.py').exists()
     # A library named relative to the directory jedsim runs in, too.
     out = root / 'relative library'
-    r.run('jedsim', ['-u', 'fusecraft/lincupl.dl', '--project', out, jed], r.library.parent.parent)
+    r.run('jedsim', ['-u', 'fusecraft/fusecraft.dl', '--project', out, jed], r.library.parent.parent)
     library = json.loads((out / 'project.json').read_text())['library']
     assert os.path.isabs(library) and same_file(library, r.library), library
     # Run again by hand: the script rebuilds and records the same result.

@@ -199,7 +199,7 @@ I/O error.
 
 ```sh
 jedcompare original.jed revised.jed
-jedcompare -u share/fusecraft/lincupl.dl -d g22v10 original.jed revised.jed
+jedcompare -u share/fusecraft/fusecraft.dl -d g22v10 original.jed revised.jed
 jedcompare --max-inputs 20 original.jed revised.jed
 ```
 
@@ -1935,7 +1935,7 @@ in neither list. They come from the device data jedsim decodes with:
 | --- | --- | --- |
 | XC9500, XC9500XL | the package table of the decoder | `VCCINT`, `VCCIO`, `GND` |
 | ispMACH 4000 | the package table of the decoder | `VCC`, `VCCIO`, `GND`, `GNDIO` |
-| PAL, GAL, ATV, MAPL and the other library devices, ATF150x, MAX 7000 up to the EPM7160S, XC7300 in leaded packages, the Classic parts with a library entry | the pin records of the `lincupl.dl` entry named like the decoded device | `VCC`, `GND`, `VEE` (the negative supply of the ECL parts) |
+| PAL, GAL, ATV, MAPL and the other library devices, ATF150x, MAX 7000 up to the EPM7160S, XC7300 in leaded packages, the Classic parts with a library entry | the pin records of the `fusecraft.dl` entry named like the decoded device | `VCC`, `GND`, `VEE` (the negative supply of the ECL parts) |
 
 A library pin counts as unconnected when all of its pin records say so
 and no node record uses it. The library entries describe the pins as

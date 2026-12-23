@@ -42,7 +42,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT.parent / 'src/sim/pld/tests'))
 
 BIN = Path(sys.argv[1]).resolve()
-LIBRARY = BIN.parent / 'share/fusecraft/lincupl.dl'
+LIBRARY = BIN.parent / 'share/fusecraft/fusecraft.dl'
 ENV = dict(os.environ, FUSECRAFT_SHARE=str(LIBRARY.parent))
 ENV.pop('LIBCUPL', None)
 

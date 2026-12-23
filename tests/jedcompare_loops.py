@@ -58,7 +58,7 @@ CUT_OTHER = CUT + 'qb = qa & e & d;\n'
 def main():
     bindir = Path(sys.argv[1]).resolve()
     suffix = '.exe' if os.name == 'nt' else ''
-    library = bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = bindir.parent / 'share/fusecraft/fusecraft.dl'
     if not library.is_file():
         print('SKIP: device library is required')
         return 77

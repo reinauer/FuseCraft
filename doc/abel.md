@@ -12,7 +12,7 @@ also writes a new module for a device and its pins); they list `<name>.synth` am
 the generated files and take the device and pins of the design from it.
 
 ```sh
-cupl -j -u lincupl.dl g22v10 counter.abl
+cupl -j -u fusecraft.dl g22v10 counter.abl
 ```
 
 The device on the command line wins. Without one, the module's `device`
@@ -441,7 +441,7 @@ The `test_vectors` of a module are written to `<name>.si`, which `-s`
 simulates with csim and, with `-j`, adds to the JEDEC file:
 
 ```sh
-cupl -j -s -u lincupl.dl g22v10 counter.abl
+cupl -j -s -u fusecraft.dl g22v10 counter.abl
 ```
 
 ```text

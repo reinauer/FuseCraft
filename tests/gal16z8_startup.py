@@ -29,7 +29,7 @@ def check_gal16z8_startup_records(actual,original,name):
 def main():
     from gal16z8_simple_feedback import corrected
     from gal16z8_simple_input import corrected_input
-    bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/lincupl.dl'
+    bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/fusecraft.dl'
     env=dict(os.environ,FUSECRAFT_SHARE=str(library.parent));env.pop('LIBCUPL',None)
     controls=('g16z8ma','g16z8s','g16z8malcc','g16z8slcc')
     names=(*GAL16Z8_STARTUP,*controls)

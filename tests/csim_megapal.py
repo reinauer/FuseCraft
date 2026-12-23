@@ -244,7 +244,7 @@ class Model:
 class Runner:
     def __init__(self, bindir, work):
         self.bindir, self.work = bindir, work
-        library = bindir.parent / 'share/fusecraft/lincupl.dl'
+        library = bindir.parent / 'share/fusecraft/fusecraft.dl'
         self.env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
         self.env.pop('LIBCUPL', None)
         self.checks = self.maps = 0
@@ -684,7 +684,7 @@ def check_signature(r):
     """The decoder table is used only for the library records it was
     generated from: a moved polarity fuse is refused."""
     dev = Device('p32r16')
-    library = r.bindir.parent / 'share/fusecraft/lincupl.dl'
+    library = r.bindir.parent / 'share/fusecraft/fusecraft.dl'
     entries = images(library.read_bytes())
     bits = dev.erased()
     (r.work / 'm.jed').write_text(dev.jed(bits))

@@ -389,7 +389,7 @@ def retarget(text):
 def main():
     bindir = Path(sys.argv[1]).resolve()
     suffix = '.exe' if os.name == 'nt' else ''
-    env = dict(os.environ, LIBCUPL=str(bindir.parent / 'share/fusecraft/lincupl.dl'))
+    env = dict(os.environ, LIBCUPL=str(bindir.parent / 'share/fusecraft/fusecraft.dl'))
     results = {}
 
     def tool(name):

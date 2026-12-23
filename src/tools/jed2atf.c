@@ -644,7 +644,7 @@ int main(int argc, char **argv)
         if (strlen(lib_arg) >= sizeof(library)) goto bad;
         lincupl_resolve_explicit_dl(lib_arg, library, sizeof(library));
     } else if (!lincupl_find_default_dl(library, sizeof(library))) {
-        snprintf(library, sizeof(library), "lincupl.dl");
+        snprintf(library, sizeof(library), "fusecraft.dl");
     }
     if (o.device) {
         if (strlen(o.device) >= sizeof(device)) goto bad;

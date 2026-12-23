@@ -11,7 +11,7 @@ DIP_TO_LCC=[0,2,3,4,5,6,7,9,10,11,12,13,14,16,17,18,19,20,21,23,24,25,26,27,28]
 
 
 def main():
-    bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/lincupl.dl'
+    bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/fusecraft.dl'
     env=dict(os.environ,FUSECRAFT_SHARE=str(library.parent));env.pop('LIBCUPL',None)
     exe=bindir/('cupl.exe' if os.name=='nt' else 'cupl');checks=0
     with tempfile.TemporaryDirectory(prefix='pal22vp10-usage-') as temp:

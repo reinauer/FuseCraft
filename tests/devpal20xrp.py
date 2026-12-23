@@ -68,7 +68,7 @@ def audit(actual, original, name):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    library = bindir.parent/'share/fusecraft/lincupl.dl'
+    library = bindir.parent/'share/fusecraft/fusecraft.dl'
     source = (ROOT/'devices/families/pal20xrp.dev').read_text()
     models = {h['mnemonic']: h for h in model.models(syntax.parse(source))}
     assert set(models) == NAMES

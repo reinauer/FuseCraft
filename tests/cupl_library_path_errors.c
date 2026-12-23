@@ -2,7 +2,7 @@
 /*
  * The minimize and fuse-map phases name the device library they were given
  * when it cannot be opened or is not a device library, not WinCUPL's
- * "cupl.dl".  The library comes from -u, LIBCUPL or the default lincupl.dl.
+ * "cupl.dl".  The library comes from -u, LIBCUPL or the default fusecraft.dl.
  *
  * usage: cupl_library_path_errors_test
  */

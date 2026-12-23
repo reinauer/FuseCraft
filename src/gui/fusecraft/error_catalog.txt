@@ -185,7 +185,7 @@ Hint: Check the base prefix ('b', 'o', 'd', 'h') and the digits.
 0003ca  invalid library access key
 Fatal. The device library file is protected with an access key that
 FuseCraft does not accept.
-Hint: Use a library built for FuseCraft, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as fusecraft.dl.
 
 0004ca  invalid library interface
 Fatal. FuseCraft's parser does not report this number; the text is kept so
@@ -456,7 +456,7 @@ report it as a FuseCraft bug.
 0005cb  invalid library access key
 Fatal. The device library is protected with an access key that FuseCraft
 does not accept.
-Hint: Use a library built for FuseCraft, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as fusecraft.dl.
 
 0006cb  invalid library interface
 Fatal. FuseCraft's expander does not report this number; the text is kept
@@ -637,7 +637,7 @@ Hint: Check that the disk is not full and the directory is writable.
 Fatal. The device library could not be opened for a reason other than a
 missing or damaged file, for example an access key FuseCraft does not
 accept.
-Hint: Use a library built for FuseCraft, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as fusecraft.dl.
 
 0007cm  invalid library interface
 Fatal. FuseCraft's minimizer does not report this number; the text is kept
@@ -684,7 +684,7 @@ Hint: Compile again. If it persists, report it as a FuseCraft bug.
 0003cc  invalid library access key
 Fatal. The device library could not be opened because of its access
 key, or for another reason than a missing or damaged file.
-Hint: Use a library built for FuseCraft, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as fusecraft.dl.
 
 0004cc  invalid library interface
 Fatal. FuseCraft does not report this number; the text is kept so that the
@@ -860,7 +860,7 @@ Hint: Compile the design again.
 0004sa  invalid library access key
 Fatal. The device library is protected with an access key that FuseCraft
 does not accept.
-Hint: Use a library built for FuseCraft, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as fusecraft.dl.
 
 0005sa  invalid library interface
 Fatal. FuseCraft's simulator does not report this number; the text is kept
@@ -1095,7 +1095,7 @@ Hint: Compile the design again.
 0010sk  invalid library access key
 Fatal. The device library is protected with an access key that FuseCraft
 does not accept.
-Hint: Use a library built for FuseCraft, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as fusecraft.dl.
 
 0011sk  invalid library interface
 Fatal. Not normally reported by FuseCraft; kept for numbering.
@@ -1179,7 +1179,7 @@ Hint: Give the library with -u, or set the library path in the settings.
 0013bp  invalid library access key
 Fatal. The device library is protected with an access key that FuseCraft
 does not accept.
-Hint: Use a library built for FuseCraft, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as fusecraft.dl.
 
 0014bp  invalid library interface
 Fatal. backpin does not report this number; the text is kept so that the
@@ -1228,12 +1228,12 @@ Hint: Run cbld without arguments to see its options.
 0004ba  invalid library access key for
 Fatal. The library is protected with an access key that FuseCraft does not
 accept.
-Hint: Use a library built for FuseCraft, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as fusecraft.dl.
 
 0005ba  invalid library interface
 Fatal. The library could not be opened because its interface is not one
 cbld handles.
-Hint: Use a library built for FuseCraft, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as fusecraft.dl.
 
 0006ba  bad library file:
 Fatal. The library, or a device entry in it, could not be read.

@@ -263,7 +263,7 @@ int main(int argc, char **argv)
     } else if (!lincupl_find_default_dl(library, sizeof(library))) {
         /* Built-in decoders need no library. Other devices report the
          * missing file when their decoder tries to open it. */
-        snprintf(library, sizeof(library), "lincupl.dl");
+        snprintf(library, sizeof(library), "fusecraft.dl");
     }
     if (list_state) {
         result = jedcompare_list_state(paths[0], library, device_name);

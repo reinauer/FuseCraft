@@ -21,7 +21,8 @@ bool isDefault(const QString &stored);
 // True when `path` is a file of a FuseCraft installation: anything in a disk
 // image volume named FuseCraft..., anything in a FuseCraft application bundle or
 // in the bundle of the running application (`applicationDir`, the directory
-// of the program), and the lincupl.dl of any share/fusecraft directory
+// of the program), and the fusecraft.dl (or lincupl.dl, its LinCUPL
+// name) of any share/fusecraft or share/lincupl directory
 // (installation prefixes and build trees).
 bool isInInstallation(const QString &path, const QString &applicationDir);
 
@@ -31,7 +32,9 @@ bool isInInstallation(const QString &path, const QString &applicationDir);
 QString forStorage(const QString &chosen, const QString &applicationDir);
 
 // A stored value as it should now read: earlier versions stored the
-// absolute path of the bundled library, which becomes the default marker.
+// absolute path of the bundled library, which becomes the default marker,
+// and a lincupl.dl that no longer exists becomes the fusecraft.dl beside
+// it, if there is one (FuseCraft 3.0 renamed the library).
 QString migrate(const QString &stored, const QString &applicationDir);
 
 } // namespace LibrarySetting

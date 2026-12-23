@@ -349,7 +349,7 @@ export class BrowserProject implements ProjectStorage {
       name: project.name,
       root: `browser:${project.id}`,
       version: this.version,
-      library: 'lincupl.dl',
+      library: 'fusecraft.dl',
       files: project.files
         .filter((file) => textTypes.has(suffix(file.path)))
         .map((file) => ({

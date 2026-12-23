@@ -57,7 +57,7 @@ def audit(actual,original,name):
 
 
 def main():
-    bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/lincupl.dl'
+    bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/fusecraft.dl'
     env=dict(os.environ,FUSECRAFT_SHARE=str(library.parent));env.pop('LIBCUPL',None)
     text=(ROOT/'devices/families/pal32vx10.dev').read_text()
     hardware=model.models(syntax.parse(text));data=devcompile.compile_text(text)
