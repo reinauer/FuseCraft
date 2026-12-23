@@ -312,12 +312,12 @@ bool checkAboutThirdParty() {
     if (QFileInfo::exists(app.filePath(QStringLiteral("../Frameworks/Sparkle.framework"))))
         expected << QStringLiteral("Sparkle");
 
-    // The dialog of Help > About LinCUPL, checked while it runs.
+    // The dialog of Help > About FuseCraft, checked while it runs.
     MainWindow window;
     QAction *about = nullptr;
     for (QAction *action : window.findChildren<QAction *>())
-        if (action->text().startsWith(QStringLiteral("&About LinCUPL"))) about = action;
-    if (!check(about != nullptr, "Help menu has About LinCUPL")) return false;
+        if (action->text().startsWith(QStringLiteral("&About FuseCraft"))) about = action;
+    if (!check(about != nullptr, "Help menu has About FuseCraft")) return false;
     bool ok = true;
     bool seen = false;
     QTimer poll;
@@ -339,7 +339,7 @@ bool checkAboutThirdParty() {
             if (!list->text().contains(name.toHtmlEscaped())) missing << name;
         ok &= check(missing.isEmpty(), "About dialog lists every bundled third-party component",
                     missing.join(QStringLiteral(", ")));
-        // Qt is listed with the others, not again under LinCUPL's license.
+        // Qt is listed with the others, not again under FuseCraft's license.
         auto *license = dialog->findChild<QLabel *>(QStringLiteral("license"));
         ok &= check(license && !license->text().contains(QStringLiteral("Qt")),
                     "About dialog names Qt only in the third-party list",
@@ -380,7 +380,7 @@ bool checkAboutThirdParty() {
         if (auto *modal = QApplication::activeModalWidget()) modal->close();
     });
     about->trigger();
-    ok &= check(seen, "Help > About LinCUPL opens the About dialog");
+    ok &= check(seen, "Help > About FuseCraft opens the About dialog");
     return ok;
 }
 
@@ -1058,7 +1058,7 @@ bool checkCommandLineTools() {
     ok &= check(CommandLineTools::packageState(package, QStringLiteral("2.0.0")) == PackageState::Current,
                 "The package of this version");
     ok &= check(CommandLineTools::packageDownloadUrl(QStringLiteral("2.0.0"))
-                    == QStringLiteral("https://github.com/reinauer/LinCUPL/releases/tag/v2.0.0"),
+                    == QStringLiteral("https://github.com/reinauer/FuseCraft/releases/tag/v2.0.0"),
                 "Download page of the matching release");
 #endif
     return ok;
@@ -1225,7 +1225,7 @@ bool checkRecoverProjects(MainWindow &win, const QString &examplesDir, const QSt
     }
 
     static const char header[] = "Name %1; Partno 00; Date 01/01/26; Revision 01; Designer test; "
-                                 "Company LinCUPL; Assembly none; Location none;\nDevice %2;\n";
+                                 "Company FuseCraft; Assembly none; Location none;\nDevice %2;\n";
     // A PAL map without a header needs its device: jedsim's message, then
     // the project with -d.
     if (!ToolPaths::findExecutable(QStringLiteral("csim")).isEmpty()) {
@@ -1418,7 +1418,7 @@ bool checkExportFuseMap(MainWindow &win, const QString &library) {
     QTemporaryDir temp;
     const QString folder = QDir(temp.path()).filePath(QStringLiteral("export maps"));
     static const char header[] = "Name %1; Partno 00; Date 01/01/26; Revision 01; Designer test; "
-                                 "Company LinCUPL; Assembly none; Location none;\nDevice %2;\n";
+                                 "Company FuseCraft; Assembly none; Location none;\nDevice %2;\n";
     const QString map = compileFuseMap(folder, QStringLiteral("gal.pld"),
         QString::fromLatin1(header).arg(QStringLiteral("gal"), QStringLiteral("g22v10")) +
             QStringLiteral("pin 1 = clk; pin 2 = a; pin 3 = b; pin 4 = c;\npin 14 = y; pin 15 = q; pin 16 = t;\n"
@@ -1633,7 +1633,7 @@ bool checkNewProjectTemplates() {
         "Date     12/16/2026 ;\n"
         "Revision 01 ;\n"
         "Designer Engineer ;\n"
-        "Company  LinCUPL ;\n"
+        "Company  FuseCraft ;\n"
         "Assembly None ;\n"
         "Location None ;\n"
         "Device   g22v10 ;\n"
@@ -1672,7 +1672,7 @@ bool checkNewProjectTemplates() {
                     vhdl.contains(QStringLiteral("y : out std_logic;")) &&
                     vhdl.contains(QStringLiteral("y <= a and not b;")) &&
                     vhdl.contains(QStringLiteral("z <= '1';")) &&
-                    vhdl.contains(QStringLiteral("-- Company  LinCUPL")),
+                    vhdl.contains(QStringLiteral("-- Company  FuseCraft")),
                 "New Project VHDL entity", vhdl);
     spec.language = NewDesignLanguage::Abel;
     const QString abel = NewDesignDialog::generateTemplate(spec);
@@ -1959,7 +1959,7 @@ int run() {
         }
     }
 
-    // 2. Verify the built-in error catalog (LinCUPL's own, error_catalog.txt)
+    // 2. Verify the built-in error catalog (FuseCraft's own, error_catalog.txt)
     ErrorCatalog errCat;
     {
         QString err;
@@ -2074,7 +2074,7 @@ int run() {
         false);
     allOk &= checkHighlighting("CUPL highlighting of a simulator listing",
         QStringLiteral(
-            "LinCUPL " LINCUPL_VERSION " csim: CUPL Simulation Program\n" // 0
+            "FuseCraft " LINCUPL_VERSION " csim: CUPL Simulation Program\n" // 0
             "   1: Device g16v8; /* x */\n"                            // 1
             "===================\n"                                    // 2
             "0001: 0000  LLHH\n"                                       // 3
@@ -2082,7 +2082,7 @@ int run() {
             "[0019sa] user expected (H) for x\n"),                     // 5
         CuplHighlighter::Language::SiListing,
         {
-            {0, "LinCUPL", 0, "banner"}, {1, "1:", 0, "banner"}, {1, "Device", 0, "header"},
+            {0, "FuseCraft", 0, "banner"}, {1, "1:", 0, "banner"}, {1, "Device", 0, "header"},
             {1, "/* x */", 0, "comment"}, {2, "===", 0, "banner"}, {3, "0001:", 0, "banner"},
             {3, "0000", 0, "input"}, {3, "LLHH", 0, "output"}, {4, "^^", 0, "error"},
             {5, "[0019sa] user", 0, "error"},
@@ -2107,7 +2107,7 @@ int run() {
     };
     captureWorkspace(QStringLiteral("lincupl-welcome.png"));
 
-    // Copy LinCUPL's COUNT10 self-test design (or fallback to wizard design) into tempDir.
+    // Copy FuseCraft's COUNT10 self-test design (or fallback to wizard design) into tempDir.
     // The designs are in $LINCUPL_SELFTEST_DESIGNS, else in tests/gui_designs of the source tree.
     const QString examplesDir = [] {
         QStringList dirs;
@@ -3340,7 +3340,7 @@ int runSandboxWorkflow(const QString &folder, bool restoreOnly) {
     if (!check(ProjectAccess::ensureDirectory(folder, &window, &error, !restoreOnly),
                restoreOnly ? "Project permission restored without a dialog" : "Project folder authorized", error)) return 1;
     QFile probe(probePath);
-    if (!check(probe.open(QIODevice::ReadOnly) && probe.readAll() == "LinCUPL sandbox probe\n",
+    if (!check(probe.open(QIODevice::ReadOnly) && probe.readAll() == "FuseCraft sandbox probe\n",
                "Authorized folder probe is readable")) return 1;
     QFile outside(folder + QStringLiteral("-unrelated/permission-probe"));
     if (!check(!outside.open(QIODevice::ReadOnly), "Unrelated folder remains inaccessible")) return 1;

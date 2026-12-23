@@ -2,10 +2,10 @@
 import { defineConfig } from 'vite';
 import { readFileSync } from 'node:fs';
 
-// The CMake project version is authoritative for every LinCUPL application.
+// The CMake project version is authoritative for every FuseCraft application.
 const project = readFileSync(new URL('../../../CMakeLists.txt', import.meta.url), 'utf8');
 const version = project.match(/project\(lincupl\s+VERSION\s+([0-9.]+)/)?.[1];
-if (!version) throw new Error('Missing LinCUPL project version in CMakeLists.txt');
+if (!version) throw new Error('Missing FuseCraft project version in CMakeLists.txt');
 
 export default defineConfig(({ mode }) => ({
   base: './',

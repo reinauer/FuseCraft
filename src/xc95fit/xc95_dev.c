@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * xc95_dev.c - device lookup and fuse addressing of the XC9500 families.
  * The tables are in xc95_tables.c; see xc95_dev.h.

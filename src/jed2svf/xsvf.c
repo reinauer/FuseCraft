@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * xsvf.c - writing and reading XSVF, the compact binary form of SVF that
  * small JTAG players (microcontrollers) run.

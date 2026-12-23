@@ -6,11 +6,11 @@ import vm from "node:vm";
 
 const variants = JSON.parse(readFileSync(0, "utf8"));
 const source = readFileSync(new URL("../site/downloads.js", import.meta.url), "utf8");
-const latest = "https://github.com/reinauer/LinCUPL/releases/latest";
+const latest = "https://github.com/reinauer/FuseCraft/releases/latest";
 function asset(tag, suffix, url) {
   const name = `lincupl-${tag}-${suffix}`;
   return { name, browser_download_url: url ??
-    `https://github.com/reinauer/LinCUPL/releases/download/${tag}/${name}` };
+    `https://github.com/reinauer/FuseCraft/releases/download/${tag}/${name}` };
 }
 async function check(release, { status = 200, failure, invalidJSON = false } = {}) {
   const cards = variants.map(({ platform, variants }) => {
@@ -28,7 +28,7 @@ async function check(release, { status = 200, failure, invalidJSON = false } = {
     ? { querySelectorAll: () => cards } : tag };
   const fetch = async (url, options) => {
     calls++;
-    assert.equal(url, "https://api.github.com/repos/reinauer/LinCUPL/releases/latest");
+    assert.equal(url, "https://api.github.com/repos/reinauer/FuseCraft/releases/latest");
     assert.equal(options.credentials, "omit");
     assert.equal(options.referrerPolicy, "no-referrer");
     assert.equal(options.cache, "no-store");
@@ -80,8 +80,8 @@ for (const release of [null, [], {}, { tag_name: 42, assets: [] },
   { tag_name: "v9.0", assets: [], prerelease: true }]) fallback(await check(release));
 const badURLs = ["javascript:alert(1)", "https://example.com/file.zip",
   "https://github.com/other/project/releases/download/v9.0/file.zip",
-  "https://user@github.com/reinauer/LinCUPL/releases/download/v9.0/file.zip",
-  "https://github.com/reinauer/LinCUPL/releases/download/../../other/file.zip"];
+  "https://user@github.com/reinauer/FuseCraft/releases/download/v9.0/file.zip",
+  "https://github.com/reinauer/FuseCraft/releases/download/../../other/file.zip"];
 const hostile = await check({ tag_name: "<img src=x>", assets: [null, {}, ...badURLs.map(
   (url) => asset("v9.0", "windows-x86_64.zip", url))] });
 assert.equal(hostile.tag, "Latest release: <img src=x>. ");

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026, LinCUPL team
+# Copyright (c) 2026, FuseCraft team
 """Independent, hand-built BE maps for storage, controls and pin termination."""
 import os
 from pathlib import Path

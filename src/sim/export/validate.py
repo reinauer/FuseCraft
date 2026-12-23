@@ -16,7 +16,7 @@ reason, keeps the output of every command in validate.log and records
 the result in project.json. The build steps run with the environment
 variables project.json names, such as the fitter mode.
 
-LinCUPL programs are taken from --tools DIR, $LINCUPL_BIN, the directory
+FuseCraft programs are taken from --tools DIR, $LINCUPL_BIN, the directory
 of the jedsim that wrote the project, then PATH. Xilinx ISE comes from
 PATH. Quartus II programs come from $LINCUPL_QUARTUS, MAX+PLUS II
 (maxplus2) from $LINCUPL_MAXPLUS and the ispLEVER Classic compiler steps
@@ -109,7 +109,7 @@ class Validation:
         return p
 
     def build(self):
-        tool = self.project.get('tool', 'LinCUPL')
+        tool = self.project.get('tool', 'FuseCraft')
         vendor = VENDORS.get(self.project.get('toolchain'))
         for step in self.project.get('steps', []):
             if not self.find(step[0]) and vendor:
@@ -206,7 +206,7 @@ def record(text):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('--tools', help='directory of the LinCUPL programs')
+    parser.add_argument('--tools', help='directory of the FuseCraft programs')
     parser.add_argument('--no-build', action='store_true', help='compare the map that is already built')
     args = parser.parse_args()
     project = json.loads((HERE / 'project.json').read_text(encoding='utf-8'))

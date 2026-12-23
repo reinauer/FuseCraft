@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * Combinational loops of an export graph: the strongly connected
  * components of its nets, where a net depends on the operands of its

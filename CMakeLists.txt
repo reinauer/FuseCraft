@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(lincupl
-    VERSION 2.1.0
+    VERSION 3.0.0
     DESCRIPTION "Native CUPL compiler, simulator and ATF150x fitters"
     LANGUAGES C
 )
@@ -27,7 +27,7 @@ endif()
 if(LINCUPL_APP_STORE)
     enable_language(OBJC)
 endif()
-option(LINCUPL_BUILD_WEB "Build the WebCUPL browser workspace" OFF)
+option(LINCUPL_BUILD_WEB "Build the FuseCraft Web browser workspace" OFF)
 if(EMSCRIPTEN AND (LINCUPL_BUILD_GUI OR LINCUPL_BUILD_WEB))
     message(FATAL_ERROR "The WebAssembly tools do not use the native Qt applications or service")
 endif()
@@ -831,7 +831,7 @@ add_test(NAME macos_cli_install COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT
 add_test(NAME package_contents COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/package_contents.py" "${CMAKE_BINARY_DIR}" "$<CONFIG>")
 set_tests_properties(package_contents PROPERTIES TIMEOUT 300)
-# LinCUPL's error message catalog explains every message the tools print.
+# FuseCraft's error message catalog explains every message the tools print.
 add_test(NAME error_catalog COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/error_catalog.py")
 if(LINCUPL_BUILD_WEB)
@@ -2636,7 +2636,7 @@ install(FILES doc/jed-tools.md doc/device-language.md doc/device-implementation.
 
 # Nothing is installed from share/lincupl of the source tree: that is where
 # wincupl-extract-data puts the WinCUPL files the regression tests compare
-# against, and they are not LinCUPL's to distribute.  Each file of the
+# against, and they are not FuseCraft's to distribute.  Each file of the
 # installed share/lincupl has its own install() rule instead: lincupl.dl,
 # lincupl.cat, the Verilog cell libraries, the help pages (doc/help), the
 # third-party notices (licenses) and the Icarus, Yosys and GHDL trees

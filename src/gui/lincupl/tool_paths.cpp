@@ -196,8 +196,8 @@ QStringList findDeviceLibraries() {
     const QString envLib = qEnvironmentVariable("LIBCUPL");
     addIfValid(envLib);
 
-    // Only LinCUPL's own library is searched for.  WinCUPL's Atmel.dl and
-    // cupl.dl are not part of LinCUPL; they are listed when chosen with
+    // Only FuseCraft's own library is searched for.  WinCUPL's Atmel.dl and
+    // cupl.dl are not part of FuseCraft; they are listed when chosen with
     // Browse... (paths/deviceLibrary) or named by LIBCUPL.
     const QString envShare = qEnvironmentVariable("LINCUPL_SHARE");
     if (!envShare.isEmpty()) {
@@ -233,7 +233,7 @@ QString activeDeviceLibrary() {
         return QFileInfo(envLib).canonicalFilePath();
     }
 
-    // lincupl.dl, compiled from devices/ when LinCUPL is built
+    // lincupl.dl, compiled from devices/ when FuseCraft is built
     const QStringList libs = findDeviceLibraries();
     for (const QString &lib : libs) {
         if (QFileInfo(lib).fileName().compare(QStringLiteral("lincupl.dl"), Qt::CaseInsensitive) == 0) {
@@ -272,7 +272,7 @@ QString findDeviceCategories() {
 }
 
 QString findExamplesDir() {
-    // LinCUPL's example designs: share/lincupl/help/examples when installed
+    // FuseCraft's example designs: share/lincupl/help/examples when installed
     // or built, doc/help/examples in a source tree
     const QString envShare = qEnvironmentVariable("LINCUPL_SHARE");
     if (!envShare.isEmpty()) {

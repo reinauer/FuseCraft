@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * Changing fuses of a JEDEC file and writing it in canonical form, using
  * the shared reader (jedread.h) and writer (jedwrite.h).

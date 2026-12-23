@@ -305,7 +305,7 @@ int lincupl_get_exe_dir(char *dir_out, size_t dir_sz) {
     return 1;
 }
 
-/* Check `dir` for lincupl.dl, LinCUPL's own library (compiled from
+/* Check `dir` for lincupl.dl, FuseCraft's own library (compiled from
  * devices/ at build time).  A directory the user names explicitly
  * (`explicit_dir`) may instead hold WinCUPL's Atmel.dl or cupl.dl, which
  * are tried after it; the default search never picks them up. */

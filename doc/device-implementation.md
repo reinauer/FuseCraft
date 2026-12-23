@@ -1201,7 +1201,7 @@ fuse blown the output is high when the equation is satisfied"; the XNOR
 input grounded through an intact fuse is an ECL high, which gives an
 active-low output (page 2-445 and the diagram on page 2-446). A WinCUPL
 map therefore programs every output with the inverse of its declared
-polarity. LinCUPL swaps the two selector values, so active-high outputs
+polarity. FuseCraft swaps the two selector values, so active-high outputs
 blow their fuse, and marks the active-high function's feedback as
 inverted, so that the compiler takes the complement column (Q) for it.
 Active-low outputs keep the true column (Q-bar), as in WinCUPL. Designs
@@ -1237,7 +1237,7 @@ Programmable Logic Handbook give the pinout and logic diagram.
 
 The catalog entry, which WinCUPL uses, starts the latches low in
 simulation. The data sheet states that "no logic high/low state is
-guaranteed at power up". LinCUPL marks the power-up state unknown, so
+guaranteed at power up". FuseCraft marks the power-up state unknown, so
 simulation shows X until ALE first opens the latches and sequential
 comparison needs latch preloads. This header byte is the only record
 change, and compiled maps are unchanged.
@@ -1273,7 +1273,7 @@ from 8192 (32768), two per pair and blown for active high; two steering
 fuses per row from 8208 (32800), intact to connect; and one bypass fuse
 per bank at 8464-8465 (33312-33315), blown for a bypassed bank. The lower
 steering and polarity fuse of a pair belong to the pin the catalog lists
-first. WinCUPL and LinCUPL compile identical maps for probe designs on
+first. WinCUPL and FuseCraft compile identical maps for probe designs on
 `p32r16`, `p64r32` and `p64r32pga`, and `jedsim --equations` reads the
 source equations back from the WinCUPL maps.
 
@@ -1305,7 +1305,7 @@ it is not:
 - Assumption A4: the data sheet calls product-term sharing mutually
   exclusive, but this is how the compilers place terms. It does not say
   what a term does with both steering fuses intact, as in an unprogrammed
-  device. LinCUPL lets such a term feed both OR gates. A term with both
+  device. FuseCraft lets such a term feed both OR gates. A term with both
   fuses blown feeds neither.
 - A5, from the data sheet rather than an assumption: "the registers power
   up to a logic LOW" (p. 2-119), so every output starts high in either
@@ -1655,8 +1655,8 @@ vectors to verify failure reporting.
 
 ## Storage and comparison rules
 
-Generated headers contain name `LinCUPL`, revision `v1.0` and description
-`LinCUPL device descriptions`. Directory names, active flags and lookup
+Generated headers contain name `FuseCraft`, revision `v1.0` and description
+`FuseCraft device descriptions`. Directory names, active flags and lookup
 order are retained. Image lengths, record counts, widths and offsets are
 calculated; section capacities equal counts and stored process pointers
 are zero. Unreferenced image gaps are not emitted. Text fields retain all
@@ -2803,7 +2803,7 @@ still accepts a `.oe` equation on a registered output.
 the connection table gives only the combinational function. The equation
 is written into the cell's direction row, the first of its nine rows.
 WinCUPL writes the same row, but in registered mode the row has no
-effect. Without an equation, LinCUPL writes a constant-true row (the
+effect. Without an equation, FuseCraft writes a constant-true row (the
 default-enable correction) where WinCUPL leaves the row false. Fuse-map
 simulation ignores the row for registered cells. ABS simulation now does
 too: `bind_output_enable()` binds a registered cell's enable to pin 11
@@ -2811,7 +2811,7 @@ through the connection table. Before, it fell back to the `.oe` node when
 pin 11 was not declared, so the output went to Z whenever that term was
 false. That fallback followed FreeCUPL's B026, which treats the device as
 a PEEL18CV8. WinCUPL and the data sheet both keep the output driven, and
-so does LinCUPL again. An undeclared pin 11 leaves registered outputs
+so does FuseCraft again. An undeclared pin 11 leaves registered outputs
 enabled, as in fuse-map simulation. The `defect_b026` case checks every
 registered cell of `f18v8z` and `f18v8zd`, with and without pin 11, and
 combinational cells with and without `.oe`, through both simulations.
@@ -3479,7 +3479,7 @@ Handbook (pages 2-36 and 2-41) and the AMD 1988 PAL Device Handbook
 (pages 5-17 to 5-22) specify that an intact selector (0) gives an
 active-low output and a blown one (1) an active-high output, as `p16p8`
 encodes it. No TTL PAL16P8 data sheet documents the reversed sense, so
-LinCUPL describes `p16p8h` with the `p16p8` hardware: it compiles the same
+FuseCraft describes `p16p8h` with the `p16p8` hardware: it compiles the same
 fuse map as `p16p8`, the selectors of used outputs are the complement of
 WinCUPL's, and `csim -f` and `jedcompare` decode its maps with the PAL16P8
 model. The compiler revision becomes 1, which changes the library field of

@@ -1,7 +1,7 @@
 # Verilog designs
 
-LinCUPL accepts `.v` and `.sv` sources alongside CUPL designs. Yosys
-synthesizes the source into gates and registers; LinCUPL then maps those
+FuseCraft accepts `.v` and `.sv` sources alongside CUPL designs. Yosys
+synthesizes the source into gates and registers; FuseCraft then maps those
 functions through its device library and existing compiler and fitters.
 Small PALs and GALs use the same compilation path as their CUPL equations.
 Language support follows the synthesizable subset accepted by Yosys's
@@ -12,10 +12,10 @@ with GHDL handling VHDL analysis and synthesis.
 
 ## Start a project
 
-In LinCUPL, **File > New Project** with the language **Verilog** writes
+In FuseCraft, **File > New Project** with the language **Verilog** writes
 a module with a port for each pin of the dialog, its pin constraints and
 its project settings for the chosen device. For an existing source, use
-**Verilog Project** in LinCUPL, or **Verilog settings** in WebCUPL, to
+**Verilog Project** in FuseCraft, or **Verilog settings** in FuseCraft Web, to
 choose the top module, target device, source files and pin constraints.
 The settings are saved beside the primary source as `<name>.rtl.json`.
 Include directories and preprocessor definitions are optional. Paths in

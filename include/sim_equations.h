@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * The logic a JEDEC fuse map implements, as CUPL-style equations: the
  * decoded model of csim -f, read back into sums of products. Like

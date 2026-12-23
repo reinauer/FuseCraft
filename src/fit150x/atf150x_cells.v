@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026, LinCUPL team
+// Copyright (c) 2026, FuseCraft team
 //
 // atf150x_cells.v - cell library of the Verilog netlists (.vo) the ATF1502,
 // ATF1504 and ATF1508 fitters write with -str Verilog_sim sdf.

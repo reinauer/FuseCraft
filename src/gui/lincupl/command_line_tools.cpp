@@ -111,7 +111,7 @@ QString pathAdvice() {
 // The installed commands are not on PATH: say how to add the folder.
 void showPathAdvice(QWidget *parent, bool offerNeverAsk) {
     QMessageBox *box = newBox(parent,
-        QStringLiteral("The LinCUPL command-line tools are installed in %1, but your shell does not search that folder.")
+        QStringLiteral("The FuseCraft command-line tools are installed in %1, but your shell does not search that folder.")
             .arg(QLatin1String(kShownFolder)),
         pathAdvice());
     box->addButton(QMessageBox::Ok);
@@ -124,10 +124,10 @@ void showPathAdvice(QWidget *parent, bool offerNeverAsk) {
 }
 
 void offerInstall(QWidget *parent) {
-    QMessageBox *box = newBox(parent, QStringLiteral("Install the LinCUPL command-line tools?"),
+    QMessageBox *box = newBox(parent, QStringLiteral("Install the FuseCraft command-line tools?"),
         QStringLiteral("This links cupl, csim, the fitters and the JEDEC tools into %1 so that you can use them "
                        "in Terminal. Nothing else on your Mac changes. You can also install them later with "
-                       "Install Command-Line Tools... in the LinCUPL menu.").arg(QLatin1String(kShownFolder)));
+                       "Install Command-Line Tools... in the FuseCraft menu.").arg(QLatin1String(kShownFolder)));
     QPushButton *installButton = box->addButton(QStringLiteral("Install"), QMessageBox::AcceptRole);
     QPushButton *notNow = box->addButton(QStringLiteral("Not Now"), QMessageBox::RejectRole);
     QPushButton *never = box->addButton(QStringLiteral("Don't Ask Again"), QMessageBox::DestructiveRole);
@@ -154,19 +154,19 @@ void showPackageBox(QWidget *parent, PackageState state, bool atStartup) {
     QString text, details;
     switch (state) {
     case PackageState::Current:
-        text = QStringLiteral("The LinCUPL command-line tools %1 are installed.").arg(version);
+        text = QStringLiteral("The FuseCraft command-line tools %1 are installed.").arg(version);
         details = QStringLiteral("cupl, csim, the fitters and the JEDEC tools in %1/bin match this app.")
                       .arg(packageRoot());
         break;
     case PackageState::OtherVersion:
-        text = QStringLiteral("The installed LinCUPL command-line tools are not version %1.").arg(version);
-        details = QStringLiteral("Install the LinCUPL Command-Line Tools package of version %1 to bring the "
+        text = QStringLiteral("The installed FuseCraft command-line tools are not version %1.").arg(version);
+        details = QStringLiteral("Install the FuseCraft Command-Line Tools package of version %1 to bring the "
                                  "commands in Terminal in line with this app.").arg(version);
         break;
     case PackageState::NotInstalled:
-        text = QStringLiteral("The LinCUPL command-line tools are not installed.");
+        text = QStringLiteral("The FuseCraft command-line tools are not installed.");
         details = QStringLiteral("To use cupl, csim, the fitters and the JEDEC tools in Terminal, install the "
-                                 "LinCUPL Command-Line Tools package from the LinCUPL release page. It puts "
+                                 "FuseCraft Command-Line Tools package from the FuseCraft release page. It puts "
                                  "the commands in %1.").arg(packageRoot());
         break;
     }
@@ -216,7 +216,7 @@ PackageState packageState(const QString &root, const QString &version) {
 }
 
 QString packageDownloadUrl(const QString &version) {
-    return QStringLiteral("https://github.com/reinauer/LinCUPL/releases/tag/v%1").arg(version);
+    return QStringLiteral("https://github.com/reinauer/FuseCraft/releases/tag/v%1").arg(version);
 }
 
 void showPackageStatus(QWidget *parent) {
@@ -305,10 +305,10 @@ void install(QWidget *parent) {
         }
         // On PATH, or the shell could not tell: then add the advice as a hint.
         QString details = QStringLiteral("Open a new Terminal window to use them. They run the programs inside "
-                                         "this app, so keep LinCUPL where it is now.");
+                                         "this app, so keep FuseCraft where it is now.");
         if (!ok) details += QStringLiteral("\n\nIf Terminal does not find them: ") + pathAdvice();
         QMessageBox *box = newBox(owner,
-            QStringLiteral("The LinCUPL command-line tools are installed in %1.").arg(QLatin1String(kShownFolder)),
+            QStringLiteral("The FuseCraft command-line tools are installed in %1.").arg(QLatin1String(kShownFolder)),
             details);
         box->addButton(QMessageBox::Ok);
         box->open();

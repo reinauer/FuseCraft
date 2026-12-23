@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026, LinCUPL team
+# Copyright (c) 2026, FuseCraft team
 """jedsim --equations: the logic of a fuse map read back as CUPL.
 
 The round trip is the oracle: the --pld dump of a map is compiled by cupl

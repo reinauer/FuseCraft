@@ -1,11 +1,11 @@
-# Project Bureau documentation in lincupl
+# Project Bureau documentation in FuseCraft
 
 `jed2svf` (`src/jed2svf/atf150x.c`) writes and plays the in-system
 programming files of the ATF1502AS, ATF1504AS and ATF1508AS.  Its JTAG
 instruction codes, programming sequences and waits, the layout of the flash
 memory and the mapping between JEDEC fuses and flash bits follow the
 documentation of Project Bureau.  The code is an independent implementation
-in C; no file of Project Bureau is copied into lincupl, and nothing reads
+in C; no file of Project Bureau is copied into FuseCraft, and nothing reads
 this directory.
 
 ## Origin

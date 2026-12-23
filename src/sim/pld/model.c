@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Adapt the GAL6001 and MAPL matrices to LinCUPL's equation builders.
+ * Adapt the GAL6001 and MAPL matrices to FuseCraft's equation builders.
  * The input has already been checked and unpacked by the common reader.
  */
 #include "model.h"

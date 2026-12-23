@@ -7,7 +7,7 @@ when this page and the writers disagree. Regenerate it with
 python3 tests/format_matrix.py build/bin --write doc/format-matrix.md
 ```
 
-Each row is one of LinCUPL's own test maps, decoded once by jedsim. Every
+Each row is one of FuseCraft's own test maps, decoded once by jedsim. Every
 writer runs on that same decoded design, the way `jedsim --formats FILE`
 reports it. The text and JSON equation views apply to every row.
 
@@ -16,7 +16,7 @@ reports it. The text and JSON equation views apply to every row.
 | R | The source is compiled again by `cupl` for the same part, and `jedcompare` proves the new map equivalent to the original. A galette source is also assembled by galette (the program the `GALETTE` environment variable or the `PATH` names), and its map is proved equivalent too, leaving out the pins the original does not use: galette makes an unused macrocell of a GAL16V8 or GAL20V8 in simple mode a constant output |
 | S | The model is simulated with Icarus Verilog or GHDL on random inputs and agrees with `jedsim` on every output level |
 | C | The source compiles for the virtual device, or the HDL analyzes |
-| E | The source is written; LinCUPL has no reader to check it |
+| E | The source is written; FuseCraft has no reader to check it |
 | – n | The writer refuses the design for reason n below and writes nothing |
 
 The R, S and C checks run with `format_matrix.py --replay`. A writer that

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Run with Playwright CLI against a dedicated static WebCUPL session.
+// Run with Playwright CLI against a dedicated static FuseCraft Web session.
 // The picker returns a real OPFS directory: this tests native writable streams
 // and persisted handles, but does not claim OS folder-picker or permission UI
 // coverage. It creates a separate test directory and never opens user files.

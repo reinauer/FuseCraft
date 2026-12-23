@@ -1,4 +1,4 @@
-# Help pages of LinCUPL.
+# Help pages of FuseCraft.
 #
 # The pages, their stylesheet and the Qt Help project (lincupl.qhp: table of
 # contents, index keywords, file list) are copied to
@@ -9,8 +9,8 @@
 # pages and read the contents and index from lincupl.qhp themselves.
 #
 # Everything ends up in share/lincupl/help when installed.  The examples/
-# directory holds the complete designs the pages quote; they are LinCUPL's
-# example designs, which LinCUPL's Open dialogs start in, and go to
+# directory holds the complete designs the pages quote; they are FuseCraft's
+# example designs, which FuseCraft's Open dialogs start in, and go to
 # share/lincupl/help/examples.
 
 file(GLOB _help_pages CONFIGURE_DEPENDS

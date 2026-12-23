@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * Equations of a decoded fuse map: the description layer, its printers
  * (text in the style of cupl's "Expanded Product Terms", a .pld cupl
@@ -675,7 +675,7 @@ int print_labeled_equations(FILE *out, const sim_equations_t *e, int format,
     }
     if (format == SIM_EQ_PLD) {
         fprintf(out, "Name     %s;\nPartNo   %s;\nDate     00/00/00;\nRevision 01;\n"
-                     "Designer jedsim;\nCompany  LinCUPL;\nAssembly None;\nLocation None;\n"
+                     "Designer jedsim;\nCompany  FuseCraft;\nAssembly None;\nLocation None;\n"
                      "Device   %s;\n\n/* The logic of the fuse map, read back by jedsim --equations",
                 e->name, partno, e->device);
         if (e->note[0]) {

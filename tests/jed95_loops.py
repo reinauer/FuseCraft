@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026, LinCUPL team
+# Copyright (c) 2026, FuseCraft team
 """Loops of logic in XC9500XL and XC9500 fuse maps.
 
 A design with storage built from gates, for the XC9572XL and the XC9536:

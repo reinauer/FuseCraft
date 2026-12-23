@@ -326,7 +326,7 @@ void ExportFuseMapDialog::runJedsim(const QStringList &args,
     stopJedsim();
     const QString jedsim = ToolPaths::findExecutable(QStringLiteral("jedsim"));
     if (jedsim.isEmpty()) {
-        next(-1, QByteArray(), QStringLiteral("jedsim not found: it comes with LinCUPL; check the tool "
+        next(-1, QByteArray(), QStringLiteral("jedsim not found: it comes with FuseCraft; check the tool "
                                               "folder in Options > Environment & Tool Paths."));
         return;
     }
@@ -388,7 +388,7 @@ void ExportFuseMapDialog::listFormats() {
         return;
     }
     if (!ProjectAccess::ensureFile(map, this)) {
-        setBusy(false, QStringLiteral("LinCUPL may not read %1.").arg(escaped(QDir::toNativeSeparators(map))));
+        setBusy(false, QStringLiteral("FuseCraft may not read %1.").arg(escaped(QDir::toNativeSeparators(map))));
         return;
     }
     const QString device = m_device->text().trimmed();

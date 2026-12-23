@@ -9,7 +9,7 @@
 <p class="nav"><a href="index.html">Help</a> &gt; <a href="sim-overview.html">Simulation</a></p>
 <h1>The waveform editor</h1>
 
-<p>The waveform editor of LinCUPL shows the test vectors of a <tt>.si</tt>
+<p>The waveform editor of FuseCraft shows the test vectors of a <tt>.si</tt>
 file as waveforms, lets you draw and change them, and runs the simulator.
 <b>Run &gt; Waveform Editor</b> (<kbd>F12</kbd>) opens the waveform file
 (<tt>.wo</tt>) of the current design, or its <tt>.si</tt> file before the
@@ -21,7 +21,7 @@ after simulating</i> in <a href="compiler-options.html#simdialog">Options
 &gt; Simulator Options</a> every successful simulation brings the waveforms
 up to date.</p>
 <p>The waveform editor was the separate program LinSim in earlier
-versions.  The first time LinCUPL starts it takes over LinSim's view,
+versions.  The first time FuseCraft starts it takes over LinSim's view,
 colour, printing and simulator settings, and leaves them in place.</p>
 
 <h2 id="window">The window</h2>
@@ -113,8 +113,8 @@ and interconnect levels describe structure, not a delay in nanoseconds.</p>
 <p>Use <b>File &gt; Import VCD Recording</b> to open a simulator's
 <tt>.vcd</tt> output. The waveform source selector switches between
 <b>Editable vectors</b> and the read-only <b>Timed recording</b> without
-replacing the vectors or their undo history. LinCUPL's Waveforms panel
-and WebCUPL also provide an <b>Open VCD</b> control.</p>
+replacing the vectors or their undo history. FuseCraft's Waveforms panel
+and FuseCraft Web also provide an <b>Open VCD</b> control.</p>
 <p>The recording retains signal hierarchy, aliases, buses and unknown
 or high-impedance values. Its axis uses the file's timescale; files
 without a timescale use raw ticks. Select signals by name, choose a bus
@@ -127,14 +127,14 @@ and their difference. Import errors leave the previous recording open.</p>
 an ATF150x, XC9500XL or ispMACH 4000 Verilog netlist and SDF delay file, and runs
 Icarus Verilog.  An ispMACH 4000 fit keeps the speed grade and the other timing
 options of its <tt>PROPERTY lattice</tt> statement.  The fitter's netlist has no
-register preload; LinCUPL adds it for the registers and latches whose
+register preload; FuseCraft adds it for the registers and latches whose
 outputs drive pins, so P vectors load those as on the other devices
 (an active asynchronous reset or preset still shows at their outputs).
 The resulting <tt>.vcd</tt> recording opens automatically under
-<b>Waveforms</b>. The command is available in LinCUPL's <b>Run</b> menu,
-the waveform editor's <b>Simulator</b> menu and WebCUPL's <b>Timing</b> tab. Desktop
+<b>Waveforms</b>. The command is available in FuseCraft's <b>Run</b> menu,
+the waveform editor's <b>Simulator</b> menu and FuseCraft Web's <b>Timing</b> tab. Desktop
 packages include Icarus; a development build can also use an installed
-<tt>iverilog</tt> and <tt>vvp</tt>. WebCUPL runs the compiler, fitter and
+<tt>iverilog</tt> and <tt>vvp</tt>. FuseCraft Web runs the compiler, fitter and
 simulator locally in the browser.</p>
 <p>The matching <tt>.si</tt> file supplies the input stimulus. Choose the
 duration of each vector; the default is 100 ns. Clock states <tt>C</tt>
@@ -147,7 +147,7 @@ clocks or apply asynchronous controls; normal behavior resumes on the
 next ordinary vector. The fitter determines which physical pads reach
 register storage; a requested load without a mapping is reported.
 The editable vectors remain available after viewing the recording.</p>
-<p>This mode applies SDF propagation and output-enable delays. LinCUPL's
+<p>This mode applies SDF propagation and output-enable delays. FuseCraft's
 cell models check data, toggle and clock-enable setup and hold requirements
 using the selected speed grade. Violations appear in Diagnostics with
 the register, vector, timestamp and required and observed intervals.

@@ -131,7 +131,7 @@ install(FILES
 install(DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/yosys/"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/wasm/yosys")
 
-option(LINCUPL_BUILD_WEB_STATIC "Build the static WebCUPL application" OFF)
+option(LINCUPL_BUILD_WEB_STATIC "Build the static FuseCraft Web application" OFF)
 if(LINCUPL_BUILD_WEB_STATIC)
     include("${CMAKE_SOURCE_DIR}/cmake/npm.cmake")
     set(_frontend "${CMAKE_SOURCE_DIR}/src/webcupl/frontend")
@@ -154,7 +154,7 @@ if(LINCUPL_BUILD_WEB_STATIC)
             --offline "${_site}"
         DEPENDS webcupl_wasm "${_frontend}/node_modules/.webcupl-installed"
         WORKING_DIRECTORY "${_frontend}"
-        COMMENT "Building the static WebCUPL application"
+        COMMENT "Building the static FuseCraft Web application"
         VERBATIM)
     install(DIRECTORY "${_site}/" DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/web")
 endif()

@@ -13,7 +13,7 @@ add_custom_command(
     COMMAND "${CMAKE_COMMAND}" -E touch "${_frontend}/node_modules/.webcupl-installed"
     WORKING_DIRECTORY "${_frontend}"
     DEPENDS "${_frontend}/package.json" "${_frontend}/package-lock.json"
-    COMMENT "Installing WebCUPL frontend build dependencies"
+    COMMENT "Installing FuseCraft Web frontend build dependencies"
     VERBATIM)
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/web_assets.cpp"
@@ -39,7 +39,7 @@ add_custom_command(
         "${CMAKE_SOURCE_DIR}/doc/help/examples/verilog_counter.pins"
         "${CMAKE_SOURCE_DIR}/doc/help/examples/verilog_counter.rtl.json"
         "${CMAKE_SOURCE_DIR}/doc/help/examples/verilog_counter.si"
-    COMMENT "Building and embedding the WebCUPL interface"
+    COMMENT "Building and embedding the FuseCraft Web interface"
     VERBATIM)
 add_executable(webcupl server.cpp "${CMAKE_CURRENT_BINARY_DIR}/web_assets.cpp"
     ../gui/waveform/SimDocument.cpp ../gui/common/line_endings.cpp

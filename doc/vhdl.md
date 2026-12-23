@@ -1,17 +1,17 @@
 # VHDL designs
 
-LinCUPL accepts synthesizable VHDL-1993 and VHDL-2008 in `.vhd` and
+FuseCraft accepts synthesizable VHDL-1993 and VHDL-2008 in `.vhd` and
 `.vhdl` files. GHDL analyzes and synthesizes the design; Yosys reduces
-the resulting logic to gates and registers for LinCUPL's existing device
+the resulting logic to gates and registers for FuseCraft's existing device
 mapper. PALs and GALs use the same compiler as CUPL equations. ATF150x
 and XC9500XL designs use their existing fitters.
 
 ## Start a project
 
-Choose the language **VHDL** in LinCUPL's **File > New Project** to get
+Choose the language **VHDL** in FuseCraft's **File > New Project** to get
 an entity with a port for each pin, its pin constraints and its project
 settings for the chosen device, or open an existing source and use
-**VHDL Project** in LinCUPL or **VHDL settings** in WebCUPL. Select the
+**VHDL Project** in FuseCraft or **VHDL settings** in FuseCraft Web. Select the
 top entity, device and pin file. The architecture is optional; set it
 when an entity has multiple implementations.
 
@@ -89,7 +89,7 @@ cupl -ja --top counter --architecture rtl --vhdl-standard 08 \
 ```
 
 The compiler locates the bundled GHDL synthesis runtime. `--ghdl PATH`
-or `LINCUPL_GHDL` selects another compatible build. LinCUPL's GHDL build
+or `LINCUPL_GHDL` selects another compatible build. FuseCraft's GHDL build
 includes a port-metadata adapter to retain original array bounds;
 an unmodified GHDL executable does not implement that interface.
 `--yosys PATH` selects a different Yosys installation.
@@ -124,7 +124,7 @@ combinational loop such as a latch of gates, are refused with the
 reason ([jed-tools.md](jed-tools.md#verilog-and-vhdl)).
 
 VHDL and Verilog sources cannot share a project hierarchy. Simulation
-uses LinCUPL's vectors or the fitted netlist's timing simulation; the
+uses FuseCraft's vectors or the fitted netlist's timing simulation; the
 compile workflow does not run VHDL testbenches itself.
 
 ## Run VHDL testbenches
@@ -156,7 +156,7 @@ the design and of its packages in a value change dump:
 ghdl --elab-run --std=08 counter_tb --stop-time=1us --vcd=counter_tb.vcd
 ```
 
-LinCUPL's waveform editor (**File > Import VCD Recording**), its timing view
+FuseCraft's waveform editor (**File > Import VCD Recording**), its timing view
 (**Open VCD…**) and GTKWave open the file. Its scopes are the entity,
 instance and block labels, `label(i)` for each `for ... generate`
 iteration, and one scope per package. The time unit is the simulation's
@@ -197,4 +197,4 @@ development build. Python must support `tarfile.data_filter`.
 The runtime is relocated and tested before installation. The CMake install
 step carries it under `share/lincupl/ghdl`, together with its license texts,
 source archive, adapters and build recipes. GHDL remains a separate program;
-LinCUPL does not link its GUI or compiler against a GHDL library.
+FuseCraft does not link its GUI or compiler against a GHDL library.

@@ -442,7 +442,7 @@ def main():
             vo = (timed / f'{name}.vo').read_text()
             sdo = (timed / f'{name}.sdo').read_text()
             check(re.search(r'\(SDFVERSION "3.0"\)\s*\(DESIGN "' + re.escape(name) + r'"\)\s*\(DATE "[^"]+"\)\s*'
-                            r'\(VENDOR "LinCUPL"\)\s*\(PROGRAM "fit\d+"\)\s*\(VERSION "[^"]+"\)\s*'
+                            r'\(VENDOR "FuseCraft"\)\s*\(PROGRAM "fit\d+"\)\s*\(VERSION "[^"]+"\)\s*'
                             r'\(DIVIDER \.\)\s*\(PROCESS "[^"]+"\)\s*\(TIMESCALE 1ns\)', sdo), sdo[:400])
             report = report_outputs(timed / f'{name}.fit')
             sums = path_delays(vo, sdo)

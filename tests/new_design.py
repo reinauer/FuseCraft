@@ -114,7 +114,7 @@ check(result.returncode == 0 and result.stdout == expected(cases / 'gal16v8_cupl
 result = run('--new-design', '-', '--print', 'spec', stdin=b'name=\ndate=01/01/2027\n')
 check(result.returncode == 0 and result.stdout == (
     b'name=NewDesign\npartno=00\ndate=01/01/2027\nrevision=01\ndesigner=Engineer\n'
-    b'company=LinCUPL\nassembly=None\nlocation=None\ndevice=g16v8a\nlanguage=cupl\n'),
+    b'company=FuseCraft\nassembly=None\nlocation=None\ndevice=g16v8a\nlanguage=cupl\n'),
     'defaults', result.stdout + result.stderr)
 
 # Mistakes in a spec are reported with their line and write nothing.

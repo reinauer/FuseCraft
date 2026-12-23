@@ -33,7 +33,7 @@
     <circle cx="440" cy="426" r="3"/><circle cx="408" cy="446" r="3"/>
   </g>
   <g font-family="-apple-system, BlinkMacSystemFont, Helvetica, sans-serif">
-    <text x="48" y="67" fill="#f1f7ff" font-size="34" font-weight="650" letter-spacing="-.9">LinCUPL</text>
+    <text x="48" y="67" fill="#f1f7ff" font-size="34" font-weight="650" letter-spacing="-.9">FuseCraft</text>
     <text x="49" y="94" fill="#97b4c8" font-size="14" letter-spacing=".2">Design. Compile. Simulate.</text>
     <text x="672" y="61" text-anchor="end" fill="#6c98af" font-size="10" font-weight="600" letter-spacing="2">PROGRAMMABLE LOGIC</text>
   </g>
@@ -47,7 +47,7 @@
   <path d="M290 244H316V226H342V262H368V244H418" fill="none" stroke="url(#signal)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M406 235L418 244L406 253" fill="none" stroke="#8ba9ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
   <g font-family="-apple-system, BlinkMacSystemFont, Helvetica, sans-serif" text-anchor="middle">
-    <text x="360" y="375" fill="#e0edf6" font-size="15">Drag LinCUPL to Applications</text>
+    <text x="360" y="375" fill="#e0edf6" font-size="15">Drag FuseCraft to Applications</text>
     <text x="360" y="400" fill="#7d9cb3" font-size="12">Your logic workbench, ready to go.</text>
   </g>
   <path d="M48 446H148V436H164V446H190V426H216V446H242V436H258V446H324" stroke="#46c9c5" stroke-width="1.5" fill="none" opacity=".5"/>

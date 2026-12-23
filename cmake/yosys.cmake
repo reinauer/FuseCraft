@@ -1,4 +1,4 @@
-# Synthesis runs as a separate program; no Yosys library is linked into LinCUPL.
+# Synthesis runs as a separate program; no Yosys library is linked into FuseCraft.
 set(LINCUPL_YOSYS_PREFIX "" CACHE PATH "Bundled native Yosys installation prefix")
 if(LINCUPL_YOSYS_PREFIX)
     foreach(_required IN ITEMS bin/yosys${CMAKE_EXECUTABLE_SUFFIX} lincupl-yosys.json

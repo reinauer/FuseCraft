@@ -1,6 +1,6 @@
 #pragma once
 
-// The help window of LinCUPL.
+// The help window of FuseCraft.
 //
 // The pages come from doc/help and are found in share/lincupl/help next to
 // the program (build tree or installation).  Built with Qt Help

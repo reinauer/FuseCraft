@@ -13,7 +13,7 @@
 
 #include <time.h>
 
-/* Print the tool's LinCUPL version line on stdout. */
+/* Print the tool's FuseCraft version line on stdout. */
 void cli_print_version(const char *tool);
 
 /* 1 if an argument before "--" is --version or -V; the version line of

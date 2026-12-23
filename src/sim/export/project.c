@@ -586,7 +586,7 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
         if (lci && (ferror(lci) || fclose(lci))) ok = 0;
     }
     manifest_t m = {
-        .device = e.device, .target = "cupl", .tool = "LinCUPL", .source = "recovered.pld",
+        .device = e.device, .target = "cupl", .tool = "FuseCraft", .source = "recovered.pld",
         .decoder = device && *device ? device : NULL, .profile = "native",
         .command = !lc4k ? "cupl -jxm1 recovered.pld" : hold ?
                    "cupl -jxm1 recovered.pld && machfitr recovered.pla -lci recovered.lci -sh" :
@@ -612,7 +612,7 @@ done:
     return ok;
 }
 
-/* ---- GAL and PAL: a LinCUPL Verilog or VHDL project ---- */
+/* ---- GAL and PAL: a FuseCraft Verilog or VHDL project ---- */
 
 int sim_hdl_project(const char *dest, const char *path, const char *library,
                     const char *device, unsigned flags, const char *pins, int vhdl,
@@ -683,7 +683,7 @@ int sim_hdl_project(const char *dest, const char *path, const char *library,
     const char *compile[] = {"cupl", "{library}", "-j", "--top", "recovered", "--pins", "recovered.pins",
                              target, source, NULL};
     manifest_t m = {
-        .device = target, .target = vhdl ? "vhdl" : "verilog", .tool = "LinCUPL", .source = source,
+        .device = target, .target = vhdl ? "vhdl" : "verilog", .tool = "FuseCraft", .source = source,
         .constraints = "recovered.pins", .decoder = device && *device ? device : NULL, .profile = "native",
         .command = command, .output = "recovered.jed",
         .steps = {compile, vectors ? simulate : NULL},

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * atf150x.c - in-system programming of the ATF1502AS, ATF1504AS and
  * ATF1508AS (and their ASV/ASL versions, which program the same way).
@@ -358,7 +358,7 @@ static int atf_generate(const j2s_target *t, const uint8_t *fuses, const j2s_opt
         snprintf(text, sizeof(text), "Fuse map: %s (fuse checksum %04X)", o->source, o->checksum);
         note(&g, text);
     }
-    snprintf(text, sizeof(text), "Written by jed2svf (LinCUPL %s)", LINCUPL_VERSION);
+    snprintf(text, sizeof(text), "Written by jed2svf (FuseCraft %s)", LINCUPL_VERSION);
     note(&g, text);
     if (g.ok) g.ok = jtag_trst_cmd(s, TRST_OFF) && jtag_end_states(s, JS_IDLE, JS_IDLE) &&
                      jtag_state(s, JS_RESET) && jtag_state(s, JS_IDLE) && jtag_frequency(s, 1e6);

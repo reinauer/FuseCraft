@@ -39,7 +39,7 @@ QString readBoundedCString(const uint8_t *buf, int maxLen) {
     return QString::fromLatin1(reinterpret_cast<const char *>(buf), len).trimmed();
 }
 
-// The roles of the package pins (1..pins), read by LinCUPL's C code
+// The roles of the package pins (1..pins), read by FuseCraft's C code
 // (src/shared/newdesign.c), which also numbers the pins of `cupl
 // --new-design`.
 QList<DevicePin> readPinRoles(const uint8_t *rec, uint32_t recSize, int pins) {

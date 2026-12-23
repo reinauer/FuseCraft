@@ -67,7 +67,7 @@
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent) {
-    setWindowTitle(QStringLiteral("LinCUPL"));
+    setWindowTitle(QStringLiteral("FuseCraft"));
     resize(1280, 840);
 
     m_compilerOpts.loadFromSettings();
@@ -100,13 +100,13 @@ MainWindow::MainWindow(QWidget *parent)
     updateWindowTitleAndStatus();
 
     // A chosen device library that is gone (a removed file, an unmounted
-    // disk): LinCUPL uses the default library, and says so.
+    // disk): FuseCraft uses the default library, and says so.
     const QString missingLibrary = ToolPaths::missingDeviceLibrary();
     if (!missingLibrary.isEmpty()) {
         QTimer::singleShot(0, this, [this, missingLibrary]() {
             auto *box = new QMessageBox(QMessageBox::Warning, QStringLiteral("Device Library Missing"),
                 QStringLiteral("The device library chosen in Options > Environment & Tool Paths "
-                               "does not exist:\n\n%1\n\nLinCUPL uses %2 instead. Choose the "
+                               "does not exist:\n\n%1\n\nFuseCraft uses %2 instead. Choose the "
                                "library again, or clear the field to use the default library.")
                     .arg(QDir::toNativeSeparators(missingLibrary),
                          m_deviceLib.libraryPath().isEmpty()
@@ -192,7 +192,7 @@ void MainWindow::buildUi() {
     headerLayout->setContentsMargins(18, 12, 18, 12);
     auto *headings = new QVBoxLayout;
     headings->setSpacing(3);
-    m_workspaceTitle = new QLabel(QStringLiteral("LinCUPL"), header);
+    m_workspaceTitle = new QLabel(QStringLiteral("FuseCraft"), header);
     m_workspaceTitle->setObjectName(QStringLiteral("WorkspaceTitle"));
     m_workspaceTitle->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_workspaceSubtitle = new QLabel(QStringLiteral("Design workspace"), header);
@@ -700,7 +700,7 @@ void MainWindow::buildMenusAndToolbars() {
         QStringLiteral("&Error Messages..."),
         this, &MainWindow::actionErrorMessagesCatalog);
     helpMenu->addSeparator();
-    helpMenu->addAction(QStringLiteral("&About LinCUPL..."), this, &MainWindow::actionAbout);
+    helpMenu->addAction(QStringLiteral("&About FuseCraft..."), this, &MainWindow::actionAbout);
     if (SoftwareUpdate::available()) {
         // On macOS this moves to the application menu, below About.
         QAction *actUpdate = helpMenu->addAction(QStringLiteral("Check for Updates..."), this,
@@ -1576,7 +1576,7 @@ void MainWindow::actionEnvironmentPaths() {
             const QString cat = ToolPaths::findDeviceCategories();
             if (!cat.isEmpty()) m_deviceLib.loadCategories(cat);
         } else {
-            // An empty field goes back to the library that comes with LinCUPL
+            // An empty field goes back to the library that comes with FuseCraft
             ToolPaths::setActiveDeviceLibrary(QString());
             const QString lib = ToolPaths::activeDeviceLibrary();
             if (!lib.isEmpty()) m_deviceLib.loadLibrary(lib);
@@ -2438,7 +2438,7 @@ void MainWindow::actionAbout() {
 
 void MainWindow::showAboutDialog(QWidget *parent) {
     AboutDialog dialog(
-        QStringLiteral("LinCUPL"), QStringLiteral("lincupl"),
+        QStringLiteral("FuseCraft"), QStringLiteral("lincupl"),
         tr("Design, compile and simulate programmable logic."),
         tr("Logic design: write equations or HDL, assign pins, fit, "
            "simulate and generate JEDEC files."),
@@ -2472,7 +2472,7 @@ void MainWindow::updateWindowTitleAndStatus() {
         const QString titleFile = ed->filePath().isEmpty()
                                       ? ed->property("untitledName").toString()
                                       : ed->filePath();
-        setWindowTitle(QStringLiteral("%1%2%3 - LinCUPL")
+        setWindowTitle(QStringLiteral("%1%2%3 - FuseCraft")
                            .arg(titleFile, ed->document()->isModified() ? QStringLiteral(" *") : QString(),
                                 m_projectPld.isEmpty() ? QString()
                                                        : QStringLiteral(" - Project %1").arg(projectName())));
@@ -2485,8 +2485,8 @@ void MainWindow::updateWindowTitleAndStatus() {
                 .arg(ed->isReadOnly() ? QStringLiteral(" [Read-Only]") : QString()));
     } else {
         setWindowTitle(m_projectPld.isEmpty()
-                           ? QStringLiteral("LinCUPL")
-                           : QStringLiteral("Project %1 - LinCUPL").arg(projectName()));
+                           ? QStringLiteral("FuseCraft")
+                           : QStringLiteral("Project %1 - FuseCraft").arg(projectName()));
         m_statusCursorLabel->setText(QStringLiteral("No file open"));
     }
 
@@ -2498,7 +2498,7 @@ void MainWindow::updateWindowTitleAndStatus() {
     m_workspaceStack->setCurrentWidget(m_tabWidget->count() > 0 ? static_cast<QWidget *>(m_tabWidget) : m_welcome);
     const QString displayName = !m_projectPld.isEmpty() ? projectName()
         : (ed ? (ed->filePath().isEmpty() ? ed->property("untitledName").toString()
-                                        : QFileInfo(ed->filePath()).fileName()) : QStringLiteral("LinCUPL"));
+                                        : QFileInfo(ed->filePath()).fileName()) : QStringLiteral("FuseCraft"));
     m_workspaceTitle->setText(displayName);
     m_workspaceTitle->setToolTip(m_projectPld.isEmpty() ? (ed ? ed->filePath() : QString()) : m_projectPld);
     m_workspaceSubtitle->setText(!m_projectPld.isEmpty() ? QFileInfo(m_projectPld).absolutePath()

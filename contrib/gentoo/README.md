@@ -1,10 +1,10 @@
-# Gentoo ebuilds for LinCUPL
+# Gentoo ebuilds for FuseCraft
 
-To install LinCUPL in a Gentoo Linux environment, copy the `dev-embedded`
+To install FuseCraft in a Gentoo Linux environment, copy the `dev-embedded`
 directory structure to your local `${PORTDIR_OVERLAY}`, usually
 `/usr/local/portage/`.
 
-Afterwards, `emerge -NDuv lincupl` installs the current release of LinCUPL and
+Afterwards, `emerge -NDuv lincupl` installs the current release of FuseCraft and
 its dependencies.
 
 You might need to enable the unstable keywords to be able to merge the package:

@@ -13,7 +13,7 @@ import vendor_data  # noqa: E402
 archive = Path(sys.argv[1]).resolve()
 vendor = vendor_data.find(archive)
 assert not vendor, f"WinCUPL files in the archive: {vendor}"
-with tempfile.TemporaryDirectory(prefix="LinCUPL package ") as tmp:
+with tempfile.TemporaryDirectory(prefix="FuseCraft package ") as tmp:
     root = Path(tmp)
     with zipfile.ZipFile(archive) as z:
         z.extractall(root)

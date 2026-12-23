@@ -8,15 +8,15 @@ device library and does not need optional source-library fixtures.
 ## Setup
 
 Register the project in [Coverity Scan](https://scan.coverity.com/github).
-The default project name is `reinauer/LinCUPL`. If the registered name differs,
+The default project name is `reinauer/FuseCraft`. If the registered name differs,
 set the repository Actions variable `COVERITY_SCAN_PROJECT` to that exact name.
 
-Add two [repository Actions secrets](https://github.com/reinauer/LinCUPL/settings/secrets/actions):
+Add two [repository Actions secrets](https://github.com/reinauer/FuseCraft/settings/secrets/actions):
 
 - `COVERITY_SCAN_TOKEN`: the token from this project's Coverity settings.
 - `COVERITY_SCAN_EMAIL`: the notification email associated with the scan.
 
-Tokens belong to the registered Coverity project. Use LinCUPL's token rather
+Tokens belong to the registered Coverity project. Use FuseCraft's token rather
 than a token for another repository.
 
 ## Running and reviewing scans

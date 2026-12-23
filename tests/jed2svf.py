@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026, LinCUPL team
+# Copyright (c) 2026, FuseCraft team
 """Round trips of jed2svf: fuse map -> SVF / XSVF -> fuse map.
 
 Every map is written as SVF and as XSVF, both are played back with

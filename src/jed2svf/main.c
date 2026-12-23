@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * jed2svf - programming files (SVF, XSVF) for JTAG players from a JEDEC
  * fuse map (or the POF of an EPM7032S, EPM7064S or EPM7128S), and fuse

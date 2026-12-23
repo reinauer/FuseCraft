@@ -543,7 +543,7 @@ static int preprocess_vhdl(const struct cupl_options *opt, const char *output)
     int ok = 0;
     const char *work = opt->vhdl_work ? opt->vhdl_work : "work";
     if (!find_ghdl(opt, program, sizeof(program))) {
-        fprintf(stderr, "VHDL: GHDL was not found. Install the LinCUPL GHDL runtime or select it with --ghdl.\n");
+        fprintf(stderr, "VHDL: GHDL was not found. Install the FuseCraft GHDL runtime or select it with --ghdl.\n");
         return 1;
     }
     FILE *file = temporary_file(metadata, sizeof(metadata));

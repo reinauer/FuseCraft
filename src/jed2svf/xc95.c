@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * xc95.c - in-system programming of the XC9500XL and XC9500 CPLDs.
  *
@@ -511,7 +511,7 @@ static int xc95_generate(const j2s_target *t, const uint8_t *fuses, const j2s_op
         snprintf(text, sizeof(text), "Fuse map: %s (fuse checksum %04X)", o->source, o->checksum);
         note(&g, text);
     }
-    snprintf(text, sizeof(text), "Written by jed2svf (LinCUPL %s)", LINCUPL_VERSION);
+    snprintf(text, sizeof(text), "Written by jed2svf (FuseCraft %s)", LINCUPL_VERSION);
     note(&g, text);
     if (g.ok) g.ok = jtag_trst_cmd(s, TRST_OFF) && jtag_end_states(s, JS_IDLE, JS_IDLE) &&
                      jtag_state(s, JS_RESET) && jtag_state(s, JS_IDLE) && jtag_frequency(s, 1e6);

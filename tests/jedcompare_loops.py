@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026, LinCUPL team
+# Copyright (c) 2026, FuseCraft team
 """Check jedcompare on combinational loops: latches built from logic
 feedback hold their level, matched latches prove equal, a latch that
 behaves differently gives a real counterexample, a loop without a

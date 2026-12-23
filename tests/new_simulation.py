@@ -78,12 +78,12 @@ spec = (b'name=Edited\npartno=\ndate=01/02/2027\nvectors=3\n'
 result = run('--new-simulation', '-', stdin=spec)
 check(result.returncode == 0 and result.stdout.startswith(
     b'Name     Edited;\nPartNo   ;\nDate     01/02/2027;\nRevision 01;\nDesigner Engineer;\n'
-    b'Company  LinCUPL;\nAssembly None;\nLocation None;\nDevice   g16v8a;\n') and
+    b'Company  FuseCraft;\nAssembly None;\nLocation None;\nDevice   g16v8a;\n') and
     b'ORDER: clk, !a;b, line\nbreak\\x, %2, !y;\n\nVECTORS:\nC00  *\nC01  *\nC10  *\n'
     in result.stdout, 'signal lines', result.stdout + result.stderr)
 result = run('--new-simulation', '-', '--print', 'spec', stdin=spec)
 check(result.returncode == 0 and result.stdout == (
-    b'name=Edited\npartno=\ndate=01/02/2027\nrevision=01\ndesigner=Engineer\ncompany=LinCUPL\n'
+    b'name=Edited\npartno=\ndate=01/02/2027\nrevision=01\ndesigner=Engineer\ncompany=FuseCraft\n'
     b'assembly=None\nlocation=None\ndevice=g16v8a\nvectors=3\n'
     b'signal=1;clk;0;clock;1\nsignal=2;a\\;b;1;input;1\nsignal=3;skip;0;input;0\n'
     b'signal=;line\\nbreak\\\\x;0;input;1\nsignal=23;y;1;output;1\n'),

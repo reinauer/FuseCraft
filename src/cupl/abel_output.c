@@ -3,7 +3,7 @@
  * option -za).
  *
  * The module holds the equations as the compiler minimized them, written
- * so that LinCUPL's ABEL-HDL input (abel_emit.c) reads them back as the
+ * so that FuseCraft's ABEL-HDL input (abel_emit.c) reads them back as the
  * same design: compiling the .abl gives the fuse map of the .pld.
  *
  *   - every pin and node keeps its CUPL name, number and polarity:

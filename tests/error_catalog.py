@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """The GUI error catalog (src/gui/lincupl/error_catalog.txt) has one entry
-for every message number the LinCUPL tools print, with the summary taken
+for every message number the FuseCraft tools print, with the summary taken
 verbatim from the message tables in the sources, and nothing else.
 
     python3 tests/error_catalog.py [--compare CuplErr.txt]
 
 --compare names a WinCUPL message file that a developer has locally; the
 test then also fails if any run of 8 or more words of a catalog
-explanation occurs in it, to keep the catalog's wording LinCUPL's own.
+explanation occurs in it, to keep the catalog's wording FuseCraft's own.
 """
 import argparse
 from pathlib import Path

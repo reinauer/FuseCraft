@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""Find WinCUPL files in a LinCUPL package.
+"""Find WinCUPL files in a FuseCraft package.
 
 wincupl-extract-data copies files of Microchip's WinCUPL installer into
 share/lincupl for the regression tests that compare against them.  They
-are not LinCUPL's and must never be packaged.  This module names them and
+are not FuseCraft's and must never be packaged.  This module names them and
 finds them in a directory, a .zip or a .tar.gz:
 
   - by name: every file the extractor writes under a fixed name

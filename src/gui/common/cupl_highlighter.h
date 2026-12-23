@@ -2,7 +2,7 @@
 
 // Syntax highlighting for CUPL design files (.pld, macro files), simulator
 // input files (.si) and the listings made from them (.lst, .so), in the
-// editor and the waveform editor, and for the other design languages LinCUPL
+// editor and the waveform editor, and for the other design languages FuseCraft
 // compiles: Verilog, VHDL, ABEL-HDL (.abl), PALASM (.pds) and GALasm (.pld files
 // whose first line names the GAL).
 //

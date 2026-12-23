@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-"""Compile Project Combine's 0BSD CoolRunner-II database for LinCUPL."""
+"""Compile Project Combine's 0BSD CoolRunner-II database for FuseCraft."""
 from pathlib import Path
 import re
 import sys

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * lc4k.c - in-system programming of the ispMACH 4000 CPLDs (LC4032 to
  * LC4512 in the V, B, C, ZC and ZE versions, and the LA parts).
@@ -276,7 +276,7 @@ static int lc4k_generate(const j2s_target *t, const uint8_t *fuses, const j2s_op
         snprintf(text, sizeof(text), "Fuse map: %s (fuse checksum %04X)", o->source, o->checksum);
         note(&g, text);
     }
-    snprintf(text, sizeof(text), "Written by jed2svf (LinCUPL %s)", LINCUPL_VERSION);
+    snprintf(text, sizeof(text), "Written by jed2svf (FuseCraft %s)", LINCUPL_VERSION);
     note(&g, text);
     /* the end states keep the device out of Run-Test/Idle, where it
      * would act on the instruction, until a wait */

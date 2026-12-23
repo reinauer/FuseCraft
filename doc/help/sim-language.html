@@ -21,8 +21,8 @@ give test files that are also run with it CR LF line ends.</p>
 PartNo   HELP03;
 Date     2026-01-01;
 Revision 01;
-Designer LinCUPL Help;
-Company  LinCUPL;
+Designer FuseCraft Help;
+Company  FuseCraft;
 Assembly None;
 Location None;
 Device   g16v8a;
@@ -138,7 +138,7 @@ disabled holds the level the open pin floats to, which the simulation
 does not know: <tt>X</tt>, unless the vector drives the pin.</p>
 <p class="note">The original's simulator for the virtual device and the
 ATF150x CPLDs never clocks such a register; the usual workaround was to
-pass the clock through a <tt>PINNODE</tt>.  LinCUPL does not need
+pass the clock through a <tt>PINNODE</tt>.  FuseCraft does not need
 it.</p>
 <p>A T register (<tt>.t</tt>) toggles once at each rising edge of its
 clock while <tt>.t</tt> is 1.  A latch (<tt>.l</tt>, <tt>.le</tt>)
@@ -152,8 +152,8 @@ until <tt>.le</tt> opens it or a reset or preset sets it.</p>
 declared active low (<tt>Pin = !q;</tt>) while <tt>.le</tt> was 0, on the
 virtual device and on the CPLDs that a fitter fits (the ATF150x and
 XC9500 among them), and a T register on a pin of an XC9500 entry (and of the
-ispMACH 4000 entries, which LinCUPL adds) never toggled.  The fitted
-devices do not behave so, and LinCUPL simulates the design as they
+ispMACH 4000 entries, which FuseCraft adds) never toggled.  The fitted
+devices do not behave so, and FuseCraft simulates the design as they
 do.  The original also started the latches of the XC9500 entries
 low.</p>
 <p>A field takes its value in quotes: <tt>'5A'</tt> in single quotes sets

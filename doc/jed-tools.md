@@ -1,7 +1,7 @@
 # JEDEC inspection, editing and equivalence
 
 `jedinspect`, `jededit`, `jedcompare`, `jedsim` and `jed2svf` use
-LinCUPL's shared JEDEC reader. `jedcompare` and `jedsim` also use csim's
+FuseCraft's shared JEDEC reader. `jedcompare` and `jedsim` also use csim's
 device decoder, binder and evaluator. The command-line tools also include the
 `jed2pld` compatibility converter and `jed2atf`, which converts MAX 7000
 programming files into ATF150x fuse maps. `jedinspect`, `jedcompare` and `jedsim` never modify
@@ -1888,7 +1888,7 @@ jedsim --equations --format=plusasm --profile=portable board.jed > RECOVER.PLD
 `--devices` lists decoder bindings with package sizes and fuse counts.
 Use `--formats` on the actual file to see which writers can emit its
 logic and why others refuse it. [The format matrix](format-matrix.md)
-lists the answer for every device of LinCUPL's test maps, how each
+lists the answer for every device of FuseCraft's test maps, how each
 accepted source was checked, and what portable output leaves out. In
 the IDE, File > Export Fuse Map As offers the writers `--formats`
 accepts and writes the chosen one. A successful write does not guarantee
@@ -2152,7 +2152,7 @@ The PG144 and BG225 vector numbers follow XACT's pin report order,
 the 144 positions of the three outer rings row by row. Use `ball` in
 graph JSON for the physical labels. Portable exports omit placement,
 timing and the programmer signature. There is no native XEPLD fitter
-in LinCUPL.
+in FuseCraft.
 
 ### Altera MAX 7000
 
@@ -2506,11 +2506,11 @@ family of the map selects the target:
 | ispLSI 1000, 1000E, 1048C, 2000, 2000A, 2000E, 2000VE, 2000VL | ispLEVER Classic 2.1, ABEL with an `.xpn` pin file |
 | XC7318, XC7336, XC7354 (PC44, PC68), XC7372, XC73108 | XACT 6.0.1, PLUSASM with the pins locked in the source and a VMF for XACT 5.0 |
 | GAL, PAL and other maps that export as native CUPL | CUPL, compiled by `cupl -jxm1` and checked by `csim -f` with test vectors |
-| GAL16V8, GAL20V8, GAL22V10, PAL22V10 and the small combinational PALs with `--format=verilog` or `--format=vhdl` | LinCUPL Verilog or VHDL with a `.pins` file, compiled by `cupl -j --top recovered` and checked by `csim -f` with test vectors |
+| GAL16V8, GAL20V8, GAL22V10, PAL22V10 and the small combinational PALs with `--format=verilog` or `--format=vhdl` | FuseCraft Verilog or VHDL with a `.pins` file, compiled by `cupl -j --top recovered` and checked by `csim -f` with test vectors |
 | any other (FLASH370, Ultra37000, XC7354 PC84, XC7236A, CoolRunner-II, ATF150x BE) | refused; export HDL with `--equations --format=vhdl --profile=portable` |
 
 In the IDE, **File > New Project from JED/POF** runs this command, then
-the checks of `validate.py` with the programs that come with LinCUPL (no
+the checks of `validate.py` with the programs that come with FuseCraft (no
 Python needed), shows the result and opens the recovered source; for a
 refused family it offers the HDL export
 (`doc/help/getting-started.html`, *New Project from JED/POF*).
@@ -2550,7 +2550,7 @@ prints one of the following results and records it in `project.json`:
 | `INCONCLUSIVE` | 2 | no proof within the limits of `jedcompare`, or a map it cannot read |
 | `NOT RUN` | 3 | a tool is missing, such as Xilinx ISE (Quartus II, MAX+PLUS II, ispLEVER, XACT: `INCONCLUSIVE`) |
 
-The output of every command goes to `validate.log`. LinCUPL programs
+The output of every command goes to `validate.log`. FuseCraft programs
 come from `--tools DIR`, `$LINCUPL_BIN`, the directory of the `jedsim`
 that wrote the project, then `PATH`. Xilinx ISE comes from `PATH`,
 Quartus II from `$LINCUPL_QUARTUS`, MAX+PLUS II from `$LINCUPL_MAXPLUS`,
@@ -2741,7 +2741,7 @@ jedcompare --sequential original.jed recovered.jed
 With `--format=verilog` or `--format=vhdl`, a GAL16V8, GAL20V8,
 GAL22V10, PAL22V10 or small combinational PAL map (PAL10L8 to PAL20P2,
 the devices of [Verilog designs](verilog.md#device-support)) becomes a
-project for LinCUPL's own Verilog or VHDL front end instead:
+project for FuseCraft's own Verilog or VHDL front end instead:
 `recovered.v` or `recovered.vhd`, a module or entity `recovered` with a
 port for each used pin, `recovered.pins` with the pin of each port, and
 `recovered.si`. `validate.py` compiles them with `cupl -j --top
@@ -2856,7 +2856,7 @@ files:
   the device name in the POF, which Quartus II and max7fit `-p` write.
   Without either, the project uses the slowest grade and
   `project.json` warns about it. Quartus II 13.0 lacks some packages of
-  the LinCUPL tables, such as the EPM7512B in PQFP 208, and the command
+  the FuseCraft tables, such as the EPM7512B in PQFP 208, and the command
   refuses them;
 - `set_location_assignment PIN_n -to NAME` for every used pin, with
   the ball name (`PIN_A1`) on grid arrays;
@@ -3171,9 +3171,9 @@ The PAL, GAL and MAPL compatibility path includes the original programmer
 variants, pin labels, OPAL page notation and checksum warnings. It works
 without a device library. `--strict` turns warnings into errors. The
 compatibility reader sums all eight bits of each transmission byte.
-The standard LinCUPL reader sums the low seven bits. The original
+The standard FuseCraft reader sums the low seven bits. The original
 CUPL restrictions apply by default. Select `--profile=native`
-for the LinCUPL CUPL writer. The newer source formats use LinCUPL's
+for the FuseCraft CUPL writer. The newer source formats use FuseCraft's
 decoder. Both commands include a compact subset of the generated
 models for the 80 compatibility layouts when the installed library
 is absent. Other devices may need the full library. An explicit

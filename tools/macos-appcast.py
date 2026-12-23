@@ -129,12 +129,12 @@ def appcast(info, url, notes, signature, length):
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
-    <title>LinCUPL</title>
-    <link>https://github.com/reinauer/LinCUPL</link>
-    <description>LinCUPL updates</description>
+    <title>FuseCraft</title>
+    <link>https://github.com/reinauer/FuseCraft</link>
+    <description>FuseCraft updates</description>
     <language>en</language>
     <item>
-      <title>LinCUPL {escape(short)}</title>
+      <title>FuseCraft {escape(short)}</title>
       <pubDate>{formatdate(usegmt=True)}</pubDate>
       <sparkle:version>{escape(version)}</sparkle:version>
       <sparkle:shortVersionString>{escape(short)}</sparkle:shortVersionString>
@@ -165,7 +165,7 @@ def main():
     signature, length = sign(args.sign_update, args.ed_key_file, args.dmg)
     check_signature(args.dmg, signature)
     args.output.write_text(appcast(info, args.url, args.notes, signature, length))
-    print(f"{args.output}: LinCUPL {info['CFBundleShortVersionString']}, {length} bytes, signature checked")
+    print(f"{args.output}: FuseCraft {info['CFBundleShortVersionString']}, {length} bytes, signature checked")
 
 
 if __name__ == "__main__":

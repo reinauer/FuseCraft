@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026, LinCUPL team
+# Copyright (c) 2026, FuseCraft team
 """jedcompare's default (combinational) check reads POF files.
 
 The truth tables of the default check come from the JEDEC reader of csim

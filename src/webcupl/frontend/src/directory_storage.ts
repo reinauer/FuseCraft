@@ -453,7 +453,7 @@ export function directoryPersistence(factory: IDBFactory = indexedDB): Directory
       request.onerror = () => reject(request.error);
       request.onblocked = () => {
         blocked = true;
-        reject(new Error('Close other WebCUPL tabs before reconnecting this folder'));
+        reject(new Error('Close other FuseCraft Web tabs before reconnecting this folder'));
       };
       request.onsuccess = () => (blocked ? request.result.close() : resolve(request.result));
     });

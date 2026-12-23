@@ -773,7 +773,7 @@ static int has_io(const emitter *e, int s)
     return pin >= 1 && pin <= ld->pins + ld->nodes && (ld->fn[pin] >> LF_IO & 1);
 }
 
-/* Does LinCUPL number the pins and nodes that the design leaves without?
+/* Does FuseCraft number the pins and nodes that the design leaves without?
  * On the ATV750 and ATV2500, which ABEL-HDL placed with its own fitter. */
 static int placed(const emitter *e)
 {

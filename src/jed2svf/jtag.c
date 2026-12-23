@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * jtag.c - TAP states, the command helpers of the generators, the tee and
  * trace sinks and the messages of jed2svf.

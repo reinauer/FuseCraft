@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026, LinCUPL team
+# Copyright (c) 2026, FuseCraft team
 """Convert MAX 7000 images into ATF150x fuse maps and prove them equivalent."""
 import os
 from pathlib import Path

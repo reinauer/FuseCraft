@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-"""Project the same die onto another package using the LinCUPL pin tables."""
+"""Project the same die onto another package using the FuseCraft pin tables."""
 import gzip
 import json
 import os

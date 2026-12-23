@@ -43,11 +43,11 @@ static const char *const header_keys[HEADER_FIELDS] = {
 
 /* the New Project dialog's values for empty fields (the date is today) */
 static const char *const header_defaults[HEADER_FIELDS] = {
-    "NewDesign", "00", "", "01", "Engineer", "LinCUPL", "None", "None", "g16v8a"};
+    "NewDesign", "00", "", "01", "Engineer", "FuseCraft", "None", "None", "g16v8a"};
 
 /* the New Simulation wizard's, for a design without the field */
 static const char *const simulation_defaults[HEADER_FIELDS] = {
-    "Design1", "00", "", "01", "Engineer", "LinCUPL", "None", "None", "g16v8a"};
+    "Design1", "00", "", "01", "Engineer", "FuseCraft", "None", "None", "g16v8a"};
 
 struct spec_pin {
     char *number;

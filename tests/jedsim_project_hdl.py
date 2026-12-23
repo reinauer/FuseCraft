@@ -4,7 +4,7 @@
 
 Designs compiled by cupl -j for GAL16V8, GAL20V8, GAL22V10 and a small
 combinational PAL are read back by jedsim --project --format=verilog
-and --format=vhdl into LinCUPL HDL projects: recovered.v or
+and --format=vhdl into FuseCraft HDL projects: recovered.v or
 recovered.vhd, recovered.pins and test vectors. validate.py compiles
 them with cupl --top, checks the new map against the vectors with
 csim -f and proves it equivalent with jedcompare. Maps that cupl --top
@@ -159,7 +159,7 @@ def main():
             env['LINCUPL_GHDL'] = args.ghdl
             formats.append('vhdl')
     if not formats:
-        print('jedsim HDL projects need Yosys with Icarus Verilog or the LinCUPL GHDL runtime')
+        print('jedsim HDL projects need Yosys with Icarus Verilog or the FuseCraft GHDL runtime')
         return 77
     with tempfile.TemporaryDirectory(prefix='jedsim project hdl ') as directory:
         root = Path(directory)
@@ -188,9 +188,9 @@ def main():
         latch = 'pin 2 = s; pin 3 = r; pin 17 = q; pin 16 = qn;\n!q = r # qn; !qn = s # q;\n'
         refusals = [
             (t.compile('p16l8', 'comb', 'pin 2 = a; pin 3 = b; pin 19 = !y;\ny = a & b;\n'), 'verilog',
-             'p16l8 has no LinCUPL Verilog or VHDL mapping'),
+             'p16l8 has no FuseCraft Verilog or VHDL mapping'),
             (t.compile('g16v8', 'latch', latch), 'vhdl',
-             '(a latch of gates), and LinCUPL Verilog and VHDL reject combinational cycles'),
+             '(a latch of gates), and FuseCraft Verilog and VHDL reject combinational cycles'),
             (t.compile('g16v8', 'constant', 'pin 1 = clk; pin 2 = a; pin 11 = !oe; pin 19 = q0; pin 18 = q1;\n'
                                             'q0.d = a; q1.d = \'b\'0;\n'), 'verilog',
              'the register of P18_q1 has constant data'),

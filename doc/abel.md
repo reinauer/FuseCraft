@@ -1,12 +1,12 @@
 # ABEL-HDL designs
 
-LinCUPL compiles ABEL-HDL modules (`.abl`) for the same devices and
+FuseCraft compiles ABEL-HDL modules (`.abl`) for the same devices and
 outputs as CUPL designs. The front end reads the module, evaluates its
 sets, constants and operators, and writes the equations as CUPL source
 (`<name>.synth`). The CUPL compiler phases then minimize the design and
 write the fuse map, the documentation file and, for CPLDs, run the
 fitter. Simulation, the timing outputs and the JEDEC tools work on the
-result exactly as they do for a `.pld`. The IDE and WebCUPL open and
+result exactly as they do for a `.pld`. The IDE and FuseCraft Web open and
 compile `.abl` files like `.pld` files (the IDE's **File > New Project**
 also writes a new module for a device and its pins); they list `<name>.synth` among
 the generated files and take the device and pins of the design from it.
@@ -288,7 +288,7 @@ mode control or load terms, and no data sheet gives the ABEL-HDL node
 numbers of the F-series.
 
 ABEL-HDL placed the pins and nodes of the ATV750 and ATV2500 that have
-no number with its own fitter. LinCUPL gives them numbers in the order
+no number with its own fitter. FuseCraft gives them numbers in the order
 of their declaration, with a warning for each: an output takes the
 first free pin whose macrocell has the register or sum term it needs,
 an input the first free input pin and then a free I/O pin, a buried

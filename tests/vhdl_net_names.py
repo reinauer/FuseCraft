@@ -95,7 +95,7 @@ def main():
     parser.add_argument('--ghdl', default=os.environ.get('LINCUPL_GHDL'))
     args = parser.parse_args()
     if not args.yosys or not args.ghdl:
-        print('VHDL net names need --ghdl or LINCUPL_GHDL selecting the LinCUPL runtime, and Yosys')
+        print('VHDL net names need --ghdl or LINCUPL_GHDL selecting the FuseCraft runtime, and Yosys')
         return 77
     suffix = '.exe' if os.name == 'nt' else ''
     cupl = args.bin.resolve() / ('cupl' + suffix)

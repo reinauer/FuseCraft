@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * Decode XC9500XL and XC9500 fuse maps. The device tables (src/xc95fit) give the
  * position of every fuse, the sources of the block input multiplexers and

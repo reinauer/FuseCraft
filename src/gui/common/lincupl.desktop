@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=LinCUPL
+Name=FuseCraft
 GenericName=Programmable Logic IDE
 Comment=Edit, compile and simulate logic designs for PLDs and CPLDs, and edit their test vectors as waveforms
 Exec=lincupl %F

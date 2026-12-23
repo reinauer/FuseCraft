@@ -18,7 +18,7 @@ mistakes in pin polarity, output enables and reset logic.</p>
 <h2 id="flow">The steps</h2>
 <ol>
 <li>Compile the design with <tt>-a</tt> to get the absolute file
-(<tt>.abs</tt>).  LinCUPL's default options include it.</li>
+(<tt>.abs</tt>).  FuseCraft's default options include it.</li>
 <li>Write the test vectors in a <tt>.si</tt> file with the same base name
 as the design (<tt>counter.pld</tt>, <tt>counter.si</tt>); see
 <a href="sim-language.html">test vector files</a>.</li>
@@ -462,7 +462,7 @@ fuses make an input have no effect in the device; note
 design that is forced into the simple mode (<tt>g16v8s</tt>) and reads
 an output back: it makes that output an input, so the compiled design
 simulates as it is written and the fuse map as the device behaves.
-LinCUPL's cupl keeps the output in such a design.  A dedicated output
+FuseCraft's cupl keeps the output in such a design.  A dedicated output
 enable pin (pin 11 of a P16R8 or GAL16V8, pin 13 of a P20R8) that no
 vector drives enables the outputs if the <tt>.pld</tt> file does not
 declare it, or if there is no <tt>.pld</tt> file.  A declared one is an
@@ -499,7 +499,7 @@ was read.  <tt>STUCKH</tt> and <tt>STUCKL</tt> take the first fuse of a
 product term of an output or of its enable, reset or preset term; the
 rows of a macrocell that is an input are no faults.</p>
 
-<h2 id="lincupl">In LinCUPL</h2>
+<h2 id="lincupl">In FuseCraft</h2>
 <ul>
 <li><b>Run &gt; Device Dependent Simulate</b> (<kbd>F10</kbd>) simulates
 the open design; <b>Compile &amp; Simulate</b> (<kbd>F11</kbd>) compiles

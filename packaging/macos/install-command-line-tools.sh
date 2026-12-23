@@ -70,7 +70,7 @@ for tool in $tools; do
         ln -s "$contents/MacOS/$tool" "$destination/"
     fi
 done
-printf 'Installed LinCUPL command links in %s\n' "$destination"
+printf 'Installed FuseCraft command links in %s\n' "$destination"
 case ":${PATH:-}:" in
     *":$destination:"*) ;;
     *) printf 'Add this directory to PATH in your shell configuration: %s\n' "$destination" ;;

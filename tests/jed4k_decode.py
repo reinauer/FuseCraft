@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026, LinCUPL team
+# Copyright (c) 2026, FuseCraft team
 """ispMACH 4000 fuse maps in the jed tools.
 
 Each case is a configuration in the text form of jedinspect --config;

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * main.c - command line of max7fit, the fitter for the MAX 7000S, AE and B
  * CPLDs.
@@ -517,7 +517,7 @@ int main(int argc, char **argv)
         status = 2;
     } else {
         FILE *of = fopen(target, "wb");
-        if (!of || !max7_pof_write(of, cfg, bits, "LinCUPL max7fit", base) || fclose(of)) {
+        if (!of || !max7_pof_write(of, cfg, bits, "FuseCraft max7fit", base) || fclose(of)) {
             fprintf(stderr, "max7fit: cannot write %s\n", target);
             status = 2;
         } else if (check && fit->cells && !max7_fit_check(target, net, fit, part, err, sizeof(err))) {

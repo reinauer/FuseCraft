@@ -793,16 +793,16 @@ async function compareParity() {
 try {
   const cmake = await readFile(join(root, "CMakeLists.txt"), "utf8");
   const version = cmake.match(/project\(lincupl\s+VERSION\s+([0-9.]+)/)?.[1];
-  assert.ok(version, "Overall LinCUPL version is missing");
+  assert.ok(version, "Overall FuseCraft version is missing");
   for (const tool of ["cupl", "csim", "jedcompare"]) {
     const pair = await runPair(tool, ["--version"], []);
     fixtures.get(pair.native).expected.diagnostics = [
-      `LinCUPL ${version} ${tool}`,
+      `FuseCraft ${version} ${tool}`,
     ];
     for (const result of Object.values(pair)) {
       assert.equal(
         result.stdout.join("\n").trim(),
-        `LinCUPL ${version} ${tool}`,
+        `FuseCraft ${version} ${tool}`,
       );
     }
   }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Only the landing page looks up releases; project files stay in WebCUPL.
+// Only the landing page looks up releases; project files stay in FuseCraft Web.
 (async () => {
   const options = document.querySelector(".download-options");
   if (!options) return;
@@ -7,7 +7,7 @@
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
     const response = await fetch(
-      "https://api.github.com/repos/reinauer/LinCUPL/releases/latest",
+      "https://api.github.com/repos/reinauer/FuseCraft/releases/latest",
       {
         headers: { Accept: "application/vnd.github+json" },
         credentials: "omit",
@@ -37,7 +37,7 @@
             const url = new URL(candidate.browser_download_url);
             return url.origin === "https://github.com" &&
               !url.username && !url.password && !url.search && !url.hash &&
-              url.pathname.startsWith("/reinauer/LinCUPL/releases/download/");
+              url.pathname.startsWith("/reinauer/FuseCraft/releases/download/");
           } catch {
             return false;
           }

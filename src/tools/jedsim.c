@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * Step the decoded fuse map of a JEDEC file one transition at a time,
  * with the sequential model csim -f and jedcompare use.
@@ -80,7 +80,7 @@ static void usage(FILE *out)
                  "  ATF150x AS, MAX 7000, ispMACH 4000, GAL and PAL maps become CUPL\n"
                  "  projects (GAL and PAL with test vectors; GAL16V8, GAL20V8, GAL22V10,\n"
                  "  PAL22V10 and the small combinational PALs with --format=verilog or\n"
-                 "  vhdl LinCUPL Verilog or VHDL projects), XC9500 maps Xilinx ISE\n"
+                 "  vhdl FuseCraft Verilog or VHDL projects), XC9500 maps Xilinx ISE\n"
                  "  projects (VHDL, or Verilog with --format=verilog). MAX 7000 parts\n"
                  "  without a CUPL entry, or with --format=vhdl or verilog, become\n"
                  "  Quartus II 13.0 projects. MAX 5000 and MAX 9000 maps, and MAX 7000\n"
@@ -839,7 +839,7 @@ static int write_project(const char *project, const char *path, const char *libr
         fprintf(stderr, "jedsim: %s: ATF150x BE projects need a BE fitter profile\n", path);
         return EXIT_ERROR;
     } else if (target && (vhdl || verilog) && sim_hdl_model(decoded)) {
-        /* A GAL or PAL that cupl --top maps: a LinCUPL Verilog or VHDL
+        /* A GAL or PAL that cupl --top maps: a FuseCraft Verilog or VHDL
          * project. */
         ok = sim_hdl_project(project, path, library, device, flags, pins, vhdl, &env, message, sizeof(message));
     } else {
@@ -860,7 +860,7 @@ static int write_project(const char *project, const char *path, const char *libr
         }
         if (!native || (target && strcmp(target, "cupl"))) {
             if (native && (vhdl || verilog))
-                fprintf(stderr, "jedsim: %s: %s has no LinCUPL Verilog or VHDL mapping (cupl --top maps "
+                fprintf(stderr, "jedsim: %s: %s has no FuseCraft Verilog or VHDL mapping (cupl --top maps "
                                 "GAL16V8, GAL20V8, GAL22V10, PAL22V10 and the small combinational PALs, "
                                 "PAL10L8 to PAL20P2); omit --format for a CUPL project\n", path, decoded);
             else if (native)

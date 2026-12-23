@@ -45,9 +45,9 @@ int sim_load_options(const char *path, const char *library, const char *device, 
 /* "KEY VALUE" lines, in decoding order. */
 int sim_print_options(FILE *out, const sim_options_t *o);
 
-/* Where validate.py of a project finds the LinCUPL programs first. */
+/* Where validate.py of a project finds the FuseCraft programs first. */
 typedef struct {
-    const char *tools;          /* directory of the LinCUPL programs, or NULL */
+    const char *tools;          /* directory of the FuseCraft programs, or NULL */
     const char *library;        /* the -u library given to jedsim, or NULL */
 } sim_project_env_t;
 
@@ -68,7 +68,7 @@ int sim_ise_sources(FILE *hdl, FILE *ucf, const char *path, const char *library,
                     unsigned flags, const char *pins, int vhdl, char *target, size_t target_size,
                     int *keeper, sim_options_t *opts, char *error, size_t size);
 
-/* A LinCUPL Verilog or VHDL project for a GAL or PAL map: the HDL,
+/* A FuseCraft Verilog or VHDL project for a GAL or PAL map: the HDL,
  * a .pins file, test vectors and the cupl --top command that compiles
  * them. sim_hdl_model() says whether cupl --top maps the device. */
 int sim_hdl_model(const char *device);

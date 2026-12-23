@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Qt Help project of the LinCUPL help: the contents tree and the index.
+<!-- Qt Help project of the FuseCraft help: the contents tree and the index.
      Index keywords for CUPL words are in the form the editor's F1 lookup
      asks for: upper case words, "$WORD", ".ext" and ":&". -->
 <QtHelpProject version="1.0">
@@ -7,10 +7,10 @@
     <virtualFolder>doc</virtualFolder>
     <filterSection>
         <toc>
-            <section title="LinCUPL Help" ref="index.html">
-                <section title="Using LinCUPL" ref="getting-started.html">
+            <section title="FuseCraft Help" ref="index.html">
+                <section title="Using FuseCraft" ref="getting-started.html">
                     <section title="Getting started" ref="getting-started.html">
-                        <section title="The LinCUPL window" ref="getting-started.html#window"/>
+                        <section title="The FuseCraft window" ref="getting-started.html#window"/>
                         <section title="A first design" ref="getting-started.html#first-design"/>
                         <section title="Compiling" ref="getting-started.html#compile"/>
                         <section title="Simulating" ref="getting-started.html#simulate"/>

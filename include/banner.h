@@ -10,8 +10,8 @@
 #error "LINCUPL_VERSION is not defined (it comes from project(VERSION) in CMakeLists.txt)"
 #endif
 
-#define PROGRAM_NAME      "LinCUPL"
+#define PROGRAM_NAME      "FuseCraft"
 #define PROGRAM_VERSION   LINCUPL_VERSION
-#define PROGRAM_COPYRIGHT "Copyright (c) 2026 LinCUPL team"
+#define PROGRAM_COPYRIGHT "Copyright (c) 2026 FuseCraft team"
 
 #endif /* LINCUPL_BANNER_H */
