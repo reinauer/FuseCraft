@@ -28,7 +28,7 @@ class RuntimePermissionsTests(unittest.TestCase):
             'bin/ghdl': '#!/bin/sh\nexit 0\n',
             'bin/libgnat.dylib': 'runtime library\n',
             'lib/ghdl/ieee/v08/ieee-obj08.cf': 'library catalog\n',
-            'lincupl-ghdl.json': '{}\n',
+            'fusecraft-ghdl.json': '{}\n',
             'sources/LICENSES.txt': 'runtime notices\n',
         }
         for name, contents in files.items():
@@ -54,7 +54,7 @@ class RuntimePermissionsTests(unittest.TestCase):
 
     def test_validation_rejects_private_data_and_nonexecutable_helpers(self):
         ghdl.publish_runtime(self.runtime, self.prefix)
-        for name, mode in (('lib/ghdl', 0o700), ('lincupl-ghdl.json', 0o600),
+        for name, mode in (('lib/ghdl', 0o700), ('fusecraft-ghdl.json', 0o600),
                            ('sources/LICENSES.txt', 0o600), ('bin/libgnat.dylib', 0o600),
                            ('bin/ghdl', 0o644)):
             with self.subTest(path=name):
@@ -93,7 +93,7 @@ install(DIRECTORY "${RUNTIME_PREFIX}/" DESTINATION share/fusecraft/ghdl
         ghdl.verify_permissions(installed)
         self.assertEqual(installed.stat().st_mode & 0o777, 0o755)
         self.assertEqual((installed / 'bin/ghdl').stat().st_mode & 0o777, 0o755)
-        self.assertEqual((installed / 'lincupl-ghdl.json').stat().st_mode & 0o777, 0o644)
+        self.assertEqual((installed / 'fusecraft-ghdl.json').stat().st_mode & 0o777, 0o644)
         subprocess.run([str(installed / 'bin/ghdl')], check=True)
 
 

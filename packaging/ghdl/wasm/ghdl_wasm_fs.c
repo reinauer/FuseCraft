@@ -16,18 +16,18 @@
 #include <time.h>
 #include <unistd.h>
 
-int lincupl_fs_open(const char *path, int writing)
+int fusecraft_fs_open(const char *path, int writing)
 {
     return open(path, writing ? O_WRONLY | O_CREAT | O_TRUNC : O_RDONLY,
                 0666);
 }
 
-int lincupl_fs_close(int fd)
+int fusecraft_fs_close(int fd)
 {
     return close(fd);
 }
 
-int lincupl_fs_length(int fd)
+int fusecraft_fs_length(int fd)
 {
     struct stat info;
     if (fstat(fd, &info) || info.st_size < 0 || info.st_size > INT_MAX)
@@ -35,7 +35,7 @@ int lincupl_fs_length(int fd)
     return (int)info.st_size;
 }
 
-int lincupl_fs_read(int fd, void *buffer, unsigned length)
+int fusecraft_fs_read(int fd, void *buffer, unsigned length)
 {
     unsigned char *cursor = buffer;
     if (!length) return read(fd, buffer, 0) < 0 ? -1 : 0;
@@ -49,7 +49,7 @@ int lincupl_fs_read(int fd, void *buffer, unsigned length)
     return 0;
 }
 
-int lincupl_fs_write(int fd, const void *buffer, unsigned length)
+int fusecraft_fs_write(int fd, const void *buffer, unsigned length)
 {
     const unsigned char *cursor = buffer;
     if (!length) return write(fd, buffer, 0) < 0 ? -1 : 0;
@@ -63,7 +63,7 @@ int lincupl_fs_write(int fd, const void *buffer, unsigned length)
     return 0;
 }
 
-int lincupl_fs_kind(const char *path, int kind)
+int fusecraft_fs_kind(const char *path, int kind)
 {
     struct stat info;
     if (stat(path, &info)) return 0;
@@ -76,7 +76,7 @@ int lincupl_fs_kind(const char *path, int kind)
     }
 }
 
-int64_t lincupl_fs_mtime(const char *path)
+int64_t fusecraft_fs_mtime(const char *path)
 {
     struct stat info;
     if (stat(path, &info)) return INT64_MIN;
@@ -89,27 +89,27 @@ int64_t lincupl_fs_mtime(const char *path)
 #endif
 }
 
-char *lincupl_fs_getcwd(void)
+char *fusecraft_fs_getcwd(void)
 {
     return getcwd(NULL, 0);
 }
 
-void lincupl_fs_free(void *pointer)
+void fusecraft_fs_free(void *pointer)
 {
     free(pointer);
 }
 
-int lincupl_fs_delete(const char *path)
+int fusecraft_fs_delete(const char *path)
 {
     return unlink(path);
 }
 
-int lincupl_fs_rename(const char *before, const char *after)
+int fusecraft_fs_rename(const char *before, const char *after)
 {
     return rename(before, after);
 }
 
-int lincupl_fs_now(int *year, int *month, int *day, int *seconds, int *ms)
+int fusecraft_fs_now(int *year, int *month, int *day, int *seconds, int *ms)
 {
     struct timeval now;
     if (gettimeofday(&now, NULL)) return -1;
@@ -139,11 +139,11 @@ int lincupl_fs_now(int *year, int *month, int *day, int *seconds, int *ms)
     return 0;
 }
 
-char *lincupl_fs_locate(const char *command)
+char *fusecraft_fs_locate(const char *command)
 {
     if (!*command) return NULL;
     if (strchr(command, '/'))
-        return lincupl_fs_kind(command, 2) ? strdup(command) : NULL;
+        return fusecraft_fs_kind(command, 2) ? strdup(command) : NULL;
     const char *path = getenv("PATH");
     if (!path) return NULL;
     for (;;) {
@@ -155,7 +155,7 @@ char *lincupl_fs_locate(const char *command)
         if (length) snprintf(candidate, needed, "%.*s/%s", (int)length,
                              path, command);
         else snprintf(candidate, needed, "%s", command);
-        if (lincupl_fs_kind(candidate, 2)) return candidate;
+        if (fusecraft_fs_kind(candidate, 2)) return candidate;
         free(candidate);
         if (!end) return NULL;
         path = end + 1;

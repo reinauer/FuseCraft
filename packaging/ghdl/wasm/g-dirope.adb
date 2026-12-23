@@ -3,9 +3,9 @@ with Ada.IO_Exceptions;
 with System;
 package body GNAT.Directory_Operations is
    function Length return Integer;
-   pragma Import (C, Length, "lincupl_cwd_length");
+   pragma Import (C, Length, "fusecraft_cwd_length");
    procedure Copy (Buffer : System.Address);
-   pragma Import (C, Copy, "lincupl_cwd_copy");
+   pragma Import (C, Copy, "fusecraft_cwd_copy");
    function Get_Current_Dir return String is
       Size : constant Integer := Length;
    begin

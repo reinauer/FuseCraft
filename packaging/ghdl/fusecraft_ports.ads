@@ -4,10 +4,10 @@ with Types;
 with Vhdl.Nodes;
 with Elab.Vhdl_Context;
 
-package Lincupl_Ports is
+package Fusecraft_Ports is
    procedure Write
      (Entity : Vhdl.Nodes.Node;
       Instance : Elab.Vhdl_Context.Synth_Instance_Acc;
       Filename : Types.String_Acc;
       Success : out Boolean);
-end Lincupl_Ports;
+end Fusecraft_Ports;

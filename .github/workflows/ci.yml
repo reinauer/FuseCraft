@@ -151,7 +151,7 @@ jobs:
           mkdir -p dist
           # The notices the About dialogs link to come with the installation.
           for notice in share/fusecraft/licenses/{espresso-COPYRIGHT.txt,openmachxl-LICENSE.txt,prjcombine-LICENSE.txt,re4k-LICENSE.txt} \
-                        share/fusecraft/iverilog/share/lincupl/icarus-sources/licenses/COPYING \
+                        share/fusecraft/iverilog/share/fusecraft/icarus-sources/licenses/COPYING \
                         share/fusecraft/yosys/sources/LICENSES.txt share/fusecraft/ghdl/sources/LICENSES.txt; do
             test -f "package/$package/$notice" || { echo "::error::Missing notice: $notice"; exit 1; }
           done

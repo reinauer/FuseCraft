@@ -178,7 +178,7 @@ QList<AboutDialog::Component> AboutDialog::thirdPartyComponents() {
     if (!icarus.isEmpty()) {
         // The Mac app keeps the sources in Resources/licenses/Icarus.
         const QDir sources(firstExisting({applicationPath(QStringLiteral("../Resources/licenses/Icarus")),
-                                          QDir(icarus).filePath(QStringLiteral("share/lincupl/icarus-sources"))}));
+                                          QDir(icarus).filePath(QStringLiteral("share/fusecraft/icarus-sources"))}));
         const QJsonObject manifest = sourceManifest(sources.path());
         const QString archive = manifest.value(QStringLiteral("sources")).toString();
         components.append({QStringLiteral("Icarus Verilog"), manifest.value(QStringLiteral("version")).toString(),

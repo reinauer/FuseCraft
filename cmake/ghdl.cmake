@@ -3,7 +3,7 @@
 set(FUSECRAFT_GHDL_PREFIX "" CACHE PATH "Bundled native GHDL installation")
 set(LINCUPL_GHDL_SIMULATOR "")
 if(FUSECRAFT_GHDL_PREFIX)
-    foreach(_required IN ITEMS bin/ghdl${CMAKE_EXECUTABLE_SUFFIX} lincupl-ghdl.json
+    foreach(_required IN ITEMS bin/ghdl${CMAKE_EXECUTABLE_SUFFIX} fusecraft-ghdl.json
             lib/ghdl sources/LICENSES.txt sources/ghdl-6.1.0-sources.tar.gz)
         if(NOT EXISTS "${FUSECRAFT_GHDL_PREFIX}/${_required}")
             message(FATAL_ERROR "Incomplete GHDL bundle: ${FUSECRAFT_GHDL_PREFIX}/${_required}")
@@ -24,7 +24,7 @@ if(FUSECRAFT_GHDL_PREFIX)
     set_tests_properties(ghdl_native PROPERTIES TIMEOUT 300)
     # Runtimes built before simulation was bundled only analyze and
     # synthesize; the tests then fall back to a GHDL found on PATH.
-    file(READ "${FUSECRAFT_GHDL_PREFIX}/lincupl-ghdl.json" _ghdl_metadata)
+    file(READ "${FUSECRAFT_GHDL_PREFIX}/fusecraft-ghdl.json" _ghdl_metadata)
     if(_ghdl_metadata MATCHES "\"backend\": *\"interpretation-synthesis\"")
         set(LINCUPL_GHDL_SIMULATOR
             "${FUSECRAFT_GHDL_PREFIX}/bin/ghdl${CMAKE_EXECUTABLE_SUFFIX}")

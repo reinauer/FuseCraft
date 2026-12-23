@@ -62,12 +62,12 @@ def apply_port_adapter(source):
     adapters = ROOT / 'packaging/ghdl'
     driver = source / 'src/ghdldrv'
     patch = adapters / 'ports.patch'
-    stamp = source / '.lincupl-port-patch.sha256'
+    stamp = source / '.fusecraft-port-patch.sha256'
     fingerprint = hashlib.sha256(patch.read_bytes()).hexdigest()
-    applied = '--lincupl-ports=' in (driver / 'ghdlsynth.adb').read_text()
-    if applied and (not stamp.is_file() or stamp.read_text().strip() != fingerprint):
-        # Refresh only files changed by the old adapter from the verified
-        # archive. These are generated build-cache sources, not a checkout.
+    if not stamp.is_file() or stamp.read_text().strip() != fingerprint:
+        # Start from the verified archive's files, so a changed adapter
+        # replaces an older one in a cached source tree. These are
+        # generated build-cache sources, not a checkout.
         archive = source.parent / 'download' / f'ghdl-{VERSION}.tar.gz'
         if hashlib.sha256(archive.read_bytes()).hexdigest() != SHA256:
             raise RuntimeError('Cannot refresh the cached GHDL port adapter')
@@ -77,8 +77,6 @@ def apply_port_adapter(source):
                               if m.name.endswith('/src/ghdldrv/' + name))
                 with package.extractfile(member) as original:
                     (driver / name).write_bytes(original.read())
-        applied = False
-    if not applied:
         subprocess.run(['patch', '-p1', '-i', str(adapters / 'ports.patch')],
                        cwd=source, check=True)
         stamp.write_text(fingerprint + '\n')
@@ -97,7 +95,7 @@ def apply_names_patch(source):
     contains two in a row. The VHDL writer is unchanged."""
     patch = ROOT / 'packaging/ghdl/names.patch'
     name = 'src/synth/netlists-disp_common.adb'
-    stamp = source / '.lincupl-names-patch.sha256'
+    stamp = source / '.fusecraft-names-patch.sha256'
     fingerprint = hashlib.sha256(patch.read_bytes()).hexdigest()
     if stamp.is_file() and stamp.read_text().strip() == fingerprint:
         return

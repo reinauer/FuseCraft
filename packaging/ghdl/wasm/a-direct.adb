@@ -7,13 +7,13 @@ package body Ada.Directories is
    use type System.Address;
    function Open (Directory, Pattern : System.Address; Mask : Integer)
                  return System.Address;
-   pragma Import (C, Open, "lincupl_dir_open");
+   pragma Import (C, Open, "fusecraft_dir_open");
    function Next (Handle : System.Address) return Integer;
-   pragma Import (C, Next, "lincupl_dir_next");
+   pragma Import (C, Next, "fusecraft_dir_next");
    procedure Copy (Handle, Buffer : System.Address);
-   pragma Import (C, Copy, "lincupl_dir_copy");
+   pragma Import (C, Copy, "fusecraft_dir_copy");
    procedure Close (Handle : System.Address);
-   pragma Import (C, Close, "lincupl_dir_close");
+   pragma Import (C, Close, "fusecraft_dir_close");
    procedure Free is new Ada.Unchecked_Deallocation (String, String_Access);
    function Current_Directory return String is
    begin

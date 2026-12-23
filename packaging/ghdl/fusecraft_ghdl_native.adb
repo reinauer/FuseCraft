@@ -6,22 +6,22 @@ with Ghdllocal;
 with Ghdlprint;
 with Ghdlsimul;
 with Ghdlsynth;
-with Lincupl_Analysis;
-with Lincupl_Vcd;
+with Fusecraft_Analysis;
+with Fusecraft_Vcd;
 
-procedure Lincupl_Ghdl_Native is
+procedure Fusecraft_Ghdl_Native is
 begin
    Ghdlmain.Version_String :=
      new String'("analysis, simulation (interpretation) and synthesis");
    --  Registered first, so that -a keeps analyzing every file and reporting
    --  each one's diagnostics, as the synthesis flow expects.
-   Lincupl_Analysis.Register;
+   Fusecraft_Analysis.Register;
    Ghdlsimul.Register_Commands;
    --  --vcd=FILE for -r and --elab-run.
-   Lincupl_Vcd.Register;
+   Fusecraft_Vcd.Register;
    Ghdlsynth.Register_Commands;
    Ghdllocal.Register_Commands;
    Ghdlprint.Register_Commands;
    Ghdlmain.Register_Commands;
    Ghdlmain.Main;
-end Lincupl_Ghdl_Native;
+end Fusecraft_Ghdl_Native;

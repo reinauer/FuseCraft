@@ -205,8 +205,8 @@ test("VHDL synthesis orders dependencies and passes generics without shell parsi
         "--std=08",
         "--work=design",
         "--out=verilog",
-        "-o=/lincupl-vhdl.v",
-        "--lincupl-ports=/lincupl-vhdl.ports",
+        "-o=/fusecraft-vhdl.v",
+        "--fusecraft-ports=/fusecraft-vhdl.ports",
         "-gWIDTH=4",
         '-gTITLE="a b"',
         "--work=common",
@@ -226,10 +226,10 @@ test("VHDL synthesis orders dependencies and passes generics without shell parsi
         stderr: [],
         files: [
           {
-            path: "/lincupl-vhdl.v",
+            path: "/fusecraft-vhdl.v",
             data: encode("module counter; endmodule"),
           },
-          { path: "/lincupl-vhdl.ports", data: encode(metadata) },
+          { path: "/fusecraft-vhdl.ports", data: encode(metadata) },
         ],
       };
     },
@@ -272,10 +272,10 @@ test("VHDL uses the existing EDIF compiler pipeline and keeps private files out 
         stderr: [],
         files: [
           {
-            path: "/lincupl-vhdl.v",
+            path: "/fusecraft-vhdl.v",
             data: encode("module counter; endmodule"),
           },
-          { path: "/lincupl-vhdl.ports", data: encode(metadata) },
+          { path: "/fusecraft-vhdl.ports", data: encode(metadata) },
         ],
       }),
       runYosys: async (args, input) => {
@@ -332,10 +332,10 @@ test("VHDL synthesis and metadata failures stop before mapping", async () => {
         stderr: [],
         files: [
           {
-            path: "/lincupl-vhdl.v",
+            path: "/fusecraft-vhdl.v",
             data: encode("module counter; endmodule"),
           },
-          { path: "/lincupl-vhdl.ports", data: encode("malformed") },
+          { path: "/fusecraft-vhdl.ports", data: encode("malformed") },
         ],
       }),
     }),

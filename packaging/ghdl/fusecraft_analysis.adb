@@ -3,7 +3,7 @@ with Ghdlmain; use Ghdlmain;
 with Ghdllocal; use Ghdllocal;
 with Types; use Types;
 
-package body Lincupl_Analysis is
+package body Fusecraft_Analysis is
    type Analyze_Command is new Command_Lib with null record;
    overriding function Decode_Command
      (Cmd : Analyze_Command; Name : String) return Boolean;
@@ -43,4 +43,4 @@ package body Lincupl_Analysis is
    begin
       Register_Command (new Analyze_Command);
    end Register;
-end Lincupl_Analysis;
+end Fusecraft_Analysis;

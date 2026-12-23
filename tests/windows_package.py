@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory(prefix="FuseCraft package ") as tmp:
     assert not top, f"third-party notices missing from licenses: {top}"
     assert any("qtbase" in path.parts for path in
                (package / "licenses/Qt").rglob("LGPL-3.0-only.txt")), "no Qt license text"
-    icarus_sources = package / "share/fusecraft/iverilog/share/lincupl/icarus-sources"
+    icarus_sources = package / "share/fusecraft/iverilog/share/fusecraft/icarus-sources"
     assert (icarus_sources / "licenses/COPYING").is_file(), "no Icarus license"
     assert (icarus_sources / "source-manifest.json").is_file(), "no Icarus source manifest"
     assert (package / "share/fusecraft/yosys/sources/LICENSES.txt").is_file(), "no Yosys notices"

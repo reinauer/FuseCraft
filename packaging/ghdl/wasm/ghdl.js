@@ -101,7 +101,7 @@ export async function runGhdl({
     const argv = module._malloc((pointers.length + 1) * 4);
     if (!argv) throw new Error('GHDL ran out of memory preparing arguments');
     module.HEAPU32.set([...pointers, 0], argv / 4);
-    status = module._lincupl_ghdl_run(pointers.length, argv);
+    status = module._fusecraft_ghdl_run(pointers.length, argv);
     for (const pointer of pointers) module._free(pointer);
     module._free(argv);
     if (!Number.isInteger(status)) throw new Error('GHDL did not return an exit status');

@@ -10,7 +10,7 @@
 +     with Import, Convention => C, External_Name => "putc_unlocked";
 +   procedure fputc (c : int; stream : FILEs)
 +     with Import, Convention => C,
-+          External_Name => "lincupl_stdio_putc";
++          External_Name => "fusecraft_stdio_putc";
  
     function fputs (s : chars; stream : FILEs) return int;
  
@@ -24,7 +24,7 @@
 +     with Import, Convention => C, External_Name => "fflush";
 +   procedure fflush (stream : FILEs)
 +     with Import, Convention => C,
-+          External_Name => "lincupl_stdio_flush";
++          External_Name => "fusecraft_stdio_flush";
  
     function feof (stream : FILEs) return int;
  
@@ -36,7 +36,7 @@
 +     with Import, Convention => C, External_Name => "fclose";
 +   procedure fclose (Stream : FILEs)
 +     with Import, Convention => C,
-+          External_Name => "lincupl_stdio_close";
++          External_Name => "fusecraft_stdio_close";
  private
     --  This is a little bit dubious, but this package should be preelaborated,
     --  and Null_Address is not static (since defined in the private part

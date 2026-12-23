@@ -212,7 +212,7 @@ def update_framework_rpaths(path, uses_frameworks):
     # prefixes therefore need separate edits, including a wanted path that
     # already exists in only one architecture.
     mode = path.stat().st_mode & 0o7777
-    with tempfile.TemporaryDirectory(prefix=".lincupl-rpaths-", dir=path.parent) as temporary:
+    with tempfile.TemporaryDirectory(prefix=".fusecraft-rpaths-", dir=path.parent) as temporary:
         directory = Path(temporary)
         binaries = []
         for architecture, paths in slices.items():
@@ -351,7 +351,7 @@ def verify(app):
                      "licenses/Qt/source/tools/macos-build-qt.py", "licenses/Qt/source/cmake/macos-qt.json",
                      "licenses/Qt/source/cmake/qt-notices.py",
                      "licenses/Icarus/iverilog-v13_0-sources.tar.gz",
-                     "share/fusecraft/ghdl/lincupl-ghdl.json",
+                     "share/fusecraft/ghdl/fusecraft-ghdl.json",
                      "licenses/GHDL/ghdl-6.1.0-sources.tar.gz", "licenses/GHDL/LICENSES.txt",
                      "licenses/Icarus/source-manifest.json", "licenses/Icarus/licenses/COPYING",
                      "licenses/Yosys/LICENSES.txt", "licenses/Yosys/source-manifest.json",
@@ -393,7 +393,7 @@ def qt_licenses(prefix, destination):
     """Include notices and a complete rebuild recipe without the Qt archive."""
     licenses = prefix / "licenses"
     recipe = licenses / "source"
-    metadata = json.loads((prefix / "lincupl-qt.json").read_text())
+    metadata = json.loads((prefix / "fusecraft-qt.json").read_text())
     for name in ("clang-acle.patch", "macos-build-qt.py", "macos-qt.json"):
         if not (recipe / name).is_file():
             raise RuntimeError(f"The private Qt prefix is missing its build recipe: {name}")
@@ -409,7 +409,7 @@ def qt_licenses(prefix, destination):
     shutil.copy2(recipe / "macos-build-qt.py", source / "tools")
     shutil.copy2(recipe / "macos-qt.json", source / "cmake")
     shutil.copy2(ROOT / "cmake/qt-notices.py", source / "cmake")
-    shutil.copy2(prefix / "lincupl-qt.json", destination / "build.json")
+    shutil.copy2(prefix / "fusecraft-qt.json", destination / "build.json")
     (destination / "SOURCE.md").write_text(text)
 
 
@@ -453,7 +453,7 @@ def copy_yosys_runtime(prefix, destination, helpers):
     search = binaries.parent / "share/yosys"
     search.parent.mkdir(parents=True, exist_ok=True)
     search.symlink_to(os.path.relpath(data, search.parent), target_is_directory=True)
-    shutil.copy2(prefix / "lincupl-yosys.json", destination)
+    shutil.copy2(prefix / "fusecraft-yosys.json", destination)
 
 
 def copy_ghdl_runtime(prefix, destination, helpers):
@@ -470,13 +470,13 @@ def copy_ghdl_runtime(prefix, destination, helpers):
     # GHDL can resolve the program symlink before locating its libraries.
     search = binaries.parent / "lib"
     search.symlink_to(os.path.relpath(libraries, search.parent), target_is_directory=True)
-    shutil.copy2(prefix / "lincupl-ghdl.json", destination)
+    shutil.copy2(prefix / "fusecraft-ghdl.json", destination)
 
 
 def bundle(args):
     build, prefix, destination = args.build.resolve(), args.qt.resolve(), args.output.resolve()
     args.version = build_version(build, args.version)
-    metadata = json.loads((prefix / "lincupl-qt.json").read_text())
+    metadata = json.loads((prefix / "fusecraft-qt.json").read_text())
     if any(metadata.get(key) != value for key, value in CONFIG.items()):
         raise RuntimeError("Qt prefix does not match cmake/macos-qt.json; rebuild it")
     entitlements, certificate = signing_settings(args, build, metadata)
@@ -501,17 +501,17 @@ def bundle(args):
         elif (shared / name).is_file():
             shutil.copy2(shared / name, resources / "share/fusecraft" / name)
     icarus = args.icarus.resolve()
-    icarus_metadata = json.loads((icarus / "lincupl-icarus.json").read_text())
+    icarus_metadata = json.loads((icarus / "fusecraft-icarus.json").read_text())
     if (icarus_metadata.get("target") != "native" or
             version_tuple(icarus_metadata.get("macos_deployment_target", "99")) >
             version_tuple(CONFIG["deployment_target"])):
         raise RuntimeError("Rebuild the bundled timing simulator for the macOS release baseline")
     runtime = resources / "iverilog"
     copy_icarus_runtime(icarus, runtime, contents / "Helpers")
-    shutil.copytree(icarus / "share/lincupl/icarus-sources", resources / "licenses/Icarus")
-    shutil.copy2(icarus / "lincupl-icarus.json", runtime)
+    shutil.copytree(icarus / "share/fusecraft/icarus-sources", resources / "licenses/Icarus")
+    shutil.copy2(icarus / "fusecraft-icarus.json", runtime)
     yosys = args.yosys.resolve()
-    yosys_metadata = json.loads((yosys / "lincupl-yosys.json").read_text())
+    yosys_metadata = json.loads((yosys / "fusecraft-yosys.json").read_text())
     if (yosys_metadata.get("target") != "Darwin" or
             version_tuple(yosys_metadata.get("macos_deployment_target", "99")) >
             version_tuple(CONFIG["deployment_target"])):
@@ -522,7 +522,7 @@ def bundle(args):
     shutil.copytree(yosys / "sources", notices)
     (synthesis / "sources").symlink_to(os.path.relpath(notices, synthesis), target_is_directory=True)
     ghdl = args.ghdl.resolve()
-    ghdl_metadata = json.loads((ghdl / "lincupl-ghdl.json").read_text())
+    ghdl_metadata = json.loads((ghdl / "fusecraft-ghdl.json").read_text())
     if (ghdl_metadata.get("target") != "Darwin" or
             version_tuple(ghdl_metadata.get("macos_deployment_target", "99")) >
             version_tuple(CONFIG["deployment_target"])):

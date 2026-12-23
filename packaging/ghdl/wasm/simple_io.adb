@@ -5,7 +5,7 @@ with System;
 package body Simple_IO is
    function Write
      (Fd : Integer; Buffer : System.Address; Length : Natural) return Integer;
-   pragma Import (C, Write, "lincupl_fs_write");
+   pragma Import (C, Write, "fusecraft_fs_write");
 
    procedure Emit (Fd : Integer; S : String) is
    begin

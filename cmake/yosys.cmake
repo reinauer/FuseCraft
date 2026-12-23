@@ -1,7 +1,7 @@
 # Synthesis runs as a separate program; no Yosys library is linked into FuseCraft.
 set(FUSECRAFT_YOSYS_PREFIX "" CACHE PATH "Bundled native Yosys installation prefix")
 if(FUSECRAFT_YOSYS_PREFIX)
-    foreach(_required IN ITEMS bin/yosys${CMAKE_EXECUTABLE_SUFFIX} lincupl-yosys.json
+    foreach(_required IN ITEMS bin/yosys${CMAKE_EXECUTABLE_SUFFIX} fusecraft-yosys.json
             share/yosys/simlib.v sources/LICENSES.txt)
         if(NOT EXISTS "${FUSECRAFT_YOSYS_PREFIX}/${_required}")
             message(FATAL_ERROR "Incomplete Yosys bundle: ${FUSECRAFT_YOSYS_PREFIX}/${_required}")

@@ -38,11 +38,11 @@ foreach ($tool in 'bin/iverilog.exe', 'bin/vvp.exe', 'lib/ivl/ivl.exe', 'lib/ivl
         throw "Missing bundled timing simulator: $tool"
     }
 }
-if (!(Test-Path "$icarus/share/lincupl/icarus-sources/iverilog-v13_0-sources.tar.gz")) {
+if (!(Test-Path "$icarus/share/fusecraft/icarus-sources/iverilog-v13_0-sources.tar.gz")) {
     throw 'Missing Icarus source archive'
 }
 $ghdl = "$package/share/fusecraft/ghdl"
-foreach ($file in 'bin/ghdl.exe', 'lincupl-ghdl.json', 'lib/ghdl',
+foreach ($file in 'bin/ghdl.exe', 'fusecraft-ghdl.json', 'lib/ghdl',
                   'sources/LICENSES.txt', 'sources/ghdl-6.1.0-sources.tar.gz') {
     if (!(Test-Path "$ghdl/$file")) {
         throw "Missing bundled VHDL synthesis file: $file"
@@ -62,7 +62,7 @@ foreach ($notice in 'espresso-COPYRIGHT.txt', 'openmachxl-LICENSE.txt', 'prjcomb
         throw "Missing third-party notice: share/fusecraft/licenses/$notice"
     }
 }
-if (!(Test-Path "$icarus/share/lincupl/icarus-sources/licenses/COPYING")) {
+if (!(Test-Path "$icarus/share/fusecraft/icarus-sources/licenses/COPYING")) {
     throw 'Missing Icarus license'
 }
 if (!(Test-Path "$package/share/fusecraft/yosys/sources/LICENSES.txt")) {

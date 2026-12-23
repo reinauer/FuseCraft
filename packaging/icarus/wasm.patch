@@ -32,10 +32,10 @@
 +#ifdef __EMSCRIPTEN__
 +// Browser builds have no shared libraries; register the bundled VPI tables.
 +extern "C" {
-+extern void (*lincupl_system_startup[])(void);
-+extern void (*lincupl_v2005_startup[])(void);
-+extern void (*lincupl_v2009_startup[])(void);
-+extern void (*lincupl_va_startup[])(void);
++extern void (*fusecraft_system_startup[])(void);
++extern void (*fusecraft_v2005_startup[])(void);
++extern void (*fusecraft_v2009_startup[])(void);
++extern void (*fusecraft_va_startup[])(void);
 +}
 +void vpip_load_module(const char *name)
 +{
@@ -43,10 +43,10 @@
 +      base = base ? base + 1 : name;
 +      struct Module { const char *name; void (**startup)(void); };
 +      const Module modules[] = {
-+            {"system", lincupl_system_startup},
-+            {"v2005_math", lincupl_v2005_startup},
-+            {"v2009", lincupl_v2009_startup},
-+            {"va_math", lincupl_va_startup}
++            {"system", fusecraft_system_startup},
++            {"v2005_math", fusecraft_v2005_startup},
++            {"v2009", fusecraft_v2009_startup},
++            {"va_math", fusecraft_va_startup}
 +      };
 +      for (const auto &module : modules) {
 +            const size_t length = strlen(module.name);

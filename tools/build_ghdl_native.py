@@ -42,13 +42,13 @@ def macos_gnat(work, architecture):
 
 
 BACKEND = 'interpretation-synthesis'
-ENTRY = 'lincupl_ghdl_native'
+ENTRY = 'fusecraft_ghdl_native'
 MODIFICATIONS = ('packaging/ghdl/ports.patch', 'packaging/ghdl/simulation.patch',
                  'packaging/ghdl/names.patch',
-                 'packaging/ghdl/lincupl_ports.ads', 'packaging/ghdl/lincupl_ports.adb',
-                 'packaging/ghdl/lincupl_analysis.ads', 'packaging/ghdl/lincupl_analysis.adb',
-                 'packaging/ghdl/lincupl_vcd.ads', 'packaging/ghdl/lincupl_vcd.adb',
-                 'packaging/ghdl/lincupl_ghdl_native.adb')
+                 'packaging/ghdl/fusecraft_ports.ads', 'packaging/ghdl/fusecraft_ports.adb',
+                 'packaging/ghdl/fusecraft_analysis.ads', 'packaging/ghdl/fusecraft_analysis.adb',
+                 'packaging/ghdl/fusecraft_vcd.ads', 'packaging/ghdl/fusecraft_vcd.adb',
+                 'packaging/ghdl/fusecraft_ghdl_native.adb')
 
 
 def apply_simulation_patch(source):
@@ -61,7 +61,7 @@ def apply_simulation_patch(source):
     the interpreting mode of ghdlrun does."""
     patch = ROOT / 'packaging/ghdl/simulation.patch'
     driver = source / 'src/ghdldrv/ghdlsimul.adb'
-    stamp = source / '.lincupl-simulation-patch.sha256'
+    stamp = source / '.fusecraft-simulation-patch.sha256'
     fingerprint = hashlib.sha256(patch.read_bytes()).hexdigest()
     if stamp.is_file() and stamp.read_text().strip() == fingerprint:
         return
@@ -117,17 +117,17 @@ def build_one(source, directory, prefix, jobs, architecture, deployment,
     # Upstream analysis, synthesis and the interpreting simulator, as the
     # ghdl_simul target links them, with an entry point that requires no
     # executable-code generation or external linker at run time. Waveforms
-    # come from lincupl_vcd.adb; the interpreter's FST writer would need
+    # come from fusecraft_vcd.adb; the interpreter's FST writer would need
     # zlib and is not linked.
-    helper = directory / 'lincupl.mk'
-    helper.write_text('''LINCUPL_GRT_OBJS=$(GRT_C_OBJS) grt-cdynload.o
-lincupl-ghdl: GRT_FLAGS+=-DWITH_GNAT_RUN_TIME
-lincupl-ghdl: version.ads $(LINCUPL_GRT_OBJS) $(GRT_SRC_DEPS) force
-\t$(GNATMAKE) -j''' + str(jobs) + ''' $(GHDL_SIMUL_INCFLAGS) $(GNATFLAGS) ''' + ENTRY + ''' -o ghdl$(EXEEXT) $(GNAT_BARGS) -largs $(LINCUPL_GRT_OBJS) $(LDFLAGS) $(subst @,$(GRTSRCDIR),$(GRT_EXTRA_LIB) $(GRT_EXEC_OPTS)) -static-libgcc
-lincupl-libraries: lincupl-ghdl
+    helper = directory / 'fusecraft.mk'
+    helper.write_text('''FUSECRAFT_GRT_OBJS=$(GRT_C_OBJS) grt-cdynload.o
+fusecraft-ghdl: GRT_FLAGS+=-DWITH_GNAT_RUN_TIME
+fusecraft-ghdl: version.ads $(FUSECRAFT_GRT_OBJS) $(GRT_SRC_DEPS) force
+\t$(GNATMAKE) -j''' + str(jobs) + ''' $(GHDL_SIMUL_INCFLAGS) $(GNATFLAGS) ''' + ENTRY + ''' -o ghdl$(EXEEXT) $(GNAT_BARGS) -largs $(FUSECRAFT_GRT_OBJS) $(LDFLAGS) $(subst @,$(GRTSRCDIR),$(GRT_EXTRA_LIB) $(GRT_EXEC_OPTS)) -static-libgcc
+fusecraft-libraries: fusecraft-ghdl
 \t$(MAKE) -f $(srcdir)/libraries/Makefile.inc $(LIBVHDL_FLAGS_TO_PASS) GHDL="$(PWD)/ghdl$(EXEEXT)" GHDL_FLAGS="" VHDL_COPY_OBJS=no vhdl.libs.all
 ''')
-    target = 'lincupl-ghdl' if windows_libraries else 'lincupl-libraries'
+    target = 'fusecraft-ghdl' if windows_libraries else 'fusecraft-libraries'
     run('make', '-f', 'Makefile', '-f', helper.name, f'-j{jobs}', target, cwd=directory, env=env)
     stage.mkdir(exist_ok=True)
     (stage / 'bin').mkdir(exist_ok=True)
@@ -262,7 +262,7 @@ def simulation_test(program, folder, standard, env):
 
 def smoke_test(prefix):
     suffix = '.exe' if (prefix / 'bin/ghdl.exe').exists() else ''
-    with tempfile.TemporaryDirectory(prefix='lincupl ghdl ') as temporary:
+    with tempfile.TemporaryDirectory(prefix='fusecraft ghdl ') as temporary:
         root = Path(temporary)
         runtime = root / "relocated runtime's $tools"
         shutil.copytree(prefix / 'bin', runtime / 'bin')
@@ -285,7 +285,7 @@ q<=std_logic_vector(count); end;
             run(program, '-a', '--std=' + standard, '--work=utility', '--workdir=library',
                 'helper.vhd', cwd=folder, env=env)
             result = run(program, '--synth', '--std=' + standard, '--out=verilog',
-                         '--lincupl-ports=counter.ports', '-Plibrary', '-gWIDTH=4',
+                         '--fusecraft-ports=counter.ports', '-Plibrary', '-gWIDTH=4',
                          'counter.vhd', '-e', 'counter', 'logic',
                          cwd=folder, env=env, capture_output=True, text=True)
             if 'module counter' not in result.stdout or '[3:0] q' not in result.stdout:
@@ -312,14 +312,14 @@ def main():
     if args.test_prefix:
         prefix = args.test_prefix.resolve()
         verify_permissions(prefix)
-        verify_dependencies(prefix, json.loads((prefix / 'lincupl-ghdl.json').read_text()))
+        verify_dependencies(prefix, json.loads((prefix / 'fusecraft-ghdl.json').read_text()))
         smoke_test(prefix)
         return
     if args.windows_cross and platform.system() != 'Linux':
         parser.error('--windows-cross requires a Linux host and MinGW GNAT')
     work = args.work.resolve()
     prefix = (args.prefix or work / 'install').resolve()
-    if prefix.exists() and any(prefix.iterdir()) and not (prefix / 'lincupl-ghdl.json').is_file():
+    if prefix.exists() and any(prefix.iterdir()) and not (prefix / 'fusecraft-ghdl.json').is_file():
         raise RuntimeError(f'Refusing nonempty directory without GHDL runtime metadata: {prefix}')
     source, archive = fetch_source(work)
     apply_port_adapter(source)
@@ -359,7 +359,7 @@ def main():
         metadata = {'version': VERSION, 'commit': COMMIT, 'backend': BACKEND,
                     'target': target, 'macos_architectures': args.macos_architectures,
                     'macos_deployment_target': args.macos_deployment_target}
-        (runtime / 'lincupl-ghdl.json').write_text(json.dumps(metadata, indent=2) + '\n')
+        (runtime / 'fusecraft-ghdl.json').write_text(json.dumps(metadata, indent=2) + '\n')
         verify_dependencies(runtime, metadata)
         if not args.windows_cross:
             smoke_test(runtime)

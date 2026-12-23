@@ -2,13 +2,13 @@
 with System;
 package body Ada.Command_Line is
    function Count return Integer;
-   pragma Import (C, Count, "lincupl_arg_count");
+   pragma Import (C, Count, "fusecraft_arg_count");
    function Length (Index : Integer) return Integer;
-   pragma Import (C, Length, "lincupl_arg_length");
+   pragma Import (C, Length, "fusecraft_arg_length");
    procedure Copy (Index : Integer; Buffer : System.Address);
-   pragma Import (C, Copy, "lincupl_arg_copy");
+   pragma Import (C, Copy, "fusecraft_arg_copy");
    procedure Set_Status (Code : Integer);
-   pragma Import (C, Set_Status, "lincupl_exit_status");
+   pragma Import (C, Set_Status, "fusecraft_exit_status");
    function Argument_Count return Natural is
    begin
       return Natural (Count);

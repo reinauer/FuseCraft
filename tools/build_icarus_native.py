@@ -108,7 +108,7 @@ def verify_dependencies(prefix, args):
 
 def smoke_test(prefix):
     # Relocate into a path with spaces and run a real VCD-producing design.
-    with tempfile.TemporaryDirectory(prefix="lincupl icarus ") as directory:
+    with tempfile.TemporaryDirectory(prefix="fusecraft icarus ") as directory:
         root = Path(directory)
         runtime = root / "relocated runtime's $tools"
         shutil.copytree(prefix / "bin", runtime / "bin")
@@ -154,7 +154,7 @@ endmodule
 def compiler_notices(prefix, args):
     if args.target != "windows":
         return
-    destination = prefix / "share/lincupl/icarus-sources/licenses/compiler-runtime"
+    destination = prefix / "share/fusecraft/icarus-sources/licenses/compiler-runtime"
     destination.mkdir(parents=True, exist_ok=True)
     compiler = Path(shutil.which(f"{args.host}-gcc")).resolve()
     toolchain_license = compiler.parents[1] / "COPYING"
@@ -211,21 +211,21 @@ def main():
         host_cc.chmod(0o755)
         env["CC_FOR_BUILD"] = str(host_cc)
     run("sh", "autoconf.sh", cwd=build_source, env=env)
-    options = ["--prefix=/lincupl-iverilog"]
+    options = ["--prefix=/fusecraft-iverilog"]
     if args.target == "windows":
         options.append(f"--host={args.host}")
     run(build_source / "configure", *options, cwd=build, env=env)
     run("make", f"-j{args.jobs}", cwd=build, env=env)
     stage = work / "stage"
     run("make", "install", f"DESTDIR={stage}", cwd=build, env=env)
-    shutil.copytree(stage / "lincupl-iverilog", prefix, dirs_exist_ok=True)
+    shutil.copytree(stage / "fusecraft-iverilog", prefix, dirs_exist_ok=True)
     for required in ("bin/iverilog", "bin/vvp", "lib/ivl/ivl", "lib/ivl/ivlpp"):
         suffix = ".exe" if args.target == "windows" else ""
         if not (prefix / (required + suffix)).is_file():
             raise RuntimeError(f"Missing Icarus tool: {required}{suffix}")
-    bundle_sources(source, prefix / "share/lincupl/icarus-sources", [Path(__file__)], [native_patch])
+    bundle_sources(source, prefix / "share/fusecraft/icarus-sources", [Path(__file__)], [native_patch])
     compiler_notices(prefix, args)
-    (prefix / "lincupl-icarus.json").write_text(json.dumps({
+    (prefix / "fusecraft-icarus.json").write_text(json.dumps({
         "version": VERSION, "commit": COMMIT, "target": args.target,
         "macos_deployment_target": args.macos_deployment_target,
         "macos_architectures": args.macos_architectures,
