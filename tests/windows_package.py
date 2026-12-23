@@ -53,8 +53,7 @@ with tempfile.TemporaryDirectory(prefix="LinCUPL package ") as tmp:
         assert p.returncode == code, (tool, p.returncode, p.stdout, p.stderr)
         return p
 
-    for gui in ("lincupl", "linsim"):
-        run(gui, "--quit-after", "100")
+    run("lincupl", "--quit-after", "100")
     run("jedinspect", "--help")
     run("jedcompare", "--help")
     run("webcupl", "--version")
@@ -67,6 +66,8 @@ with tempfile.TemporaryDirectory(prefix="LinCUPL package ") as tmp:
     run("cupl", "-jaxm1", str(root / "test.pld"))
     run("csim", "-l", "test")
     run("csim", "-fl", "test")
+    # The waveform file opens in the application's waveform editor.
+    run("lincupl", "--quit-after", "500", str(root / "test.wo"))
     report = run("jedinspect", "--json", "test.jed")
     assert b'"fuses"' in report.stdout
     # The installed synthesis and preprocessing tools must be found without

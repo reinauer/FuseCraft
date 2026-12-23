@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import vendor_data  # noqa: E402
 CONFIG = json.loads((ROOT / "cmake/macos-qt.json").read_text())
-TOOLS = ("lincupl", "linsim", "cupl", "csim", "cbld", "backpin", "cfitr",
+TOOLS = ("lincupl", "cupl", "csim", "cbld", "backpin", "cfitr",
          "jedinspect", "jededit", "jedcompare", "jedsim", "jed2atf", "jed2pld", "jed2svf", "fit1502", "fit1504", "fit1508",
          "xc95fit", "max7fit", "machfitr")
 MAGIC = {bytes.fromhex(value) for value in
@@ -618,7 +618,15 @@ def bundle(args):
         "CFBundleDocumentTypes": [
             {"CFBundleTypeName": "CUPL source",
              "CFBundleTypeRole": "Editor", "LSHandlerRank": "Alternate",
-             "CFBundleTypeExtensions": ["pld", "si", "dev", "jed", "abs", "wo"]},
+             "CFBundleTypeExtensions": ["pld", "dev", "jed", "abs"]},
+            # Test vectors open in the editor (Run > Waveform Editor shows
+            # them as waveforms); a .wo file opens in the waveform editor.
+            {"CFBundleTypeName": "CUPL simulation input",
+             "CFBundleTypeRole": "Editor", "LSHandlerRank": "Alternate",
+             "CFBundleTypeExtensions": ["si"]},
+            {"CFBundleTypeName": "CUPL simulation output",
+             "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate",
+             "CFBundleTypeExtensions": ["so", "wo"]},
             {"CFBundleTypeName": "ABEL-HDL source",
              "CFBundleTypeRole": "Editor", "LSHandlerRank": "Alternate",
              "CFBundleTypeExtensions": ["abl"]},

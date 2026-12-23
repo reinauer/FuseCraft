@@ -63,7 +63,7 @@ def main():
         found = vendor_data.find(prefix, digests)
         assert not found, f"WinCUPL files in the installation: {found}"
         # Debug information records the source files.  Otherwise no program
-        # may hold the source tree's path: LinCUPL and LinSim look there only
+        # may hold the source tree's path: LinCUPL looks there only when
         # run from the build tree (src/gui/common/source_tree.cmake), and no
         # program prints __FILE__ (tools/source_paths.py).
         build_type = config or cache_value(build, "CMAKE_BUILD_TYPE")

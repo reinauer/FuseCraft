@@ -63,7 +63,7 @@ def main():
         log = output.read_text() + errors.read_text()
         print(log, end="", flush=True)
         # open reports launch success, not the application's exit status.
-        if "[FAIL]" in log or "[PASS] LinSIM saves the selected file without gaining sibling access" not in log:
+        if "[FAIL]" in log or "[PASS] The waveform editor saves the selected file without gaining sibling access" not in log:
             raise AssertionError("The exact-file workflow did not finish successfully")
         subprocess.run(command + ["--sandbox-file-restore", str(selected)],
                        env=env, check=True, timeout=150)

@@ -6,17 +6,17 @@ set -e
 cd "$(dirname "$0")"
 
 mkdir -p png
-for name in lincupl linsim; do
+for name in lincupl; do
     for size in 16 24 32 48 64 128 256 512; do
         rsvg-convert -w "$size" -h "$size" "$name.svg" -o "png/$name-$size.png"
     done
 done
 
 # Toolbar and menu icons; 32, 48 and 64 serve high-resolution screens.  The
-# application icons are added as app-<name> for the buttons that start the
-# other program.
+# application icon is added as app-lincupl for the buttons that show the
+# main window.
 mkdir -p actions/png
-for svg in actions/*.svg lincupl.svg linsim.svg; do
+for svg in actions/*.svg lincupl.svg; do
     name=$(basename "$svg" .svg)
     case "$svg" in
         actions/*) out="actions/png/$name" ;;

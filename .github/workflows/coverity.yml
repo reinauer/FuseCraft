@@ -57,7 +57,7 @@ jobs:
           command: >-
             cmake --build . --clean-first --parallel 3
             --target cupl csim cbld backpin cfitr jedinspect jededit jedcompare jedsim jed2atf jed2pld jed2svf
-            fit1502 fit1504 fit1508 xc95fit max7fit machfitr lincupl linsim
+            fit1502 fit1504 fit1508 xc95fit max7fit machfitr lincupl
 
       - name: Verify capture was produced
         run: |

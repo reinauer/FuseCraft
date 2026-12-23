@@ -58,6 +58,11 @@ done
 
 mkdir -p "$destination"
 destination=$(CDPATH= cd -P "$destination" && pwd -P)
+# The waveform editor, once the separate program linsim, is part of lincupl
+# now: remove the link to it that an earlier version made, and only that.
+if [ ! -e "$contents/MacOS/linsim" ] && correct_link linsim; then
+    rm -f "$destination/linsim"
+fi
 for tool in $tools; do
     if ! correct_link "$tool"; then
         # Passing the directory prevents an existing tool directory from being
