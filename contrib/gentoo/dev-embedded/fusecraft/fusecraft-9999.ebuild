@@ -12,13 +12,15 @@ DESCRIPTION="Development suite to design and simulate GALs, PALs, ..."
 HOMEPAGE="https://github.com/reinauer/FuseCraft"
 MY_PN="FuseCraft"
 
-if [ "${PV}" == "9999" ] ; then
-        inherit git-r3
-        EGIT_REPO_URI="https://github.com/reinauer/${MY_PN}.git"
+if [[ ${PV} == 9999 ]] ; then
+	inherit git-r3
+	EGIT_REPO_URI="https://github.com/reinauer/${MY_PN}.git"
 else
-	SRC_URI="https://github.com/reinauer/${MY_PN}/archive/refs/tags/v${PV}.tar.gz"
+	# The complete source archive of the release: unlike GitHub's tag
+	# tarball it includes the third_party/openmachxl submodule (machfitr).
+	SRC_URI="https://github.com/reinauer/${MY_PN}/releases/download/v${PV}/${PN}-v${PV}-source.tar.gz"
+	S="${WORKDIR}/${PN}-v${PV}-source"
 	KEYWORDS="~amd64 ~x86"
-	S="${WORKDIR}/${MY_PN}-${PV}"
 fi
 
 LICENSE="BSD-2"
@@ -44,22 +46,21 @@ DOCS=( LICENSE README.md )
 
 src_configure() {
 	local mycmakeargs=(
-                -DFUSECRAFT_USE_QTHELP=$(usex doc)
-                -DFUSECRAFT_BUILD_GUI=$(usex gui)
-        )
+		-DFUSECRAFT_USE_QTHELP=$(usex doc)
+		-DFUSECRAFT_BUILD_GUI=$(usex gui)
+	)
 
 	cmake_src_configure
 }
 
 pkg_postinst() {
-        xdg_desktop_database_update
-        xdg_mimeinfo_database_update
-        xdg_icon_cache_update
+	xdg_desktop_database_update
+	xdg_mimeinfo_database_update
+	xdg_icon_cache_update
 }
 
 pkg_postrm() {
-        xdg_desktop_database_update
-        xdg_mimeinfo_database_update
-        xdg_icon_cache_update
+	xdg_desktop_database_update
+	xdg_mimeinfo_database_update
+	xdg_icon_cache_update
 }
-
