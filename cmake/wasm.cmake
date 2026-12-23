@@ -81,25 +81,25 @@ add_custom_target(webcupl_wasm ALL
     VERBATIM
 )
 
-set(LINCUPL_NATIVE_BIN_DIR "" CACHE PATH "Native tools for WebAssembly parity tests")
-if(LINCUPL_NATIVE_BIN_DIR)
-    find_program(LINCUPL_NODE_EXECUTABLE NAMES node REQUIRED)
+set(FUSECRAFT_NATIVE_BIN_DIR "" CACHE PATH "Native tools for WebAssembly parity tests")
+if(FUSECRAFT_NATIVE_BIN_DIR)
+    find_program(FUSECRAFT_NODE_EXECUTABLE NAMES node REQUIRED)
     enable_testing()
-    add_test(NAME wasm_parity COMMAND "${LINCUPL_NODE_EXECUTABLE}"
+    add_test(NAME wasm_parity COMMAND "${FUSECRAFT_NODE_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_parity.mjs"
-        "${LINCUPL_NATIVE_BIN_DIR}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+        "${FUSECRAFT_NATIVE_BIN_DIR}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
     set_tests_properties(wasm_parity PROPERTIES TIMEOUT 120)
-    add_test(NAME icarus_wasm COMMAND "${LINCUPL_NODE_EXECUTABLE}"
+    add_test(NAME icarus_wasm COMMAND "${FUSECRAFT_NODE_EXECUTABLE}"
         "${CMAKE_SOURCE_DIR}/tests/icarus_wasm.mjs" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
     set_tests_properties(icarus_wasm PROPERTIES TIMEOUT 60)
-    add_test(NAME vhdl_wasm COMMAND "${LINCUPL_NODE_EXECUTABLE}"
+    add_test(NAME vhdl_wasm COMMAND "${FUSECRAFT_NODE_EXECUTABLE}"
         "${CMAKE_SOURCE_DIR}/tests/webcupl_vhdl_wasm.mjs" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
     set_tests_properties(vhdl_wasm PROPERTIES TIMEOUT 180)
-    add_test(NAME webcupl_offline COMMAND "${LINCUPL_NODE_EXECUTABLE}"
+    add_test(NAME webcupl_offline COMMAND "${FUSECRAFT_NODE_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/webcupl_offline.mjs")
     add_test(NAME webcupl_site COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/webcupl_site.py")
-    add_test(NAME webcupl_directory_storage COMMAND "${LINCUPL_NODE_EXECUTABLE}"
+    add_test(NAME webcupl_directory_storage COMMAND "${FUSECRAFT_NODE_EXECUTABLE}"
         --experimental-strip-types "${CMAKE_CURRENT_SOURCE_DIR}/tests/webcupl_directory_storage.ts")
     set_tests_properties(webcupl_offline webcupl_site webcupl_directory_storage
         PROPERTIES TIMEOUT 60)
@@ -131,8 +131,8 @@ install(FILES
 install(DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/yosys/"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/wasm/yosys")
 
-option(LINCUPL_BUILD_WEB_STATIC "Build the static FuseCraft Web application" OFF)
-if(LINCUPL_BUILD_WEB_STATIC)
+option(FUSECRAFT_BUILD_WEB_STATIC "Build the static FuseCraft Web application" OFF)
+if(FUSECRAFT_BUILD_WEB_STATIC)
     include("${CMAKE_SOURCE_DIR}/cmake/npm.cmake")
     set(_frontend "${CMAKE_SOURCE_DIR}/src/webcupl/frontend")
     set(_site "${CMAKE_BINARY_DIR}/site")

@@ -7,7 +7,7 @@ writes RECOVER.PLD (PLUSASM with the pins locked in the source),
 RECOVER.VMF (the same locks for XACT 5.0 FITEQN -f), RECOVER.CTL (the
 XEMAKE6 options) and a project.json whose step is XEMAKE6, rebuilding
 RECOVER.PRG. The checks read the files; XACT is not needed. validate.py
-runs XEMAKE6 through LINCUPL_XEPLD; without it the result is
+runs XEMAKE6 through FUSECRAFT_XEPLD; without it the result is
 INCONCLUSIVE, and a stand-in that copies the original map checks the
 rest of the flow.
 
@@ -122,8 +122,8 @@ def main(bindir, root):
     dest, _ = project(data)
     path = [d for d in os.environ.get('PATH', '').split(os.pathsep)
             if d and not any((Path(d) / n).exists() for n in ('xemake6', 'xemake6.exe'))]
-    env = dict(os.environ, PATH=os.pathsep.join(path), LINCUPL_BIN=str(bindir))
-    env.pop('LINCUPL_XEPLD', None)
+    env = dict(os.environ, PATH=os.pathsep.join(path), FUSECRAFT_BIN=str(bindir))
+    env.pop('FUSECRAFT_XEPLD', None)
 
     def validate(code):
         p = subprocess.run([sys.executable, str(dest / 'validate.py')], cwd=str(root), env=env,
@@ -132,12 +132,12 @@ def main(bindir, root):
         return p.stdout.strip()
 
     out = validate(2)
-    check(out.startswith('INCONCLUSIVE: XACT 6.0.1 not available: xemake6 not found; set LINCUPL_XEPLD'), out)
+    check(out.startswith('INCONCLUSIVE: XACT 6.0.1 not available: xemake6 not found; set FUSECRAFT_XEPLD'), out)
     fake = root / 'fake_xact.py'
     fake.write_text(FAKE)
     # Unquoted: validate.py splits the setting with shlex, in non-POSIX
     # mode on Windows, which keeps quotes.
-    env['LINCUPL_XEPLD'] = f'{sys.executable} {fake}'
+    env['FUSECRAFT_XEPLD'] = f'{sys.executable} {fake}'
     out = validate(0)
     check(out.startswith('PASS: RECOVER.PRG is equivalent'), out)
     print(f'{checks} checks')

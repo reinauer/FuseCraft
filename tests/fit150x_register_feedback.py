@@ -142,7 +142,7 @@ def check(bindir, library, work, name, device, body, mode):
     design = Design(body)
     work.mkdir()
     (work / 't.pld').write_text(text)
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent), LINCUPL_FIT150X_MODE=mode)
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent), FUSECRAFT_FIT150X_MODE=mode)
     env.pop('LIBCUPL', None)
     p = subprocess.run([str(bindir / ('cupl' + suffix)), '-j', '-u', str(library), 't.pld'],
                        cwd=work, env=env, capture_output=True, text=True, timeout=120)

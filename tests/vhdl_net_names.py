@@ -91,11 +91,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--bin', required=True, type=Path)
     parser.add_argument('--library', required=True, type=Path)
-    parser.add_argument('--yosys', default=os.environ.get('LINCUPL_YOSYS') or shutil.which('yosys'))
-    parser.add_argument('--ghdl', default=os.environ.get('LINCUPL_GHDL'))
+    parser.add_argument('--yosys', default=os.environ.get('FUSECRAFT_YOSYS') or shutil.which('yosys'))
+    parser.add_argument('--ghdl', default=os.environ.get('FUSECRAFT_GHDL'))
     args = parser.parse_args()
     if not args.yosys or not args.ghdl:
-        print('VHDL net names need --ghdl or LINCUPL_GHDL selecting the FuseCraft runtime, and Yosys')
+        print('VHDL net names need --ghdl or FUSECRAFT_GHDL selecting the FuseCraft runtime, and Yosys')
         return 77
     suffix = '.exe' if os.name == 'nt' else ''
     cupl = args.bin.resolve() / ('cupl' + suffix)

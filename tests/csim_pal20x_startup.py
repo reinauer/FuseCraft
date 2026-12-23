@@ -37,7 +37,7 @@ def check_pal20x_startup(actual,original,name,reader=False):
 def main():
     bindir=Path(sys.argv[1]).resolve()
     library=bindir.parent/'share/fusecraft/lincupl.dl'
-    env=dict(os.environ,LINCUPL_SHARE=str(library.parent));env.pop('LIBCUPL',None)
+    env=dict(os.environ,FUSECRAFT_SHARE=str(library.parent));env.pop('LIBCUPL',None)
     entries=[]
     for name in sorted(PAL20X):entries.extend(catalog.entries(devcompile.compile_text((ROOT/f'devices/cupl/{name}.dev').read_text())))
     installed = {e['name']: e['image'] for e in catalog.entries(library.read_bytes())}

@@ -19,6 +19,7 @@
  * temporary directory.
  */
 #include "platform.h"
+#include "env.h"
 #include "banner.h"
 #include "cli.h"
 #include "locate.h"
@@ -74,7 +75,7 @@ static void not_supported(const char *what)
 }
 
 /* Where atmel.std is when FITTERDIR does not say: the Fitters directory of
- * $LINCUPL_SHARE, the directory of the program, the usual places relative
+ * $FUSECRAFT_SHARE, the directory of the program, the usual places relative
  * to it, the system directories.  Returns a new string, "" if not found. */
 static char *main_find_fitter_dir(void)
 {
@@ -88,7 +89,7 @@ static char *main_find_fitter_dir(void)
     static const char *const fixed[] = { "/usr/local/share/fusecraft/Fitters", "/usr/share/fusecraft/Fitters",
                                          "/usr/local/share/lincupl/Fitters", "/usr/share/lincupl/Fitters" };
     char cand[PATH_MAX], probe[PATH_MAX + 16], resolved[PATH_MAX], exe_dir[PATH_MAX];
-    const char *share = getenv("LINCUPL_SHARE");
+    const char *share = fusecraft_getenv("FUSECRAFT_SHARE");
 
     if (share != NULL && share[0] != '\0') {
         snprintf(cand, sizeof(cand), "%s/Fitters", share);
@@ -1865,8 +1866,8 @@ static int main_fit_job(FitList *params)
 /* Environment of the runs started by main_retry_fewer_terms: how many
  * registers take the polarity with fewer product terms, and whether the run
  * is a probe (no messages, no output files). */
-#define MAIN_FEWER_TERMS_ENV "LINCUPL_FIT150X_FEWER_TERMS"
-#define MAIN_PROBE_ENV       "LINCUPL_FIT150X_PROBE"
+#define MAIN_FEWER_TERMS_ENV "FUSECRAFT_FIT150X_FEWER_TERMS"
+#define MAIN_PROBE_ENV       "FUSECRAFT_FIT150X_PROBE"
 
 static void main_set_env(const char *name, const char *value)
 {
@@ -1986,7 +1987,7 @@ static int main_retry_fewer_terms(void)
 
 /* The design does not fit where the XOR form uses the macrocells' XOR
  * gates (g_tt2_gate_xors): the run is repeated in a process of its own
- * without them ($LINCUPL_FIT150X_XOR_GATE=off), which writes the results
+ * without them ($FUSECRAFT_FIT150X_XOR_GATE=off), which writes the results
  * and its messages, and tries the polarity with fewer product terms itself.
  * Also run on an internal error (g_fit_error_retry).  Returns its exit
  * status, or -1 when there were no XOR gates. */
@@ -1994,7 +1995,7 @@ static int main_retry_without_xor_gate(void)
 {
     char exe[PATH_MAX];
     const char *progs[2] = { exe, NULL };
-    const char *gate = getenv("LINCUPL_FIT150X_XOR_GATE");
+    const char *gate = fusecraft_getenv("FUSECRAFT_FIT150X_XOR_GATE");
     int r;
 
     if (g_tt2_gate_xors == NULL || g_tt2_gate_xors->count == 0 || g_fit_fewer_terms != 0
@@ -2003,7 +2004,7 @@ static int main_retry_without_xor_gate(void)
         || lincupl_get_exe_path(exe, sizeof(exe)) == 0)
         return -1;
     fprintf(g_msg, " Trying the XOR form without the XOR gates of the macrocells ... \n");
-    main_set_env("LINCUPL_FIT150X_XOR_GATE", "off");
+    main_set_env("FUSECRAFT_FIT150X_XOR_GATE", "off");
     fflush(NULL);
     r = runfit_spawn(progs, g_main_argv, NULL);
     return r < 0 ? FIT_EXIT_NO_FIT : r;
@@ -2079,11 +2080,11 @@ static void main_run_job(const char *command)
     list_free_all(&params, util_free_ptr);
 }
 
-/* the mode to run in: $LINCUPL_FIT150X_MODE, "extended" for the extended
+/* the mode to run in: $FUSECRAFT_FIT150X_MODE, "extended" for the extended
  * mode; unset, empty or anything else gives the legacy mode */
 static void main_select_mode(void)
 {
-    const char *v = getenv("LINCUPL_FIT150X_MODE");
+    const char *v = fusecraft_getenv("FUSECRAFT_FIT150X_MODE");
 
     g_fit_mode = v != NULL && strcmp(v, "extended") == 0 ? FIT_MODE_EXTENDED : FIT_MODE_LEGACY;
 }

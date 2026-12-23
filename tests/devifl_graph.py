@@ -49,7 +49,7 @@ def main():
         assert new[name] == old[name], name
         assert hashlib.sha256(new[name]).hexdigest() == fixtures['image_sha256'][name]
         assert models[name]['architecture'] == 'native_graph'
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/fusecraft'))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)
     checks, maps, independent, native_abs, rejected = 0, 0, 0, 0, 0

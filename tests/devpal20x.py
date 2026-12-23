@@ -89,7 +89,7 @@ def main():
         try: devcompile.compile_text(source.replace(before,after))
         except syntax.Error: pass
         else: raise AssertionError(('accepted invalid model',after))
-    env=dict(os.environ,LINCUPL_SHARE=str(library.parent));env.pop('LIBCUPL',None)
+    env=dict(os.environ,FUSECRAFT_SHARE=str(library.parent));env.pop('LIBCUPL',None)
     checks=designs=0
     with tempfile.TemporaryDirectory(prefix='devpal20x-') as temp:
         root=Path(temp)

@@ -1,11 +1,11 @@
 # Prebuilt modules can be supplied for iterative application builds. Otherwise
 # build pinned upstream sources and carry those sources alongside the modules.
-set(LINCUPL_ICARUS_WASM_DIR "" CACHE PATH "Prebuilt Icarus browser modules and source materials")
+set(FUSECRAFT_ICARUS_WASM_DIR "" CACHE PATH "Prebuilt Icarus browser modules and source materials")
 set(_icarus_names icarus-ivlpp.mjs icarus-ivlpp.wasm icarus-ivl.mjs icarus-ivl.wasm
     icarus-vvp.mjs icarus-vvp.wasm iverilog-v13_0-sources.tar.gz source-manifest.json
     licenses/COPYING licenses/COPYING.lesser)
-if(LINCUPL_ICARUS_WASM_DIR)
-    set(_icarus_dir "${LINCUPL_ICARUS_WASM_DIR}")
+if(FUSECRAFT_ICARUS_WASM_DIR)
+    set(_icarus_dir "${FUSECRAFT_ICARUS_WASM_DIR}")
     foreach(_file IN LISTS _icarus_names)
         if(NOT EXISTS "${_icarus_dir}/${_file}")
             message(FATAL_ERROR "Incomplete Icarus browser bundle: ${_icarus_dir}/${_file}")

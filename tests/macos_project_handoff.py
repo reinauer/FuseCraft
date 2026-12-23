@@ -10,9 +10,9 @@ import sys
 binary = sys.argv[1]
 def run(payload):
     env = dict(os.environ)
-    env.pop("LINCUPL_PROJECT_ACCESS", None)
+    env.pop("FUSECRAFT_PROJECT_ACCESS", None)
     if payload is not None:
-        env["LINCUPL_PROJECT_ACCESS"] = payload
+        env["FUSECRAFT_PROJECT_ACCESS"] = payload
     return subprocess.run([binary, "--version"], env=env, capture_output=True, timeout=10)
 
 def encoded(value):

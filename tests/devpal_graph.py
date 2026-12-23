@@ -266,7 +266,7 @@ def main():
     for name in NAMES:
         assert (generated[name]['image'] == originals[name]['image']) == (name not in REVIEWED), name
         assert installed[name]['image'] == generated[name]['image'], name
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     checks = maps = overflows = 0
     with tempfile.TemporaryDirectory(prefix='devpal-graph-') as temp:

@@ -22,7 +22,7 @@ from defects import fuses
 
 def main():
     bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/lincupl.dl'
-    env=dict(os.environ,LINCUPL_SHARE=str(library.parent));env.pop('LIBCUPL',None);env.pop('FITTERDIR',None)
+    env=dict(os.environ,FUSECRAFT_SHARE=str(library.parent));env.pop('LIBCUPL',None);env.pop('FITTERDIR',None)
     text=(ROOT/'devices/families/pal26v12.dev').read_text();h,=model.models(syntax.parse(text));data=devcompile.compile_text(text)
     new=images(data)['p26v12'];default=images(library.read_bytes())['p26v12']
     archive_data=devcompile.compile_directory(ROOT/'devices',['p26v12'],hardware=False);old=images(archive_data)['p26v12']

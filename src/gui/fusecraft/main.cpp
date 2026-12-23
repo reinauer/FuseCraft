@@ -14,7 +14,7 @@
 #include <QCommandLineParser>
 #include <QFileInfo>
 #include <QTimer>
-#ifdef LINCUPL_APP_STORE
+#ifdef FUSECRAFT_APP_STORE
 #include "../common/sandbox_test.h"
 #endif
 
@@ -49,7 +49,7 @@ int main(int argc, char *argv[]) {
         QStringLiteral("Optional CUPL, GALasm, ABEL-HDL, PALASM, Verilog, VHDL, simulation, or output files to open at startup; .wo waveform files open in the waveform editor."),
         QStringLiteral("[files...]"));
 
-#ifdef LINCUPL_APP_STORE
+#ifdef FUSECRAFT_APP_STORE
     QCommandLineOption workflowOpt(QStringLiteral("sandbox-workflow"),
         QStringLiteral("Test a complete project workflow in an authorized test folder."), QStringLiteral("folder"));
     QCommandLineOption restoreOpt(QStringLiteral("sandbox-restore"),
@@ -64,7 +64,7 @@ int main(int argc, char *argv[]) {
     parser.addOption(fileRestoreOpt);
 #endif
     parser.process(app);
-#ifdef LINCUPL_APP_STORE
+#ifdef FUSECRAFT_APP_STORE
     if (parser.isSet(workflowOpt) || parser.isSet(restoreOpt))
         QApplication::setApplicationName(QStringLiteral("FuseCraft Sandbox Test"));
     if (parser.isSet(fileWorkflowOpt) || parser.isSet(fileRestoreOpt))
@@ -73,7 +73,7 @@ int main(int argc, char *argv[]) {
     DesktopTheme::install(app);
     ProjectAccess::initialize();
     const auto projectScopes = qScopeGuard([] { ProjectAccess::shutdown(); });
-#ifdef LINCUPL_APP_STORE
+#ifdef FUSECRAFT_APP_STORE
     if (parser.isSet(fileWorkflowOpt) || parser.isSet(fileRestoreOpt)) {
         app.setQuitOnLastWindowClosed(false);
         startSandboxTestWatchdog();

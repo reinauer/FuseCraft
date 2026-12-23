@@ -221,7 +221,7 @@ def main():
             assert 'no catalog legacy width for node (43, 16, 67)' in str(error), error
         else:
             raise AssertionError(name)
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     suffix = '.exe' if os.name == 'nt' else ''
     maps = refusals = simulations = 0

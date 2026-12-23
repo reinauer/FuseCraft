@@ -121,7 +121,7 @@ def check_invalid_sources():
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/fusecraft'))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)
     names = {'v750', 'v750lcc', 'v750b', 'v750blcc',

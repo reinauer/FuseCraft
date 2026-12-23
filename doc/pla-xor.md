@@ -141,7 +141,7 @@ The design can choose the form with a property that `cupl` reads itself:
 PROPERTY LINCUPL { xor_form = off; };
 ```
 
-The environment variable `LINCUPL_PLA_XOR` takes the same values and,
+The environment variable `FUSECRAFT_PLA_XOR` takes the same values and,
 when it is set, overrides the property, so that a test or a script can
 compile every design one way. An unknown value of the variable is ignored;
 an unknown item or value of the property is reported as a warning and
@@ -185,7 +185,7 @@ it. Each macrocell with the gate takes up to four new operands, so the
 parity of 16 inputs takes 5 macrocells. A function that no longer has the
 gate's form when the fitter places it is built as any other, and a design
 that does not fit with the gates is fitted again without them.
-`LINCUPL_FIT150X_XOR_GATE=off` leaves the gates out.
+`FUSECRAFT_FIT150X_XOR_GATE=off` leaves the gates out.
 
 `xc95fit` builds the function of `y` from the functions of its operands and
 maps it as any other output; its mapping finds the XOR in it.

@@ -43,7 +43,7 @@ def design(device, lanes):
 def main():
     bindir = Path(sys.argv[1]).resolve()
     library = bindir.parent / 'share/fusecraft/lincupl.dl'
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     with tempfile.TemporaryDirectory(prefix='fit-complement-') as temp:
         for device, lanes, most, pattern in CASES:

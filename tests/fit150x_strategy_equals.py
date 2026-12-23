@@ -82,7 +82,7 @@ def main():
             checks += 1
             work.mkdir()
             (work / 'design.tt2').write_text(DESIGN)
-            env = dict(os.environ, FITTERDIR=str(empty), LINCUPL_FIT150X_MODE=mode,
+            env = dict(os.environ, FITTERDIR=str(empty), FUSECRAFT_FIT150X_MODE=mode,
                        SOURCE_DATE_EPOCH='1700000000', TZ='UTC')
             command = [tool, '-i', 'design.tt2', '-dev', 'P1504C44', *args]
             result = subprocess.run(command, cwd=work, capture_output=True, text=True,

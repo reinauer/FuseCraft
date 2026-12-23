@@ -11,6 +11,7 @@
 
 #include "recover_project.h"
 
+#include "../common/environment.h"
 #include "../common/project_access.h"
 #include "device_library.h"
 #include "dialogs.h"
@@ -170,17 +171,17 @@ struct Vendor {
 
 const QList<Vendor> &vendors() {
     static const QList<Vendor> list = {
-        {"quartus", "LINCUPL_QUARTUS",
+        {"quartus", "FUSECRAFT_QUARTUS",
          {QStringLiteral("quartus_sh"), QStringLiteral("quartus_map"), QStringLiteral("quartus_fit"),
           QStringLiteral("quartus_asm"), QStringLiteral("quartus_sta")},
          "Quartus", "the Quartus II bin directory"},
-        {"maxplus", "LINCUPL_MAXPLUS", {QStringLiteral("maxplus2")}, "MAX+PLUS II",
+        {"maxplus", "FUSECRAFT_MAXPLUS", {QStringLiteral("maxplus2")}, "MAX+PLUS II",
          "the MAX+PLUS II directory"},
-        {"isplever", "LINCUPL_ISPLEVER",
+        {"isplever", "FUSECRAFT_ISPLEVER",
          {QStringLiteral("ahdl2blf"), QStringLiteral("iblifopt"), QStringLiteral("iblflink"),
           QStringLiteral("idiofft"), QStringLiteral("dpm")},
          "ispLEVER Classic", "a directory of its programs"},
-        {"xepld", "LINCUPL_XEPLD", {QStringLiteral("xemake6")}, "XACT 6.0.1", "a directory holding xemake6"},
+        {"xepld", "FUSECRAFT_XEPLD", {QStringLiteral("xemake6")}, "XACT 6.0.1", "a directory holding xemake6"},
     };
     return list;
 }
@@ -189,7 +190,7 @@ const QList<Vendor> &vendors() {
 QStringList RecoverJob::toolCommand(const QString &tool) const {
     QString setting;
     for (const Vendor &vendor : vendors())
-        if (vendor.programs.contains(tool)) setting = qEnvironmentVariable(vendor.variable);
+        if (vendor.programs.contains(tool)) setting = fusecraftEnvironment(vendor.variable);
     if (setting.isEmpty()) {
         const QString path = toolPath(tool);
         return path.isEmpty() ? QStringList() : QStringList{path};

@@ -42,7 +42,7 @@ def main():
     bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/lincupl.dl'
     packages=sys.argv[2:]or['dip','lcc']
     assert set(packages)<={'dip','lcc'},packages
-    env=dict(os.environ,LINCUPL_SHARE=str(library.parent));env.pop('LIBCUPL',None)
+    env=dict(os.environ,FUSECRAFT_SHARE=str(library.parent));env.pop('LIBCUPL',None)
     checks=maps=vectors_checked=0
     with tempfile.TemporaryDirectory(prefix='pal32-raw-')as temp:
         root=Path(temp)

@@ -14,7 +14,7 @@ in the bit stream or by max7fit: JTAG, slow slew, open drain, the turbo
 bit of some or all cells, the user code and a register that powers up
 high.
 
-validate.py runs Quartus through LINCUPL_QUARTUS. Without it the result
+validate.py runs Quartus through FUSECRAFT_QUARTUS. Without it the result
 is INCONCLUSIVE; a stand-in for quartus_sh that copies the original map
 checks the rest of the flow.
 
@@ -142,9 +142,9 @@ class Quartus(Tools):
         path = [d for d in os.environ.get('PATH', '').split(os.pathsep)
                 if d and not any((Path(d) / n).exists() for n in ('quartus_sh', 'quartus_sh.exe'))]
         env = dict(self.env, PATH=os.pathsep.join(path))
-        env.pop('LINCUPL_QUARTUS', None)
+        env.pop('FUSECRAFT_QUARTUS', None)
         if quartus:
-            env['LINCUPL_QUARTUS'] = quartus
+            env['FUSECRAFT_QUARTUS'] = quartus
         p = subprocess.run([sys.executable, str(dest / 'validate.py')], cwd=str(self.root), env=env,
                            capture_output=True, text=True, timeout=600)
         check(p.returncode == code, (p.returncode, p.stdout, p.stderr))
@@ -359,7 +359,7 @@ def main(bindir, root):
     check(out == 'FAIL: quartus_sh failed with exit status 3, see validate.log', out)
     (dest / 'fail').unlink()
     if os.name != 'nt':
-        # LINCUPL_QUARTUS names the Quartus bin directory.
+        # FUSECRAFT_QUARTUS names the Quartus bin directory.
         bin_dir = root / 'quartus bin'
         bin_dir.mkdir()
         (bin_dir / 'quartus_sh').write_text(f'#!{sys.executable}\n' + FAKE)

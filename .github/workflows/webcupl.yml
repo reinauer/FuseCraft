@@ -54,7 +54,7 @@ jobs:
           ./emsdk activate 7.0.4
       - name: Build native reference tools
         run: |
-          cmake -S . -B build/native -DLINCUPL_BUILD_GUI=OFF
+          cmake -S . -B build/native -DFUSECRAFT_BUILD_GUI=OFF
           cmake --build build/native --target cupl csim jedcompare machfitr fit1502 fit1504 fit1508 xc95fit --parallel 3
       - name: Cache browser VHDL runtime
         id: ghdl
@@ -70,9 +70,9 @@ jobs:
         run: |
           sudo tools/ci-install-ubuntu.sh autoconf bison flex gperf
           source build/emsdk/emsdk_env.sh
-          emcmake cmake -S . -B build/wasm -DLINCUPL_BUILD_WEB_STATIC=ON \
-            -DLINCUPL_NATIVE_BIN_DIR="$PWD/build/native/bin" \
-            -DLINCUPL_GHDL_WASM_DIR="$PWD/build/ghdl-wasm/dist"
+          emcmake cmake -S . -B build/wasm -DFUSECRAFT_BUILD_WEB_STATIC=ON \
+            -DFUSECRAFT_NATIVE_BIN_DIR="$PWD/build/native/bin" \
+            -DFUSECRAFT_GHDL_WASM_DIR="$PWD/build/ghdl-wasm/dist"
           cmake --build build/wasm --target webcupl_static --parallel 3
       - name: Check tool parity and project storage
         run: |

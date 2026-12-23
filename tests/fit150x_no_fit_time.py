@@ -58,7 +58,7 @@ def main():
                 work.mkdir()
                 (work / 'p.tt2').write_text(parity_tt2(n))
                 env = dict(os.environ, FITTERDIR=str(empty), LIBCUPL=str(library),
-                           LINCUPL_FIT150X_MODE=mode)
+                           FUSECRAFT_FIT150X_MODE=mode)
                 start = time.monotonic()
                 try:
                     r = subprocess.run([str(bindir / ('fit1502' + suffix)), '-i', 'p.tt2',

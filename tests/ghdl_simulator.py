@@ -35,10 +35,10 @@ def bundled(bindir):
 
 
 def find(bindir=None, explicit=None):
-    """An explicit choice, LINCUPL_GHDL, the bundled runtime or PATH."""
+    """An explicit choice, FUSECRAFT_GHDL, the bundled runtime or PATH."""
     if explicit:
         return str(explicit)
-    candidates = [os.environ.get('LINCUPL_GHDL'),
+    candidates = [os.environ.get('FUSECRAFT_GHDL'),
                   bundled(bindir) if bindir else None,
                   shutil.which('ghdl')]
     for candidate in candidates:

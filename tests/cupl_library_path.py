@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory(prefix='cupl-library-path-') as tmp:
     for library in (missing, damaged):
         for how in ('-u', 'LIBCUPL'):
             env = dict(os.environ)
-            env.pop('LINCUPL_SHARE', None)
+            env.pop('FUSECRAFT_SHARE', None)
             args = [str(exe), '-j', str(source)]
             if how == '-u':
                 env.pop('LIBCUPL', None)

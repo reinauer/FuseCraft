@@ -36,7 +36,7 @@ def main():
     args = parser.parse_args()
     bindir = args.bin_dir.resolve()
     candidates = [bindir.parent / 'share/fusecraft/Atmel.dl',
-                  Path(os.environ.get('LINCUPL_SHARE', '/nonexistent')) / 'Atmel.dl']
+                  Path(os.environ.get('FUSECRAFT_SHARE', '/nonexistent')) / 'Atmel.dl']
     reference = args.reference.resolve() if args.reference else next((p for p in candidates if p.is_file()), None)
     if reference is None:
         print('SKIP: device library missing')
@@ -61,7 +61,7 @@ def main():
         root = Path(tmp)
         generated = root / 'generated.dl'
         generated.write_bytes(data)
-        env = dict(os.environ, LINCUPL_SHARE=str(reference.parent))
+        env = dict(os.environ, FUSECRAFT_SHARE=str(reference.parent))
         env.pop('LIBCUPL', None)
         env.pop('FITTERDIR', None)
         probes = root / 'connection-probes'

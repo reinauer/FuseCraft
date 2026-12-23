@@ -39,7 +39,7 @@ def check_connection_fuses(source, rebuilt, bindir, root):
     available &= {e['name'] for e in catalog.entries(rebuilt.read_bytes())}
     results = []
     exe = bindir / ('cupl.exe' if os.name == 'nt' else 'cupl')
-    env = dict(os.environ, LINCUPL_SHARE=str(source.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(source.parent))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)
     for device, expression, fuse, value in [
@@ -76,7 +76,7 @@ def check_fitter_output(source, rebuilt, bindir, root):
     The -b option emits fitter input without invoking an external fitter.
     """
     tested, results = set(), []
-    env = dict(os.environ, LINCUPL_SHARE=str(source.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(source.parent))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)
     for entry in catalog.entries(source.read_bytes()):

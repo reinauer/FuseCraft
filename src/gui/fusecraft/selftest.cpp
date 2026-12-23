@@ -165,7 +165,7 @@ bool checkHighlighting(const char *desc, const QString &text, CuplHighlighter::L
 // The help window: pages found, contents and index filled, every contents
 // entry opens a page, keywords lead to their topics (also with F1 in the
 // editor) and, with Qt Help, the full-text search finds something.  With
-// LINCUPL_SELFTEST_HELP_PNG=<dir> a few pages are also saved as pictures in
+// FUSECRAFT_SELFTEST_HELP_PNG=<dir> a few pages are also saved as pictures in
 // a light and a dark palette.
 bool checkHelp() {
     bool ok = true;
@@ -259,7 +259,7 @@ bool checkHelp() {
     help->openUrl(help->homeUrl());
     ok &= check(!help->grab().isNull(), "Offscreen render of the help window");
 
-    const QString pngDir = qEnvironmentVariable("LINCUPL_SELFTEST_HELP_PNG");
+    const QString pngDir = qEnvironmentVariable("FUSECRAFT_SELFTEST_HELP_PNG");
     if (!pngDir.isEmpty()) {
         QDir().mkpath(pngDir);
         const QPalette light = QApplication::palette();
@@ -270,7 +270,7 @@ bool checkHelp() {
         dark.setColor(QPalette::Text, QColor(0xe6, 0xe6, 0xe6));
         dark.setColor(QPalette::Button, QColor(0x3a, 0x3a, 0x3a));
         dark.setColor(QPalette::ButtonText, QColor(0xe6, 0xe6, 0xe6));
-        const QStringList shots = qEnvironmentVariable("LINCUPL_SELFTEST_HELP_PAGES",
+        const QStringList shots = qEnvironmentVariable("FUSECRAFT_SELFTEST_HELP_PAGES",
             QStringLiteral("index.html lang-expressions.html sim-language.html")).split(QLatin1Char(' '), Qt::SkipEmptyParts);
         for (const QString &page : shots) {
             for (int mode = 0; mode < 2; ++mode) {
@@ -370,7 +370,7 @@ bool checkAboutThirdParty() {
                         dialog->height() > collapsed,
                     "Third-party software opens beside Library details and grows the dialog",
                     QStringLiteral("%1 -> %2").arg(collapsed).arg(dialog->height()));
-        const QString png = qEnvironmentVariable("LINCUPL_SELFTEST_ABOUT_PNG");
+        const QString png = qEnvironmentVariable("FUSECRAFT_SELFTEST_ABOUT_PNG");
         if (!png.isEmpty()) dialog->grab().save(png);
         dialog->reject();
     });
@@ -986,7 +986,7 @@ bool checkCompilerOptions() {
         s.remove(QStringLiteral("simulatorFlags"));
     }
 
-    const QString pngDir = qEnvironmentVariable("LINCUPL_SELFTEST_OPTIONS_PNG");
+    const QString pngDir = qEnvironmentVariable("FUSECRAFT_SELFTEST_OPTIONS_PNG");
     if (!pngDir.isEmpty()) {
         QDir().mkpath(pngDir);
         CompilerOptionsDialog dlg(CompilerOptions{}, nullptr);
@@ -1313,16 +1313,16 @@ bool checkRecoverProjects(MainWindow &win, const QString &examplesDir, const QSt
                 QString::fromLatin1(logic), library,
             {QStringLiteral("max7fit"), QStringLiteral("big.pla"), QStringLiteral("-p"), QStringLiteral("EPM7512AETC144"),
              QStringLiteral("-o"), QStringLiteral("big.pof")});
-        const QByteArray saved = qgetenv("LINCUPL_QUARTUS");
-        const bool hadSetting = qEnvironmentVariableIsSet("LINCUPL_QUARTUS");
-        qputenv("LINCUPL_QUARTUS", QDir(work).filePath(QStringLiteral("no-quartus")).toLocal8Bit());
+        const QByteArray saved = qgetenv("FUSECRAFT_QUARTUS");
+        const bool hadSetting = qEnvironmentVariableIsSet("FUSECRAFT_QUARTUS");
+        qputenv("FUSECRAFT_QUARTUS", QDir(work).filePath(QStringLiteral("no-quartus")).toLocal8Bit());
         RecoverRequest request;
         request.fuseMap = pof;
         request.folder = RecoverJob::defaultFolder(pof);
         RecoverReportDialog *dialog = win.startRecoverProject(request);
         const bool done = waitForRecovery(dialog);
-        if (hadSetting) qputenv("LINCUPL_QUARTUS", saved);
-        else qunsetenv("LINCUPL_QUARTUS");
+        if (hadSetting) qputenv("FUSECRAFT_QUARTUS", saved);
+        else qunsetenv("FUSECRAFT_QUARTUS");
         const RecoverResult result = dialog->job()->result();
         bool files = true;
         for (const char *name : {"recovered.vhd", "recovered.qsf", "recovered.qpf", "project.json", "validate.log"})
@@ -1870,13 +1870,13 @@ int run() {
     }
 
     // Live tool runs catch broken sibling-binary discovery.
-    // Set LINCUPL_SELFTEST_ALLOW_MISSING_TOOLS=1 to permit a GUI-only standalone build.
+    // Set FUSECRAFT_SELFTEST_ALLOW_MISSING_TOOLS=1 to permit a GUI-only standalone build.
     const bool allowMissingTools =
-        qEnvironmentVariable("LINCUPL_SELFTEST_ALLOW_MISSING_TOOLS") == QStringLiteral("1");
+        qEnvironmentVariable("FUSECRAFT_SELFTEST_ALLOW_MISSING_TOOLS") == QStringLiteral("1");
     for (const QString &tool : {QStringLiteral("cupl"), QStringLiteral("csim"), QStringLiteral("backpin")}) {
         const QString found = ToolPaths::findExecutable(tool);
         if (found.isEmpty() && allowMissingTools) {
-            std::fprintf(stdout, "[INFO] '%s' not found; allowed by LINCUPL_SELFTEST_ALLOW_MISSING_TOOLS=1\n",
+            std::fprintf(stdout, "[INFO] '%s' not found; allowed by FUSECRAFT_SELFTEST_ALLOW_MISSING_TOOLS=1\n",
                          tool.toUtf8().constData());
             continue;
         }
@@ -2098,7 +2098,7 @@ int run() {
     win.show();
     QApplication::processEvents();
 
-    const QString captureDir = qEnvironmentVariable("LINCUPL_WORKSPACE_CAPTURE_DIR");
+    const QString captureDir = qEnvironmentVariable("FUSECRAFT_WORKSPACE_CAPTURE_DIR");
     const auto captureWorkspace = [&](const QString &name) {
         if (captureDir.isEmpty()) return;
         QApplication::processEvents();
@@ -2108,10 +2108,10 @@ int run() {
     captureWorkspace(QStringLiteral("lincupl-welcome.png"));
 
     // Copy FuseCraft's COUNT10 self-test design (or fallback to wizard design) into tempDir.
-    // The designs are in $LINCUPL_SELFTEST_DESIGNS, else in tests/gui_designs of the source tree.
+    // The designs are in $FUSECRAFT_SELFTEST_DESIGNS, else in tests/gui_designs of the source tree.
     const QString examplesDir = [] {
         QStringList dirs;
-        const QString env = qEnvironmentVariable("LINCUPL_SELFTEST_DESIGNS");
+        const QString env = qEnvironmentVariable("FUSECRAFT_SELFTEST_DESIGNS");
         if (!env.isEmpty()) dirs << env;
         if (!SourceTree::root().isEmpty())
             dirs << QDir(SourceTree::root()).filePath(QStringLiteral("tests/gui_designs"));
@@ -2659,8 +2659,8 @@ int run() {
                 {NewDesignLanguage::Cupl, true},
                 {NewDesignLanguage::Abel, true},
                 {NewDesignLanguage::Palasm, true},
-                {NewDesignLanguage::Verilog, qEnvironmentVariable("LINCUPL_SELFTEST_VERILOG") == QStringLiteral("1")},
-                {NewDesignLanguage::Vhdl, qEnvironmentVariable("LINCUPL_SELFTEST_VHDL") == QStringLiteral("1")}};
+                {NewDesignLanguage::Verilog, qEnvironmentVariable("FUSECRAFT_SELFTEST_VERILOG") == QStringLiteral("1")},
+                {NewDesignLanguage::Vhdl, qEnvironmentVariable("FUSECRAFT_SELFTEST_VHDL") == QStringLiteral("1")}};
             allOk &= check(newDir.isValid(), "Create New Project workspace");
             for (const Case &c : cases) {
                 if (!c.run || !newDir.isValid()) continue;
@@ -3004,7 +3004,7 @@ int run() {
                            "Clear Recent Files also removes welcome project buttons");
         }
 
-        if (qEnvironmentVariable("LINCUPL_SELFTEST_VERILOG") == QStringLiteral("1")) {
+        if (qEnvironmentVariable("FUSECRAFT_SELFTEST_VERILOG") == QStringLiteral("1")) {
             QTemporaryDir rtlDirectory;
             const QString primary = rtlDirectory.filePath(QStringLiteral("gates.v"));
             QString error;
@@ -3055,7 +3055,7 @@ int run() {
             }
         }
 
-        if (qEnvironmentVariable("LINCUPL_SELFTEST_VHDL") == QStringLiteral("1")) {
+        if (qEnvironmentVariable("FUSECRAFT_SELFTEST_VHDL") == QStringLiteral("1")) {
             QTemporaryDir rtlDirectory;
             const QString primary = rtlDirectory.filePath(QStringLiteral("gates.vhd"));
             const QString leafPath = rtlDirectory.filePath(QStringLiteral("leaf entity.vhdl"));
@@ -3128,7 +3128,7 @@ int run() {
                            "Device-library listing keeps its output open and reports the right operation");
         }
 
-#ifndef LINCUPL_APP_STORE
+#ifndef FUSECRAFT_APP_STORE
         // 12. User tools: kept in QSettings, shown in the Tools menu and on
         // the toolbar, run with placeholders filled in from the project.
         {
@@ -3322,7 +3322,7 @@ int run() {
 
 } // namespace SelfTest
 
-#ifdef LINCUPL_APP_STORE
+#ifdef FUSECRAFT_APP_STORE
 namespace SelfTest {
 int runSandboxWorkflow(const QString &folder, bool restoreOnly) {
     if (!check(ProjectAccess::enabled(), "Workflow is running in the App Sandbox")) return 1;

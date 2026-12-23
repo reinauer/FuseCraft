@@ -199,9 +199,9 @@ def main():
     parser.add_argument("--build", type=Path, default=ROOT / "build/macos")
     parser.add_argument("--output", type=Path, default=ROOT / "build/LinCUPL-command-line-tools.pkg")
     parser.add_argument("--version", help="Release version; must match the configured build (the default)")
-    parser.add_argument("--identity", default=os.environ.get("LINCUPL_CODESIGN_IDENTITY", "-"),
+    parser.add_argument("--identity", default=package.environment("CODESIGN_IDENTITY", "-"),
                         help="Developer ID Application identity for the programs (default: ad-hoc)")
-    parser.add_argument("--installer-identity", default=os.environ.get("LINCUPL_INSTALLER_IDENTITY"),
+    parser.add_argument("--installer-identity", default=package.environment("INSTALLER_IDENTITY"),
                         help="Developer ID Installer identity for the package (default: unsigned)")
     macos_notary.add_arguments(parser)
     parser.add_argument("--verify", type=Path, help="Only verify an existing package")

@@ -12,7 +12,7 @@ import tempfile
 bindir = Path(sys.argv[1]).resolve()
 suffix = '.exe' if os.name == 'nt' else ''
 library = bindir.parent / 'share/fusecraft/lincupl.dl'
-env = dict(os.environ, LINCUPL_SHARE=str(library.parent), SOURCE_DATE_EPOCH='1700000000')
+env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent), SOURCE_DATE_EPOCH='1700000000')
 
 
 def fuse_checksum(fuses):

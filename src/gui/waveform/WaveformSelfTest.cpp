@@ -62,10 +62,10 @@ struct TestStats {
 };
 
 // FuseCraft's own designs and test vectors for the self-tests:
-// $LINCUPL_SELFTEST_DESIGNS, else tests/gui_designs of the source tree.
+// $FUSECRAFT_SELFTEST_DESIGNS, else tests/gui_designs of the source tree.
 QString locateSelfTestDesignsDir() {
     QStringList candidates;
-    const QString env = qEnvironmentVariable("LINCUPL_SELFTEST_DESIGNS");
+    const QString env = qEnvironmentVariable("FUSECRAFT_SELFTEST_DESIGNS");
     if (!env.isEmpty()) {
         candidates.append(env);
     }
@@ -552,7 +552,7 @@ int runWaveformSelfTest() {
     const bool simCount10Ok = win.runSimulation(true, false, &simLog);
     st.check(simCount10Ok, QStringLiteral("Compile & Simulate COUNT10 via cupl + csim -lw"), simLog);
 
-    const QString captureDir = qEnvironmentVariable("LINCUPL_WORKSPACE_CAPTURE_DIR");
+    const QString captureDir = qEnvironmentVariable("FUSECRAFT_WORKSPACE_CAPTURE_DIR");
     if (!captureDir.isEmpty() && simCount10Ok) {
         QDir().mkpath(captureDir);
         const bool wasVisible = win.isVisible();
@@ -1337,8 +1337,8 @@ int runWaveformSelfTest() {
     }
 
     for (const QString &language : {QStringLiteral("Verilog"), QStringLiteral("VHDL")}) {
-        if (qEnvironmentVariable(language == QStringLiteral("VHDL") ? "LINCUPL_SELFTEST_VHDL" :
-                                                                      "LINCUPL_SELFTEST_VERILOG") != QStringLiteral("1")) continue;
+        if (qEnvironmentVariable(language == QStringLiteral("VHDL") ? "FUSECRAFT_SELFTEST_VHDL" :
+                                                                      "FUSECRAFT_SELFTEST_VERILOG") != QStringLiteral("1")) continue;
         const bool vhdl = language == QStringLiteral("VHDL");
         const QString directory = QDir(tempDir.path()).filePath(language.toLower() + QStringLiteral("_ui"));
         QDir().mkpath(directory);

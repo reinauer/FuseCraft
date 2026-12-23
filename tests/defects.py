@@ -49,7 +49,7 @@ def run(tool, args, cwd, env, timeout):
 
 def check(bin_dir, library, case, variant, directory):
     device = variant.get("device", case["device"])
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop("LIBCUPL", None)
     timeout = variant.get("timeout", 10)
     # Give Windows CI a generous startup allowance, even for hang
@@ -108,11 +108,11 @@ def main():
     candidates = [args.library, bin_dir.parent / "share/fusecraft/lincupl.dl",
                   root / "build/share/fusecraft/lincupl.dl",
                   root / "share/fusecraft/lincupl.dl"]
-    if os.environ.get("LINCUPL_SHARE"):
-        candidates.insert(1, Path(os.environ["LINCUPL_SHARE"]) / "lincupl.dl")
+    if os.environ.get("FUSECRAFT_SHARE"):
+        candidates.insert(1, Path(os.environ["FUSECRAFT_SHARE"]) / "lincupl.dl")
     library = next((p.resolve() for p in candidates if p and p.is_file()), None)
     if library is None:
-        print("SKIP: device library missing; pass --library or set LINCUPL_SHARE")
+        print("SKIP: device library missing; pass --library or set FUSECRAFT_SHARE")
         return 77
     case = json.loads(args.case.read_text())
     failed = 0

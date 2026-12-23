@@ -13,7 +13,7 @@ import tempfile
 def main():
     bindir = Path(sys.argv[1]).resolve()
     library = bindir.parent / 'share/fusecraft/lincupl.dl'
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     suffix = '.exe' if os.name == 'nt' else ''
     mapping = (2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14,

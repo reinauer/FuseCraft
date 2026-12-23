@@ -15,7 +15,7 @@ and does not open a Qt window. Frontend dependencies are pinned in the
 npm lockfile. Node.js is only used during the build.
 
 ```sh
-cmake -S . -B build -DLINCUPL_BUILD_WEB=ON
+cmake -S . -B build -DFUSECRAFT_BUILD_WEB=ON
 cmake --build build --target webcupl -j
 build/bin/webcupl /path/to/project
 ```
@@ -193,14 +193,14 @@ toolchain; the command below builds it in Docker. Start Docker first.
 From the repository root:
 
 ```sh
-cmake -S . -B build/native -DLINCUPL_BUILD_GUI=OFF
+cmake -S . -B build/native -DFUSECRAFT_BUILD_GUI=OFF
 cmake --build build/native --target cupl csim jedcompare machfitr fit1502 fit1504 fit1508 -j
 
 python3 tools/build_ghdl_wasm.py --docker --work build/ghdl-wasm \
   --output build/ghdl-wasm/dist --jobs 4
 emcmake cmake -S . -B build/wasm -DCMAKE_BUILD_TYPE=Release \
-  -DLINCUPL_NATIVE_BIN_DIR="$PWD/build/native/bin" \
-  -DLINCUPL_GHDL_WASM_DIR="$PWD/build/ghdl-wasm/dist"
+  -DFUSECRAFT_NATIVE_BIN_DIR="$PWD/build/native/bin" \
+  -DFUSECRAFT_GHDL_WASM_DIR="$PWD/build/ghdl-wasm/dist"
 cmake --build build/wasm --target webcupl_wasm -j
 ctest --test-dir build/wasm --output-on-failure
 ```
@@ -288,7 +288,7 @@ outside the required validation checklist.
 After configuring the Emscripten build above, enable the frontend:
 
 ```sh
-cmake -S . -B build/wasm -DLINCUPL_BUILD_WEB_STATIC=ON
+cmake -S . -B build/wasm -DFUSECRAFT_BUILD_WEB_STATIC=ON
 cmake --build build/wasm --target webcupl_static -j
 python3 -m http.server 8766 --bind 127.0.0.1 --directory build/wasm/site
 ```

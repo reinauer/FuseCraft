@@ -162,7 +162,7 @@ def main():
     args = parser.parse_args()
     bindir = args.bin_dir.resolve()
     candidates = [bindir.parent / 'share/fusecraft/lincupl.dl',
-                  Path(os.environ.get('LINCUPL_SHARE', '/nonexistent')) / 'lincupl.dl']
+                  Path(os.environ.get('FUSECRAFT_SHARE', '/nonexistent')) / 'lincupl.dl']
     library = args.library.resolve() if args.library else next((p for p in candidates if p.is_file()), None)
     if library is None:
         print('SKIP: device library missing')
@@ -177,7 +177,7 @@ def main():
 
         def run(tool, args, directory, expected=0):
             nonlocal checks
-            env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+            env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
             env.pop('LIBCUPL', None)
             p = subprocess.run([str(bindir / tool), *map(str, args)], cwd=directory,
                                env=env, capture_output=True, text=True, timeout=20)

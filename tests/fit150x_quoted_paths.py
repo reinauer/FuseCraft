@@ -52,7 +52,7 @@ def main():
                         arguments += ['-o', value]
                 else:
                     raise AssertionError(form)
-            env = dict(os.environ, FITTERDIR=str(empty), LINCUPL_FIT150X_MODE=mode,
+            env = dict(os.environ, FITTERDIR=str(empty), FUSECRAFT_FIT150X_MODE=mode,
                        SOURCE_DATE_EPOCH='1700000000', TZ='UTC')
             result = subprocess.run([str(tool), *arguments], cwd=work, env=env,
                                     capture_output=True, text=True, timeout=60)

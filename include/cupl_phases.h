@@ -94,7 +94,7 @@ const char *fusemap_capacity_names(void);
 extern int cupl_xor_form_written;
 extern int cupl_xor_form_off;
 
-/* How the XOR form is used: $LINCUPL_PLA_XOR, else the design's
+/* How the XOR form is used: $FUSECRAFT_PLA_XOR, else the design's
  * PROPERTY LINCUPL { xor_form = auto | on | off; } (cupl_xor_form_property,
  * set by the parser), else auto.  With auto, expand_run sets
  * cupl_xor_form_auto when it writes the XOR form, and the driver fits the

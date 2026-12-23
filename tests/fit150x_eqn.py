@@ -19,7 +19,7 @@ def main():
         root = Path(temp)
         (root / 'empty').mkdir()
         env = dict(os.environ, FITTERDIR=str(root / 'empty'),
-                   LINCUPL_FIT150X_MODE=mode)
+                   FUSECRAFT_FIT150X_MODE=mode)
 
         def run(source, fmt='EQN', part=1502, diagnostic=None, pins=None):
             nonlocal checks

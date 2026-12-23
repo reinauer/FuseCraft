@@ -44,7 +44,7 @@ def main():
     if not library.is_file():
         print('SKIP: device library is required')
         return 77
-    env = dict(os.environ, LIBCUPL=str(library), LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, LIBCUPL=str(library), FUSECRAFT_SHARE=str(library.parent))
     checks = 0
     with tempfile.TemporaryDirectory(prefix='jedcompare pof ') as temp:
         root = Path(temp)

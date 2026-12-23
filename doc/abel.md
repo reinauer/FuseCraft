@@ -509,7 +509,7 @@ unnumbered.  For a fitter that reads XORs ([XOR form](pla-xor.md)) the
 equations are those of the XOR form: where the compiler then fits the
 design multiplied out as well and keeps that, the `.abl` may keep the
 XOR form instead, when its XORs of many sums are too large to multiply
-out; with `LINCUPL_PLA_XOR=on` both keep the XOR form.
+out; with `FUSECRAFT_PLA_XOR=on` both keep the XOR form.
 
 The device keeps its CUPL name in lower case (`device 'g22v10';`),
 which the ABEL-HDL input takes as that device.  Each pin and node is

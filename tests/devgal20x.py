@@ -95,7 +95,7 @@ def main():
             pass
         else:
             raise AssertionError(('invalid model accepted', after))
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/fusecraft'))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     checks = 0
     with tempfile.TemporaryDirectory(prefix='devgal20x-') as tmp:

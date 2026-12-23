@@ -350,7 +350,7 @@
             <keyword name="preassign" ref="fitters.html#property"/>
             <keyword name="pin_keep" ref="fitters.html#property"/>
             <keyword name="output_fast" ref="fitters.html#property"/>
-            <keyword name="LINCUPL_FITTERS" ref="fitters.html#finding"/>
+            <keyword name="FUSECRAFT_FITTERS" ref="fitters.html#finding"/>
             <keyword name="Wine" ref="fitters.html#finding"/>
             <keyword name="backpin" ref="utilities.html#backpin"/>
             <keyword name="cbld" ref="utilities.html#cbld"/>

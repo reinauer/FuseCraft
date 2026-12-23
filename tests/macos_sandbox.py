@@ -22,7 +22,7 @@ def main():
         parser.error("Use a local --distribution sandbox package")
     env = dict(os.environ)
     for key in tuple(env):
-        if key.startswith(("QT_", "DYLD_", "LINCUPL_")) or key in (
+        if key.startswith(("QT_", "DYLD_", "FUSECRAFT_", "LINCUPL_")) or key in (
                 "LIBCUPL", "FITTERDIR", "QTDIR", "CFFIXED_USER_HOME"):
             env.pop(key)
     env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"

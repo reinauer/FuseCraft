@@ -5,7 +5,7 @@ GUI and its waveform editor (`fusecraft --self-test`). Each `.PLD`
 compiles with FuseCraft's `cupl`, and each `.SI` simulates with `csim` with
 no errors.
 
-The self-tests look for this directory in `$LINCUPL_SELFTEST_DESIGNS`, and
+The self-tests look for this directory in `$FUSECRAFT_SELFTEST_DESIGNS`, and
 otherwise in `tests/gui_designs` of the source tree the GUI was built from.
 
 | Design   | Device      | What the self-tests use it for |

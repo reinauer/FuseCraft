@@ -14,7 +14,7 @@ compiler = bindir / ('cupl' + suffix)
 library = bindir.parent / 'share/fusecraft/lincupl.dl'
 reference = Path(__file__).resolve().parent.parent / 'share/fusecraft/Fitters'
 env = dict(os.environ, LIBCUPL=str(library))
-for key in ('LINCUPL_SHARE', 'LINCUPL_FITTERS', 'FITTERDIR'):
+for key in ('FUSECRAFT_SHARE', 'FUSECRAFT_FITTERS', 'FITTERDIR'):
     env.pop(key, None)
 
 with tempfile.TemporaryDirectory(prefix='fit150x builtin ') as tmp:
@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory(prefix='fit150x builtin ') as tmp:
         jed = work / 'test.jed'
         if jed.exists():
             jed.unlink()
-        child_env = dict(env, FITTERDIR=str(support), LINCUPL_FIT150X_MODE=mode)
+        child_env = dict(env, FITTERDIR=str(support), FUSECRAFT_FIT150X_MODE=mode)
         result = subprocess.run([str(compiler), '-jx', 'test.pld'], cwd=work,
                                 env=child_env, capture_output=True, timeout=30)
         output = (result.stdout + result.stderr).decode(errors='replace')

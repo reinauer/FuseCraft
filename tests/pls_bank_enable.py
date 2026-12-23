@@ -48,7 +48,7 @@ def expected_map(name, kind, choices):
 def main():
     bindir = Path(sys.argv[1]).resolve()
     default = bindir.parent / 'share/fusecraft/lincupl.dl'
-    env = dict(os.environ, LINCUPL_SHARE=str(default.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(default.parent))
     env.pop('LIBCUPL', None)
     checks = maps = vectors_count = 0
     archival = devcompile.compile_directory(ROOT / 'devices', list(PROFILES),

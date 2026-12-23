@@ -23,7 +23,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--bin', required=True, type=Path)
     parser.add_argument('--library', required=True, type=Path)
-    parser.add_argument('--yosys', default=os.environ.get('LINCUPL_YOSYS') or shutil.which('yosys'))
+    parser.add_argument('--yosys', default=os.environ.get('FUSECRAFT_YOSYS') or shutil.which('yosys'))
     parser.add_argument('--icarus-prefix', type=Path)
     args = parser.parse_args()
     suffix = '.exe' if os.name == 'nt' else ''

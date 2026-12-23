@@ -80,7 +80,7 @@ def main():
     if not bindir:
         print('PASS: five G-series models, complete fuse ownership and exact reviewed record differences')
         return
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/fusecraft'))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     designs = 0
     with tempfile.TemporaryDirectory(prefix='devpal-g-') as tmp:

@@ -14,6 +14,7 @@
 #endif
 
 #include "platform.h"
+#include "env.h"
 #include "runfit.h"
 #include "locate.h"
 
@@ -81,7 +82,7 @@ int runfit_find_fitter(const char *name, const char *lib_path, char *out, size_t
     } else {
         strcpy(lib_dir, ".");
     }
-    const char *env_dir = getenv("LINCUPL_FITTERS");
+    const char *env_dir = fusecraft_getenv("FUSECRAFT_FITTERS");
     static const char *const k_ext[] = { ".exe", ".com", NULL };
     for (int where = 0; where < 4; where++) {
         for (int e = 0; k_ext[e] != NULL; e++) {

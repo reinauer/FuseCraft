@@ -7,7 +7,7 @@ writes recovered.abl (ABEL with unnumbered pins), recovered.xpn (the pin
 locks), options.par (the device options) and a project.json whose steps
 are the ispEXPERT compiler flow ending in dpm. The checks read the files;
 ispLEVER is not needed. validate.py runs the steps through
-LINCUPL_ISPLEVER; without it the result is INCONCLUSIVE, and a stand-in
+FUSECRAFT_ISPLEVER; without it the result is INCONCLUSIVE, and a stand-in
 whose dpm copies the original map checks the rest of the flow.
 
 Usage: jedsim_project_isplever.py <bindir>
@@ -175,8 +175,8 @@ def main(bindir, root):
     dest, _ = project(data)
     path = [d for d in os.environ.get('PATH', '').split(os.pathsep)
             if d and not any((Path(d) / n).exists() for n in ('ahdl2blf', 'ahdl2blf.exe'))]
-    env = dict(os.environ, PATH=os.pathsep.join(path), LINCUPL_BIN=str(bindir))
-    env.pop('LINCUPL_ISPLEVER', None)
+    env = dict(os.environ, PATH=os.pathsep.join(path), FUSECRAFT_BIN=str(bindir))
+    env.pop('FUSECRAFT_ISPLEVER', None)
 
     def validate(code):
         p = subprocess.run([sys.executable, str(dest / 'validate.py')], cwd=str(root), env=env,
@@ -186,12 +186,12 @@ def main(bindir, root):
 
     out = validate(2)
     check(out.startswith('INCONCLUSIVE: ispLEVER Classic not available: ahdl2blf not found; '
-                         'set LINCUPL_ISPLEVER'), out)
+                         'set FUSECRAFT_ISPLEVER'), out)
     fake = root / 'fake_isplever.py'
     fake.write_text(FAKE)
     # Unquoted: validate.py splits the setting with shlex, in non-POSIX
     # mode on Windows, which keeps quotes.
-    env['LINCUPL_ISPLEVER'] = f'{sys.executable} {fake}'
+    env['FUSECRAFT_ISPLEVER'] = f'{sys.executable} {fake}'
     out = validate(0)
     check(out.startswith('PASS: recovered.jed is equivalent'), out)
     print(f'{checks} checks')

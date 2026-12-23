@@ -4,6 +4,7 @@
  * initial equation input is replaced with the generated .synth file.
  */
 #include "platform.h"
+#include "env.h"
 #include "cupl_phases.h"
 #include "rtl_input.h"
 #include "rtl_edif.h"
@@ -221,7 +222,7 @@ static int program_on_path(const char *name, char *out, size_t size)
 static int find_yosys(const struct cupl_options *opt, char *out, size_t size)
 {
     const char *specified = opt->rtl_yosys;
-    if (!specified || !specified[0]) specified = getenv("LINCUPL_YOSYS");
+    if (!specified || !specified[0]) specified = fusecraft_getenv("FUSECRAFT_YOSYS");
     if (specified && specified[0]) {
         if (lincupl_is_reg_file(specified)) return absolute_path(specified, out, size);
         return program_on_path(specified, out, size);
@@ -257,7 +258,7 @@ static int find_yosys(const struct cupl_options *opt, char *out, size_t size)
 static int find_ghdl(const struct cupl_options *opt, char *out, size_t size)
 {
     const char *specified = opt->vhdl_ghdl;
-    if (!specified || !specified[0]) specified = getenv("LINCUPL_GHDL");
+    if (!specified || !specified[0]) specified = fusecraft_getenv("FUSECRAFT_GHDL");
     if (specified && specified[0]) {
         if (lincupl_is_reg_file(specified)) return absolute_path(specified, out, size);
         return program_on_path(specified, out, size);
@@ -613,7 +614,7 @@ static int uses_system_verilog(const struct cupl_options *opt)
 
 static int find_iverilog(const struct cupl_options *opt, char *out, size_t size)
 {
-    const char *specified = getenv("LINCUPL_IVERILOG");
+    const char *specified = fusecraft_getenv("FUSECRAFT_IVERILOG");
     if (specified && specified[0]) {
         if (lincupl_is_reg_file(specified)) return absolute_path(specified, out, size);
         return program_on_path(specified, out, size);
@@ -664,7 +665,7 @@ static int ivlpp_at_prefix(const char *iverilog, char *out, size_t size)
 
 static int find_ivlpp(const struct cupl_options *opt, char *out, size_t size)
 {
-    const char *specified = getenv("LINCUPL_IVLPP");
+    const char *specified = fusecraft_getenv("FUSECRAFT_IVLPP");
     if (specified && specified[0]) {
         if (lincupl_is_reg_file(specified)) return absolute_path(specified, out, size);
         return program_on_path(specified, out, size);
@@ -679,7 +680,7 @@ static int find_ivlpp(const struct cupl_options *opt, char *out, size_t size)
         if (realpath(program, resolved) && ivlpp_at_prefix(resolved, out, size)) return 1;
 #endif
     }
-    specified = getenv("LINCUPL_IVERILOG");
+    specified = fusecraft_getenv("FUSECRAFT_IVERILOG");
     if (specified && specified[0]) return 0;
     if (lincupl_get_exe_dir(directory, sizeof(directory))) {
         const char *relative[] = {
@@ -710,7 +711,7 @@ static int preprocess_rtl(const struct cupl_options *opt, const char *output)
 {
     char program[PATH_MAX], flags_path[PATH_MAX] = "", sources_path[PATH_MAX] = "";
     if (!find_ivlpp(opt, program, sizeof(program))) {
-        fprintf(stderr, "Verilog: Icarus's ivlpp was not found. Install Icarus or set LINCUPL_IVLPP.\n");
+        fprintf(stderr, "Verilog: Icarus's ivlpp was not found. Install Icarus or set FUSECRAFT_IVLPP.\n");
         return 1;
     }
     FILE *flags = temporary_file(flags_path, sizeof(flags_path));

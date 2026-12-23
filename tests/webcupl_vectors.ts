@@ -242,7 +242,7 @@ test(
           cwd: directory,
           encoding: "utf8",
           timeout: 15000,
-          env: { ...process.env, LINCUPL_SHARE: library },
+          env: { ...process.env, FUSECRAFT_SHARE: library },
         });
         assert.ifError(result.error);
         assert.equal(result.status, 0, result.stdout + result.stderr);

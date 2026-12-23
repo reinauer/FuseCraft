@@ -29,7 +29,7 @@ def main():
     args = parser.parse_args()
     bindir = args.bin_dir.resolve()
     share = bindir.parent / 'share/fusecraft'
-    env = dict(os.environ, LINCUPL_SHARE=str(share))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(share))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)
     source = (ROOT / 'devices/families/atf2500.dev').read_text()

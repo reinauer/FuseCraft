@@ -74,7 +74,7 @@ int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz);
 /*
  * Locate the default CUPL device library (.dl) on the host system:
  *   1. LIBCUPL environment variable (file path or directory)
- *   2. LINCUPL_SHARE environment variable (directory or file path)
+ *   2. FUSECRAFT_SHARE environment variable (directory or file path)
  *   3. Relative to executable path (../share/fusecraft, share/fusecraft,
  *      ../../share/fusecraft, ../Shared)
  *   4. Relative to working directory (., ../share/fusecraft, share/fusecraft,

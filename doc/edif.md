@@ -64,7 +64,7 @@ For ATF1508BE, `-device CBGA132 -tech ATF1508BE` selects the 132-ball
 package. Pin files and port location properties accept case-insensitive
 ball names such as `L2`, `G1` and `P12`. The fitter's `.pin`, `.io` and
 placement reports use the physical ball names. `P1508B132` is an alias
-for this package. Set `LINCUPL_FIT150X_MODE=extended` to enable the BE fitter.
+for this package. Set `FUSECRAFT_FIT150X_MODE=extended` to enable the BE fitter.
 
 JEDEC vectors still use numeric positions. They enumerate occupied balls
 left to right in rows A, B, C, D, E, F, G, H, J, K, L, M, N, P.

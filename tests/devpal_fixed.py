@@ -289,7 +289,7 @@ def main():
             pass
         else:
             raise AssertionError(f'accepted invalid fixed PAL model: {after}')
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     checks = designs = 0
     with tempfile.TemporaryDirectory(prefix='devpal-fixed-') as tmp:

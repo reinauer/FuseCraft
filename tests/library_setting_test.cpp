@@ -95,7 +95,7 @@ int main(int argc, char **argv) {
     QCoreApplication::setApplicationName(QStringLiteral("library_setting_test"));
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, temp.filePath(QStringLiteral("settings")));
-    qputenv("LINCUPL_SHARE", share.toLocal8Bit());
+    qputenv("FUSECRAFT_SHARE", share.toLocal8Bit());
     qunsetenv("LIBCUPL");
     const QString key = QStringLiteral("paths/deviceLibrary");
     const QString canonical = QFileInfo(bundled).canonicalFilePath();

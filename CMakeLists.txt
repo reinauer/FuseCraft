@@ -19,22 +19,22 @@ if(EMSCRIPTEN)
 else()
     set(_lincupl_gui_default ON)
 endif()
-option(LINCUPL_BUILD_GUI "Build Qt6 GUI applications" ${_lincupl_gui_default})
-option(LINCUPL_APP_STORE "Build the native apps for the macOS App Sandbox" OFF)
-if(LINCUPL_APP_STORE AND (NOT APPLE OR NOT LINCUPL_BUILD_GUI))
-    message(FATAL_ERROR "LINCUPL_APP_STORE requires the macOS GUI build")
+option(FUSECRAFT_BUILD_GUI "Build Qt6 GUI applications" ${_lincupl_gui_default})
+option(FUSECRAFT_APP_STORE "Build the native apps for the macOS App Sandbox" OFF)
+if(FUSECRAFT_APP_STORE AND (NOT APPLE OR NOT FUSECRAFT_BUILD_GUI))
+    message(FATAL_ERROR "FUSECRAFT_APP_STORE requires the macOS GUI build")
 endif()
-if(LINCUPL_APP_STORE)
+if(FUSECRAFT_APP_STORE)
     enable_language(OBJC)
 endif()
-option(LINCUPL_BUILD_WEB "Build the FuseCraft Web browser workspace" OFF)
-if(EMSCRIPTEN AND (LINCUPL_BUILD_GUI OR LINCUPL_BUILD_WEB))
+option(FUSECRAFT_BUILD_WEB "Build the FuseCraft Web browser workspace" OFF)
+if(EMSCRIPTEN AND (FUSECRAFT_BUILD_GUI OR FUSECRAFT_BUILD_WEB))
     message(FATAL_ERROR "The WebAssembly tools do not use the native Qt applications or service")
 endif()
-option(LINCUPL_USE_QTHELP "Show the GUI help with Qt Help (QtHelp module and qhelpgenerator) when both are found; otherwise a plain page viewer is used" ON)
-option(LINCUPL_REQUIRE_EXPORT_TOOLS "Require HDL and galette acceptance tests" OFF)
-option(LINCUPL_REQUIRE_TEST_DATA "Require reference device data for comparison tests" OFF)
-option(LINCUPL_BUILD_FUZZERS "Build the fuse-map readers as libFuzzer targets (Clang)" OFF)
+option(FUSECRAFT_USE_QTHELP "Show the GUI help with Qt Help (QtHelp module and qhelpgenerator) when both are found; otherwise a plain page viewer is used" ON)
+option(FUSECRAFT_REQUIRE_EXPORT_TOOLS "Require HDL and galette acceptance tests" OFF)
+option(FUSECRAFT_REQUIRE_TEST_DATA "Require reference device data for comparison tests" OFF)
+option(FUSECRAFT_BUILD_FUZZERS "Build the fuse-map readers as libFuzzer targets (Clang)" OFF)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 set(CMAKE_C_STANDARD 11)
@@ -288,6 +288,7 @@ set(LINCUPL_SHARED_SOURCES
     src/shared/cli.c
     src/shared/devlib.c
     src/shared/edif.c
+    src/shared/env.c
     src/shared/jedread.c
     src/shared/xepld.c
     src/shared/pof.c
@@ -448,12 +449,12 @@ target_compile_options(max7fit PRIVATE ${_cli_warn_flags})
 # machfitr from OpenMACHXL (third_party/openmachxl) fits the PLA that cupl
 # writes for the MACH 1, 2, 3 and 4 devices.  cupl starts it when it sits next
 # to cupl.
-option(LINCUPL_BUILD_MACHFITR "Build machfitr from third_party/openmachxl" ON)
+option(FUSECRAFT_BUILD_MACHFITR "Build machfitr from third_party/openmachxl" ON)
 set(LINCUPL_MACHFITR_PROGRAMS)
-if(LINCUPL_BUILD_MACHFITR)
+if(FUSECRAFT_BUILD_MACHFITR)
     if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/openmachxl/CMakeLists.txt")
         message(FATAL_ERROR "third_party/openmachxl is empty: run "
-            "'git submodule update --init', or configure with -DLINCUPL_BUILD_MACHFITR=OFF")
+            "'git submodule update --init', or configure with -DFUSECRAFT_BUILD_MACHFITR=OFF")
     endif()
     enable_language(CXX)
     add_subdirectory(third_party/openmachxl)
@@ -465,7 +466,7 @@ endif()
 # ------------------------------------------------------------------------------
 # Qt6 GUI Discovery & Conditional Target (fusecraft)
 # ------------------------------------------------------------------------------
-if(LINCUPL_BUILD_GUI)
+if(FUSECRAFT_BUILD_GUI)
     include(CheckLanguage)
     check_language(CXX)
     if(CMAKE_CXX_COMPILER)
@@ -496,7 +497,7 @@ if(LINCUPL_BUILD_GUI)
             # Qt Help is packaged separately on most Linux distributions, so
             # the help window falls back to a plain page viewer without it.
             set(LINCUPL_HAVE_QTHELP FALSE)
-            if(LINCUPL_USE_QTHELP)
+            if(FUSECRAFT_USE_QTHELP)
                 find_package(Qt6 COMPONENTS Help QUIET)
                 if(NOT TARGET Qt6::qhelpgenerator)
                     find_package(Qt6 COMPONENTS ToolsTools QUIET)
@@ -504,10 +505,10 @@ if(LINCUPL_BUILD_GUI)
                 if(TARGET Qt6::qhelpgenerator)
                     set(LINCUPL_QHELPGENERATOR "$<TARGET_FILE:Qt6::qhelpgenerator>")
                 else()
-                    find_program(LINCUPL_QHELPGENERATOR_EXE qhelpgenerator
+                    find_program(FUSECRAFT_QHELPGENERATOR_EXE qhelpgenerator
                         HINTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBEXECS}"
                               "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}")
-                    set(LINCUPL_QHELPGENERATOR "${LINCUPL_QHELPGENERATOR_EXE}")
+                    set(LINCUPL_QHELPGENERATOR "${FUSECRAFT_QHELPGENERATOR_EXE}")
                 endif()
                 if(TARGET Qt6::Help AND LINCUPL_QHELPGENERATOR)
                     set(LINCUPL_HAVE_QTHELP TRUE)
@@ -526,7 +527,7 @@ if(LINCUPL_BUILD_GUI)
     endif()
 endif()
 
-if(LINCUPL_BUILD_GUI AND Qt6Widgets_FOUND
+if(FUSECRAFT_BUILD_GUI AND Qt6Widgets_FOUND
    AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/gui/fusecraft/CMakeLists.txt"
    AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/gui/fusecraft/main.cpp")
     add_subdirectory(src/gui/fusecraft)
@@ -539,9 +540,9 @@ if(LINCUPL_BUILD_GUI AND Qt6Widgets_FOUND
     endif()
 endif()
 
-if(LINCUPL_APP_STORE)
+if(FUSECRAFT_APP_STORE)
     if(NOT TARGET fusecraft)
-        message(FATAL_ERROR "LINCUPL_APP_STORE requires the Qt GUI application")
+        message(FATAL_ERROR "FUSECRAFT_APP_STORE requires the Qt GUI application")
     endif()
     foreach(_sandbox_tool IN ITEMS cupl csim cbld backpin cfitr jedinspect jededit
             jedcompare jedsim jed2atf jed2pld jed2svf ${LINCUPL_FIT150X_PROGRAMS} xc95fit max7fit
@@ -692,7 +693,7 @@ configure_file("${LINCUPL_FIT150X_CELLS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/at
 configure_file("${LINCUPL_XC95FIT_CELLS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/xc95xl_cells.v" COPYONLY)
 configure_file("${LINCUPL_TIMING_CHECKS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/lincupl_timing_checks.v" COPYONLY)
 set(_verilog_cells "${LINCUPL_FIT150X_CELLS}" "${LINCUPL_XC95FIT_CELLS}" "${LINCUPL_TIMING_CHECKS}")
-if(LINCUPL_BUILD_MACHFITR)
+if(FUSECRAFT_BUILD_MACHFITR)
     # OpenMACHXL names its cell library MACHXL_LC4K_CELLS.
     configure_file("${MACHXL_LC4K_CELLS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/lc4k_cells.v" COPYONLY)
     list(APPEND _verilog_cells "${MACHXL_LC4K_CELLS}")
@@ -711,7 +712,7 @@ set(_third_party_notices
     "third_party/espresso/COPYRIGHT=espresso-COPYRIGHT.txt"
     "third_party/prjcombine/LICENSE-0BSD.txt=prjcombine-LICENSE.txt"
     "third_party/re4k/LICENSE-MIT.txt=re4k-LICENSE.txt")
-if(LINCUPL_BUILD_MACHFITR)
+if(FUSECRAFT_BUILD_MACHFITR)
     list(APPEND _third_party_notices "third_party/openmachxl/LICENSE=openmachxl-LICENSE.txt")
 endif()
 set(_third_party_notice_files)
@@ -750,11 +751,11 @@ include(cmake/icarus.cmake)
 include(cmake/yosys.cmake)
 include(cmake/ghdl.cmake)
 set(_rtl_test_options)
-if(LINCUPL_YOSYS_PREFIX)
-    list(APPEND _rtl_test_options --yosys "${LINCUPL_YOSYS_PREFIX}/bin/yosys${CMAKE_EXECUTABLE_SUFFIX}")
+if(FUSECRAFT_YOSYS_PREFIX)
+    list(APPEND _rtl_test_options --yosys "${FUSECRAFT_YOSYS_PREFIX}/bin/yosys${CMAKE_EXECUTABLE_SUFFIX}")
 endif()
-if(LINCUPL_ICARUS_PREFIX)
-    list(APPEND _rtl_test_options --icarus-prefix "${LINCUPL_ICARUS_PREFIX}")
+if(FUSECRAFT_ICARUS_PREFIX)
+    list(APPEND _rtl_test_options --icarus-prefix "${FUSECRAFT_ICARUS_PREFIX}")
 endif()
 add_test(NAME verilog_input COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/verilog_input.py"
@@ -770,11 +771,11 @@ add_test(NAME abel_output COMMAND "${Python3_EXECUTABLE}"
     --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/lincupl.dl")
 set_tests_properties(abel_output PROPERTIES TIMEOUT 1800)
 set(_vhdl_test_options)
-if(LINCUPL_GHDL_PREFIX)
-    list(APPEND _vhdl_test_options --ghdl "${LINCUPL_GHDL_PREFIX}/bin/ghdl${CMAKE_EXECUTABLE_SUFFIX}")
+if(FUSECRAFT_GHDL_PREFIX)
+    list(APPEND _vhdl_test_options --ghdl "${FUSECRAFT_GHDL_PREFIX}/bin/ghdl${CMAKE_EXECUTABLE_SUFFIX}")
 endif()
-if(LINCUPL_YOSYS_PREFIX)
-    list(APPEND _vhdl_test_options --yosys "${LINCUPL_YOSYS_PREFIX}/bin/yosys${CMAKE_EXECUTABLE_SUFFIX}")
+if(FUSECRAFT_YOSYS_PREFIX)
+    list(APPEND _vhdl_test_options --yosys "${FUSECRAFT_YOSYS_PREFIX}/bin/yosys${CMAKE_EXECUTABLE_SUFFIX}")
 endif()
 add_test(NAME vhdl_input COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/vhdl_input.py"
@@ -841,7 +842,7 @@ set_tests_properties(package_contents PROPERTIES TIMEOUT 300)
 # FuseCraft's error message catalog explains every message the tools print.
 add_test(NAME error_catalog COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/error_catalog.py")
-if(LINCUPL_BUILD_WEB)
+if(FUSECRAFT_BUILD_WEB)
     add_subdirectory(src/webcupl)
 endif()
 
@@ -895,21 +896,21 @@ if(TARGET Qt6::Widgets)
     target_link_libraries(timing_simulation_test PRIVATE Qt6::Gui)
     target_compile_features(timing_simulation_test PRIVATE cxx_std_17)
     set_target_properties(timing_simulation_test PROPERTIES AUTOMOC ON)
-    if(LINCUPL_ICARUS_PREFIX)
+    if(FUSECRAFT_ICARUS_PREFIX)
         add_dependencies(timing_simulation_test cupl csim fit1502 xc95fit lincupl_data lincupl_icarus
             ${LINCUPL_MACHFITR_PROGRAMS})
         add_test(NAME timing_simulation COMMAND timing_simulation_test
-            "${CMAKE_SOURCE_DIR}" "$<TARGET_FILE_DIR:cupl>" "${LINCUPL_ICARUS_PREFIX}")
+            "${CMAKE_SOURCE_DIR}" "$<TARGET_FILE_DIR:cupl>" "${FUSECRAFT_ICARUS_PREFIX}")
         set_tests_properties(timing_simulation PROPERTIES TIMEOUT 180)
         add_test(NAME timing_cells COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_SOURCE_DIR}/tests/timing_cells.py"
-            "${LINCUPL_ICARUS_PREFIX}/bin/iverilog${CMAKE_EXECUTABLE_SUFFIX}"
-            "${LINCUPL_ICARUS_PREFIX}/bin/vvp${CMAKE_EXECUTABLE_SUFFIX}")
+            "${FUSECRAFT_ICARUS_PREFIX}/bin/iverilog${CMAKE_EXECUTABLE_SUFFIX}"
+            "${FUSECRAFT_ICARUS_PREFIX}/bin/vvp${CMAKE_EXECUTABLE_SUFFIX}")
         set_tests_properties(timing_cells PROPERTIES TIMEOUT 120)
         add_test(NAME timing_preload COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_SOURCE_DIR}/tests/timing_preload.py" "$<TARGET_FILE_DIR:cupl>"
-            "${LINCUPL_ICARUS_PREFIX}/bin/iverilog${CMAKE_EXECUTABLE_SUFFIX}"
-            "${LINCUPL_ICARUS_PREFIX}/bin/vvp${CMAKE_EXECUTABLE_SUFFIX}")
+            "${FUSECRAFT_ICARUS_PREFIX}/bin/iverilog${CMAKE_EXECUTABLE_SUFFIX}"
+            "${FUSECRAFT_ICARUS_PREFIX}/bin/vvp${CMAKE_EXECUTABLE_SUFFIX}")
         set_tests_properties(timing_preload PROPERTIES TIMEOUT 120)
     endif()
 endif()
@@ -920,7 +921,7 @@ if(APPLE AND TARGET Qt6::Widgets)
     target_link_libraries(project_access_paths_test PRIVATE Qt6::Core)
     target_compile_features(project_access_paths_test PRIVATE cxx_std_17)
     add_test(NAME project_access_paths COMMAND project_access_paths_test)
-    if(LINCUPL_APP_STORE)
+    if(FUSECRAFT_APP_STORE)
         add_test(NAME macos_project_handoff COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/macos_project_handoff.py" "$<TARGET_FILE:cupl>")
     endif()
@@ -986,15 +987,15 @@ add_executable(seq_api_test tests/seq_api.c)
 target_link_libraries(seq_api_test PRIVATE cupl_phases)
 target_compile_options(seq_api_test PRIVATE ${_cli_warn_flags})
 # The fuse-map readers. An ordinary build replays files; with
-# LINCUPL_BUILD_FUZZERS the same source is a libFuzzer target.
+# FUSECRAFT_BUILD_FUZZERS the same source is a libFuzzer target.
 add_executable(jed_readers_fuzz tests/fuzz/jed_readers.c)
 target_include_directories(jed_readers_fuzz PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src/shared" "${CMAKE_CURRENT_SOURCE_DIR}/src/sim")
 target_link_libraries(jed_readers_fuzz PRIVATE cupl_phases)
 target_compile_options(jed_readers_fuzz PRIVATE ${_cli_warn_flags})
-if(LINCUPL_BUILD_FUZZERS)
+if(FUSECRAFT_BUILD_FUZZERS)
     if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
-        message(FATAL_ERROR "LINCUPL_BUILD_FUZZERS requires Clang with libFuzzer")
+        message(FATAL_ERROR "FUSECRAFT_BUILD_FUZZERS requires Clang with libFuzzer")
     endif()
     target_compile_definitions(jed_readers_fuzz PRIVATE LINCUPL_LIBFUZZER)
     target_compile_options(jed_readers_fuzz PRIVATE -fsanitize=fuzzer)
@@ -1754,7 +1755,7 @@ if(Python3_EXECUTABLE)
     set_tests_properties(devcatalog_libraries PROPERTIES TIMEOUT 300)
     set_tests_properties(devcompile_libraries PROPERTIES TIMEOUT 600)
     set_tests_properties(devpackages devgal22v10 devatf2500 PROPERTIES TIMEOUT 600)
-    if(NOT LINCUPL_REQUIRE_TEST_DATA)
+    if(NOT FUSECRAFT_REQUIRE_TEST_DATA)
         set_tests_properties(devcatalog_libraries PROPERTIES SKIP_RETURN_CODE 77)
         set_tests_properties(devcompile_libraries PROPERTIES SKIP_RETURN_CODE 77)
         set_tests_properties(devpackages devgal22v10 devatf2500 PROPERTIES SKIP_RETURN_CODE 77)
@@ -2133,7 +2134,7 @@ if(Python3_EXECUTABLE)
     if(LINCUPL_GHDL_SIMULATOR)
         set(_ghdl_simulator "${LINCUPL_GHDL_SIMULATOR}")
     endif()
-    if(LINCUPL_REQUIRE_EXPORT_TOOLS AND NOT
+    if(FUSECRAFT_REQUIRE_EXPORT_TOOLS AND NOT
        (IVERILOG_EXECUTABLE AND VVP_EXECUTABLE AND _ghdl_simulator AND GALETTE_EXECUTABLE))
         message(FATAL_ERROR "Export tests need iverilog, vvp, ghdl and galette")
     endif()
@@ -2147,7 +2148,7 @@ if(Python3_EXECUTABLE)
     if(_ghdl_simulator)
         list(APPEND _replay_languages vhdl)
         add_test(NAME jedsim_vhdl COMMAND "${CMAKE_COMMAND}" -E env
-            "LINCUPL_GHDL=${_ghdl_simulator}" "${Python3_EXECUTABLE}"
+            "FUSECRAFT_GHDL=${_ghdl_simulator}" "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_hdl.py" "$<TARGET_FILE:jedsim>" vhdl)
         set_tests_properties(jedsim_vhdl PROPERTIES TIMEOUT 900)
     endif()
@@ -2156,8 +2157,8 @@ if(Python3_EXECUTABLE)
     add_test(NAME jedsim_project_pld COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project_pld.py" "$<TARGET_FILE_DIR:jedsim>")
     set(_project_hdl_options ${_rtl_test_options})
-    if(LINCUPL_GHDL_PREFIX)
-        list(APPEND _project_hdl_options --ghdl "${LINCUPL_GHDL_PREFIX}/bin/ghdl${CMAKE_EXECUTABLE_SUFFIX}")
+    if(FUSECRAFT_GHDL_PREFIX)
+        list(APPEND _project_hdl_options --ghdl "${FUSECRAFT_GHDL_PREFIX}/bin/ghdl${CMAKE_EXECUTABLE_SUFFIX}")
     endif()
     add_test(NAME jedsim_project_hdl COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_project_hdl.py" "$<TARGET_FILE_DIR:jedsim>"
@@ -2168,7 +2169,7 @@ if(Python3_EXECUTABLE)
     add_test(NAME jedsim_packages COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_packages.py" "$<TARGET_FILE_DIR:jedsim>")
     add_test(NAME jedsim_pga COMMAND "${CMAKE_COMMAND}" -E env
-        "LINCUPL_GHDL=${_ghdl_simulator}" "${Python3_EXECUTABLE}" -B
+        "FUSECRAFT_GHDL=${_ghdl_simulator}" "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/jedsim_pga.py" "$<TARGET_FILE:jedsim>" ${_replay_languages})
     add_test(NAME csim_wide COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_matrix.py" "$<TARGET_FILE:csim>" --wide)
@@ -2266,7 +2267,7 @@ if(Python3_EXECUTABLE)
     add_test(NAME seq_counts COMMAND seq_counts_test)
     add_test(NAME seq_api
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/seq_api.py" "$<TARGET_FILE_DIR:jedcompare>")
-    if(NOT LINCUPL_BUILD_FUZZERS)
+    if(NOT FUSECRAFT_BUILD_FUZZERS)
         add_test(NAME jed_readers_corpus
             COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz/corpus.py"
                     --replay "$<TARGET_FILE:jed_readers_fuzz>")
@@ -2291,7 +2292,7 @@ if(Python3_EXECUTABLE)
     add_test(NAME fit150x_be
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/fit150x_be.py" "$<TARGET_FILE_DIR:jedcompare>")
     set_tests_properties(fit150x_be PROPERTIES TIMEOUT 180)
-    if(NOT LINCUPL_REQUIRE_TEST_DATA)
+    if(NOT FUSECRAFT_REQUIRE_TEST_DATA)
         set_tests_properties(jedcompare PROPERTIES SKIP_RETURN_CODE 77)
         set_tests_properties(jedcompare_seq PROPERTIES SKIP_RETURN_CODE 77)
         set_tests_properties(seq_api jedcompare_options PROPERTIES SKIP_RETURN_CODE 77)
@@ -2607,7 +2608,7 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_v8h_reset.py"
             "$<TARGET_FILE_DIR:csim>")
     set_tests_properties(csim_v8h_reset PROPERTIES TIMEOUT 60)
-    if(NOT LINCUPL_REQUIRE_TEST_DATA)
+    if(NOT FUSECRAFT_REQUIRE_TEST_DATA)
         set_tests_properties(csim_jed csim_atf_jed atf750c_mapping PROPERTIES SKIP_RETURN_CODE 77)
     endif()
     file(GLOB _defect_cases CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/defects/*.json")
@@ -2617,7 +2618,7 @@ if(Python3_EXECUTABLE)
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/defects.py"
                 "${_case}" --bin-dir "$<TARGET_FILE_DIR:cupl>")
         set_tests_properties("defect_${_name}" PROPERTIES TIMEOUT 120)
-        if(NOT LINCUPL_REQUIRE_TEST_DATA)
+        if(NOT FUSECRAFT_REQUIRE_TEST_DATA)
             set_tests_properties("defect_${_name}" PROPERTIES SKIP_RETURN_CODE 77)
         endif()
     endforeach()

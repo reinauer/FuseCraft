@@ -113,10 +113,10 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_C_COMPILER=${{ matrix.cc }}
           -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
-          -DLINCUPL_BUILD_GUI=ON
-          -DLINCUPL_ICARUS_PREFIX=${{ github.workspace }}/build/icarus-native/install
-          -DLINCUPL_YOSYS_PREFIX=${{ github.workspace }}/build/yosys-native/install
-          -DLINCUPL_GHDL_PREFIX=${{ github.workspace }}/build/ghdl-native/install
+          -DFUSECRAFT_BUILD_GUI=ON
+          -DFUSECRAFT_ICARUS_PREFIX=${{ github.workspace }}/build/icarus-native/install
+          -DFUSECRAFT_YOSYS_PREFIX=${{ github.workspace }}/build/yosys-native/install
+          -DFUSECRAFT_GHDL_PREFIX=${{ github.workspace }}/build/ghdl-native/install
 
       - name: Build
         run: cmake --build build --parallel 3
@@ -202,15 +202,15 @@ jobs:
         run: |
           sudo tools/ci-install-ubuntu.sh --no-install-recommends yosys iverilog ghdl
           cargo install --locked --version 0.3.0 galette
-          echo "LINCUPL_REQUIRE_EXPORT_TOOLS=ON" >> "$GITHUB_ENV"
+          echo "FUSECRAFT_REQUIRE_EXPORT_TOOLS=ON" >> "$GITHUB_ENV"
 
       - name: Configure full regression build
         run: >-
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_C_COMPILER=${{ matrix.cc }}
-          -DLINCUPL_BUILD_GUI=OFF
-          -DLINCUPL_REQUIRE_TEST_DATA=ON
-          -DLINCUPL_REQUIRE_EXPORT_TOOLS="${LINCUPL_REQUIRE_EXPORT_TOOLS:-OFF}"
+          -DFUSECRAFT_BUILD_GUI=OFF
+          -DFUSECRAFT_REQUIRE_TEST_DATA=ON
+          -DFUSECRAFT_REQUIRE_EXPORT_TOOLS="${FUSECRAFT_REQUIRE_EXPORT_TOOLS:-OFF}"
 
       - name: Build
         run: cmake --build build --parallel 3
@@ -232,7 +232,7 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
           -DCMAKE_C_COMPILER=clang
           -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
-          -DLINCUPL_BUILD_GUI=OFF -DLINCUPL_BUILD_MACHFITR=OFF
+          -DFUSECRAFT_BUILD_GUI=OFF -DFUSECRAFT_BUILD_MACHFITR=OFF
 
       - name: Build decoders
         run: cmake --build build --parallel 3 --target cupl jedsim jed2pld jedcompare seq_counts_test seq_api_test
@@ -260,7 +260,7 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
           -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
           -DCMAKE_C_FLAGS="-fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer"
-          -DLINCUPL_BUILD_FUZZERS=ON -DLINCUPL_BUILD_GUI=OFF -DLINCUPL_BUILD_MACHFITR=OFF
+          -DFUSECRAFT_BUILD_FUZZERS=ON -DFUSECRAFT_BUILD_GUI=OFF -DFUSECRAFT_BUILD_MACHFITR=OFF
 
       - name: Build the fuzz target
         run: cmake --build build --parallel 3 --target jed_readers_fuzz
@@ -456,11 +456,11 @@ jobs:
         run: >-
           cmake -S . -B build -G "Visual Studio 17 2022" -A x64
           -DCMAKE_PREFIX_PATH="$env:QT_ROOT"
-          -DLINCUPL_BUILD_GUI=ON
-          -DLINCUPL_BUILD_WEB=ON
-          -DLINCUPL_ICARUS_PREFIX="$PWD/build/icarus-native/install"
-          -DLINCUPL_YOSYS_PREFIX="$PWD/build/yosys-native/install"
-          -DLINCUPL_GHDL_PREFIX="$PWD/build/ghdl-native/install"
+          -DFUSECRAFT_BUILD_GUI=ON
+          -DFUSECRAFT_BUILD_WEB=ON
+          -DFUSECRAFT_ICARUS_PREFIX="$PWD/build/icarus-native/install"
+          -DFUSECRAFT_YOSYS_PREFIX="$PWD/build/yosys-native/install"
+          -DFUSECRAFT_GHDL_PREFIX="$PWD/build/ghdl-native/install"
 
       - name: Build
         run: cmake --build build --config Release --parallel 3
@@ -489,7 +489,7 @@ jobs:
       - name: Enable full regressions
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cmake -S . -B build -DLINCUPL_REQUIRE_TEST_DATA=ON
+          cmake -S . -B build -DFUSECRAFT_REQUIRE_TEST_DATA=ON
           cmake --build build --config Release --parallel 3
 
       - name: Run full regressions
@@ -627,13 +627,13 @@ jobs:
             exit 1
           fi
           {
-            echo "LINCUPL_CODESIGN_IDENTITY=$identity"
+            echo "FUSECRAFT_CODESIGN_IDENTITY=$identity"
             echo "LINCUPL_SIGNING_KEYCHAIN=$keychain"
           } >> "$GITHUB_ENV"
           installer_identity="$(security find-identity -v "$keychain" \
             | awk '/Developer ID Installer/ { print $2; exit }')"
           if [[ -n "$installer_identity" ]]; then
-            echo "LINCUPL_INSTALLER_IDENTITY=$installer_identity" >> "$GITHUB_ENV"
+            echo "FUSECRAFT_INSTALLER_IDENTITY=$installer_identity" >> "$GITHUB_ENV"
           elif [[ -n "$MACOS_INSTALLER_P12_BASE64" ]]; then
             echo "::error::MACOS_INSTALLER_P12_BASE64 holds no Developer ID Installer identity"
             exit 1
@@ -644,9 +644,9 @@ jobs:
             key="$RUNNER_TEMP/lincupl-notary-key.p8"
             printf '%s' "$MACOS_NOTARY_KEY_P8_BASE64" | base64 --decode > "$key"
             {
-              echo "LINCUPL_NOTARY_KEY=$key"
-              echo "LINCUPL_NOTARY_KEY_ID=$MACOS_NOTARY_KEY_ID"
-              echo "LINCUPL_NOTARY_ISSUER=$MACOS_NOTARY_ISSUER_ID"
+              echo "FUSECRAFT_NOTARY_KEY=$key"
+              echo "FUSECRAFT_NOTARY_KEY_ID=$MACOS_NOTARY_KEY_ID"
+              echo "FUSECRAFT_NOTARY_ISSUER=$MACOS_NOTARY_ISSUER_ID"
             } >> "$GITHUB_ENV"
           else
             echo "::warning::MACOS_NOTARY_KEY_P8_BASE64 is not set; the DMG is signed but not notarized"
@@ -669,7 +669,7 @@ jobs:
             tar -tJf "$archive" | grep -v '^Sparkle.framework/\|\.lproj/' || true
             exit 1
           fi
-          echo "LINCUPL_SPARKLE_FRAMEWORK=$PWD/build/sparkle/Sparkle.framework" >> "$GITHUB_ENV"
+          echo "FUSECRAFT_SPARKLE_FRAMEWORK=$PWD/build/sparkle/Sparkle.framework" >> "$GITHUB_ENV"
 
       - name: Build native application and tools
         run: |
@@ -677,24 +677,24 @@ jobs:
             -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
             '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' \
             -DQt6_DIR="$PWD/build/macos-qt/install/lib/cmake/Qt6" \
-            -DLINCUPL_USE_QTHELP=OFF \
-            -DLINCUPL_ICARUS_PREFIX="$PWD/build/icarus-native/install" \
-            -DLINCUPL_YOSYS_PREFIX="$PWD/build/yosys-native/install" \
-            -DLINCUPL_GHDL_PREFIX="$PWD/build/ghdl-native/install" \
-            -DLINCUPL_SPARKLE_FRAMEWORK="$LINCUPL_SPARKLE_FRAMEWORK"
+            -DFUSECRAFT_USE_QTHELP=OFF \
+            -DFUSECRAFT_ICARUS_PREFIX="$PWD/build/icarus-native/install" \
+            -DFUSECRAFT_YOSYS_PREFIX="$PWD/build/yosys-native/install" \
+            -DFUSECRAFT_GHDL_PREFIX="$PWD/build/ghdl-native/install" \
+            -DFUSECRAFT_SPARKLE_FRAMEWORK="$FUSECRAFT_SPARKLE_FRAMEWORK"
           cmake --build build/macos --parallel 3
 
       - name: Test universal RTL workflows
         env:
           QT_QPA_PLATFORM: offscreen
-          LINCUPL_SELFTEST_VERILOG: '1'
-          LINCUPL_SELFTEST_VHDL: '1'
-          LINCUPL_GHDL: ${{ github.workspace }}/build/ghdl-native/install/bin/ghdl
+          FUSECRAFT_SELFTEST_VERILOG: '1'
+          FUSECRAFT_SELFTEST_VHDL: '1'
+          FUSECRAFT_GHDL: ${{ github.workspace }}/build/ghdl-native/install/bin/ghdl
         run: |
           ctest --test-dir build/macos -R '^(ghdl_native|ghdl_simulation|vhdl_input|vhdl_net_names)$' --output-on-failure --no-tests=error
           # The Intel slice of the universal simulator, under Rosetta.
           if arch -x86_64 /usr/bin/true 2>/dev/null; then
-            python3 tests/ghdl_simulation.py --arch x86_64 "$LINCUPL_GHDL"
+            python3 tests/ghdl_simulation.py --arch x86_64 "$FUSECRAFT_GHDL"
           else
             echo "::notice::Rosetta is unavailable; the Intel GHDL slice was not run"
           fi
@@ -749,7 +749,7 @@ jobs:
       # /etc/paths.d by a new login shell and must find their device library.
       - name: Install and test command-line package
         run: |
-          if [[ -n "${LINCUPL_INSTALLER_IDENTITY:-}" ]]; then
+          if [[ -n "${FUSECRAFT_INSTALLER_IDENTITY:-}" ]]; then
             # A signed and notarized package passes Gatekeeper as a download.
             spctl --assess --type install --verbose=2 dist/lincupl-*-macos-cli.pkg
           fi
@@ -787,7 +787,7 @@ jobs:
 
       - name: Build and verify sandbox packaging
         run: |
-          cmake -S . -B build/macos -DLINCUPL_APP_STORE=ON
+          cmake -S . -B build/macos -DFUSECRAFT_APP_STORE=ON
           cmake --build build/macos --parallel 3
           python3 tests/macos_signing.py
           python3 tools/macos-package.py --distribution sandbox --identity - \

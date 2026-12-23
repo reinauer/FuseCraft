@@ -35,7 +35,7 @@ def main():
         root = Path(temp)
         (root / 'empty').mkdir()
         env = dict(os.environ, FITTERDIR=str(root / 'empty'), LIBCUPL=str(library))
-        env.pop('LINCUPL_FIT150X_MODE', None)
+        env.pop('FUSECRAFT_FIT150X_MODE', None)
 
         def run(tool, args, work):
             p = subprocess.run([str(bindir / (tool + suffix)), *args], cwd=work, env=env,

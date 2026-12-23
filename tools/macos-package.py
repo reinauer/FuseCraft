@@ -34,6 +34,16 @@ UPDATE_FEED = "https://github.com/reinauer/FuseCraft/releases/latest/download/ap
 SHARED_DATA = ("lincupl.dl", "lincupl.cat", "verilog", "help")
 
 
+def environment(name, default=None):
+    """$FUSECRAFT_<name>, or until 4.0 its LinCUPL name $LINCUPL_<name> with a warning."""
+    value = os.environ.get("FUSECRAFT_" + name)
+    if value is None and "LINCUPL_" + name in os.environ:
+        print(f"warning: LINCUPL_{name} is deprecated; set FUSECRAFT_{name} instead", file=sys.stderr)
+        value = os.environ["LINCUPL_" + name]
+    return default if value is None else value
+
+
+
 def build_version(build, requested=None):
     cache = (build / "CMakeCache.txt").read_text()
     match = re.search(r"^CMAKE_PROJECT_VERSION:STATIC=(\d+\.\d+\.\d+)$", cache, re.MULTILINE)
@@ -118,8 +128,8 @@ def signing_settings(args, build, metadata):
     if metadata.get("appstore_compliant") is not True:
         raise ValueError("Rebuild Qt with App Store compliance enabled")
     cache = (build / "CMakeCache.txt").read_text()
-    if not re.search(r"^LINCUPL_APP_STORE:BOOL=ON$", cache, re.MULTILINE):
-        raise ValueError("Configure this build with -DLINCUPL_APP_STORE=ON")
+    if not re.search(r"^FUSECRAFT_APP_STORE:BOOL=ON$", cache, re.MULTILINE):
+        raise ValueError("Configure this build with -DFUSECRAFT_APP_STORE=ON")
     if args.distribution == "app-store" and (not args.build_number or not args.profile or not args.team_id):
         raise ValueError("App Store packaging requires --build-number, --profile and --team-id")
     if args.pkg and args.distribution != "app-store":
@@ -690,13 +700,13 @@ def main():
     parser.add_argument("--previous-build-number", help="Reject non-increasing build numbers")
     parser.add_argument("--bundle-id", default="org.lincupl.LinCUPL")
     parser.add_argument("--distribution", choices=("direct", "sandbox", "app-store"), default="direct")
-    parser.add_argument("--identity", default=os.environ.get("LINCUPL_CODESIGN_IDENTITY", "-"))
-    parser.add_argument("--team-id", default=os.environ.get("LINCUPL_TEAM_ID"))
+    parser.add_argument("--identity", default=environment("CODESIGN_IDENTITY", "-"))
+    parser.add_argument("--team-id", default=environment("TEAM_ID"))
     parser.add_argument("--profile", type=Path, help="Apple-signed macOS provisioning profile")
     parser.add_argument("--pkg", type=Path, help="Create a signed App Store upload package")
-    parser.add_argument("--installer-identity", default=os.environ.get("LINCUPL_INSTALLER_IDENTITY"))
+    parser.add_argument("--installer-identity", default=environment("INSTALLER_IDENTITY"))
     parser.add_argument("--verify", type=Path)
-    parser.add_argument("--sparkle", type=Path, default=os.environ.get("LINCUPL_SPARKLE_FRAMEWORK"),
+    parser.add_argument("--sparkle", type=Path, default=environment("SPARKLE_FRAMEWORK"),
                         help="Sparkle.framework to embed when the build links it")
     parser.add_argument("--update-feed", default=UPDATE_FEED, help="Sparkle appcast URL (SUFeedURL)")
     args = parser.parse_args()

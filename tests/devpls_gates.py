@@ -97,7 +97,7 @@ def main():
             pass
         else:
             raise AssertionError(('accepted malformed gate model', after))
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent/'share/fusecraft'))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(bindir.parent/'share/fusecraft'))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)
     checks, designs = 0, 0

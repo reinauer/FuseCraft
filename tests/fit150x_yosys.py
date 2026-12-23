@@ -255,7 +255,7 @@ def main():
         empty = root / 'empty'
         empty.mkdir()
         env = dict(os.environ, FITTERDIR=str(empty))
-        env['LINCUPL_FIT150X_MODE'] = args.mode
+        env['FUSECRAFT_FIT150X_MODE'] = args.mode
         for top in ('and2', 'adder', 'counter', 'preset', 'latch', 'tristate', 'fsm', 'offset'):
             work = root / top
             work.mkdir()
@@ -267,7 +267,7 @@ def main():
             ports = json.loads((work / 'design.json').read_text())['modules'][top]['ports']
             (work / 'tb.v').write_text(testbench(top, ports))
             targets = [(1502, 'PLCC44', 'AS'), (1504, 'PLCC44', 'AS'), (1508, 'PLCC84', 'AS')]
-            if env['LINCUPL_FIT150X_MODE'] == 'extended':
+            if env['FUSECRAFT_FIT150X_MODE'] == 'extended':
                 targets += [(1502, 'TQFP44', 'BE'), (1504, 'TQFP44', 'BE'), (1508, 'TQFP100', 'BE')]
             for part, package, tech in targets:
                 run([str(bindir / (f'fit{part}' + suffix)), '-i', 'design.edf', '-ifmt', 'EDIF',

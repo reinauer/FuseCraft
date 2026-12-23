@@ -20,7 +20,7 @@ from defects import fuses
 def main():
     bindir = Path(sys.argv[1]).resolve()
     library = bindir.parent / 'share/fusecraft/lincupl.dl'
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     names = ('p12l10', 'p12l10lcc', 'p12l10mlcc')
     entries = catalog.entries(devcompile.compile_directory(ROOT / 'devices', names, hardware=False))

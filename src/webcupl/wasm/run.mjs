@@ -112,8 +112,8 @@ export async function runTool({
         FS.writeFile("/library/lincupl.dl", library);
         FS.mkdirTree(directory);
         FS.chdir(directory);
-        ENV.LINCUPL_SHARE = "/library";
-        ENV.LINCUPL_FIT150X_MODE = fitterMode;
+        ENV.FUSECRAFT_SHARE = "/library";
+        ENV.FUSECRAFT_FIT150X_MODE = fitterMode;
         ENV.PATH = "/bin";
         if (epoch !== undefined) ENV.SOURCE_DATE_EPOCH = String(epoch);
       },

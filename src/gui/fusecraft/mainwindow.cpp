@@ -483,7 +483,7 @@ void MainWindow::buildMenusAndToolbars() {
                 QMessageBox::warning(this, QStringLiteral("Open Waveforms"), error);
         }
     })->setObjectName(QStringLiteral("OpenWaveforms"));
-#ifdef LINCUPL_APP_STORE
+#ifdef FUSECRAFT_APP_STORE
     fileMenu->addAction(QStringLiteral("Open Project Folder..."), this, [this] {
         const QString folder = ProjectAccess::chooseDirectory(this,
             m_projectPld.isEmpty() ? QString() : QFileInfo(m_projectPld).absolutePath());

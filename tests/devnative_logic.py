@@ -133,7 +133,7 @@ def main():
               'apart from reviewed power-up states')
         return
     extension = '.exe' if os.name == 'nt' else ''
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/fusecraft'))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     checks = maps = rejected = 0
     with tempfile.TemporaryDirectory(prefix='devnative-logic-') as temporary:

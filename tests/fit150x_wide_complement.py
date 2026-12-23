@@ -195,9 +195,9 @@ def main():
                 work = Path(tmp) / f'{form}-{mode}'
                 work.mkdir()
                 (work / 'cmp.pld').write_text(d['pld'])
-                env = dict(os.environ, LINCUPL_SHARE=str(library.parent), LINCUPL_FIT150X_MODE=mode)
+                env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent), FUSECRAFT_FIT150X_MODE=mode)
                 env.pop('LIBCUPL', None)
-                env.pop('LINCUPL_PLA_XOR', None)
+                env.pop('FUSECRAFT_PLA_XOR', None)
                 start = time.monotonic()
                 result = run_bounded([str(bindir / ('cupl' + suffix)), '-j', '-u', str(library), 'cmp.pld'],
                                      work, env)

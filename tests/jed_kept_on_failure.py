@@ -19,7 +19,7 @@ import tempfile
 bindir = Path(sys.argv[1]).resolve()
 suffix = '.exe' if os.name == 'nt' else ''
 library = bindir.parent / 'share/fusecraft/lincupl.dl'
-env = dict(os.environ, LINCUPL_SHARE=str(library.parent),
+env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent),
            PATH=str(bindir) + os.pathsep + os.environ.get('PATH', ''))
 env.pop('SOURCE_DATE_EPOCH', None)
 

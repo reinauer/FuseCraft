@@ -8,6 +8,7 @@
  */
 
 #include "platform.h"
+#include "env.h"
 #include "banner.h"
 #include "locate.h"
 #include "runfit.h"
@@ -643,8 +644,8 @@ static int cuplk_run_fitter(int *phase_ret, int *no_fit, int quiet)
 
     int kind = runfit_find_fitter(fitter, g_na[2], program, sizeof(program));
     if (kind == 2) {
-        /* a Windows fitter needs Wine: $LINCUPL_WINE (may carry options) or wine on PATH */
-        const char *env_wine = getenv("LINCUPL_WINE");
+        /* a Windows fitter needs Wine: $FUSECRAFT_WINE (may carry options) or wine on PATH */
+        const char *env_wine = fusecraft_getenv("FUSECRAFT_WINE");
         if (env_wine != NULL && env_wine[0] != '\0') {
             snprintf(wine_cmd, sizeof(wine_cmd), "%s", env_wine);
             for (char *tok = strtok(wine_cmd, " "); tok != NULL && argc < 6; tok = strtok(NULL, " ")) {
@@ -732,7 +733,7 @@ static int cuplk_run_fitter(int *phase_ret, int *no_fit, int quiet)
  * base name or the Name field, then one extension) and the temporary files
  * of the phases.  The macrocells and terms come from the fit report, the
  * delay from the summary file the native fitters write when
- * $LINCUPL_FIT_SUMMARY names one.
+ * $FUSECRAFT_FIT_SUMMARY names one.
  * ------------------------------------------------------------------------- */
 
 /* the work (expand_progress_tick calls) the second compile may take to
@@ -772,12 +773,12 @@ static void xf_summary_name(char *buf, size_t size)
 static void xf_setenv(const char *value)
 {
 #ifdef _WIN32
-    _putenv_s("LINCUPL_FIT_SUMMARY", value != NULL ? value : "");
+    _putenv_s("FUSECRAFT_FIT_SUMMARY", value != NULL ? value : "");
 #else
     if (value != NULL) {
-        setenv("LINCUPL_FIT_SUMMARY", value, 1);
+        setenv("FUSECRAFT_FIT_SUMMARY", value, 1);
     } else {
-        unsetenv("LINCUPL_FIT_SUMMARY");
+        unsetenv("FUSECRAFT_FIT_SUMMARY");
     }
 #endif
 }
@@ -1432,7 +1433,7 @@ int cupl_driver_run(const struct cupl_options *opt)
 #ifdef LINCUPL_PHASE_TEST
             /* tests/phasediff: stop after the named phase and keep its files */
             {
-                const char *stop_after = getenv("LINCUPL_STOP_AFTER");
+                const char *stop_after = fusecraft_getenv("FUSECRAFT_STOP_AFTER");
                 if (stop_after != NULL && strcmp(stop_after, phase->name) == 0) {
                     if (did_chdir && chdir(saved_cwd) != 0) {
                         /* best-effort restore */

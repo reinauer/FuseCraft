@@ -94,7 +94,7 @@ optional).
 
 `machfitr` is built from the OpenMACHXL submodule in `third_party/openmachxl`.
 Clone with `git clone --recursive`, or run `git submodule update --init` in an
-existing checkout. `-DLINCUPL_BUILD_MACHFITR=OFF` builds without it.
+existing checkout. `-DFUSECRAFT_BUILD_MACHFITR=OFF` builds without it.
 
 ```sh
 cmake -B build
@@ -102,7 +102,7 @@ cmake --build build -j
 cmake --install build --prefix /usr/local
 ```
 
-Without Qt, or with `-DLINCUPL_BUILD_GUI=OFF`, only the command-line tools
+Without Qt, or with `-DFUSECRAFT_BUILD_GUI=OFF`, only the command-line tools
 are built.
 
 To install the dependencies:
@@ -216,7 +216,7 @@ An external `atmel.std` gate library is optional; an available library is
 used in preference to the built-in primitives.
 
 The fitters run in a legacy mode by default. With
-`LINCUPL_FIT150X_MODE=extended` set in the environment they run in an
+`FUSECRAFT_FIT150X_MODE=extended` set in the environment they run in an
 extended mode that knows more options and devices and writes a different
 report. Let the fitter place pins with `Pin = name;` (no number); then
 write its choice back into the design:
@@ -249,7 +249,7 @@ The tools look for the device library in this order:
 
 1. `-u file.dl`
 2. the `LIBCUPL` environment variable (a `.dl` file)
-3. the directory named by `LINCUPL_SHARE`
+3. the directory named by `FUSECRAFT_SHARE`
 4. `../share/fusecraft` next to the program
 5. the current directory and `share/fusecraft` below it
 6. the install prefix's `share/fusecraft`, then `/usr/local/share/fusecraft` and

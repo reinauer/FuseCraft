@@ -88,7 +88,7 @@ if not (bindir / ('machfitr' + suffix)).is_file():
     sys.exit(77)
 library = bindir.parent / 'share/fusecraft/lincupl.dl'
 env = dict(os.environ, LIBCUPL=str(library))
-for key in ('LINCUPL_SHARE', 'LINCUPL_FITTERS', 'FITTERDIR', 'LINCUPL_PLA_XOR'):
+for key in ('FUSECRAFT_SHARE', 'FUSECRAFT_FITTERS', 'FITTERDIR', 'FUSECRAFT_PLA_XOR'):
     env.pop(key, None)
 
 HEADER = ('Name {name}; PartNo 1; Date 1/1/26; Revision 1; Designer x; Company x;\n'

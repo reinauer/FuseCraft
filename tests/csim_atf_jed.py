@@ -24,12 +24,12 @@ ROOT = Path(__file__).resolve().parent.parent
 def main():
     bindir = Path(sys.argv[1]).resolve()
     candidates = [bindir.parent / 'share/fusecraft/lincupl.dl',
-                  Path(os.environ.get('LINCUPL_SHARE', '/nonexistent')) / 'lincupl.dl']
+                  Path(os.environ.get('FUSECRAFT_SHARE', '/nonexistent')) / 'lincupl.dl']
     library = next((p for p in candidates if p.is_file()), None)
     if library is None:
         print('SKIP: device library missing')
         return 77
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     checks = 0
     with tempfile.TemporaryDirectory(prefix='csim-atf-jed-') as tmp:

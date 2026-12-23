@@ -76,7 +76,7 @@ def main():
     executable = bindir / ('cupl.exe' if os.name == 'nt' else 'cupl')
     default = bindir.parent / 'share/fusecraft/lincupl.dl'
     archive = devcompile.compile_directory(ROOT / 'devices', ['pld9000'], hardware=False)
-    env = dict(os.environ, LINCUPL_SHARE=str(default.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(default.parent))
     env.pop('LIBCUPL', None)
     checks = 0
     with tempfile.TemporaryDirectory(prefix='wide-rows-') as temporary:

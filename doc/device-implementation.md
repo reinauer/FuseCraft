@@ -2569,7 +2569,7 @@ ctest --test-dir build --output-on-failure
 ```
 
 Reference comparisons skip when reference data is absent. Configure with
-`-DLINCUPL_REQUIRE_TEST_DATA=ON` to require that additional data.
+`-DFUSECRAFT_REQUIRE_TEST_DATA=ON` to require that additional data.
 
 ## Retained field consumers
 
