@@ -288,7 +288,6 @@ set(LINCUPL_SHARED_SOURCES
     src/shared/cli.c
     src/shared/devlib.c
     src/shared/edif.c
-    src/shared/env.c
     src/shared/jedread.c
     src/shared/xepld.c
     src/shared/pof.c

@@ -38,7 +38,6 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "platform.h"
-#include "env.h"
 #include <limits.h>
 #include <setjmp.h>
 #include <stdarg.h>
@@ -414,7 +413,7 @@ int cupl_xor_form_value(const char *text)
  * better result (cupl_xor_form_auto). */
 static int xor_form_mode(void)
 {
-    const char *env = fusecraft_getenv("FUSECRAFT_PLA_XOR");
+    const char *env = getenv("FUSECRAFT_PLA_XOR");
     int setting = env != NULL ? cupl_xor_form_value(env) : CUPL_XOR_FORM_UNSET;
     if (setting == CUPL_XOR_FORM_UNSET) {
         setting = cupl_xor_form_property;

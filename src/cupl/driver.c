@@ -8,7 +8,6 @@
  */
 
 #include "platform.h"
-#include "env.h"
 #include "banner.h"
 #include "locate.h"
 #include "runfit.h"
@@ -645,7 +644,7 @@ static int cuplk_run_fitter(int *phase_ret, int *no_fit, int quiet)
     int kind = runfit_find_fitter(fitter, g_na[2], program, sizeof(program));
     if (kind == 2) {
         /* a Windows fitter needs Wine: $FUSECRAFT_WINE (may carry options) or wine on PATH */
-        const char *env_wine = fusecraft_getenv("FUSECRAFT_WINE");
+        const char *env_wine = getenv("FUSECRAFT_WINE");
         if (env_wine != NULL && env_wine[0] != '\0') {
             snprintf(wine_cmd, sizeof(wine_cmd), "%s", env_wine);
             for (char *tok = strtok(wine_cmd, " "); tok != NULL && argc < 6; tok = strtok(NULL, " ")) {
@@ -1433,7 +1432,7 @@ int cupl_driver_run(const struct cupl_options *opt)
 #ifdef LINCUPL_PHASE_TEST
             /* tests/phasediff: stop after the named phase and keep its files */
             {
-                const char *stop_after = fusecraft_getenv("FUSECRAFT_STOP_AFTER");
+                const char *stop_after = getenv("FUSECRAFT_STOP_AFTER");
                 if (stop_after != NULL && strcmp(stop_after, phase->name) == 0) {
                     if (did_chdir && chdir(saved_cwd) != 0) {
                         /* best-effort restore */

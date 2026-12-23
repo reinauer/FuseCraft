@@ -58,20 +58,10 @@ PASS, FAIL, INCONCLUSIVE, NOT_RUN = 0, 1, 2, 3
 NAMES = {PASS: 'PASS', FAIL: 'FAIL', INCONCLUSIVE: 'INCONCLUSIVE', NOT_RUN: 'NOT RUN'}
 
 
-def env_setting(name):
-    """$FUSECRAFT_..., or until 4.0 its LinCUPL name $LINCUPL_... with a warning."""
-    value = os.environ.get(name)
-    legacy = 'LINCUPL_' + name[len('FUSECRAFT_'):]
-    if value is None and legacy in os.environ:
-        print(f'warning: {legacy} is deprecated; set {name} instead', file=sys.stderr)
-        value = os.environ[legacy]
-    return value
-
-
 class Validation:
     def __init__(self, project, tools):
         self.project = project
-        self.dirs = [d for d in (tools, env_setting('FUSECRAFT_BIN'), project.get('tools')) if d]
+        self.dirs = [d for d in (tools, os.environ.get('FUSECRAFT_BIN'), project.get('tools')) if d]
         library = project.get('library')
         self.library = ['-u', library] if library else []
         decoder = project.get('decoder')
@@ -87,7 +77,7 @@ class Validation:
                 if path.is_file():
                     return [str(path)]
         for variable, programs, _, _ in VENDORS.values():
-            setting = env_setting(variable) or ''
+            setting = os.environ.get(variable) or ''
             if tool not in programs or not setting:
                 continue
             if Path(setting).is_dir():

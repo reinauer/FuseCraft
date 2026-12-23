@@ -17,7 +17,6 @@
 #endif
 
 #include "platform.h"
-#include "env.h"
 #include "locate.h"
 
 #ifdef _WIN32
@@ -391,7 +390,7 @@ int lincupl_find_default_dl(char *out, size_t out_sz) {
         return lincupl_resolve_explicit_dl(env_lib, out, out_sz);
     }
 
-    env_share = fusecraft_getenv("FUSECRAFT_SHARE");
+    env_share = getenv("FUSECRAFT_SHARE");
     if (env_share && env_share[0]) {
         char resolved[PATH_MAX];
         if (lincupl_resolve_ci_path(env_share, resolved, sizeof(resolved)) == 0) {

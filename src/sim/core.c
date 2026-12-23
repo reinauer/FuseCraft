@@ -7,7 +7,6 @@
  * Part of the CUPL simulator (see sim.c).
  */
 #include "sim.h"
-#include "env.h"
 
 #define MAX_SETTLE_PASSES 20
 
@@ -276,7 +275,7 @@ static int atf150x_equations(void)
  * itself whether it is on (jed150x.c). */
 static int design_pin_keeper(void)
 {
-    const char *mode = fusecraft_getenv("FUSECRAFT_FIT150X_MODE");
+    const char *mode = getenv("FUSECRAFT_FIT150X_MODE");
     if (!atf150x_equations()) {
         return 0;
     }

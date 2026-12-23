@@ -1,7 +1,5 @@
 #include "settings_migration.h"
 
-#include "environment.h"
-
 #include <QCoreApplication>
 #include <QSettings>
 #include <QStringList>
@@ -29,7 +27,7 @@ int importLinCuplSettings(QSettings &old, QSettings &current) {
 }
 
 void importLinCuplSettings() {
-    const QString profile = fusecraftEnvironment("FUSECRAFT_SETTINGS_PROFILE");
+    const QString profile = qEnvironmentVariable("FUSECRAFT_SETTINGS_PROFILE");
     const QString suffix = profile.isEmpty() ? QString() : QLatin1Char('-') + profile;
     const QSettings::Format format = QSettings::defaultFormat();
     // The application's own settings; DesktopTheme::install() adds the
