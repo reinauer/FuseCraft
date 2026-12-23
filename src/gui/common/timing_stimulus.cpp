@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "timing_stimulus.h"
-#include "../linsim/SimDocument.h"
+#include "../waveform/SimDocument.h"
 
 #include <QFileInfo>
 #include <QPair>

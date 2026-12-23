@@ -9,7 +9,7 @@
 #include "font_settings.h"
 #include "recover_project.h"
 #include "user_tools.h"
-#include "../linsim/SimDocument.h"
+#include "../waveform/SimDocument.h"
 #include "../common/vcd_document.h"
 
 #include <QElapsedTimer>
@@ -100,6 +100,14 @@ public:
     void refreshCompanionTabs(const QString &designSourcePath, bool autoOpenGenerated = true);
     void refreshTimingWorkbench();
     bool openRecording(const QString &path, QString *error = nullptr);
+    // Shows path (.si, .wo or .vcd) in a window of the waveform editor: the
+    // window that already shows it, reloaded from the file unless it has
+    // unsaved changes, or a new one.  An empty path shows the waveforms of
+    // the current design, or an empty window when it has none.
+    bool openWaveforms(const QString &path = QString(), QString *error = nullptr);
+    // The file Run > Waveform Editor opens: the current design's .wo, else
+    // its .si; empty when it has neither.
+    QString designWaveformFile() const;
     void activateDiagnostic(int index);
     bool updateActivePldDevice(const QString &mnemonic);
 
@@ -197,7 +205,7 @@ private slots:
     void actionSimulateIndependent();
     void actionCompileAndSimulate();
     void actionRunTimingSimulation();
-    void actionLaunchLinSim();
+    void actionShowWaveforms();
     void actionRunBackpin();
     void actionInspectLibraryToc();
 
@@ -231,6 +239,9 @@ private:
     };
 
     void setupDataFiles();
+    // Lets the waveform windows open a design here and show the About box.
+    void installWaveformHooks();
+    void showAboutDialog(QWidget *parent);
     void buildUi();
     void buildTimingWorkbench();
     void buildMenusAndToolbars();
@@ -352,7 +363,6 @@ private:
     FindReplaceDialog *m_findDialog = nullptr;
 
     QProcess *m_process = nullptr;
-    QList<QProcess *> m_simulators;
     JobKind m_activeJob = JobKind::None;
     bool m_activeJobDeviceIndependent = false;
     QString m_activeJobSourcePath;

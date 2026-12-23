@@ -1,5 +1,5 @@
-#include "SelfTest.h"
-#include "MainWindow.h"
+#include "WaveformSelfTest.h"
+#include "WaveformWindow.h"
 #include "SimDocument.h"
 #include "WaveformView.h"
 #include "TimedWaveformView.h"
@@ -98,8 +98,8 @@ bool copyFileCaseInsensitive(const QString &srcDir, const QString &fileName, con
 
 } // namespace
 
-int runLinSimSelfTest() {
-    std::fprintf(stdout, "=== LinSim Headless Self-Test ===\n");
+int runWaveformSelfTest() {
+    std::fprintf(stdout, "=== Waveform editor self-test ===\n");
     TestStats st;
 
     QTemporaryDir tempDir;
@@ -120,10 +120,52 @@ int runLinSimSelfTest() {
                  probe.fileName());
     }
 
+    // The settings of the former program linsim are taken over once, where
+    // the application has none of its own, and are left in place.
+    {
+        // In the self-test's settings directory, never in the user's.
+        QSettings old(QSettings::IniFormat, QSettings::UserScope,
+                      QCoreApplication::organizationName(), QStringLiteral("linsim"));
+        st.check(QFileInfo(old.fileName()).absoluteFilePath().startsWith(QFileInfo(settingsDir).absoluteFilePath()),
+                 QStringLiteral("The old LinSim settings of the self-test are isolated too"), old.fileName());
+        if (!QFileInfo(old.fileName()).absoluteFilePath().startsWith(QFileInfo(settingsDir).absoluteFilePath()))
+            return 1;
+        old.setValue(QStringLiteral("View/cellWidth"), 52);
+        old.setValue(QStringLiteral("View/showGrid"), false);
+        old.setValue(QStringLiteral("Simulator/appendJedec"), true);
+        old.setValue(QStringLiteral("Print/colors"), false);
+        old.setValue(QStringLiteral("timing/vectorPeriodNs"), 250.0);
+        old.setValue(QStringLiteral("Unrelated/key"), 1);
+        old.sync();
+        QSettings merged;
+        merged.setValue(QStringLiteral("waveformEditor/View/showGrid"), true);
+        const int copied = WaveformWindow::importLinSimSettings(old);
+        merged.sync();
+        st.check(copied == 4 && merged.value(QStringLiteral("waveformEditor/View/cellWidth")).toInt() == 52 &&
+                     merged.value(QStringLiteral("waveformEditor/View/showGrid")).toBool() &&
+                     merged.value(QStringLiteral("waveformEditor/Simulator/appendJedec")).toBool() &&
+                     !merged.value(QStringLiteral("waveformEditor/Print/colors")).toBool() &&
+                     merged.value(QStringLiteral("timing/vectorPeriodNs")).toDouble() == 250.0 &&
+                     !merged.contains(QStringLiteral("Unrelated/key")) &&
+                     !merged.contains(QStringLiteral("waveformEditor/Unrelated/key")),
+                 QStringLiteral("LinSim settings are taken over where the application has none of its own"),
+                 QString::number(copied));
+        old.setValue(QStringLiteral("View/rowHeight"), 61);
+        old.sync();
+        st.check(WaveformWindow::importLinSimSettings(old) == 0 &&
+                     !merged.contains(QStringLiteral("waveformEditor/View/rowHeight")) &&
+                     old.value(QStringLiteral("View/cellWidth")).toInt() == 52 &&
+                     old.contains(QStringLiteral("Unrelated/key")),
+                 QStringLiteral("LinSim settings are taken over only once and are never removed"));
+        old.clear();
+        merged.remove(QStringLiteral("waveformEditor"));
+        merged.remove(QStringLiteral("timing"));
+    }
+
     // 0. Discover sibling CLI tools & device libraries (hard-required, never silently skipped)
-    const QString cuplBin = MainWindow::findCliBinary(QStringLiteral("cupl"));
-    const QString csimBin = MainWindow::findCliBinary(QStringLiteral("csim"));
-    const QStringList libs = MainWindow::discoverLibraryCandidates();
+    const QString cuplBin = WaveformWindow::findCliBinary(QStringLiteral("cupl"));
+    const QString csimBin = WaveformWindow::findCliBinary(QStringLiteral("csim"));
+    const QStringList libs = WaveformWindow::discoverLibraryCandidates();
     const QString examplesDir = locateSelfTestDesignsDir();
 
     st.check(!cuplBin.isEmpty(), QStringLiteral("Locate sibling 'cupl' compiler binary"), cuplBin);
@@ -360,7 +402,7 @@ int runLinSimSelfTest() {
                  QStringLiteral("Hex vector values '0B3F' and '0B' are hex, not 0b binary literals"), err);
     }
 
-    // 2. End-to-end MainWindow + cupl + csim execution & .WO / .SO loading
+    // 2. End-to-end WaveformWindow + cupl + csim execution & .WO / .SO loading
     const QString workDir = QDir(tempDir.path()).filePath(QStringLiteral("sim_work"));
     QDir().mkpath(workDir);
 
@@ -375,13 +417,13 @@ int runLinSimSelfTest() {
     copyFileCaseInsensitive(examplesDir, QStringLiteral("GATES.PLD"), workDir);
     copyFileCaseInsensitive(examplesDir, QStringLiteral("GATES.SI"), workDir);
 
-    MainWindow win;
+    WaveformWindow win;
     win.resize(1200, 760);
 
     const QString count10Si = SimDocument::findCompanionFile(
         QDir(workDir).filePath(QStringLiteral("COUNT10.SI")), QStringLiteral(".si"));
     QString err;
-    st.check(win.openDocument(count10Si, &err), QStringLiteral("Open COUNT10.SI in MainWindow"), err);
+    st.check(win.openDocument(count10Si, &err), QStringLiteral("Open COUNT10.SI in WaveformWindow"), err);
 
     // A trackpad can provide precise pixels with no wheel angle. Preserve
     // each axis, and keep the vector under the pointer fixed while zooming.
@@ -448,12 +490,13 @@ int runLinSimSelfTest() {
         st.check(!win.hasUnsavedChanges(),
                  QStringLiteral("Appearance and syntax highlighting do not modify the source"));
         QSettings settings;
+        settings.beginGroup(QStringLiteral("waveformEditor"));
         WaveformColorTheme custom;
         custom.canvasBg = QColor(40, 10, 50);
         custom.save(settings);
         settings.setValue(QStringLiteral("View/followAppearance"), false);
         {
-            MainWindow customWindow;
+            WaveformWindow customWindow;
             changeAppearance(QStringLiteral("light"));
             st.check(customWindow.waveformEditor()->colorTheme().canvasBg == custom.canvasBg,
                      QStringLiteral("Appearance changes preserve custom waveform colors"));
@@ -529,7 +572,7 @@ int runLinSimSelfTest() {
                     if (action->data().toString() != mode) continue;
                     action->trigger();
                     QApplication::processEvents();
-                    const QString file = QDir(captureDir).filePath(QStringLiteral("linsim-%1.png").arg(mode));
+                    const QString file = QDir(captureDir).filePath(QStringLiteral("waveforms-%1.png").arg(mode));
                     st.check(win.grab().save(file), QStringLiteral("Capture %1 workspace").arg(mode), file);
                 }
             }
@@ -587,7 +630,7 @@ int runLinSimSelfTest() {
     // Simulate BARREL22.si and verify round-trip save does NOT emit duplicate PLD FIELDs
     const QString barrelSi = SimDocument::findCompanionFile(
         QDir(workDir).filePath(QStringLiteral("BARREL22.si")), QStringLiteral(".si"));
-    st.check(win.openDocument(barrelSi, &err), QStringLiteral("Open BARREL22.si in MainWindow"), err);
+    st.check(win.openDocument(barrelSi, &err), QStringLiteral("Open BARREL22.si in WaveformWindow"), err);
     st.check(win.runSimulation(true, false, &simLog),
              QStringLiteral("Compile & Simulate BARREL22.si via cupl + csim -lw"), simLog);
     st.check(win.document().signalsList.size() == 6 &&
@@ -610,7 +653,7 @@ int runLinSimSelfTest() {
 
     const QString adderSi = SimDocument::findCompanionFile(
         QDir(workDir).filePath(QStringLiteral("ADDER.SI")), QStringLiteral(".si"));
-    st.check(win.openDocument(adderSi, &err), QStringLiteral("Open ADDER.SI in MainWindow"), err);
+    st.check(win.openDocument(adderSi, &err), QStringLiteral("Open ADDER.SI in WaveformWindow"), err);
     st.check(win.runSimulation(true, false, &simLog),
              QStringLiteral("Compile & Simulate ADDER.SI ('***' outputs computed by csim)"), simLog);
     {
@@ -623,7 +666,7 @@ int runLinSimSelfTest() {
     // Round-trip save GATES.SI (contains "Order:" and "Vectors:" inside /* ... */ comments) and simulate via cupl+csim
     const QString gatesSi = SimDocument::findCompanionFile(
         QDir(workDir).filePath(QStringLiteral("GATES.SI")), QStringLiteral(".si"));
-    st.check(win.openDocument(gatesSi, &err), QStringLiteral("Open GATES.SI in MainWindow"), err);
+    st.check(win.openDocument(gatesSi, &err), QStringLiteral("Open GATES.SI in WaveformWindow"), err);
     const int gatesVecCount = win.document().vectors.size();
     win.document().modified = true;
     st.check(gatesVecCount == 9 && win.saveDocument(&err) && win.openDocument(gatesSi, &err) &&
@@ -643,7 +686,7 @@ int runLinSimSelfTest() {
                  QStringLiteral("Detect CSIM [0019sa] mismatch and parse #E line on 'carry'"), simLog);
 
         {
-            MainWindow navigation;
+            WaveformWindow navigation;
             navigation.document() = win.document();
             for (VectorRow &row : navigation.document().vectors) row.errors.clear();
             SimError mismatch;
@@ -973,7 +1016,7 @@ int runLinSimSelfTest() {
                      win.timedWaveformView()->document()->endTime == 30 &&
                      win.document().serializeSi() == vectorsBefore,
                  QStringLiteral("Invalid VCD preserves both the current recording and vectors"));
-        st.check(MainWindow::openInWindow(vcdPath, &win, &err) == &win,
+        st.check(WaveformWindow::openInWindow(vcdPath, &win, &err) == &win,
                  QStringLiteral("Reopening an imported recording reuses its window"), err);
         win.showVectorWaveforms();
         st.check(!win.timedWaveformsActive() && win.document().serializeSi() == vectorsBefore,
@@ -1041,7 +1084,7 @@ int runLinSimSelfTest() {
         st.check(win.printColors(), QStringLiteral("Print Colors is on by default"));
         win.setPrintColors(false);
         {
-            MainWindow other;
+            WaveformWindow other;
             st.check(!other.printColors(), QStringLiteral("Print Colors setting persists in QSettings"));
         }
         win.setPrintColors(true);
@@ -1056,9 +1099,9 @@ int runLinSimSelfTest() {
             }
             return nullptr;
         };
-        st.check(MainWindow::windows() == QList<MainWindow *>{&win},
-                 QStringLiteral("The self-test window is the only LinSim window"),
-                 QString::number(MainWindow::windows().size()));
+        st.check(WaveformWindow::windows() == QList<WaveformWindow *>{&win},
+                 QStringLiteral("The self-test window is the only waveform window"),
+                 QString::number(WaveformWindow::windows().size()));
 
         const QString multiDir = QDir(tempDir.path()).filePath(QStringLiteral("multi_work"));
         QDir().mkpath(multiDir);
@@ -1071,20 +1114,20 @@ int runLinSimSelfTest() {
 
         // win holds COUNT10.SI, so GATES.SI opens in a second window.
         const QString winPath = win.document().filePath;
-        QPointer<MainWindow> second = MainWindow::openInWindow(gatesPath, &win, &err);
-        st.check(second && second != &win && MainWindow::windows().size() == 2 &&
+        QPointer<WaveformWindow> second = WaveformWindow::openInWindow(gatesPath, &win, &err);
+        st.check(second && second != &win && WaveformWindow::windows().size() == 2 &&
                      second->isVisible() && second->testAttribute(Qt::WA_DeleteOnClose) &&
                      second->document().filePath == gatesPath && win.document().filePath == winPath,
                  QStringLiteral("Opening a file from a window with a document opens a second window"), err);
-        st.check(MainWindow::openInWindow(gatesPath, &win, &err) == second &&
-                     MainWindow::windows().size() == 2,
+        st.check(WaveformWindow::openInWindow(gatesPath, &win, &err) == second &&
+                     WaveformWindow::windows().size() == 2,
                  QStringLiteral("Opening a file that is already open switches to its window"));
 
         // An untitled, unchanged window is reused.
-        QPointer<MainWindow> empty = MainWindow::newWindow(&win);
+        QPointer<WaveformWindow> empty = WaveformWindow::newWindow(&win);
         st.check(empty && empty->isUntouched() &&
-                     MainWindow::openInWindow(adderPath, empty, &err) == empty &&
-                     MainWindow::windows().size() == 3,
+                     WaveformWindow::openInWindow(adderPath, empty, &err) == empty &&
+                     WaveformWindow::windows().size() == 3,
                  QStringLiteral("Opening a file from an empty window uses that window"), err);
 
         if (second) {
@@ -1123,7 +1166,7 @@ int runLinSimSelfTest() {
             }
             st.check(listed.size() == 3 && listed[1].endsWith(QFileInfo(gatesPath).fileName()) &&
                          checked == listed[0],
-                     QStringLiteral("Window menu lists every LinSim window and checks the current one"),
+                     QStringLiteral("Window menu lists every waveform window and checks the current one"),
                      listed.join(QStringLiteral(", ")));
 
             // Shared settings reach the other windows.
@@ -1136,14 +1179,14 @@ int runLinSimSelfTest() {
             win.show();
             QScreen *scr = win.screen();
             const QRect area = scr->availableGeometry();
-            MainWindow::arrangeWindows(true, scr);
+            WaveformWindow::arrangeWindows(true, scr);
             const QRect g1 = win.frameGeometry(), g2 = second->frameGeometry(), g3 = empty->frameGeometry();
-            st.check(MainWindow::canArrangeWindows() && g1.topLeft() == area.topLeft() &&
+            st.check(WaveformWindow::canArrangeWindows() && g1.topLeft() == area.topLeft() &&
                          g1.topLeft() != g2.topLeft() && g2.topLeft() != g3.topLeft() &&
                          area.contains(g2.topLeft()) && area.contains(g3.topLeft()),
                      QStringLiteral("Tile places the windows side by side on the available screen area"),
                      QStringLiteral("%1,%2 %3,%4 %5,%6").arg(g1.x()).arg(g1.y()).arg(g2.x()).arg(g2.y()).arg(g3.x()).arg(g3.y()));
-            MainWindow::arrangeWindows(false, scr);
+            WaveformWindow::arrangeWindows(false, scr);
             QList<QPoint> corners = {win.frameGeometry().topLeft(), second->frameGeometry().topLeft(),
                                      empty->frameGeometry().topLeft()};
             std::sort(corners.begin(), corners.end(),
@@ -1159,7 +1202,7 @@ int runLinSimSelfTest() {
             // Closing a window removes it from the list; it deletes itself.
             empty->close();
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-            st.check(!empty && MainWindow::windows().size() == 2,
+            st.check(!empty && WaveformWindow::windows().size() == 2,
                      QStringLiteral("Closing a window deletes it and drops it from the window list"));
             second->close();
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -1181,9 +1224,9 @@ int runLinSimSelfTest() {
             QDir(saveDir).filePath(QStringLiteral("ADDER.SI")), QStringLiteral(".si"));
 
         st.check(win.openDocument(countPath, &err), QStringLiteral("Open COUNT10.SI for Save All"), err);
-        QPointer<MainWindow> gatesWin = MainWindow::openInWindow(gatesPath, &win, &err);
-        QPointer<MainWindow> adderWin = MainWindow::openInWindow(adderPath, &win, &err);
-        st.check(gatesWin && adderWin && MainWindow::windows().size() == 3,
+        QPointer<WaveformWindow> gatesWin = WaveformWindow::openInWindow(gatesPath, &win, &err);
+        QPointer<WaveformWindow> adderWin = WaveformWindow::openInWindow(adderPath, &win, &err);
+        st.check(gatesWin && adderWin && WaveformWindow::windows().size() == 3,
                  QStringLiteral("Open GATES.SI and ADDER.SI in two more windows"), err);
 
         QAction *saveAllAct = nullptr;
@@ -1204,7 +1247,7 @@ int runLinSimSelfTest() {
             gatesWin->document().modified = true;
             const QDateTime adderTime = QFileInfo(adderPath).lastModified();
 
-            st.check(MainWindow::saveAll(false, &err), QStringLiteral("Save All saves every modified window"), err);
+            st.check(WaveformWindow::saveAll(false, &err), QStringLiteral("Save All saves every modified window"), err);
             SimDocument countDisk, gatesDisk;
             st.check(!win.hasUnsavedChanges() && !gatesWin->hasUnsavedChanges() &&
                          countDisk.loadFile(countPath, &err) && countDisk.pinState(0, countPin) == countNew &&
@@ -1214,17 +1257,17 @@ int runLinSimSelfTest() {
                      QStringLiteral("Save All leaves an unchanged document's file alone"));
 
             // An untitled document cannot be saved without asking for a name.
-            QPointer<MainWindow> untitled = MainWindow::newWindow(&win);
+            QPointer<WaveformWindow> untitled = WaveformWindow::newWindow(&win);
             untitled->document().modified = true;
-            st.check(!MainWindow::saveAll(false, &err) && !err.isEmpty(),
+            st.check(!WaveformWindow::saveAll(false, &err) && !err.isEmpty(),
                      QStringLiteral("Save All without dialogs reports an untitled document"), err);
             untitled->document().modified = false;
 
-            for (const QPointer<MainWindow> &w : {gatesWin, adderWin, untitled}) {
+            for (const QPointer<WaveformWindow> &w : {gatesWin, adderWin, untitled}) {
                 if (w) w->close();
             }
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-            st.check(MainWindow::windows().size() == 1,
+            st.check(WaveformWindow::windows().size() == 1,
                      QStringLiteral("Close the Save All windows"));
         }
     }
@@ -1245,7 +1288,7 @@ int runLinSimSelfTest() {
                 vectors.open(QIODevice::WriteOnly) && vectors.write(
                 "Name timingui; Device f1502plcc44;\nORDER: a,b,y;\nVECTORS:\n0 1 X\n1 1 X\n0 1 X\n") > 0;
             source.close(); vectors.close();
-            MainWindow timedWin;
+            WaveformWindow timedWin;
             timedWin.setCustomLibraryPath(libs.first());
             st.check(written && timedWin.openDocument(vectorsPath, &err),
                      QStringLiteral("Open the timing-simulation UI fixture"), err);
@@ -1313,14 +1356,14 @@ int runLinSimSelfTest() {
                 "a : 4\nb : 5\ny : 16\n", &err) &&
             ProjectAccess::writeFile(vectors,
                 "Name rtlui; Device f1502plcc44; ORDER: P4,P5,P16; VECTORS:\n0 0 L\n0 1 L\n1 0 L\n1 1 H\n", &err);
-        MainWindow rtlWindow;
+        WaveformWindow rtlWindow;
         rtlWindow.setCustomLibraryPath(libs.first());
         QString log;
         const bool simulated = written && rtlWindow.openDocument(vectors, &err) &&
             rtlWindow.runSimulation(true, false, &log);
         st.check(simulated && rtlWindow.document().signalsList.size() == 3 &&
                  rtlWindow.document().signalsList[2].displayLabel() == QStringLiteral("y"),
-                 QStringLiteral("LinSIM compiles %1 and displays original port names").arg(language), err + log);
+                 QStringLiteral("The waveform editor compiles %1 and displays original port names").arg(language), err + log);
         if (simulated) {
             auto *runner = rtlWindow.findChild<TimingSimulationRunner *>();
             QEventLoop loop;
@@ -1333,7 +1376,7 @@ int runLinSimSelfTest() {
             const bool started = rtlWindow.runTimingSimulation(100000, false, &err);
             if (started && runner->isRunning()) { deadline.start(90000); loop.exec(); }
             st.check(started && succeeded && rtlWindow.timedWaveformsActive(),
-                QStringLiteral("LinSIM timing simulation resolves %1 physical-pin vectors").arg(language), err + runner->log());
+                QStringLiteral("Waveform editor timing simulation resolves %1 physical-pin vectors").arg(language), err + runner->log());
             if (runner->isRunning()) runner->cancel();
         }
     }

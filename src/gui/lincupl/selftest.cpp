@@ -8,7 +8,9 @@
 #include "../common/source_tree.h"
 #include "../common/timing_runner.h"
 #include "../common/user_name.h"
-#include "../linsim/TimedWaveformView.h"
+#include "../waveform/TimedWaveformView.h"
+#include "../waveform/WaveformSelfTest.h"
+#include "../waveform/WaveformWindow.h"
 #include "code_editor.h"
 #include "command_line_tools.h"
 #include "compiler_options.h"
@@ -1741,6 +1743,73 @@ bool checkNewProjectTemplates() {
     return ok;
 }
 
+// Run > Waveform Editor, File > Open of a .wo and "Show the waveforms after
+// simulating" open the design's waveforms in a window of the application;
+// the window's Open Design in Editor comes back to the main window.  The
+// design (sim, its .pld) has just been simulated.
+bool checkWaveformEditor(MainWindow &win, const QString &sim, const QString &pld) {
+    bool ok = true;
+    const auto flushDeletes = [] {
+        QApplication::processEvents();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    };
+    const QList<WaveformWindow *> before = WaveformWindow::windows();
+    auto *show = win.findChild<QAction *>(QStringLiteral("ShowWaveforms"));
+    const QString wo = win.designWaveformFile();
+    ok &= check(show && show->shortcut() == QKeySequence(Qt::Key_F12) &&
+                    wo.endsWith(QStringLiteral(".wo"), Qt::CaseInsensitive),
+                "Run > Waveform Editor (F12) takes the design's .wo file", wo);
+    if (!show || wo.isEmpty()) return false;
+    show->trigger();
+    QPointer<WaveformWindow> w = WaveformWindow::windowFor(wo);
+    ok &= check(w && w->isVisible() && WaveformWindow::windows().size() == before.size() + 1 &&
+                    w->document().loadedFromWo && !w->document().vectors.isEmpty(),
+                "Run > Waveform Editor shows the simulated waveforms in a window of the application");
+    if (!w) return false;
+
+    // The open window is reused and takes up the new simulation.
+    w->document().header.name = QStringLiteral("stale");
+    win.simulatorOptions().showWaveformsAfterSimulating = true;
+    win.openFile(sim, true);
+    win.startSimulate(false);
+    const bool simulated = win.waitForActiveProcess(15000) && win.lastRunSucceeded();
+    QApplication::processEvents();
+    win.simulatorOptions().showWaveformsAfterSimulating = false;
+    ok &= check(simulated && WaveformWindow::windowFor(wo) == w &&
+                    WaveformWindow::windows().size() == before.size() + 1 &&
+                    w->document().header.name != QStringLiteral("stale"),
+                "Show the waveforms after simulating reloads the open waveform window",
+                win.buildLogText().right(200));
+
+    // Open Design in Editor shows the design in the main window.
+    win.openFile(sim, true);
+    auto *toEditor = w->findChild<QAction *>(QStringLiteral("OpenDesignInEditor"));
+    if (toEditor) toEditor->trigger();
+    QApplication::processEvents();
+    const CodeEditor *current = win.currentEditor();
+    ok &= check(toEditor && current &&
+                    QFileInfo(current->filePath()).canonicalFilePath() == QFileInfo(pld).canonicalFilePath(),
+                "Open Design in Editor shows the design in the main window",
+                current ? current->filePath() : QString());
+
+    // File > Open of a .wo shows it in the waveform editor, not in a tab.
+    w->close();
+    flushDeletes();
+    ok &= check(!w && win.openFile(wo, true) && WaveformWindow::windowFor(wo) && !win.editorForPath(wo),
+                "Opening a .wo file shows it in the waveform editor");
+    QString error;
+    ok &= check(win.openWaveforms(sim, &error) && WaveformWindow::windowFor(sim) &&
+                    WaveformWindow::windowFor(sim)->document().filePath ==
+                        QFileInfo(sim).absoluteFilePath(),
+                "File > Open Waveforms opens a .si file in the waveform editor", error);
+    for (WaveformWindow *open : WaveformWindow::windows()) {
+        if (!before.contains(open)) open->close();
+    }
+    flushDeletes();
+    ok &= check(WaveformWindow::windows() == before, "Closed waveform windows leave the application");
+    return ok;
+}
+
 int run() {
     bool allOk = true;
 
@@ -2025,7 +2094,7 @@ int run() {
     win.compilerOptions() = CompilerOptions{};
     win.compilerOptions().pla = true; // Exercise .pla output tab too
     win.simulatorOptions() = SimulatorOptions{};
-    win.simulatorOptions().autoOpenLinSim = false;
+    win.simulatorOptions().showWaveformsAfterSimulating = false;
     win.show();
     QApplication::processEvents();
 
@@ -2407,6 +2476,7 @@ int run() {
                 }
             }
             allOk &= check(hasSo, "Auto-load generated .so simulation listing tab");
+            allOk &= checkWaveformEditor(win, tempSiPath, tempPldPath);
         }
 
         // 7. Test diagnostic parsing + click-to-line navigation on intentional syntax error
@@ -3238,6 +3308,10 @@ int run() {
     allOk &= checkHelp();
     allOk &= checkAboutThirdParty();
 
+    // The checks of the waveform editor itself (src/gui/waveform), with
+    // settings of their own.
+    allOk &= check(runWaveformSelfTest() == 0, "Waveform editor self-test passes");
+
     if (allOk) {
         std::fprintf(stdout, "=== lincupl --self-test PASSED ===\n");
         return 0;
@@ -3343,16 +3417,16 @@ int runSandboxWorkflow(const QString &folder, bool restoreOnly) {
     if (!check(!outside.open(QIODevice::ReadOnly),
                "Timing helpers do not broaden the application's folder access")) return 1;
 
-    QProcess simulator;
-    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    if (!check(ProjectAccess::prepareChild(environment, &error), "Transfer folder grants to LinSIM", error)) return 1;
-    simulator.setProcessEnvironment(environment);
-    simulator.setProcessChannelMode(QProcess::MergedChannels);
-    simulator.start(ToolPaths::findExecutable(QStringLiteral("linsim")),
-        {QStringLiteral("--sandbox-workflow"), directory.filePath(QStringLiteral("workflow.si"))});
-    if (!check(simulator.waitForFinished(60000) && simulator.exitStatus() == QProcess::NormalExit &&
-               simulator.exitCode() == 0,
-               "LinSIM compiles, simulates and exports the waveform", QString::fromUtf8(simulator.readAll()))) return 1;
+    {
+        // The waveform editor runs in the application, with its grants.
+        WaveformWindow waveforms;
+        QString log;
+        const QString vectors = directory.filePath(QStringLiteral("workflow.si"));
+        const bool exported = waveforms.openDocument(vectors, &error) &&
+            waveforms.runSimulation(true, false, &log) &&
+            waveforms.waveformEditor()->exportPng(directory.filePath(QStringLiteral("workflow.png")), &error);
+        if (!check(exported, "The waveform editor compiles, simulates and exports the waveform", log + error)) return 1;
+    }
 
     return 0;
 }
@@ -3372,18 +3446,13 @@ int runSandboxFileWorkflow(const QString &file) {
     if (!check(window.saveCurrentTab(), "Save the selected file atomically")) return 1;
     if (!check(!neighbor.open(QIODevice::ReadOnly), "Atomic saving preserves the file-only scope")) return 1;
 
-    QProcess simulator;
-    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    if (!ProjectAccess::prepareChild(environment, &error)) return 1;
-    simulator.setProcessEnvironment(environment);
-    simulator.setProcessChannelMode(QProcess::MergedChannels);
-    simulator.start(ToolPaths::findExecutable(QStringLiteral("linsim")),
-        {QStringLiteral("--sandbox-file-workflow"), file});
-    const bool finished = simulator.waitForFinished(60000);
-    if (!check(finished && simulator.exitStatus() == QProcess::NormalExit && simulator.exitCode() == 0,
-               "LinSIM saves the selected file without gaining sibling access",
-               QStringLiteral("exit=%1 status=%2 finished=%3: %4").arg(simulator.exitCode())
-                   .arg(simulator.exitStatus()).arg(finished).arg(QString::fromUtf8(simulator.readAll())))) return 1;
+    {
+        WaveformWindow waveforms;
+        const bool saved = waveforms.openDocument(file, &error) && waveforms.saveDocument(&error);
+        if (!check(saved && !ProjectAccess::ensureDirectory(folder, nullptr, nullptr, false) &&
+                   !neighbor.open(QIODevice::ReadOnly),
+                   "The waveform editor saves the selected file without gaining sibling access", error)) return 1;
+    }
     return 0;
 }
 }

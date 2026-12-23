@@ -1,12 +1,14 @@
 #pragma once
 
-#include "Dialogs.h"
+#include "WaveformDialogs.h"
 #include "SimDocument.h"
 #include "WaveformView.h"
 #include "../common/vcd_document.h"
 #include "../lincupl/device_library.h"
 
 #include <QMainWindow>
+
+#include <functional>
 
 class QAction;
 class CuplHighlighter;
@@ -18,6 +20,7 @@ class QListWidget;
 class QMenu;
 class QPlainTextEdit;
 class QScreen;
+class QSettings;
 class QSplitter;
 class QStackedWidget;
 class QTabWidget;
@@ -26,23 +29,46 @@ class TimingWidget;
 class TimedWaveformView;
 class TimingSimulationRunner;
 
-class MainWindow : public QMainWindow {
+// The waveform editor of LinCUPL: the test vectors of a .si file, the
+// simulated outputs of a .wo file or a timed .vcd recording, with the
+// simulation listing, the source and the timing report.  Each document has a
+// top-level window of its own, with its own menus.
+class WaveformWindow : public QMainWindow {
     Q_OBJECT
 
 public:
-    explicit MainWindow(QWidget *parent = nullptr);
-    ~MainWindow() override;
+    // What the windows ask of the rest of the application: to show a design
+    // in the editor (empty: just show the editor) and the About box.
+    struct Hooks {
+        std::function<void(const QString &design)> openInEditor;
+        std::function<void(QWidget *parent)> showAbout;
+    };
+    static void setHooks(const Hooks &hooks);
+
+    // Copies the settings of the former program linsim into the
+    // application's settings, once, where the application has none of its
+    // own; the old settings are left as they are.  Returns how many values
+    // were copied.
+    static int importLinSimSettings();
+    // The same from the given settings (the self-test's own).
+    static int importLinSimSettings(QSettings &old);
+    // The window that shows path (its .si/.wo document, or its .vcd
+    // recording), or nullptr.
+    static WaveformWindow *windowFor(const QString &path);
+
+    explicit WaveformWindow(QWidget *parent = nullptr);
+    ~WaveformWindow() override;
 
     // Every document has its own top-level window.  windows() lists them in
     // the order they were opened; newWindow() shows a new one that deletes
     // itself when closed, placed next to placeNear.
-    static QList<MainWindow *> windows();
-    static MainWindow *newWindow(MainWindow *placeNear = nullptr);
+    static QList<WaveformWindow *> windows();
+    static WaveformWindow *newWindow(WaveformWindow *placeNear = nullptr);
     // Opens path in the window that already shows it, in origin when that
     // holds no document, or else in a new window.  Returns the window, or
     // nullptr when the file cannot be read.
-    static MainWindow *openInWindow(const QString &path, MainWindow *origin, QString *errorOut = nullptr);
-    // Window > Cascade / Tile: arranges the visible LinSim windows on the
+    static WaveformWindow *openInWindow(const QString &path, WaveformWindow *origin, QString *errorOut = nullptr);
+    // Window > Cascade / Tile: arranges the visible waveform windows on the
     // available area of screen.  Not offered where the platform does not let
     // applications place windows (Wayland).
     static void arrangeWindows(bool tile, QScreen *screen);
@@ -95,7 +121,7 @@ public:
     static QString findCliBinary(const QString &name);
     static QStringList discoverLibraryCandidates();
     // The library chosen in Simulator Library & Options if it no longer
-    // exists (LinSim then uses the default library), else empty.
+    // exists (the window then uses the default library), else empty.
     QString missingLibrary() const;
     QString resolveActiveLibrary() const;
     void setCustomLibraryPath(const QString &libPath) { customLibraryPath_ = libPath; }
@@ -169,7 +195,7 @@ private:
     void onSetLibraryDialog();
     void onAssignSimulatorResults();
     void onApplySiSourceEdits();
-    void onLaunchLinCupl();
+    void onOpenDesignInEditor();
     void onShowQuickReference();
     void onAbout();
 

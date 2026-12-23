@@ -1,4 +1,4 @@
-#include "Dialogs.h"
+#include "WaveformDialogs.h"
 
 #include <QCheckBox>
 #include <QColorDialog>

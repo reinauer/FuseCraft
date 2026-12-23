@@ -162,7 +162,7 @@ private:
     QCheckBox *pldNameCheck_ = nullptr;
 };
 
-// Non-modal Find box of a LinSim window (Edit -> Find...).  The window does
+// Non-modal Find box of a waveform window (Edit -> Find...).  The window does
 // the searching: in the waveform editor it looks for a signal name, a vector
 // number or a vector comment / $MSG text; in the .SO and .SI tabs it looks
 // for text in the editor.

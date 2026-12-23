@@ -1,7 +1,7 @@
-#include "MainWindow.h"
+#include "WaveformWindow.h"
 #include "../common/project_access.h"
 #include "../common/user_name.h"
-#include "Dialogs.h"
+#include "WaveformDialogs.h"
 #include "TimedWaveformView.h"
 #include "../common/action_icons.h"
 #include "../common/about_dialog.h"
@@ -58,7 +58,7 @@
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
-#ifdef LINSIM_HAS_PRINTSUPPORT
+#ifdef LINCUPL_HAS_PRINTSUPPORT
 #include <QPrintDialog>
 #include <QPrinter>
 #endif
@@ -74,19 +74,29 @@ QString companionDesign(const QString &base) {
 }
 
 
-// All LinSim windows of the process, in the order they were created.
-QList<MainWindow *> &windowRegistry() {
-    static QList<MainWindow *> registry;
+// All waveform windows of the process, in the order they were created.
+QList<WaveformWindow *> &windowRegistry() {
+    static QList<WaveformWindow *> registry;
     return registry;
+}
+
+// The settings of the waveform windows, in the application's settings.
+// Before LinCUPL took the waveform editor in, it was the program linsim,
+// whose settings importLinSimSettings() copies here.
+const QString kSettingsGroup = QStringLiteral("waveformEditor");
+
+WaveformWindow::Hooks &hooks() {
+    static WaveformWindow::Hooks installed;
+    return installed;
 }
 
 } // namespace
 
-MainWindow::MainWindow(QWidget *parent)
+WaveformWindow::WaveformWindow(QWidget *parent)
     : QMainWindow(parent), doc_(SimDocument::createDefaultNew()) {
     doc_.header.designer = defaultDesignerName();
     windowRegistry().append(this);
-    setWindowTitle(QStringLiteral("LinSIM — Logic simulation"));
+    setWindowTitle(QStringLiteral("Waveform Editor — %1").arg(QCoreApplication::applicationName()));
     resize(1240, 780);
 
     setupUi();
@@ -136,16 +146,16 @@ MainWindow::MainWindow(QWidget *parent)
     refreshWindowTitle();
 }
 
-MainWindow::~MainWindow() {
+WaveformWindow::~WaveformWindow() {
     windowRegistry().removeAll(this);
 }
 
-QList<MainWindow *> MainWindow::windows() {
+QList<WaveformWindow *> WaveformWindow::windows() {
     return windowRegistry();
 }
 
-MainWindow *MainWindow::newWindow(MainWindow *placeNear) {
-    auto *win = new MainWindow;
+WaveformWindow *WaveformWindow::newWindow(WaveformWindow *placeNear) {
+    auto *win = new WaveformWindow;
     win->setAttribute(Qt::WA_DeleteOnClose);
     if (placeNear && placeNear->isVisible() && canArrangeWindows()) {
         // Down and to the right of the window it was opened from, kept on
@@ -160,11 +170,11 @@ MainWindow *MainWindow::newWindow(MainWindow *placeNear) {
     return win;
 }
 
-MainWindow *MainWindow::openInWindow(const QString &path, MainWindow *origin, QString *errorOut) {
+WaveformWindow *WaveformWindow::openInWindow(const QString &path, WaveformWindow *origin, QString *errorOut) {
     if (!ProjectAccess::ensureFile(path, origin, errorOut)) return nullptr;
     const QString canonical = QFileInfo(path).canonicalFilePath();
     const bool timed = path.endsWith(QStringLiteral(".vcd"), Qt::CaseInsensitive);
-    for (MainWindow *w : windows()) {
+    for (WaveformWindow *w : windows()) {
         const QString current = timed ? w->timedDocument_.filePath : w->doc_.filePath;
         if (!canonical.isEmpty() && !current.isEmpty() && QFileInfo(current).canonicalFilePath() == canonical) {
             w->setWaveformMode(timed);
@@ -179,7 +189,7 @@ MainWindow *MainWindow::openInWindow(const QString &path, MainWindow *origin, QS
     if (timed) {
         VcdDocument loaded;
         if (!loaded.loadFile(path, errorOut)) return nullptr;
-        MainWindow *target = origin ? origin : newWindow();
+        WaveformWindow *target = origin ? origin : newWindow();
         target->adoptTimedDocument(std::move(loaded));
         target->raise();
         target->activateWindow();
@@ -190,21 +200,21 @@ MainWindow *MainWindow::openInWindow(const QString &path, MainWindow *origin, QS
     if (!loaded.loadFile(path, errorOut)) {
         return nullptr;
     }
-    MainWindow *target = (origin && origin->isUntouched()) ? origin : newWindow(origin);
+    WaveformWindow *target = (origin && origin->isUntouched()) ? origin : newWindow(origin);
     target->adoptDocument(std::move(loaded));
     target->raise();
     target->activateWindow();
     return target;
 }
 
-bool MainWindow::canArrangeWindows() {
+bool WaveformWindow::canArrangeWindows() {
     return !QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
 }
 
-void MainWindow::arrangeWindows(bool tile, QScreen *screen) {
+void WaveformWindow::arrangeWindows(bool tile, QScreen *screen) {
     if (!screen) return;
-    QList<MainWindow *> wins;
-    for (MainWindow *w : windows()) {
+    QList<WaveformWindow *> wins;
+    for (WaveformWindow *w : windows()) {
         if (w->isVisible()) wins.append(w);
     }
     if (wins.isEmpty()) return;
@@ -213,7 +223,7 @@ void MainWindow::arrangeWindows(bool tile, QScreen *screen) {
     // Places a window so that its frame fills frameRect.  A window that
     // cannot become that small (its minimum size) is moved back into the
     // available area instead of reaching past its right or bottom edge.
-    auto place = [area](MainWindow *w, const QRect &frameRect) {
+    auto place = [area](WaveformWindow *w, const QRect &frameRect) {
         if (w->isMinimized() || w->isMaximized() || w->isFullScreen()) w->showNormal();
         const QRect frame = w->frameGeometry();
         const QRect inner = w->geometry();
@@ -243,7 +253,7 @@ void MainWindow::arrangeWindows(bool tile, QScreen *screen) {
     } else {
         // Each window a title bar lower and to the right of the previous one;
         // the active window ends up in front.
-        if (auto *active = qobject_cast<MainWindow *>(QApplication::activeWindow());
+        if (auto *active = qobject_cast<WaveformWindow *>(QApplication::activeWindow());
             active && wins.removeOne(active)) {
             wins.append(active);
         }
@@ -261,14 +271,14 @@ void MainWindow::arrangeWindows(bool tile, QScreen *screen) {
     }
 }
 
-bool MainWindow::saveAll(bool interactive, QString *errorOut) {
+bool WaveformWindow::saveAll(bool interactive, QString *errorOut) {
     bool allSaved = true;
     int saved = 0;
     QStringList errors;
     // Save dialogs run event loops, so hold the windows by QPointer.
-    QList<QPointer<MainWindow>> wins;
-    for (MainWindow *w : windows()) wins.append(w);
-    for (const QPointer<MainWindow> &w : wins) {
+    QList<QPointer<WaveformWindow>> wins;
+    for (WaveformWindow *w : windows()) wins.append(w);
+    for (const QPointer<WaveformWindow> &w : wins) {
         if (!w || !w->hasUnsavedChanges()) continue;
         bool ok = false;
         if (interactive) {
@@ -292,25 +302,25 @@ bool MainWindow::saveAll(bool interactive, QString *errorOut) {
     }
     if (errorOut) *errorOut = errors.join(QLatin1Char('\n'));
     if (interactive) {
-        if (auto *active = qobject_cast<MainWindow *>(QApplication::activeWindow())) {
+        if (auto *active = qobject_cast<WaveformWindow *>(QApplication::activeWindow())) {
             active->statusBar()->showMessage(QStringLiteral("Saved %1 document(s)").arg(saved), 3000);
         }
     }
     return allSaved;
 }
 
-bool MainWindow::isUntouched() const {
+bool WaveformWindow::isUntouched() const {
     return doc_.filePath.isEmpty() && timedDocument_.filePath.isEmpty() &&
            !doc_.modified && !siEditorDirty_ && undoStack_.isEmpty();
 }
 
-QString MainWindow::documentDisplayName() const {
+QString WaveformWindow::documentDisplayName() const {
     if (timedWaveformsActive()) return QFileInfo(timedDocument_.filePath).fileName();
     if (!doc_.filePath.isEmpty()) return QFileInfo(doc_.filePath).fileName();
     return doc_.header.name.isEmpty() ? QStringLiteral("Untitled") : doc_.header.name;
 }
 
-QString MainWindow::findCliBinary(const QString &toolName) {
+QString WaveformWindow::findCliBinary(const QString &toolName) {
 #ifdef Q_OS_WIN
     const QString name = toolName + QStringLiteral(".exe");
 #else
@@ -343,7 +353,7 @@ QString MainWindow::findCliBinary(const QString &toolName) {
     return QStandardPaths::findExecutable(name);
 }
 
-QStringList MainWindow::discoverLibraryCandidates() {
+QStringList WaveformWindow::discoverLibraryCandidates() {
     QStringList dirs;
     const QString envShare = qEnvironmentVariable("LINCUPL_SHARE");
     if (!envShare.isEmpty()) dirs.append(envShare);
@@ -378,7 +388,7 @@ QStringList MainWindow::discoverLibraryCandidates() {
     return out;
 }
 
-QString MainWindow::resolveActiveLibrary() const {
+QString WaveformWindow::resolveActiveLibrary() const {
     // "default" or empty: the library that comes with LinCUPL; a chosen
     // library that is missing falls back to it too (see missingLibrary()).
     if (!LibrarySetting::isDefault(customLibraryPath_) && QFileInfo(customLibraryPath_.trimmed()).isFile()) {
@@ -388,7 +398,7 @@ QString MainWindow::resolveActiveLibrary() const {
     return cands.isEmpty() ? QString() : cands.first();
 }
 
-void MainWindow::setupUi() {
+void WaveformWindow::setupUi() {
     auto *workspace = new QWidget(this);
     auto *layout = new QVBoxLayout(workspace);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -535,7 +545,7 @@ void MainWindow::setupUi() {
             setRunStatus(QStringLiteral("Edited"));
         }
     });
-    connect(applySiBtn, &QPushButton::clicked, this, &MainWindow::onApplySiSourceEdits);
+    connect(applySiBtn, &QPushButton::clicked, this, &WaveformWindow::onApplySiSourceEdits);
     connect(syncFromWaveBtn, &QPushButton::clicked, this, [this]() {
         siEditorDirty_ = false;
         refreshCompanionTabs();
@@ -549,7 +559,7 @@ void MainWindow::setupUi() {
         }
         if (centralTabs_->widget(idx) == siPage_) setWaveformMode(false);
     });
-    connect(centralTabs_, &QTabWidget::currentChanged, this, &MainWindow::updateFindScope);
+    connect(centralTabs_, &QTabWidget::currentChanged, this, &WaveformWindow::updateFindScope);
 
     // Bottom Dock: Simulator Console & Clickable Diagnostics
     simConsoleDock_ = new QDockWidget(QStringLiteral("Simulation output"), this);
@@ -598,7 +608,7 @@ void MainWindow::setupUi() {
 
     // Connect WaveformEditor signals
     connect(waveformEditor_, &WaveformEditorWidget::aboutToModifyDocument,
-            this, &MainWindow::pushUndoSnapshot);
+            this, &WaveformWindow::pushUndoSnapshot);
     connect(waveformEditor_, &WaveformEditorWidget::documentModified, this, [this]() {
         if (!siEditorDirty_) {
             syncingSiEditor_ = true;
@@ -611,25 +621,25 @@ void MainWindow::setupUi() {
     connect(waveformEditor_, &WaveformEditorWidget::cursorChanged,
             cursorStatusLabel_, &QLabel::setText);
     connect(waveformEditor_, &WaveformEditorWidget::signalSelectionChanged,
-            this, &MainWindow::refreshSignalDefinitionPane);
+            this, &WaveformWindow::refreshSignalDefinitionPane);
 
     connect(waveformEditor_, &WaveformEditorWidget::requestAddSignal,
-            this, &MainWindow::onAddSignal);
+            this, &WaveformWindow::onAddSignal);
     connect(waveformEditor_, &WaveformEditorWidget::requestRenameSignal,
-            this, &MainWindow::onRenameSignal);
+            this, &WaveformWindow::onRenameSignal);
     connect(waveformEditor_, &WaveformEditorWidget::requestDeleteSignal,
-            this, &MainWindow::onDeleteSignal);
+            this, &WaveformWindow::onDeleteSignal);
     connect(waveformEditor_, &WaveformEditorWidget::requestMoveSignal,
-            this, &MainWindow::onMoveSignal);
+            this, &WaveformWindow::onMoveSignal);
     connect(waveformEditor_, &WaveformEditorWidget::requestSetBusValue,
-            this, &MainWindow::onSetBusValue);
+            this, &WaveformWindow::onSetBusValue);
     connect(waveformEditor_, &WaveformEditorWidget::requestAddVectorDialog,
-            this, &MainWindow::onAddVectorsDialog);
+            this, &WaveformWindow::onAddVectorsDialog);
     connect(waveformEditor_, &WaveformEditorWidget::requestEditVectorAnnotation,
-            this, &MainWindow::onEditVectorAnnotation);
+            this, &WaveformWindow::onEditVectorAnnotation);
 }
 
-void MainWindow::setupMenusAndToolbar() {
+void WaveformWindow::setupMenusAndToolbar() {
     auto deleteSelectedVectors = [this]() {
         if (!doc_.vectors.isEmpty()) {
             int v0, v1;
@@ -643,33 +653,34 @@ void MainWindow::setupMenusAndToolbar() {
 
     // 1. File menu
     QMenu *fileMenu = menuBar()->addMenu(QStringLiteral("&File"));
-    QAction *actNew = fileMenu->addAction(lincuplIcon(QStringLiteral("new")), QStringLiteral("&New..."), QKeySequence::New, this, &MainWindow::onFileNew);
+    QAction *actNew = fileMenu->addAction(lincuplIcon(QStringLiteral("new")), QStringLiteral("&New..."), QKeySequence::New, this, &WaveformWindow::onFileNew);
     fileMenu->addAction(QStringLiteral("New &Window"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), this, [this]() {
         newWindow(this);
     });
-    QAction *actOpen = fileMenu->addAction(lincuplIcon(QStringLiteral("open")), QStringLiteral("&Open..."), QKeySequence::Open, this, &MainWindow::onFileOpen);
-    auto *importVcd = fileMenu->addAction(QStringLiteral("Import &VCD Recording..."), this, &MainWindow::onImportVcd);
+    QAction *actOpen = fileMenu->addAction(lincuplIcon(QStringLiteral("open")), QStringLiteral("&Open..."), QKeySequence::Open, this, &WaveformWindow::onFileOpen);
+    auto *importVcd = fileMenu->addAction(QStringLiteral("Import &VCD Recording..."), this, &WaveformWindow::onImportVcd);
     importVcd->setObjectName(QStringLiteral("ImportVcd"));
-    QAction *actSave = fileMenu->addAction(lincuplIcon(QStringLiteral("save")), QStringLiteral("&Save (.SI)"), QKeySequence::Save, this, &MainWindow::onFileSave);
+    QAction *actSave = fileMenu->addAction(lincuplIcon(QStringLiteral("save")), QStringLiteral("&Save (.SI)"), QKeySequence::Save, this, &WaveformWindow::onFileSave);
     vectorActions_.append(actSave);
-    vectorActions_.append(fileMenu->addAction(QStringLiteral("Save &As (.SI)..."), QKeySequence::SaveAs, this, &MainWindow::onFileSaveAs));
+    vectorActions_.append(fileMenu->addAction(QStringLiteral("Save &As (.SI)..."), QKeySequence::SaveAs, this, &WaveformWindow::onFileSaveAs));
     fileMenu->addAction(QStringLiteral("Save A&ll"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_S), this, []() {
         saveAll(true);
     });
     fileMenu->addSeparator();
-    vectorActions_.append(fileMenu->addAction(QStringLiteral("Design &Properties..."), this, &MainWindow::onDesignProperties));
+    vectorActions_.append(fileMenu->addAction(QStringLiteral("Design &Properties..."), this, &WaveformWindow::onDesignProperties));
     fileMenu->addSeparator();
-    fileMenu->addAction(QStringLiteral("Export Waveform &PNG..."), this, &MainWindow::onExportPng);
-    fileMenu->addAction(QStringLiteral("Export Waveform P&DF..."), this, &MainWindow::onExportPdf);
-    fileMenu->addAction(lincuplIcon(QStringLiteral("print")), QStringLiteral("&Print..."), QKeySequence::Print, this, &MainWindow::onPrint);
+    fileMenu->addAction(QStringLiteral("Export Waveform &PNG..."), this, &WaveformWindow::onExportPng);
+    fileMenu->addAction(QStringLiteral("Export Waveform P&DF..."), this, &WaveformWindow::onExportPdf);
+    fileMenu->addAction(lincuplIcon(QStringLiteral("print")), QStringLiteral("&Print..."), QKeySequence::Print, this, &WaveformWindow::onPrint);
     // Print and PDF export in colour, or in black and white when unchecked.
     actPrintColors_ = fileMenu->addAction(QStringLiteral("Print &Colors"));
     actPrintColors_->setCheckable(true);
     actPrintColors_->setChecked(true);
-    connect(actPrintColors_, &QAction::toggled, this, &MainWindow::settingsChanged);
+    connect(actPrintColors_, &QAction::toggled, this, &WaveformWindow::settingsChanged);
     fileMenu->addSeparator();
     fileMenu->addAction(QStringLiteral("&Close Window"), QKeySequence::Close, this, &QWidget::close);
-    // Exit closes every LinSim window, each asking to save its changes.
+    // Exit closes every window of the application, each asking to save
+    // its changes.
     QAction *actExit = fileMenu->addAction(QStringLiteral("E&xit"), QKeySequence::Quit, this, []() {
         QApplication::closeAllWindows();
     });
@@ -677,8 +688,8 @@ void MainWindow::setupMenusAndToolbar() {
 
     // 2. Edit menu
     QMenu *editMenu = menuBar()->addMenu(QStringLiteral("&Edit"));
-    actUndo_ = editMenu->addAction(QStringLiteral("&Undo"), QKeySequence::Undo, this, &MainWindow::undo);
-    actRedo_ = editMenu->addAction(QStringLiteral("&Redo"), QKeySequence::Redo, this, &MainWindow::redo);
+    actUndo_ = editMenu->addAction(QStringLiteral("&Undo"), QKeySequence::Undo, this, &WaveformWindow::undo);
+    actRedo_ = editMenu->addAction(QStringLiteral("&Redo"), QKeySequence::Redo, this, &WaveformWindow::redo);
     actUndo_->setEnabled(false);
     actRedo_->setEnabled(false);
     editMenu->addSeparator();
@@ -686,12 +697,12 @@ void MainWindow::setupMenusAndToolbar() {
         copySelectedVectors();
         deleteSelectedVectors();
     });
-    editMenu->addAction(lincuplIcon(QStringLiteral("copy")), QStringLiteral("&Copy Vectors"), QKeySequence::Copy, this, &MainWindow::copySelectedVectors);
-    editMenu->addAction(lincuplIcon(QStringLiteral("paste")), QStringLiteral("&Paste Vectors"), QKeySequence::Paste, this, &MainWindow::pasteVectors);
+    editMenu->addAction(lincuplIcon(QStringLiteral("copy")), QStringLiteral("&Copy Vectors"), QKeySequence::Copy, this, &WaveformWindow::copySelectedVectors);
+    editMenu->addAction(lincuplIcon(QStringLiteral("paste")), QStringLiteral("&Paste Vectors"), QKeySequence::Paste, this, &WaveformWindow::pasteVectors);
     editMenu->addAction(QStringLiteral("Select &All"), QKeySequence::SelectAll, waveformEditor_, &WaveformEditorWidget::selectAll);
     vectorActions_.append(editMenu->actions());
     editMenu->addSeparator();
-    editMenu->addAction(lincuplIcon(QStringLiteral("find")), QStringLiteral("&Find..."), QKeySequence::Find, this, &MainWindow::onFind);
+    editMenu->addAction(lincuplIcon(QStringLiteral("find")), QStringLiteral("&Find..."), QKeySequence::Find, this, &WaveformWindow::onFind);
     // The platform's Find Next / Find Previous keys, and F3 / Shift+F3 everywhere.
     auto withKey = [](QKeySequence::StandardKey standard, const QKeySequence &extra) {
         QList<QKeySequence> keys = QKeySequence::keyBindings(standard);
@@ -733,7 +744,7 @@ void MainWindow::setupMenusAndToolbar() {
         settingsChanged();
     });
 
-    vectorActions_.append(viewMenu->addAction(QStringLiteral("Grid Si&ze..."), this, &MainWindow::onGridSizeDialog));
+    vectorActions_.append(viewMenu->addAction(QStringLiteral("Grid Si&ze..."), this, &WaveformWindow::onGridSizeDialog));
 
     actWideSignals_ = viewMenu->addAction(QStringLiteral("&Wide Signals"));
     vectorActions_.append(actWideSignals_);
@@ -754,7 +765,7 @@ void MainWindow::setupMenusAndToolbar() {
     });
 
     viewMenu->addSeparator();
-    vectorActions_.append(viewMenu->addAction(QStringLiteral("Waveform &Colors..."), this, &MainWindow::onColorsDialog));
+    vectorActions_.append(viewMenu->addAction(QStringLiteral("Waveform &Colors..."), this, &WaveformWindow::onColorsDialog));
     actFollowAppearance_ = viewMenu->addAction(QStringLiteral("Use Application Colors"));
     actFollowAppearance_->setCheckable(true);
     connect(actFollowAppearance_, &QAction::toggled, this, [this](bool enabled) {
@@ -766,7 +777,7 @@ void MainWindow::setupMenusAndToolbar() {
 
     // 4. Signal menu (WinSim.cnt: Add/Delete/Rename Signal, Bus Members, Set Bus, Add/Insert/Delete Vector, Message)
     QMenu *sigMenu = menuBar()->addMenu(QStringLiteral("&Signal"));
-    QAction *actAddSig = sigMenu->addAction(lincuplIcon(QStringLiteral("add-signal")), QStringLiteral("&Add Signal / Bus..."), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), this, &MainWindow::onAddSignal);
+    QAction *actAddSig = sigMenu->addAction(lincuplIcon(QStringLiteral("add-signal")), QStringLiteral("&Add Signal / Bus..."), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), this, &WaveformWindow::onAddSignal);
     sigMenu->addAction(QStringLiteral("&Rename Signal..."), this, [this]() {
         onRenameSignal(waveformEditor_->selectedSignalIndex());
     });
@@ -802,7 +813,7 @@ void MainWindow::setupMenusAndToolbar() {
     });
 
     sigMenu->addSeparator();
-    QAction *actAddVec = sigMenu->addAction(lincuplIcon(QStringLiteral("add-vector")), QStringLiteral("Add &Vectors..."), QKeySequence(Qt::CTRL | Qt::Key_I), this, &MainWindow::onAddVectorsDialog);
+    QAction *actAddVec = sigMenu->addAction(lincuplIcon(QStringLiteral("add-vector")), QStringLiteral("Add &Vectors..."), QKeySequence(Qt::CTRL | Qt::Key_I), this, &WaveformWindow::onAddVectorsDialog);
     sigMenu->addAction(QStringLiteral("D&uplicate Current Vector"), QKeySequence(Qt::CTRL | Qt::Key_D), this, [this]() {
         if (!doc_.vectors.isEmpty()) {
             pushUndoSnapshot(QStringLiteral("Duplicate Vector"));
@@ -848,7 +859,7 @@ void MainWindow::setupMenusAndToolbar() {
         runSimulation(true, true);
     });
     actTimingSimulate_ = simMenu->addAction(lincuplIcon(QStringLiteral("simulate")), QStringLiteral("Run &Timing Simulation..."),
-        QKeySequence(Qt::CTRL | Qt::Key_F9), this, &MainWindow::onRunTimingSimulation);
+        QKeySequence(Qt::CTRL | Qt::Key_F9), this, &WaveformWindow::onRunTimingSimulation);
     actTimingSimulate_->setObjectName(QStringLiteral("RunTimingSimulation"));
     actCancelTiming_ = simMenu->addAction(QStringLiteral("Cancel Timing Simulation"), this, [this] {
         if (timingRunner_) timingRunner_->cancel();
@@ -856,7 +867,7 @@ void MainWindow::setupMenusAndToolbar() {
     actCancelTiming_->setObjectName(QStringLiteral("CancelTimingSimulation"));
     actCancelTiming_->setEnabled(false);
     simMenu->addSeparator();
-    vectorActions_.append(simMenu->addAction(QStringLiteral("&Assign Simulator Results"), this, &MainWindow::onAssignSimulatorResults));
+    vectorActions_.append(simMenu->addAction(QStringLiteral("&Assign Simulator Results"), this, &WaveformWindow::onAssignSimulatorResults));
     simMenu->addSeparator();
 
     actSimulateJedec_ = simMenu->addAction(QStringLiteral("Simulate JEDEC &Fuse Map (-f)"));
@@ -885,7 +896,7 @@ void MainWindow::setupMenusAndToolbar() {
     });
 
     simMenu->addSeparator();
-    simMenu->addAction(QStringLiteral("Set &Library..."), this, &MainWindow::onSetLibraryDialog);
+    simMenu->addAction(QStringLiteral("Set &Library..."), this, &WaveformWindow::onSetLibraryDialog);
 
     // 6. Window menu
     QMenu *winMenu = menuBar()->addMenu(QStringLiteral("&Window"));
@@ -917,20 +928,23 @@ void MainWindow::setupMenusAndToolbar() {
     });
     actCascade->setVisible(canArrangeWindows());
     actTile->setVisible(canArrangeWindows());
-    // The open LinSim windows are listed between these separators; see
+    // The open waveform windows are listed between these separators; see
     // rebuildWindowList().
     winMenu->addSeparator();
     windowListEnd_ = winMenu->addSeparator();
-    QAction *actRetCupl = winMenu->addAction(lincuplIcon(QStringLiteral("app-lincupl")), QStringLiteral("Open in &LinCUPL"), this, &MainWindow::onLaunchLinCupl);
+    QAction *actRetCupl = winMenu->addAction(lincuplIcon(QStringLiteral("app-lincupl")), QStringLiteral("Open Design in &Editor"), this, &WaveformWindow::onOpenDesignInEditor);
+    actRetCupl->setObjectName(QStringLiteral("OpenDesignInEditor"));
     windowMenu_ = winMenu;
-    connect(winMenu, &QMenu::aboutToShow, this, &MainWindow::rebuildWindowList);
+    connect(winMenu, &QMenu::aboutToShow, this, &WaveformWindow::rebuildWindowList);
 
     // 7. Help menu
     QMenu *helpMenu = menuBar()->addMenu(QStringLiteral("&Help"));
     Help::addHelpMenuActions(helpMenu, Help::Context::Simulator);
     helpMenu->addSeparator();
-    helpMenu->addAction(QStringLiteral("&Waveform States && Shortcuts..."), this, &MainWindow::onShowQuickReference);
-    helpMenu->addAction(QStringLiteral("&About LinSim..."), this, &MainWindow::onAbout);
+    helpMenu->addAction(QStringLiteral("&Waveform States && Shortcuts..."), this, &WaveformWindow::onShowQuickReference);
+    auto *about = helpMenu->addAction(QStringLiteral("&About %1...").arg(QCoreApplication::applicationName()),
+                                      this, &WaveformWindow::onAbout);
+    about->setMenuRole(QAction::AboutRole);
 
     auto *tb = addToolBar(QStringLiteral("Workspace"));
     tb->setObjectName(QStringLiteral("WorkspaceToolbar"));
@@ -940,7 +954,7 @@ void MainWindow::setupMenusAndToolbar() {
     actNew->setIconText(QStringLiteral("New"));
     actOpen->setIconText(QStringLiteral("Open"));
     actSave->setIconText(QStringLiteral("Save"));
-    actRetCupl->setIconText(QStringLiteral("Open in LinCUPL"));
+    actRetCupl->setIconText(QStringLiteral("Design"));
     actSimulate_->setIconText(QStringLiteral("Simulate"));
     actCompileSimulate_->setIconText(QStringLiteral("Build + Simulate"));
     for (QAction *a : {actNew, actOpen, actSave}) tb->addAction(a);
@@ -994,11 +1008,12 @@ void MainWindow::setupMenusAndToolbar() {
     }
 }
 
-void MainWindow::loadSettings() {
+void WaveformWindow::loadSettings() {
     loadSharedSettings();
 
     loadingSettings_ = true;
     QSettings s;
+    s.beginGroup(kSettingsGroup);
     waveformEditor_->setCellWidth(s.value(QStringLiteral("View/cellWidth"), 36).toInt());
     bool wide = s.value(QStringLiteral("View/wideSignals"), false).toBool();
     actWideSignals_->setChecked(wide);
@@ -1008,9 +1023,10 @@ void MainWindow::loadSettings() {
     loadingSettings_ = false;
 }
 
-void MainWindow::loadSharedSettings() {
+void WaveformWindow::loadSharedSettings() {
     loadingSettings_ = true;
     QSettings s;
+    s.beginGroup(kSettingsGroup);
     followAppearance_ = s.value(QStringLiteral("View/followAppearance"),
                                 !s.contains(QStringLiteral("Colors/canvasBg"))).toBool();
     {
@@ -1043,7 +1059,7 @@ void MainWindow::loadSharedSettings() {
         QTimer::singleShot(0, this, [this, missing]() {
             auto *box = new QMessageBox(QMessageBox::Warning, QStringLiteral("Device Library Missing"),
                 QStringLiteral("The device library chosen in Simulator Library & Options does not "
-                               "exist:\n\n%1\n\nLinSim uses %2 instead. Choose the library again, "
+                               "exist:\n\n%1\n\nThe waveform editor uses %2 instead. Choose the library again, "
                                "or choose auto-detect to use the default library.")
                     .arg(QDir::toNativeSeparators(missing),
                          resolveActiveLibrary().isEmpty() ? QStringLiteral("no library")
@@ -1056,8 +1072,9 @@ void MainWindow::loadSharedSettings() {
     }
 }
 
-void MainWindow::saveSettings() const {
+void WaveformWindow::saveSettings() const {
     QSettings s;
+    s.beginGroup(kSettingsGroup);
     s.setValue(QStringLiteral("View/followAppearance"), followAppearance_);
     if (!followAppearance_) waveformEditor_->colorTheme().save(s);
     s.setValue(QStringLiteral("View/cellWidth"), waveformEditor_->cellWidth());
@@ -1071,27 +1088,27 @@ void MainWindow::saveSettings() const {
     s.setValue(QStringLiteral("Print/colors"), actPrintColors_->isChecked());
 }
 
-void MainWindow::settingsChanged() {
+void WaveformWindow::settingsChanged() {
     if (loadingSettings_) return;
     saveSettings();
-    for (MainWindow *w : windows()) {
+    for (WaveformWindow *w : windows()) {
         if (w != this) w->loadSharedSettings();
     }
 }
 
-void MainWindow::rebuildWindowList() {
+void WaveformWindow::rebuildWindowList() {
     qDeleteAll(windowListActions_);
     windowListActions_.clear();
-    const QList<MainWindow *> wins = windows();
+    const QList<WaveformWindow *> wins = windows();
     for (int i = 0; i < wins.size(); ++i) {
-        MainWindow *w = wins[i];
+        WaveformWindow *w = wins[i];
         QString name = w->documentDisplayName();
         if (w->doc_.modified || w->siEditorDirty_) name += QStringLiteral(" *");
         name.replace(QLatin1Char('&'), QStringLiteral("&&"));
         auto *a = new QAction(i < 9 ? QStringLiteral("&%1 %2").arg(i + 1).arg(name) : name, windowMenu_);
         a->setCheckable(true);
         a->setChecked(w == this);
-        connect(a, &QAction::triggered, this, [win = QPointer<MainWindow>(w)]() {
+        connect(a, &QAction::triggered, this, [win = QPointer<WaveformWindow>(w)]() {
             if (!win) return;
             if (win->isMinimized()) win->showNormal();
             win->show();
@@ -1103,7 +1120,7 @@ void MainWindow::rebuildWindowList() {
     }
 }
 
-void MainWindow::closeEvent(QCloseEvent *event) {
+void WaveformWindow::closeEvent(QCloseEvent *event) {
     if (timingRunner_ && timingRunner_->isRunning()) {
         closeAfterTiming_ = true;
         timingRunner_->cancel();
@@ -1123,7 +1140,7 @@ void MainWindow::closeEvent(QCloseEvent *event) {
     event->accept();
 }
 
-bool MainWindow::maybeSaveInteractive() {
+bool WaveformWindow::maybeSaveInteractive() {
     if (!doc_.modified && !siEditorDirty_) return true;
     const auto ans = QMessageBox::question(
         this, QStringLiteral("Save Changes"),
@@ -1135,7 +1152,7 @@ bool MainWindow::maybeSaveInteractive() {
     return true;
 }
 
-void MainWindow::pushUndoSnapshot(const QString &description) {
+void WaveformWindow::pushUndoSnapshot(const QString &description) {
     Q_UNUSED(description);
     undoStack_.append(doc_);
     if (undoStack_.size() > 64) {
@@ -1146,7 +1163,7 @@ void MainWindow::pushUndoSnapshot(const QString &description) {
     actRedo_->setEnabled(false);
 }
 
-void MainWindow::undo() {
+void WaveformWindow::undo() {
     if (undoStack_.isEmpty()) return;
     redoStack_.append(doc_);
     doc_ = undoStack_.takeLast();
@@ -1157,7 +1174,7 @@ void MainWindow::undo() {
     actRedo_->setEnabled(true);
 }
 
-void MainWindow::redo() {
+void WaveformWindow::redo() {
     if (redoStack_.isEmpty()) return;
     undoStack_.append(doc_);
     doc_ = redoStack_.takeLast();
@@ -1168,7 +1185,7 @@ void MainWindow::redo() {
     actRedo_->setEnabled(!redoStack_.isEmpty());
 }
 
-void MainWindow::copySelectedVectors() {
+void WaveformWindow::copySelectedVectors() {
     if (doc_.vectors.isEmpty()) return;
     int v0, v1;
     waveformEditor_->selectedVectorRange(v0, v1);
@@ -1186,7 +1203,7 @@ void MainWindow::copySelectedVectors() {
     statusBar()->showMessage(QStringLiteral("Copied %1 vector(s)").arg(vectorClipboard_.size()), 3000);
 }
 
-void MainWindow::pasteVectors() {
+void WaveformWindow::pasteVectors() {
     if (vectorClipboard_.isEmpty()) return;
     pushUndoSnapshot(QStringLiteral("Paste Vectors"));
     int insertAt = doc_.vectors.isEmpty() ? 0 : (waveformEditor_->cursorVector() + 1);
@@ -1222,7 +1239,7 @@ bool findInTextEdit(QPlainTextEdit *ed, const QString &needle, bool caseSensitiv
 
 } // namespace
 
-bool MainWindow::find(const QString &needle, FindDialog::Target target, bool caseSensitive,
+bool WaveformWindow::find(const QString &needle, FindDialog::Target target, bool caseSensitive,
                       bool wholeWords, bool backward) {
     bool found = false;
     QWidget *current = centralTabs_->currentWidget();
@@ -1272,18 +1289,18 @@ bool MainWindow::find(const QString &needle, FindDialog::Target target, bool cas
     return found;
 }
 
-FindDialog *MainWindow::findDialog() {
+FindDialog *WaveformWindow::findDialog() {
     if (!findDialog_) {
         findDialog_ = new FindDialog(this);
         // F3 and the other Find Next keys keep working while the box has focus.
         findDialog_->addActions({actFindNext_, actFindPrev_});
-        connect(findDialog_, &FindDialog::findRequested, this, &MainWindow::findNext);
+        connect(findDialog_, &FindDialog::findRequested, this, &WaveformWindow::findNext);
         updateFindScope();
     }
     return findDialog_;
 }
 
-void MainWindow::updateFindScope() {
+void WaveformWindow::updateFindScope() {
     if (!findDialog_) return;
     const int idx = centralTabs_->currentIndex();
     const bool timed = centralTabs_->currentWidget() == wavePage_ && timedWaveformsActive();
@@ -1291,7 +1308,7 @@ void MainWindow::updateFindScope() {
                           centralTabs_->currentWidget() == wavePage_ && !timed);
 }
 
-void MainWindow::onFind() {
+void WaveformWindow::onFind() {
     QString seed;
     if (centralTabs_->currentWidget() == soListingView_) {
         seed = soListingView_->textCursor().selectedText();
@@ -1302,7 +1319,7 @@ void MainWindow::onFind() {
     findDialog()->focusFind(seed);
 }
 
-bool MainWindow::findNext(bool backward) {
+bool WaveformWindow::findNext(bool backward) {
     if (!findDialog_ || findDialog_->text().isEmpty()) {
         onFind();
         return false;
@@ -1313,7 +1330,7 @@ bool MainWindow::findNext(bool backward) {
     return found;
 }
 
-bool MainWindow::openDocument(const QString &path, QString *errorOut) {
+bool WaveformWindow::openDocument(const QString &path, QString *errorOut) {
     if (path.endsWith(QStringLiteral(".vcd"), Qt::CaseInsensitive)) return importVcd(path, errorOut);
     if (!ProjectAccess::ensureFile(path, this, errorOut)) return false;
     SimDocument loaded;
@@ -1324,7 +1341,7 @@ bool MainWindow::openDocument(const QString &path, QString *errorOut) {
     return true;
 }
 
-bool MainWindow::importVcd(const QString &path, QString *errorOut) {
+bool WaveformWindow::importVcd(const QString &path, QString *errorOut) {
     if (!ProjectAccess::ensureFile(path, this, errorOut)) return false;
     VcdDocument loaded;
     if (!loaded.loadFile(path, errorOut)) return false;
@@ -1332,7 +1349,7 @@ bool MainWindow::importVcd(const QString &path, QString *errorOut) {
     return true;
 }
 
-void MainWindow::adoptTimedDocument(VcdDocument &&doc) {
+void WaveformWindow::adoptTimedDocument(VcdDocument &&doc) {
     timedDocument_ = std::move(doc);
     timedWaveform_->setDocument(&timedDocument_);
     waveformMode_->parentWidget()->show();
@@ -1342,11 +1359,11 @@ void MainWindow::adoptTimedDocument(VcdDocument &&doc) {
     setRunStatus(QStringLiteral("Recording loaded"));
 }
 
-bool MainWindow::timedWaveformsActive() const {
+bool WaveformWindow::timedWaveformsActive() const {
     return waveformStack_ && waveformStack_->currentWidget() == timedWaveform_;
 }
 
-void MainWindow::setWaveformMode(bool timed) {
+void WaveformWindow::setWaveformMode(bool timed) {
     timed = timed && !timedDocument_.signalsList.isEmpty();
     {
         const QSignalBlocker blocker(waveformMode_);
@@ -1360,12 +1377,12 @@ void MainWindow::setWaveformMode(bool timed) {
     updateFindScope();
 }
 
-void MainWindow::showVectorWaveforms() {
+void WaveformWindow::showVectorWaveforms() {
     setWaveformMode(false);
     centralTabs_->setCurrentWidget(wavePage_);
 }
 
-void MainWindow::adoptDocument(SimDocument &&doc) {
+void WaveformWindow::adoptDocument(SimDocument &&doc) {
     timedWaveform_->setDocument(nullptr);
     timedDocument_.clear();
     waveformMode_->parentWidget()->hide();
@@ -1384,7 +1401,7 @@ void MainWindow::adoptDocument(SimDocument &&doc) {
     refreshWindowTitle();
 }
 
-bool MainWindow::saveDocument(QString *errorOut) {
+bool WaveformWindow::saveDocument(QString *errorOut) {
     if (siEditorDirty_) {
         onApplySiSourceEdits();
     }
@@ -1411,7 +1428,7 @@ bool MainWindow::saveDocument(QString *errorOut) {
     return true;
 }
 
-bool MainWindow::saveDocumentAs(const QString &path, QString *errorOut) {
+bool WaveformWindow::saveDocumentAs(const QString &path, QString *errorOut) {
     if (path.endsWith(QStringLiteral(".vcd"), Qt::CaseInsensitive)) {
         if (errorOut) *errorOut = QStringLiteral("A VCD recording cannot be overwritten with editable vectors. Save vectors as an .SI file.");
         return false;
@@ -1428,26 +1445,27 @@ bool MainWindow::saveDocumentAs(const QString &path, QString *errorOut) {
     return true;
 }
 
-QString MainWindow::soListingText() const {
+QString WaveformWindow::soListingText() const {
     return soListingView_->toPlainText();
 }
 
-QString MainWindow::siSourceText() const {
+QString WaveformWindow::siSourceText() const {
     return siSourceEdit_->toPlainText();
 }
 
-void MainWindow::refreshWindowTitle() {
+void WaveformWindow::refreshWindowTitle() {
     QString docName = documentDisplayName();
     if (doc_.modified || siEditorDirty_) {
         docName += QStringLiteral(" *");
     }
-    setWindowTitle(QStringLiteral("%1 — LinSim [%2]").arg(
-        docName, doc_.header.device.isEmpty() ? QStringLiteral("PLD") : doc_.header.device));
+    setWindowTitle(QStringLiteral("%1 — %2 Waveforms [%3]").arg(
+        docName, QCoreApplication::applicationName(),
+        doc_.header.device.isEmpty() ? QStringLiteral("PLD") : doc_.header.device));
     refreshWorkspaceHeader();
 }
 
 
-void MainWindow::setRunStatus(const QString &text, const QString &tone) {
+void WaveformWindow::setRunStatus(const QString &text, const QString &tone) {
     runStatus_->setText(text);
     runStatus_->setProperty("tone", tone);
     runStatus_->style()->unpolish(runStatus_);
@@ -1455,7 +1473,7 @@ void MainWindow::setRunStatus(const QString &text, const QString &tone) {
     runStatus_->update();
 }
 
-void MainWindow::refreshWorkspaceHeader() {
+void WaveformWindow::refreshWorkspaceHeader() {
     if (!designTitle_) return;
     designTitle_->setText(documentDisplayName());
     designTitle_->setToolTip(timedWaveformsActive() ? timedDocument_.filePath : doc_.filePath);
@@ -1475,7 +1493,7 @@ void MainWindow::refreshWorkspaceHeader() {
     if (actPreviousMismatch_) actPreviousMismatch_->setEnabled(errors > 0 && !timedWaveformsActive());
 }
 
-bool MainWindow::navigateMismatch(bool backward) {
+bool WaveformWindow::navigateMismatch(bool backward) {
     const int size = doc_.vectors.size();
     if (size == 0) return false;
     const int current = waveformEditor_->cursorVector();
@@ -1490,7 +1508,7 @@ bool MainWindow::navigateMismatch(bool backward) {
     return false;
 }
 
-void MainWindow::refreshAppearance() {
+void WaveformWindow::refreshAppearance() {
     if (!waveformEditor_) return;
     if (followAppearance_) {
         waveformEditor_->setColorTheme(DesktopTheme::isDark()
@@ -1500,13 +1518,13 @@ void MainWindow::refreshAppearance() {
         cursorStatusLabel_->setVisible(statusBar()->currentMessage().isEmpty());
 }
 
-void MainWindow::changeEvent(QEvent *event) {
+void WaveformWindow::changeEvent(QEvent *event) {
     QMainWindow::changeEvent(event);
     if (event->type() == QEvent::PaletteChange || event->type() == QEvent::ApplicationPaletteChange)
         refreshAppearance();
 }
 
-void MainWindow::refreshCompanionTabs() {
+void WaveformWindow::refreshCompanionTabs() {
     refreshTimingReport();
     // Update .SI source tab
     syncingSiEditor_ = true;
@@ -1531,7 +1549,7 @@ void MainWindow::refreshCompanionTabs() {
     }
 }
 
-void MainWindow::refreshTimingReport() {
+void WaveformWindow::refreshTimingReport() {
     timingView_->setDeviceContext(doc_.header.device);
     QStringList bases;
     if (!doc_.filePath.isEmpty()) {
@@ -1591,7 +1609,7 @@ void MainWindow::refreshTimingReport() {
     }
 }
 
-void MainWindow::refreshSignalDefinitionPane(int sigIndex) {
+void WaveformWindow::refreshSignalDefinitionPane(int sigIndex) {
     if (sigIndex < 0 || sigIndex >= doc_.signalsList.size()) {
         sigDefView_->setPlainText(QStringLiteral("Select a signal to inspect its pin assignment and compiled equations."));
         return;
@@ -1626,7 +1644,7 @@ void MainWindow::refreshSignalDefinitionPane(int sigIndex) {
     sigDefView_->setPlainText(lines.join(QLatin1Char('\n')));
 }
 
-void MainWindow::populateDiagnosticsFromLog(const QString &logText, bool succeeded) {
+void WaveformWindow::populateDiagnosticsFromLog(const QString &logText, bool succeeded) {
     diagList_->clear();
 
     // Parse CSIM vector number context (e.g. "0002: C000  LLLH L") and "[0019sa] ..." lines
@@ -1674,7 +1692,7 @@ void MainWindow::populateDiagnosticsFromLog(const QString &logText, bool succeed
     }
 }
 
-bool MainWindow::runSimulation(bool compileFirst, bool interactive, QString *logOut) {
+bool WaveformWindow::runSimulation(bool compileFirst, bool interactive, QString *logOut) {
     if (simulationRunning_ || (timingRunner_ && timingRunner_->isRunning())) {
         if (logOut) *logOut = QStringLiteral("A simulation is already running in this window.");
         return false;
@@ -1883,7 +1901,7 @@ bool MainWindow::runSimulation(bool compileFirst, bool interactive, QString *log
     return succeeded;
 }
 
-void MainWindow::onRunTimingSimulation() {
+void WaveformWindow::onRunTimingSimulation() {
     QSettings settings;
     bool accepted = false;
     const double nanoseconds = QInputDialog::getDouble(this, QStringLiteral("Run Timing Simulation"),
@@ -1900,7 +1918,7 @@ void MainWindow::onRunTimingSimulation() {
     settings.setValue(QStringLiteral("timing/vectorPeriodNs"), nanoseconds);
 }
 
-bool MainWindow::runTimingSimulation(quint64 vectorPeriodPs, bool interactive, QString *errorOut) {
+bool WaveformWindow::runTimingSimulation(quint64 vectorPeriodPs, bool interactive, QString *errorOut) {
     if (vectorPeriodPs < 4 || vectorPeriodPs > 1000000000000ULL || vectorPeriodPs % 4) {
         if (errorOut) *errorOut = QStringLiteral("Choose a multiple of 0.004 ns (4 ps) between 0.004 ns and 1 second.");
         return false;
@@ -1962,7 +1980,7 @@ bool MainWindow::runTimingSimulation(quint64 vectorPeriodPs, bool interactive, Q
     return true;
 }
 
-void MainWindow::onFileNew() {
+void WaveformWindow::onFileNew() {
     SimDocument fresh = SimDocument::createDefaultNew();
     fresh.header.designer = defaultDesignerName();
     DesignPropertiesDialog dlg(fresh.header, fresh.fileBase, this);
@@ -1975,11 +1993,11 @@ void MainWindow::onFileNew() {
 
     // A window that already holds a document keeps it; the new one opens in
     // a window of its own.
-    MainWindow *target = isUntouched() ? this : newWindow(this);
+    WaveformWindow *target = isUntouched() ? this : newWindow(this);
     target->adoptDocument(std::move(fresh));
 }
 
-void MainWindow::onFileOpen() {
+void WaveformWindow::onFileOpen() {
     const QString startDir = doc_.filePath.isEmpty() ? QString() : QFileInfo(doc_.filePath).absolutePath();
     const QString fn = QFileDialog::getOpenFileName(
         this, QStringLiteral("Open Simulation or Waveform File"), startDir,
@@ -1992,7 +2010,7 @@ void MainWindow::onFileOpen() {
     }
 }
 
-void MainWindow::onImportVcd() {
+void WaveformWindow::onImportVcd() {
     const QString startDir = doc_.filePath.isEmpty() ? QString() : QFileInfo(doc_.filePath).absolutePath();
     const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Import VCD Recording"), startDir,
                                                     QStringLiteral("VCD Recordings (*.vcd *.VCD);;All Files (*)"));
@@ -2001,7 +2019,7 @@ void MainWindow::onImportVcd() {
     if (!importVcd(path, &error)) QMessageBox::critical(this, QStringLiteral("Import Error"), error);
 }
 
-bool MainWindow::onFileSave() {
+bool WaveformWindow::onFileSave() {
     if (doc_.filePath.isEmpty() || doc_.loadedFromWo) {
         return onFileSaveAs();
     }
@@ -2014,7 +2032,7 @@ bool MainWindow::onFileSave() {
     return true;
 }
 
-bool MainWindow::onFileSaveAs() {
+bool WaveformWindow::onFileSaveAs() {
     QString suggested = doc_.filePath;
     if (suggested.isEmpty()) {
         suggested = (doc_.header.name.isEmpty() ? QStringLiteral("design") : doc_.header.name) + QStringLiteral(".si");
@@ -2038,7 +2056,7 @@ bool MainWindow::onFileSaveAs() {
     return true;
 }
 
-void MainWindow::onDesignProperties() {
+void WaveformWindow::onDesignProperties() {
     DesignPropertiesDialog dlg(doc_.header, doc_.fileBase, this);
     if (dlg.exec() == QDialog::Accepted) {
         pushUndoSnapshot(QStringLiteral("Edit Design Properties"));
@@ -2051,7 +2069,7 @@ void MainWindow::onDesignProperties() {
     }
 }
 
-void MainWindow::onExportPng() {
+void WaveformWindow::onExportPng() {
     const QString fn = QFileDialog::getSaveFileName(
         this, QStringLiteral("Export Waveform Image (PNG)"),
         (doc_.header.name.isEmpty() ? QStringLiteral("waveform") : doc_.header.name) + QStringLiteral(".png"),
@@ -2069,7 +2087,7 @@ void MainWindow::onExportPng() {
     statusBar()->showMessage(QStringLiteral("Exported PNG to %1").arg(fn), 4000);
 }
 
-void MainWindow::onExportPdf() {
+void WaveformWindow::onExportPdf() {
     const QString fn = QFileDialog::getSaveFileName(
         this, QStringLiteral("Export Waveform Document (PDF)"),
         (doc_.header.name.isEmpty() ? QStringLiteral("waveform") : doc_.header.name) + QStringLiteral(".pdf"),
@@ -2098,22 +2116,22 @@ void MainWindow::onExportPdf() {
     statusBar()->showMessage(QStringLiteral("Exported PDF to %1").arg(fn), 4000);
 }
 
-bool MainWindow::printColors() const {
+bool WaveformWindow::printColors() const {
     return actPrintColors_->isChecked();
 }
 
-void MainWindow::setPrintColors(bool on) {
+void WaveformWindow::setPrintColors(bool on) {
     actPrintColors_->setChecked(on);
 }
 
-QImage MainWindow::currentWaveformImage(bool monochrome) {
+QImage WaveformWindow::currentWaveformImage(bool monochrome) {
     if (!timedWaveformsActive()) return waveformEditor_->renderToImage(256, monochrome);
     const QImage image = timedWaveform_->grab().toImage();
     return monochrome ? image.convertToFormat(QImage::Format_Grayscale8) : image;
 }
 
-void MainWindow::onPrint() {
-#ifdef LINSIM_HAS_PRINTSUPPORT
+void WaveformWindow::onPrint() {
+#ifdef LINCUPL_HAS_PRINTSUPPORT
     QPrinter printer(QPrinter::HighResolution);
     printer.setPageOrientation(QPageLayout::Landscape);
     QPrintDialog dlg(&printer, this);
@@ -2131,7 +2149,7 @@ void MainWindow::onPrint() {
 #endif
 }
 
-void MainWindow::onAddSignal() {
+void WaveformWindow::onAddSignal() {
     AddSignalDialog dlg(doc_, this);
     if (dlg.exec() != QDialog::Accepted) return;
 
@@ -2156,7 +2174,7 @@ void MainWindow::onAddSignal() {
     refreshWindowTitle();
 }
 
-void MainWindow::onRenameSignal(int sigIndex) {
+void WaveformWindow::onRenameSignal(int sigIndex) {
     if (sigIndex < 0 || sigIndex >= doc_.signalsList.size()) return;
     const SignalItem &sig = doc_.signalsList[sigIndex];
 
@@ -2180,7 +2198,7 @@ void MainWindow::onRenameSignal(int sigIndex) {
     refreshWindowTitle();
 }
 
-void MainWindow::onDeleteSignal(int sigIndex) {
+void WaveformWindow::onDeleteSignal(int sigIndex) {
     if (sigIndex < 0 || sigIndex >= doc_.signalsList.size()) return;
     if (doc_.signalsList.size() <= 1) {
         QMessageBox::information(this, QStringLiteral("Delete Signal"),
@@ -2194,7 +2212,7 @@ void MainWindow::onDeleteSignal(int sigIndex) {
     refreshWindowTitle();
 }
 
-void MainWindow::onMoveSignal(int fromIdx, int toIdx) {
+void WaveformWindow::onMoveSignal(int fromIdx, int toIdx) {
     if (fromIdx < 0 || toIdx < 0 || fromIdx >= doc_.signalsList.size() || toIdx >= doc_.signalsList.size()) return;
     pushUndoSnapshot(QStringLiteral("Reorder Signal"));
     doc_.moveSignal(fromIdx, toIdx);
@@ -2204,7 +2222,7 @@ void MainWindow::onMoveSignal(int fromIdx, int toIdx) {
     refreshWindowTitle();
 }
 
-void MainWindow::onSetBusValue(int sigIndex, int startVec, int endVec) {
+void WaveformWindow::onSetBusValue(int sigIndex, int startVec, int endVec) {
     if (sigIndex < 0 || sigIndex >= doc_.signalsList.size()) return;
     if (doc_.vectors.isEmpty()) return;
 
@@ -2225,7 +2243,7 @@ void MainWindow::onSetBusValue(int sigIndex, int startVec, int endVec) {
     refreshWindowTitle();
 }
 
-void MainWindow::onAddVectorsDialog() {
+void WaveformWindow::onAddVectorsDialog() {
     AddVectorDialog dlg(waveformEditor_->cursorVector(), doc_.vectors.size(), this);
     if (dlg.exec() != QDialog::Accepted) return;
 
@@ -2251,7 +2269,7 @@ void MainWindow::onAddVectorsDialog() {
     refreshWindowTitle();
 }
 
-void MainWindow::onEditVectorAnnotation(int vecIndex) {
+void WaveformWindow::onEditVectorAnnotation(int vecIndex) {
     if (vecIndex < 0 || vecIndex >= doc_.vectors.size()) return;
     VectorRow &vr = doc_.vectors[vecIndex];
     VectorAnnotationDialog dlg(vecIndex, vr.comment, vr.messagesBefore, this);
@@ -2266,7 +2284,7 @@ void MainWindow::onEditVectorAnnotation(int vecIndex) {
     refreshWindowTitle();
 }
 
-void MainWindow::onGridSizeDialog() {
+void WaveformWindow::onGridSizeDialog() {
     GridSizeDialog dlg(waveformEditor_->cellWidth(), waveformEditor_->rowHeight(),
                        waveformEditor_->showGrid(), waveformEditor_->wideSignals(), this);
     if (dlg.exec() != QDialog::Accepted) return;
@@ -2278,7 +2296,7 @@ void MainWindow::onGridSizeDialog() {
     settingsChanged();
 }
 
-void MainWindow::onColorsDialog() {
+void WaveformWindow::onColorsDialog() {
     WaveformColorsDialog dlg(waveformEditor_->colorTheme(), this);
     if (dlg.exec() == QDialog::Accepted) {
         followAppearance_ = false;
@@ -2289,7 +2307,7 @@ void MainWindow::onColorsDialog() {
     }
 }
 
-void MainWindow::onSetLibraryDialog() {
+void WaveformWindow::onSetLibraryDialog() {
     SetLibraryDialog dlg(LibrarySetting::isDefault(customLibraryPath_) ? QString() : customLibraryPath_,
                          discoverLibraryCandidates(), appendVectorsToJedec_, usePldFilename_, this);
     if (dlg.exec() == QDialog::Accepted) {
@@ -2303,12 +2321,12 @@ void MainWindow::onSetLibraryDialog() {
     }
 }
 
-QString MainWindow::missingLibrary() const {
+QString WaveformWindow::missingLibrary() const {
     const QString chosen = customLibraryPath_.trimmed();
     return !LibrarySetting::isDefault(chosen) && !QFileInfo(chosen).isFile() ? chosen : QString();
 }
 
-void MainWindow::refreshLibraryLabel() {
+void WaveformWindow::refreshLibraryLabel() {
     const QString lib = resolveActiveLibrary();
     const QString missing = missingLibrary();
     libStatusLabel_->setText((lib.isEmpty()
@@ -2321,7 +2339,7 @@ void MainWindow::refreshLibraryLabel() {
               .arg(QDir::toNativeSeparators(missing), QDir::toNativeSeparators(lib)));
 }
 
-void MainWindow::onAssignSimulatorResults() {
+void WaveformWindow::onAssignSimulatorResults() {
     pushUndoSnapshot(QStringLiteral("Assign Simulator Results"));
     doc_.assignSimulatorResults();
     waveformEditor_->refreshAll();
@@ -2330,7 +2348,7 @@ void MainWindow::onAssignSimulatorResults() {
     statusBar()->showMessage(QStringLiteral("Assigned simulated outputs as expected test-vector values."), 4000);
 }
 
-void MainWindow::onApplySiSourceEdits() {
+void WaveformWindow::onApplySiSourceEdits() {
     SimDocument parsed;
     QString err;
     if (!parsed.loadSiText(siSourceEdit_->toPlainText(), doc_.filePath, &err)) {
@@ -2348,28 +2366,19 @@ void MainWindow::onApplySiSourceEdits() {
     statusBar()->showMessage(QStringLiteral("Applied .SI source changes to waveform view."), 3000);
 }
 
-void MainWindow::onLaunchLinCupl() {
-    const QString bin = findCliBinary(QStringLiteral("lincupl"));
-    if (bin.isEmpty()) {
-        QMessageBox::information(this, QStringLiteral("LinCUPL IDE"),
-                                 QStringLiteral("Sibling 'lincupl' binary was not found in bin directory."));
-        return;
+void WaveformWindow::onOpenDesignInEditor() {
+    QString design;
+    if (!doc_.filePath.isEmpty()) design = companionDesign(doc_.filePath);
+    if (hooks().openInEditor) {
+        hooks().openInEditor(design);
+    } else {
+        statusBar()->showMessage(QStringLiteral("No design editor in this program."), 4000);
     }
-    QStringList args;
-    if (!doc_.filePath.isEmpty()) {
-        const QString pld = SimDocument::findCompanionFile(doc_.filePath, QStringLiteral(".pld"));
-        if (!pld.isEmpty()) args.append(pld);
-    }
-#ifdef LINCUPL_APP_STORE
-    ProjectAccess::openEditor(args.isEmpty() ? QString() : args.first());
-#else
-    QProcess::startDetached(bin, args);
-#endif
 }
 
-void MainWindow::onShowQuickReference() {
+void WaveformWindow::onShowQuickReference() {
     QMessageBox::information(
-        this, QStringLiteral("LinSim Waveform States & Shortcuts"),
+        this, QStringLiteral("Waveform States & Shortcuts"),
         QStringLiteral(
             "<b>CUPL Test-Vector States:</b><br>"
             "• <b>0 / 1</b> — Drive Input Low / High<br>"
@@ -2387,12 +2396,65 @@ void MainWindow::onShowQuickReference() {
             "• <b>F9</b> runs CSIM and reloads simulated <code>.wo</code> &amp; <code>.so</code>"));
 }
 
-void MainWindow::onAbout() {
+void WaveformWindow::onAbout() {
+    if (hooks().showAbout) {
+        hooks().showAbout(this);
+        return;
+    }
     AboutDialog dialog(
-        QStringLiteral("LinSim"), QStringLiteral("linsim"),
+        QCoreApplication::applicationName(), QStringLiteral("lincupl"),
         tr("Simulate programmable logic and inspect digital waveforms."),
         tr("Create and edit test vectors, run simulations and compare "
            "expected outputs of logic designs."), {}, this);
     // Closing an informational dialog has no accepted/rejected action.
     (void)dialog.exec();
+}
+
+void WaveformWindow::setHooks(const Hooks &installed) {
+    hooks() = installed;
+}
+
+WaveformWindow *WaveformWindow::windowFor(const QString &path) {
+    const QFileInfo target(path);
+    const QString canonical = target.canonicalFilePath();
+    if (canonical.isEmpty()) return nullptr;
+    const bool timed = target.suffix().compare(QStringLiteral("vcd"), Qt::CaseInsensitive) == 0;
+    for (WaveformWindow *w : windows()) {
+        const QString current = timed ? w->timedDocument_.filePath : w->doc_.filePath;
+        if (!current.isEmpty() && QFileInfo(current).canonicalFilePath() == canonical) return w;
+    }
+    return nullptr;
+}
+
+int WaveformWindow::importLinSimSettings() {
+    // The settings of the program linsim (organization LinCUPL, application
+    // linsim), where it kept them.
+    QSettings old(QCoreApplication::organizationName(), QStringLiteral("linsim"));
+    return importLinSimSettings(old);
+}
+
+int WaveformWindow::importLinSimSettings(QSettings &old) {
+    QSettings merged;
+    const QString done = kSettingsGroup + QStringLiteral("/importedLinSimSettings");
+    if (merged.value(done).toBool()) return 0;
+    // The old settings are read, never changed or removed, so an older
+    // version installed beside this one keeps them.
+    old.setFallbacksEnabled(false);
+    int copied = 0;
+    for (const QString &key : old.allKeys()) {
+        QString target;
+        if (key.startsWith(QStringLiteral("View/")) || key.startsWith(QStringLiteral("Colors/")) ||
+            key.startsWith(QStringLiteral("Simulator/")) || key.startsWith(QStringLiteral("Print/"))) {
+            target = kSettingsGroup + QLatin1Char('/') + key;
+        } else if (key == QStringLiteral("timing/vectorPeriodNs")) {
+            target = key; // shared with the timing simulation of the main window
+        } else {
+            continue;
+        }
+        if (merged.contains(target)) continue;
+        merged.setValue(target, old.value(key));
+        ++copied;
+    }
+    merged.setValue(done, true);
+    return copied;
 }

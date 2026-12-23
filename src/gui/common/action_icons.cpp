@@ -92,7 +92,7 @@ public:
             else p->drawRect(QRectF(10, 10, 4, 4));
         } else if (name_ == "compile-simulate") {
             path({{13, 2}, {5, 13}, {11, 13}, {10, 22}, {19, 10}, {13, 10}, {13, 2}});
-        } else if (name_ == "app-linsim") {
+        } else if (name_ == "waveforms") {
             path({{3, 15}, {7, 15}, {7, 8}, {13, 8}, {13, 15}, {19, 15}, {19, 8}, {21, 8}});
             line(3, 21, 21, 21);
         } else if (name_ == "app-lincupl") {

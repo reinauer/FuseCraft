@@ -26,5 +26,4 @@ bool ensureFile(const QString &file, QWidget *parent = nullptr,
                 bool writing = false);
 QString chooseDirectory(QWidget *parent, const QString &initial = QString());
 bool prepareChild(QProcessEnvironment &environment, QString *error = nullptr);
-bool openEditor(const QString &file);
 }

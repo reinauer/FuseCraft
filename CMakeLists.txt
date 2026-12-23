@@ -461,7 +461,7 @@ if(LINCUPL_BUILD_MACHFITR)
 endif()
 
 # ------------------------------------------------------------------------------
-# Qt6 GUI Discovery & Conditional Targets (lincupl, linsim)
+# Qt6 GUI Discovery & Conditional Target (lincupl)
 # ------------------------------------------------------------------------------
 if(LINCUPL_BUILD_GUI)
     include(CheckLanguage)
@@ -537,22 +537,9 @@ if(LINCUPL_BUILD_GUI AND Qt6Widgets_FOUND
     endif()
 endif()
 
-if(LINCUPL_BUILD_GUI AND Qt6Widgets_FOUND
-   AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/gui/linsim/CMakeLists.txt"
-   AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/gui/linsim/main.cpp")
-    add_subdirectory(src/gui/linsim)
-    if(TARGET linsim)
-        set_target_properties(linsim PROPERTIES
-            MACOSX_BUNDLE FALSE
-            WIN32_EXECUTABLE "${WIN32}"
-            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
-        )
-    endif()
-endif()
-
 if(LINCUPL_APP_STORE)
-    if(NOT TARGET lincupl OR NOT TARGET linsim)
-        message(FATAL_ERROR "LINCUPL_APP_STORE requires both Qt GUI applications")
+    if(NOT TARGET lincupl)
+        message(FATAL_ERROR "LINCUPL_APP_STORE requires the Qt GUI application")
     endif()
     foreach(_sandbox_tool IN ITEMS cupl csim cbld backpin cfitr jedinspect jededit
             jedcompare jedsim jed2atf jed2pld jed2svf ${LINCUPL_FIT150X_PROGRAMS} xc95fit max7fit
@@ -673,7 +660,7 @@ endif()
 add_dependencies(lincupl_shared lincupl_dl)
 add_dependencies(lincupl_data lincupl_dl)
 foreach(_tgt IN ITEMS cupl csim cbld backpin cfitr jedcompare jedsim jed2atf jed2pld ${LINCUPL_FIT150X_PROGRAMS} xc95fit max7fit
-        lincupl linsim)
+        lincupl)
     if(TARGET ${_tgt})
         add_dependencies(${_tgt} lincupl_data)
     endif()
@@ -733,16 +720,12 @@ if(NOT EMSCRIPTEN)
     install(FILES ${_third_party_notice_files} DESTINATION "${CMAKE_INSTALL_DATADIR}/lincupl/licenses")
 endif()
 
-# Help pages of the GUI programs (doc/help): staged into
+# Help pages of the GUI program (doc/help): staged into
 # ${LINCUPL_BUILD_SHARE_DIR}/help, with the Qt Help files made from them
 # when Qt Help is used, and installed to share/lincupl/help.
-if(TARGET lincupl OR TARGET linsim)
+if(TARGET lincupl)
     add_subdirectory(doc/help)
-    foreach(_tgt IN ITEMS lincupl linsim)
-        if(TARGET ${_tgt})
-            add_dependencies(${_tgt} lincupl_help)
-        endif()
-    endforeach()
+    add_dependencies(lincupl lincupl_help)
 endif()
 
 # ------------------------------------------------------------------------------
@@ -858,8 +841,8 @@ endif()
 if(TARGET Qt6::Widgets)
     add_executable(timing_report_test tests/timing_report.cpp
         src/gui/common/timing_report.cpp src/gui/common/timing_widget.cpp
-        src/gui/lincupl/pin_diagram.cpp src/gui/linsim/WaveformView.cpp
-        src/gui/linsim/SimDocument.cpp src/gui/common/line_endings.cpp
+        src/gui/lincupl/pin_diagram.cpp src/gui/waveform/WaveformView.cpp
+        src/gui/waveform/SimDocument.cpp src/gui/common/line_endings.cpp
         src/gui/common/project_write.cpp)
     set_target_properties(timing_report_test PROPERTIES AUTOMOC ON)
     target_include_directories(timing_report_test PRIVATE src/gui/common)
@@ -889,8 +872,8 @@ if(TARGET Qt6::Widgets)
     add_dependencies(library_setting_test lincupl_dl)
     add_test(NAME library_setting COMMAND library_setting_test "${LINCUPL_BUILD_SHARE_DIR}")
     add_executable(timed_waveform_test tests/timed_waveform_test.cpp
-        src/gui/common/vcd_document.cpp src/gui/linsim/TimedWaveformView.cpp)
-    target_include_directories(timed_waveform_test PRIVATE src/gui/linsim)
+        src/gui/common/vcd_document.cpp src/gui/waveform/TimedWaveformView.cpp)
+    target_include_directories(timed_waveform_test PRIVATE src/gui/waveform)
     target_link_libraries(timed_waveform_test PRIVATE Qt6::Widgets)
     target_compile_features(timed_waveform_test PRIVATE cxx_std_17)
     set_target_properties(timed_waveform_test PROPERTIES AUTOMOC ON)
@@ -899,7 +882,7 @@ if(TARGET Qt6::Widgets)
     set_tests_properties(timed_waveform PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_executable(timing_simulation_test tests/timing_simulation_test.cpp
         src/gui/common/timing_runner.cpp src/gui/common/timing_stimulus.cpp
-        src/gui/common/vcd_document.cpp src/gui/linsim/SimDocument.cpp
+        src/gui/common/vcd_document.cpp src/gui/waveform/SimDocument.cpp
         src/gui/common/line_endings.cpp src/gui/common/project_write.cpp)
     target_include_directories(timing_simulation_test PRIVATE src/gui/common)
     target_link_libraries(timing_simulation_test PRIVATE Qt6::Gui)
@@ -2643,9 +2626,6 @@ set(_install_targets cupl csim cbld backpin cfitr jedinspect jededit jedcompare 
     xc95fit max7fit ${LINCUPL_MACHFITR_PROGRAMS})
 if(TARGET lincupl)
     list(APPEND _install_targets lincupl)
-endif()
-if(TARGET linsim)
-    list(APPEND _install_targets linsim)
 endif()
 
 install(TARGETS ${_install_targets}

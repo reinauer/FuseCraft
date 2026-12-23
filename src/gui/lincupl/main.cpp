@@ -2,6 +2,7 @@
 #include "software_update.h"
 #include "mainwindow.h"
 #include "selftest.h"
+#include "../waveform/WaveformWindow.h"
 #include "../common/app_icon.h"
 #include "../common/desktop_theme.h"
 #include "../common/qt_macos_accessibility.h"
@@ -45,7 +46,7 @@ int main(int argc, char *argv[]) {
 
     parser.addPositionalArgument(
         QStringLiteral("files"),
-        QStringLiteral("Optional CUPL, GALasm, ABEL-HDL, PALASM, Verilog, VHDL, simulation, or output files to open at startup."),
+        QStringLiteral("Optional CUPL, GALasm, ABEL-HDL, PALASM, Verilog, VHDL, simulation, or output files to open at startup; .wo waveform files open in the waveform editor."),
         QStringLiteral("[files...]"));
 
 #ifdef LINCUPL_APP_STORE
@@ -105,6 +106,10 @@ int main(int argc, char *argv[]) {
     if (parser.isSet(selfTestOpt)) {
         return SelfTest::run();
     }
+
+    // The waveform editor was the separate program linsim before; its
+    // settings are taken over once.
+    WaveformWindow::importLinSimSettings();
 
     MainWindow window;
     window.show();

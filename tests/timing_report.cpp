@@ -2,7 +2,7 @@
 #include "timing_report.h"
 #include "timing_widget.h"
 #include "../src/gui/lincupl/pin_diagram.h"
-#include "../src/gui/linsim/WaveformView.h"
+#include "../src/gui/waveform/WaveformView.h"
 #include <QAbstractButton>
 
 #include <QApplication>

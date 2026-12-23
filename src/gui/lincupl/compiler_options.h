@@ -77,7 +77,8 @@ struct SimulatorOptions {
     bool writeListing = true;         // -l: .so listing and .wo waveform file
     bool appendVectorsToJedec = false;// -j: test vectors added to the .jed
     bool usePldFilename = false;      // -n: the .jed is named after the design file
-    bool autoOpenLinSim = false;      // open LinSim after a successful simulation
+    bool showWaveformsAfterSimulating = false; // waveform editor after a successful simulation
+                                      // (stored as simulatorFlags/autoOpenLinSim)
 
     void loadFromSettings();
     void saveToSettings() const;
@@ -121,7 +122,7 @@ private:
     QCheckBox *m_chkListing = nullptr;
     QCheckBox *m_chkAppendJed = nullptr;
     QCheckBox *m_chkUsePldName = nullptr;
-    QCheckBox *m_chkAutoLinSim = nullptr;
+    QCheckBox *m_chkShowWaveforms = nullptr;
     QLineEdit *m_previewEdit = nullptr;
 };
 

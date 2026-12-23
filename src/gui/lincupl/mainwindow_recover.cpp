@@ -137,8 +137,7 @@ void MainWindow::projectFilesMenu(const QPoint &pos) {
     if (path.isEmpty()) return;
     QMenu menu(this);
     menu.addAction(QStringLiteral("&Open"), this, [this, path] {
-        if (path.endsWith(QStringLiteral(".wo"), Qt::CaseInsensitive)) actionLaunchLinSim();
-        else openFile(path, true);
+        openFile(path, true);
     });
     if (isFuseMap(path)) {
         menu.addAction(QStringLiteral("&Export As..."), this, [this, path] { startExportFuseMap(path); });
