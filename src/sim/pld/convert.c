@@ -1193,7 +1193,7 @@ static int write_equation_file(const struct jedec *j, const char *device, const 
 static int classic_or_large(const char *buf, size_t length)
 {
     /* The largest legacy layout is MAPL128. Larger maps are decoded
-     * by LinCUPL, without imposing the compatibility buffer limit. */
+     * by FuseCraft, without imposing the compatibility buffer limit. */
     unsigned nfuses = 0;
     const char *start = memchr(buf, 2, length);
     if (start && !strncasecmp(start + 1, "QF", 2)) {
@@ -1244,7 +1244,7 @@ static void usage(void)
                              "    -s           Shut off diagnostic messages.\n"
                              "    --strict     Reject warnings and malformed JEDEC fields.\n"
                              "    --pins file  Name pins from file, as name:pin entries.\n"
-                             "    -u library   Use an explicit LinCUPL library.\n"
+                             "    -u library   Use an explicit FuseCraft library.\n"
                              "    --profile=portable enables abel, ahdl, plusasm and virtual CUPL.\n"
                              "                 Without it, abel is ABEL-HDL for the same device.\n"
                              "    --format=cupl|opal|galette|palasm|abel|text|json|graph-json|verilog|vhdl\n"
@@ -1325,7 +1325,7 @@ int jed2pld_cli(int argc, char **argv)
         return finish(2);
     }
     if (library_arg && !source_format && output_format != FORMAT_CUPL) {
-        fprintf(errors, "-u requires a LinCUPL source format.\n");
+        fprintf(errors, "-u requires a FuseCraft source format.\n");
         return finish(2);
     }
     if (opt.bad_format) {

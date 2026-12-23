@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026, LinCUPL team
+# Copyright (c) 2026, FuseCraft team
 """Audit ATF750C coordinates, feedback, options and library normalization.
 
 The coordinates below are independent of the library reader and simulator.

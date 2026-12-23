@@ -41,8 +41,8 @@ export function createLocalBackend(version: string, connection: LocalConnection)
         const workspace = await request<Workspace>('workspace');
         if (workspace.version !== version)
           throw new Error(
-            `This interface is from LinCUPL ${version}, but the local service is from ` +
-              `LinCUPL ${workspace.version}. Reload the application after updating LinCUPL.`,
+            `This interface is from FuseCraft ${version}, but the local service is from ` +
+              `FuseCraft ${workspace.version}. Reload the application after updating FuseCraft.`,
           );
         return workspace;
       },

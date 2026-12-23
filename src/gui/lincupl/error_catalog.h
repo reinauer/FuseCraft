@@ -31,7 +31,7 @@ class ErrorCatalog {
 public:
     ErrorCatalog();
 
-    // LinCUPL's catalog (error_catalog.txt, a resource of the program)
+    // FuseCraft's catalog (error_catalog.txt, a resource of the program)
     bool loadBuiltinCatalog(QString *errorOut = nullptr);
     // A catalog file in the same format
     bool loadCatalog(const QString &filePath, QString *errorOut = nullptr);

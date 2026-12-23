@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-"""Create, save, compile and simulate a VHDL project through local WebCUPL."""
+"""Create, save, compile and simulate a VHDL project through local FuseCraft Web."""
 import http.client
 import json
 from pathlib import Path

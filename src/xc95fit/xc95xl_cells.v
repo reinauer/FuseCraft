@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Copyright (c) 2026, LinCUPL team
+// Copyright (c) 2026, FuseCraft team
 //
 // xc95xl_cells.v - cell library of the Verilog netlists (.vo) xc95fit
 // writes for the XC9500XL and XC9500 devices with -str Verilog_sim sdf.

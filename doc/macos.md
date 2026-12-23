@@ -1,19 +1,19 @@
 # Native macOS application
 
-The macOS package contains the Qt LinCUPL desktop application with its
+The macOS package contains the Qt FuseCraft desktop application with its
 waveform editor, the command-line tools, device descriptions and offline help.
 It does not require Homebrew, Qt or other development tools on the user's
-machine. Drag LinCUPL into Applications and open it from Finder. The
-waveform editor opens from **Run > Waveform Editor** (F12), and LinCUPL
+machine. Drag FuseCraft into Applications and open it from Finder. The
+waveform editor opens from **Run > Waveform Editor** (F12), and FuseCraft
 opens `.pld`, `.si`, `.so`, `.wo` and the other design files from Finder;
 a `.wo` file opens in the waveform editor. (Earlier versions had a separate
-`linsim` program; its settings are taken over the first time LinCUPL starts.)
+`linsim` program; its settings are taken over the first time FuseCraft starts.)
 
 ## Release baseline
 
 `cmake/macos-qt.json` pins the Qt source release and its SHA-256 digest,
 the minimum OS version (macOS 13.0), and the architectures (Apple Silicon
-and Intel). Build both Qt and LinCUPL with these settings. Changing only
+and Intel). Build both Qt and FuseCraft with these settings. Changing only
 the application's deployment target cannot make newer Qt binaries run on
 an older system.
 
@@ -48,7 +48,7 @@ cmake -S . -B build/macos -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build/macos --parallel 8
 python3 tools/macos-package.py
 python3 tests/macos_package.py build/package/LinCUPL.app
-python3 tools/macos-dmg.py build/package/LinCUPL.app build/LinCUPL.dmg
+python3 tools/macos-dmg.py build/package/LinCUPL.app build/FuseCraft.dmg
 ```
 
 The Qt build uses bundled dependency sources instead of Homebrew libraries.
@@ -64,7 +64,7 @@ users can compile Verilog or VHDL and run timing simulation without installing
 additional development tools.
 
 The default `lincupl.dl` is compiled from the checked-in device descriptions.
-The application takes only LinCUPL's own data from the build (`lincupl.dl`,
+The application takes only FuseCraft's own data from the build (`lincupl.dl`,
 the device groups, the Verilog cell libraries and the help pages). Files
 that `wincupl-extract-data` put into `share/lincupl` of the checkout for
 the regression tests are never copied into it; `tools/macos-package.py`
@@ -84,7 +84,7 @@ For direct distribution, supply a Developer ID Application identity:
 export LINCUPL_CODESIGN_IDENTITY='Developer ID Application: Your Name (TEAMID)'
 export LINCUPL_NOTARY_PROFILE='your-notarytool-keychain-profile'
 python3 tools/macos-package.py --output build/signed
-python3 tools/macos-dmg.py build/signed/LinCUPL.app build/LinCUPL-signed.dmg
+python3 tools/macos-dmg.py build/signed/LinCUPL.app build/FuseCraft-signed.dmg
 ```
 
 Nested executables and frameworks are signed individually before the app.
@@ -132,11 +132,11 @@ builds can be packaged with ad-hoc signatures for local use.
 The direct-download app updates itself with [Sparkle](https://sparkle-project.org).
 On its second launch Sparkle asks whether to check for updates automatically;
 **Options > Check for Updates Automatically** changes that later, and
-**LinCUPL > Check for Updates...** checks once. Updates are offered with
+**FuseCraft > Check for Updates...** checks once. Updates are offered with
 **Install Update**, **Remind Me Later** and **Skip This Version**.
 
 The app reads its feed from
-`https://github.com/reinauer/LinCUPL/releases/latest/download/appcast.xml`,
+`https://github.com/reinauer/FuseCraft/releases/latest/download/appcast.xml`,
 so it always sees the newest published release; pre-releases are not offered.
 For each `v*` tag the DMG job signs the notarized DMG with the EdDSA key in
 `SPARKLE_ED_PRIVATE_KEY` and writes `appcast.xml`
@@ -174,7 +174,7 @@ window would have it. When no `cupl` command is found there, it offers to
 install the commands, with the choices *Install*, *Not Now* and *Don't Ask
 Again*. If the commands are already linked in `~/.local/bin` but that folder
 is not on PATH, it shows the line to add to the shell configuration instead.
-*Install Command-Line Tools...* in the LinCUPL menu runs the installer at any
+*Install Command-Line Tools...* in the FuseCraft menu runs the installer at any
 time. If the shell does not answer within ten seconds, the app does not ask.
 
 Move the app to its permanent location first. To install from Terminal, run:
@@ -219,7 +219,7 @@ exists. At launch it checks for `/usr/local/lincupl/bin/cupl` and the marker
 of its own version. When the package is missing, or is of another version, it
 offers **Open Download Page** (the GitHub release of its version), **Not Now**
 and **Don't Ask Again**; for another version that choice lasts until the app
-version changes. **LinCUPL > Command-Line Tools...** shows the state at any
+version changes. **FuseCraft > Command-Line Tools...** shows the state at any
 time.
 
 Build it from the universal build of the application:
@@ -288,10 +288,10 @@ package can be used with TestFlight.
 python3 tools/macos-package.py --build build/macos-store \
   --distribution app-store --output build/store \
   --build-number 1 \
-  --team-id TEAMID --profile /path/to/LinCUPL.provisionprofile \
+  --team-id TEAMID --profile /path/to/FuseCraft.provisionprofile \
   --identity 'Apple Distribution: Your Name (TEAMID)' \
   --installer-identity '3rd Party Mac Developer Installer: Your Name (TEAMID)' \
-  --pkg build/LinCUPL-AppStore.pkg
+  --pkg build/FuseCraft-AppStore.pkg
 ```
 
 The script rejects expired profiles, mismatched identifiers, teams and signing
@@ -312,7 +312,7 @@ Connect. Direct-download releases continue to use the DMG workflow above.
 
 Both distribution channels include the same Qt notices, source-download
 instructions and build recipe. Store packaging does not change the licenses
-of LinCUPL or its dependencies. The direct-download app also carries
+of FuseCraft or its dependencies. The direct-download app also carries
 Sparkle's license in `Contents/Resources/licenses/Sparkle`; `--sparkle`
 expects it as `LICENSE` beside `Sparkle.framework`, as in Sparkle's release
 archive.
@@ -323,13 +323,13 @@ The About dialog links to the Qt license and source instructions. The patch
 and runnable build recipe are in `Contents/Resources/licenses/Qt/source`;
 `SOURCE.md` in the parent directory links to the exact upstream archive.
 The release downloads also include these instructions as `Qt-source.md` and
-the recipe as `Qt-rebuild.zip`. LinCUPL's application source is available
+the recipe as `Qt-rebuild.zip`. FuseCraft's application source is available
 under BSD-2-Clause from the project repository.
 
 To build with your own Qt changes, first run `tools/macos-build-qt.py` with a
 separate `--work` directory and `--prefix`. Edit the unpacked Qt source under
 that work directory and rerun the command; it retains source edits and rebuilds
-the modified library. Configure LinCUPL with `Qt6_DIR` pointing at the modified
+the modified library. Configure FuseCraft with `Qt6_DIR` pointing at the modified
 prefix and `LINCUPL_APP_STORE=OFF`, then package with `--distribution direct`
 and `--identity -`. You can install and run that local build without an Apple
 developer account or the application's distribution certificate.
@@ -365,7 +365,7 @@ simulation, closing and reopening a recent project, and permission denial.
 
 ### File and project access
 
-Opening a file through Open or Finder authorizes that file. LinCUPL keeps a
+Opening a file through Open or Finder authorizes that file. FuseCraft keeps a
 file bookmark for recent files and saves changes through native coordinated
 atomic writing; it does not ask for the containing folder just to view or edit
 one file. Save As authorizes its selected destination. A file bookmark never

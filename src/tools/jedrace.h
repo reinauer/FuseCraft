@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * A difference that jedcompare finds with combinational loops held as
  * state, stepped again with every cell of each loop as state.

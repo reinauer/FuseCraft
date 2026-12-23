@@ -21,11 +21,11 @@ def main():
     args = parser.parse_args()
     vendor = vendor_data.find(args.app)
     assert not vendor, f"WinCUPL files in the application: {vendor}"
-    # Only LinCUPL run from the build tree looks in the source tree,
+    # Only FuseCraft run from the build tree looks in the source tree,
     # and no program prints __FILE__ (tools/source_paths.py).
     source = source_paths.find(args.app / "Contents/MacOS", source_paths.spellings())
     assert not source, f"programs that hold the source tree's path: {source}"
-    with tempfile.TemporaryDirectory(prefix="LinCUPL packaged app ") as temporary:
+    with tempfile.TemporaryDirectory(prefix="FuseCraft packaged app ") as temporary:
         root = Path(temporary)
         app = root / "Renamed LinCUPL.app"
         subprocess.run(["ditto", str(args.app.resolve()), str(app)], check=True)

@@ -60,7 +60,7 @@ test("local workspace adapter", { timeout: 45000 }, async (t) => {
     const backend = createLocalBackend(version, connection);
 
     await t.test(
-      "the launch URL connects with the overall LinCUPL version",
+      "the launch URL connects with the overall FuseCraft version",
       async () => {
         const workspace = await backend.files.describe();
         assert.equal(workspace.version, version);
@@ -141,7 +141,7 @@ test("local workspace adapter", { timeout: 45000 }, async (t) => {
       async () => {
         await assert.rejects(
           createLocalBackend("0.0.0", connection).files.describe(),
-          /interface is from LinCUPL 0\.0\.0.*local service is from LinCUPL/,
+          /interface is from FuseCraft 0\.0\.0.*local service is from FuseCraft/,
         );
       },
     );

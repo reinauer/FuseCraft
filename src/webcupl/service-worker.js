@@ -90,9 +90,9 @@ function recoveryResponse() {
   return new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reopen WebCUPL</title>
+<title>Reopen FuseCraft Web</title>
 <style nonce="${nonce}">body{color-scheme:dark;background:#15191f;color:#edf1f5;font:16px system-ui;max-width:35rem;margin:12vh auto;padding:2rem;line-height:1.6}button{font:inherit;background:#6cb9d5;color:#10171e;border:0;border-radius:8px;padding:.6rem 1rem;cursor:pointer}button:disabled{opacity:.5}p{color:#b8c2cc}</style>
-<h1>WebCUPL needs to reload</h1>
+<h1>FuseCraft Web needs to reload</h1>
 <p>The browser removed part of this application's offline copy. Connect to the internet and reopen it. Your saved projects remain on this device.</p>
 <button id="reopen">Update and reopen</button>
 <p id="status" role="status"></p>
@@ -205,7 +205,7 @@ self.addEventListener("fetch", (event) => {
       } catch {
         if (navigation) return recoveryResponse();
         return new Response(
-          "This LinCUPL build is unavailable. Reconnect and reload to update.",
+          "This FuseCraft build is unavailable. Reconnect and reload to update.",
           {
             status: 503,
             headers: {
@@ -247,7 +247,7 @@ self.addEventListener("message", (event) => {
         );
         if (windows.some((client) => client.id !== event.source?.id)) {
           port.postMessage({
-            error: "Close other WebCUPL tabs before applying the update.",
+            error: "Close other FuseCraft Web tabs before applying the update.",
           });
         } else if (!(await complete())) {
           port.postMessage({

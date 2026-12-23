@@ -86,11 +86,11 @@ static const char *const k_error_text[] = {
     "output mutually excluded by previous output:  ",
     "disk read error, unexpected end of file:  ",
     "Invalid output pin: ",
-    /* LinCUPL: an output without its own equation for a shared term */
+    /* FuseCraft: an output without its own equation for a shared term */
     "shared term of %s acts on:  ",
-    /* LinCUPL: a PAL26V12 register without .ckmux */
+    /* FuseCraft: a PAL26V12 register without .ckmux */
     "no .ckmux, register clocks from pin %u:  ",
-    /* LinCUPL: the sum of products would have too many terms */
+    /* FuseCraft: the sum of products would have too many terms */
     "expression too large to multiply out:  "
 };
 #define ERROR_TEXT_COUNT ((int)(sizeof(k_error_text) / sizeof(k_error_text[0])))
@@ -366,7 +366,7 @@ void *expand_alloc_tracked(size_t size, const char *context)
  * ------------------------------------------------------------------------- */
 
 /* The fitters that read the XOR form of the fitter PLA (doc/pla-xor.md):
- * LinCUPL's own programs.  The device library names the ATF150x fitters
+ * FuseCraft's own programs.  The device library names the ATF150x fitters
  * through their launchers "find150x". */
 static int fitter_reads_xor_form(void)
 {

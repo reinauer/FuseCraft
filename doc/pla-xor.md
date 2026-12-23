@@ -9,7 +9,7 @@ The ATF150x and XC9500XL macrocells have an XOR gate, and both fitters can
 build XOR from several macrocells, so the multiplied-out form throws away
 structure the fitters can use.
 
-LinCUPL's own fitters (`fit1502`, `fit1504`, `fit1508` and `xc95fit`) read
+FuseCraft's own fitters (`fit1502`, `fit1504`, `fit1508` and `xc95fit`) read
 an extension of the PLA that keeps such an XOR: the *XOR form*. `cupl` writes
 it only for these programs.
 
@@ -55,7 +55,7 @@ name the outputs as before.
 ## When `cupl` writes it
 
 `cupl` keeps XOR for the fitter only when the device's fitter is one of
-LinCUPL's own programs (`fit1502`, `fit1504`, `fit1508` or `xc95fit`) and
+FuseCraft's own programs (`fit1502`, `fit1504`, `fit1508` or `xc95fit`) and
 `cupl` runs it natively. When the fitter that would run is a Windows program
 of that name, or the device is fitted by any other program, the PLA is
 written as before.

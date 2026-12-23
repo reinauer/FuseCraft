@@ -1,4 +1,4 @@
-name: WebCUPL website
+name: FuseCraft Web website
 
 on:
   pull_request:

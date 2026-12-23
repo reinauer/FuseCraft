@@ -1,4 +1,4 @@
-# RE4k fuse maps in lincupl
+# RE4k fuse maps in FuseCraft
 
 `tools/lc4k_tables.py` generates the ispMACH 4000 device tables
 `src/lc4k/lc4k_tables.c` from the fuse maps of RE4k: the product term

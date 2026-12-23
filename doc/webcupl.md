@@ -1,6 +1,6 @@
-# WebCUPL
+# FuseCraft Web
 
-WebCUPL is a browser workspace for LinCUPL. Edit projects, build designs
+FuseCraft Web is a browser workspace for FuseCraft. Edit projects, build designs
 and inspect simulated waveforms in one interface. The native launcher
 serves the interface over loopback and works on project files on disk.
 The static build runs the compiler, fitter and simulator inside browser
@@ -9,7 +9,7 @@ workers and keeps project data in the browser.
 ## Native launcher
 
 Building requires Qt 6 Core, Network and Gui, Node.js 22.12 or newer, npm,
-and the normal LinCUPL build dependencies. Qt Gui supplies the color type
+and the normal FuseCraft build dependencies. Qt Gui supplies the color type
 used by the desktop waveform editor's shared waveform document; the service uses QCoreApplication
 and does not open a Qt window. Frontend dependencies are pinned in the
 npm lockfile. Node.js is only used during the build.
@@ -21,7 +21,7 @@ build/bin/webcupl /path/to/project
 ```
 
 On macOS, add `-DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt` if Qt is not
-already discoverable. The default build leaves WebCUPL disabled.
+already discoverable. The default build leaves FuseCraft Web disabled.
 
 `webcupl --demo` creates an editable counter example under the system
 temporary directory. It prints the directory and launch URL and opens the
@@ -104,7 +104,7 @@ external fitter required by a selected device.
   Other input pins receive raw 0/1/X during preload, C/K retain their level,
   and other tokens release the input. A raw load into an
   unmapped register or node is reported rather than guessed. machfitr's
-  ispMACH 4000 netlists have no preload; WebCUPL adds it for the registers
+  ispMACH 4000 netlists have no preload; FuseCraft Web adds it for the registers
   and latches that drive pins (an active asynchronous reset or preset still
   shows at their outputs).
 - Device attributes come from the installed library. Pin assignments come
@@ -141,9 +141,9 @@ project storage and WebAssembly workers through the same contracts. A
 mounted workspace keeps the same backend; switching backends must recreate
 the workspace so its buffers and jobs stay together.
 
-WebCUPL uses the overall LinCUPL version from the top-level CMake project.
+FuseCraft Web uses the overall FuseCraft version from the top-level CMake project.
 The frontend build reads that same value and reports a mismatch if it
-connects to a local service from a different LinCUPL version. There is no
+connects to a local service from a different FuseCraft version. There is no
 separate frontend product version.
 
 The native service is in `src/webcupl/server.cpp`; the React/TypeScript
@@ -298,7 +298,7 @@ any ordinary static HTTP host can serve it. No compiler service, account,
 project upload or server-side execution is used. Serve the directory as a
 unit, including `assets`, `wasm`, `devices.json`, `examples` and notices.
 The frontend needs Node.js/npm only at build time. Its version still comes
-from the root LinCUPL project. The native `webcupl /path/to/project`
+from the root FuseCraft project. The native `webcupl /path/to/project`
 launcher remains available and continues to use native tool processes.
 
 The first visit opens the counter example. **New project** opens the New
@@ -307,7 +307,7 @@ download the current browser project before replacing it. Header buttons open a 
 selected files or a ZIP, and download the complete project as a ZIP.
 Picking files reads local bytes; nothing is uploaded. Some browsers label
 the folder-import confirmation “Upload”; that gives the page local access,
-not permission to send files to a server. WebCUPL explains this before
+not permission to send files to a server. FuseCraft Web explains this before
 opening the picker. Importing another project replaces the saved browser
 copy after confirmation. Download it first to keep a separate copy.
 
@@ -335,13 +335,13 @@ edit race remains between the final check and each filesystem operation.
 Failed builds remove this session's unchanged generated artifacts.
 Preexisting folder artifacts are only replaced if unchanged since the
 build snapshot; they are not deleted automatically. Files edited outside
-WebCUPL are preserved when cleaning stale artifacts. Jobs run in workers,
+FuseCraft Web are preserved when cleaning stale artifacts. Jobs run in workers,
 stream output and can be stopped; a three-minute deadline terminates a job.
 
 Device metadata is generated from the same compiled device library and
 field definitions as the tools. The browser reads existing `.sim` and
 `.wo` formats for pins and waveforms. Parser tests compare those results
-and diagnostic locations against the native WebCUPL service.
+and diagnostic locations against the native FuseCraft Web service.
 
 For a dedicated counter workspace, run `tests/webcupl_browser.js` through
 Playwright CLI to exercise the interface and `tests/webcupl_static_browser.js`
@@ -371,11 +371,11 @@ so offline readiness is checked rather than assumed.
 
 An update downloads into a separate cache identified by its content hash.
 It does not interrupt the current workspace. **Update and reload** saves
-buffers first and activates only when other WebCUPL tabs are closed. Failed
+buffers first and activates only when other FuseCraft Web tabs are closed. Failed
 or incomplete downloads leave the current build in place. The product
-version remains the overall LinCUPL version; the cache hash is only an
+version remains the overall FuseCraft version; the cache hash is only an
 internal build identifier.
 
-To combine the project website and WebCUPL at `cupl.dev/playground/`, see
+To combine the project website and FuseCraft Web at `cupl.dev/playground/`, see
 [the static hosting setup](webcupl-hosting.md). The same application can be
 served at another directory without rebuilding it.

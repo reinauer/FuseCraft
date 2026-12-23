@@ -102,7 +102,7 @@ export default function BrowserApp() {
   if (!session)
     return (
       <div className="browser-start">
-        <strong>WebCUPL</strong>
+        <strong>FuseCraft Web</strong>
         <p>{error || 'Opening your workspace…'}</p>
         {error && <button onClick={() => location.reload()}>Try again</button>}
       </div>
@@ -327,7 +327,7 @@ export default function BrowserApp() {
             <p>
               {directFolders
                 ? 'Your files stay on your device. Nothing is uploaded.'
-                : 'The file picker may call this “Upload”. Nothing is sent to the website; WebCUPL reads the files on your device.'}
+                : 'The file picker may call this “Upload”. Nothing is sent to the website; FuseCraft Web reads the files on your device.'}
             </p>
             <div>
               <button autoFocus onClick={() => void chooseFolder()}>
@@ -341,7 +341,7 @@ export default function BrowserApp() {
       {updating && (
         <div className="modal-backdrop">
           <section className="browser-folder-dialog" role="status">
-            Saving changes and updating WebCUPL…
+            Saving changes and updating FuseCraft Web…
           </section>
         </div>
       )}

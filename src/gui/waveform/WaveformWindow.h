@@ -29,7 +29,7 @@ class TimingWidget;
 class TimedWaveformView;
 class TimingSimulationRunner;
 
-// The waveform editor of LinCUPL: the test vectors of a .si file, the
+// The waveform editor of FuseCraft: the test vectors of a .si file, the
 // simulated outputs of a .wo file or a timed .vcd recording, with the
 // simulation listing, the source and the timing report.  Each document has a
 // top-level window of its own, with its own menus.

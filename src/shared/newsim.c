@@ -1086,7 +1086,7 @@ void nd_free_pld_summary(struct nd_pld_summary *s)
 static const char *const header_keywords[ND_HEADER_FIELDS] = {
     "Name", "Partno", "Date", "Revision", "Designer", "Company", "Assembly", "Location", "Device"};
 static const char *const header_defaults[ND_HEADER_FIELDS] = {
-    "Design1", "00", "", "01", "Engineer", "LinCUPL", "None", "None", "g16v8a"};
+    "Design1", "00", "", "01", "Engineer", "FuseCraft", "None", "None", "g16v8a"};
 
 static int add_signal(struct nd_pld_summary *s, int *cap, char *name, char *pin, int active_low,
                       int output, int clock)

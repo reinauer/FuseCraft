@@ -142,8 +142,8 @@ int main(int argc, char **argv) {
     check(makeTimingStimulus(raw, mapped, {100000, QStringLiteral("raw.vcd")}, &generated, &error) &&
           generated.verilog.contains(QStringLiteral(".lincupl$preload(19, 1'bx)")), "unknown register preload is retained", error);
 
-    // ispMACH 4000: the preload tasks LinCUPL adds to machfitr's netlist,
-    // the same text as WebCUPL's (tests/webcupl_timing_stimulus.ts).
+    // ispMACH 4000: the preload tasks FuseCraft adds to machfitr's netlist,
+    // the same text as FuseCraft Web's (tests/webcupl_timing_stimulus.ts).
     // A Windows checkout may turn the fixtures' line ends into CRLF.
     const QDir fixtures(QDir(QString::fromLocal8Bit(argv[1])).filePath(QStringLiteral("tests/timing")));
     const auto fixture = [&fixtures](const char *name) {
@@ -393,7 +393,7 @@ int main(int argc, char **argv) {
                   "ispMACH 4000 output enables release and drive the pin");
         } else check(false, "ispMACH 4000 recording published", error);
 
-        // Preload (P) vectors: LinCUPL adds the preload tasks of the pin
+        // Preload (P) vectors: FuseCraft adds the preload tasks of the pin
         // registers to the machfitr netlist.  At the end of each vector the
         // pins are those of the fuse-map simulation (csim -f) of the same
         // design, with the active-low q2 compared as its pin level.

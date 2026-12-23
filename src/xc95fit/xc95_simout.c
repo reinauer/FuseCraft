@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * xc95_simout.c - the Verilog netlist (.vo) and SDF file (.sdo) of a
  * fitted XC9500XL or XC9500 design; see xc95_simout.h.
@@ -656,7 +656,7 @@ int xc95_simout_write(XTiming *t, const char *base, const char *module, int with
         snprintf(date, sizeof(date), "%s", cli_output_ctime(cli_output_time()));
         date[strcspn(date, "\r\n")] = 0;
         fprintf(f, "\")\n  (DATE \"%s\")\n", date);
-        fprintf(f, "  (VENDOR \"LinCUPL\")\n  (PROGRAM \"xc95fit\")\n  (VERSION \"%s\")\n", version);
+        fprintf(f, "  (VENDOR \"FuseCraft\")\n  (PROGRAM \"xc95fit\")\n  (VERSION \"%s\")\n", version);
         fprintf(f, "  (DIVIDER .)\n  (PROCESS \"%s speed grade -%d\")\n  (TIMESCALE 1ns)\n", t->d->name,
                 t->sp->grade);
         fprintf(f, "%s)\n", c->timing.s ? c->timing.s : "");

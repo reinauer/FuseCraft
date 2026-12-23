@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * Backend-independent front end of the sequential models: argument
  * checks, the unknown-value policy and load-time facts such as names.

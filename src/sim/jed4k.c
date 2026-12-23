@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * Decode ispMACH 4000 fuse maps. The device tables (src/lc4k) give the
  * position of every fuse, the sources of the GLB input multiplexers and

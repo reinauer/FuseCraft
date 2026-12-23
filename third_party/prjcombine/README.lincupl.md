@@ -1,4 +1,4 @@
-# Project Combine device databases in LinCUPL
+# Project Combine device databases in FuseCraft
 
 `tools/xc95_tables.py` generates the XC9500XL and XC9500 device tables
 `src/xc95fit/xc95_tables.c` from `xc9500xl.txt` and `xc9500.txt` in this
@@ -31,7 +31,7 @@ The files are unchanged.
 ## Licence
 
 Project Combine is available under the 0BSD license or the Apache License
-2.0; lincupl uses it under 0BSD (`LICENSE-0BSD.txt`, the licence text of
+2.0; FuseCraft uses it under 0BSD (`LICENSE-0BSD.txt`, the licence text of
 the repository at that commit). The generated tables carry the same notice
 in their header.
 

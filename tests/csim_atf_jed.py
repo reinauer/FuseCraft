@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026, LinCUPL team
+# Copyright (c) 2026, FuseCraft team
 """ATF fuse-map simulation against vectors and independent routing tables.
 
 Reuse the compiler regression vectors in both ABS and JEDEC modes. Run the

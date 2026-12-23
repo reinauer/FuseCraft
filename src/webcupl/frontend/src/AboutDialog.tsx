@@ -4,7 +4,7 @@ import { ArrowUpRight } from 'lucide-react';
 import appIcon from '../../../gui/common/icons/png/lincupl-256.png';
 import './about-dialog.css';
 
-// What the page carries besides LinCUPL's own code, as in the About dialog of
+// What the page carries besides FuseCraft's own code, as in the About dialog of
 // the desktop apps. NOTICES holds every text; the browser build also serves
 // each program's own notice beside its WebAssembly.
 const NOTICES = './licenses.txt';
@@ -122,8 +122,8 @@ export default function AboutDialog({
         <header className="about-identity">
           <img src={appIcon} width="72" height="72" alt="" />
           <div>
-            <h2 id={`${id}-title`}>WebCUPL</h2>
-            <p className="about-version">LinCUPL · Version {version}</p>
+            <h2 id={`${id}-title`}>FuseCraft Web</h2>
+            <p className="about-version">FuseCraft · Version {version}</p>
           </div>
         </header>
         <p className="about-description" id={`${id}-description`}>
@@ -176,7 +176,7 @@ export default function AboutDialog({
             <a className="about-website" href="https://cupl.dev/" target="_blank" rel="noreferrer">
               cupl.dev <ArrowUpRight size={15} aria-hidden="true" />
             </a>
-            <p className="about-license">LinCUPL: BSD-2-Clause</p>
+            <p className="about-license">FuseCraft: BSD-2-Clause</p>
           </div>
           <button ref={close} type="button" className="about-close" onClick={onClose}>
             Close

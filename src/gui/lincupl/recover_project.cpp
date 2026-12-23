@@ -429,7 +429,7 @@ void RecoverJob::validateProject() {
     for (auto it = environment.begin(); it != environment.end(); ++it)
         m_stepEnvironment.insert(it.key(), it.value().toString());
     const QJsonArray steps = m_result.manifest.value(QStringLiteral("steps")).toArray();
-    const QString tool = m_result.manifest.value(QStringLiteral("tool")).toString(QStringLiteral("LinCUPL"));
+    const QString tool = m_result.manifest.value(QStringLiteral("tool")).toString(QStringLiteral("FuseCraft"));
     const QString toolchain = m_result.manifest.value(QStringLiteral("toolchain")).toString();
     for (const QJsonValue &step : steps) {
         const QString program = step.toArray().at(0).toString();

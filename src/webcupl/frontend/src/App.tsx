@@ -843,9 +843,9 @@ export default function App({
         <button
           type="button"
           className="brand"
-          aria-label="About WebCUPL"
+          aria-label="About FuseCraft Web"
           aria-haspopup="dialog"
-          title="About WebCUPL"
+          title="About FuseCraft Web"
           onClick={() => setShowAbout(true)}
         >
           <span className="brand-mark">
@@ -1434,7 +1434,7 @@ export default function App({
                   <div className="small-heading">
                     <Box size={12} /> TOOLCHAIN
                   </div>
-                  <div>LinCUPL {workspace?.version && <span>v{workspace.version}</span>}</div>
+                  <div>FuseCraft {workspace?.version && <span>v{workspace.version}</span>}</div>
                   <p>Runs on your machine.</p>
                 </div>
               </aside>
@@ -1916,7 +1916,7 @@ export default function App({
                   </button>
                 </div>
                 <p className="help-intro">
-                  WebCUPL brings logic design, compilation and simulation into one workspace. Files
+                  FuseCraft Web brings logic design, compilation and simulation into one workspace. Files
                   and builds stay on this machine.
                   {projectActions &&
                     (projectActions.storage === 'folder'
@@ -1940,7 +1940,7 @@ export default function App({
                   ))}
                 </div>
                 <p className="help-footnote">
-                  WebCUPL supports CUPL editing, builds, diagnostics and waveform inspection. Vector
+                  FuseCraft Web supports CUPL editing, builds, diagnostics and waveform inspection. Vector
                   editing is available in the .si source.{' '}
                   <a href="./licenses.txt" target="_blank" rel="noreferrer">
                     Third-party notices

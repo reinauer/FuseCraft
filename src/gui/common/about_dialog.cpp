@@ -34,7 +34,7 @@ QString firstExisting(const QStringList &paths) {
     return {};
 }
 
-// A notice LinCUPL ships for code or data compiled into its programs
+// A notice FuseCraft ships for code or data compiled into its programs
 // (CMakeLists.txt, tools/macos-package.py).
 QString lincuplNotice(const QString &name) {
     const QString data = AboutDialog::dataDirectory();
@@ -138,7 +138,7 @@ QList<AboutDialog::Component> AboutDialog::thirdPartyComponents() {
                            QStringLiteral("https://github.com/sparkle-project/Sparkle"), {}});
     }
 
-    // Code and data compiled into LinCUPL's own programs.
+    // Code and data compiled into FuseCraft's own programs.
     components.append({QStringLiteral("Berkeley Espresso"), QStringLiteral("2.5.1"),
                        QStringLiteral("BSD-style (UC Berkeley)"), lincuplNotice(QStringLiteral("espresso-COPYRIGHT.txt")),
                        QStringLiteral("https://github.com/chipsalliance/espresso"), {}});
@@ -285,7 +285,7 @@ AboutDialog::AboutDialog(const QString &name, const QString &icon,
 
     auto *footer = new QHBoxLayout;
     // Qt, like every other component, is in the third-party list above.
-    auto *license = new QLabel(tr("LinCUPL: BSD-2-Clause"), this);
+    auto *license = new QLabel(tr("FuseCraft: BSD-2-Clause"), this);
     license->setObjectName(QStringLiteral("license"));
     footer->addWidget(license);
     footer->addStretch();

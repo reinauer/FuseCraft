@@ -438,7 +438,7 @@ NewDesignDialog::NewDesignDialog(DeviceLibrary *library,
     m_dateEdit = new QLineEdit(QDate::currentDate().toString(QStringLiteral("MM/dd/yyyy")), hdrGroup);
     m_revEdit = new QLineEdit(QStringLiteral("01"), hdrGroup);
     m_designerEdit = new QLineEdit(defaultDesignerName(), hdrGroup);
-    m_companyEdit = new QLineEdit(QStringLiteral("LinCUPL"), hdrGroup);
+    m_companyEdit = new QLineEdit(QStringLiteral("FuseCraft"), hdrGroup);
     m_assemblyEdit = new QLineEdit(QStringLiteral("None"), hdrGroup);
     m_locationEdit = new QLineEdit(QStringLiteral("None"), hdrGroup);
     m_deviceEdit = new QLineEdit(QStringLiteral("g16v8a"), hdrGroup);
@@ -716,7 +716,7 @@ NewDesignSpec NewDesignDialog::spec() const {
                  : m_dateEdit->text().trimmed();
     s.revision = m_revEdit->text().trimmed().isEmpty() ? QStringLiteral("01") : m_revEdit->text().trimmed();
     s.designer = m_designerEdit->text().trimmed().isEmpty() ? QStringLiteral("Engineer") : m_designerEdit->text().trimmed();
-    s.company = m_companyEdit->text().trimmed().isEmpty() ? QStringLiteral("LinCUPL") : m_companyEdit->text().trimmed();
+    s.company = m_companyEdit->text().trimmed().isEmpty() ? QStringLiteral("FuseCraft") : m_companyEdit->text().trimmed();
     s.assembly = m_assemblyEdit->text().trimmed().isEmpty() ? QStringLiteral("None") : m_assemblyEdit->text().trimmed();
     s.location = m_locationEdit->text().trimmed().isEmpty() ? QStringLiteral("None") : m_locationEdit->text().trimmed();
     s.device = m_deviceEdit->text().trimmed().isEmpty() ? QStringLiteral("g16v8a") : m_deviceEdit->text().trimmed();
@@ -738,7 +738,7 @@ NewDesignSpec NewDesignDialog::spec() const {
     return s;
 }
 
-// The generators are LinCUPL's C code (src/shared/newdesign.c), which
+// The generators are FuseCraft's C code (src/shared/newdesign.c), which
 // `cupl --new-design` runs too; these wrappers hand them the dialog's spec.
 namespace {
 
@@ -926,7 +926,7 @@ void NewDesignDialog::updatePreview() {
 // ===========================================================================
 // 3. NewSimDialog (.SI Scaffolder)
 // ===========================================================================
-// The wizard reads the design with LinCUPL's C code (src/shared/newsim.c),
+// The wizard reads the design with FuseCraft's C code (src/shared/newsim.c),
 // which `cupl --new-simulation --from-pld` runs too.
 QStringList NewSimDialog::expandSignalListExpr(const QString &expr) {
     const QByteArray text = expr.toUtf8();
@@ -1346,7 +1346,7 @@ BackpinDialog::BackpinDialog(DeviceLibrary *library,
     m_bakEdit = new QLineEdit(this);
     m_bakEdit->setPlaceholderText(QStringLiteral("(Default: <design>.bak)"));
     m_logEdit = new QLineEdit(this);
-    m_logEdit->setPlaceholderText(QStringLiteral("(Default: stdout to LinCUPL Build Log)"));
+    m_logEdit->setPlaceholderText(QStringLiteral("(Default: stdout to FuseCraft Build Log)"));
     optForm->addRow(QStringLiteral("Backup Filename (-b):"), m_bakEdit);
     optForm->addRow(QStringLiteral("Log Filename (-l):"), m_logEdit);
     root->addLayout(optForm);

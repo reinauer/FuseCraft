@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""Assemble the project website and WebCUPL under one static document root."""
+"""Assemble the project website and FuseCraft Web under one static document root."""
 
 import argparse
 from html import escape
@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-RELEASES = "https://github.com/reinauer/LinCUPL/releases/latest"
+RELEASES = "https://github.com/reinauer/FuseCraft/releases/latest"
 
 
 def download_section(mac_app_store_url=""):
@@ -47,7 +47,7 @@ def assemble(app: Path, destination: Path, mac_app_store_url="") -> None:
     if app == destination or app in destination.parents or destination in app.parents:
         raise ValueError("Application and website directories must be separate")
     if not (app / "index.html").is_file() or not (app / "service-worker.js").is_file():
-        raise ValueError("Build the complete static WebCUPL application first")
+        raise ValueError("Build the complete static FuseCraft Web application first")
     if destination.exists() and any(destination.iterdir()):
         raise ValueError("Use an empty output directory for each website build")
     version = re.search(r"project\(lincupl\s+VERSION\s+([\d.]+)",
@@ -68,7 +68,7 @@ def assemble(app: Path, destination: Path, mac_app_store_url="") -> None:
         shutil.copyfile(ROOT / source, assets / name)
     shutil.copytree(app, destination / "playground")
     (destination / ".nojekyll").touch()
-    print(f"LinCUPL {version} website: {destination}")
+    print(f"FuseCraft {version} website: {destination}")
 
 
 if __name__ == "__main__":

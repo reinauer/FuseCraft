@@ -472,7 +472,7 @@ class Workspace : public QObject {
             socket->setProperty("handled", true);
             if (headers.value("host") != QUrl(origin).authority().toUtf8() ||
                 (headers.contains("origin") && headers["origin"] != origin.toUtf8()))
-                return error(socket, 403, "Use the local WebCUPL address");
+                return error(socket, 403, "Use the local FuseCraft Web address");
             const QUrl url = QUrl::fromEncoded(request[1]);
             if (!url.path().startsWith("/api/")) {
                 if (request[0] != "GET")
@@ -876,7 +876,7 @@ int main(int argc, char **argv) {
     QCoreApplication::setApplicationName("webcupl");
     QCoreApplication::setApplicationVersion(LINCUPL_VERSION);
     QCommandLineParser parser;
-    parser.setApplicationDescription("WebCUPL local logic workspace");
+    parser.setApplicationDescription("FuseCraft Web local logic workspace");
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addPositionalArgument("directory", "Project directory", "[directory]");
@@ -921,7 +921,7 @@ int main(int argc, char **argv) {
     }
     workspace.origin = "http://127.0.0.1:" + QString::number(workspace.server.serverPort());
     const QString url = workspace.origin + "/#token=" + workspace.token;
-    QTextStream(stdout) << "WebCUPL\nWorkspace: " << root << "\n" << url << Qt::endl;
+    QTextStream(stdout) << "FuseCraft Web\nWorkspace: " << root << "\n" << url << Qt::endl;
     if (!parser.isSet("no-browser")) {
 #ifdef Q_OS_MACOS
         QProcess::startDetached("/usr/bin/open", {url});

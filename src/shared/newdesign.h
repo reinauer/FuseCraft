@@ -184,7 +184,7 @@ struct nd_pld_field {
 struct nd_pld_summary {
     /* name, partno, date, revision, designer, company, assembly, location,
      * device; a field the design lacks is the wizard's default (Design1,
-     * 00, today, 01, Engineer, LinCUPL, None, None, g16v8a) */
+     * 00, today, 01, Engineer, FuseCraft, None, None, g16v8a) */
     char *header[ND_HEADER_FIELDS];
     struct nd_pld_signal *list;     /* not "signals", a Qt keyword */
     int nsignals;

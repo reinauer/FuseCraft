@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// The specs of File > New Project and New Simulation: what WebCUPL hands
+// The specs of File > New Project and New Simulation: what FuseCraft Web hands
 // `cupl --new-design` and `cupl --new-simulation` (src/cupl/new_design.c),
 // the generators the desktop IDE runs too.
 
@@ -51,7 +51,7 @@ export function headerDefaults(designer = '', now = new Date()): DesignHeader {
     date: today(now),
     revision: '01',
     designer: designer || 'Engineer',
-    company: 'LinCUPL',
+    company: 'FuseCraft',
     assembly: 'None',
     location: 'None',
   };

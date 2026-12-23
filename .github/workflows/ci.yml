@@ -409,7 +409,7 @@ jobs:
         with:
           python-version: '3.13'
 
-      - name: Set up Node for WebCUPL
+      - name: Set up Node for FuseCraft Web
         uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -698,7 +698,7 @@ jobs:
           else
             echo "::notice::Rosetta is unavailable; the Intel GHDL slice was not run"
           fi
-          # Without WinCUPL's files: the self-tests use LinCUPL's own data
+          # Without WinCUPL's files: the self-tests use FuseCraft's own data
           build/macos/bin/lincupl --self-test
 
       - name: Assemble and verify application

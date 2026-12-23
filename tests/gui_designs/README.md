@@ -1,8 +1,8 @@
 # Designs for the GUI self-tests
 
-LinCUPL's own designs and test vectors, written for the self-test of the
+FuseCraft's own designs and test vectors, written for the self-test of the
 GUI and its waveform editor (`lincupl --self-test`). Each `.PLD`
-compiles with LinCUPL's `cupl`, and each `.SI` simulates with `csim` with
+compiles with FuseCraft's `cupl`, and each `.SI` simulates with `csim` with
 no errors.
 
 The self-tests look for this directory in `$LINCUPL_SELFTEST_DESIGNS`, and

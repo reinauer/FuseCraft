@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * Decode ATF150x routing and macrocells from their programmed fuse map.
  * The fitter's immutable package/routing tables describe the wiring;

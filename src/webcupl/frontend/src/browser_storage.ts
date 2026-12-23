@@ -237,7 +237,7 @@ export function indexedDBPersistence(factory: IDBFactory = indexedDB): BrowserPe
         reject(new Error(`Browser storage is unavailable: ${request.error?.message}`));
       request.onblocked = () => {
         blocked = true;
-        reject(new Error('Close other WebCUPL tabs to upgrade browser storage'));
+        reject(new Error('Close other FuseCraft Web tabs to upgrade browser storage'));
       };
       request.onsuccess = () => {
         if (blocked) request.result.close();

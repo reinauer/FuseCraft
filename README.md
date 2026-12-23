@@ -1,13 +1,19 @@
-# LinCUPL
+# FuseCraft
 
 [![Coverity](https://img.shields.io/coverity/scan/lincupl.svg)](https://scan.coverity.com/projects/lincupl)
 
-LinCUPL is a logic design toolchain for programmable logic on Linux, macOS
+FuseCraft is a logic design toolchain for programmable logic on Linux, macOS
 and Windows: write equations or HDL, assign pins, fit, simulate and generate
 JEDEC files. It compiles CUPL designs (`.pld`) into fuse maps for PAL, GAL and
 other SPLDs, the ATF750 and ATF2500, and the ATF150x, XC9500, MAX 7000, MACH
 and ispMACH 4000 CPLDs, and simulates them against test vectors (`.si`). It
 comes with an IDE and a waveform editor.
+
+FuseCraft was called LinCUPL up to version 2.1. Version 3.0 renamed the
+application, its packages, its install folders and its environment
+variables; the command-line tools (`cupl`, `csim`, `jedsim`, ...) and file
+formats keep their names. Old `LINCUPL_*` variables, `share/lincupl` folders
+and settings still work for now; see [Renamed from LinCUPL](#renamed-from-lincupl).
 
 Verilog, SystemVerilog and VHDL projects use the same device mapper, including
 small GAL16V8, GAL20V8 and GAL22V10 designs, ATF150x and XC9500XL CPLDs.
@@ -32,7 +38,7 @@ GAL20RA10, `.pld` files whose first line names the GAL; see
 `lincupl` editing a GAL22V10 counter, with its source pin assignments in the
 device inspector:
 
-![LinCUPL editing a GAL22V10 counter in dark mode](doc/images/lincupl.png)
+![FuseCraft editing a GAL22V10 counter in dark mode](doc/images/lincupl.png)
 
 The waveform editor of `lincupl` (Run > Waveform Editor, F12) showing the
 counter's simulated waveforms and test-vector results (the screenshot is
@@ -41,13 +47,13 @@ title and toolbar differ slightly now):
 
 ![The waveform editor showing the counter waveforms in dark mode](doc/images/linsim.png)
 
-WebCUPL brings source editing, compilation, simulation and waveform
+FuseCraft Web brings source editing, compilation, simulation and waveform
 inspection into a browser workspace. Run the native `webcupl` launcher
 locally, or build the static WebAssembly application to keep compilation
-and project files entirely in the browser. See the [WebCUPL guide](doc/webcupl.md)
+and project files entirely in the browser. See the [FuseCraft Web guide](doc/webcupl.md)
 and [static hosting setup](doc/webcupl-hosting.md).
 
-![WebCUPL simulating a GAL22V10 counter](doc/images/webcupl.png)
+![FuseCraft Web simulating a GAL22V10 counter](doc/images/webcupl.png)
 
 ## Tools
 
@@ -116,13 +122,13 @@ external-fitter contracts. These cover all 787 selected catalog entries;
 the default manifest rejects missing family descriptions. `cmake --install`
 installs it under `<prefix>/share/lincupl`; no library download is required.
 
-LinCUPL's packages contain no WinCUPL files. `wincupl-extract-data` (in the
+FuseCraft's packages contain no WinCUPL files. `wincupl-extract-data` (in the
 Linux and Windows archives too) downloads Microchip's WinCUPL 5.0a installer
 and extracts its libraries, catalogs, macros and examples into
 `share/lincupl` of a checkout, where the regression tests that compare
 against them find them. `cmake --install` and the macOS packaging scripts
 take nothing from there. [share/lincupl](doc/share-data.md) lists what the
-packages do contain, where each file comes from, and what LinCUPL does with
+packages do contain, where each file comes from, and what FuseCraft does with
 the WinCUPL files when they are there.
 
 The complete catalog sources remain in `devices/Atmel/` and `devices/cupl/`,
@@ -250,7 +256,7 @@ The tools look for the device library in this order:
    `/usr/share/lincupl`
 
 Steps 3 to 6 look for `lincupl.dl` only. WinCUPL's `Atmel.dl` and
-`cupl.dl` are not part of LinCUPL; to use one, name it with `-u` or
+`cupl.dl` are not part of FuseCraft; to use one, name it with `-u` or
 `LIBCUPL` (a directory given there may hold `Atmel.dl` or `cupl.dl`
 instead of `lincupl.dl`).
 
@@ -265,7 +271,7 @@ Verilog or VHDL design) instead of printing the source;
 `cupl --new-simulation --from-pld design.pld` the template File > New
 Simulation proposes for a design (`--print spec` lists its signals as
 `signal=pin;name;active-low;role;include` lines, which `--new-simulation`
-reads back). WebCUPL's New Project and New Simulation dialogs run these
+reads back). FuseCraft Web's New Project and New Simulation dialogs run these
 generators too. See
 [Compiler options](doc/help/compiler-options.html#new-design).
 
@@ -281,6 +287,24 @@ waveforms. (The waveform editor was the separate program `linsim` before;
 its settings are taken over the first time `lincupl` starts.) The help pages (Help >
 Contents) describe the CUPL language, the simulator, the devices and every
 option. Their sources are in `doc/help`.
+
+## Renamed from LinCUPL
+
+FuseCraft 3.0 is the release after LinCUPL 2.1. What changed:
+
+- The application is `fusecraft` (`FuseCraft.app` on macOS); there is no
+  `lincupl` command any more. The command-line tools keep their names.
+- Data is installed in `share/fusecraft` and helpers in `libexec/fusecraft`.
+  The tools still find an older `share/lincupl` installation.
+- Environment variables are called `FUSECRAFT_*`. The old `LINCUPL_*` names
+  are still read, with a warning, when the new one is not set; they will be
+  dropped in 4.0. CMake options are called `FUSECRAFT_*` now.
+- Settings move from `LinCUPL` to `FuseCraft` (for example
+  `~/.config/FuseCraft` on Linux, `HKCU\Software\FuseCraft` on Windows).
+  The first start copies the LinCUPL settings and leaves the old ones in
+  place.
+- Release files are called `fusecraft-v<version>-*`. Projects saved in the
+  browser by WebCUPL stay where they are in FuseCraft Web.
 
 ## Development
 
@@ -306,11 +330,11 @@ third_party/re4k/        origin and licence of the ispMACH 4000 fuse maps the de
 
 ## Trademarks
 
-LinCUPL is an independent project. It is not affiliated with, endorsed by, or
+FuseCraft is an independent project. It is not affiliated with, endorsed by, or
 sponsored by Microchip Technology Inc., Atmel Corporation or Logical Devices,
 Inc. CUPL, WinCUPL, ATF and Atmel are trademarks or registered trademarks of
 their respective owners. They are used here only to say which file formats and
-devices LinCUPL works with.
+devices FuseCraft works with.
 
 ## License
 
@@ -330,7 +354,7 @@ for the LC4032, LC4064 and LC4128 dies, from the fuse maps of RE4k, which
 is under the MIT license (`third_party/re4k/LICENSE-MIT.txt`).
 Installations and packages carry these notices in `share/lincupl/licenses`
 (also in `licenses` at the top of the Linux and Windows archives; the Mac
-app in `Contents/Resources`), and the About dialog of LinCUPL lists
+app in `Contents/Resources`), and the About dialog of FuseCraft lists
 every third-party component of the build, with links to its
 license and, for the bundled Yosys, Icarus Verilog and GHDL, to its source.
 The device libraries and example designs

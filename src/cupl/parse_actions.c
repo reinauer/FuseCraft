@@ -1386,7 +1386,7 @@ int act_property_name(token_t *tok)
 }
 
 /* the end of a line of a PROPERTY LINCUPL body: xor_form = auto | on |
- * off sets cupl_xor_form_property; LinCUPL itself has no other item */
+ * off sets cupl_xor_form_property; FuseCraft itself has no other item */
 static void lincupl_property_line(void)
 {
     int n = g_lincupl_count;

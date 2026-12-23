@@ -146,7 +146,7 @@ QString addLc4kPreload(const QString &netlist) {
     // forced to a value of its own: clocks, gates and the pins the test
     // bench releases change nothing, and no timing check sees the changes.
     const QString hold = QStringLiteral("lincupl$hold$");
-    QStringList lines{QStringLiteral("    // Added by LinCUPL for preload (P) test vectors: the registers and"),
+    QStringList lines{QStringLiteral("    // Added by FuseCraft for preload (P) test vectors: the registers and"),
                       QStringLiteral("    // latches that drive pins, whose state a preload sets.")};
     for (auto it = pins.cbegin(); it != pins.cend(); ++it)
         lines << QStringLiteral("    // LINCUPL_PRELOAD %1 %2").arg(it.key()).arg(it.value().second)

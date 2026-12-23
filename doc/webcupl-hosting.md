@@ -1,11 +1,11 @@
-# Hosting the LinCUPL website
+# Hosting the FuseCraft website
 
 The website is a single static document root:
 
 ```
 /                 Project introduction and download links
 /privacy.html     Website and browser-workspace privacy information
-/playground/      WebCUPL, including its compiler and simulator
+/playground/      FuseCraft Web, including its compiler and simulator
 ```
 
 No server-side compiler, project upload endpoint, database or account
@@ -39,7 +39,7 @@ page requests the latest published release from GitHub and creates direct
 links for Mac, Linux and Windows. It prefers a universal DMG for Mac, then
 an Apple Silicon archive, then an Intel archive. New releases appear without
 rebuilding the website. If JavaScript is disabled or the request fails,
-the buttons open GitHub's latest-release page. WebCUPL itself makes no GitHub
+the buttons open GitHub's latest-release page. FuseCraft Web itself makes no GitHub
 API request. Release creation and application signing remain separate from
 website publication.
 
@@ -51,7 +51,7 @@ link. No store badge or placeholder appears before a URL is configured.
 
 ## Manual publication
 
-The `WebCUPL website` workflow builds the tools and website, checks native
+The `FuseCraft Web website` workflow builds the tools and website, checks native
 output parity and storage behavior, and produces `lincupl-website` as an
 artifact on GitHub. It has no publishing job, server credentials or access
 to the web server. Manual workflow runs also only build the artifact.
@@ -105,8 +105,8 @@ a Verilog project before relying on Verilog synthesis offline, and a VHDL
 project before relying on VHDL synthesis offline. Their source archives
 and license materials are served by the same static site.
 
-Avoid embedding WebCUPL in an iframe: a top-level page provides the browser
+Avoid embedding FuseCraft Web in an iframe: a top-level page provides the browser
 permissions and storage behavior needed for local folder access. File
-pickers can use the word “Upload”, but WebCUPL reads those bytes locally;
+pickers can use the word “Upload”, but FuseCraft Web reads those bytes locally;
 it never posts project contents to the host. Hosting access logs may
 record ordinary requests for static assets.

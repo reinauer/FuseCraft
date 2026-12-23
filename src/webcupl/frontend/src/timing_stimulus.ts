@@ -126,7 +126,7 @@ export function addLc4kPreload(netlist: string): string {
   const storage = [...cells];
   const checked = storage.filter(([, cell]) => cell.checked).map(([instance]) => instance);
   const lines = [
-    '    // Added by LinCUPL for preload (P) test vectors: the registers and',
+    '    // Added by FuseCraft for preload (P) test vectors: the registers and',
     '    // latches that drive pins, whose state a preload sets.',
     ...sorted.flatMap(([pin, { instance, port }]) => [
       `    // LINCUPL_PRELOAD ${pin} ${port}`,

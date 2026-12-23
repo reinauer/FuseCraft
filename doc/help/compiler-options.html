@@ -46,10 +46,10 @@ cupl -ja --top counter --architecture rtl --pins counter.pins g22v10 counter.vhd
 <tr><td><tt>--work-library name</tt></td><td>VHDL work library; defaults to <tt>work</tt>.</td></tr>
 <tr><td><tt>--generic NAME=value</tt></td><td>VHDL generic value; repeat as needed.</td></tr>
 <tr><td><tt>--library-source LIBRARY=file</tt></td><td>VHDL dependency library source, analyzed in listed order before work-library sources.</td></tr>
-<tr><td><tt>--yosys path</tt>, <tt>--ghdl path</tt></td><td>Select synthesis tools. GHDL must include LinCUPL's port-metadata adapter.</td></tr>
+<tr><td><tt>--yosys path</tt>, <tt>--ghdl path</tt></td><td>Select synthesis tools. GHDL must include FuseCraft's port-metadata adapter.</td></tr>
 <tr><td><tt>--edif file</tt></td><td>Import an already synthesized netlist for the source instead of running synthesis.</td></tr>
 </table>
-<p>The IDE and WebCUPL save these settings in a companion <tt>.rtl.json</tt>
+<p>The IDE and FuseCraft Web save these settings in a companion <tt>.rtl.json</tt>
 file. The command-line compiler receives them as options. Each project
 uses one source language. Synthesizable logic is supported; arbitrary HDL
 testbenches and mixed Verilog/VHDL hierarchies are not.</p>
@@ -94,7 +94,7 @@ output=23;q;0;Count
 pinnode=;t;0</pre>
 <table>
 <tr><th>Key</th><th>Value</th></tr>
-<tr><td><tt>name</tt>, <tt>partno</tt>, <tt>date</tt>, <tt>revision</tt>, <tt>designer</tt>, <tt>company</tt>, <tt>assembly</tt>, <tt>location</tt>, <tt>device</tt></td><td>The header fields.  Empty or missing ones take the dialog's defaults (<tt>NewDesign</tt>, <tt>00</tt>, today as MM/DD/YYYY, <tt>01</tt>, <tt>Engineer</tt>, <tt>LinCUPL</tt>, <tt>None</tt>, <tt>None</tt>, <tt>g16v8a</tt>).</td></tr>
+<tr><td><tt>name</tt>, <tt>partno</tt>, <tt>date</tt>, <tt>revision</tt>, <tt>designer</tt>, <tt>company</tt>, <tt>assembly</tt>, <tt>location</tt>, <tt>device</tt></td><td>The header fields.  Empty or missing ones take the dialog's defaults (<tt>NewDesign</tt>, <tt>00</tt>, today as MM/DD/YYYY, <tt>01</tt>, <tt>Engineer</tt>, <tt>FuseCraft</tt>, <tt>None</tt>, <tt>None</tt>, <tt>g16v8a</tt>).</td></tr>
 <tr><td><tt>language</tt></td><td><tt>cupl</tt> (default), <tt>verilog</tt>, <tt>vhdl</tt>, <tt>abel</tt> or <tt>palasm</tt>.</td></tr>
 <tr><td><tt>input</tt>, <tt>output</tt>, <tt>pinnode</tt></td><td>One pin per line, in order: <i>number</i><tt>;</tt><i>name</i><tt>;</tt><i>active-low</i><tt>;</tt><i>description</i>.  An empty number leaves the pin without one; <tt>*</tt> gives an input or output the pin the dialog would choose, from the pin roles of the device in the <a href="devices.html#libraries">device library</a> (pins numbered in the spec and all pinnodes keep theirs).  An empty name is <tt>in</tt><i>n</i>, <tt>out</tt><i>n</i> or <tt>node</tt><i>n</i>.  Active low is <tt>1</tt> or <tt>0</tt> (empty).  The description is the rest of the line.</td></tr>
 <tr><td><tt>file</tt></td><td>The name of the files <tt>--output-dir</tt> writes (default: the design name).</td></tr>
@@ -207,7 +207,7 @@ errors, when no design file is given or when a flag is unknown
 written).
 <tt>--version</tt> and <tt>--help</tt> exit with 0.</p>
 
-<h2 id="dialog">Options &gt; Compiler Options in LinCUPL</h2>
+<h2 id="dialog">Options &gt; Compiler Options in FuseCraft</h2>
 <p>The dialog stores the options and builds the flags that
 <b>Run &gt; Device Dependent Compile</b> passes to cupl; the line at the
 bottom shows them, and the tooltip of each box names its flag.  The
@@ -250,7 +250,7 @@ nothing for the virtual device.</p>
 file, and XNF needs an external program (see <a href="#z"><tt>-zx</tt></a>),
 so they are left out.  Its <i>Device In File</i> and <i>Library</i>
 settings are <b>Options &gt; Devices</b> and <b>Options &gt; Environment
-&amp; Tool Paths</b> in LinCUPL, and <i>View Simulation Results</i> is
+&amp; Tool Paths</b> in FuseCraft, and <i>View Simulation Results</i> is
 <i>Show the waveforms after simulating</i> in the simulator options.  There is no
 box for <tt>-q</tt>, whose message form the Diagnostics list cannot place
 on a line, nor for <tt>-w</tt> and <tt>-zq</tt>, which do the same as

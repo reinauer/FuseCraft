@@ -32,7 +32,7 @@ async function webcuplNewDesignBrowserCheck(page, url, native) {
       Partno: "00",
       Revision: "01",
       Designer: "Engineer",
-      Company: "LinCUPL",
+      Company: "FuseCraft",
       Assembly: "None",
       Location: "None",
       Device: "g16v8a",
@@ -57,7 +57,7 @@ async function webcuplNewDesignBrowserCheck(page, url, native) {
     const date = await field("Date").inputValue();
     const spec =
       `name=gate\npartno=00\ndate=${date}\nrevision=01\ndesigner=Ada Lovelace\n` +
-      "company=LinCUPL\nassembly=None\nlocation=None\ndevice=g22v10\nlanguage=cupl\n" +
+      "company=FuseCraft\nassembly=None\nlocation=None\ndevice=g22v10\nlanguage=cupl\n" +
       "input=*;in0;0;\ninput=5;in1;0;\ninput=*;clk;0;Clock\noutput=*;out0;1;\n";
     const source = native(["--new-design", "-"], spec);
     await until(() => dialog.getByLabel("Source preview").inputValue(), source, "The source preview");

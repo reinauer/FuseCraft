@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""Build or verify the macOS installer package of the LinCUPL command-line tools.
+"""Build or verify the macOS installer package of the FuseCraft command-line tools.
 
 The package installs the command-line programs, the device library and the
 documentation under /usr/local/lincupl, and adds /usr/local/lincupl/bin to
@@ -133,7 +133,7 @@ def distribution(version):
     architectures = ",".join(package.CONFIG["architectures"])
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-    <title>LinCUPL Command-Line Tools {escape(version)}</title>
+    <title>FuseCraft Command-Line Tools {escape(version)}</title>
     <options customize="never" require-scripts="false" hostArchitectures="{architectures}"/>
     <domains enable_localSystem="true"/>
     <allowed-os-versions><os-version min="{escape(package.CONFIG['deployment_target'])}"/></allowed-os-versions>

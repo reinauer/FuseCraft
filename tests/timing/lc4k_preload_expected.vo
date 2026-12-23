@@ -13,7 +13,7 @@ module m (a, q, l, y, clk);
     lc4k_obuf #(.OD(1'b0)) P15$obuf (.i(A14$latch_o), .oe(1'b1), .pad(l));
     lc4k_obuf #(.OD(1'b0)) P14$obuf (.i(A13$reg_o), .oe(1'b1), .pad(q));
     lc4k_obuf #(.OD(1'b0)) P16$obuf (.i(A15$comb_o), .oe(1'b1), .pad(y));
-    // Added by LinCUPL for preload (P) test vectors: the registers and
+    // Added by FuseCraft for preload (P) test vectors: the registers and
     // latches that drive pins, whose state a preload sets.
     // LINCUPL_PRELOAD 14 q
     // LINCUPL_REGISTER A13$reg q

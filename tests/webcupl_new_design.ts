@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// The specs WebCUPL's New Project and New Simulation wizards hand native
+// The specs FuseCraft Web's New Project and New Simulation wizards hand native
 // cupl, and what they read back from it.
 //   node --experimental-strip-types tests/webcupl_new_design.ts build/bin
 import assert from "node:assert/strict";
@@ -37,7 +37,7 @@ test("the dialog's defaults and rows", () => {
     date: "12/22/2026",
     revision: "01",
     designer: "Engineer",
-    company: "LinCUPL",
+    company: "FuseCraft",
     assembly: "None",
     location: "None",
   });
@@ -68,7 +68,7 @@ test("the spec numbers the pins as native cupl does", () => {
   assert.equal(
     spec,
     "name=Gate Two\npartno=00\ndate=12/22/2026\nrevision=01\ndesigner=Ada Lovelace\n" +
-      "company=LinCUPL\nassembly=None\nlocation=None\ndevice=g22v10\nlanguage=cupl\n" +
+      "company=FuseCraft\nassembly=None\nlocation=None\ndevice=g22v10\nlanguage=cupl\n" +
       "input=*;in0;0;\ninput=4;in1;0;\ninput=*;clk;0;Clock; rising edge\n" +
       "output=*;out0;1;\noutput=*;out1;0;\npinnode=25;node0;0;\n",
   );

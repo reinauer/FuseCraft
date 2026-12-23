@@ -16,7 +16,7 @@ JEDEC file, the <a href="output-files.html">other outputs</a> and the
 simulator work as they do for a <tt>.pld</tt> design.  The outputs are
 named after the source file (<tt>decoder.pds</tt> gives
 <tt>decoder.jed</tt>); the name on the <tt>CHIP</tt> line is not used for
-file names.  In LinCUPL a <tt>.pds</tt> file opens and compiles like a
+file names.  In FuseCraft a <tt>.pds</tt> file opens and compiles like a
 <tt>.pld</tt> file.</p>
 <pre class="shell">cupl -ja decoder.pds            # the device of the CHIP line
 cupl -ja g16v8 decoder.pds      # or the device on the command line</pre>
@@ -254,7 +254,7 @@ says so instead of compiling it.</p>
 <h2 id="simulation">SIMULATION</h2>
 <p>The <tt>SIMULATION</tt> section becomes <a href="sim-language.html">test
 vectors</a> in <tt>design.si</tt>, which the simulator reads
-(<tt>cupl -jas design.pds</tt>, or <i>Simulate</i> in LinCUPL):</p>
+(<tt>cupl -jas design.pds</tt>, or <i>Simulate</i> in FuseCraft):</p>
 <table>
 <tr><th>PALASM</th><th>Test vectors</th></tr>
 <tr><td><tt>SETF A /B</tt></td><td>drives <tt>A</tt> true and <tt>B</tt> false in the vectors that follow</td></tr>

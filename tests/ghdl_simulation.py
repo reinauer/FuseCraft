@@ -6,7 +6,7 @@
 
 The design is a small registered PLD function with output enables; the
 testbench reads its stimulus and expected levels from a text file, the
-way LinCUPL's replay tests do. It is analyzed into two libraries,
+way FuseCraft's replay tests do. It is analyzed into two libraries,
 elaborated and run (-e, -r and --elab-run), for VHDL-93 and VHDL-2008.
 A wrong expectation must fail the run with the testbench's message.
 The runs also write VCD files, whose hierarchy, declarations and values

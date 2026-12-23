@@ -2,7 +2,7 @@
 """Find a GHDL that can run VHDL testbenches.
 
 The bundled runtime simulates by interpretation when its metadata says
-so; an older synthesis-only bundle is skipped. A GHDL without LinCUPL
+so; an older synthesis-only bundle is skipped. A GHDL without FuseCraft
 metadata, such as a system installation, is taken to simulate.
 """
 import json
@@ -29,7 +29,7 @@ def simulates(program):
 
 
 def bundled(bindir):
-    """The runtime installed or staged beside LinCUPL's programs."""
+    """The runtime installed or staged beside FuseCraft's programs."""
     program = Path(bindir).parent / 'share/lincupl/ghdl/bin' / ('ghdl' + SUFFIX)
     return program if program.is_file() else None
 

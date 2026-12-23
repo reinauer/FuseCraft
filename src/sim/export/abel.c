@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause
  * ABEL-HDL source of a decoded fuse map for the same device (jedsim
- * --format=abel), written so that LinCUPL's ABEL-HDL input (doc/abel.md)
+ * --format=abel), written so that FuseCraft's ABEL-HDL input (doc/abel.md)
  * reads it back as the equations of the map:
  *
  *   Pin 19 = !q;        !q pin 19 istype 'reg,invert';

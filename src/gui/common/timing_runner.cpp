@@ -152,7 +152,7 @@ bool TimingSimulationRunner::start(const TimingSimulationOptions &options, const
     if (!options_.cellsPath.isEmpty()) options_.cellsPath = QFileInfo(options_.cellsPath).absoluteFilePath();
     discoverIcarus(&options_);
     if (options_.iverilogProgram.isEmpty() || options_.vvpProgram.isEmpty())
-        return fail(errorOut, QStringLiteral("Timing simulation requires Icarus Verilog (iverilog and vvp). Install it or use a LinCUPL package that includes it."));
+        return fail(errorOut, QStringLiteral("Timing simulation requires Icarus Verilog (iverilog and vvp). Install it or use a FuseCraft package that includes it."));
     if (options_.processTimeoutMs < 1 || options_.processTimeoutMs > 3600000)
         return fail(errorOut, QStringLiteral("Invalid timing simulation time limit."));
     if (options_.outputPath.isEmpty() || !options_.outputPath.endsWith(QStringLiteral(".vcd"), Qt::CaseInsensitive))

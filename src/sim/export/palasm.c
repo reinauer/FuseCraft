@@ -221,7 +221,7 @@ int eq_write_palasm(FILE *out, const sim_equations_t *e, char *error, size_t siz
 {
     if (!check(e, error, size)) return 0;
     char name[48];
-    fprintf(out, "TITLE    %s\nPATTERN  %s\nREVISION 01\nAUTHOR   jedsim\nCOMPANY  LinCUPL\n"
+    fprintf(out, "TITLE    %s\nPATTERN  %s\nREVISION 01\nAUTHOR   jedsim\nCOMPANY  FuseCraft\n"
                  "DATE     00/00/00\n\n",
             e->name[0] ? e->name : "recovered", e->name[0] ? e->name : "00");
     fputs("; The logic of the fuse map, read back by jedsim --equations.\n", out);

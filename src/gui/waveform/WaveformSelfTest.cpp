@@ -61,7 +61,7 @@ struct TestStats {
     }
 };
 
-// LinCUPL's own designs and test vectors for the self-tests:
+// FuseCraft's own designs and test vectors for the self-tests:
 // $LINCUPL_SELFTEST_DESIGNS, else tests/gui_designs of the source tree.
 QString locateSelfTestDesignsDir() {
     QStringList candidates;

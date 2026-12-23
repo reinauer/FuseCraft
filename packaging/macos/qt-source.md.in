@@ -25,11 +25,11 @@ compiler compatibility change and builds the private Qt libraries. It requires
 macOS, Xcode, Python 3.12 or newer, CMake 3.24 or newer and Ninja.
 
 To make your own Qt changes, edit the unpacked source under `work` and rerun
-the script. It retains source edits. LinCUPL's source and application rebuild
-instructions are available in the [project repository](https://github.com/reinauer/LinCUPL),
+the script. It retains source edits. FuseCraft's source and application rebuild
+instructions are available in the [project repository](https://github.com/reinauer/FuseCraft),
 in `doc/macos.md`. The app also includes those instructions in
 `Contents/Resources/MACOS.md`.
 
 If the archive becomes unavailable, contact the maintainer through the
-[project issue tracker](https://github.com/reinauer/LinCUPL/issues) for access
+[project issue tracker](https://github.com/reinauer/FuseCraft/issues) for access
 to the corresponding source.

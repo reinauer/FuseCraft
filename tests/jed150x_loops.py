@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026, LinCUPL team
+# Copyright (c) 2026, FuseCraft team
 """Loops of logic in ATF1502, ATF1504 and ATF1508 fuse maps.
 
 A design with storage built from gates:

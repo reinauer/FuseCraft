@@ -53,7 +53,7 @@ assert.notEqual(invalid.status, 0, 'compiler failures are preserved');
 assert.equal(invalid.files.length, 0, 'failed jobs do not publish stale waveforms');
 await assert.rejects(runTiming({ files, sources: ['../outside.v'] }), /Invalid/);
 
-// An ispMACH 4000 netlist with the preload tasks LinCUPL adds: a preload
+// An ispMACH 4000 netlist with the preload tasks FuseCraft adds: a preload
 // holds the register and latch against a clock edge and their timing checks,
 // and normal operation resumes after it.
 const cells = resolve(process.argv[2], 'lc4k_cells.v');
@@ -84,7 +84,7 @@ module lincupl_tb;
   end
 endmodule
 `)],
-    // As WebCUPL stages them: the checks library is there for includes.
+    // As FuseCraft Web stages them: the checks library is there for includes.
     sources: ['lc4k/lc4k_cells.v', 'lc4k/part.vo', 'lc4k/tb.v'],
     cwd: 'lc4k',
   });

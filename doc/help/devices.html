@@ -35,10 +35,10 @@ numbers for the same signals.</p>
 <h2 id="libraries">Device libraries</h2>
 <table>
 <tr><th>Library</th><th>Contents</th></tr>
-<tr><td><tt>lincupl.dl</tt></td><td>LinCUPL's library, compiled from the
-device descriptions in <tt>devices/</tt> when LinCUPL is built: the devices
+<tr><td><tt>lincupl.dl</tt></td><td>FuseCraft's library, compiled from the
+device descriptions in <tt>devices/</tt> when FuseCraft is built: the devices
 of WinCUPL's two libraries and a few more.  It is the only library that
-comes with LinCUPL.</td></tr>
+comes with FuseCraft.</td></tr>
 <tr><td><tt>Atmel.dl</tt></td><td>WinCUPL's library of the Atmel devices: ATF16V8, 20V8, 22V10, 750, 2500 and the ATF150x CPLDs, plus <tt>virtual</tt>.</td></tr>
 <tr><td><tt>cupl.dl</tt></td><td>WinCUPL's library of several hundred PAL, GAL, PROM and other devices of many makers.</td></tr>
 </table>
@@ -55,24 +55,24 @@ which records where the device is in the library, differs.</p>
 <li>the <tt>share/lincupl</tt> directory next to the programs, then the
 installed one.  These look for <tt>lincupl.dl</tt> only.</li>
 </ol>
-<p>LinCUPL comes with <tt>lincupl.dl</tt> only.  <tt>Atmel.dl</tt> and
+<p>FuseCraft comes with <tt>lincupl.dl</tt> only.  <tt>Atmel.dl</tt> and
 <tt>cupl.dl</tt> are WinCUPL's files: they are used when named with
 <tt>-u</tt> or <tt>LIBCUPL</tt>, or chosen with <b>Browse...</b> in
-LinCUPL, and a directory named there may hold one of them instead of
+FuseCraft, and a directory named there may hold one of them instead of
 <tt>lincupl.dl</tt>.</p>
 <p class="note">The original programs come with <tt>Atmel.dl</tt> as
 the library: a device of <tt>cupl.dl</tt> needs <tt>-u cupl.dl</tt>
-there.  With LinCUPL it can be used without <tt>-u</tt>.</p>
-<p>LinCUPL passes the library chosen in <b>Options &gt; Environment &amp;
+there.  With FuseCraft it can be used without <tt>-u</tt>.</p>
+<p>FuseCraft passes the library chosen in <b>Options &gt; Environment &amp;
 Tool Paths</b> with <tt>-u</tt>; the status bar shows it.  The library
-that comes with LinCUPL is remembered as the default rather than by its
-path, so it is found again after LinCUPL is moved, updated or started
+that comes with FuseCraft is remembered as the default rather than by its
+path, so it is found again after FuseCraft is moved, updated or started
 from another copy of the disk image.  Another library is remembered by
-its path; when that file is gone, LinCUPL says so and uses the default
+its path; when that file is gone, FuseCraft says so and uses the default
 library.  An empty field goes back to the default library.
 <b>Simulator &gt; Set Library</b> of the waveform editor works the same way.</p>
 
-<h2 id="choose">Choosing a device in LinCUPL</h2>
+<h2 id="choose">Choosing a device in FuseCraft</h2>
 <p><b>Options &gt; Devices</b> lists the devices of the library with their
 pins, product terms and fuses, grouped by maker and family: Atmel, GAL,
 PAL, ICT PEEL, Cypress, Altera, Xilinx, AMD/Lattice MACH (with the
@@ -81,7 +81,7 @@ Intel, National MAPL, QuickLogic, Exel, PLX Technology, EPROM/PROM and
 the virtual targets.  Parts whose maker the
 library does not establish are under Other.  The groups come from
 <tt>lincupl.cat</tt>, installed with <tt>lincupl.dl</tt>; without it
-LinCUPL uses WinCUPL's <tt>Atmel.cat</tt>, and the devices that file does
+FuseCraft uses WinCUPL's <tt>Atmel.cat</tt>, and the devices that file does
 not name are under Other.  The list can be filtered by package (the
 <b>LCC / PLCC</b> entries are the chip-carrier pinouts, named
 <tt>&hellip;lcc</tt>, of parts that also have a DIP entry) and by name,

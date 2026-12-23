@@ -56,7 +56,7 @@ __attribute__((constructor)) static void openProjectAccess(void) {
     if (!encoded || !*encoded) return;
     if (!restoreProjectAccess(encoded)) {
         closeProjectAccess();
-        fputs("LinCUPL: could not restore project folder access\n", stderr);
+        fputs("FuseCraft: could not restore project folder access\n", stderr);
         _exit(78);
     }
 }

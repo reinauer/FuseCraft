@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * Exhaustively drive a decoded combinational map through csim. A new
  * power-up state for every row prevents one row from hiding undefined

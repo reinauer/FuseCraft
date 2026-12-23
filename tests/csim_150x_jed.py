@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026, LinCUPL team
+# Copyright (c) 2026, FuseCraft team
 """Exercise ATF150x fuse decoding with Boolean and sequential vectors."""
 import itertools
 import os

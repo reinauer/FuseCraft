@@ -27,7 +27,7 @@ for tool in tools:
         result = run(tool, flag)
         assert result.returncode == 0, (tool, flag, result.stdout + result.stderr)
         words = result.stdout.split()
-        assert words[:1] == ['LinCUPL'] and words[-1:] == [tool], (tool, flag, result.stdout)
+        assert words[:1] == ['FuseCraft'] and words[-1:] == [tool], (tool, flag, result.stdout)
 
 for tool in ('cupl', 'csim', 'cbld', 'backpin', 'jedinspect', 'jededit', 'jedcompare',
              'jedsim', 'jed2atf', 'jed2svf'):

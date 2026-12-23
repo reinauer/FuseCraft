@@ -62,7 +62,7 @@ def download(url, path, algorithm, expected):
     if path.exists() and hashlib.new(algorithm, path.read_bytes()).digest() == expected:
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
-    request = urllib.request.Request(url, headers={'User-Agent': 'LinCUPL-dependency-builder'})
+    request = urllib.request.Request(url, headers={'User-Agent': 'FuseCraft-dependency-builder'})
     with urllib.request.urlopen(request, timeout=180) as response:
         content = response.read()
     if hashlib.new(algorithm, content).digest() != expected:

@@ -1,5 +1,5 @@
 # GHDL runs as a separate synthesis and simulation program; it is not
-# linked into LinCUPL.
+# linked into FuseCraft.
 set(LINCUPL_GHDL_PREFIX "" CACHE PATH "Bundled native GHDL installation")
 set(LINCUPL_GHDL_SIMULATOR "")
 if(LINCUPL_GHDL_PREFIX)

@@ -1,9 +1,9 @@
-LinCUPL error catalog
+FuseCraft error catalog
 
-The explanations below were written for LinCUPL from its own messages and
+The explanations below were written for FuseCraft from its own messages and
 the code that reports them. Each entry starts with the message number and
 module letters the tools print in square brackets, followed by the message
-text exactly as it appears in LinCUPL's message tables. The test
+text exactly as it appears in FuseCraft's message tables. The test
 tests/error_catalog.py keeps this file in step with the sources: it fails
 when a message is added, removed or reworded without a matching change
 here.
@@ -23,9 +23,9 @@ are looked for next to the design and in the library directories. Make
 sure the design directory is writable.
 
 0002cx  could not execute program:
-Fatal. LinCUPL's preprocessor runs no other program and does not report
+Fatal. FuseCraft's preprocessor runs no other program and does not report
 this number; the text is kept so that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug with the design attached.
+Hint: If you see it, report it as a FuseCraft bug with the design attached.
 
 0003cx  no label given for command
 Error. A $DEFINE, $UNDEF, $IFDEF, $IFNDEF or $INCLUDE directive has no
@@ -68,7 +68,7 @@ Hint: Add the $ENDIF that closes the block.
 0010cx  invalid preprocessor command:  $
 Error. A word that starts with $ is not a directive the preprocessor
 knows. The detail shows the word without its $.
-Hint: Check the spelling. LinCUPL knows $DEFINE, $UNDEF, $IFDEF, $IFNDEF,
+Hint: Check the spelling. FuseCraft knows $DEFINE, $UNDEF, $IFDEF, $IFNDEF,
 $ELSE, $ENDIF, $INCLUDE, $REPEAT, $REPEND, $MACRO and $MEND.
 
 0011cx  disk write error:
@@ -101,7 +101,7 @@ Hint: Use at most two nested $REPEAT loops; write a macro for deeper
 structures.
 
 0016cx  duplicate Macro function name:
-Error. LinCUPL's preprocessor does not report this number at present;
+Error. FuseCraft's preprocessor does not report this number at present;
 the text is kept so that the numbering stays the same.
 Hint: Give every $MACRO a different name.
 
@@ -134,15 +134,15 @@ inside the $REPEAT that declares it.
 Fatal. The preprocessor does not read the device library and does not
 report this number; the text is kept so that the numbering stays the
 same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0023cx  invalid library interface
-Fatal. Not reported by LinCUPL's preprocessor; kept for numbering only.
-Hint: If you see it, report it as a LinCUPL bug.
+Fatal. Not reported by FuseCraft's preprocessor; kept for numbering only.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0024cx  bad library file:
-Fatal. Not reported by LinCUPL's preprocessor; kept for numbering only.
-Hint: If you see it, report it as a LinCUPL bug.
+Fatal. Not reported by FuseCraft's preprocessor; kept for numbering only.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0025cx  unexpected end-of-file
 Fatal. The file ended inside a statement the preprocessor was reading,
@@ -167,7 +167,7 @@ Hint: Split the macro, or pass fewer parameters.
 10xxcx  program error:
 Fatal. The preprocessor found its own state inconsistent. The number
 tells which check failed; most of them stop the preprocessor.
-Hint: This is a LinCUPL bug. Report it with the design that causes it.
+Hint: This is a FuseCraft bug. Report it with the design that causes it.
 
 0001ca  could not open:
 Fatal. The parser could not open the file named after the message: the
@@ -184,13 +184,13 @@ Hint: Check the base prefix ('b', 'o', 'd', 'h') and the digits.
 
 0003ca  invalid library access key
 Fatal. The device library file is protected with an access key that
-LinCUPL does not accept.
-Hint: Use a library built for LinCUPL, such as lincupl.dl.
+FuseCraft does not accept.
+Hint: Use a library built for FuseCraft, such as lincupl.dl.
 
 0004ca  invalid library interface
-Fatal. LinCUPL's parser does not report this number; the text is kept so
+Fatal. FuseCraft's parser does not report this number; the text is kept so
 that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0005ca  bad library file:
 Fatal. The device library could not be read: its header is not that of
@@ -221,9 +221,9 @@ or '='; the detail names it.
 Hint: Add the missing symbol at the marked place.
 
 0010ca  vector too wide
-Error. LinCUPL's parser does not report this number; the text is kept so
+Error. FuseCraft's parser does not report this number; the text is kept so
 that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0011ca  expression already assigned to:
 Error. The variable already has an equation; a second one would replace
@@ -283,7 +283,7 @@ Hint: Keep one of each header item.
 
 0022ca  missing header item(s)
 Warning. One or more of the standard header items (such as PARTNO, DATE,
-DESIGNER or COMPANY) are missing. LinCUPL writes xxxxxx in their place
+DESIGNER or COMPANY) are missing. FuseCraft writes xxxxxx in their place
 in the output files.
 Hint: Add the missing items to the header.
 
@@ -294,9 +294,9 @@ covers every value.
 Hint: Check the list and the bounds of the range.
 
 0024ca  range or match number larger than variable list
-Error. LinCUPL's parser does not report this number; the text is kept so
+Error. FuseCraft's parser does not report this number; the text is kept so
 that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0025ca  range minimization error
 Error. Reducing a range to product terms left no usable term, for
@@ -384,14 +384,14 @@ the term matches nothing useful and is decoded as 0.
 Hint: Check the value; at least one bit must be 0 or 1.
 
 0043ca  invalid GROUP name:
-Error. LinCUPL's parser does not report this number; the text is kept so
+Error. FuseCraft's parser does not report this number; the text is kept so
 that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0044ca  unexpected end-of-file
-Fatal. LinCUPL reports an early end of the file as invalid syntax
+Fatal. FuseCraft reports an early end of the file as invalid syntax
 instead, so this number does not appear at present.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0045ca  reached end-of-file before ending comment
 Fatal. A comment opened with /* is never closed.
@@ -429,7 +429,7 @@ Hint: Use a level from 0 to 5.
 10xxca  program error:
 Fatal. The parser found its own state inconsistent. The number tells
 which check failed; nearly all of them stop the parser.
-Hint: This is a LinCUPL bug. Report it with the design that causes it.
+Hint: This is a FuseCraft bug. Report it with the design that causes it.
 
 0001cb  could not open:
 Fatal. The expander could not open the device library or its output
@@ -438,30 +438,30 @@ Hint: Check the library path in the settings and that the design
 directory is writable.
 
 0002cb  could not execute program:
-Fatal. LinCUPL's expander does not report this number; the text is kept
+Fatal. FuseCraft's expander does not report this number; the text is kept
 so that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0003cb  invalid file:
 Fatal. The intermediate file written by the parser is not in the
 expected format.
-Hint: Compile again. If it persists, report it as a LinCUPL bug.
+Hint: Compile again. If it persists, report it as a FuseCraft bug.
 
 0004cb  missing or mismatched parentheses:
 Error. An expression read from the parser's intermediate file has
 unbalanced parentheses.
 Hint: Check the parentheses of the equation. If the source is correct,
-report it as a LinCUPL bug.
+report it as a FuseCraft bug.
 
 0005cb  invalid library access key
-Fatal. The device library is protected with an access key that LinCUPL
+Fatal. The device library is protected with an access key that FuseCraft
 does not accept.
-Hint: Use a library built for LinCUPL, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as lincupl.dl.
 
 0006cb  invalid library interface
-Fatal. LinCUPL's expander does not report this number; the text is kept
+Fatal. FuseCraft's expander does not report this number; the text is kept
 so that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0007cb  bad library file:
 Fatal. The device library, or the entry of the device in it, could not
@@ -527,7 +527,7 @@ Hint: Give both inputs (for example .J and .K) an equation.
 
 0019cb  DeMorgan's theorem invoked for:
 Warning. The polarity of a JK or SR flip-flop input had to be inverted,
-so LinCUPL applied De Morgan's theorem to its equation.
+so FuseCraft applied De Morgan's theorem to its equation.
 Hint: Check that the inverted equation is what you intend.
 
 0020cb  invalid mix of banked outputs:
@@ -562,7 +562,7 @@ Hint: Use only one of the two outputs.
 
 0026cb  disk read error, unexpected end of file:
 Fatal. The parser's intermediate file ended too early.
-Hint: Compile again. If it persists, report it as a LinCUPL bug.
+Hint: Compile again. If it persists, report it as a FuseCraft bug.
 
 0027cb  Invalid output pin:
 Error. An equation is written for a pin that the device has as a
@@ -570,7 +570,7 @@ dedicated input or clock pin.
 Hint: Move the output to an I/O pin.
 
 0028cb  shared term of %s acts on:
-Warning. LinCUPL only; it follows [0016cb] for the same output. The
+Warning. FuseCraft only; it follows [0016cb] for the same output. The
 device has a single product term for this function (for example the one
 asynchronous reset and the one synchronous preset term of a GAL22V10)
 and the equation of the output named in the message drives it, so it
@@ -579,7 +579,7 @@ Hint: Give every output that shares the term the same equation, or none,
 to make this explicit.
 
 0029cb  no .ckmux, register clocks from pin %u:
-Warning. LinCUPL only. The PAL26V12 register has no .ckmux equation, so
+Warning. FuseCraft only. The PAL26V12 register has no .ckmux equation, so
 its clock selector picks the second clock pin (pin 4, CLK2/I3), in the
 fuse map as in the device. Older simulators clocked such registers from
 pin 1.
@@ -587,7 +587,7 @@ Hint: Add a .ckmux equation naming pin 1 to clock the register from pin
 1, or one naming pin 4 to keep pin 4.
 
 0030cb  expression too large to multiply out:
-Error. LinCUPL only. Multiplying the equation out into a sum of
+Error. FuseCraft only. Multiplying the equation out into a sum of
 products would make more than 65535 product terms at one step, more
 than an output can hold; an AND of many XNORs, such as an equality
 comparator of 16 or more bits, does so. For a device that a fitter
@@ -601,12 +601,12 @@ over nodes (PINNODE) so that each part stays small.
 Error. The expander found its own state inconsistent. The number tells
 which check failed; some stop the expander at once, the others end the
 compile with an error.
-Hint: This is a LinCUPL bug. Report it with the design that causes it.
+Hint: This is a FuseCraft bug. Report it with the design that causes it.
 
 0000cm  program error:
 Fatal. The product-term sections of the intermediate file do not agree
 with their row counts or sizes.
-Hint: This is a LinCUPL bug. Report it with the design that causes it.
+Hint: This is a FuseCraft bug. Report it with the design that causes it.
 
 0001cm  could not open:
 Fatal. The minimizer could not open the device library or one of its
@@ -615,14 +615,14 @@ Hint: Check the library path in the settings and that the design
 directory is writable.
 
 0002cm  could not execute program:
-Fatal. LinCUPL's minimizer does not report this number; the text is kept
+Fatal. FuseCraft's minimizer does not report this number; the text is kept
 so that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0003cm  invalid file:
 Fatal. The intermediate file written by the expander is not in the
 expected format.
-Hint: Compile again. If it persists, report it as a LinCUPL bug.
+Hint: Compile again. If it persists, report it as a FuseCraft bug.
 
 0004cm  out of memory:
 Fatal. The minimizer could not allocate memory.
@@ -635,14 +635,14 @@ Hint: Check that the disk is not full and the directory is writable.
 
 0006cm  invalid library access key
 Fatal. The device library could not be opened for a reason other than a
-missing or damaged file, for example an access key LinCUPL does not
+missing or damaged file, for example an access key FuseCraft does not
 accept.
-Hint: Use a library built for LinCUPL, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as lincupl.dl.
 
 0007cm  invalid library interface
-Fatal. LinCUPL's minimizer does not report this number; the text is kept
+Fatal. FuseCraft's minimizer does not report this number; the text is kept
 so that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0008cm  bad library file:
 Fatal. The device library, or the device's entry in it, could not be
@@ -655,19 +655,19 @@ Fatal. The device is not in the device library.
 Hint: Check the device mnemonic, or choose another library.
 
 0010cm  design too complex for this minimization level
-Fatal. LinCUPL's minimizer does not report this number; the text is kept
+Fatal. FuseCraft's minimizer does not report this number; the text is kept
 so that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0011cm  disk read error, unexpected end of file:
 Fatal. The expander's intermediate file ended too early.
-Hint: Compile again. If it persists, report it as a LinCUPL bug.
+Hint: Compile again. If it persists, report it as a FuseCraft bug.
 
 10xxcm  program error:
 Fatal. The minimizer found its own state inconsistent, or the check of a
 minimized cover against the original equations failed. The number tells
 which check failed.
-Hint: This is a LinCUPL bug. Try another minimization level and report
+Hint: This is a FuseCraft bug. Try another minimization level and report
 the design that causes it.
 
 0001cc  could not open:
@@ -679,17 +679,17 @@ program holds the output file open.
 0002cc  invalid file:
 Fatal. The intermediate file from the minimizer is not in the expected
 format.
-Hint: Compile again. If it persists, report it as a LinCUPL bug.
+Hint: Compile again. If it persists, report it as a FuseCraft bug.
 
 0003cc  invalid library access key
 Fatal. The device library could not be opened because of its access
 key, or for another reason than a missing or damaged file.
-Hint: Use a library built for LinCUPL, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as lincupl.dl.
 
 0004cc  invalid library interface
-Fatal. LinCUPL does not report this number; the text is kept so that the
+Fatal. FuseCraft does not report this number; the text is kept so that the
 numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0005cc  bad library file:
 Fatal. The device library, or the device's entry in it, could not be
@@ -700,7 +700,7 @@ library.
 0006cc  excessive number of product terms:
 Error. After minimization the output named in the message needs more
 product terms than the device gives it. When no minimization level was
-chosen, LinCUPL first retries with Espresso (-m4) and reports this only
+chosen, FuseCraft first retries with Espresso (-m4) and reports this only
 if the output still does not fit.
 Hint: Simplify the equation, try another polarity or DeMorgan level, or
 move the output to a pin with more product terms.
@@ -730,7 +730,7 @@ Hint: Simplify the design or close other programs.
 
 0012cc  disk read error, unexpected end of file:
 Fatal. The minimizer's intermediate file ended too early.
-Hint: Compile again. If it persists, report it as a LinCUPL bug.
+Hint: Compile again. If it persists, report it as a FuseCraft bug.
 
 0013cc  conflicting usage of pinnode:
 Error. Two signals need the same fuses or the same shared resource with
@@ -762,19 +762,19 @@ Hint: Move the output or its inputs so that the term needs only local
 feedback.
 
 0018cc  couldn't find XILINX symbol:
-Error. LinCUPL does not report this number; the text is kept so that the
+Error. FuseCraft does not report this number; the text is kept so that the
 numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0019cc  couldn't map CUPL symbol to XILINX symbol:
-Error. LinCUPL does not report this number; the text is kept so that the
+Error. FuseCraft does not report this number; the text is kept so that the
 numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0020cc  couldn't find CUPL macro symbol:
-Error. LinCUPL does not report this number; the text is kept so that the
+Error. FuseCraft does not report this number; the text is kept so that the
 numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0021cc  Error found in OED file
 Error. The .oed file that the parser writes for PROPERTY and DECLARE
@@ -782,9 +782,9 @@ statements could not be read back while the fitter input was written.
 Hint: Check the PROPERTY and DECLARE statements of the design.
 
 0022cc  unsupported extension:
-Error. LinCUPL does not report this number; the text is kept so that the
+Error. FuseCraft does not report this number; the text is kept so that the
 numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0023cc  incorrect number of variables in DECLARE statement:
 Warning. A DECLARE statement gives a different number of values than the
@@ -794,7 +794,7 @@ Hint: Check the DECLARE statement.
 0024cc  too many XOR gates defined for output:
 Fatal. The output needs more XOR gates than the fitter input can
 describe for it.
-Hint: Rewrite the equation with fewer XOR operators, or let LinCUPL
+Hint: Rewrite the equation with fewer XOR operators, or let FuseCraft
 multiply them out.
 
 0025cc  feature not supported by this device:
@@ -806,7 +806,7 @@ Hint: Rewrite the equation in a form the device supports.
 Error. The fuse-map phase found its own state inconsistent. The number
 tells which check failed; some stop the phase at once, the others end
 the compile with an error.
-Hint: This is a LinCUPL bug. Report it with the design that causes it.
+Hint: This is a FuseCraft bug. Report it with the design that causes it.
 
 0002ck  could not execute program:
 Fatal. The fitter named in the message was found but could not be
@@ -818,7 +818,7 @@ Hint: Check that the fitter is executable; a Windows fitter needs Wine
 ($LINCUPL_WINE or wine on the PATH).
 
 0005ck  could not find program:
-Fatal. The fitter the device needs was not found: not next to the LinCUPL
+Fatal. The fitter the device needs was not found: not next to the FuseCraft
 programs, not on the PATH, and as a Windows fitter not in
 $LINCUPL_FITTERS, the design directory or a Fitters directory near the
 device library. A Windows fitter also needs Wine.
@@ -858,14 +858,14 @@ Fatal. The .abs file is not a compiled design file.
 Hint: Compile the design again.
 
 0004sa  invalid library access key
-Fatal. The device library is protected with an access key that LinCUPL
+Fatal. The device library is protected with an access key that FuseCraft
 does not accept.
-Hint: Use a library built for LinCUPL, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as lincupl.dl.
 
 0005sa  invalid library interface
-Fatal. LinCUPL's simulator does not report this number; the text is kept
+Fatal. FuseCraft's simulator does not report this number; the text is kept
 so that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0006sa  bad library file:
 Fatal. The device library, or the device's entry in it, could not be
@@ -997,7 +997,7 @@ Hint: Compile the design again.
 0032sa  feedback usage of undefined output:
 Fatal. The design uses the feedback of an output that the simulator
 cannot find in the compiled design.
-Hint: Compile again; if it persists, report it as a LinCUPL bug.
+Hint: Compile again; if it persists, report it as a FuseCraft bug.
 
 0033sa  pin number is undefined for:
 Fatal. A signal that the vectors drive or test has no pin number. With a
@@ -1016,7 +1016,7 @@ model does not define; the detail says what.
 Hint: Check that the .jed file belongs to the device and is complete.
 
 0036sa  no device for JEDEC file:
-Fatal. LinCUPL could not tell from the fuse map which device it is for;
+Fatal. FuseCraft could not tell from the fuse map which device it is for;
 the detail says why.
 Hint: Give the device name explicitly.
 
@@ -1039,12 +1039,12 @@ Hint: Check the output enable of the pin in the design.
 10xxsa  program error:
 Fatal. The simulator found its own state inconsistent. The number tells
 which check failed; most of them stop the simulation.
-Hint: This is a LinCUPL bug. Report it with the design and vectors.
+Hint: This is a FuseCraft bug. Report it with the design and vectors.
 
 0000sk  program  error:
 Fatal. The simulator driver got a result it did not expect while
 checking the compiled design against the device library.
-Hint: Compile the design again. If it persists, report it as a LinCUPL
+Hint: Compile the design again. If it persists, report it as a FuseCraft
 bug.
 
 0001sk  could not open:
@@ -1054,32 +1054,32 @@ Hint: Compile the design first, and check the library path in the
 settings.
 
 0002sk  could not execute program:
-Fatal. A simulator phase could not be run. LinCUPL runs the simulator
+Fatal. A simulator phase could not be run. FuseCraft runs the simulator
 inside csim, so this should not appear.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0003sk  could not find PATH in ENVIRONMENT
-Fatal. LinCUPL's simulator driver does not report this number; the text
+Fatal. FuseCraft's simulator driver does not report this number; the text
 is kept so that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0004sk  could not find LIBCUPL in ENVIRONMENT
-Fatal. LinCUPL's simulator driver does not report this number; the text
+Fatal. FuseCraft's simulator driver does not report this number; the text
 is kept so that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0005sk  could not find program:
-Fatal. LinCUPL's simulator driver does not report this number; the text
+Fatal. FuseCraft's simulator driver does not report this number; the text
 is kept so that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0006sk  insufficient memory to execute program:
-Fatal. LinCUPL's simulator driver does not report this number; the text
+Fatal. FuseCraft's simulator driver does not report this number; the text
 is kept so that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0007sk  invalid flag:
-Fatal. LinCUPL's simulator driver does not report this number; the text
+Fatal. FuseCraft's simulator driver does not report this number; the text
 is kept so that the numbering stays the same.
 Hint: Run csim without arguments to see its options.
 
@@ -1093,13 +1093,13 @@ Fatal. The header of the compiled design (.abs) could not be read.
 Hint: Compile the design again.
 
 0010sk  invalid library access key
-Fatal. The device library is protected with an access key that LinCUPL
+Fatal. The device library is protected with an access key that FuseCraft
 does not accept.
-Hint: Use a library built for LinCUPL, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as lincupl.dl.
 
 0011sk  invalid library interface
-Fatal. Not normally reported by LinCUPL; kept for numbering.
-Hint: If you see it, report it as a LinCUPL bug.
+Fatal. Not normally reported by FuseCraft; kept for numbering.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0012sk  bad library file:
 Fatal. The device library, or the device's entry in it, could not be
@@ -1125,7 +1125,7 @@ the source, and check that the directory is writable.
 0002bp  could not execute program:
 Fatal. backpin runs no other program and does not report this number;
 the text is kept so that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0003bp  disk write error:
 Fatal. Writing the backup or the new source failed. The source is only
@@ -1140,7 +1140,7 @@ Hint: Split very long PIN statements.
 0005bp  illegal character:
 Fatal. backpin does not report this number at present; the text is kept
 so that the numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0006bp  unexpected symbol:
 Fatal. A PIN, PINNODE or NODE statement, or a line of the placement
@@ -1177,14 +1177,14 @@ default places.
 Hint: Give the library with -u, or set the library path in the settings.
 
 0013bp  invalid library access key
-Fatal. The device library is protected with an access key that LinCUPL
+Fatal. The device library is protected with an access key that FuseCraft
 does not accept.
-Hint: Use a library built for LinCUPL, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as lincupl.dl.
 
 0014bp  invalid library interface
 Fatal. backpin does not report this number; the text is kept so that the
 numbering stays the same.
-Hint: If you see it, report it as a LinCUPL bug.
+Hint: If you see it, report it as a FuseCraft bug.
 
 0015bp  bad library file:
 Fatal. The device library, or the device's entry in it, could not be
@@ -1226,14 +1226,14 @@ Fatal. The option letter is not one cbld knows.
 Hint: Run cbld without arguments to see its options.
 
 0004ba  invalid library access key for
-Fatal. The library is protected with an access key that LinCUPL does not
+Fatal. The library is protected with an access key that FuseCraft does not
 accept.
-Hint: Use a library built for LinCUPL, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as lincupl.dl.
 
 0005ba  invalid library interface
 Fatal. The library could not be opened because its interface is not one
 cbld handles.
-Hint: Use a library built for LinCUPL, such as lincupl.dl.
+Hint: Use a library built for FuseCraft, such as lincupl.dl.
 
 0006ba  bad library file:
 Fatal. The library, or a device entry in it, could not be read.
@@ -1285,4 +1285,4 @@ Hint: Close other programs and try again.
 10xxba  program  error:
 Fatal. cbld found its own state inconsistent. The number tells which
 check failed.
-Hint: This is a LinCUPL bug. Report it with the command line and files.
+Hint: This is a FuseCraft bug. Report it with the command line and files.

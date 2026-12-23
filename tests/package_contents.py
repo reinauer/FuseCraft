@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Install the build and check what its share/lincupl holds.
 
-Every entry of the installed share/lincupl must be one that LinCUPL makes
+Every entry of the installed share/lincupl must be one that FuseCraft makes
 or bundles (ALLOWED), and no file may come from WinCUPL (tools/vendor_data.py),
 even when wincupl-extract-data has filled share/lincupl of the source tree.
 In a build without debug information, no installed program may hold the
@@ -63,7 +63,7 @@ def main():
         found = vendor_data.find(prefix, digests)
         assert not found, f"WinCUPL files in the installation: {found}"
         # Debug information records the source files.  Otherwise no program
-        # may hold the source tree's path: LinCUPL looks there only when
+        # may hold the source tree's path: FuseCraft looks there only when
         # run from the build tree (src/gui/common/source_tree.cmake), and no
         # program prints __FILE__ (tools/source_paths.py).
         build_type = config or cache_value(build, "CMAKE_BUILD_TYPE")

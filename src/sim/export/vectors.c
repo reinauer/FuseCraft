@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * Test vectors for a recovered project: a CUPL .si file whose expected
  * output levels come from stepping the original fuse map with the
@@ -74,7 +74,7 @@ int sim_write_vectors(FILE *out, const char *path, const char *library, const ch
     int combinational = sim_seq_combinational(model, reason, sizeof(reason));
     unsigned count = combinational && ndata <= 8 ? 1u << ndata : 128;
     fprintf(out, "Name     recovered;\nPartNo   %s;\nDate     00/00/00;\nRevision 01;\n"
-                 "Designer jedsim;\nCompany  LinCUPL;\nAssembly None;\nLocation None;\n"
+                 "Designer jedsim;\nCompany  FuseCraft;\nAssembly None;\nLocation None;\n"
                  "Device   %s;\n\n/* Expected levels of the original fuse map, from jedsim */\n\nORDER: ",
             partno, e->device);
     for (unsigned i = 0; i < ncolumns; i++)

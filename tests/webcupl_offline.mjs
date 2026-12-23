@@ -345,7 +345,7 @@ test("updates require a complete cache and a single application window", async (
   await multiple.event("install");
   assert.match(
     (await multiple.message("LINCUPL_ACTIVATE")).error,
-    /other WebCUPL tabs/,
+    /other FuseCraft Web tabs/,
   );
   assert.equal(multiple.skipped, 0);
   const single = worker({

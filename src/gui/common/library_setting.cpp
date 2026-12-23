@@ -46,13 +46,13 @@ bool isInInstallation(const QString &path, const QString &applicationDir) {
     if (p.isEmpty() || p == QStringLiteral(".")) {
         return false;
     }
-    // A disk image of LinCUPL, mounted as /Volumes/LinCUPL, "LinCUPL 1", ...
+    // A disk image of FuseCraft, mounted as /Volumes/LinCUPL, "FuseCraft 1", ...
     static const QRegularExpression volume(QStringLiteral("^/Volumes/LinCUPL[^/]*/"),
                                            QRegularExpression::CaseInsensitiveOption);
     if (volume.match(p).hasMatch()) {
         return true;
     }
-    // A LinCUPL application bundle wherever it is, also renamed
+    // A FuseCraft application bundle wherever it is, also renamed
     static const QRegularExpression bundle(
         QStringLiteral("(^|/)[^/]*lincupl[^/]*\\.app/Contents/|\\.app/Contents/Resources/share/lincupl/"),
         QRegularExpression::CaseInsensitiveOption);

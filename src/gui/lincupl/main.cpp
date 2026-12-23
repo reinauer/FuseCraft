@@ -29,7 +29,7 @@ int main(int argc, char *argv[]) {
 
     QCommandLineParser parser;
     parser.setApplicationDescription(
-        QStringLiteral("LinCUPL - Design, compile and simulate programmable logic."));
+        QStringLiteral("FuseCraft - Design, compile and simulate programmable logic."));
     parser.addHelpOption();
     parser.addVersionOption();
 
@@ -66,9 +66,9 @@ int main(int argc, char *argv[]) {
     parser.process(app);
 #ifdef LINCUPL_APP_STORE
     if (parser.isSet(workflowOpt) || parser.isSet(restoreOpt))
-        QApplication::setApplicationName(QStringLiteral("LinCUPL Sandbox Test"));
+        QApplication::setApplicationName(QStringLiteral("FuseCraft Sandbox Test"));
     if (parser.isSet(fileWorkflowOpt) || parser.isSet(fileRestoreOpt))
-        QApplication::setApplicationName(QStringLiteral("LinCUPL File Scope Test"));
+        QApplication::setApplicationName(QStringLiteral("FuseCraft File Scope Test"));
 #endif
     DesktopTheme::install(app);
     ProjectAccess::initialize();

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * lc4k_cfg.h - the text form of an ispMACH 4000 configuration: every
  * fuse of a map as named settings (see lc4k_cfg.c for the format).

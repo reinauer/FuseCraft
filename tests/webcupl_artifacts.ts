@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause
-// Compare browser artifact readers with the native WebCUPL parsers.
+// Compare browser artifact readers with the native FuseCraft Web parsers.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";

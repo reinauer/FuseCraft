@@ -81,7 +81,7 @@ QList<WaveformWindow *> &windowRegistry() {
 }
 
 // The settings of the waveform windows, in the application's settings.
-// Before LinCUPL took the waveform editor in, it was the program linsim,
+// Before FuseCraft took the waveform editor in, it was the program linsim,
 // whose settings importLinSimSettings() copies here.
 const QString kSettingsGroup = QStringLiteral("waveformEditor");
 
@@ -376,7 +376,7 @@ QStringList WaveformWindow::discoverLibraryCandidates() {
         out.append(QFileInfo(envLib).canonicalFilePath());
     }
 
-    // LinCUPL's own lincupl.dl; WinCUPL's Atmel.dl and cupl.dl are used
+    // FuseCraft's own lincupl.dl; WinCUPL's Atmel.dl and cupl.dl are used
     // only when chosen in Set Library or named by LIBCUPL
     for (const QString &d : dirs) {
         const QString p = QDir(d).filePath(QStringLiteral("lincupl.dl"));
@@ -389,7 +389,7 @@ QStringList WaveformWindow::discoverLibraryCandidates() {
 }
 
 QString WaveformWindow::resolveActiveLibrary() const {
-    // "default" or empty: the library that comes with LinCUPL; a chosen
+    // "default" or empty: the library that comes with FuseCraft; a chosen
     // library that is missing falls back to it too (see missingLibrary()).
     if (!LibrarySetting::isDefault(customLibraryPath_) && QFileInfo(customLibraryPath_.trimmed()).isFile()) {
         return QFileInfo(customLibraryPath_.trimmed()).absoluteFilePath();

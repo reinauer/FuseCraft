@@ -770,7 +770,7 @@ static void add_linked_function(const symbol_t *sym, const link_iter_t *it)
     case 3:
         if (find_function_user(extra) < 0) {
             expand_report_symbol_warning(ERR_NO_EXPRESSION, extra);
-            /* LinCUPL: the term may be shared with other outputs, and
+            /* FuseCraft: the term may be shared with other outputs, and
              * then another output's equation drives it here too. */
             int sharer = find_term_sharer(extra);
             if (sharer >= 0) {
@@ -862,7 +862,7 @@ static void add_linked_functions(void)
     }
 }
 
-/* LinCUPL: note each register of a PAL26V12 that gets no .ckmux.  Its
+/* FuseCraft: note each register of a PAL26V12 that gets no .ckmux.  Its
  * clock selector then keeps the value that picks the second clock pin
  * (pin 4, CLK2/I3), which the design may not expect: WinCUPL's simulator
  * clocked such registers from pin 1. */

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026, LinCUPL team
+# Copyright (c) 2026, FuseCraft team
 """A compilation that fails leaves an existing JEDEC file as it was.
 
 cupl, fit1502 and xc95fit write the fuse map under a temporary name and put

@@ -330,7 +330,7 @@ HelpWindow *HelpWindow::instance() {
 HelpWindow::HelpWindow(QWidget *parent)
     : QMainWindow(parent) {
     setObjectName(QStringLiteral("HelpWindow"));
-    setWindowTitle(QStringLiteral("LinCUPL Help"));
+    setWindowTitle(QStringLiteral("FuseCraft Help"));
     m_dir = Help::helpDirectory();
 #ifdef LINCUPL_HAS_QTHELP
     if (!m_dir.isEmpty() && QFileInfo::exists(QDir(m_dir).filePath(QStringLiteral("lincupl.qch")))) {
@@ -685,8 +685,8 @@ void HelpWindow::buildUi() {
 
     connect(m_browser, &QTextBrowser::sourceChanged, this, [this]() {
         const QString title = m_browser->documentTitle();
-        setWindowTitle(title.isEmpty() ? QStringLiteral("LinCUPL Help")
-                                       : title + QStringLiteral(" - LinCUPL Help"));
+        setWindowTitle(title.isEmpty() ? QStringLiteral("FuseCraft Help")
+                                       : title + QStringLiteral(" - FuseCraft Help"));
     });
 }
 
@@ -739,8 +739,8 @@ void HelpWindow::onLinkClicked(const QUrl &url) {
         if (it != g_actions.constEnd() && it.value()) {
             it.value()();
         } else {
-            QMessageBox::information(this, QStringLiteral("LinCUPL Help"),
-                                     QStringLiteral("This is available in LinCUPL."));
+            QMessageBox::information(this, QStringLiteral("FuseCraft Help"),
+                                     QStringLiteral("This is available in FuseCraft."));
         }
         return;
     }

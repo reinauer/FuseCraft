@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-"""Compile and simulate a portable Verilog project through local WebCUPL."""
+"""Compile and simulate a portable Verilog project through local FuseCraft Web."""
 import http.client
 import json
 from pathlib import Path

@@ -163,7 +163,7 @@ pins and equations are those of the source.
 ## Diagnostics
 
 Errors and warnings name the line and column of the GALasm source
-(`decoder.pld:12:5: error: 'X' is not the name of a pin`), and LinCUPL
+(`decoder.pld:12:5: error: 'X' is not the name of a pin`), and FuseCraft
 moves to them. The checks are those of GALasm: undeclared names, `NC`,
 `GND` or `VCC` in the wrong place, a pin list that is too short, a
 second equation for an output, an equation for an input, `.E` without a

@@ -45,10 +45,10 @@ const timingDesigns = {
 
 // Help > About lists every third-party component, and each License and
 // Source link resolves within the site; Qt-style duplicates stay out of the
-// line naming LinCUPL's own license.
+// line naming FuseCraft's own license.
 async function checkAbout(page, site) {
   await page.goto(site);
-  await page.getByRole("button", { name: "About WebCUPL" }).click();
+  await page.getByRole("button", { name: "About FuseCraft Web" }).click();
   const dialog = page.locator("dialog.about-dialog");
   await dialog.locator("summary", { hasText: "Third-party software" }).click();
   const rows = dialog.locator(".about-third-party tr");
@@ -60,7 +60,7 @@ async function checkAbout(page, site) {
     );
   assert.equal(
     (await dialog.locator(".about-license").innerText()).trim(),
-    "LinCUPL: BSD-2-Clause",
+    "FuseCraft: BSD-2-Clause",
   );
   const links = await dialog
     .locator(".about-third-party a")

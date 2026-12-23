@@ -21,7 +21,7 @@ described under <a href="output-files.html#fitter">output files</a>.
 When the fitter reports an error (a design that does not fit, an input
 it could not read) cupl adds <tt>[0010ck] Fitter could not fit
 design</tt> and ends with <tt>Error Code = 1</tt> and exit status 1, so a
-make file or script stops there and LinCUPL reports the build as failed;
+make file or script stops there and FuseCraft reports the build as failed;
 the fitter's own messages in the build log or the <tt>.fit</tt> report say
 why.  (The original CUPL ends with <tt>Error Code = 0</tt> in that case.)
 The simulator works from the <tt>.abs</tt> file that cupl writes, as for
@@ -204,7 +204,7 @@ invalid and ignored</i>) and has no effect.</p>
 
 <h3 id="xorform">XOR in the fitter input</h3>
 <p>An equation with XOR whose sum of products would be large (the parity
-of many inputs, a comparator, an adder) reaches LinCUPL's own fitters as
+of many inputs, a comparator, an adder) reaches FuseCraft's own fitters as
 its XOR operands instead of the multiplied-out sum.  Where cupl does so,
 it fits the design both ways and keeps the result with fewer macrocells,
 then fewer product terms, then the shorter worst-case delay; the screen
@@ -400,7 +400,7 @@ SETUP and HOLD timing checks.  Minimum, typical and maximum are the same
 value: the data sheets give maximum values.</li>
 </ul>
 <p>The cells are in <tt>atf150x_cells.v</tt>, in the
-<tt>verilog</tt> directory of LinCUPL's data files
+<tt>verilog</tt> directory of FuseCraft's data files
 (<tt>share/lincupl/verilog</tt>); compile it with the netlist.  Its
 cells have zero delays of their own, so without the SDF file the netlist
 simulates the logic only.  Annotate the instance of the design from the
@@ -431,7 +431,7 @@ fitter stops with <i>Vhdl_sim / Out_Edif is not supported</i>.</p>
 <p>For the XC9500XL devices (<tt>xc9536xlpc44</tt> ... <tt>xc95288xlpq208</tt>)
 and the 5 V XC9500 devices (<tt>xc9536pc44</tt> ... <tt>xc95288hq208</tt>)
 cupl writes the design as a Berkeley PLA (<tt>.pla</tt>) and runs
-<tt>xc95fit</tt>, LinCUPL's own fitter for these CPLDs.  Its options are
+<tt>xc95fit</tt>, FuseCraft's own fitter for these CPLDs.  Its options are
 set with a PROPERTY statement of class <tt>xilinx</tt>, which cupl passes
 to the fitter in the PLA:</p>
 <pre class="syntax">property xilinx { spread = on; timing_report = on };</pre>

@@ -117,7 +117,7 @@ static void native_vhdl_reg(FILE *f, const storage_t *r)
 }
 
 /* The native profile targets the XC9500 families in Xilinx ISE,
- * MAX 7000 in Quartus II and the GALs and PALs of LinCUPL's own Verilog
+ * MAX 7000 in Quartus II and the GALs and PALs of FuseCraft's own Verilog
  * and VHDL front ends (cupl --top). */
 enum { PORTABLE, NATIVE_ISE, NATIVE_QUARTUS, NATIVE_LINCUPL };
 static int native_vendor(const graph_t *g)
@@ -158,7 +158,7 @@ static void write_hdl(FILE *f, const graph_t *g, int vhdl, int native, const uns
     if (native)
         fprintf(f, "%s %s synthesizable model for %s, package pins\n", vhdl ? "--" : "//",
                 g->device, native == NATIVE_QUARTUS ? "Quartus II" :
-                native == NATIVE_LINCUPL ? "LinCUPL (cupl --top recovered)" : "Xilinx ISE");
+                native == NATIVE_LINCUPL ? "FuseCraft (cupl --top recovered)" : "Xilinx ISE");
     else
         fprintf(f, "%s %s functional model, package pin levels\n", vhdl ? "--" : "//", g->device);
     int drains = 0;
@@ -196,7 +196,7 @@ static void write_hdl(FILE *f, const graph_t *g, int vhdl, int native, const uns
         if (n.op == G_STATE) {
             int init = g->regs[n.a].init;
             /* An unknown power-up state has no synthesizable form;
-             * LinCUPL takes the power-up state from the device. */
+             * FuseCraft takes the power-up state from the device. */
             if (!native || (init != SIM_SEQ_X && native != NATIVE_LINCUPL))
                 fprintf(f, vhdl ? " := '%c'" : " = 1'b%c", init == SIM_SEQ_X ? 'X' : '0'+init);
         }
@@ -845,7 +845,7 @@ int sim_ise_sources(FILE *hdl, FILE *ucf, const char *path, const char *library,
     return ok;
 }
 
-/* A GAL or PAL that LinCUPL's own Verilog and VHDL front ends map
+/* A GAL or PAL that FuseCraft's own Verilog and VHDL front ends map
  * (cupl --top): the devices of the native RTL table that cupl compiles
  * itself, without a CPLD fitter. */
 static const rtl_device_t *hdl_model(const char *device)
@@ -1063,7 +1063,7 @@ static int shared_enable(graph_t *g, const rtl_device_t *d, char *error, size_t 
     return 1;
 }
 
-/* What the LinCUPL front ends cannot take from the graph of a map:
+/* What the FuseCraft front ends cannot take from the graph of a map:
  * storage other than a rising-edge register (cupl --top rejects
  * latches), and registers that read a pad of their own cell (registered
  * bidirectional pad feedback). */
@@ -1075,24 +1075,24 @@ static int lincupl_check(const graph_t *g, char *error, size_t size)
         if (!r->q) continue;
         graph_net_name(g, r->q, name, sizeof(name));
         if (r->latch || r->dual) {
-            snprintf(error, size, "%s: the %s of %s has no form in LinCUPL Verilog or VHDL",
+            snprintf(error, size, "%s: the %s of %s has no form in FuseCraft Verilog or VHDL",
                      g->device, r->latch ? "latch" : "dual-edge register", name);
             return 0;
         }
         if (r->preset && r->clear && !r->reset_first) {
             snprintf(error, size, "%s: the register of %s goes unknown when clear and preset are both "
-                     "active, which LinCUPL Verilog and VHDL cannot express", g->device, name);
+                     "active, which FuseCraft Verilog and VHDL cannot express", g->device, name);
             return 0;
         }
         if (r->preset) {
             snprintf(error, size, "%s: the register of %s has an asynchronous preset, which the "
-                     "LinCUPL GAL mapper does not take", g->device, name);
+                     "FuseCraft GAL mapper does not take", g->device, name);
             return 0;
         }
     }
     for (unsigned i = 1; i <= g->npins; i++) {
         if (g->pins[i].output && g->pins[i].drain) {
-            snprintf(error, size, "%s: LinCUPL Verilog and VHDL cannot express open drain on %s",
+            snprintf(error, size, "%s: FuseCraft Verilog and VHDL cannot express open drain on %s",
                      g->device, g->pins[i].name);
             return 0;
         }
@@ -1124,7 +1124,7 @@ static int lincupl_check(const graph_t *g, char *error, size_t size)
         char name[64];
         graph_net_name(g, cut, name, sizeof(name));
         snprintf(error, size, "%s: the map holds a combinational loop through %s (a latch of gates), "
-                 "and LinCUPL Verilog and VHDL reject combinational cycles", g->device, name);
+                 "and FuseCraft Verilog and VHDL reject combinational cycles", g->device, name);
     }
     graph_loops_free(&loops);
     return !cyclic;
@@ -1166,7 +1166,7 @@ int sim_lincupl_hdl_sources(FILE *hdl, FILE *constraints, const char *path, cons
     /* The equations are gone with the graph: the device is the graph's. */
     int ok = 1;
     if (!sim_hdl_model(g.device)) {
-        snprintf(error, size, "%s has no LinCUPL Verilog or VHDL mapping (cupl --top maps GAL16V8, "
+        snprintf(error, size, "%s has no FuseCraft Verilog or VHDL mapping (cupl --top maps GAL16V8, "
                  "GAL20V8, GAL22V10, PAL22V10 and the small combinational PALs, PAL10L8 to PAL20P2)",
                  g.device);
         ok = 0;

@@ -9,7 +9,7 @@
 <p class="nav"><a href="index.html">Help</a></p>
 <h1>Getting started</h1>
 
-<h2 id="window">The LinCUPL window</h2>
+<h2 id="window">The FuseCraft window</h2>
 <ul>
 <li>The <b>editor</b> in the middle has one tab per open file: designs
 (<tt>.pld</tt>), test vectors (<tt>.si</tt>) and the files the tools write.
@@ -46,8 +46,8 @@ into a GAL16V8:</p>
 PartNo   HELP01;
 Date     2026-01-01;
 Revision 01;
-Designer LinCUPL Help;
-Company  LinCUPL;
+Designer FuseCraft Help;
+Company  FuseCraft;
 Assembly None;
 Location None;
 Device   g16v8a;
@@ -185,7 +185,7 @@ device options that were and were not carried over, and
 <tt>validate.py</tt>.</p>
 <p>The validation runs in the background in a report window, which
 <b>Cancel</b> stops.  It runs the build steps of <tt>project.json</tt>
-with the programs that come with LinCUPL, compares the rebuilt map with the
+with the programs that come with FuseCraft, compares the rebuilt map with the
 original with <tt>jedcompare</tt>, and compares their device options with
 <tt>jedsim --options</tt>, as <tt>validate.py</tt> does, so Python is not
 needed.  The result is <b>PASS</b> (equivalent logic and equal options),
@@ -254,17 +254,17 @@ them.  The formats are described in <tt>doc/jed-tools.md</tt>, under
 opens an existing design as the project, and <b>File &gt; Close
 Project</b> closes its tabs.  While a project is open, compiling,
 simulating, the file list and the utilities work on the project's design
-whichever tab is active; if the active tab holds another design, LinCUPL
+whichever tab is active; if the active tab holds another design, FuseCraft
 asks which one to compile.  A device chosen as override in
 <a href="devices.html#choose">Options &gt; Devices</a> is kept with the
 project.  <b>Options &gt; Reopen Last Project at Startup</b> opens the
-last project again when LinCUPL starts.</p>
+last project again when FuseCraft starts.</p>
 
 <h2 id="settings">Device library, paths and fonts</h2>
 <p><b>Options &gt; Environment &amp; Tool Paths</b> chooses the
 <a href="devices.html#libraries">device library</a> (<tt>lincupl.dl</tt>
 unless another is chosen) and, if the command line tools are not next to
-LinCUPL, the directory they are in.  <b>Options &gt; Font</b> sets the
+FuseCraft, the directory they are in.  <b>Options &gt; Font</b> sets the
 fonts of the editor (source and output tabs), the messages (diagnostics
 and build log) and the sidebar.  The <b>Utilities</b> menu runs
 <a href="utilities.html#backpin">backpin</a> to float or assign the pins
@@ -299,7 +299,7 @@ window of its own, and can have a button on the user tools toolbar.</p>
 Arguments:  -p ATF22V10C -w $(JED)</pre>
 
 <h2 id="command-line">From the command line</h2>
-<p>Everything LinCUPL does can be done in a terminal:</p>
+<p>Everything FuseCraft does can be done in a terminal:</p>
 <pre class="shell">cupl -jaxl gates.pld      # compile: .jed, .abs, .doc, .lst
 csim -l gates             # simulate gates.si: .so</pre>
 <p class="seealso">See also: <a href="compiler-options.html">Compiler

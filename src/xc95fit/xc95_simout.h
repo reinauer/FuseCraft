@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * xc95_simout.h - the Verilog netlist and SDF file of a fitted XC9500XL
  * or XC9500 design, for simulating it with its delays.

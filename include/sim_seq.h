@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * Deterministic transitions of a decoded JEDEC design. These operations
  * share simulator internals and must not run concurrently with csim.

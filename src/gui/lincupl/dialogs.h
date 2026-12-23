@@ -87,7 +87,7 @@ struct NewDesignSpec {
     QString date;
     QString revision = QStringLiteral("01");
     QString designer = QStringLiteral("Engineer");
-    QString company = QStringLiteral("LinCUPL");
+    QString company = QStringLiteral("FuseCraft");
     QString assembly = QStringLiteral("None");
     QString location = QStringLiteral("None");
     QString device = QStringLiteral("g16v8a");
@@ -200,7 +200,7 @@ struct PldDesignSummary {
     QString date;
     QString revision = QStringLiteral("01");
     QString designer = QStringLiteral("Engineer");
-    QString company = QStringLiteral("LinCUPL");
+    QString company = QStringLiteral("FuseCraft");
     QString assembly = QStringLiteral("None");
     QString location = QStringLiteral("None");
     QString device = QStringLiteral("g16v8a");

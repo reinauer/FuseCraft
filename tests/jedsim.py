@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-# Copyright (c) 2026, LinCUPL team
+# Copyright (c) 2026, FuseCraft team
 """jedsim: the stepper against csim -f.
 
 Every tests/csim_jed design is compiled, its .si vectors are simulated

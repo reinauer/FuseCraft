@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause
-"""Assemble and sign the native LinCUPL application and its private runtime."""
+"""Assemble and sign the native FuseCraft application and its private runtime."""
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -28,7 +28,7 @@ STORE_AUTHORITIES = ("Apple Distribution:", "3rd Party Mac Developer Application
 SPARKLE = "Sparkle.framework"
 SPARKLE_LIBRARY = "@rpath/Sparkle.framework/Versions/B/Sparkle"
 SPARKLE_PUBLIC_KEY = ROOT / "packaging/macos/sparkle-public-key.txt"
-UPDATE_FEED = "https://github.com/reinauer/LinCUPL/releases/latest/download/appcast.xml"
+UPDATE_FEED = "https://github.com/reinauer/FuseCraft/releases/latest/download/appcast.xml"
 # What the app takes from the build's share/lincupl (tests/package_contents.py
 # lists where each comes from).
 SHARED_DATA = ("lincupl.dl", "lincupl.cat", "verilog", "help")
@@ -484,7 +484,7 @@ def bundle(args):
         directory.mkdir(parents=True, exist_ok=True)
     for name in TOOLS:
         shutil.copy2(build / "bin" / name, binaries / name)
-    # Only LinCUPL's own data: the build's share/lincupl also holds the
+    # Only FuseCraft's own data: the build's share/lincupl also holds the
     # WinCUPL files wincupl-extract-data stages for the tests. Icarus, Yosys
     # and GHDL are copied below from their prefixes.
     shared = build / "share/lincupl"
@@ -602,7 +602,7 @@ def bundle(args):
             run("install_name_tool", "-id", "@rpath/" + path.relative_to(frameworks).as_posix(), path)
         update_framework_rpaths(path, uses_frameworks)
     info = {
-        "CFBundleName": "LinCUPL", "CFBundleDisplayName": "LinCUPL",
+        "CFBundleName": "FuseCraft", "CFBundleDisplayName": "FuseCraft",
         "CFBundleIdentifier": args.bundle_id, "CFBundleExecutable": "lincupl",
         "CFBundlePackageType": "APPL", "CFBundleIconFile": "LinCUPL.icns",
         "CFBundleShortVersionString": args.version,
@@ -610,7 +610,7 @@ def bundle(args):
         "LSMinimumSystemVersion": CONFIG["deployment_target"],
         "LSApplicationCategoryType": "public.app-category.developer-tools",
         "NSHighResolutionCapable": True,
-        "NSHumanReadableCopyright": "Copyright 2026 LinCUPL team",
+        "NSHumanReadableCopyright": "Copyright 2026 FuseCraft team",
         "LinCUPLDistributionChannel": args.distribution,
         **({"ITSAppUsesNonExemptEncryption": False} if args.distribution == "app-store" else {}),
         **({"SUFeedURL": args.update_feed,

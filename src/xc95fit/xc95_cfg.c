@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * xc95_cfg.c - configuration of an XC9500XL or XC9500 device to and from
  * its fuse image (see xc95_cfg.h).

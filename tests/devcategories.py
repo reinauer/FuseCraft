@@ -79,7 +79,7 @@ def main():
     if 'CUPL Extended' in groups:
         failures.append('lincupl.cat still has a CUPL Extended group')
 
-    # Parts whose group follows from LinCUPL's own family and fitter data
+    # Parts whose group follows from FuseCraft's own family and fitter data
     expected = {
         'g16v8': 'GAL', 'g22v10lcc': 'GAL', 'g6001': 'GAL', 'g16v8hlcc': 'GAL',
         'p22v10': 'PAL', 'p1016rd8': 'PAL', 'plsi1016ld4': 'PAL', 'p64r32pga': 'PAL',

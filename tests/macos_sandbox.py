@@ -30,12 +30,12 @@ def main():
     if args.architecture:
         command = ["/usr/bin/arch", "-" + args.architecture] + command
     # /private/tmp is outside the application's private sandbox container.
-    with tempfile.TemporaryDirectory(prefix="LinCUPL sandbox ", dir="/private/tmp") as temporary:
+    with tempfile.TemporaryDirectory(prefix="FuseCraft sandbox ", dir="/private/tmp") as temporary:
         if not args.file_only:
             project = Path(temporary) / "Project"
             for folder in (project, Path(str(project) + "-unrelated")):
                 folder.mkdir()
-                (folder / "permission-probe").write_text("LinCUPL sandbox probe\n")
+                (folder / "permission-probe").write_text("FuseCraft sandbox probe\n")
             print(f"In the Open Project Folder dialog, choose:\n{project}", flush=True)
             for mode in ("--sandbox-workflow", "--sandbox-restore"):
                 subprocess.run(command + [mode, str(project)], env=env, check=True, timeout=150)
@@ -52,7 +52,7 @@ def main():
         single.mkdir()
         selected = single / "selected.si"
         selected.write_text("ORDER: a, b, y;\nVECTORS:\n00 L\n11 H\n")
-        (single / "permission-probe").write_text("LinCUPL sibling access probe\n")
+        (single / "permission-probe").write_text("FuseCraft sibling access probe\n")
         output, errors = Path(temporary) / "stdout", Path(temporary) / "stderr"
         launch = ["/usr/bin/open", "-n", "-W", "-a", str(app),
                   "--stdout", str(output), "--stderr", str(errors)]

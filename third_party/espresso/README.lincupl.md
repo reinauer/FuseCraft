@@ -1,4 +1,4 @@
-# Berkeley Espresso in lincupl
+# Berkeley Espresso in FuseCraft
 
 `cupl -m4` minimizes with the `espresso()` function of the sources in this
 directory (see `src/cupl/minimize_espresso.c`), and `xc95fit` uses it for
@@ -48,10 +48,10 @@ To the upstream files, apart from the two pull requests:
 1. `espresso/espresso.h`: include guard (`ESPRESSO_H`) added.
 2. `espresso/mincov_int.h`: include guard (`MINCOV_INT_H`) added.
 
-Both are needed because lincupl compiles the library as one translation
+Both are needed because FuseCraft compiles the library as one translation
 unit. Nothing else in `espresso/` differs from upstream.
 
-Files added by lincupl (not part of Espresso):
+Files added by FuseCraft (not part of Espresso):
 
 - `lincupl_embed.c` includes the upstream `.c` files as a single translation
   unit and adds what embedding in a long-running program needs:

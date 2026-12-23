@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 """Find the path of the source tree in installed or packaged programs.
 
-LinCUPL run from its build tree may look in the source tree; it reads its
+FuseCraft run from its build tree may look in the source tree; it reads its
 path from <program>.source-tree beside it
 (src/gui/common/source_tree.cmake).  Installed or packaged, no program may
 hold the build machine's path, as 8-bit text or as the UTF-16 of a

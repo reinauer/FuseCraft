@@ -55,9 +55,9 @@ enum {
     ERR_EXCLUDED_OUTPUT = 25,
     ERR_DISK_READ = 26,
     ERR_INVALID_OUTPUT_PIN = 27,
-    ERR_SHARED_TERM = 28,       /* note added by LinCUPL */
-    ERR_DEFAULT_CLOCK = 29,     /* note added by LinCUPL */
-    ERR_TOO_LARGE = 30,         /* added by LinCUPL */
+    ERR_SHARED_TERM = 28,       /* note added by FuseCraft */
+    ERR_DEFAULT_CLOCK = 29,     /* note added by FuseCraft */
+    ERR_TOO_LARGE = 30,         /* added by FuseCraft */
     /* Internal consistency errors; all are reported as "program  error". */
     ERR_INTERNAL_LIB_OPEN = 1001,
     ERR_INTERNAL_NO_EXTRA_TABLE = 1002,

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-2-Clause
-"""Run a real fitted timing simulation through the local WebCUPL API."""
+"""Run a real fitted timing simulation through the local FuseCraft Web API."""
 import http.client
 import json
 from pathlib import Path

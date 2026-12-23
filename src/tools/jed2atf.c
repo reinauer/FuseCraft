@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * jed2atf - an ATF1502/1504/1508 fuse map from an EPM7032/7064/7128
  * programming file.
@@ -359,7 +359,7 @@ static int write_design(const char *path, const char *title, design_t *d, const 
     FILE *f = fopen(path, "wb");
     if (!f) return 0;
     fprintf(f, "Name     %s;\nPartNo   00;\nDate     00/00/00;\nRevision 01;\n"
-               "Designer jed2atf;\nCompany  LinCUPL;\nAssembly None;\nLocation None;\n"
+               "Designer jed2atf;\nCompany  FuseCraft;\nAssembly None;\nLocation None;\n"
                "Device   %s%s%s;\n\n",
             title, t->device, "", "");
     fprintf(f, "/* The logic of %s, read back from the %s programming file. */\n\n",

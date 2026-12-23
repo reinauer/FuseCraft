@@ -1,4 +1,4 @@
-# Builds lincupl.dl, the default device library of the LinCUPL tools: the
+# Builds lincupl.dl, the default device library of the FuseCraft tools: the
 # devices of Atmel.dl, then those that only cupl.dl has, copied with cbld -b.
 # Atmel.dl's devices keep their directory slots and image offsets, so a design
 # for one of them gives the same output as with Atmel.dl itself.

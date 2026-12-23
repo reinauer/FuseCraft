@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: BSD-2-Clause
- * Copyright (c) 2026, LinCUPL team
+ * Copyright (c) 2026, FuseCraft team
  *
  * max7_timing.c - the delays of a design fitted into a MAX 7000; see
  * max7_timing.h.
