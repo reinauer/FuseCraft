@@ -2438,7 +2438,7 @@ void MainWindow::actionAbout() {
 
 void MainWindow::showAboutDialog(QWidget *parent) {
     AboutDialog dialog(
-        QStringLiteral("FuseCraft"), QStringLiteral("lincupl"),
+        QStringLiteral("FuseCraft"), QStringLiteral("fusecraft"),
         tr("Design, compile and simulate programmable logic."),
         tr("Logic design: write equations or HDL, assign pins, fit, "
            "simulate and generate JEDEC files."),

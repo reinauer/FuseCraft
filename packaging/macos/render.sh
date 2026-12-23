@@ -5,15 +5,15 @@ set -eu
 cd "$(dirname "$0")"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-mkdir "$work/LinCUPL.iconset"
+mkdir "$work/FuseCraft.iconset"
 for size in 16 32 128 256 512; do
-    rsvg-convert -w "$size" -h "$size" ../../src/gui/common/icons/lincupl.svg \
-        -o "$work/LinCUPL.iconset/icon_${size}x${size}.png"
+    rsvg-convert -w "$size" -h "$size" ../../src/gui/common/icons/fusecraft.svg \
+        -o "$work/FuseCraft.iconset/icon_${size}x${size}.png"
     double=$((size * 2))
-    rsvg-convert -w "$double" -h "$double" ../../src/gui/common/icons/lincupl.svg \
-        -o "$work/LinCUPL.iconset/icon_${size}x${size}@2x.png"
+    rsvg-convert -w "$double" -h "$double" ../../src/gui/common/icons/fusecraft.svg \
+        -o "$work/FuseCraft.iconset/icon_${size}x${size}@2x.png"
 done
-iconutil -c icns "$work/LinCUPL.iconset" -o LinCUPL.icns
+iconutil -c icns "$work/FuseCraft.iconset" -o FuseCraft.icns
 rsvg-convert background.svg -o "$work/background.png"
 rsvg-convert -w 1440 -h 960 background.svg -o background@2x.png
 sips -s format tiff "$work/background.png" --out "$work/one.tiff" >/dev/null

@@ -935,7 +935,7 @@ void WaveformWindow::setupMenusAndToolbar() {
     // rebuildWindowList().
     winMenu->addSeparator();
     windowListEnd_ = winMenu->addSeparator();
-    QAction *actRetCupl = winMenu->addAction(lincuplIcon(QStringLiteral("app-lincupl")), QStringLiteral("Open Design in &Editor"), this, &WaveformWindow::onOpenDesignInEditor);
+    QAction *actRetCupl = winMenu->addAction(lincuplIcon(QStringLiteral("app-fusecraft")), QStringLiteral("Open Design in &Editor"), this, &WaveformWindow::onOpenDesignInEditor);
     actRetCupl->setObjectName(QStringLiteral("OpenDesignInEditor"));
     windowMenu_ = winMenu;
     connect(winMenu, &QMenu::aboutToShow, this, &WaveformWindow::rebuildWindowList);
@@ -2405,7 +2405,7 @@ void WaveformWindow::onAbout() {
         return;
     }
     AboutDialog dialog(
-        QCoreApplication::applicationName(), QStringLiteral("lincupl"),
+        QCoreApplication::applicationName(), QStringLiteral("fusecraft"),
         tr("Simulate programmable logic and inspect digital waveforms."),
         tr("Create and edit test vectors, run simulations and compare "
            "expected outputs of logic designs."), {}, this);

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: BSD-2-Clause
-     Source types that lincupl.desktop opens; installed into
+     Source types that fusecraft.desktop opens; installed into
      share/mime/packages for shared-mime-info. -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="text/x-cupl">

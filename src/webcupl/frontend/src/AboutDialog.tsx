@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 import { useEffect, useId, useRef } from 'react';
 import { ArrowUpRight } from 'lucide-react';
-import appIcon from '../../../gui/common/icons/png/lincupl-256.png';
+import appIcon from '../../../gui/common/icons/png/fusecraft-256.png';
 import './about-dialog.css';
 
 // What the page carries besides FuseCraft's own code, as in the About dialog of

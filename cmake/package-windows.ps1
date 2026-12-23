@@ -6,7 +6,7 @@ $version = if ($env:GITHUB_REF_TYPE -eq 'tag') {
 } else {
     'git-' + $env:GITHUB_SHA.Substring(0, 12)
 }
-$name = "lincupl-$version-windows-x86_64"
+$name = "fusecraft-$version-windows-x86_64"
 $package = Join-Path $PWD "package/$name"
 Move-Item package/stage $package
 

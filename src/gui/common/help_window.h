@@ -4,10 +4,10 @@
 //
 // The pages come from doc/help and are found in share/fusecraft/help next to
 // the program (build tree or installation).  Built with Qt Help
-// (LINCUPL_HAS_QTHELP), the window reads them from lincupl.qch through a
+// (LINCUPL_HAS_QTHELP), the window reads them from fusecraft.qch through a
 // QHelpEngine and offers contents, index and full-text search.  Without it
 // the window shows the plain HTML pages and takes the contents and index
-// from the help project lincupl.qhp.
+// from the help project fusecraft.qhp.
 
 #include <QList>
 #include <QMainWindow>
@@ -146,7 +146,7 @@ private:
     QWidget *m_findBar = nullptr;
     QLineEdit *m_findEdit = nullptr;
 
-    // Plain pages: contents and index read from lincupl.qhp
+    // Plain pages: contents and index read from fusecraft.qhp
     QTreeWidget *m_plainContents = nullptr;
     QLineEdit *m_plainIndexFilter = nullptr;
     QListWidget *m_plainIndex = nullptr;

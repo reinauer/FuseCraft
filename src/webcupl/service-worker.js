@@ -2,6 +2,7 @@
 // The static build replaces this value after hashing every application asset.
 const RELEASE = /* LINCUPL_RELEASE */ null;
 const scope = new URL(self.registration.scope);
+// Named before the rename to FuseCraft; it stays so updates replace the old caches.
 const prefix = `lincupl-webcupl:${scope.pathname}:`;
 const cacheName = prefix + RELEASE.build;
 const indexUrl = new URL("index.html", scope).href;

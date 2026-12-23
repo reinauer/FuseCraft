@@ -62,8 +62,8 @@ def assemble(app: Path, destination: Path, mac_app_store_url="") -> None:
     assets.mkdir()
     for source, name in [
         ("doc/images/webcupl.png", "webcupl.png"),
-        ("doc/images/lincupl.png", "lincupl-desktop.png"),
-        ("src/gui/common/icons/png/lincupl-128.png", "lincupl.png"),
+        ("doc/images/fusecraft.png", "fusecraft-desktop.png"),
+        ("src/gui/common/icons/png/fusecraft-128.png", "fusecraft.png"),
     ]:
         shutil.copyfile(ROOT / source, assets / name)
     shutil.copytree(app, destination / "playground")

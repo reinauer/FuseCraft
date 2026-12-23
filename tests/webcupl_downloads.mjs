@@ -7,8 +7,8 @@ import vm from "node:vm";
 const variants = JSON.parse(readFileSync(0, "utf8"));
 const source = readFileSync(new URL("../site/downloads.js", import.meta.url), "utf8");
 const latest = "https://github.com/reinauer/FuseCraft/releases/latest";
-function asset(tag, suffix, url) {
-  const name = `lincupl-${tag}-${suffix}`;
+function asset(tag, suffix, url, product = "fusecraft") {
+  const name = `${product}-${tag}-${suffix}`;
   return { name, browser_download_url: url ??
     `https://github.com/reinauer/FuseCraft/releases/download/${tag}/${name}` };
 }
@@ -64,6 +64,15 @@ for (const tag of ["v1.0.0", "v9.0.0"]) {
     assert.ok(card.link.href.includes(`/download/${tag}/`));
     assert.equal(card.link.textContent, `Download for ${card.dataset.downloadPlatform}`);
   }
+}
+// The last LinCUPL release, before FuseCraft 3.0 is out
+{
+  const result = await check({ tag_name: "v2.1.0", assets: [
+    asset("v2.1.0", "macos-universal.dmg", undefined, "lincupl"),
+    asset("v2.1.0", "windows-x86_64.zip", undefined, "lincupl"),
+    asset("v2.1.0", "linux-x86_64.tar.gz", undefined, "other")] });
+  assert.ok(result.cards[0].link.href.endsWith("/lincupl-v2.1.0-macos-universal.dmg"));
+  assert.equal(result.cards.find((card) => card.link.href.includes("linux")), undefined);
 }
 for (const suffix of ["macos-arm64.tar.gz", "macos-x86_64.tar.gz"]) {
   const result = await check({ tag_name: "v9.0", assets: [asset("v9.0", suffix)] });

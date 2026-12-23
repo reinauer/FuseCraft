@@ -144,7 +144,7 @@ jobs:
             version="git-${GITHUB_SHA:0:12}"
           fi
           version="${version//\//-}"
-          package="lincupl-${version}-${PACKAGE_PLATFORM}"
+          package="fusecraft-${version}-${PACKAGE_PLATFORM}"
           cmake --install build --prefix "$PWD/package/$package"
           cp README.md LICENSE wincupl-extract-data "package/$package/"
           python3 tools/vendor_data.py "package/$package"
@@ -169,7 +169,7 @@ jobs:
       - name: Upload binary archive
         uses: actions/upload-artifact@v7
         with:
-          name: lincupl-${{ matrix.platform }}
+          name: fusecraft-${{ matrix.platform }}
           path: dist/*.tar.gz
           if-no-files-found: error
 
@@ -507,7 +507,7 @@ jobs:
       - name: Upload binary archive
         uses: actions/upload-artifact@v7
         with:
-          name: lincupl-windows-x86_64
+          name: fusecraft-windows-x86_64
           path: dist/*.zip
           if-no-files-found: error
 
@@ -595,9 +595,9 @@ jobs:
           MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
         run: |
           set -euo pipefail
-          keychain="$RUNNER_TEMP/lincupl-signing.keychain-db"
+          keychain="$RUNNER_TEMP/fusecraft-signing.keychain-db"
           keychain_password="$(openssl rand -base64 32)"
-          certificate="$RUNNER_TEMP/lincupl-signing.p12"
+          certificate="$RUNNER_TEMP/fusecraft-signing.p12"
           printf '%s' "$MACOS_CERTIFICATE_P12_BASE64" | base64 --decode > "$certificate"
           security create-keychain -p "$keychain_password" "$keychain"
           security set-keychain-settings -lut 21600 "$keychain"
@@ -607,7 +607,7 @@ jobs:
           rm -f "$certificate"
           # The Developer ID Installer identity signs the command-line package.
           if [[ -n "$MACOS_INSTALLER_P12_BASE64" ]]; then
-            installer="$RUNNER_TEMP/lincupl-installer.p12"
+            installer="$RUNNER_TEMP/fusecraft-installer.p12"
             printf '%s' "$MACOS_INSTALLER_P12_BASE64" | base64 --decode > "$installer"
             security import "$installer" -k "$keychain" -f pkcs12 \
               -P "$MACOS_INSTALLER_PASSWORD" -T /usr/bin/productbuild -T /usr/bin/security
@@ -641,7 +641,7 @@ jobs:
             echo "::warning::MACOS_INSTALLER_P12_BASE64 is not set; the command-line package stays unsigned"
           fi
           if [[ -n "$MACOS_NOTARY_KEY_P8_BASE64" ]]; then
-            key="$RUNNER_TEMP/lincupl-notary-key.p8"
+            key="$RUNNER_TEMP/fusecraft-notary-key.p8"
             printf '%s' "$MACOS_NOTARY_KEY_P8_BASE64" | base64 --decode > "$key"
             {
               echo "FUSECRAFT_NOTARY_KEY=$key"
@@ -712,7 +712,7 @@ jobs:
       - name: Create disk image
         run: |
           version="$(git describe --tags --always)"
-          python3 tools/macos-dmg.py build/package/FuseCraft.app "dist/lincupl-$version-macos-universal.dmg"
+          python3 tools/macos-dmg.py build/package/FuseCraft.app "dist/fusecraft-$version-macos-universal.dmg"
           cp build/package/FuseCraft.app/Contents/Resources/licenses/Qt/SOURCE.md dist/Qt-source.md
           ditto -c -k --keepParent build/package/FuseCraft.app/Contents/Resources/licenses/Qt/source dist/Qt-rebuild.zip
           cp build/package/FuseCraft.app/Contents/Resources/licenses/Icarus/iverilog-v13_0-sources.tar.gz dist/
@@ -733,7 +733,7 @@ jobs:
           fi
           key="$RUNNER_TEMP/sparkle-key.txt"
           (umask 077; printf '%s' "$SPARKLE_ED_PRIVATE_KEY" > "$key")
-          dmg="$(ls dist/lincupl-*-macos-universal.dmg)"
+          dmg="$(ls dist/fusecraft-*-macos-universal.dmg)"
           python3 tools/macos-appcast.py "$dmg" dist/appcast.xml \
             --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$(basename "$dmg")" \
             --notes "https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME" \
@@ -743,7 +743,7 @@ jobs:
       - name: Create command-line package
         run: |
           version="$(git describe --tags --always)"
-          python3 tools/macos-cli-pkg.py --build build/macos --output "dist/lincupl-$version-macos-cli.pkg"
+          python3 tools/macos-cli-pkg.py --build build/macos --output "dist/fusecraft-$version-macos-cli.pkg"
 
       # Install the package on the runner: the programs must be found through
       # /etc/paths.d by a new login shell and must find their device library.
@@ -751,12 +751,12 @@ jobs:
         run: |
           if [[ -n "${FUSECRAFT_INSTALLER_IDENTITY:-}" ]]; then
             # A signed and notarized package passes Gatekeeper as a download.
-            spctl --assess --type install --verbose=2 dist/lincupl-*-macos-cli.pkg
+            spctl --assess --type install --verbose=2 dist/fusecraft-*-macos-cli.pkg
           fi
           # The marker of an earlier version goes; the current one stays.
           sudo mkdir -p /usr/local/lincupl/version
           sudo touch /usr/local/lincupl/version/0.0.1
-          sudo installer -pkg dist/lincupl-*-macos-cli.pkg -target /
+          sudo installer -pkg dist/fusecraft-*-macos-cli.pkg -target /
           version="$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/macos/CMakeCache.txt)"
           test "$(ls /usr/local/lincupl/version)" = "$version"
           test "$(zsh -l -c 'command -v cupl')" = /usr/local/lincupl/bin/cupl
@@ -773,7 +773,7 @@ jobs:
       - name: Upload native application disk image
         uses: actions/upload-artifact@v7
         with:
-          name: lincupl-macos-app
+          name: fusecraft-macos-app
           path: |
             dist/*.dmg
             dist/*.pkg
@@ -800,7 +800,7 @@ jobs:
           if [[ -n "${LINCUPL_SIGNING_KEYCHAIN:-}" ]]; then
             security delete-keychain "$LINCUPL_SIGNING_KEYCHAIN" || true
           fi
-          rm -f "$RUNNER_TEMP/lincupl-notary-key.p8"
+          rm -f "$RUNNER_TEMP/fusecraft-notary-key.p8"
 
   release:
     name: Publish tagged binaries
@@ -841,7 +841,7 @@ jobs:
       - name: Download binary archives
         uses: actions/download-artifact@v8
         with:
-          pattern: lincupl-*
+          pattern: fusecraft-*
           path: dist
           merge-multiple: true
 
@@ -849,14 +849,14 @@ jobs:
       # the DMG, which carries the same programs and its own Qt, and the
       # command-line package.
       - name: Leave out the macOS archive
-        run: rm -f dist/lincupl-*-macos-*.tar.gz
+        run: rm -f dist/fusecraft-*-macos-*.tar.gz
 
       - name: Verify archives and checksums
         shell: bash
         run: |
           set -euo pipefail
           shopt -s nullglob
-          archives=(dist/lincupl-*.tar.gz dist/lincupl-*.zip dist/lincupl-*.dmg dist/lincupl-*.pkg)
+          archives=(dist/fusecraft-*.tar.gz dist/fusecraft-*.zip dist/fusecraft-*.dmg dist/fusecraft-*.pkg)
           if [[ ${#archives[@]} -ne 4 ]]; then
             echo "Expected Linux and Windows archives, the native Mac DMG and the Mac command-line package" >&2
             exit 1
@@ -867,16 +867,16 @@ jobs:
           test -s dist/iverilog-v13_0-sources.tar.gz
           test -s dist/yosys-0.71-sources.tar.gz
           test -s dist/ghdl-6.1.0-sources.tar.gz
-          (cd dist && sha256sum lincupl-*.tar.gz lincupl-*.zip lincupl-*.dmg lincupl-*.pkg appcast.xml Qt-source.md Qt-rebuild.zip iverilog-v13_0-sources.tar.gz yosys-0.71-sources.tar.gz ghdl-6.1.0-sources.tar.gz > SHA256SUMS)
+          (cd dist && sha256sum fusecraft-*.tar.gz fusecraft-*.zip fusecraft-*.dmg fusecraft-*.pkg appcast.xml Qt-source.md Qt-rebuild.zip iverilog-v13_0-sources.tar.gz yosys-0.71-sources.tar.gz ghdl-6.1.0-sources.tar.gz > SHA256SUMS)
 
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            dist/lincupl-*.tar.gz
-            dist/lincupl-*.zip
-            dist/lincupl-*.dmg
-            dist/lincupl-*.pkg
+            dist/fusecraft-*.tar.gz
+            dist/fusecraft-*.zip
+            dist/fusecraft-*.dmg
+            dist/fusecraft-*.pkg
             dist/appcast.xml
             dist/Qt-source.md
             dist/Qt-rebuild.zip

@@ -99,12 +99,12 @@ set(LINCUPL_SOURCES
 
 add_executable(fusecraft ${LINCUPL_SOURCES})
 include(../common/app_icon.cmake)
-lincupl_app_icon(fusecraft lincupl)
+lincupl_app_icon(fusecraft fusecraft)
 # The source types named by MimeType= in fusecraft.desktop.
 if(NOT APPLE AND NOT WIN32)
     include(GNUInstallDirs)
-    install(FILES ../common/lincupl-mime.xml
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/mime/packages" RENAME lincupl.xml)
+    install(FILES ../common/fusecraft-mime.xml
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/mime/packages" RENAME fusecraft.xml)
 endif()
 lincupl_action_icons(fusecraft)
 include(../common/about_dialog.cmake)
