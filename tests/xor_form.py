@@ -5,8 +5,8 @@
 cupl writes an equation with XOR for fit1502/1504/1508 and xc95fit in its
 XOR form (doc/pla-xor.md) when the sum of products would be large, and
 then also fits it multiplied out and keeps the better result
-(LINCUPL_PLA_XOR=auto, the default); LINCUPL_PLA_XOR=on writes every XOR
-in the XOR form, LINCUPL_PLA_XOR=off multiplies every XOR out.  Random
+(FUSECRAFT_PLA_XOR=auto, the default); FUSECRAFT_PLA_XOR=on writes every XOR
+in the XOR form, FUSECRAFT_PLA_XOR=off multiplies every XOR out.  Random
 designs that mix XOR with AND, OR and NOT, with D and T registers, buried
 nodes and active-low pins are compiled and fitted with on and off, and
 jedsim steps both fuse maps through the same random sequences of input
@@ -17,7 +17,7 @@ size.  The pins are matched by name,
 since the two fits may place them differently.  Wide parity functions are
 then compiled and fitted with the default setting and checked against
 their model; on the ATF150x also without the XOR gates of the macrocells
-(LINCUPL_FIT150X_XOR_GATE=off), which must take more macrocells.
+(FUSECRAFT_FIT150X_XOR_GATE=off), which must take more macrocells.
 
 Usage: xor_form.py <bindir> [--seed N] [--count N] [--keep DIR]
        xor_form.py <bindir> --compare DIR_A DIR_B DESIGN [--steps N]
@@ -41,12 +41,12 @@ def run_cupl(bindir, work, name, mode, timeout=600, gate=True):
     """compile and fit work/name.pld; mode is 'off', 'on', 'auto' or None
     (default); gate=False: fit1502/1504/1508 leave out the XOR gates"""
     env = dict(os.environ)
-    env.pop('LINCUPL_PLA_XOR', None)
-    env.pop('LINCUPL_FIT150X_XOR_GATE', None)
+    env.pop('FUSECRAFT_PLA_XOR', None)
+    env.pop('FUSECRAFT_FIT150X_XOR_GATE', None)
     if mode:
-        env['LINCUPL_PLA_XOR'] = mode
+        env['FUSECRAFT_PLA_XOR'] = mode
     if not gate:
-        env['LINCUPL_FIT150X_XOR_GATE'] = 'off'
+        env['FUSECRAFT_FIT150X_XOR_GATE'] = 'off'
     for ext in ('.jed', '.pin', '.fit', '.tt2', '.pla'):
         p = work / (name + ext)
         if p.exists():

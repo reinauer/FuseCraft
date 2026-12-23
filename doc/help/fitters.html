@@ -218,7 +218,7 @@ and the end of the <tt>.fit</tt> report say which form was kept:</p>
 <tr><td><tt>on</tt></td><td>The XOR form for every equation that has one; one fit, multiplied out only if that one does not fit.</td></tr>
 <tr><td><tt>off</tt></td><td>Every XOR multiplied out, as for any fitter.</td></tr>
 </table>
-<p>The environment variable <tt>LINCUPL_PLA_XOR</tt> takes the same
+<p>The environment variable <tt>FUSECRAFT_PLA_XOR</tt> takes the same
 values and overrides the property.  A design without such an equation is
 fitted once, as before.  Where multiplying out would take too long, as
 for the parity of 12 or more inputs, the XOR form is kept without the
@@ -705,9 +705,9 @@ when started without arguments.</p>
 <h2 id="finding">Where the fitters are found</h2>
 <p>cupl looks for the fitter next to itself and on the <tt>PATH</tt>.  A
 fitter that exists only as a Windows program (<tt>.exe</tt>) is looked for
-in the directory named by <tt>LINCUPL_FITTERS</tt>, in the current
+in the directory named by <tt>FUSECRAFT_FITTERS</tt>, in the current
 directory and in a <tt>Fitters</tt> directory beside the device library,
-and is run with Wine (<tt>LINCUPL_WINE</tt> names the Wine command, else
+and is run with Wine (<tt>FUSECRAFT_WINE</tt> names the Wine command, else
 <tt>wine</tt> is taken from the <tt>PATH</tt>).</p>
 <p class="seealso">See also: <a href="lang-property.html">PROPERTY</a>,
 <a href="utilities.html#backpin">backpin</a>,

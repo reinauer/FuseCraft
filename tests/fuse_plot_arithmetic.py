@@ -23,7 +23,7 @@ def main():
     library = bindir.parent / 'share/fusecraft/lincupl.dl'
     entry = next(e for e in catalog.entries(library.read_bytes())
                  if e['name'] == 'g22v10')
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     programs = [
         ('counter', [

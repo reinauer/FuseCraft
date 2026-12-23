@@ -204,7 +204,7 @@ class Fitter:
             text += 'property atmel {timing_report = on};\n'
         text += extra + body
         (work / 't.pld').write_text(text)
-        env = dict(os.environ, LINCUPL_SHARE=str(self.library.parent), LINCUPL_FIT150X_MODE=mode,
+        env = dict(os.environ, FUSECRAFT_SHARE=str(self.library.parent), FUSECRAFT_FIT150X_MODE=mode,
                    SOURCE_DATE_EPOCH='1700000000', TZ='UTC')
         env.pop('LIBCUPL', None)
         p = subprocess.run([str(self.cupl), '-j', '-u', str(self.library), 't.pld'], cwd=work, env=env,

@@ -83,8 +83,8 @@ def fit(bindir, library, work, mode, text):
     suffix = '.exe' if os.name == 'nt' else ''
     work.mkdir()
     (work / 't.pld').write_text(text)
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent), LINCUPL_FIT150X_MODE=mode)
-    for v in ('LIBCUPL', 'LINCUPL_FIT150X_FEWER_TERMS', 'LINCUPL_FIT150X_PROBE'):
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent), FUSECRAFT_FIT150X_MODE=mode)
+    for v in ('LIBCUPL', 'FUSECRAFT_FIT150X_FEWER_TERMS', 'FUSECRAFT_FIT150X_PROBE'):
         env.pop(v, None)
     return subprocess.run([str(bindir / ('cupl' + suffix)), '-j', '-u', str(library), 't.pld'],
                           cwd=work, env=env, capture_output=True, text=True, timeout=120)

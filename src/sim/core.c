@@ -7,6 +7,7 @@
  * Part of the CUPL simulator (see sim.c).
  */
 #include "sim.h"
+#include "env.h"
 
 #define MAX_SETTLE_PASSES 20
 
@@ -271,11 +272,11 @@ static int atf150x_equations(void)
 /* The ATF1502, ATF1504 and ATF1508 hold an undriven I/O pin at the last
  * level it had with their pin keeper. Their fitter switches it on unless
  * the design's PROPERTY ATMEL { pin_keep = off } or the fitter's extended
- * mode ($LINCUPL_FIT150X_MODE=extended) leaves it off; a fuse map says
+ * mode ($FUSECRAFT_FIT150X_MODE=extended) leaves it off; a fuse map says
  * itself whether it is on (jed150x.c). */
 static int design_pin_keeper(void)
 {
-    const char *mode = getenv("LINCUPL_FIT150X_MODE");
+    const char *mode = fusecraft_getenv("FUSECRAFT_FIT150X_MODE");
     if (!atf150x_equations()) {
         return 0;
     }

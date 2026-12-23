@@ -23,7 +23,7 @@ int runfit_find_in_path(const char *name, char *out, size_t out_sz);
 /*
  * Locate the fitter program `name`.  A native program <name> next to the
  * running executable or on PATH is preferred; otherwise a Windows fitter
- * <name>.exe / <name>.com is looked up in $LINCUPL_FITTERS, the current
+ * <name>.exe / <name>.com is looked up in $FUSECRAFT_FITTERS, the current
  * directory and the Fitters directories near the device library lib_path,
  * to be run through Wine on POSIX hosts. Returns 1
  * for a native program, 2 when Wine is needed, 0 if nothing was found.

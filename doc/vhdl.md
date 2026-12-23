@@ -89,7 +89,7 @@ cupl -ja --top counter --architecture rtl --vhdl-standard 08 \
 ```
 
 The compiler locates the bundled GHDL synthesis runtime. `--ghdl PATH`
-or `LINCUPL_GHDL` selects another compatible build. FuseCraft's GHDL build
+or `FUSECRAFT_GHDL` selects another compatible build. FuseCraft's GHDL build
 includes a port-metadata adapter to retain original array bounds;
 an unmodified GHDL executable does not implement that interface.
 `--yosys PATH` selects a different Yosys installation.
@@ -184,8 +184,8 @@ For a source build, prepare the runtime and configure its prefix:
 
 ```sh
 python3 tools/build_ghdl_native.py --jobs 4
-cmake -S . -B build -DLINCUPL_GHDL_PREFIX="$PWD/build/ghdl-native/install" \
-    -DLINCUPL_YOSYS_PREFIX="$PWD/build/yosys-native/install"
+cmake -S . -B build -DFUSECRAFT_GHDL_PREFIX="$PWD/build/ghdl-native/install" \
+    -DFUSECRAFT_YOSYS_PREFIX="$PWD/build/yosys-native/install"
 ```
 
 Yosys must also be built or installed; see [Verilog designs](verilog.md).

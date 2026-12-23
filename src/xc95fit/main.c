@@ -498,9 +498,9 @@ static int write_fit(const char *design, const char *output, XNet *net, const XM
         ok = xc95_simout_write(timing, base, slash ? slash + 1 : base, netlist == 2, LINCUPL_VERSION);
         free(base);
     }
-    /* $LINCUPL_FIT_SUMMARY: cupl compares two fits of a design by it
+    /* $FUSECRAFT_FIT_SUMMARY: cupl compares two fits of a design by it
      * (doc/pla-xor.md); the worst-case delay */
-    const char *summary = getenv("LINCUPL_FIT_SUMMARY");
+    const char *summary = getenv("FUSECRAFT_FIT_SUMMARY");
     if (ok && summary && summary[0]) {
         XTiming *t = timing;
         if (!t) {

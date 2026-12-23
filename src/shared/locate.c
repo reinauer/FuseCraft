@@ -17,6 +17,7 @@
 #endif
 
 #include "platform.h"
+#include "env.h"
 #include "locate.h"
 
 #ifdef _WIN32
@@ -364,7 +365,7 @@ int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz) {
 /*
  * Locate the default CUPL device library (.dl) on the host system:
  *   1. LIBCUPL environment variable (file path or directory)
- *   2. LINCUPL_SHARE environment variable (directory or file path)
+ *   2. FUSECRAFT_SHARE environment variable (directory or file path)
  *   3. Relative to executable path (../share/fusecraft, share/fusecraft,
  *      ../../share/fusecraft, ../Shared)
  *   4. Relative to working directory (., ../share/fusecraft, share/fusecraft,
@@ -388,7 +389,7 @@ int lincupl_find_default_dl(char *out, size_t out_sz) {
         return lincupl_resolve_explicit_dl(env_lib, out, out_sz);
     }
 
-    env_share = getenv("LINCUPL_SHARE");
+    env_share = fusecraft_getenv("FUSECRAFT_SHARE");
     if (env_share && env_share[0]) {
         char resolved[PATH_MAX];
         if (lincupl_resolve_ci_path(env_share, resolved, sizeof(resolved)) == 0) {

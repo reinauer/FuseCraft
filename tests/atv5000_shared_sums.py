@@ -17,7 +17,7 @@ INPUTS = [1, 2, 32, 34, 35, 36, 66, 68]
 def main():
     bindir = Path(sys.argv[1]).resolve()
     library = bindir.parent / 'share/fusecraft/lincupl.dl'
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     checks = 0
     with tempfile.TemporaryDirectory(prefix='atv5000-shared-sums-') as tmp:

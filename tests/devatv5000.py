@@ -88,7 +88,7 @@ def check_atv5000_records(actual, original):
 def main():
     bindir = Path(sys.argv[1]).resolve()
     library = bindir.parent / 'share/fusecraft/lincupl.dl'
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     clocks = [2, 32, 36, 66]
     columns = {1: 66, 2: 64, 32: 72, 34: 74, 35: 76, 36: 78, 66: 70, 68: 68}

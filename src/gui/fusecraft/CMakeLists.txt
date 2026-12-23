@@ -122,13 +122,13 @@ qt_add_resources(fusecraft lincupl_errors
 
 # In-app updates (Sparkle) for the direct-download Mac app. Pass the path of
 # Sparkle.framework; tools/macos-package.py embeds the same framework.
-set(LINCUPL_SPARKLE_FRAMEWORK "" CACHE PATH "Sparkle.framework for in-app updates of the Mac app")
-if(APPLE AND LINCUPL_SPARKLE_FRAMEWORK AND NOT LINCUPL_APP_STORE)
-    if(NOT EXISTS "${LINCUPL_SPARKLE_FRAMEWORK}/Headers/Sparkle.h")
-        message(FATAL_ERROR "No Sparkle.framework at ${LINCUPL_SPARKLE_FRAMEWORK}")
+set(FUSECRAFT_SPARKLE_FRAMEWORK "" CACHE PATH "Sparkle.framework for in-app updates of the Mac app")
+if(APPLE AND FUSECRAFT_SPARKLE_FRAMEWORK AND NOT FUSECRAFT_APP_STORE)
+    if(NOT EXISTS "${FUSECRAFT_SPARKLE_FRAMEWORK}/Headers/Sparkle.h")
+        message(FATAL_ERROR "No Sparkle.framework at ${FUSECRAFT_SPARKLE_FRAMEWORK}")
     endif()
     enable_language(OBJCXX)
-    get_filename_component(_lincupl_sparkle_dir "${LINCUPL_SPARKLE_FRAMEWORK}" DIRECTORY)
+    get_filename_component(_lincupl_sparkle_dir "${FUSECRAFT_SPARKLE_FRAMEWORK}" DIRECTORY)
     target_sources(fusecraft PRIVATE software_update_mac.mm)
     set_source_files_properties(software_update_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_target_properties(fusecraft PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED ON)

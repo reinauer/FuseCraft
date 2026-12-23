@@ -16,7 +16,7 @@ def main():
     bindir = Path(sys.argv[1]).resolve()
     library = bindir.parent / 'share/fusecraft/lincupl.dl'
     # A fixed time: the listings of two runs are compared, CREATED line included.
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent), SOURCE_DATE_EPOCH='1700000000')
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent), SOURCE_DATE_EPOCH='1700000000')
     env.pop('LIBCUPL', None)
     with tempfile.TemporaryDirectory(prefix='csim-equal-range-') as tmp:
         work = Path(tmp)

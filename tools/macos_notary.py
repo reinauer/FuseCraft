@@ -7,15 +7,25 @@ Connect API key (.p8 file, key ID and issuer ID) is used instead.
 import json
 import os
 import subprocess
+import sys
+
+
+def environment(name, default=None):
+    """$FUSECRAFT_<name>, or until 4.0 its LinCUPL name $LINCUPL_<name> with a warning."""
+    value = os.environ.get("FUSECRAFT_" + name)
+    if value is None and "LINCUPL_" + name in os.environ:
+        print(f"warning: LINCUPL_{name} is deprecated; set FUSECRAFT_{name} instead", file=sys.stderr)
+        value = os.environ["LINCUPL_" + name]
+    return default if value is None else value
 
 
 def add_arguments(parser):
-    parser.add_argument("--notary-profile", default=os.environ.get("LINCUPL_NOTARY_PROFILE"),
+    parser.add_argument("--notary-profile", default=environment("NOTARY_PROFILE"),
                         help="notarytool keychain profile")
-    parser.add_argument("--notary-key", default=os.environ.get("LINCUPL_NOTARY_KEY"),
+    parser.add_argument("--notary-key", default=environment("NOTARY_KEY"),
                         help="App Store Connect API key (.p8)")
-    parser.add_argument("--notary-key-id", default=os.environ.get("LINCUPL_NOTARY_KEY_ID"))
-    parser.add_argument("--notary-issuer", default=os.environ.get("LINCUPL_NOTARY_ISSUER"))
+    parser.add_argument("--notary-key-id", default=environment("NOTARY_KEY_ID"))
+    parser.add_argument("--notary-issuer", default=environment("NOTARY_ISSUER"))
 
 
 def credentials(args):

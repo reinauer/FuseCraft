@@ -110,9 +110,9 @@ def check_map(bindir, library, work, image, bits, env):
 def main():
     bindir = Path(sys.argv[1]).resolve()
     library = bindir.parent / 'share/fusecraft/lincupl.dl'
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
-    env.pop('LINCUPL_PLA_XOR', None)
+    env.pop('FUSECRAFT_PLA_XOR', None)
     with tempfile.TemporaryDirectory(prefix='wide-complement-') as temp:
         for device, image in CASES:
             for bits in (20, 28):

@@ -21,7 +21,7 @@ revision the IDCODE check accepts (--any-revision).
 ispMACH 4000: maps with random fuses on every die; the USERCODE of the U
 field, the read protection, the other modes, a failed verify, short waits,
 an instruction that never reaches Update-IR, the IDCODE check and finding
-the device from it.  With LINCUPL_LC4K_CORPUS naming a directory of
+the device from it.  With FUSECRAFT_LC4K_CORPUS naming a directory of
 ispMACH 4000 projects, every fuse map in it makes the round trip, and the
 SVF files in it are played back and compared with the maps beside them.
 """
@@ -503,7 +503,7 @@ def lc4k(root):
     run('jed2svf', '--to-jed', '-o', work / 'back.jed', work / 'nameless.svf')
     same_fuses(nameless, work / 'back.jed')
 
-    corpus = os.environ.get('LINCUPL_LC4K_CORPUS')
+    corpus = os.environ.get('FUSECRAFT_LC4K_CORPUS')
     if corpus:
         lc4k_corpus(root, Path(corpus))
 

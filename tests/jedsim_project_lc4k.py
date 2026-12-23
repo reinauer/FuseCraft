@@ -53,7 +53,7 @@ class Tools:
         self.bindir = bindir
         self.library = bindir.parent / 'share/fusecraft/lincupl.dl'
         self.env = dict(os.environ, LIBCUPL=str(self.library))
-        for key in ('LINCUPL_SHARE', 'LINCUPL_FITTERS', 'FITTERDIR'):
+        for key in ('FUSECRAFT_SHARE', 'FUSECRAFT_FITTERS', 'FITTERDIR'):
             self.env.pop(key, None)
         self.root = root
         self.serial = 0

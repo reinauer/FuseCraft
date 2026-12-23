@@ -16,7 +16,7 @@ bindir = Path(sys.argv[1]).resolve()
 exe = bindir / ('cupl.exe' if os.name == 'nt' else 'cupl')
 library = bindir.parent / 'share/fusecraft/lincupl.dl'
 cases = Path(__file__).resolve().parent / 'new_design'
-env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
 env.pop('LIBCUPL', None)
 failures = []
 
@@ -105,7 +105,7 @@ for spec in specs:
               sorted(p.name for p in out.iterdir()) == files, f'{name} keeps existing files',
               result.stderr)
 
-# The default library is found as for compiling (here through LINCUPL_SHARE).
+# The default library is found as for compiling (here through FUSECRAFT_SHARE).
 result = run('--new-design', cases / 'gal16v8_cupl.spec')
 check(result.returncode == 0 and result.stdout == expected(cases / 'gal16v8_cupl.source'),
       'default library', result.stderr)

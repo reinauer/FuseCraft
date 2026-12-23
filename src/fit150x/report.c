@@ -1273,12 +1273,12 @@ static void report_write_options_legend_ext(FILE *f)
     fprintf(f, "SSTL input is available only on 1504BE/1508BE I/O pads. \n\n\n");
 }
 
-/* $LINCUPL_FIT_SUMMARY: cupl compares two fits of a design by it
+/* $FUSECRAFT_FIT_SUMMARY: cupl compares two fits of a design by it
  * (doc/pla-xor.md); the worst-case delay, which the report does not give
  * unless asked to */
 static void report_write_summary(FitEntity *ent, FitList *slots, FitList *uim)
 {
-    const char *path = getenv("LINCUPL_FIT_SUMMARY");
+    const char *path = getenv("FUSECRAFT_FIT_SUMMARY");
     double delay;
     FILE *f;
 

@@ -42,7 +42,7 @@ def geometry(size, mode, package):
 def main():
     bindir = Path(sys.argv[1]).resolve()
     library = bindir.parent / 'share/fusecraft/lincupl.dl'
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     checks = 0
     with tempfile.TemporaryDirectory(prefix='gal-vp8-') as temp:

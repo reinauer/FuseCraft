@@ -162,7 +162,7 @@ def nodes_exchange(bindir, old, new, root):
     the sibling apart from the device name. No design uses a JTAG pin.
     """
     exe = bindir / ('cupl.exe' if os.name == 'nt' else 'cupl')
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/fusecraft'))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)
     designs = [
@@ -320,7 +320,7 @@ def check_manifest(archive, definition, text, root):
 
 def exchange(bindir, old, new, entries, root):
     exe = bindir / ('cupl.exe' if os.name == 'nt' else 'cupl')
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/fusecraft'))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)
     cases = 0

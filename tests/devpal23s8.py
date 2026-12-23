@@ -38,7 +38,7 @@ PLOT_HASH='396264b830c6e5d767d1f89d0599a71ba013df7c6b9e79689f1da608d877f563'
 
 def main():
     bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/lincupl.dl'
-    env=dict(os.environ,LINCUPL_SHARE=str(library.parent));env.pop('LIBCUPL',None)
+    env=dict(os.environ,FUSECRAFT_SHARE=str(library.parent));env.pop('LIBCUPL',None)
     source=(ROOT/'devices/families/pal23s8.dev').read_text()
     hardware=model.models(syntax.parse(source));assert len(hardware)==1;h=hardware[0]
     data=devcompile.compile_text(source);new=images(data)['p23s8']

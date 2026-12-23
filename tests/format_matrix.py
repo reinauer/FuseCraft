@@ -17,7 +17,7 @@ so --check fails when a writer starts or stops accepting a device.
 With --replay the accepted sources are also checked, the way their cells
 say: compiled back by cupl for the same part and proved equivalent by
 jedcompare (R), simulated against jedsim with Icarus Verilog or GHDL
-(S; --ghdl, LINCUPL_GHDL, then the GHDL bundled beside BIN_DIR when it
+(S; --ghdl, FUSECRAFT_GHDL, then the GHDL bundled beside BIN_DIR when it
 simulates, then PATH), or compiled for the virtual device or analyzed
 (C). E cells have no reader. --replay all checks every map; --replay sample, which ctest runs,
 checks the first map of each family with each set of accepted formats.
@@ -90,8 +90,8 @@ class Tools:
         self.vvp = shutil.which('vvp')
         self.ghdl = ghdl_simulator.find(bindir, ghdl)
         self.galette = galette or os.environ.get('GALETTE') or shutil.which('galette')
-        self.env = dict(os.environ, LINCUPL_SHARE=str(self.library.parent),
-                        LINCUPL_FIT150X_MODE='extended')
+        self.env = dict(os.environ, FUSECRAFT_SHARE=str(self.library.parent),
+                        FUSECRAFT_FIT150X_MODE='extended')
         self.env.pop('LIBCUPL', None)
 
     def run(self, tool, *args, cwd=None, code=0, timeout=300):

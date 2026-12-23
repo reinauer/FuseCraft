@@ -199,7 +199,7 @@ void showPackageBox(QWidget *parent, PackageState state, bool atStartup) {
 } // namespace
 
 bool checksPackage() {
-#if defined(Q_OS_MACOS) && defined(LINCUPL_APP_STORE)
+#if defined(Q_OS_MACOS) && defined(FUSECRAFT_APP_STORE)
     return true;
 #else
     return false;
@@ -224,7 +224,7 @@ void showPackageStatus(QWidget *parent) {
 }
 
 QString installerPath() {
-#if defined(Q_OS_MACOS) && !defined(LINCUPL_APP_STORE)
+#if defined(Q_OS_MACOS) && !defined(FUSECRAFT_APP_STORE)
     const QString path = QDir::cleanPath(QDir(QCoreApplication::applicationDirPath())
                                              .filePath(QStringLiteral("../Resources/install-command-line-tools.sh")));
     const QFileInfo info(path);

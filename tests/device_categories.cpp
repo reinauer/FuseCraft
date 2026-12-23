@@ -77,7 +77,7 @@ int main(int argc, char **argv) {
     // Lookup: lincupl.cat first, Atmel.cat only without it
     QTemporaryDir tmp;
     check(tmp.isValid(), "temporary directory");
-    qunsetenv("LINCUPL_SHARE");
+    qunsetenv("FUSECRAFT_SHARE");
     const QDir data(tmp.filePath(QStringLiteral("share/fusecraft")));
     check(QDir().mkpath(data.path()), "create share/fusecraft");
     const QString atmelCat = data.filePath(QStringLiteral("Atmel.cat"));

@@ -74,7 +74,7 @@ def fit(bindir, library, work, device, mode, body, pins):
     suffix = '.exe' if os.name == 'nt' else ''
     work.mkdir()
     (work / 'g.pld').write_text(HEADER.format(device=device) + body.format(**pins))
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent), LINCUPL_FIT150X_MODE=mode)
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent), FUSECRAFT_FIT150X_MODE=mode)
     env.pop('LIBCUPL', None)
     p = run([str(bindir / ('cupl' + suffix)), '-j', '-u', str(library), 'g.pld'], work, env)
     out = p.stdout + p.stderr

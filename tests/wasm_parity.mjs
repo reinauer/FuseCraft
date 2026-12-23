@@ -64,14 +64,14 @@ async function runNative(tool, args, files, options = {}) {
   }
   const env = {
     ...process.env,
-    LINCUPL_SHARE: dirname(nativeLibrary),
+    FUSECRAFT_SHARE: dirname(nativeLibrary),
     SOURCE_DATE_EPOCH: String(epoch),
-    LINCUPL_FIT150X_MODE: options.fitterMode ?? "legacy",
+    FUSECRAFT_FIT150X_MODE: options.fitterMode ?? "legacy",
     TZ: "UTC",
   };
   delete env.LIBCUPL;
   delete env.FITTERDIR;
-  delete env.LINCUPL_FITTERS;
+  delete env.FUSECRAFT_FITTERS;
   const result = spawnSync(
     join(nativeBin, tool + (process.platform === "win32" ? ".exe" : "")),
     args,

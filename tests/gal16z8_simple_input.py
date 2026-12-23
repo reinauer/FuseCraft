@@ -39,7 +39,7 @@ def check_gal16z8_simple_input_records(actual,original,feedback=False):
 def main():
     from gal16z8_simple_feedback import corrected
     bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/lincupl.dl'
-    env=dict(os.environ,LINCUPL_SHARE=str(library.parent));env.pop('LIBCUPL',None)
+    env=dict(os.environ,FUSECRAFT_SHARE=str(library.parent));env.pop('LIBCUPL',None)
     names=['g16z8s','g16z8slcc'];archive_data=devcompile.compile_directory(ROOT/'devices',names,hardware=False)
     originals={e['name']:e['image'] for e in catalog.entries(archive_data)}
     feedback_fixed={name:binary.image(corrected(catalog.records(image))) for name,image in originals.items()}

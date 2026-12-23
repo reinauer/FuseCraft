@@ -120,11 +120,11 @@ def kept_form(out):
 
 def compare_xor_forms(cupl, jedcompare, library, device, source, abl, work):
     """Both designs compiled again with their XORs kept for the fitter
-    (LINCUPL_PLA_XOR=on). -za writes the equations of the XOR form, so
+    (FUSECRAFT_PLA_XOR=on). -za writes the equations of the XOR form, so
     where the original then multiplies out and keeps that, while the
     .abl's sum of products is too large to fit that way, the XOR forms
     are what correspond."""
-    env = dict(os.environ, LINCUPL_PLA_XOR='on')
+    env = dict(os.environ, FUSECRAFT_PLA_XOR='on')
     jeds = []
     for name, path in (('xor', source), ('xor-abl', abl)):
         folder = work / name
@@ -133,12 +133,12 @@ def compare_xor_forms(cupl, jedcompare, library, device, source, abl, work):
         rc, out = run([cupl, '-j', '-u', library, folder / path.name], folder, env=env)
         jed = sorted(folder.glob('*.jed'))
         if rc != 0 or not jed:
-            return None, f'{path.name} does not compile with LINCUPL_PLA_XOR=on'
+            return None, f'{path.name} does not compile with FUSECRAFT_PLA_XOR=on'
         jeds.append(jed[0])
     verdict, detail = compare_fitter_input(work / 'xor', work / 'xor-abl', 'XOR forms')
     if verdict is None:
         verdict, detail = compare(jedcompare, library, device, jeds[0], jeds[1], work)
-    return verdict, 'XOR forms (LINCUPL_PLA_XOR=on): ' + detail
+    return verdict, 'XOR forms (FUSECRAFT_PLA_XOR=on): ' + detail
 
 
 def cupl_designs():

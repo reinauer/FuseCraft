@@ -141,7 +141,7 @@ def main():
         empty = root / 'empty'
         empty.mkdir()
         env = dict(os.environ, FITTERDIR=str(empty))
-        env['LINCUPL_FIT150X_MODE'] = sys.argv[2] if len(sys.argv) > 2 else 'legacy'
+        env['FUSECRAFT_FIT150X_MODE'] = sys.argv[2] if len(sys.argv) > 2 else 'legacy'
 
         def fit(source, fmt, part, pins=None, options=(), success=True, message=None,
                 basename='design', pin_options=None):

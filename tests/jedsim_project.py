@@ -128,9 +128,9 @@ def options(r, root):
          'tms-pullup on'),
     ]
     for n, (device, extra, expect) in enumerate(variants):
-        r.env['LINCUPL_FIT150X_MODE'] = 'legacy' if 'GCK_ITD' in extra else 'extended'
+        r.env['FUSECRAFT_FIT150X_MODE'] = 'legacy' if 'GCK_ITD' in extra else 'extended'
         jed = r.compile(device, DESIGN + extra + '\n', f'option{n}')
-        r.env['LINCUPL_FIT150X_MODE'] = 'extended'
+        r.env['FUSECRAFT_FIT150X_MODE'] = 'extended'
         assert expect in r.run('jedsim', ['--options', jed], root).stdout.splitlines(), (extra, expect)
         dest, manifest = validated(r, root, jed, f'option{n}')
         assert manifest['validation'].startswith('PASS'), (extra, manifest['validation'])
@@ -138,13 +138,13 @@ def options(r, root):
     assert json.loads((dest / 'project.json').read_text())['device'] == 'f1502ispplcc44'
     # A legacy-mode fit (pin keeper on, slow outputs) refits as such: the
     # project runs the fitter in the legacy mode whatever the caller set.
-    r.env['LINCUPL_FIT150X_MODE'] = 'legacy'
+    r.env['FUSECRAFT_FIT150X_MODE'] = 'legacy'
     jed = r.compile('f1502plcc44', DESIGN, 'legacy')
-    r.env['LINCUPL_FIT150X_MODE'] = 'extended'
+    r.env['FUSECRAFT_FIT150X_MODE'] = 'extended'
     listing = r.run('jedsim', ['--options', jed], root).stdout.splitlines()
     assert 'pin-keep on' in listing and 'pin 24 slew slow' in listing, listing
     dest, manifest = validated(r, root, jed, 'legacy')
-    assert manifest['environment'] == {'LINCUPL_FIT150X_MODE': 'legacy'}, manifest
+    assert manifest['environment'] == {'FUSECRAFT_FIT150X_MODE': 'legacy'}, manifest
     assert manifest['validation'].startswith('PASS'), manifest['validation']
     # A user code that cupl cannot set: the project says so and the check fails.
     jed = r.compile('f1502plcc44', DESIGN, 'ues')

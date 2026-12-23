@@ -21,8 +21,8 @@ def main():
     checks = 0
     with tempfile.TemporaryDirectory(prefix='jed2atf ') as temp:
         root = Path(temp)
-        env = dict(os.environ, LIBCUPL=str(library), LINCUPL_SHARE=str(library.parent))
-        env.pop('LINCUPL_FITTERS', None)
+        env = dict(os.environ, LIBCUPL=str(library), FUSECRAFT_SHARE=str(library.parent))
+        env.pop('FUSECRAFT_FITTERS', None)
 
         def run(tool, *args, code=0):
             nonlocal checks

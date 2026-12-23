@@ -137,7 +137,7 @@ def main():
         return
     library = bindir.parent / 'share/fusecraft/lincupl.dl'
     defaults = {e['name']: e['image'] for e in catalog.entries(library.read_bytes())}
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     checks = maps = 0
     with tempfile.TemporaryDirectory(prefix='devecl-g8-') as temporary:

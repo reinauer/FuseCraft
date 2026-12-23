@@ -7,7 +7,7 @@ and jedsim_classic.py, and a MAX 7000 design fitted by cupl and max7fit.
 jedsim --project writes recovered.tdf (AHDL), recovered.acf (the device,
 pin locks and device options) and a project.json whose build step is
 maxplus2 -c -i recovered. The checks read the files; MAX+PLUS II is not
-needed. validate.py runs MAX+PLUS II through LINCUPL_MAXPLUS; without it
+needed. validate.py runs MAX+PLUS II through FUSECRAFT_MAXPLUS; without it
 the result is INCONCLUSIVE, and a stand-in for maxplus2 that copies the
 original map checks the rest of the flow.
 
@@ -52,9 +52,9 @@ class Tools:
     def __init__(self, bindir, root):
         self.bindir = bindir
         self.library = bindir.parent / 'share/fusecraft/lincupl.dl'
-        self.env = dict(os.environ, LINCUPL_SHARE=str(self.library.parent))
+        self.env = dict(os.environ, FUSECRAFT_SHARE=str(self.library.parent))
         self.env.pop('LIBCUPL', None)
-        self.env.pop('LINCUPL_MAXPLUS', None)
+        self.env.pop('FUSECRAFT_MAXPLUS', None)
         self.root = root
         self.serial = 0
 
@@ -84,9 +84,9 @@ class Tools:
         # PATH without MAX+PLUS II
         path = [d for d in os.environ.get('PATH', '').split(os.pathsep)
                 if d and not any((Path(d) / n).exists() for n in ('maxplus2', 'maxplus2.exe'))]
-        env = dict(self.env, PATH=os.pathsep.join(path), LINCUPL_BIN=str(self.bindir))
+        env = dict(self.env, PATH=os.pathsep.join(path), FUSECRAFT_BIN=str(self.bindir))
         if maxplus:
-            env['LINCUPL_MAXPLUS'] = maxplus
+            env['FUSECRAFT_MAXPLUS'] = maxplus
         p = subprocess.run([sys.executable, str(dest / 'validate.py')], cwd=str(self.root), env=env,
                            capture_output=True, text=True, timeout=600)
         check(p.returncode == code, (p.returncode, p.stdout, p.stderr))
@@ -214,7 +214,7 @@ def main(bindir, root):
     # stand-in that copies the original, called directly or as a wrapper.
     dest, _, _ = t.project(m5)
     out = t.validate(dest, code=2)
-    check(out.startswith('INCONCLUSIVE: MAX+PLUS II not available: maxplus2 not found; set LINCUPL_MAXPLUS'),
+    check(out.startswith('INCONCLUSIVE: MAX+PLUS II not available: maxplus2 not found; set FUSECRAFT_MAXPLUS'),
           out)
     fake = root / 'fake_maxplus.py'
     fake.write_text(FAKE)

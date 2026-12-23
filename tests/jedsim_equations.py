@@ -157,10 +157,10 @@ class Runner:
         self.root = root
         empty = root / 'nofitters'
         empty.mkdir()
-        self.env = dict(os.environ, LINCUPL_SHARE=str(library.parent),
-                        LINCUPL_FIT150X_MODE='extended', FITTERDIR=str(empty))
+        self.env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent),
+                        FUSECRAFT_FIT150X_MODE='extended', FITTERDIR=str(empty))
         self.env.pop('LIBCUPL', None)
-        self.env.pop('LINCUPL_FITTERS', None)
+        self.env.pop('FUSECRAFT_FITTERS', None)
         self.checks = 0
         self.serial = 0
 

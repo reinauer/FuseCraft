@@ -121,7 +121,7 @@ begin
     end process;
 end;
 """)
-        # LINCUPL_GHDL, the simulator bundled beside the tool, or PATH.
+        # FUSECRAFT_GHDL, the simulator bundled beside the tool, or PATH.
         ghdl = ghdl_simulator.find(Path(tool).parent) or 'ghdl'
         run([ghdl, '-a', '--std=93', 'bench.vhd'])
         lines = run([ghdl, '--elab-run', '--std=93', 'bench']).splitlines()

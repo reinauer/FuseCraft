@@ -28,7 +28,7 @@ NAMES = ['p1016ld8', 'p1016ld4lcc', 'p1016ld8lcc', 'p1016rd4lcc', 'p1016rd8lcc']
 def main():
     bindir = Path(sys.argv[1]).resolve()
     library = bindir.parent / 'share/fusecraft/lincupl.dl'
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     checks = designs = 0
     archive_data = devcompile.compile_directory(ROOT / 'devices', NAMES, hardware=False)

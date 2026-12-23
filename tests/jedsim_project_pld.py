@@ -47,7 +47,7 @@ class Tools:
         self.bindir = bindir
         self.library = bindir.parent / 'share/fusecraft/lincupl.dl'
         self.env = dict(os.environ, LIBCUPL=str(self.library))
-        self.env.pop('LINCUPL_SHARE', None)
+        self.env.pop('FUSECRAFT_SHARE', None)
         self.root = root
 
     def run(self, tool, args, cwd, code=0):

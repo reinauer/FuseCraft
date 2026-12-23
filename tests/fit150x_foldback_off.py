@@ -95,8 +95,8 @@ def main():
 
         def env(mode):
             e = dict(os.environ, FITTERDIR=str(empty), LIBCUPL=str(library),
-                     LINCUPL_FIT150X_MODE=mode, SOURCE_DATE_EPOCH='1700000000', TZ='UTC')
-            for key in ('LINCUPL_SHARE', 'LINCUPL_FITTERS'):
+                     FUSECRAFT_FIT150X_MODE=mode, SOURCE_DATE_EPOCH='1700000000', TZ='UTC')
+            for key in ('FUSECRAFT_SHARE', 'FUSECRAFT_FITTERS'):
                 e.pop(key, None)
             return e
 

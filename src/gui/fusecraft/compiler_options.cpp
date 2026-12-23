@@ -511,7 +511,7 @@ EnvironmentPathsDialog::EnvironmentPathsDialog(QWidget *parent)
     connect(binBtn, &QPushButton::clicked, this, &EnvironmentPathsDialog::browseBinDir);
     binRow->addWidget(m_binDirEdit, 1);
     binRow->addWidget(binBtn);
-#ifdef LINCUPL_APP_STORE
+#ifdef FUSECRAFT_APP_STORE
     m_binDirEdit->setText(QCoreApplication::applicationDirPath());
     m_binDirEdit->setEnabled(false);
     binBtn->setEnabled(false);

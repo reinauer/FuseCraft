@@ -245,7 +245,7 @@ class Runner:
     def __init__(self, bindir, work):
         self.bindir, self.work = bindir, work
         library = bindir.parent / 'share/fusecraft/lincupl.dl'
-        self.env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+        self.env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
         self.env.pop('LIBCUPL', None)
         self.checks = self.maps = 0
 

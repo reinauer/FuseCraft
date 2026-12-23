@@ -54,7 +54,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--identity", default=os.environ.get("LINCUPL_CODESIGN_IDENTITY", "-"))
+    parser.add_argument("--identity", default=macos_notary.environment("CODESIGN_IDENTITY", "-"))
     macos_notary.add_arguments(parser)
     args = parser.parse_args()
     try:

@@ -1,4 +1,5 @@
 #include "tool_paths.h"
+#include "../common/environment.h"
 
 #include "../common/library_setting.h"
 #include "../common/source_tree.h"
@@ -38,7 +39,7 @@ QStringList candidateRootDirs() {
     }
     addAncestors(QDir::currentPath());
 
-    const QString envShare = qEnvironmentVariable("LINCUPL_SHARE");
+    const QString envShare = fusecraftEnvironment("FUSECRAFT_SHARE");
     if (!envShare.isEmpty()) {
         addAncestors(envShare);
     }
@@ -57,7 +58,7 @@ bool isExecutableFile(const QString &path) {
 }
 
 QString findDataFile(const QStringList &relativeNames) {
-    const QString envShare = qEnvironmentVariable("LINCUPL_SHARE");
+    const QString envShare = fusecraftEnvironment("FUSECRAFT_SHARE");
     if (!envShare.isEmpty()) {
         for (const QString &rel : relativeNames) {
             const QString fname = QFileInfo(rel).fileName();
@@ -123,7 +124,7 @@ QString findExecutable(const QString &toolName) {
     const QString exeName = toolName;
 #endif
 
-#ifdef LINCUPL_APP_STORE
+#ifdef FUSECRAFT_APP_STORE
     const QString bundled = QDir(QCoreApplication::applicationDirPath()).filePath(exeName);
     return isExecutableFile(bundled) && !QFileInfo(bundled).isSymLink() ? bundled : QString();
 #endif
@@ -199,7 +200,7 @@ QStringList findDeviceLibraries() {
     // Only FuseCraft's own library is searched for.  WinCUPL's Atmel.dl and
     // cupl.dl are not part of FuseCraft; they are listed when chosen with
     // Browse... (paths/deviceLibrary) or named by LIBCUPL.
-    const QString envShare = qEnvironmentVariable("LINCUPL_SHARE");
+    const QString envShare = fusecraftEnvironment("FUSECRAFT_SHARE");
     if (!envShare.isEmpty()) {
         addIfValid(QDir(envShare).filePath(QStringLiteral("lincupl.dl")));
     }
@@ -281,7 +282,7 @@ QString findDeviceCategories() {
 QString findExamplesDir() {
     // FuseCraft's example designs: share/fusecraft/help/examples when installed
     // or built, doc/help/examples in a source tree
-    const QString envShare = qEnvironmentVariable("LINCUPL_SHARE");
+    const QString envShare = fusecraftEnvironment("FUSECRAFT_SHARE");
     if (!envShare.isEmpty()) {
         QFileInfo fi(QDir(envShare).filePath(QStringLiteral("help/examples")));
         if (fi.isDir()) {
@@ -308,7 +309,7 @@ QString findExamplesDir() {
 }
 
 QString findMacroDir() {
-    const QString envShare = qEnvironmentVariable("LINCUPL_SHARE");
+    const QString envShare = fusecraftEnvironment("FUSECRAFT_SHARE");
     if (!envShare.isEmpty()) {
         QFileInfo fi(QDir(envShare).filePath(QStringLiteral("Macro")));
         if (fi.isDir()) {

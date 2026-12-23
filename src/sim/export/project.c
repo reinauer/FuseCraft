@@ -594,7 +594,7 @@ int sim_cupl_project(const char *dest, const char *path, const char *library,
         .output = max7 ? "recovered.pof" : "recovered.jed",
         /* The legacy fitter mode can set every option the .pld names:
          * the extended mode cannot turn the pin keeper on. */
-        .environment = max7 || lc4k || pld ? NULL : "LINCUPL_FIT150X_MODE=legacy",
+        .environment = max7 || lc4k || pld ? NULL : "FUSECRAFT_FIT150X_MODE=legacy",
         .steps = {fit, lc4k ? (hold ? refit_hold : refit) : vectors ? simulate : NULL},
         .constraints = lc4k ? "recovered.lci" : NULL,
         .preserved = {"digital logic", "pin assignments", "device options"},

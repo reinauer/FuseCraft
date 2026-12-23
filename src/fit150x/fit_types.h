@@ -87,7 +87,7 @@ typedef struct FitParam {
 /* The two behaviours of the fitter.  The extended mode knows the BE and ASV
  * technologies, more options, a different .fit report and different
  * configuration bits; the legacy mode is the default.  g_fit_mode selects
- * one ($LINCUPL_FIT150X_MODE). */
+ * one ($FUSECRAFT_FIT150X_MODE). */
 enum FitMode {
     FIT_MODE_LEGACY = 0,
     FIT_MODE_EXTENDED = 1

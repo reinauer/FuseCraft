@@ -27,9 +27,9 @@ ALLOWED = {
     "verilog": "cell libraries of the fitters' Verilog netlists",
     "help": "the help pages (doc/help)",
     "licenses": "notices of the third-party code and data compiled into the programs",
-    "iverilog": "bundled Icarus Verilog (LINCUPL_ICARUS_PREFIX)",
-    "yosys": "bundled Yosys (LINCUPL_YOSYS_PREFIX)",
-    "ghdl": "bundled GHDL (LINCUPL_GHDL_PREFIX)",
+    "iverilog": "bundled Icarus Verilog (FUSECRAFT_ICARUS_PREFIX)",
+    "yosys": "bundled Yosys (FUSECRAFT_YOSYS_PREFIX)",
+    "ghdl": "bundled GHDL (FUSECRAFT_GHDL_PREFIX)",
 }
 
 
@@ -55,7 +55,7 @@ def main():
         unexpected = sorted(entry.name for entry in share.iterdir() if entry.name not in ALLOWED)
         assert not unexpected, f"unexpected entries in share/fusecraft: {unexpected}"
         notices = {"espresso-COPYRIGHT.txt", "prjcombine-LICENSE.txt", "re4k-LICENSE.txt"}
-        if cache_value(build, "LINCUPL_BUILD_MACHFITR") in ("ON", "TRUE", "1", "YES"):
+        if cache_value(build, "FUSECRAFT_BUILD_MACHFITR") in ("ON", "TRUE", "1", "YES"):
             notices.add("openmachxl-LICENSE.txt")
         missing = sorted(name for name in notices if not (share / "licenses" / name).is_file())
         assert not missing, f"third-party notices missing from share/fusecraft/licenses: {missing}"

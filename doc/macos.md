@@ -41,10 +41,10 @@ cmake -S . -B build/macos -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
   '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' \
   -DQt6_DIR="$PWD/build/macos-qt/install/lib/cmake/Qt6" \
-  -DLINCUPL_ICARUS_PREFIX="$PWD/build/icarus-native/install" \
-  -DLINCUPL_YOSYS_PREFIX="$PWD/build/yosys-native/install" \
-  -DLINCUPL_GHDL_PREFIX="$PWD/build/ghdl-native/install" \
-  -DLINCUPL_USE_QTHELP=OFF
+  -DFUSECRAFT_ICARUS_PREFIX="$PWD/build/icarus-native/install" \
+  -DFUSECRAFT_YOSYS_PREFIX="$PWD/build/yosys-native/install" \
+  -DFUSECRAFT_GHDL_PREFIX="$PWD/build/ghdl-native/install" \
+  -DFUSECRAFT_USE_QTHELP=OFF
 cmake --build build/macos --parallel 8
 python3 tools/macos-package.py
 python3 tests/macos_package.py build/package/FuseCraft.app
@@ -81,8 +81,8 @@ Without a signing identity, the package is ad-hoc signed for local testing.
 For direct distribution, supply a Developer ID Application identity:
 
 ```sh
-export LINCUPL_CODESIGN_IDENTITY='Developer ID Application: Your Name (TEAMID)'
-export LINCUPL_NOTARY_PROFILE='your-notarytool-keychain-profile'
+export FUSECRAFT_CODESIGN_IDENTITY='Developer ID Application: Your Name (TEAMID)'
+export FUSECRAFT_NOTARY_PROFILE='your-notarytool-keychain-profile'
 python3 tools/macos-package.py --output build/signed
 python3 tools/macos-dmg.py build/signed/FuseCraft.app build/FuseCraft-signed.dmg
 ```
@@ -93,8 +93,8 @@ the corresponding settings are supplied. Credentials stay in the keychain;
 the scripts do not store them. Verification failures stop packaging.
 
 Instead of a keychain profile, notarization can use an App Store Connect API
-key: set `LINCUPL_NOTARY_KEY` (the `.p8` file), `LINCUPL_NOTARY_KEY_ID` and
-`LINCUPL_NOTARY_ISSUER`, or pass `--notary-key`, `--notary-key-id` and
+key: set `FUSECRAFT_NOTARY_KEY` (the `.p8` file), `FUSECRAFT_NOTARY_KEY_ID` and
+`FUSECRAFT_NOTARY_ISSUER`, or pass `--notary-key`, `--notary-key-id` and
 `--notary-issuer`. A rejected submission prints Apple's log.
 
 ### Signing in CI
@@ -148,9 +148,9 @@ replaced app must also carry the same Developer ID signature. Keep the private
 key safe: without it, released apps cannot accept further updates.
 
 Builds link Sparkle when CMake gets
-`-DLINCUPL_SPARKLE_FRAMEWORK=/path/to/Sparkle.framework`; CI fetches the
+`-DFUSECRAFT_SPARKLE_FRAMEWORK=/path/to/Sparkle.framework`; CI fetches the
 pinned release by checksum. `tools/macos-package.py` embeds the framework
-(`--sparkle`, or `LINCUPL_SPARKLE_FRAMEWORK`) without headers or XPC services
+(`--sparkle`, or `FUSECRAFT_SPARKLE_FRAMEWORK`) without headers or XPC services
 and signs it with the app. The sandboxed and App Store builds never contain
 Sparkle; App Store updates come from the App Store.
 
@@ -232,9 +232,9 @@ The script checks every program for both architectures, the 13.0 baseline and
 system-only libraries, and that each one starts. `--verify PACKAGE` repeats
 the checks on an existing package. Without identities the programs are
 ad-hoc signed and the package is unsigned. For distribution, set
-`LINCUPL_CODESIGN_IDENTITY` (Developer ID Application, for the programs),
-`LINCUPL_INSTALLER_IDENTITY` (Developer ID Installer, for the package) and
-`LINCUPL_NOTARY_PROFILE`; the package is then signed, notarized and stapled.
+`FUSECRAFT_CODESIGN_IDENTITY` (Developer ID Application, for the programs),
+`FUSECRAFT_INSTALLER_IDENTITY` (Developer ID Installer, for the package) and
+`FUSECRAFT_NOTARY_PROFILE`; the package is then signed, notarized and stapled.
 
 To remove an installed package:
 
@@ -247,7 +247,7 @@ sudo pkgutil --forget org.lincupl.cli
 
 The same sources support a separate sandboxed configuration. The pinned Qt
 build enables App Store compliance. Configure the application with
-`-DLINCUPL_APP_STORE=ON` in a separate build directory, retaining the Qt path,
+`-DFUSECRAFT_APP_STORE=ON` in a separate build directory, retaining the Qt path,
 architectures and deployment target from the build command above:
 
 ```sh
@@ -255,9 +255,9 @@ cmake -S . -B build/macos-store -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
   '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' \
   -DQt6_DIR="$PWD/build/macos-qt/install/lib/cmake/Qt6" \
-  -DLINCUPL_ICARUS_PREFIX="$PWD/build/icarus-native/install" \
-  -DLINCUPL_YOSYS_PREFIX="$PWD/build/yosys-native/install" \
-  -DLINCUPL_USE_QTHELP=OFF -DLINCUPL_APP_STORE=ON
+  -DFUSECRAFT_ICARUS_PREFIX="$PWD/build/icarus-native/install" \
+  -DFUSECRAFT_YOSYS_PREFIX="$PWD/build/yosys-native/install" \
+  -DFUSECRAFT_USE_QTHELP=OFF -DFUSECRAFT_APP_STORE=ON
 cmake --build build/macos-store --parallel 8
 python3 tools/macos-package.py --build build/macos-store \
   --distribution sandbox --output build/sandbox
@@ -330,7 +330,7 @@ To build with your own Qt changes, first run `tools/macos-build-qt.py` with a
 separate `--work` directory and `--prefix`. Edit the unpacked Qt source under
 that work directory and rerun the command; it retains source edits and rebuilds
 the modified library. Configure FuseCraft with `Qt6_DIR` pointing at the modified
-prefix and `LINCUPL_APP_STORE=OFF`, then package with `--distribution direct`
+prefix and `FUSECRAFT_APP_STORE=OFF`, then package with `--distribution direct`
 and `--identity -`. You can install and run that local build without an Apple
 developer account or the application's distribution certificate.
 

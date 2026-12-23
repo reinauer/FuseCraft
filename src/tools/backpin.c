@@ -409,7 +409,7 @@ static void copy_list_space(char *dst, size_t cap) {
     }
 }
 
-/* resolve library path from -u, LIBCUPL, LINCUPL_SHARE, or relative to binary */
+/* resolve library path from -u, LIBCUPL, FUSECRAFT_SHARE, or relative to binary */
 static void resolve_lib_file(void) {
     if (strcmp(g_lib_arg, "&") == 0) {
         if (!lincupl_find_default_dl(g_lib_resolved, sizeof(g_lib_resolved))) {

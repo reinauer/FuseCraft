@@ -1,4 +1,5 @@
 #include "help_window.h"
+#include "environment.h"
 
 #include "cupl_highlighter.h"
 
@@ -89,7 +90,7 @@ namespace Help {
 
 QString helpDirectory() {
     QStringList candidates;
-    const QString envShare = qEnvironmentVariable("LINCUPL_SHARE");
+    const QString envShare = fusecraftEnvironment("FUSECRAFT_SHARE");
     if (!envShare.isEmpty()) {
         candidates << QDir(envShare).filePath(QStringLiteral("help"));
     }
@@ -358,7 +359,7 @@ HelpWindow::HelpWindow(QWidget *parent)
     if (!m_available) {
         m_browser->setHtml(QStringLiteral(
             "<h2>Help not found</h2><p>%1</p><p>The help pages are looked for in "
-            "<tt>share/fusecraft/help</tt> next to the program, in <tt>$LINCUPL_SHARE/help</tt> "
+            "<tt>share/fusecraft/help</tt> next to the program, in <tt>$FUSECRAFT_SHARE/help</tt> "
             "and in the installed data directory.</p>").arg(m_problem.toHtmlEscaped()));
     }
 

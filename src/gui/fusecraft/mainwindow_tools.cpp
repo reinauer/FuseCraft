@@ -44,7 +44,7 @@ void MainWindow::buildToolsMenu() {
 void MainWindow::rebuildUserToolActions() {
     m_toolsMenu->clear();
     m_userToolBar->clear();
-#ifdef LINCUPL_APP_STORE
+#ifdef FUSECRAFT_APP_STORE
     m_toolsMenu->addAction(m_stopToolAction);
     auto *notice = m_toolsMenu->addAction(QStringLiteral("External tools are available in the direct-download edition"));
     notice->setEnabled(false);
@@ -115,7 +115,7 @@ ToolContext MainWindow::userToolContext() const {
 }
 
 void MainWindow::runUserTool(int index) {
-#ifdef LINCUPL_APP_STORE
+#ifdef FUSECRAFT_APP_STORE
     Q_UNUSED(index);
     QMessageBox::information(this, QStringLiteral("External Tools"),
         QStringLiteral("This edition runs its bundled compiler and simulator. Use the direct-download edition to launch external programs."));

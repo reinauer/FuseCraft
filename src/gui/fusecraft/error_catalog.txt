@@ -815,14 +815,14 @@ long" when the fitter command from the device library does not fit, and
 with "invalid fitter command arguments for" when its arguments cannot be
 split.
 Hint: Check that the fitter is executable; a Windows fitter needs Wine
-($LINCUPL_WINE or wine on the PATH).
+($FUSECRAFT_WINE or wine on the PATH).
 
 0005ck  could not find program:
 Fatal. The fitter the device needs was not found: not next to the FuseCraft
 programs, not on the PATH, and as a Windows fitter not in
-$LINCUPL_FITTERS, the design directory or a Fitters directory near the
+$FUSECRAFT_FITTERS, the design directory or a Fitters directory near the
 device library. A Windows fitter also needs Wine.
-Hint: Install the fitter, or set LINCUPL_FITTERS to its directory.
+Hint: Install the fitter, or set FUSECRAFT_FITTERS to its directory.
 
 0010ck  Fitter could not fit design
 Fatal. The fitter ended with an error status; its own messages above

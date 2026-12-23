@@ -1,9 +1,9 @@
 # Keep VHDL analysis/synthesis in its own worker runtime and filesystem.
-set(LINCUPL_GHDL_WASM_DIR "" CACHE PATH "Prebuilt GHDL browser runtime and source materials")
+set(FUSECRAFT_GHDL_WASM_DIR "" CACHE PATH "Prebuilt GHDL browser runtime and source materials")
 set(_ghdl_names ghdl.js ghdl-core.js ghdl-core.wasm ghdl-core.data package.json
     manifest.json LICENSES.txt sources/ghdl-6.1.0-sources.tar.gz)
-if(LINCUPL_GHDL_WASM_DIR)
-    set(_ghdl_dir "${LINCUPL_GHDL_WASM_DIR}")
+if(FUSECRAFT_GHDL_WASM_DIR)
+    set(_ghdl_dir "${FUSECRAFT_GHDL_WASM_DIR}")
     foreach(_file IN LISTS _ghdl_names)
         if(NOT EXISTS "${_ghdl_dir}/${_file}")
             message(FATAL_ERROR "Incomplete GHDL browser bundle: ${_ghdl_dir}/${_file}")

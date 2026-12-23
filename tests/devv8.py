@@ -123,7 +123,7 @@ def compare_records(actual, original, h, all_generated, all_original):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    env = dict(os.environ, LINCUPL_SHARE=str(bindir.parent / 'share/fusecraft'))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(bindir.parent / 'share/fusecraft'))
     env.pop('LIBCUPL', None)
     env.pop('FITTERDIR', None)
     hardware = descriptions()

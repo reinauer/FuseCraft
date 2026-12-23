@@ -305,7 +305,7 @@ bool MainWindow::startTimingSimulation(quint64 vectorPeriodPs, QString *error,
         application.filePath(QStringLiteral("../share/fusecraft/verilog/atf150x_cells.v")),
         QDir(QFileInfo(options.libraryPath).absolutePath()).filePath(QStringLiteral("verilog/atf150x_cells.v"))
     };
-#ifndef LINCUPL_APP_STORE
+#ifndef FUSECRAFT_APP_STORE
     if (!SourceTree::root().isEmpty())
         cellLibraries << QDir(SourceTree::root()).filePath(QStringLiteral("src/fit150x/atf150x_cells.v"));
 #endif

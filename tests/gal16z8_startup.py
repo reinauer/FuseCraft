@@ -30,7 +30,7 @@ def main():
     from gal16z8_simple_feedback import corrected
     from gal16z8_simple_input import corrected_input
     bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/lincupl.dl'
-    env=dict(os.environ,LINCUPL_SHARE=str(library.parent));env.pop('LIBCUPL',None)
+    env=dict(os.environ,FUSECRAFT_SHARE=str(library.parent));env.pop('LIBCUPL',None)
     controls=('g16z8ma','g16z8s','g16z8malcc','g16z8slcc')
     names=(*GAL16Z8_STARTUP,*controls)
     archive_data=devcompile.compile_directory(ROOT/'devices',list(names),hardware=False)

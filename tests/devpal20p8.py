@@ -45,7 +45,7 @@ def audit(new, old, name):
 def main():
     bindir = Path(sys.argv[1]).resolve()
     library = bindir.parent / 'share/fusecraft/lincupl.dl'
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     source = (ROOT / 'devices/families/pal20p8.dev').read_text()
     models = {h['mnemonic']: h for h in model.models(syntax.parse(source))}

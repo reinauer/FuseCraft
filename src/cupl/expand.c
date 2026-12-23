@@ -38,6 +38,7 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "platform.h"
+#include "env.h"
 #include <limits.h>
 #include <setjmp.h>
 #include <stdarg.h>
@@ -406,14 +407,14 @@ int cupl_xor_form_value(const char *text)
 }
 
 /* How the equations of the current device treat XOR (doc/pla-xor.md):
- * $LINCUPL_PLA_XOR, else PROPERTY LINCUPL { xor_form = ...; }, else auto.
+ * $FUSECRAFT_PLA_XOR, else PROPERTY LINCUPL { xor_form = ...; }, else auto.
  * off multiplies every XOR out as for any fitter; on keeps every XOR the
  * fitter can take; auto keeps an XOR where its sum of products would be
  * large, and the driver also fits the design multiplied out and keeps the
  * better result (cupl_xor_form_auto). */
 static int xor_form_mode(void)
 {
-    const char *env = getenv("LINCUPL_PLA_XOR");
+    const char *env = fusecraft_getenv("FUSECRAFT_PLA_XOR");
     int setting = env != NULL ? cupl_xor_form_value(env) : CUPL_XOR_FORM_UNSET;
     if (setting == CUPL_XOR_FORM_UNSET) {
         setting = cupl_xor_form_property;

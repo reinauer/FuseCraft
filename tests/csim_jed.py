@@ -74,7 +74,7 @@ class Unsupported(Exception):
 class Tools:
     def __init__(self, bin_dir, share):
         self.bin_dir = bin_dir
-        self.env = dict(os.environ, LINCUPL_SHARE=share)
+        self.env = dict(os.environ, FUSECRAFT_SHARE=share)
         self.env.pop('LIBCUPL', None)
 
     def run(self, tool, args, cwd):
@@ -1194,20 +1194,20 @@ def find_designs(share, keys):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--bin-dir', default=os.path.join(ROOT, 'build', 'bin'), help='directory holding cupl and csim')
-    ap.add_argument('--share', help='directory of the device libraries (default: next to the programs, else LINCUPL_SHARE)')
+    ap.add_argument('--share', help='directory of the device libraries (default: next to the programs, else FUSECRAFT_SHARE)')
     ap.add_argument('-k', action='append', default=[], metavar='SUBSTR', help='only designs whose path contains SUBSTR')
     ap.add_argument('--keep', metavar='DIR', help='leave the work files in DIR')
     ap.add_argument('--corpus', metavar='DIR', help='instead: load and simulate every .jed file under DIR')
     a = ap.parse_args()
     bin_dir = os.path.abspath(a.bin_dir)
     share = None
-    for cand in (a.share, os.path.join(bin_dir, '..', 'share', 'fusecraft'), os.environ.get('LINCUPL_SHARE'),
+    for cand in (a.share, os.path.join(bin_dir, '..', 'share', 'fusecraft'), os.environ.get('FUSECRAFT_SHARE'),
                  os.path.join(ROOT, 'share', 'fusecraft')):
         if cand and any(os.path.isfile(os.path.join(cand, n)) for n in ('lincupl.dl', 'Atmel.dl', 'cupl.dl')):
             share = os.path.abspath(cand)
             break
     if share is None:
-        print('no device library found (give --share or set LINCUPL_SHARE): skipped')
+        print('no device library found (give --share or set FUSECRAFT_SHARE): skipped')
         return 77
     tools = Tools(bin_dir, share)
     work = os.path.abspath(a.keep) if a.keep else tempfile.mkdtemp(prefix='csim_jed_')

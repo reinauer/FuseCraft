@@ -20,7 +20,7 @@ def main():
         root = Path(temporary)
         empty = root / 'empty'
         empty.mkdir()
-        env = dict(os.environ, FITTERDIR=str(empty), LINCUPL_FIT150X_MODE='extended')
+        env = dict(os.environ, FITTERDIR=str(empty), FUSECRAFT_FIT150X_MODE='extended')
 
         def run(tool, arguments, work, success=True):
             nonlocal checks

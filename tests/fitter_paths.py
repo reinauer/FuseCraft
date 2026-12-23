@@ -13,13 +13,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--bin', required=True, type=Path)
     parser.add_argument('--library', required=True, type=Path)
-    parser.add_argument('--yosys', default=os.environ.get('LINCUPL_YOSYS') or shutil.which('yosys'))
+    parser.add_argument('--yosys', default=os.environ.get('FUSECRAFT_YOSYS') or shutil.which('yosys'))
     parser.add_argument('--icarus-prefix', type=Path)
     args = parser.parse_args()
     suffix = '.exe' if os.name == 'nt' else ''
     bindir = args.bin.resolve()
     library = args.library.resolve()
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     if args.icarus_prefix:
         iverilog = args.icarus_prefix.resolve() / 'bin' / ('iverilog' + suffix)
@@ -27,7 +27,7 @@ def main():
         iverilog = shutil.which('iverilog')
     rtl = bool(args.yosys and iverilog and Path(iverilog).is_file())
     if rtl:
-        env['LINCUPL_IVERILOG'] = str(iverilog)
+        env['FUSECRAFT_IVERILOG'] = str(iverilog)
     checks = 0
 
     # Relative arguments keep the short-path case short even when the OS's

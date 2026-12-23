@@ -9,7 +9,7 @@ pin locations, the pad settings, the power-up levels and the global
 options) and a project.json whose steps are the ispLEVER flow ending
 in lpf4k with the device template of the part. The checks read the
 files; ispLEVER is not needed. validate.py runs the steps through
-LINCUPL_ISPLEVER; without it the result is INCONCLUSIVE, and a stand-in
+FUSECRAFT_ISPLEVER; without it the result is INCONCLUSIVE, and a stand-in
 whose lpf4k copies the original map checks the rest of the flow.
 
 Usage: jedsim_project_lc4k_isplever.py <bindir>
@@ -89,7 +89,7 @@ class Tools:
     def __init__(self, bindir, root):
         self.bindir = bindir
         self.env = dict(os.environ, LIBCUPL=str(bindir.parent / 'share/fusecraft/lincupl.dl'))
-        for key in ('LINCUPL_SHARE', 'LINCUPL_FITTERS', 'FITTERDIR'):
+        for key in ('FUSECRAFT_SHARE', 'FUSECRAFT_FITTERS', 'FITTERDIR'):
             self.env.pop(key, None)
         self.root = root
         self.serial = 0
@@ -307,8 +307,8 @@ y = DOWN;
     dest, manifest = t.project(jed, 'validate')
     path = [d for d in os.environ.get('PATH', '').split(os.pathsep)
             if d and not any((Path(d) / n).exists() for n in ('ahdl2blf', 'ahdl2blf.exe'))]
-    env = dict(os.environ, PATH=os.pathsep.join(path), LINCUPL_BIN=str(bindir))
-    env.pop('LINCUPL_ISPLEVER', None)
+    env = dict(os.environ, PATH=os.pathsep.join(path), FUSECRAFT_BIN=str(bindir))
+    env.pop('FUSECRAFT_ISPLEVER', None)
 
     def validate(code):
         p = subprocess.run([sys.executable, str(dest / 'validate.py')], cwd=str(root), env=env,
@@ -318,10 +318,10 @@ y = DOWN;
 
     out = validate(2)
     check(out.startswith('INCONCLUSIVE: ispLEVER Classic not available: ahdl2blf not found; '
-                         'set LINCUPL_ISPLEVER'), out)
+                         'set FUSECRAFT_ISPLEVER'), out)
     fake = root / 'fake_isplever.py'
     fake.write_text(FAKE)
-    env['LINCUPL_ISPLEVER'] = f'{sys.executable} {fake}'
+    env['FUSECRAFT_ISPLEVER'] = f'{sys.executable} {fake}'
     out = validate(0)
     check(out.startswith('PASS: recovered.jed is equivalent'), out)
     print(f'{checks} checks')

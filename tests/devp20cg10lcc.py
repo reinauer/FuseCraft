@@ -172,7 +172,7 @@ def main():
         ROOT / 'devices', ['p20cg10', 'p20cg10lcc'], hardware=False))}
     records = check_image(installed['p20cg10lcc']['image'], installed['p20cg10']['image'])
     check_archival(archival['p20cg10lcc']['image'], archival['p20cg10']['image'])
-    env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
     env.pop('LIBCUPL', None)
     suffix = '.exe' if os.name == 'nt' else ''
     maps = walked = refusals = simulations = 0

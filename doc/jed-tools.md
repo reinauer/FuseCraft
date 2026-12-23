@@ -2551,11 +2551,11 @@ prints one of the following results and records it in `project.json`:
 | `NOT RUN` | 3 | a tool is missing, such as Xilinx ISE (Quartus II, MAX+PLUS II, ispLEVER, XACT: `INCONCLUSIVE`) |
 
 The output of every command goes to `validate.log`. FuseCraft programs
-come from `--tools DIR`, `$LINCUPL_BIN`, the directory of the `jedsim`
+come from `--tools DIR`, `$FUSECRAFT_BIN`, the directory of the `jedsim`
 that wrote the project, then `PATH`. Xilinx ISE comes from `PATH`,
-Quartus II from `$LINCUPL_QUARTUS`, MAX+PLUS II from `$LINCUPL_MAXPLUS`,
-ispLEVER Classic from `$LINCUPL_ISPLEVER` and XACT 6.0.1 from
-`$LINCUPL_XEPLD`, then `PATH` (see
+Quartus II from `$FUSECRAFT_QUARTUS`, MAX+PLUS II from `$FUSECRAFT_MAXPLUS`,
+ispLEVER Classic from `$FUSECRAFT_ISPLEVER` and XACT 6.0.1 from
+`$FUSECRAFT_XEPLD`, then `PATH` (see
 [Recovering a Quartus II project](#recovering-a-quartus-ii-project),
 [a MAX+PLUS II project](#recovering-a-max-plus-ii-project),
 [an ispLEVER Classic project](#recovering-an-isplever-classic-project) and
@@ -2603,7 +2603,7 @@ jedcompare --sequential original.jed recovered.jed
 ```
 
 `validate.py` runs the fitter in the legacy mode
-(`LINCUPL_FIT150X_MODE=legacy`), as `project.json` says. The extended
+(`FUSECRAFT_FIT150X_MODE=legacy`), as `project.json` says. The extended
 mode cannot turn the pin keeper on.
 
 The following options are not carried over, and the validation fails
@@ -2900,7 +2900,7 @@ timing separately.
 
 `validate.py` runs `quartus_sh --flow compile recovered`, then
 compares `recovered.pof` with the original. The Quartus II programs
-come from `$LINCUPL_QUARTUS`, then `PATH`. `LINCUPL_QUARTUS` is either
+come from `$FUSECRAFT_QUARTUS`, then `PATH`. `FUSECRAFT_QUARTUS` is either
 the Quartus II `bin` directory or a command that runs the Quartus
 program named by its first argument, such as a Wine wrapper:
 
@@ -2912,7 +2912,7 @@ exec wine "C:\\altera\\13.0sp1\\quartus\\bin\\$program.exe" "$@"
 ```
 
 ```sh
-LINCUPL_QUARTUS=/path/to/quartus-wine python3 recovered/validate.py
+FUSECRAFT_QUARTUS=/path/to/quartus-wine python3 recovered/validate.py
 ```
 
 Without Quartus II, the result is `INCONCLUSIVE: Quartus not available`.
@@ -2960,7 +2960,7 @@ placement is not preserved. Check timing separately.
 
 `validate.py` runs `maxplus2 -c -i recovered`, which writes
 `recovered.pof`, then compares it with the original. `maxplus2` comes
-from `$LINCUPL_MAXPLUS`, then `PATH`. `LINCUPL_MAXPLUS` is the MAX+PLUS
+from `$FUSECRAFT_MAXPLUS`, then `PATH`. `FUSECRAFT_MAXPLUS` is the MAX+PLUS
 II directory or a command that runs the program named by its first
 argument in the current directory, such as a Wine wrapper:
 
@@ -3014,8 +3014,8 @@ placement is not preserved. Check timing separately.
 `validate.py` runs the ispEXPERT compiler steps of the ispLEVER Classic
 project navigator (`ahdl2blf`, `iblifopt`, `iblflink`, `idiofft`, then
 `dpm` twice), which write `recovered.jed`, and compares it with the
-original. The programs come from `$LINCUPL_ISPLEVER`, then `PATH`.
-`LINCUPL_ISPLEVER` is a directory that holds the programs or a command
+original. The programs come from `$FUSECRAFT_ISPLEVER`, then `PATH`.
+`FUSECRAFT_ISPLEVER` is a directory that holds the programs or a command
 that runs the program named by its first argument in the current
 directory with the environment of an ispLEVER command prompt; `dpm` is
 the compiler of `ispcpld\bin`. Without ispLEVER Classic, the result is
@@ -3119,8 +3119,8 @@ source therefore states no power-up level.
 
 `validate.py` runs `xemake6 -r -p PART RECOVER.PLD RECOVER.PRG`, then
 compares `RECOVER.PRG` with the original (read with `-d` of the
-package). `xemake6` comes from `$LINCUPL_XEPLD`, then `PATH`.
-`LINCUPL_XEPLD` is a directory that holds the program or a command that
+package). `xemake6` comes from `$FUSECRAFT_XEPLD`, then `PATH`.
+`FUSECRAFT_XEPLD` is a directory that holds the program or a command that
 runs the program named by its first argument in the current directory,
 such as a DOSBox-X wrapper that mounts the XACT tree as C: and the
 project as D:, sets `XACT`, `PATH` and `TEMP`, deletes the earlier
@@ -3139,9 +3139,9 @@ the reader limit. An ordinary build replays the seed corpus in the
 images that the family tests generate. To fuzz with Clang and libFuzzer:
 
 ```sh
-cmake -S . -B build-fuzz -DCMAKE_C_COMPILER=clang -DLINCUPL_BUILD_FUZZERS=ON \
+cmake -S . -B build-fuzz -DCMAKE_C_COMPILER=clang -DFUSECRAFT_BUILD_FUZZERS=ON \
   -DCMAKE_C_FLAGS="-fsanitize=fuzzer-no-link,address,undefined" \
-  -DLINCUPL_BUILD_GUI=OFF -DLINCUPL_BUILD_MACHFITR=OFF
+  -DFUSECRAFT_BUILD_GUI=OFF -DFUSECRAFT_BUILD_MACHFITR=OFF
 cmake --build build-fuzz --target jed_readers_fuzz
 python3 tests/fuzz/corpus.py corpus
 build-fuzz/bin/jed_readers_fuzz -max_total_time=600 -max_len=200000 corpus

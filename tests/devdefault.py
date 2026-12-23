@@ -554,7 +554,7 @@ def main():
             (share / 'lincupl.dl').write_bytes(data)
             explicit = root / 'models.dl'
             explicit.write_bytes(catalog.pack_library([dict(name=n, image=b) for n, b in models.items()]))
-            env = dict(os.environ, LINCUPL_SHARE=str(share))
+            env = dict(os.environ, FUSECRAFT_SHARE=str(share))
             env.pop('LIBCUPL', None)
             env.pop('FITTERDIR', None)
 

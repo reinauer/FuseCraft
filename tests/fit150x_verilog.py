@@ -140,9 +140,9 @@ class Run:
         self.count = 0
 
     def env(self, mode):
-        e = dict(os.environ, LINCUPL_SHARE=str(self.library.parent), LINCUPL_FIT150X_MODE=mode,
+        e = dict(os.environ, FUSECRAFT_SHARE=str(self.library.parent), FUSECRAFT_FIT150X_MODE=mode,
                  SOURCE_DATE_EPOCH='1700000000', TZ='UTC')
-        for key in ('LIBCUPL', 'LINCUPL_FITTERS'):
+        for key in ('LIBCUPL', 'FUSECRAFT_FITTERS'):
             e.pop(key, None)
         return e
 

@@ -1,4 +1,5 @@
 #include "WaveformWindow.h"
+#include "../common/environment.h"
 #include "../common/project_access.h"
 #include "../common/user_name.h"
 #include "WaveformDialogs.h"
@@ -327,7 +328,7 @@ QString WaveformWindow::findCliBinary(const QString &toolName) {
     const QString name = toolName;
 #endif
     const QString appDir = QCoreApplication::applicationDirPath();
-#ifdef LINCUPL_APP_STORE
+#ifdef FUSECRAFT_APP_STORE
     const QFileInfo bundled(QDir(appDir).filePath(name));
     return bundled.isFile() && bundled.isExecutable() && !bundled.isSymLink()
         ? bundled.absoluteFilePath() : QString();
@@ -355,7 +356,7 @@ QString WaveformWindow::findCliBinary(const QString &toolName) {
 
 QStringList WaveformWindow::discoverLibraryCandidates() {
     QStringList dirs;
-    const QString envShare = qEnvironmentVariable("LINCUPL_SHARE");
+    const QString envShare = fusecraftEnvironment("FUSECRAFT_SHARE");
     if (!envShare.isEmpty()) dirs.append(envShare);
 
     const QString appDir = QCoreApplication::applicationDirPath();

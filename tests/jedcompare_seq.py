@@ -25,9 +25,9 @@ def main():
         root = Path(temp)
         empty = root / 'empty'
         empty.mkdir()
-        env = dict(os.environ, LIBCUPL=str(library), LINCUPL_SHARE=str(library.parent),
-                   LINCUPL_FIT150X_MODE='extended', FITTERDIR=str(empty))
-        env.pop('LINCUPL_FITTERS', None)
+        env = dict(os.environ, LIBCUPL=str(library), FUSECRAFT_SHARE=str(library.parent),
+                   FUSECRAFT_FIT150X_MODE='extended', FITTERDIR=str(empty))
+        env.pop('FUSECRAFT_FITTERS', None)
         serial = 0
 
         def run(tool, args, cwd=root, code=0):

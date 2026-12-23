@@ -68,13 +68,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--bin', required=True, type=Path)
     parser.add_argument('--library', required=True, type=Path)
-    parser.add_argument('--yosys', default=os.environ.get('LINCUPL_YOSYS') or shutil.which('yosys'))
-    parser.add_argument('--ghdl', default=os.environ.get('LINCUPL_GHDL'))
+    parser.add_argument('--yosys', default=os.environ.get('FUSECRAFT_YOSYS') or shutil.which('yosys'))
+    parser.add_argument('--ghdl', default=os.environ.get('FUSECRAFT_GHDL'))
     parser.add_argument('--reference-ghdl',
                         help='GHDL for source simulation; by default --ghdl when it simulates')
     args = parser.parse_args()
     if not args.yosys or not args.ghdl:
-        print('VHDL regression needs --ghdl or LINCUPL_GHDL selecting the metadata runtime, and Yosys')
+        print('VHDL regression needs --ghdl or FUSECRAFT_GHDL selecting the metadata runtime, and Yosys')
         return 77
     if not args.reference_ghdl and ghdl_simulator.simulates(args.ghdl):
         args.reference_ghdl = args.ghdl

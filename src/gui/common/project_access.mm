@@ -353,7 +353,7 @@ QString chooseDirectory(QWidget *parent, const QString &initial) {
 }
 
 bool prepareChild(QProcessEnvironment &environment, QString *error) {
-    environment.remove(QStringLiteral("LINCUPL_PROJECT_ACCESS"));
+    environment.remove(QStringLiteral("FUSECRAFT_PROJECT_ACCESS"));
     if (!enabled()) return true;
     initialize();
     NSMutableArray<NSURL *> *resources = [NSMutableArray array];
@@ -381,7 +381,7 @@ bool prepareChild(QProcessEnvironment &environment, QString *error) {
         if (error) *error = QStringLiteral("Too many project folders to pass to the compiler. Close and reopen the app.");
         return false;
     }
-    environment.insert(QStringLiteral("LINCUPL_PROJECT_ACCESS"), QString::fromNSString(encoded));
+    environment.insert(QStringLiteral("FUSECRAFT_PROJECT_ACCESS"), QString::fromNSString(encoded));
     return true;
 }
 }

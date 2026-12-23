@@ -333,7 +333,7 @@ void TimingSimulationRunner::launch(Phase phase, const QString &program, const Q
     QProcessEnvironment env = options_.environment;
     if (!options_.libraryPath.isEmpty()) {
         env.insert(QStringLiteral("LIBCUPL"), options_.libraryPath);
-        env.insert(QStringLiteral("LINCUPL_SHARE"), QFileInfo(options_.libraryPath).absolutePath());
+        env.insert(QStringLiteral("FUSECRAFT_SHARE"), QFileInfo(options_.libraryPath).absolutePath());
     }
     if (!options_.compilerProgram.isEmpty()) {
 #ifdef Q_OS_WIN

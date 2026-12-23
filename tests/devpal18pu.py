@@ -23,7 +23,7 @@ from defects import fuses
 
 def main():
     bindir=Path(sys.argv[1]).resolve();library=bindir.parent/'share/fusecraft/lincupl.dl'
-    env=dict(os.environ,LINCUPL_SHARE=str(library.parent));env.pop('LIBCUPL',None)
+    env=dict(os.environ,FUSECRAFT_SHARE=str(library.parent));env.pop('LIBCUPL',None)
     text=(ROOT/'devices/families/pal18pu.dev').read_text()
     models={h['mnemonic']:h for h in model.models(syntax.parse(text))}
     data=devcompile.compile_text(text);new=images(data);defaults=images(library.read_bytes())

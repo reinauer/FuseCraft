@@ -68,17 +68,17 @@ install(TARGETS webcupl RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 add_test(NAME webcupl_api COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_SOURCE_DIR}/tests/webcupl_api.py" "$<TARGET_FILE:webcupl>")
 set_tests_properties(webcupl_api PROPERTIES TIMEOUT 60)
-if(LINCUPL_ICARUS_PREFIX)
+if(FUSECRAFT_ICARUS_PREFIX)
     add_test(NAME webcupl_timing_api COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_SOURCE_DIR}/tests/webcupl_timing_api.py" "$<TARGET_FILE:webcupl>")
     set_tests_properties(webcupl_timing_api PROPERTIES TIMEOUT 180)
 endif()
-if(LINCUPL_ICARUS_PREFIX AND LINCUPL_YOSYS_PREFIX)
+if(FUSECRAFT_ICARUS_PREFIX AND FUSECRAFT_YOSYS_PREFIX)
     add_test(NAME webcupl_verilog_api COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_SOURCE_DIR}/tests/webcupl_verilog_api.py" "$<TARGET_FILE:webcupl>")
     set_tests_properties(webcupl_verilog_api PROPERTIES TIMEOUT 180)
 endif()
-if(LINCUPL_GHDL_PREFIX AND LINCUPL_YOSYS_PREFIX)
+if(FUSECRAFT_GHDL_PREFIX AND FUSECRAFT_YOSYS_PREFIX)
     add_test(NAME webcupl_vhdl_api COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_SOURCE_DIR}/tests/webcupl_vhdl_api.py" "$<TARGET_FILE:webcupl>")
     set_tests_properties(webcupl_vhdl_api PROPERTIES TIMEOUT 180)

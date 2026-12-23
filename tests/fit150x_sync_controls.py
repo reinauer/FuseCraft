@@ -74,8 +74,8 @@ def main():
                     pins = PINS84 if device.endswith('84') else PINS44
                     (work / 't.pld').write_text(HEADER.format(name=name, device=device) + pins
                                                 + body)
-                    env = dict(os.environ, LINCUPL_SHARE=str(library.parent),
-                               LINCUPL_FIT150X_MODE=mode)
+                    env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent),
+                               FUSECRAFT_FIT150X_MODE=mode)
                     env.pop('LIBCUPL', None)
                     p = subprocess.run([str(bindir / ('cupl' + suffix)), '-j', '-u', str(library),
                                         't.pld'], cwd=work, env=env, capture_output=True,
@@ -92,7 +92,7 @@ def main():
                 work = root / f'pla-{ext}-{mode}'
                 work.mkdir()
                 (work / 't.tt2').write_text(PLA.format(ext=ext))
-                env = dict(os.environ, LINCUPL_FIT150X_MODE=mode)
+                env = dict(os.environ, FUSECRAFT_FIT150X_MODE=mode)
                 p = subprocess.run([str(bindir / ('fit1504' + suffix)), '-i', 't.tt2', '-dev',
                                     'P1504C44', '-str', 'JTAG', 'OFF'], cwd=work, env=env,
                                    capture_output=True, text=True, timeout=120)

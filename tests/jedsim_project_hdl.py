@@ -77,7 +77,7 @@ class Tools:
         self.bindir = bindir
         self.library = bindir.parent / 'share/fusecraft/lincupl.dl'
         self.env = dict(os.environ, LIBCUPL=str(self.library), **env)
-        self.env.pop('LINCUPL_SHARE', None)
+        self.env.pop('FUSECRAFT_SHARE', None)
         self.root = root
 
     def run(self, tool, args, cwd, code=0):
@@ -139,24 +139,24 @@ def check_project(dest, manifest, device, fmt):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('bindir', type=Path)
-    parser.add_argument('--yosys', default=os.environ.get('LINCUPL_YOSYS') or shutil.which('yosys'))
+    parser.add_argument('--yosys', default=os.environ.get('FUSECRAFT_YOSYS') or shutil.which('yosys'))
     parser.add_argument('--icarus-prefix', type=Path)
-    parser.add_argument('--ghdl', default=os.environ.get('LINCUPL_GHDL'))
+    parser.add_argument('--ghdl', default=os.environ.get('FUSECRAFT_GHDL'))
     args = parser.parse_args()
     suffix = '.exe' if os.name == 'nt' else ''
     iverilog = None
     if args.icarus_prefix and (args.icarus_prefix / 'bin' / ('iverilog' + suffix)).is_file():
         iverilog = str(args.icarus_prefix / 'bin' / ('iverilog' + suffix))
-    iverilog = iverilog or os.environ.get('LINCUPL_IVERILOG') or shutil.which('iverilog')
+    iverilog = iverilog or os.environ.get('FUSECRAFT_IVERILOG') or shutil.which('iverilog')
     formats = []
     env = {}
     if args.yosys:
-        env['LINCUPL_YOSYS'] = args.yosys
+        env['FUSECRAFT_YOSYS'] = args.yosys
         if iverilog:
-            env['LINCUPL_IVERILOG'] = iverilog
+            env['FUSECRAFT_IVERILOG'] = iverilog
             formats.append('verilog')
         if args.ghdl:
-            env['LINCUPL_GHDL'] = args.ghdl
+            env['FUSECRAFT_GHDL'] = args.ghdl
             formats.append('vhdl')
     if not formats:
         print('jedsim HDL projects need Yosys with Icarus Verilog or the FuseCraft GHDL runtime')

@@ -293,12 +293,12 @@ class SigningTests(unittest.TestCase):
                                team_id=None, profile=None, pkg=None)
         with tempfile.TemporaryDirectory() as temporary:
             build = Path(temporary)
-            (build / "CMakeCache.txt").write_text("LINCUPL_APP_STORE:BOOL=OFF\n")
+            (build / "CMakeCache.txt").write_text("FUSECRAFT_APP_STORE:BOOL=OFF\n")
             with self.assertRaisesRegex(ValueError, "Qt"):
                 package.signing_settings(args, build, {"appstore_compliant": False})
-            with self.assertRaisesRegex(ValueError, "LINCUPL_APP_STORE"):
+            with self.assertRaisesRegex(ValueError, "FUSECRAFT_APP_STORE"):
                 package.signing_settings(args, build, {"appstore_compliant": True})
-            (build / "CMakeCache.txt").write_text("LINCUPL_APP_STORE:BOOL=ON\n")
+            (build / "CMakeCache.txt").write_text("FUSECRAFT_APP_STORE:BOOL=ON\n")
             entitlements, certificate = package.signing_settings(args, build, {"appstore_compliant": True})
             self.assertTrue(entitlements["com.apple.security.app-sandbox"])
             self.assertIsNone(certificate)

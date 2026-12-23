@@ -48,8 +48,8 @@ files to a writable project folder before compiling.
 The desktop compiler uses Icarus to preprocess sources and Yosys to
 synthesize them. It finds the bundled tools or searches `PATH`.
 Use `--yosys /path/to/yosys` to select another synthesis installation;
-`LINCUPL_IVERILOG` selects a different Icarus installation by its executable;
-`LINCUPL_IVLPP` can select its preprocessor directly for a custom layout. Compile the
+`FUSECRAFT_IVERILOG` selects a different Icarus installation by its executable;
+`FUSECRAFT_IVLPP` can select its preprocessor directly for a custom layout. Compile the
 example with the installed device library:
 
 ```sh

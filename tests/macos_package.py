@@ -32,7 +32,7 @@ def main():
         bindir = app / "Contents/MacOS"
         env = dict(os.environ)
         for key in tuple(env):
-            if key.startswith(("QT_", "DYLD_", "LINCUPL_", "GHDL_")) or key in ("LIBCUPL", "FITTERDIR", "QTDIR"):
+            if key.startswith(("QT_", "DYLD_", "FUSECRAFT_", "LINCUPL_", "GHDL_")) or key in ("LIBCUPL", "FITTERDIR", "QTDIR"):
                 env.pop(key)
         env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
         env["QT_QPA_PLATFORM"] = "offscreen"

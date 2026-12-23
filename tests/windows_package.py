@@ -40,9 +40,9 @@ with tempfile.TemporaryDirectory(prefix="FuseCraft package ") as tmp:
     assert not held, f"programs that hold the source tree's path: {held}"
     env = dict(os.environ)
     for key in ("QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "QTDIR",
-                "QT_ROOT", "LIBCUPL", "LINCUPL_SHARE", "FITTERDIR",
-                "LINCUPL_YOSYS", "LINCUPL_IVERILOG", "LINCUPL_IVLPP",
-                "LINCUPL_GHDL", "GHDL_PREFIX"):
+                "QT_ROOT", "LIBCUPL", "FUSECRAFT_SHARE", "FITTERDIR",
+                "FUSECRAFT_YOSYS", "FUSECRAFT_IVERILOG", "FUSECRAFT_IVLPP",
+                "FUSECRAFT_GHDL", "GHDL_PREFIX"):
         env.pop(key, None)
     env["PATH"] = str(Path(env["SYSTEMROOT"]) / "System32")
     env["QT_QPA_PLATFORM"] = "windows"

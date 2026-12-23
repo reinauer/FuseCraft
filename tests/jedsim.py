@@ -32,9 +32,9 @@ class Runner:
     def __init__(self, bindir, library):
         self.bindir = bindir
         self.library = library
-        self.env = dict(os.environ, LINCUPL_SHARE=str(library.parent))
+        self.env = dict(os.environ, FUSECRAFT_SHARE=str(library.parent))
         self.env.pop('LIBCUPL', None)
-        self.env.pop('LINCUPL_FITTERS', None)
+        self.env.pop('FUSECRAFT_FITTERS', None)
         self.checks = 0
 
     def run(self, tool, args, cwd, code=0, stdin=None, timeout=120):
@@ -278,7 +278,7 @@ def atf_case(runner, root):
     """An ATF1502 map from cupl and the built-in fitter."""
     empty = root / 'nofitters'
     empty.mkdir()
-    env = dict(runner.env, LINCUPL_FIT150X_MODE='extended', FITTERDIR=str(empty))
+    env = dict(runner.env, FUSECRAFT_FIT150X_MODE='extended', FITTERDIR=str(empty))
     saved = runner.env
     runner.env = env
     try:

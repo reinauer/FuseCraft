@@ -52,7 +52,7 @@ static bool restoreProjectAccess(const char *encoded) {
 }
 
 __attribute__((constructor)) static void openProjectAccess(void) {
-    const char *encoded = getenv("LINCUPL_PROJECT_ACCESS");
+    const char *encoded = getenv("FUSECRAFT_PROJECT_ACCESS");
     if (!encoded || !*encoded) return;
     if (!restoreProjectAccess(encoded)) {
         closeProjectAccess();

@@ -67,9 +67,9 @@ def main():
         root = Path(temp)
         empty = root / 'empty'
         empty.mkdir()
-        env = dict(os.environ, LIBCUPL=str(library), LINCUPL_SHARE=str(library.parent),
+        env = dict(os.environ, LIBCUPL=str(library), FUSECRAFT_SHARE=str(library.parent),
                    FITTERDIR=str(empty))
-        env.pop('LINCUPL_FITTERS', None)
+        env.pop('FUSECRAFT_FITTERS', None)
 
         def run(tool, args, cwd=root, code=0):
             nonlocal checks
