@@ -48,7 +48,7 @@ comparison with WinCUPL, and some can be used by choice:
 | File | What FuseCraft does with it |
 | --- | --- |
 | `Atmel.dl`, `cupl.dl` | WinCUPL's device libraries. The regression tests compare `fusecraft.dl` and the compiler's output against them. Use one with `-u` or `LIBCUPL`, or choose it in **Options > Environment & Tool Paths**; the default search no longer finds them. |
-| `Atmel.cat` | WinCUPL's device categories. Not used while `fusecraft.cat` is there; the device browser falls back to it only if `fusecraft.cat` (or `lincupl.cat`, its name in LinCUPL) is missing. |
+| `Atmel.cat` | WinCUPL's device categories. Not used while `fusecraft.cat` is there; the device browser falls back to it only if `fusecraft.cat` is missing. |
 | `CuplErr.txt` | WinCUPL's error message catalog. Not used; FuseCraft has its own. `tests/error_catalog.py --compare` checks that FuseCraft's does not copy it. |
 | `Examples/Atmel/` | WinCUPL's example designs. `tests/csim_jed.py` compares csim with them when they are present. The self-test of FuseCraft uses FuseCraft's own designs in `tests/gui_designs/`. |
 | `Fitters/atmel.std` | The gate library of Atmel's ATF150x fitters. fit150x has its own built-in library and uses this one only where it is present; `tests/fit150x_builtin.py` compares the two. |

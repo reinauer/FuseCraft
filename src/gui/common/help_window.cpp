@@ -55,13 +55,9 @@ namespace {
 QString g_cacheDir;
 QHash<QString, std::function<void()>> g_actions;
 
-// fusecraft.<suffix> in `dir`, or lincupl.<suffix> in the help of an
-// installation from before the rename (share/lincupl/help).
+// fusecraft.<suffix> in `dir`
 QString helpFile(const QString &dir, const QString &suffix) {
-    const QDir d(dir);
-    const QString current = d.filePath(QStringLiteral("fusecraft.") + suffix);
-    const QString legacy = d.filePath(QStringLiteral("lincupl.") + suffix);
-    return !QFileInfo::exists(current) && QFileInfo::exists(legacy) ? legacy : current;
+    return QDir(dir).filePath(QStringLiteral("fusecraft.") + suffix);
 }
 
 bool isHelpDir(const QString &dir) {
@@ -109,12 +105,6 @@ QString helpDirectory() {
     }
 #ifdef FUSECRAFT_DATADIR
     candidates << QStringLiteral(FUSECRAFT_DATADIR "/help");
-#endif
-    // Where LinCUPL 2.x installed the pages
-    if (QCoreApplication::instance())
-        candidates << QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("../share/lincupl/help"));
-#ifdef FUSECRAFT_LEGACY_DATADIR
-    candidates << QStringLiteral(FUSECRAFT_LEGACY_DATADIR "/help");
 #endif
     for (const QString &dir : candidates) {
         if (isHelpDir(dir)) {

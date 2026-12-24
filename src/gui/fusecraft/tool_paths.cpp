@@ -200,22 +200,14 @@ QStringList findDeviceLibraries() {
     // cupl.dl are not part of FuseCraft; they are listed when chosen with
     // Browse... (paths/deviceLibrary) or named by LIBCUPL.
     const QString envShare = qEnvironmentVariable("FUSECRAFT_SHARE");
-    // In each place fusecraft.dl comes before lincupl.dl, its LinCUPL name.
     if (!envShare.isEmpty()) {
         addIfValid(QDir(envShare).filePath(QStringLiteral("fusecraft.dl")));
-        addIfValid(QDir(envShare).filePath(QStringLiteral("lincupl.dl")));
     }
 
     const QStringList relCandidates = {
         QStringLiteral("fusecraft.dl"),
-        QStringLiteral("lincupl.dl"),
         QStringLiteral("../share/fusecraft/fusecraft.dl"),
-        QStringLiteral("../share/fusecraft/lincupl.dl"),
         QStringLiteral("share/fusecraft/fusecraft.dl"),
-        QStringLiteral("share/fusecraft/lincupl.dl"),
-        // where LinCUPL 2.x installed it
-        QStringLiteral("../share/lincupl/lincupl.dl"),
-        QStringLiteral("share/lincupl/lincupl.dl"),
     };
 
     for (const QString &root : candidateRootDirs()) {
@@ -241,13 +233,11 @@ QString activeDeviceLibrary() {
         return QFileInfo(envLib).canonicalFilePath();
     }
 
-    // fusecraft.dl, compiled from devices/ when FuseCraft is built, or
-    // lincupl.dl, its LinCUPL name
+    // fusecraft.dl, compiled from devices/ when FuseCraft is built
     const QStringList libs = findDeviceLibraries();
     for (const QString &lib : libs) {
         const QString name = QFileInfo(lib).fileName();
-        if (name.compare(QStringLiteral("fusecraft.dl"), Qt::CaseInsensitive) == 0 ||
-            name.compare(QStringLiteral("lincupl.dl"), Qt::CaseInsensitive) == 0) {
+        if (name.compare(QStringLiteral("fusecraft.dl"), Qt::CaseInsensitive) == 0) {
             return lib;
         }
     }
@@ -269,23 +259,16 @@ QString findAtmelCat() {
         QStringLiteral("Atmel.cat"),
         QStringLiteral("../share/fusecraft/Atmel.cat"),
         QStringLiteral("share/fusecraft/Atmel.cat"),
-        QStringLiteral("../share/lincupl/Atmel.cat"),
-        QStringLiteral("share/lincupl/Atmel.cat"),
     });
 }
 
 QString findDeviceCategories() {
-    // Search every location for fusecraft.cat (in each place before
-    // lincupl.cat, its LinCUPL name) before falling back to Atmel.cat
+    // Search every location for fusecraft.cat before falling back to
+    // Atmel.cat
     const QString own = findDataFile({
         QStringLiteral("fusecraft.cat"),
-        QStringLiteral("lincupl.cat"),
         QStringLiteral("../share/fusecraft/fusecraft.cat"),
-        QStringLiteral("../share/fusecraft/lincupl.cat"),
         QStringLiteral("share/fusecraft/fusecraft.cat"),
-        QStringLiteral("share/fusecraft/lincupl.cat"),
-        QStringLiteral("../share/lincupl/lincupl.cat"),
-        QStringLiteral("share/lincupl/lincupl.cat"),
     });
     return own.isEmpty() ? findAtmelCat() : own;
 }
@@ -305,8 +288,6 @@ QString findExamplesDir() {
         const QStringList rels = {
             QStringLiteral("../share/fusecraft/help/examples"),
             QStringLiteral("share/fusecraft/help/examples"),
-            QStringLiteral("../share/lincupl/help/examples"),
-            QStringLiteral("share/lincupl/help/examples"),
             QStringLiteral("doc/help/examples"),
         };
         for (const QString &rel : rels) {
@@ -332,8 +313,6 @@ QString findMacroDir() {
         const QStringList rels = {
             QStringLiteral("../share/fusecraft/Macro"),
             QStringLiteral("share/fusecraft/Macro"),
-            QStringLiteral("../share/lincupl/Macro"),
-            QStringLiteral("share/lincupl/Macro"),
         };
         for (const QString &rel : rels) {
             QFileInfo fi(d.filePath(rel));

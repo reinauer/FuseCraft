@@ -74,8 +74,8 @@ int main(int argc, char **argv) {
     check(lib.findDevice(QStringLiteral("epm7128stqfp100")).category == QStringLiteral("Altera"),
           "epm7128stqfp100 is an Altera part");
 
-    // Lookup: fusecraft.cat first, then lincupl.cat (its LinCUPL name),
-    // Atmel.cat only without either
+    // Lookup: fusecraft.cat, Atmel.cat only without it; lincupl.cat (its
+    // LinCUPL name) is never used
     QTemporaryDir tmp;
     check(tmp.isValid(), "temporary directory");
     qunsetenv("FUSECRAFT_SHARE");
@@ -93,11 +93,9 @@ int main(int argc, char **argv) {
     check(canonical(ToolPaths::findDeviceCategories()) == canonical(ownCat),
           "fusecraft.cat is preferred to lincupl.cat and Atmel.cat");
     check(QFile::remove(ownCat), "remove fusecraft.cat");
-    check(canonical(ToolPaths::findDeviceCategories()) == canonical(oldCat),
-          "lincupl.cat is used without fusecraft.cat");
-    check(QFile::remove(oldCat), "remove lincupl.cat");
     const QString fallback = ToolPaths::findDeviceCategories();
-    check(canonical(fallback) == canonical(atmelCat), "Atmel.cat is used without fusecraft.cat and lincupl.cat");
+    check(canonical(fallback) == canonical(atmelCat), "Atmel.cat, not lincupl.cat, is used without fusecraft.cat");
+    check(QFile::remove(oldCat), "remove lincupl.cat");
     QDir::setCurrent(previous);
 
     check(lib.loadCategories(fallback, &error), qPrintable(error));
