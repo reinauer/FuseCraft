@@ -486,7 +486,7 @@ static int vhdl_wrapper(const char *metadata, const char *verilog)
     vhdl_netlist_names(verilog, top, sizeof(top), ports, count);
     output = fopen(verilog, "ab");
     if (!output) goto cleanup;
-    fputs("\nmodule __lincupl_vhdl_top (\n", output);
+    fputs("\nmodule __fusecraft_vhdl_top (\n", output);
     unsigned emitted = 0;
     for (size_t i = 0; i < count; i++) {
         for (unsigned bit = 0; bit < ports[i].width; bit++) {
@@ -498,7 +498,7 @@ static int vhdl_wrapper(const char *metadata, const char *verilog)
             fprintf(output, " %s\n", ++emitted < bit_count ? "," : "");
         }
     }
-    fprintf(output, ");\n\\%s  __lincupl_vhdl_design (\n", top);
+    fprintf(output, ");\n\\%s  __fusecraft_vhdl_design (\n", top);
     for (size_t i = 0; i < count; i++) {
         fprintf(output, "  .\\%s (", ports[i].netlist[0] ? ports[i].netlist : ports[i].name);
         if (ports[i].width > 1) fputc('{', output);
@@ -820,7 +820,7 @@ static int write_script(FILE *script, const struct cupl_options *opt,
     fprintf(script, "read_verilog%s ", uses_system_verilog(opt) ? " -sv" : "");
     if (!quoted(script, source)) return 0;
     fputs("\nhierarchy -check ", script);
-    if (vhdl) fputs("-top __lincupl_vhdl_top", script);
+    if (vhdl) fputs("-top __fusecraft_vhdl_top", script);
     else if (opt->rtl_top) {
         fputs("-top ", script);
         if (!(isalpha((unsigned char)opt->rtl_top[0]) || opt->rtl_top[0] == '_')) return 0;

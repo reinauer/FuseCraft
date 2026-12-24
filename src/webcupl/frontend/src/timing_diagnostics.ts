@@ -15,7 +15,7 @@ export function timingDiagnostics(
   const diagnostics: Diagnostic[] = [];
   let omitted = 0;
   for (const line of output.split(/\r?\n/)) {
-    if (!line.startsWith('LINCUPL_TIMING_VIOLATION\t')) continue;
+    if (!line.startsWith('FUSECRAFT_TIMING_VIOLATION\t')) continue;
     const fields = line.split('\t');
     if (
       fields.length !== 7 ||

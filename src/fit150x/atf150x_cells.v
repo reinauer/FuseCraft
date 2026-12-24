@@ -18,13 +18,13 @@
 //
 // The registers and latches carry $setuphold timing checks for the SETUP
 // and HOLD entries of the SDF file; simulators without timing checks
-// ignore them. LINCUPL_TIMING_CHECKS enables the matching procedural
+// ignore them. FUSECRAFT_TIMING_CHECKS enables the matching procedural
 // checks using limits emitted by the fitter, with picosecond diagnostics.
 
 `timescale 1ns/1ps
 
-`ifdef LINCUPL_TIMING_CHECKS
-`include "lincupl_timing_checks.v"
+`ifdef FUSECRAFT_TIMING_CHECKS
+`include "fusecraft_timing_checks.v"
 `endif
 
 `celldefine
@@ -191,9 +191,9 @@ module atf150x_dff (d, clk, ce, ar, ap, q);
                 s <= d;
             c0 = clk;
         end
-`ifdef LINCUPL_TIMING_CHECKS
+`ifdef FUSECRAFT_TIMING_CHECKS
     generate if (TIMING_CHECKS) begin : checked
-        lincupl_timing_checks #(.SETUP_PS(SETUP_PS), .HOLD_PS(HOLD_PS),
+        fusecraft_timing_checks #(.SETUP_PS(SETUP_PS), .HOLD_PS(HOLD_PS),
             .CE_SETUP_PS(CE_SETUP_PS), .CE_HOLD_PS(CE_HOLD_PS),
             .CLOSING_LEVEL(1'b1), .DATA_PORT("d")) timing_checks
             (.data(d), .clk(clk), .ce(ce), .ar(ar), .ap(ap),
@@ -247,9 +247,9 @@ module atf150x_tff (t, clk, ce, ar, ap, q);
                 s <= t === 1'b0 ? s : t === 1'b1 ? ~s : 1'bx;
             c0 = clk;
         end
-`ifdef LINCUPL_TIMING_CHECKS
+`ifdef FUSECRAFT_TIMING_CHECKS
     generate if (TIMING_CHECKS) begin : checked
-        lincupl_timing_checks #(.SETUP_PS(SETUP_PS), .HOLD_PS(HOLD_PS),
+        fusecraft_timing_checks #(.SETUP_PS(SETUP_PS), .HOLD_PS(HOLD_PS),
             .CE_SETUP_PS(CE_SETUP_PS), .CE_HOLD_PS(CE_HOLD_PS),
             .CLOSING_LEVEL(1'b1), .DATA_PORT("t")) timing_checks
             (.data(t), .clk(clk), .ce(ce), .ar(ar), .ap(ap),
@@ -294,9 +294,9 @@ module atf150x_latch (d, g, ce, ar, ap, q);
             else if (ar === 1'b1 && ap === 1'b1) s = 1'bx;
             else if (ar === 1'b0 && ap === 1'b0 && g === 1'b1 && ce === 1'b1) s = d;
         end
-`ifdef LINCUPL_TIMING_CHECKS
+`ifdef FUSECRAFT_TIMING_CHECKS
     generate if (TIMING_CHECKS) begin : checked
-        lincupl_timing_checks #(.SETUP_PS(SETUP_PS), .HOLD_PS(HOLD_PS),
+        fusecraft_timing_checks #(.SETUP_PS(SETUP_PS), .HOLD_PS(HOLD_PS),
             .CE_SETUP_PS(CE_SETUP_PS), .CE_HOLD_PS(CE_HOLD_PS),
             .CLOSING_LEVEL(1'b0), .DATA_PORT("d")) timing_checks
             (.data(d), .clk(g), .ce(ce), .ar(ar), .ap(ap),

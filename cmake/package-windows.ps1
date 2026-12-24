@@ -48,7 +48,7 @@ foreach ($file in 'bin/ghdl.exe', 'fusecraft-ghdl.json', 'lib/ghdl',
         throw "Missing bundled VHDL synthesis file: $file"
     }
 }
-foreach ($library in 'atf150x_cells.v', 'xc95xl_cells.v', 'lc4k_cells.v', 'lincupl_timing_checks.v') {
+foreach ($library in 'atf150x_cells.v', 'xc95xl_cells.v', 'lc4k_cells.v', 'fusecraft_timing_checks.v') {
     if (!(Test-Path "$package/share/fusecraft/verilog/$library")) {
         throw "Missing timing cell library: $library"
     }

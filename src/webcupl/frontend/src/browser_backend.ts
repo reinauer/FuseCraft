@@ -369,14 +369,14 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
           : 'atf150x_cells.v';
     const [cellResponse, checksResponse] = await Promise.all([
       fetch(assetUrl('wasm/' + cellLibrary)),
-      fetch(assetUrl('wasm/lincupl_timing_checks.v')),
+      fetch(assetUrl('wasm/fusecraft_timing_checks.v')),
     ]);
     if (!checksResponse.ok) throw new Error('The timing-check library could not be loaded');
     if (!cellResponse.ok)
       throw new Error('The timing cell library could not be loaded: ' + cellLibrary);
     if (cancelled()) return;
     const unique = (suffix: string) => {
-      let name = '__lincupl_' + suffix;
+      let name = '__fusecraft_' + suffix;
       while (files.some((file) => file.path === prefix + name)) name = '_' + name;
       return prefix + name;
     };
@@ -386,7 +386,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     files = [
       ...files
         .filter(
-          (file) => file.path !== recordingPath && file.path !== prefix + 'lincupl_timing_checks.v',
+          (file) => file.path !== recordingPath && file.path !== prefix + 'fusecraft_timing_checks.v',
         )
         .map((file) =>
           file.path === netlistPath
@@ -394,7 +394,7 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
             : file,
         ),
       {
-        path: prefix + 'lincupl_timing_checks.v',
+        path: prefix + 'fusecraft_timing_checks.v',
         data: new Uint8Array(await checksResponse.arrayBuffer()),
       },
       { path: cellPath, data: new Uint8Array(await cellResponse.arrayBuffer()) },
@@ -402,9 +402,9 @@ export function createBrowserBackend(project: BrowserToolProject): WorkspaceBack
     ];
     const result = await phase('timing', [], 'simulate timing', {
       sources: [cellPath, netlistPath, benchPath],
-      top: 'lincupl_tb',
+      top: 'fusecraft_tb',
     });
-    if (!result.stdout.some((line) => line.includes('LINCUPL_TIMING_COMPLETE')))
+    if (!result.stdout.some((line) => line.includes('FUSECRAFT_TIMING_COMPLETE')))
       throw new Error('Timing simulation stopped before its stimulus completed');
     const violations = timingDiagnostics(
       [...result.stdout, ...result.stderr].join('\n'),

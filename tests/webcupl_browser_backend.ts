@@ -123,7 +123,7 @@ async function fixture(extraFiles: BrowserFile[] = []) {
           return new Response("// XC9500XL timing cells");
         if (input.href === "https://webcupl.test/wasm/lc4k_cells.v")
           return new Response("// ispMACH 4000 timing cells");
-        if (input.href === "https://webcupl.test/wasm/lincupl_timing_checks.v")
+        if (input.href === "https://webcupl.test/wasm/fusecraft_timing_checks.v")
           return new Response("// timing checks");
         throw new Error(`Unexpected asset request: ${input}`);
       },
@@ -554,7 +554,7 @@ test("timing simulation publishes only a complete isolated result", async (t) =>
     await until(() => f.workers.length === 3, "Timing simulator did not start");
     assert.deepEqual(await f.project.snapshot(), before);
     assert.equal(f.workers[2].request.tool, "timing");
-    assert.equal(f.workers[2].request.top, "lincupl_tb");
+    assert.equal(f.workers[2].request.top, "fusecraft_tb");
     assert.equal(f.workers[2].request.sources?.length, 3);
     const bench = f.workers[2].request.files.find((file) =>
       file.path.endsWith("timing_tb.v"),
@@ -571,7 +571,7 @@ test("timing simulation publishes only a complete isolated result", async (t) =>
         f.workers[2].complete(
           [{ path: "nested/part.timing.vcd", data: encode("recording") }],
           0,
-          ["LINCUPL_TIMING_COMPLETE"],
+          ["FUSECRAFT_TIMING_COMPLETE"],
         );
         await until(
           async () => !(await f.backend.tools.status()).running,
@@ -587,7 +587,7 @@ test("timing simulation publishes only a complete isolated result", async (t) =>
         );
         assert.ok(
           !(await f.project.snapshot()).files.some((file) =>
-            file.path.includes("__lincupl_"),
+            file.path.includes("__fusecraft_"),
           ),
         );
       } finally {
@@ -623,7 +623,7 @@ test("timing simulation publishes only a complete isolated result", async (t) =>
         f.workers[2].complete(
           [{ path: "nested/part.timing.vcd", data: encode("late") }],
           0,
-          ["LINCUPL_TIMING_COMPLETE"],
+          ["FUSECRAFT_TIMING_COMPLETE"],
         );
         await nextTurn();
         assert.deepEqual(await f.project.snapshot(), before);
@@ -716,7 +716,7 @@ test("XC9500XL timing uses its fitter and cell library", async () => {
     f.workers[2].complete(
       [{ path: "nested/part.timing.vcd", data: encode("recording") }],
       0,
-      ["LINCUPL_TIMING_COMPLETE"],
+      ["FUSECRAFT_TIMING_COMPLETE"],
     );
     await until(
       async () => !(await f.backend.tools.status()).running,
@@ -782,10 +782,10 @@ test("ispMACH 4000 timing refits the PLA with its options and uses the lc4k cell
       new TextDecoder().decode(
         f.workers[2].request.files.find((file) => file.path === path)!.data,
       );
-    assert.match(simulated("nested/part.vo"), /\/\/ LINCUPL_PRELOAD 14 q\n/);
-    assert.match(simulated("nested/part.vo"), /14: lincupl\$hold\$A13\$reg = value;/);
+    assert.match(simulated("nested/part.vo"), /\/\/ FUSECRAFT_PRELOAD 14 q\n/);
+    assert.match(simulated("nested/part.vo"), /14: fusecraft\$hold\$A13\$reg = value;/);
     const bench = f.workers[2].request.files.find((file) => file.path.endsWith("timing_tb.v"));
-    assert.match(new TextDecoder().decode(bench!.data), /\.lincupl\$preload\(14, 1'b1\);/);
+    assert.match(new TextDecoder().decode(bench!.data), /\.fusecraft\$preload\(14, 1'b1\);/);
     const cells = f.workers[2].request.files.find((file) =>
       file.path.endsWith("timing_cells.v"),
     );
@@ -796,7 +796,7 @@ test("ispMACH 4000 timing refits the PLA with its options and uses the lc4k cell
     f.workers[2].complete(
       [{ path: "nested/part.timing.vcd", data: encode("recording") }],
       0,
-      ["LINCUPL_TIMING_COMPLETE"],
+      ["FUSECRAFT_TIMING_COMPLETE"],
     );
     await until(
       async () => !(await f.backend.tools.status()).running,
@@ -841,8 +841,8 @@ test("completed timing violations retain recordings and clickable vector diagnos
       [{ path: "nested/part.timing.vcd", data: encode("recording") }],
       0,
       [
-        "LINCUPL_TIMING_VIOLATION\t1250\tlincupl_tb.__lincupl_dut.MC3$ff\tsetup\td\t1000\t500",
-        "LINCUPL_TIMING_COMPLETE",
+        "FUSECRAFT_TIMING_VIOLATION\t1250\tfusecraft_tb.__fusecraft_dut.MC3$ff\tsetup\td\t1000\t500",
+        "FUSECRAFT_TIMING_COMPLETE",
       ],
     );
     await until(
@@ -859,7 +859,7 @@ test("completed timing violations retain recordings and clickable vector diagnos
     assert.equal((await f.project.read(job.waveform)).text, "recording");
     assert.ok(
       !(await f.project.snapshot()).files.some((file) =>
-        file.path.endsWith("lincupl_timing_checks.v"),
+        file.path.endsWith("fusecraft_timing_checks.v"),
       ),
     );
   } finally {

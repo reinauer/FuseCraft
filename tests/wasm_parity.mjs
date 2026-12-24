@@ -671,8 +671,8 @@ async function xc95Parity() {
       /Timing model\s*:\s*XC9536XL, speed grade -10/i,
     );
     if (registered) {
-      assert.match(netlist, /LINCUPL_PRELOAD 2 q/);
-      assert.match(netlist, /task lincupl\$preload/);
+      assert.match(netlist, /FUSECRAFT_PRELOAD 2 q/);
+      assert.match(netlist, /task fusecraft\$preload/);
     }
   }
   console.log(

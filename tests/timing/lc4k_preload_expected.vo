@@ -15,30 +15,30 @@ module m (a, q, l, y, clk);
     lc4k_obuf #(.OD(1'b0)) P16$obuf (.i(A15$comb_o), .oe(1'b1), .pad(y));
     // Added by FuseCraft for preload (P) test vectors: the registers and
     // latches that drive pins, whose state a preload sets.
-    // LINCUPL_PRELOAD 14 q
-    // LINCUPL_REGISTER A13$reg q
-    // LINCUPL_PRELOAD 15 l
-    // LINCUPL_REGISTER A14$latch l
-    reg lincupl$hold$A13$reg;
-    reg lincupl$hold$A14$latch;
-    task lincupl$preload_begin; begin
-        lincupl$hold$A13$reg = A13$reg.s; force A13$reg.s = lincupl$hold$A13$reg;
-        lincupl$hold$A14$latch = A14$latch.s; force A14$latch.s = lincupl$hold$A14$latch;
-`ifdef LINCUPL_TIMING_CHECKS
+    // FUSECRAFT_PRELOAD 14 q
+    // FUSECRAFT_REGISTER A13$reg q
+    // FUSECRAFT_PRELOAD 15 l
+    // FUSECRAFT_REGISTER A14$latch l
+    reg fusecraft$hold$A13$reg;
+    reg fusecraft$hold$A14$latch;
+    task fusecraft$preload_begin; begin
+        fusecraft$hold$A13$reg = A13$reg.s; force A13$reg.s = fusecraft$hold$A13$reg;
+        fusecraft$hold$A14$latch = A14$latch.s; force A14$latch.s = fusecraft$hold$A14$latch;
+`ifdef FUSECRAFT_TIMING_CHECKS
         force A13$reg.checked.timing_checks.quiet = 1'b0;
 `endif
     end endtask
-    task lincupl$preload; input integer pin; input value; begin
+    task fusecraft$preload; input integer pin; input value; begin
         case (pin)
-        14: lincupl$hold$A13$reg = value;
-        15: lincupl$hold$A14$latch = value;
-        default: $display("LINCUPL_PRELOAD_ERROR invalid pin %0d", pin);
+        14: fusecraft$hold$A13$reg = value;
+        15: fusecraft$hold$A14$latch = value;
+        default: $display("FUSECRAFT_PRELOAD_ERROR invalid pin %0d", pin);
         endcase
     end endtask
-    task lincupl$preload_end; begin
+    task fusecraft$preload_end; begin
         release A13$reg.s; A13$reg.c0 = A13$reg.clk;
         release A14$latch.s;
-`ifdef LINCUPL_TIMING_CHECKS
+`ifdef FUSECRAFT_TIMING_CHECKS
         release A13$reg.checked.timing_checks.quiet;
 `endif
     end endtask

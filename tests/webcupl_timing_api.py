@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory(prefix='webcupl-timing-') as temporary:
         job = wait_job()
         assert job['exitCode'] == 0 and not job['cancelled'], job
         assert job['waveform'] == 'nested project/timed.timing.vcd', job
-        assert 'LINCUPL_TIMING_COMPLETE' in job['output'], job
+        assert 'FUSECRAFT_TIMING_COMPLETE' in job['output'], job
         recording = (project / 'timed.timing.vcd').read_bytes()
         assert b'$timescale' in recording and b'$enddefinitions' in recording
         assert (project / 'timed.pld').read_bytes() == source
@@ -104,7 +104,7 @@ with tempfile.TemporaryDirectory(prefix='webcupl-timing-') as temporary:
             assert request('/api/run', xc_payload)[0] == 200
             job = wait_job()
             assert job['waveform'] == 'nested project/xctimed.timing.vcd', job
-            assert 'LINCUPL_TIMING_COMPLETE' in job['output'], job
+            assert 'FUSECRAFT_TIMING_COMPLETE' in job['output'], job
             assert 'xc95fit' in job['output'], job
             checks = [item for item in job['diagnostics']
                       if item['code'] in ('timing-setup', 'timing-hold')]
@@ -126,7 +126,7 @@ with tempfile.TemporaryDirectory(prefix='webcupl-timing-') as temporary:
                                     'options': {'vectorPeriodPs': 100000}})[0] == 200
         job = wait_job()
         assert job['exitCode'] == 0 and job['waveform'] == 'nested project/lctimed.timing.vcd', job
-        assert 'LINCUPL_TIMING_COMPLETE' in job['output'] and 'machfitr' in job['output'], job
+        assert 'FUSECRAFT_TIMING_COMPLETE' in job['output'] and 'machfitr' in job['output'], job
         assert b'$enddefinitions' in (project / 'lctimed.timing.vcd').read_bytes()
         assert not (project / 'lctimed.jed').exists() and not (project / 'lctimed.vo').exists()
         print('PASS: local timing API, all three fitters, preload, violations, cancellation and preserved artifacts')

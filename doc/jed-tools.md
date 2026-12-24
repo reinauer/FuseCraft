@@ -1538,7 +1538,7 @@ the option changes no other output. The cell library is installed to
 `share/fusecraft/verilog/xc95xl_cells.v`; its cells have no delays of their
 own, so without the SDF file the netlist simulates the logic only. A
 testbench annotates the instance (`$sdf_annotate("design.sdo", dut)`),
-or the netlist compiled with `LINCUPL_SDF_ANNOTATE` defined annotates
+or the netlist compiled with `FUSECRAFT_SDF_ANNOTATE` defined annotates
 itself from `design.sdo` in the current directory:
 
 ```sh

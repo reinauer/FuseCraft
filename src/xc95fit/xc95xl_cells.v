@@ -18,12 +18,12 @@
 // is 1 ns, the unit of the SDF file.
 //
 // The registers carry $setuphold timing checks for the SETUP and HOLD
-// entries of the SDF file. LINCUPL_TIMING_CHECKS enables matching
+// entries of the SDF file. FUSECRAFT_TIMING_CHECKS enables matching
 // procedural checks for simulators without built-in timing checks.
 
 `timescale 1ns/1ps
-`ifdef LINCUPL_TIMING_CHECKS
-`include "lincupl_timing_checks.v"
+`ifdef FUSECRAFT_TIMING_CHECKS
+`include "fusecraft_timing_checks.v"
 `endif
 
 `celldefine
@@ -212,9 +212,9 @@ module xc95xl_dff (d, clk, ce, ar, ap, q);
                 s <= d;
             c0 = clk;
         end
-`ifdef LINCUPL_TIMING_CHECKS
+`ifdef FUSECRAFT_TIMING_CHECKS
     generate if (TIMING_CHECKS) begin : checked
-        lincupl_timing_checks #(.SETUP_PS(SETUP_PS), .HOLD_PS(HOLD_PS),
+        fusecraft_timing_checks #(.SETUP_PS(SETUP_PS), .HOLD_PS(HOLD_PS),
             .CE_SETUP_PS(CE_SETUP_PS), .CE_HOLD_PS(CE_HOLD_PS),
             .CLOSING_LEVEL(1'b1), .DATA_PORT("d")) timing_checks
             (.data(d), .clk(clk), .ce(ce), .ar(ar), .ap(ap),
@@ -263,9 +263,9 @@ module xc95xl_tff (t, clk, ce, ar, ap, q);
                 s <= t === 1'b0 ? s : t === 1'b1 ? ~s : 1'bx;
             c0 = clk;
         end
-`ifdef LINCUPL_TIMING_CHECKS
+`ifdef FUSECRAFT_TIMING_CHECKS
     generate if (TIMING_CHECKS) begin : checked
-        lincupl_timing_checks #(.SETUP_PS(SETUP_PS), .HOLD_PS(HOLD_PS),
+        fusecraft_timing_checks #(.SETUP_PS(SETUP_PS), .HOLD_PS(HOLD_PS),
             .CE_SETUP_PS(CE_SETUP_PS), .CE_HOLD_PS(CE_HOLD_PS),
             .CLOSING_LEVEL(1'b1), .DATA_PORT("t")) timing_checks
             (.data(t), .clk(clk), .ce(ce), .ar(ar), .ap(ap),

@@ -96,10 +96,10 @@ int main(int argc, char **argv) {
     TimingStimulus generated;
     check(makeTimingStimulus(stimulus, parsed, {100000, QStringLiteral("test.timing.vcd")}, &generated, &error),
           "generate clock and field stimulus", error);
-    check(generated.durationPs == 200000 && generated.verilog.contains(QStringLiteral("$dumpvars(0, __lincupl_dut)")) &&
-              generated.verilog.contains(QStringLiteral("__lincupl_drive_0 = 1'b1;")) &&
+    check(generated.durationPs == 200000 && generated.verilog.contains(QStringLiteral("$dumpvars(0, __fusecraft_dut)")) &&
+              generated.verilog.contains(QStringLiteral("__fusecraft_drive_0 = 1'b1;")) &&
               generated.verilog.contains(QStringLiteral("#25000;")) && generated.verilog.contains(QStringLiteral("#50000;")) &&
-              generated.verilog.contains(QStringLiteral("__lincupl_drive_4 = 1'bz;")),
+              generated.verilog.contains(QStringLiteral("__fusecraft_drive_4 = 1'bz;")),
           "clock pulse phases and inout release are represented");
     SimDocument preload = stimulus;
     preload.setPinState(0, QStringLiteral("clk"), QLatin1Char('P'));
@@ -115,15 +115,15 @@ int main(int argc, char **argv) {
 
     TimingNetlist mapped;
     check(parseTimingNetlist(QStringLiteral(
-        "// LINCUPL_PRELOAD 19 q\n// LINCUPL_REGISTER FB1_1 q\n"
+        "// FUSECRAFT_PRELOAD 19 q\n// FUSECRAFT_REGISTER FB1_1 q\n"
         "module mapped(clk,d,q); input clk; input d; inout q;\n"
-        "task lincupl$preload; input integer pin; input value; begin end endtask\nendmodule\n"),
+        "task fusecraft$preload; input integer pin; input value; begin end endtask\nendmodule\n"),
         &mapped, &error) && mapped.ports.size() == 3 && mapped.preload.size() == 1,
         "task arguments are not module ports and raw preload metadata is retained", error);
     TimingNetlist keywordPort;
     check(parseTimingNetlist(QStringLiteral(
         "module keyword(clk, \\task , \\function );\ninput clk; inout \\task ; output \\function ;\n"
-        "    task lincupl$preload; input value; begin end endtask\nendmodule\n"), &keywordPort, &error) &&
+        "    task fusecraft$preload; input value; begin end endtask\nendmodule\n"), &keywordPort, &error) &&
           keywordPort.ports.size() == 3, "escaped task and function port names remain valid", error);
     SimDocument raw;
     check(raw.loadSiText(QStringLiteral("Name raw;\nORDER: clk,d,!q;\n"
@@ -132,15 +132,15 @@ int main(int argc, char **argv) {
           raw.vectors[2].sourceLine == 6 && raw.vectors[3].sourceLine == 7,
           "diagnostic source lines retain repeated-vector provenance");
     check(makeTimingStimulus(raw, mapped, {100000, QStringLiteral("raw.vcd")}, &generated, &error) &&
-          generated.verilog.count(QStringLiteral(".lincupl$preload_begin()")) == 1 &&
-          generated.verilog.count(QStringLiteral(".lincupl$preload_end()")) == 1 &&
-          generated.verilog.contains(QStringLiteral(".lincupl$preload(19, 1'b1)")) &&
-          !generated.verilog.contains(QStringLiteral(".lincupl$preload(19, 1'b0)")) &&
-          generated.verilog.contains(QStringLiteral("__lincupl_drive_2 = 1'bz")),
+          generated.verilog.count(QStringLiteral(".fusecraft$preload_begin()")) == 1 &&
+          generated.verilog.count(QStringLiteral(".fusecraft$preload_end()")) == 1 &&
+          generated.verilog.contains(QStringLiteral(".fusecraft$preload(19, 1'b1)")) &&
+          !generated.verilog.contains(QStringLiteral(".fusecraft$preload(19, 1'b0)")) &&
+          generated.verilog.contains(QStringLiteral("__fusecraft_drive_2 = 1'bz")),
           "consecutive preload vectors retain raw Q polarity and release the pad", error);
     raw.setPinState(0, QStringLiteral("q"), QLatin1Char('X'));
     check(makeTimingStimulus(raw, mapped, {100000, QStringLiteral("raw.vcd")}, &generated, &error) &&
-          generated.verilog.contains(QStringLiteral(".lincupl$preload(19, 1'bx)")), "unknown register preload is retained", error);
+          generated.verilog.contains(QStringLiteral(".fusecraft$preload(19, 1'bx)")), "unknown register preload is retained", error);
 
     // ispMACH 4000: the preload tasks FuseCraft adds to machfitr's netlist,
     // the same text as FuseCraft Web's (tests/webcupl_timing_stimulus.ts).
@@ -247,7 +247,7 @@ int main(int argc, char **argv) {
         "atf150x_ibuf buffer (.pad(clk), .o(y));\n"
         // Windows simulator output uses CRLF, including accepted SDF notices.
         "initial $write(\"SDF WARNING: artifact.sdo:1: TIMINGCHECK not supported.\\r\\n\");\n"
-        "`ifdef LINCUPL_SDF_ANNOTATE\ninitial $sdf_annotate(\"artifact.sdo\");\n`endif\nendmodule\n";
+        "`ifdef FUSECRAFT_SDF_ANNOTATE\ninitial $sdf_annotate(\"artifact.sdo\");\n`endif\nendmodule\n";
     const QByteArray delay = "(DELAYFILE (SDFVERSION \"3.0\") (DESIGN \"module\") (TIMESCALE 1ns)\n"
         "(CELL (CELLTYPE \"atf150x_ibuf\") (INSTANCE buffer)\n"
         "(DELAY (ABSOLUTE (IOPATH pad o (7:7:7) (7:7:7))))))\n";
@@ -519,7 +519,7 @@ int main(int argc, char **argv) {
     noisy.replace("module \\module ", "module xc95xl_demo ");
     noisy.replace("endmodule", "initial begin\n"
         "repeat (60000) $display(\"Timing log padding abcdefghijklmnopqrstuvwxyz abcdefghijklmnopqrstuvwxyz abcdefghijklmnopqrstuvwxyz\");\n"
-        "repeat (10005) $display(\"LINCUPL_TIMING_VIOLATION\\t5000\\ttb.buffer.checked.timing_checks\\tsetup\\td\\t2000\\t1000\");\n"
+        "repeat (10005) $display(\"FUSECRAFT_TIMING_VIOLATION\\t5000\\ttb.buffer.checked.timing_checks\\tsetup\\td\\t2000\\t1000\");\n"
         "end\nendmodule");
     put(artifactOptions.netlistPath, noisy);
     put(artifactOptions.sdfPath, delay);

@@ -23,7 +23,7 @@ output enable. The checks:
     vectors, the netlist gets the same vectors, and every output level
     (H, L, Z) must agree after every step.  Two designs are simulated with
     the SDF file annotated, from the testbench and with
-    LINCUPL_SDF_ANNOTATE, and the delays of their outputs are measured
+    FUSECRAFT_SDF_ANNOTATE, and the delays of their outputs are measured
     against the report;
   - -str Verilog_sim Verilog writes the netlist alone, OFF neither file.
 
@@ -409,7 +409,7 @@ def measure(work, module, vo, ports, setup, change, outputs, annotate):
         lines.append(f'        {verilog_ident(n)} = 1\'b{v};')
     lines += ['        #200;', '        $finish;', '    end', 'endmodule']
     (work / 'tbt.v').write_text('\n'.join(lines) + '\n')
-    out = compile_run(work, ['tbt.v', vo], () if annotate else ('LINCUPL_SDF_ANNOTATE',), timed=True)
+    out = compile_run(work, ['tbt.v', vo], () if annotate else ('FUSECRAFT_SDF_ANNOTATE',), timed=True)
     got = {}
     for line in out.splitlines():
         if line.startswith('CHANGE '):
@@ -498,7 +498,7 @@ def main():
         name = DESIGNS[0][0]
         work, rc, out = run.fitter(src.parent / f'0-{name}', name, '-str', 'Verilog_sim', 'Verilog')
         check(rc == 0 and (work / f'{name}.vo').is_file() and not (work / f'{name}.sdo').exists(), out)
-        check('LINCUPL_SDF_ANNOTATE' not in (work / f'{name}.vo').read_text(), name)
+        check('FUSECRAFT_SDF_ANNOTATE' not in (work / f'{name}.vo').read_text(), name)
         work, rc, out = run.fitter(src.parent / f'0-{name}', name, '-str', 'timing_netlist', 'ON',
                                    '-str', 'Verilog_sim', 'OFF')
         check(rc == 0 and not (work / f'{name}.vo').exists() and not (work / f'{name}.sdo').exists(), out)

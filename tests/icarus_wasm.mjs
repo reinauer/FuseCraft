@@ -8,13 +8,13 @@ const { runTiming } = await import(pathToFileURL(resolve(process.argv[2], 'timin
 const encode = (path, text) => ({ path, data: new TextEncoder().encode(text) });
 const files = [encode('design/tb.v', `
 \`timescale 1ns/1ps
-module lincupl_tb;
+module fusecraft_tb;
   reg a = 0;
   wire y;
   gate dut(a, y);
   initial begin
     $sdf_annotate("gate.sdo", dut);
-    $dumpfile("gate.vcd"); $dumpvars(0, lincupl_tb);
+    $dumpfile("gate.vcd"); $dumpvars(0, fusecraft_tb);
     #10 a = 1; #10 a = 0; #10 $finish;
   end
 endmodule
@@ -64,22 +64,22 @@ if (existsSync(cells)) {
     files: [
       { path: 'lc4k/part.vo', data: source(fixture) },
       { path: 'lc4k/lc4k_cells.v', data: source(cells) },
-      { path: 'lc4k/lincupl_timing_checks.v', data: source(resolve(process.argv[2], 'lincupl_timing_checks.v')) },
+      { path: 'lc4k/fusecraft_timing_checks.v', data: source(resolve(process.argv[2], 'fusecraft_timing_checks.v')) },
       encode('lc4k/tb.v', `
 \`timescale 1ps/1ps
-module lincupl_tb;
+module fusecraft_tb;
   reg a = 0, clk = 0;
   wire q, l, y;
   m dut (.a(a), .q(q), .l(l), .y(y), .clk(clk));
   initial begin
-    #10000 dut.lincupl$preload_begin; dut.lincupl$preload(14, 1'b1); dut.lincupl$preload(15, 1'b0);
+    #10000 dut.fusecraft$preload_begin; dut.fusecraft$preload(14, 1'b1); dut.fusecraft$preload(15, 1'b0);
     a = 1; clk = 1;
-    #10000 if (q !== 1'b1 || l !== 1'b0) $display("LINCUPL_PRELOAD_BAD load q=%b l=%b", q, l);
-    dut.lincupl$preload_end; a = 0; clk = 0;
-    #10000 if (q !== 1'b1 || l !== 1'b0) $display("LINCUPL_PRELOAD_BAD hold q=%b l=%b", q, l);
+    #10000 if (q !== 1'b1 || l !== 1'b0) $display("FUSECRAFT_PRELOAD_BAD load q=%b l=%b", q, l);
+    dut.fusecraft$preload_end; a = 0; clk = 0;
+    #10000 if (q !== 1'b1 || l !== 1'b0) $display("FUSECRAFT_PRELOAD_BAD hold q=%b l=%b", q, l);
     clk = 1;
-    #10000 if (q !== 1'b0 || l !== 1'b0) $display("LINCUPL_PRELOAD_BAD clock q=%b l=%b", q, l);
-    $display("LINCUPL_PRELOAD_DONE");
+    #10000 if (q !== 1'b0 || l !== 1'b0) $display("FUSECRAFT_PRELOAD_BAD clock q=%b l=%b", q, l);
+    $display("FUSECRAFT_PRELOAD_DONE");
     $finish;
   end
 endmodule
@@ -90,8 +90,8 @@ endmodule
   });
   const log = [...preload.stdout, ...preload.stderr].join('\n');
   assert.equal(preload.status, 0, log);
-  assert.match(log, /LINCUPL_PRELOAD_DONE/);
-  assert.doesNotMatch(log, /LINCUPL_PRELOAD_BAD|LINCUPL_PRELOAD_ERROR|LINCUPL_TIMING_VIOLATION/);
+  assert.match(log, /FUSECRAFT_PRELOAD_DONE/);
+  assert.doesNotMatch(log, /FUSECRAFT_PRELOAD_BAD|FUSECRAFT_PRELOAD_ERROR|FUSECRAFT_TIMING_VIOLATION/);
   console.log('Browser Icarus: ispMACH 4000 preload holds storage without timing violations');
 }
 console.log('Browser Icarus: SDF delays, VCD output and failure handling passed');

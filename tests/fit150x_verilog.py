@@ -23,7 +23,7 @@ two bank supplies.  The checks:
     vectors, the netlist gets the same vectors, and every output level
     (H, L, Z) must agree after every step.  One design is simulated with
     the SDF file annotated, from the testbench and with
-    LINCUPL_SDF_ANNOTATE, and the delays of its outputs are measured
+    FUSECRAFT_SDF_ANNOTATE, and the delays of its outputs are measured
     against the report;
   - the values of the option, the legacy property, Vhdl_sim and Out_Edif
     (still unsupported) and the ATF1508BE (no timing table: no SDF file).
@@ -568,9 +568,9 @@ endmodule
     check(abs(float(got['tOE']) - value(report['z']['tOE'])) < 0.0501, (got, report['z']))
     check(' z' in [l[-2:] for l in p.stdout.splitlines() if l.startswith('tOD')], p.stdout)
 
-    # the netlist annotates itself with LINCUPL_SDF_ANNOTATE defined
+    # the netlist annotates itself with FUSECRAFT_SDF_ANNOTATE defined
     (work / 'tb2.v').write_text(tb.replace('        $sdf_annotate("timed.sdo", dut);\n', ''))
-    p = subprocess.run(['iverilog', '-g2012', '-gspecify', '-DLINCUPL_SDF_ANNOTATE', '-o', 'sim2.out', 'tb2.v',
+    p = subprocess.run(['iverilog', '-g2012', '-gspecify', '-DFUSECRAFT_SDF_ANNOTATE', '-o', 'sim2.out', 'tb2.v',
                         'timed.vo', str(CELLS)], cwd=work, capture_output=True, text=True, timeout=120)
     check(p.returncode == 0, p.stdout + p.stderr)
     p = subprocess.run(['vvp', '-n', 'sim2.out'], cwd=work, capture_output=True, text=True, timeout=120)

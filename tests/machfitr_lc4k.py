@@ -641,7 +641,7 @@ def check_timed(work, cells):
         print('iverilog is not installed: the timing simulation is skipped')
         return 1
     (work / 'tb.v').write_text(TIMED_TB)
-    build = subprocess.run(['iverilog', '-g2012', '-gspecify', '-DLINCUPL_SDF_ANNOTATE', '-o', 'sim', 'tb.v',
+    build = subprocess.run(['iverilog', '-g2012', '-gspecify', '-DFUSECRAFT_SDF_ANNOTATE', '-o', 'sim', 'tb.v',
                             'timed.vo', str(cells)], cwd=work, capture_output=True, text=True, timeout=300)
     assert build.returncode == 0, build.stdout + build.stderr
     sim = subprocess.run(['vvp', '-n', 'sim'], cwd=work, capture_output=True, text=True, timeout=300)

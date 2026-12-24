@@ -41,7 +41,7 @@ test("VHDL projects retain portable settings and reject language mismatches", ()
   assert.ok(!("defines" in project));
   assert.match(
     synthesisScript(project, "input.v", "out.edf"),
-    /hierarchy -check -top __lincupl_vhdl_top/,
+    /hierarchy -check -top __fusecraft_vhdl_top/,
   );
   for (const value of [
     { sources: ["counter.vhd", "logic.v"] },
@@ -127,7 +127,7 @@ test("GHDL port metadata preserves bounds and one-element vector identity", () =
   assert.match(wrapper, /output \\down\[9\] /);
   assert.match(wrapper, /inout \\one\[7\] /);
   assert.match(wrapper, /input \\flag /);
-  assert.match(wrapper, /\\module  __lincupl_vhdl_design/);
+  assert.match(wrapper, /\\module  __fusecraft_vhdl_design/);
   assert.match(wrapper, /\.\\one \(\\one\[7\] \)/);
   assert.match(
     wrapper,
@@ -169,7 +169,7 @@ test("the VHDL wrapper connects to the netlist's spelling of names", () => {
     'module Mixed_Top\n  ((* LOC="P1, P2" *) input  [1:0] A,\n' +
     "   (* LOC=\"P3\" *) output Data_Out,\n   input  \\input );\nendmodule\n";
   const wrapper = decode(wrapVhdlPorts(encode(netlist), encode(ports)));
-  assert.match(wrapper, /\\Mixed_Top  __lincupl_vhdl_design/);
+  assert.match(wrapper, /\\Mixed_Top  __fusecraft_vhdl_design/);
   assert.match(wrapper, /\.\\A \(\{\\a\[1\] , \\a\[0\] \}\)/);
   assert.match(wrapper, /\.\\Data_Out \(\\data_out \)/);
   assert.match(wrapper, /\.\\input \(\\input \)/);
@@ -235,7 +235,7 @@ test("VHDL synthesis orders dependencies and passes generics without shell parsi
     },
   );
   assert.equal(result.status, 0);
-  assert.match(decode(result.data), /__lincupl_vhdl_top/);
+  assert.match(decode(result.data), /__fusecraft_vhdl_top/);
   assert.deepEqual(result.stdout, ["synthesized"]);
   assert.deepEqual(verilogArguments(settings, "counter.vhd"), [
     "--top",
@@ -279,9 +279,9 @@ test("VHDL uses the existing EDIF compiler pipeline and keeps private files out 
         ],
       }),
       runYosys: async (args, input) => {
-        assert.match(decode(input["__lincupl_rtl.v"]), /output \\count\[3\] /);
-        assert.match(args.at(-1), /synth -top __lincupl_vhdl_top/);
-        return { "__lincupl_rtl.edf": encode("(edif counter)") };
+        assert.match(decode(input["__fusecraft_rtl.v"]), /output \\count\[3\] /);
+        assert.match(args.at(-1), /synth -top __fusecraft_vhdl_top/);
+        return { "__fusecraft_rtl.edf": encode("(edif counter)") };
       },
       runTool: async (job) => {
         assert.deepEqual(job.args, [

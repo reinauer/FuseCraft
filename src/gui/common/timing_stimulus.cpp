@@ -79,7 +79,7 @@ bool parseTimingNetlist(const QString &text, TimingNetlist *result, QString *err
     }
     if (used.size() != declarations.size())
         return failed(errorOut, QStringLiteral("The fitted port declarations differ from the module interface."));
-    const QRegularExpression metadata(QStringLiteral("^\\s*// LINCUPL_(PRELOAD|REGISTER) (\\S+) (.+?)\\s*$"),
+    const QRegularExpression metadata(QStringLiteral("^\\s*// FUSECRAFT_(PRELOAD|REGISTER) (\\S+) (.+?)\\s*$"),
                                       QRegularExpression::MultilineOption);
     auto mappings = metadata.globalMatch(text);
     QSet<QString> preloadNames;
@@ -107,7 +107,7 @@ bool parseTimingNetlist(const QString &text, TimingNetlist *result, QString *err
 }
 
 QString addLc4kPreload(const QString &netlist) {
-    if (netlist.contains(QStringLiteral("LINCUPL_PRELOAD")) || netlist.contains(QStringLiteral("lincupl$preload")))
+    if (netlist.contains(QStringLiteral("FUSECRAFT_PRELOAD")) || netlist.contains(QStringLiteral("fusecraft$preload")))
         return netlist;
     // A parameter list may hold one level of parentheses, as in .INIT(1'b0).
     static const QString parameters = QStringLiteral("\\s*(#\\s*\\((?:[^()]|\\([^()]*\\))*\\))?\\s*");
@@ -145,35 +145,35 @@ QString addLc4kPreload(const QString &netlist) {
     // While preload vectors last, the state of every register and latch is
     // forced to a value of its own: clocks, gates and the pins the test
     // bench releases change nothing, and no timing check sees the changes.
-    const QString hold = QStringLiteral("lincupl$hold$");
+    const QString hold = QStringLiteral("fusecraft$hold$");
     QStringList lines{QStringLiteral("    // Added by FuseCraft for preload (P) test vectors: the registers and"),
                       QStringLiteral("    // latches that drive pins, whose state a preload sets.")};
     for (auto it = pins.cbegin(); it != pins.cend(); ++it)
-        lines << QStringLiteral("    // LINCUPL_PRELOAD %1 %2").arg(it.key()).arg(it.value().second)
-              << QStringLiteral("    // LINCUPL_REGISTER %1 %2").arg(it.value().first, it.value().second);
+        lines << QStringLiteral("    // FUSECRAFT_PRELOAD %1 %2").arg(it.key()).arg(it.value().second)
+              << QStringLiteral("    // FUSECRAFT_REGISTER %1 %2").arg(it.value().first, it.value().second);
     for (const Cell &cell : cells) lines << QStringLiteral("    reg %1%2;").arg(hold, cell.instance);
-    lines << QStringLiteral("    task lincupl$preload_begin; begin");
+    lines << QStringLiteral("    task fusecraft$preload_begin; begin");
     for (const Cell &cell : cells)
         lines << QStringLiteral("        %1%2 = %2.s; force %2.s = %1%2;").arg(hold, cell.instance);
-    lines << QStringLiteral("`ifdef LINCUPL_TIMING_CHECKS");
+    lines << QStringLiteral("`ifdef FUSECRAFT_TIMING_CHECKS");
     for (const Cell &cell : cells)
         if (cell.checked) lines << QStringLiteral("        force %1.checked.timing_checks.quiet = 1'b0;").arg(cell.instance);
     lines << QStringLiteral("`endif")
           << QStringLiteral("    end endtask")
-          << QStringLiteral("    task lincupl$preload; input integer pin; input value; begin")
+          << QStringLiteral("    task fusecraft$preload; input integer pin; input value; begin")
           << QStringLiteral("        case (pin)");
     for (auto it = pins.cbegin(); it != pins.cend(); ++it)
         lines << QStringLiteral("        %1: %2%3 = value;").arg(it.key()).arg(hold, it.value().first);
-    lines << QStringLiteral("        default: $display(\"LINCUPL_PRELOAD_ERROR invalid pin %0d\", pin);")
+    lines << QStringLiteral("        default: $display(\"FUSECRAFT_PRELOAD_ERROR invalid pin %0d\", pin);")
           << QStringLiteral("        endcase")
           << QStringLiteral("    end endtask")
-          << QStringLiteral("    task lincupl$preload_end; begin");
+          << QStringLiteral("    task fusecraft$preload_end; begin");
     // A register keeps the forced state; the clock level at the end of the
     // preload is not an edge.
     for (const Cell &cell : cells)
         lines << (cell.clocked ? QStringLiteral("        release %1.s; %1.c0 = %1.clk;")
                                : QStringLiteral("        release %1.s;")).arg(cell.instance);
-    lines << QStringLiteral("`ifdef LINCUPL_TIMING_CHECKS");
+    lines << QStringLiteral("`ifdef FUSECRAFT_TIMING_CHECKS");
     for (const Cell &cell : cells)
         if (cell.checked) lines << QStringLiteral("        release %1.checked.timing_checks.quiet;").arg(cell.instance);
     lines << QStringLiteral("`endif")
@@ -232,13 +232,13 @@ bool makeTimingStimulus(const SimDocument &document, const TimingNetlist &netlis
         if (ok && mappedPins.contains(number)) preloadPins.insert(pin.key(), number);
     }
 
-    QString prefix = QStringLiteral("__lincupl_");
+    QString prefix = QStringLiteral("__fusecraft_");
     while (std::any_of(netlist.ports.cbegin(), netlist.ports.cend(), [&](const TimingPort &port) { return port.name.startsWith(prefix); }))
         prefix.prepend(QLatin1Char('_'));
     if (quint64(document.vectors.size()) * quint64(netlist.ports.size()) * quint64(prefix.size() + 80) * 3 > 64 * 1024 * 1024)
         return failed(errorOut, QStringLiteral("The generated timing stimulus would exceed 64 MiB."));
     const QString instance = prefix + QStringLiteral("dut");
-    QStringList lines{QStringLiteral("`timescale 1ps/1ps"), QStringLiteral("module lincupl_tb;")};
+    QStringList lines{QStringLiteral("`timescale 1ps/1ps"), QStringLiteral("module fusecraft_tb;")};
     QStringList connections;
     for (int i = 0; i < netlist.ports.size(); ++i) {
         const auto &port = netlist.ports[i];
@@ -264,7 +264,7 @@ bool makeTimingStimulus(const SimDocument &document, const TimingNetlist &netlis
         if (preload) {
             if (netlist.preload.isEmpty())
                 return failed(errorOut, QStringLiteral("Vector %1 requests preload, but the fitted netlist has no register preload mappings.").arg(row + 1));
-            if (!preloading) lines.append(QStringLiteral("        %1.lincupl$preload_begin();").arg(instance));
+            if (!preloading) lines.append(QStringLiteral("        %1.fusecraft$preload_begin();").arg(instance));
             preloading = true;
             QMap<int, QChar> loads;
             for (auto signal = inverted.cbegin(); signal != inverted.cend(); ++signal) {
@@ -284,7 +284,7 @@ bool makeTimingStimulus(const SimDocument &document, const TimingNetlist &netlis
             }
             lines.append(QStringLiteral("        // Preload vector %1").arg(row + 1));
             for (auto load = loads.cbegin(); load != loads.cend(); ++load)
-                lines.append(QStringLiteral("        %1.lincupl$preload(%2, 1'b%3);").arg(instance).arg(load.key()).arg(load.value().toLower()));
+                lines.append(QStringLiteral("        %1.fusecraft$preload(%2, 1'b%3);").arg(instance).arg(load.key()).arg(load.value().toLower()));
             for (int i = 0; i < netlist.ports.size(); ++i) {
                 const auto &port = netlist.ports[i];
                 if (port.direction == TimingPort::Direction::Output) continue;
@@ -298,7 +298,7 @@ bool makeTimingStimulus(const SimDocument &document, const TimingNetlist &netlis
             continue;
         }
         if (preloading) {
-            lines.append(QStringLiteral("        %1.lincupl$preload_end();").arg(instance));
+            lines.append(QStringLiteral("        %1.fusecraft$preload_end();").arg(instance));
             preloading = false;
         }
         for (auto signal = inverted.cbegin(); signal != inverted.cend(); ++signal) {
@@ -337,7 +337,7 @@ bool makeTimingStimulus(const SimDocument &document, const TimingNetlist &netlis
         if (lines.size() > 2000000)
             return failed(errorOut, QStringLiteral("The generated timing stimulus exceeds two million statements."));
     }
-    lines.append(QStringLiteral("        $display(\"LINCUPL_TIMING_COMPLETE\");"));
+    lines.append(QStringLiteral("        $display(\"FUSECRAFT_TIMING_COMPLETE\");"));
     lines.append(QStringLiteral("        $finish;"));
     lines.append(QStringLiteral("    end\nendmodule\n"));
     TimingStimulus generated;

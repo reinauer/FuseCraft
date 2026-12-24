@@ -54,7 +54,7 @@ export function parseTimingNetlist(text: string): TimingNetlist {
     throw new Error('The fitted port declarations differ from the module interface');
   const preload: TimingNetlist['preload'] = [];
   const mappedNames = new Set<string>();
-  for (const match of text.matchAll(/^\s*\/\/ LINCUPL_PRELOAD (\d+) (.+?)\s*$/gm)) {
+  for (const match of text.matchAll(/^\s*\/\/ FUSECRAFT_PRELOAD (\d+) (.+?)\s*$/gm)) {
     const key = Number(match[1]),
       name = nameOf(match[2]);
     if (
@@ -69,7 +69,7 @@ export function parseTimingNetlist(text: string): TimingNetlist {
     preload.push({ key, name });
   }
   const registers: TimingNetlist['registers'] = [];
-  for (const match of text.matchAll(/^\s*\/\/ LINCUPL_REGISTER (\S+) (.+?)\s*$/gm)) {
+  for (const match of text.matchAll(/^\s*\/\/ FUSECRAFT_REGISTER (\S+) (.+?)\s*$/gm)) {
     const name = nameOf(match[2]);
     if (!/^(?:MC\d+|FB\d+_\d+|[A-Z]\d+)\$(?:reg|latch)$/.test(match[1]) || !validName(name))
       throw new Error('Invalid register mapping');
@@ -79,13 +79,13 @@ export function parseTimingNetlist(text: string): TimingNetlist {
 }
 /**
  * The ispMACH 4000 netlists of machfitr have no preload metadata.  This adds
- * it, with the lincupl$preload tasks, for each register or latch whose output
+ * it, with the fusecraft$preload tasks, for each register or latch whose output
  * drives a numbered pin directly: a preload sets its state, as the other
  * fitters' cells do.  Other netlists, and netlists that already have it, are
  * returned unchanged.  (src/gui/common/timing_stimulus.cpp does the same.)
  */
 export function addLc4kPreload(netlist: string): string {
-  if (netlist.includes('LINCUPL_PRELOAD') || netlist.includes('lincupl$preload')) return netlist;
+  if (netlist.includes('FUSECRAFT_PRELOAD') || netlist.includes('fusecraft$preload')) return netlist;
   // A parameter list may hold one level of parentheses, as in .INIT(1'b0).
   const parameters = String.raw`\s*(#\s*\((?:[^()]|\([^()]*\))*\))?\s*`;
   const plain = '[A-Za-z_][A-Za-z0-9_$]*';
@@ -121,7 +121,7 @@ export function addLc4kPreload(netlist: string): string {
   // While preload vectors last, the state of every register and latch is
   // forced to a value of its own: clocks, gates and the pins the test bench
   // releases change nothing, and no timing check sees the changes.
-  const hold = 'lincupl$hold$';
+  const hold = 'fusecraft$hold$';
   const sorted = [...pins].sort(([a], [b]) => a - b);
   const storage = [...cells];
   const checked = storage.filter(([, cell]) => cell.checked).map(([instance]) => instance);
@@ -129,26 +129,26 @@ export function addLc4kPreload(netlist: string): string {
     '    // Added by FuseCraft for preload (P) test vectors: the registers and',
     '    // latches that drive pins, whose state a preload sets.',
     ...sorted.flatMap(([pin, { instance, port }]) => [
-      `    // LINCUPL_PRELOAD ${pin} ${port}`,
-      `    // LINCUPL_REGISTER ${instance} ${port}`,
+      `    // FUSECRAFT_PRELOAD ${pin} ${port}`,
+      `    // FUSECRAFT_REGISTER ${instance} ${port}`,
     ]),
     ...storage.map(([instance]) => `    reg ${hold}${instance};`),
-    '    task lincupl$preload_begin; begin',
+    '    task fusecraft$preload_begin; begin',
     ...storage.map(
       ([instance]) =>
         `        ${hold}${instance} = ${instance}.s; force ${instance}.s = ${hold}${instance};`,
     ),
-    '`ifdef LINCUPL_TIMING_CHECKS',
+    '`ifdef FUSECRAFT_TIMING_CHECKS',
     ...checked.map((instance) => `        force ${instance}.checked.timing_checks.quiet = 1'b0;`),
     '`endif',
     '    end endtask',
-    '    task lincupl$preload; input integer pin; input value; begin',
+    '    task fusecraft$preload; input integer pin; input value; begin',
     '        case (pin)',
     ...sorted.map(([pin, { instance }]) => `        ${pin}: ${hold}${instance} = value;`),
-    '        default: $display("LINCUPL_PRELOAD_ERROR invalid pin %0d", pin);',
+    '        default: $display("FUSECRAFT_PRELOAD_ERROR invalid pin %0d", pin);',
     '        endcase',
     '    end endtask',
-    '    task lincupl$preload_end; begin',
+    '    task fusecraft$preload_end; begin',
     // A register keeps the forced state; the clock level at the end of the
     // preload is not an edge.
     ...storage.map(([instance, cell]) =>
@@ -156,7 +156,7 @@ export function addLc4kPreload(netlist: string): string {
         ? `        release ${instance}.s; ${instance}.c0 = ${instance}.clk;`
         : `        release ${instance}.s;`,
     ),
-    '`ifdef LINCUPL_TIMING_CHECKS',
+    '`ifdef FUSECRAFT_TIMING_CHECKS',
     ...checked.map((instance) => `        release ${instance}.checked.timing_checks.quiet;`),
     '`endif',
     '    end endtask',
@@ -203,12 +203,12 @@ export function makeTimingStimulus(
       throw new Error('Input is missing from ORDER: ' + port.name);
   }
   const names = new Set(netlist.ports.map((port) => port.name.toLowerCase()));
-  let prefix = '__lincupl_';
+  let prefix = '__fusecraft_';
   while (netlist.ports.some((port) => port.name.startsWith(prefix))) prefix = '_' + prefix;
   if (document.steps * netlist.ports.length * (prefix.length + 80) * 3 > 64 * 1024 * 1024)
     throw new Error('Generated timing stimulus would exceed 64 MiB');
   const instance = prefix + 'dut';
-  const lines = ['`timescale 1ps/1ps', 'module lincupl_tb;'];
+  const lines = ['`timescale 1ps/1ps', 'module fusecraft_tb;'];
   for (const [index, port] of netlist.ports.entries()) {
     lines.push(`    wire ${identifier(port.name)};`);
     if (port.direction !== 'output')
@@ -239,7 +239,7 @@ export function makeTimingStimulus(
         throw new Error(
           `Vector ${row.step} requests preload, but this fitted netlist has no register preload mappings`,
         );
-      if (!preloading) lines.push(`        ${instance}.lincupl$preload_begin();`);
+      if (!preloading) lines.push(`        ${instance}.fusecraft$preload_begin();`);
       preloading = true;
       const loads = new Map<number, string>();
       document.columns.forEach((column, index) => {
@@ -263,7 +263,7 @@ export function makeTimingStimulus(
       if (row.repeat > 1) lines.push(`        repeat (${row.repeat}) begin`);
       lines.push(`        // Preload vector ${row.step}`);
       for (const [key, state] of loads)
-        lines.push(`        ${instance}.lincupl$preload(${key}, 1'b${state.toLowerCase()});`);
+        lines.push(`        ${instance}.fusecraft$preload(${key}, 1'b${state.toLowerCase()});`);
       for (const [index, port] of netlist.ports.entries()) {
         if (port.direction === 'output') continue;
         const key = port.name.toLowerCase(),
@@ -280,7 +280,7 @@ export function makeTimingStimulus(
       continue;
     }
     if (preloading) {
-      lines.push(`        ${instance}.lincupl$preload_end();`);
+      lines.push(`        ${instance}.fusecraft$preload_end();`);
       preloading = false;
     }
     document.columns.forEach((column, index) => {
@@ -325,7 +325,7 @@ export function makeTimingStimulus(
       throw new Error('Generated timing stimulus exceeds two million statements');
   }
   lines.push(
-    '        $display("LINCUPL_TIMING_COMPLETE");',
+    '        $display("FUSECRAFT_TIMING_COMPLETE");',
     '        $finish;',
     '    end\nendmodule\n',
   );

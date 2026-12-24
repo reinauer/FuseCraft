@@ -545,33 +545,33 @@ static void write_preload(FILE *f, const XTiming *t)
     for (int m = 0; m < t->n_slots; m++) {
         if (!t->mc[m].used || t->mc[m].comb || !t->pin_of_mc[m]) continue;
         if (t->pad_name[m])
-            fprintf(f, "    // LINCUPL_PRELOAD %d %s\n", t->pin_of_mc[m], t->pad_name[m]);
+            fprintf(f, "    // FUSECRAFT_PRELOAD %d %s\n", t->pin_of_mc[m], t->pad_name[m]);
         else
-            fprintf(f, "    // LINCUPL_PRELOAD %d pin$%s\n", t->pin_of_mc[m], pin_label(t, t->pin_of_mc[m]));
+            fprintf(f, "    // FUSECRAFT_PRELOAD %d pin$%s\n", t->pin_of_mc[m], pin_label(t, t->pin_of_mc[m]));
     }
     for (int m = 0; m < t->n_slots; m++) {
         if (!t->mc[m].used || t->mc[m].comb) continue;
         const char *name = t->mc_name[m] ? t->mc_name[m] : t->pad_name[m];
         char mc[16]; xc95_mc_name(mc, sizeof(mc), m);
-        if (name) fprintf(f, "    // LINCUPL_REGISTER %s$reg %s\n", mc, name);
+        if (name) fprintf(f, "    // FUSECRAFT_REGISTER %s$reg %s\n", mc, name);
     }
-    fprintf(f, "    task lincupl$preload_begin; begin\n");
+    fprintf(f, "    task fusecraft$preload_begin; begin\n");
     for (int m = 0; m < t->n_slots; m++) {
         if (!t->mc[m].used || t->mc[m].comb) continue;
         char mc[16]; xc95_mc_name(mc, sizeof(mc), m);
         fprintf(f, "        %s$reg.preload_begin;\n", mc);
     }
     fprintf(f, "    end endtask\n"
-               "    task lincupl$preload; input integer pin; input value; begin\n"
+               "    task fusecraft$preload; input integer pin; input value; begin\n"
                "        case (pin)\n");
     for (int m = 0; m < t->n_slots; m++) {
         if (!t->mc[m].used || t->mc[m].comb || !t->pin_of_mc[m]) continue;
         char mc[16]; xc95_mc_name(mc, sizeof(mc), m);
         fprintf(f, "        %d: %s$reg.preload(value);\n", t->pin_of_mc[m], mc);
     }
-    fprintf(f, "        default: $display(\"LINCUPL_PRELOAD_ERROR invalid pin %%0d\", pin);\n"
+    fprintf(f, "        default: $display(\"FUSECRAFT_PRELOAD_ERROR invalid pin %%0d\", pin);\n"
                "        endcase\n    end endtask\n"
-               "    task lincupl$preload_end; begin\n");
+               "    task fusecraft$preload_end; begin\n");
     for (int m = 0; m < t->n_slots; m++) {
         if (!t->mc[m].used || t->mc[m].comb) continue;
         char mc[16]; xc95_mc_name(mc, sizeof(mc), m);
@@ -607,7 +607,7 @@ int xc95_simout_write(XTiming *t, const char *base, const char *module, int with
                    "// or pin (P<n>) of each element.  Ports are pin levels.\n");
         if (with_sdf)
             fprintf(f, "// The delays are in %s.sdo (SDF 3.0), speed grade -%d.  Define\n"
-                       "// LINCUPL_SDF_ANNOTATE to have the module annotate itself from it, or\n"
+                       "// FUSECRAFT_SDF_ANNOTATE to have the module annotate itself from it, or\n"
                        "// annotate the instance from the testbench.\n", module, t->sp->grade);
         else
             fprintf(f, "// Without an SDF file the netlist simulates the logic only.\n");
@@ -642,7 +642,7 @@ int xc95_simout_write(XTiming *t, const char *base, const char *module, int with
         fprintf(f, "\n%s", c->body.s ? c->body.s : "");
         write_preload(f, t);
         if (with_sdf)
-            fprintf(f, "\n`ifdef LINCUPL_SDF_ANNOTATE\n    initial $sdf_annotate(\"%s.sdo\");\n`endif\n", module);
+            fprintf(f, "\n`ifdef FUSECRAFT_SDF_ANNOTATE\n    initial $sdf_annotate(\"%s.sdo\");\n`endif\n", module);
         fprintf(f, "endmodule\n");
         ok = fclose(f) == 0;
     }
