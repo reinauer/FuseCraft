@@ -1,6 +1,5 @@
 #include "selftest.h"
 #include "../common/project_access.h"
-#include "../common/settings_migration.h"
 #include <QProcessEnvironment>
 
 #include "../common/about_dialog.h"
@@ -761,8 +760,7 @@ bool checkVhdlProject() {
 
 // Options > Compiler Options and Simulator Options: every box gives the
 // flag that does what its label says, the defaults never program the
-// security fuse, and the settings of earlier versions are converted
-// without turning any of them into a different flag.
+// security fuse, and the options of LinCUPL are not read.
 bool checkCompilerOptions() {
     bool ok = true;
 
@@ -880,53 +878,20 @@ bool checkCompilerOptions() {
                     "Virtual device: no download flags, always -a -l -x", flags.join(QLatin1Char(' ')));
     }
 
-    // settings of earlier versions
+    // the groups "compiler" and "simulator" of LinCUPL are not read: the
+    // options start at their defaults
     {
         QSettings s;
         s.remove(QStringLiteral("compilerFlags"));
-        s.remove(QStringLiteral("compiler"));
-        const QStringList dropped = {
-            QStringLiteral("gatesFile"), QStringLiteral("docFusePlot"),
-            QStringLiteral("allDownloadFiles"), QStringLiteral("deactivateUnusedOr"),
-            QStringLiteral("warningsOff"), QStringLiteral("subtleWarningsOff")};
-        for (const QString &k : dropped) s.setValue(QStringLiteral("compiler/") + k, true);
+        s.setValue(QStringLiteral("compiler/gatesFile"), true);
         s.setValue(QStringLiteral("compiler/minimizationLevel"), 3);
-        s.setValue(QStringLiteral("compiler/demorganMode"), 1);
         s.setValue(QStringLiteral("compiler/plaFile"), true);
-        s.setValue(QStringLiteral("compiler/docTruthTable"), true);
-        s.setValue(QStringLiteral("compiler/centralFuseNums"), true);
-        s.setValue(QStringLiteral("compiler/functionFile"), true);
-        s.setValue(QStringLiteral("compiler/listingFile"), false);
-        s.setValue(QStringLiteral("compiler/waveformAfterCompile"), true);
         s.sync();
-
         CompilerOptions o;
         o.loadFromSettings();
-        const QStringList flags = o.buildFlagArgs(false);
-        const QStringList expectFlags = {QStringLiteral("-m3"), QStringLiteral("-s"), QStringLiteral("-j"),
-                                         QStringLiteral("-t"), QStringLiteral("-c"), QStringLiteral("-b"),
-                                         QStringLiteral("-a"), QStringLiteral("-x"), QStringLiteral("-f")};
-        ok &= check(!o.secureDevice && flags == expectFlags,
-                    "Old compiler settings: Gate-Level Equations never becomes Secure Device, "
-                    "boxes whose label did not match their flag are dropped",
-                    flags.join(QLatin1Char(' ')));
-
-        s.sync();
-        s.beginGroup(QStringLiteral("compiler"));
-        const bool legacyLeft = !s.childKeys().isEmpty();
-        s.endGroup();
-        CompilerOptions again;
-        again.loadFromSettings();
-        ok &= check(!legacyLeft && s.value(QStringLiteral("compilerFlags/version")).toInt() == 1 &&
-                        again.buildFlagArgs(false) == expectFlags,
-                    "Old compiler settings are removed after the conversion");
-
-        s.remove(QStringLiteral("compilerFlags"));
-        s.setValue(QStringLiteral("compiler/gatesFile"), true);
-        CompilerOptions onlyG;
-        onlyG.loadFromSettings();
-        ok &= check(onlyG.buildFlagArgs(false) == defaultFlags,
-                    "Old gatesFile=true alone gives the default flags");
+        ok &= check(!o.secureDevice && o.buildFlagArgs(false) == defaultFlags,
+                    "Settings of LinCUPL's compiler options are not read", o.buildFlagArgs(false).join(QLatin1Char(' ')));
+        s.remove(QStringLiteral("compiler"));
 
         CompilerOptions secure;
         secure.secureDevice = true;
@@ -973,17 +938,13 @@ bool checkCompilerOptions() {
         QSettings s;
         s.remove(QStringLiteral("simulatorFlags"));
         s.setValue(QStringLiteral("simulator/listingFile"), false);
-        s.setValue(QStringLiteral("simulator/waveformFile"), true);
-        s.setValue(QStringLiteral("simulator/verboseOutput"), true);
         s.setValue(QStringLiteral("simulator/usePldFilename"), true);
         SimulatorOptions o;
         o.loadFromSettings();
-        s.beginGroup(QStringLiteral("simulator"));
-        const bool legacyLeft = !s.childKeys().isEmpty();
-        s.endGroup();
-        ok &= check(o.buildFlagArgs(false) == QStringList({QStringLiteral("-l"), QStringLiteral("-n")}) && !legacyLeft,
-                    "Old simulator settings: listing or waveform become -l, Verbose is dropped",
+        ok &= check(o.buildFlagArgs(false) == QStringList{QStringLiteral("-l")},
+                    "Settings of LinCUPL's simulator options are not read",
                     o.buildFlagArgs(false).join(QLatin1Char(' ')));
+        s.remove(QStringLiteral("simulator"));
         s.remove(QStringLiteral("simulatorFlags"));
     }
 
@@ -1768,82 +1729,6 @@ bool checkNewProjectTemplates() {
 // simulating" open the design's waveforms in a window of the application;
 // the window's Open Design in Editor comes back to the main window.  The
 // design (sim, its .pld) has just been simulated.
-// The settings of LinCUPL are taken over once, where FuseCraft has none of
-// its own, and are left in place.  Only ever in the self-test's settings
-// directory `isolated`: nothing is written unless every store is there.
-bool checkSettingsMigration(const QString &isolated) {
-    const auto inside = [&isolated](const QSettings &settings) {
-        return QFileInfo(settings.fileName()).absoluteFilePath().startsWith(QFileInfo(isolated).absoluteFilePath());
-    };
-    QSettings old(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("LinCUPL"),
-                  QStringLiteral("SettingsMigrationTest"));
-    QSettings current(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("FuseCraft"),
-                      QStringLiteral("SettingsMigrationTest"));
-    const QSettings oldApp(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("LinCUPL"),
-                           QStringLiteral("LinCUPL"));
-    const QSettings oldAppearance(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("LinCUPL"),
-                                  QStringLiteral("Appearance"));
-    const QSettings app;
-    if (!check(QSettings::defaultFormat() == QSettings::IniFormat && inside(old) && inside(current) &&
-                   inside(oldApp) && inside(oldAppearance) && inside(app),
-               "The settings of the migration test are isolated",
-               old.fileName() + QLatin1Char(' ') + oldApp.fileName() + QLatin1Char(' ') + app.fileName()))
-        return false;
-
-    bool ok = true;
-    const QByteArray bookmark("\x00\x01" "bookmark" "\xff", 11);
-    old.setValue(QStringLiteral("recentProjects"), QStringList{QStringLiteral("/a/b.pld"), QStringLiteral("/c.pld")});
-    old.setValue(QStringLiteral("paths/deviceLibrary"), QStringLiteral("default"));
-    old.setValue(QStringLiteral("projectAccess/bookmark"), bookmark);
-    old.setValue(QStringLiteral("fonts/editor"), QStringLiteral("Menlo,13"));
-    old.sync();
-    current.setValue(QStringLiteral("fonts/editor"), QStringLiteral("Courier,11"));
-    const int copied = SettingsMigration::importLinCuplSettings(old, current);
-    ok &= check(copied == 3 &&
-                    current.value(QStringLiteral("recentProjects")).toStringList() ==
-                        QStringList({QStringLiteral("/a/b.pld"), QStringLiteral("/c.pld")}) &&
-                    current.value(QStringLiteral("paths/deviceLibrary")).toString() == QStringLiteral("default") &&
-                    current.value(QStringLiteral("projectAccess/bookmark")).toByteArray() == bookmark &&
-                    current.value(QStringLiteral("fonts/editor")).toString() == QStringLiteral("Courier,11"),
-                "LinCUPL settings are taken over where FuseCraft has none of its own", QString::number(copied));
-    old.setValue(QStringLiteral("project/reopenLast"), false);
-    old.sync();
-    ok &= check(SettingsMigration::importLinCuplSettings(old, current) == 0 &&
-                    !current.contains(QStringLiteral("project/reopenLast")) &&
-                    old.value(QStringLiteral("fonts/editor")).toString() == QStringLiteral("Menlo,13") &&
-                    old.value(QStringLiteral("projectAccess/bookmark")).toByteArray() == bookmark,
-                "LinCUPL settings are taken over only once and are never changed or removed");
-
-    // The stores of the application and its appearance, as at startup
-    {
-        QSettings oldStore(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("LinCUPL"),
-                           QStringLiteral("LinCUPL"));
-        QSettings oldLook(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("LinCUPL"),
-                          QStringLiteral("Appearance"));
-        oldStore.setValue(QStringLiteral("selfTestMigration/value"), 7);
-        oldLook.setValue(QStringLiteral("selfTestMigration/mode"), QStringLiteral("dark"));
-        oldStore.sync();
-        oldLook.sync();
-    }
-    const QString profile = qEnvironmentVariable("FUSECRAFT_SETTINGS_PROFILE");
-    if (profile.isEmpty()) {
-        SettingsMigration::importLinCuplSettings();
-        QSettings look(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("FuseCraft"),
-                       QStringLiteral("Appearance"));
-        QSettings mine;
-        ok &= check(inside(look) && mine.value(QStringLiteral("selfTestMigration/value")).toInt() == 7 &&
-                        look.value(QStringLiteral("selfTestMigration/mode")).toString() == QStringLiteral("dark"),
-                    "The settings and appearance of LinCUPL are taken over at startup", look.fileName());
-        mine.remove(QStringLiteral("selfTestMigration"));
-        mine.remove(QStringLiteral("migration"));
-        look.remove(QStringLiteral("selfTestMigration"));
-        look.remove(QStringLiteral("migration"));
-    }
-    old.clear();
-    current.clear();
-    return ok;
-}
-
 bool checkWaveformEditor(MainWindow &win, const QString &sim, const QString &pld) {
     bool ok = true;
     const auto flushDeletes = [] {
@@ -1965,7 +1850,6 @@ int run() {
         allOk &= check(probe.fileName().startsWith(settingsDir.path()),
                        "QSettings isolated to temporary directory", probe.fileName());
     }
-    allOk &= checkSettingsMigration(settingsDir.path());
 
     // Live tool runs catch broken sibling-binary discovery.
     // Set FUSECRAFT_SELFTEST_ALLOW_MISSING_TOOLS=1 to permit a GUI-only standalone build.
@@ -2040,20 +1924,6 @@ int run() {
         if (qEnvironmentVariable("LIBCUPL").isEmpty()) {
             allOk &= check(QFileInfo(ToolPaths::activeDeviceLibrary()).fileName() == QStringLiteral("fusecraft.dl"),
                            "fusecraft.dl is the default library", ToolPaths::activeDeviceLibrary());
-            // A library path that an earlier version stored into the disk
-            // image becomes "default" (tests/library_setting_test.cpp
-            // covers the rules); the bundled library is used.
-            QSettings s;
-            const QVariant before = s.value(QStringLiteral("paths/deviceLibrary"));
-            s.setValue(QStringLiteral("paths/deviceLibrary"),
-                       QStringLiteral("/Volumes/LinCUPL/LinCUPL.app/Contents/Resources/share/lincupl/lincupl.dl"));
-            const QString active = ToolPaths::activeDeviceLibrary();
-            allOk &= check(QFileInfo(active).fileName() == QStringLiteral("fusecraft.dl") &&
-                               s.value(QStringLiteral("paths/deviceLibrary")).toString() == QStringLiteral("default") &&
-                               ToolPaths::missingDeviceLibrary().isEmpty(),
-                           "A disk-image library setting is migrated to the default library", active);
-            if (before.isValid()) s.setValue(QStringLiteral("paths/deviceLibrary"), before);
-            else s.remove(QStringLiteral("paths/deviceLibrary"));
         }
     }
 

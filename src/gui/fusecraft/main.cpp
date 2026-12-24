@@ -2,13 +2,11 @@
 #include "software_update.h"
 #include "mainwindow.h"
 #include "selftest.h"
-#include "../waveform/WaveformWindow.h"
 #include "../common/app_icon.h"
 #include "../common/desktop_theme.h"
 #include "../common/qt_macos_accessibility.h"
 #include "../common/file_open.h"
 #include "../common/project_access.h"
-#include "../common/settings_migration.h"
 #include <QScopeGuard>
 
 #include <QApplication>
@@ -25,7 +23,7 @@ int main(int argc, char *argv[]) {
     QApplication app(argc, argv);
     FileOpenHandler fileOpen(&app);
     installMacAccessibilityWorkaround();
-    // The settings live under FuseCraft; LinCUPL's are taken over below.
+    // The settings live under FuseCraft.
     QApplication::setOrganizationName(QStringLiteral("FuseCraft"));
     QApplication::setApplicationName(QStringLiteral("FuseCraft"));
     QApplication::setApplicationVersion(QStringLiteral(FUSECRAFT_VERSION));
@@ -77,15 +75,6 @@ int main(int argc, char *argv[]) {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, selfTestSettings.path());
     }
-    bool sandboxTest = false;
-#ifdef FUSECRAFT_APP_STORE
-    sandboxTest = parser.isSet(workflowOpt) || parser.isSet(restoreOpt) ||
-                  parser.isSet(fileWorkflowOpt) || parser.isSet(fileRestoreOpt);
-#endif
-    // FuseCraft was LinCUPL up to 2.1: take over its settings once, before
-    // anything reads them.  Not for the tests, which have settings of their own.
-    if (!parser.isSet(selfTestOpt) && !sandboxTest)
-        SettingsMigration::importLinCuplSettings();
 #ifdef FUSECRAFT_APP_STORE
     if (parser.isSet(workflowOpt) || parser.isSet(restoreOpt))
         QApplication::setApplicationName(QStringLiteral("FuseCraft Sandbox Test"));
@@ -128,10 +117,6 @@ int main(int argc, char *argv[]) {
     if (parser.isSet(selfTestOpt)) {
         return SelfTest::run();
     }
-
-    // The waveform editor was the separate program linsim before; its
-    // settings are taken over once.
-    WaveformWindow::importLinSimSettings();
 
     MainWindow window;
     window.show();

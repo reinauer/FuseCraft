@@ -20,7 +20,6 @@ class QListWidget;
 class QMenu;
 class QPlainTextEdit;
 class QScreen;
-class QSettings;
 class QSplitter;
 class QStackedWidget;
 class QTabWidget;
@@ -45,13 +44,6 @@ public:
     };
     static void setHooks(const Hooks &hooks);
 
-    // Copies the settings of the former program linsim into the
-    // application's settings, once, where the application has none of its
-    // own; the old settings are left as they are.  Returns how many values
-    // were copied.
-    static int importLinSimSettings();
-    // The same from the given settings (the self-test's own).
-    static int importLinSimSettings(QSettings &old);
     // The window that shows path (its .si/.wo document, or its .vcd
     // recording), or nullptr.
     static WaveformWindow *windowFor(const QString &path);

@@ -30,19 +30,6 @@ QString runningBundle(const QString &applicationDir) {
     return match.hasMatch() ? match.captured(1) : QString();
 }
 
-// A library named lincupl.dl is LinCUPL's build of the library that comes
-// with FuseCraft, which FuseCraft 3.0 renamed fusecraft.dl and no longer
-// uses: the fusecraft.dl beside it if there is one, else the default
-// marker.  Empty for any other library.
-QString replacementForLinCuplLibrary(const QString &path) {
-    const QFileInfo info(cleaned(path));
-    if (info.fileName().compare(QStringLiteral("lincupl.dl"), Qt::CaseInsensitive) != 0) {
-        return QString();
-    }
-    const QString renamed = QDir(info.path()).filePath(QStringLiteral("fusecraft.dl"));
-    return QFileInfo(renamed).isFile() ? QFileInfo(renamed).absoluteFilePath() : defaultValue();
-}
-
 } // namespace
 
 QString defaultValue() {
@@ -59,29 +46,24 @@ bool isInInstallation(const QString &path, const QString &applicationDir) {
     if (p.isEmpty() || p == QStringLiteral(".")) {
         return false;
     }
-    // A disk image of FuseCraft, mounted as /Volumes/FuseCraft, "FuseCraft 1", ...,
-    // or of LinCUPL before the rename
-    static const QRegularExpression volume(QStringLiteral("^/Volumes/(FuseCraft|LinCUPL)[^/]*/"),
+    // A disk image of FuseCraft, mounted as /Volumes/FuseCraft, "FuseCraft 1", ...
+    static const QRegularExpression volume(QStringLiteral("^/Volumes/FuseCraft[^/]*/"),
                                            QRegularExpression::CaseInsensitiveOption);
     if (volume.match(p).hasMatch()) {
         return true;
     }
-    // A FuseCraft (or LinCUPL) application bundle wherever it is, also renamed
+    // A FuseCraft application bundle wherever it is, also renamed
     static const QRegularExpression bundle(
-        QStringLiteral("(^|/)[^/]*(fusecraft|lincupl)[^/]*\\.app/Contents/|"
-                       "\\.app/Contents/Resources/share/(fusecraft|lincupl)/"),
+        QStringLiteral("(^|/)[^/]*fusecraft[^/]*\\.app/Contents/|"
+                       "\\.app/Contents/Resources/share/fusecraft/"),
         QRegularExpression::CaseInsensitiveOption);
     if (bundle.match(p).hasMatch() || startsWithDirectory(p, runningBundle(applicationDir))) {
         return true;
     }
-    // The library of an installation prefix or a build tree, also the one a
-    // LinCUPL installation stored under its LinCUPL name (a stored path to
-    // it becomes the default marker)
+    // The library of an installation prefix or a build tree
     const QFileInfo info(p);
-    return (info.fileName().compare(QStringLiteral("fusecraft.dl"), Qt::CaseInsensitive) == 0 ||
-            info.fileName().compare(QStringLiteral("lincupl.dl"), Qt::CaseInsensitive) == 0) &&
-           (info.path().endsWith(QStringLiteral("/share/fusecraft"), Qt::CaseInsensitive) ||
-            info.path().endsWith(QStringLiteral("/share/lincupl"), Qt::CaseInsensitive));
+    return info.fileName().compare(QStringLiteral("fusecraft.dl"), Qt::CaseInsensitive) == 0 &&
+           info.path().endsWith(QStringLiteral("/share/fusecraft"), Qt::CaseInsensitive);
 }
 
 QString forStorage(const QString &chosen, const QString &applicationDir) {
@@ -92,25 +74,7 @@ QString forStorage(const QString &chosen, const QString &applicationDir) {
     if (value == defaultValue() || isInInstallation(QFileInfo(value).absoluteFilePath(), applicationDir)) {
         return defaultValue();
     }
-    const QString replacement = replacementForLinCuplLibrary(QFileInfo(value).absoluteFilePath());
-    if (!replacement.isEmpty()) {
-        return replacement;
-    }
     return QFileInfo(value).absoluteFilePath();
-}
-
-QString migrate(const QString &stored, const QString &applicationDir) {
-    const QString value = stored.trimmed();
-    if (isDefault(value)) {
-        return value;
-    }
-    if (isInInstallation(value, applicationDir)) {
-        return defaultValue();
-    }
-    // A copy of the library under its LinCUPL name, lincupl.dl, is never
-    // used, whether or not it is still there
-    const QString replacement = replacementForLinCuplLibrary(value);
-    return replacement.isEmpty() ? value : replacement;
 }
 
 } // namespace LibrarySetting

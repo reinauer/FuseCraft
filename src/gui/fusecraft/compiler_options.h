@@ -65,10 +65,6 @@ struct CompilerOptions {
 
     void loadFromSettings();
     void saveToSettings() const;
-    // Converts the options of earlier LinCUPL versions (group "compiler"),
-    // keeping only those whose check box asked for what its flag does, and
-    // removes them.  Called by loadFromSettings.
-    static void migrateLegacySettings(QSettings &s);
     QStringList buildFlagArgs(bool deviceIndependent = false) const;
 };
 
@@ -82,7 +78,6 @@ struct SimulatorOptions {
 
     void loadFromSettings();
     void saveToSettings() const;
-    static void migrateLegacySettings(QSettings &s);
     QStringList buildFlagArgs(bool deviceIndependent = false) const;
 };
 

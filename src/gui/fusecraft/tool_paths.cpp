@@ -90,13 +90,8 @@ const QString kDeviceLibraryKey = QStringLiteral("paths/deviceLibrary");
 } // namespace
 
 QString storedDeviceLibrary() {
-    QSettings settings;
-    const QString stored = settings.value(kDeviceLibraryKey).toString().trimmed();
-    const QString migrated = LibrarySetting::migrate(stored, applicationDir());
-    if (migrated != stored) {
-        settings.setValue(kDeviceLibraryKey, migrated);
-    }
-    return LibrarySetting::isDefault(migrated) ? QString() : migrated;
+    const QString stored = QSettings().value(kDeviceLibraryKey).toString().trimmed();
+    return LibrarySetting::isDefault(stored) ? QString() : stored;
 }
 
 QString missingDeviceLibrary() {

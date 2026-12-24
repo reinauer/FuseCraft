@@ -120,48 +120,6 @@ int runWaveformSelfTest() {
                  probe.fileName());
     }
 
-    // The settings of the former program linsim are taken over once, where
-    // the application has none of its own, and are left in place.
-    {
-        // In the self-test's settings directory, never in the user's.
-        QSettings old(QSettings::IniFormat, QSettings::UserScope,
-                      QStringLiteral("LinCUPL"), QStringLiteral("linsim"));
-        st.check(QFileInfo(old.fileName()).absoluteFilePath().startsWith(QFileInfo(settingsDir).absoluteFilePath()),
-                 QStringLiteral("The old LinSim settings of the self-test are isolated too"), old.fileName());
-        if (!QFileInfo(old.fileName()).absoluteFilePath().startsWith(QFileInfo(settingsDir).absoluteFilePath()))
-            return 1;
-        old.setValue(QStringLiteral("View/cellWidth"), 52);
-        old.setValue(QStringLiteral("View/showGrid"), false);
-        old.setValue(QStringLiteral("Simulator/appendJedec"), true);
-        old.setValue(QStringLiteral("Print/colors"), false);
-        old.setValue(QStringLiteral("timing/vectorPeriodNs"), 250.0);
-        old.setValue(QStringLiteral("Unrelated/key"), 1);
-        old.sync();
-        QSettings merged;
-        merged.setValue(QStringLiteral("waveformEditor/View/showGrid"), true);
-        const int copied = WaveformWindow::importLinSimSettings(old);
-        merged.sync();
-        st.check(copied == 4 && merged.value(QStringLiteral("waveformEditor/View/cellWidth")).toInt() == 52 &&
-                     merged.value(QStringLiteral("waveformEditor/View/showGrid")).toBool() &&
-                     merged.value(QStringLiteral("waveformEditor/Simulator/appendJedec")).toBool() &&
-                     !merged.value(QStringLiteral("waveformEditor/Print/colors")).toBool() &&
-                     merged.value(QStringLiteral("timing/vectorPeriodNs")).toDouble() == 250.0 &&
-                     !merged.contains(QStringLiteral("Unrelated/key")) &&
-                     !merged.contains(QStringLiteral("waveformEditor/Unrelated/key")),
-                 QStringLiteral("LinSim settings are taken over where the application has none of its own"),
-                 QString::number(copied));
-        old.setValue(QStringLiteral("View/rowHeight"), 61);
-        old.sync();
-        st.check(WaveformWindow::importLinSimSettings(old) == 0 &&
-                     !merged.contains(QStringLiteral("waveformEditor/View/rowHeight")) &&
-                     old.value(QStringLiteral("View/cellWidth")).toInt() == 52 &&
-                     old.contains(QStringLiteral("Unrelated/key")),
-                 QStringLiteral("LinSim settings are taken over only once and are never removed"));
-        old.clear();
-        merged.remove(QStringLiteral("waveformEditor"));
-        merged.remove(QStringLiteral("timing"));
-    }
-
     // 0. Discover sibling CLI tools & device libraries (hard-required, never silently skipped)
     const QString cuplBin = WaveformWindow::findCliBinary(QStringLiteral("cupl"));
     const QString csimBin = WaveformWindow::findCliBinary(QStringLiteral("csim"));
