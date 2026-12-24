@@ -54,8 +54,8 @@ add_custom_target(icarus_wasm_stage
         "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/atf150x_cells.v"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${LINCUPL_XC95FIT_CELLS}"
         "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/xc95xl_cells.v"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${LINCUPL_TIMING_CHECKS}"
-        "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/lincupl_timing_checks.v"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${FUSECRAFT_TIMING_CHECKS}"
+        "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/fusecraft_timing_checks.v"
     ${_lc4k_cell_copy}
     DEPENDS icarus_wasm
     VERBATIM)
@@ -65,7 +65,7 @@ install(FILES ${_icarus_files}
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/Icarus-source-manifest.json"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/atf150x_cells.v"
     "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/xc95xl_cells.v"
-    "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/lincupl_timing_checks.v"
+    "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/fusecraft_timing_checks.v"
     ${_lc4k_cell_install}
     "${CMAKE_SOURCE_DIR}/src/webcupl/wasm/timing.mjs"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/wasm")

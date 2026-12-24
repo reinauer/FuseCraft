@@ -309,6 +309,11 @@ FuseCraft 3.0 is the release after LinCUPL 2.1. What changed:
   place.
 - Release files are called `fusecraft-v<version>-*`. Projects saved in the
   browser by WebCUPL stay where they are in FuseCraft Web.
+- The Verilog netlists of the fitters take the macros `FUSECRAFT_SDF_ANNOTATE`
+  and `FUSECRAFT_TIMING_CHECKS` (`LINCUPL_*` before); a timing check prints
+  `FUSECRAFT_TIMING_VIOLATION`, and the preload tasks are `fusecraft$preload_begin`,
+  `fusecraft$preload` and `fusecraft$preload_end`. The shared checks are in
+  `share/fusecraft/verilog/fusecraft_timing_checks.v`.
 
 ## Development
 

@@ -40,7 +40,7 @@ endmodule
     args = [sys.argv[1], "-g2012", "-I", str(ROOT / "src/shared"),
             "-s", "tb", "-o", "model.vvp"]
     if checks:
-        args.append("-DLINCUPL_TIMING_CHECKS")
+        args.append("-DFUSECRAFT_TIMING_CHECKS")
     args += ["tb.v", *(str(p) for p in CELLS)]
     result = subprocess.run(args, cwd=work, text=True, capture_output=True)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -50,7 +50,7 @@ endmodule
     assert "BAD_STATE" not in result.stdout, result.stdout
     got = []
     for line in result.stdout.splitlines():
-        if not line.startswith("LINCUPL_TIMING_VIOLATION\t"):
+        if not line.startswith("FUSECRAFT_TIMING_VIOLATION\t"):
             continue
         _, stamp, instance, kind, signal, required, observed = line.split("\t")
         assert instance == "tb.dut.checked.timing_checks", instance

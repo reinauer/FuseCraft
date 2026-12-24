@@ -56,13 +56,13 @@ q.d = a; q.ck = clk;
       const output = await page.locator(".output-pane pre").innerText();
       if (
         !output.includes("› xc95fit") ||
-        !output.includes("LINCUPL_TIMING_COMPLETE")
+        !output.includes("FUSECRAFT_TIMING_COMPLETE")
       )
         throw new Error("XC9500XL timing flow did not complete");
       return output;
     }
     const normal = await run("ORDER: clk,a,q;\nVECTORS:\n00*\nC1*\nC0*\n", 100);
-    if (normal.includes("LINCUPL_TIMING_VIOLATION"))
+    if (normal.includes("FUSECRAFT_TIMING_VIOLATION"))
       throw new Error("Slow test vectors unexpectedly violated timing");
     await page.getByRole("tab", { name: /^Timing/ }).click();
     await page
@@ -73,14 +73,14 @@ q.d = a; q.ck = clk;
       "ORDER: clk,!a,!q;\nVECTORS:\nP01\nP0N\n01*\n",
       100,
     );
-    if (preload.includes("LINCUPL_TIMING_VIOLATION"))
+    if (preload.includes("FUSECRAFT_TIMING_VIOLATION"))
       throw new Error("Suppressed preload activity produced violations");
     await page.getByRole("tab", { name: /^Waveforms/ }).click();
     await page.getByLabel("Cursor A tick", { exact: true }).fill("150000");
     await page.getByLabel("Filter VCD signals", { exact: true }).fill("dut.q");
     const raw = await page
       .locator(".timed-signal")
-      .filter({ hasText: "__lincupl_dut.q" })
+      .filter({ hasText: "__fusecraft_dut.q" })
       .innerText();
     if (!raw.trim().endsWith("1"))
       throw new Error(
@@ -90,7 +90,7 @@ q.d = a; q.ck = clk;
       "ORDER: clk,a,q;\nVECTORS:\n00*\nC1*\nC0*\nC1*\nC0*\n",
       8,
     );
-    if (!violating.includes("LINCUPL_TIMING_VIOLATION"))
+    if (!violating.includes("FUSECRAFT_TIMING_VIOLATION"))
       throw new Error("Fast test vectors did not report timing violations");
     if (
       !(await page.locator(".job-summary").innerText()).includes(

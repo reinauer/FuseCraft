@@ -146,8 +146,8 @@ export async function runVerilog(job, dependencies = {}) {
   if (preprocessed.status) return { ...preprocessed, files };
   // Keep project filenames out of Yosys's command tokenizer. The EDIF is
   // published under the original design name only after synthesis returns.
-  const input = temporaryPath(files, "__lincupl_rtl.v");
-  const output = temporaryPath(files, "__lincupl_rtl.edf");
+  const input = temporaryPath(files, "__fusecraft_rtl.v");
+  const output = temporaryPath(files, "__fusecraft_rtl.edf");
   const script = synthesisScript(project, input, output);
   const stdout = [...preprocessed.stdout],
     stderr = [...preprocessed.stderr];

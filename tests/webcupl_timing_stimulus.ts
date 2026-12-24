@@ -20,11 +20,11 @@ test("stimulus uses physical levels, quarter-period clocks and released inouts",
     "gate.timing.vcd",
   );
   assert.equal(result.durationPs, 200000n);
-  assert.ok(result.verilog.includes("__lincupl_drive_0 = 1'b1;"));
-  assert.ok(result.verilog.includes("__lincupl_drive_2 = 1'bz;"));
+  assert.ok(result.verilog.includes("__fusecraft_drive_0 = 1'b1;"));
+  assert.ok(result.verilog.includes("__fusecraft_drive_2 = 1'bz;"));
   assert.ok(result.verilog.includes("#25000;"));
   assert.ok(result.verilog.includes("#50000;"));
-  assert.ok(result.verilog.includes("$dumpvars(0, __lincupl_dut);"));
+  assert.ok(result.verilog.includes("$dumpvars(0, __fusecraft_dut);"));
   assert.ok(!result.verilog.includes("drive_3"));
   assert.equal(result.notes.length, 2);
 });
@@ -39,8 +39,8 @@ test("FIELD member polarity XORs with ORDER polarity and repeats retain duration
     1000,
   );
   assert.equal(result.durationPs, 2000n);
-  assert.ok(result.verilog.includes("__lincupl_drive_0 = 1'b0;"));
-  assert.ok(result.verilog.includes("__lincupl_drive_1 = 1'b0;"));
+  assert.ok(result.verilog.includes("__fusecraft_drive_0 = 1'b0;"));
+  assert.ok(result.verilog.includes("__fusecraft_drive_1 = 1'b0;"));
   assert.ok(result.verilog.includes("repeat (2)"));
 });
 test("unsupported stimulus fails before execution", () => {
@@ -173,7 +173,7 @@ test("ispMACH 4000 rerun fits the PLA with the timing options cupl passes", () =
 
 test("P vectors load mapped raw Q, release register pads and suppress clocks", () => {
   const fitted = parseTimingNetlist(
-    "// LINCUPL_PRELOAD 19 q\nmodule gate(a,clk,q); input a; input clk; inout q; endmodule",
+    "// FUSECRAFT_PRELOAD 19 q\nmodule gate(a,clk,q); input a; input clk; inout q; endmodule",
   );
   const made = makeTimingStimulus(
     "ORDER: !a,clk,!q;\nVECTORS:\n0P1\n1PN\n1CL\n",
@@ -183,18 +183,18 @@ test("P vectors load mapped raw Q, release register pads and suppress clocks", (
   );
   assert.equal(made.durationPs, 3000n);
   assert.equal(
-    (made.verilog.match(/\.lincupl\$preload_begin\(\)/g) || []).length,
+    (made.verilog.match(/\.fusecraft\$preload_begin\(\)/g) || []).length,
     1,
   );
   assert.equal(
-    (made.verilog.match(/\.lincupl\$preload_end\(\)/g) || []).length,
+    (made.verilog.match(/\.fusecraft\$preload_end\(\)/g) || []).length,
     1,
   );
   const preload = made.verilog.slice(
-    made.verilog.indexOf(".lincupl$preload_begin"),
-    made.verilog.indexOf(".lincupl$preload_end"),
+    made.verilog.indexOf(".fusecraft$preload_begin"),
+    made.verilog.indexOf(".fusecraft$preload_end"),
   );
-  assert.match(preload, /lincupl\$preload\(19, 1'b1\)/);
+  assert.match(preload, /fusecraft\$preload\(19, 1'b1\)/);
   assert.match(preload, /drive_0 = 1'b0/);
   assert.match(preload, /drive_2 = 1'bz/);
   assert.match(preload, /drive_1 = 1'bz/);
@@ -204,7 +204,7 @@ test("P vectors load mapped raw Q, release register pads and suppress clocks", (
 
 test("preload releases mapped input pads and non-clock tokens", () => {
   const fitted = parseTimingNetlist(
-    "// LINCUPL_PRELOAD 4 d\nmodule gate(d,clk,q); input d; input clk; output q; endmodule",
+    "// FUSECRAFT_PRELOAD 4 d\nmodule gate(d,clk,q); input d; input clk; output q; endmodule",
   );
   const made = makeTimingStimulus(
     "ORDER: !d,clk,q;\nVECTORS:\n00L\n1PL\n01L\n",
@@ -213,16 +213,16 @@ test("preload releases mapped input pads and non-clock tokens", () => {
     1000,
   );
   const preload = made.verilog.slice(
-    made.verilog.indexOf(".lincupl$preload_begin"),
-    made.verilog.indexOf(".lincupl$preload_end"),
+    made.verilog.indexOf(".fusecraft$preload_begin"),
+    made.verilog.indexOf(".fusecraft$preload_end"),
   );
-  assert.match(preload, /lincupl\$preload\(4, 1'b1\)/);
+  assert.match(preload, /fusecraft\$preload\(4, 1'b1\)/);
   assert.match(preload, /drive_0 = 1'bz/);
   assert.match(preload, /drive_1 = 1'bz/);
 });
 test("preload accepts only emitted mappings and rejects ambiguous aliases", () => {
   const fitted = parseTimingNetlist(
-    "// LINCUPL_PRELOAD 19 q\n// LINCUPL_PRELOAD 19 q_alias\nmodule gate(a,clk,q); input a; input clk; inout q; endmodule",
+    "// FUSECRAFT_PRELOAD 19 q\n// FUSECRAFT_PRELOAD 19 q_alias\nmodule gate(a,clk,q); input a; input clk; inout q; endmodule",
   );
   assert.throws(() =>
     makeTimingStimulus("ORDER: a,clk,q,node;\nVECTORS:\n0P11\n", "", fitted),
@@ -232,7 +232,7 @@ test("preload accepts only emitted mappings and rejects ambiguous aliases", () =
   );
   assert.throws(() =>
     parseTimingNetlist(
-      "// LINCUPL_PRELOAD 19 q\n// LINCUPL_PRELOAD 20 q\nmodule gate(q); output q; endmodule",
+      "// FUSECRAFT_PRELOAD 19 q\n// FUSECRAFT_PRELOAD 20 q\nmodule gate(q); output q; endmodule",
     ),
   );
   const unknown = makeTimingStimulus(
@@ -240,12 +240,12 @@ test("preload accepts only emitted mappings and rejects ambiguous aliases", () =
     "",
     fitted,
   );
-  assert.match(unknown.verilog, /lincupl\$preload\(19, 1'bx\)/);
+  assert.match(unknown.verilog, /fusecraft\$preload\(19, 1'bx\)/);
 });
 
 test("preload task arguments are not mistaken for module ports", () => {
   const fitted = parseTimingNetlist(
-    "// LINCUPL_PRELOAD 19 q\nmodule gate(a,q); input a; output q;\n task lincupl$preload; input integer pin; input value; begin end endtask\nendmodule",
+    "// FUSECRAFT_PRELOAD 19 q\nmodule gate(a,q); input a; output q;\n task fusecraft$preload; input integer pin; input value; begin end endtask\nendmodule",
   );
   assert.deepEqual(
     fitted.ports.map((port) => port.name),
@@ -256,7 +256,7 @@ test("preload task arguments are not mistaken for module ports", () => {
 
 test("escaped keyword ports remain declarations before preload tasks", () => {
   const fitted = parseTimingNetlist(
-    "// LINCUPL_REGISTER MC2$reg task\nmodule gate(\\task ,\\function );\ninput \\task ;\noutput \\function ;\n task lincupl$preload; input integer pin; input value; begin end endtask\nendmodule",
+    "// FUSECRAFT_REGISTER MC2$reg task\nmodule gate(\\task ,\\function );\ninput \\task ;\noutput \\function ;\n task fusecraft$preload; input integer pin; input value; begin end endtask\nendmodule",
   );
   assert.deepEqual(fitted.ports, [
     { name: "task", direction: "input" },
@@ -309,8 +309,8 @@ test("ispMACH 4000 netlists gain preload tasks for the storage that drives pins"
     "Pin 43 = clk; Pin 2 = a; Pin 14 = q; Pin 15 = l; Pin 16 = y;",
     parsed,
   );
-  assert.match(result.verilog, /\.lincupl\$preload\(14, 1'b1\);/);
-  assert.match(result.verilog, /\.lincupl\$preload\(15, 1'b0\);/);
+  assert.match(result.verilog, /\.fusecraft\$preload\(14, 1'b1\);/);
+  assert.match(result.verilog, /\.fusecraft\$preload\(15, 1'b0\);/);
   // Without storage at a pin there is nothing to preload.
   assert.throws(
     () =>

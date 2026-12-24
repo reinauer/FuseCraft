@@ -137,8 +137,8 @@ export function wrapVhdlPorts(verilog, metadata) {
   });
   return new TextEncoder().encode(
     netlist +
-      `\nmodule __lincupl_vhdl_top (\n${declarations.join(",\n")}\n);\n` +
-      `${name(top)} __lincupl_vhdl_design (\n${connections.join(",\n")}\n);\nendmodule\n`,
+      `\nmodule __fusecraft_vhdl_top (\n${declarations.join(",\n")}\n);\n` +
+      `${name(top)} __fusecraft_vhdl_design (\n${connections.join(",\n")}\n);\nendmodule\n`,
   );
 }
 

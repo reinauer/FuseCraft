@@ -413,7 +413,7 @@ design (or named with its path in the installation, such as
 <pre class="shell">iverilog -gspecify -o sim counter_tb.v counter.vo atf150x_cells.v
 vvp sim</pre>
 <p>The netlist itself does not annotate unless asked: compiled with
-<tt>LINCUPL_SDF_ANNOTATE</tt> defined (<tt>-DLINCUPL_SDF_ANNOTATE</tt>) it
+<tt>FUSECRAFT_SDF_ANNOTATE</tt> defined (<tt>-DFUSECRAFT_SDF_ANNOTATE</tt>) it
 reads <tt><i>design</i>.sdo</tt> from the current directory.  A netlist
 that always annotated would fail where the SDF file is not at hand and
 would annotate twice in a testbench that does it already.  Icarus
@@ -485,9 +485,9 @@ file is written all the same:</p>
 <pre class="syntax">property lattice { fmax_target = 100; tpd_target = 7.5 };</pre>
 <p>Other names of class <tt>lattice</tt> are not passed to the fitter as
 options.  The cells of the netlist are in <tt>lc4k_cells.v</tt>, installed beside
-<tt>atf150x_cells.v</tt>; compiled with <tt>LINCUPL_SDF_ANNOTATE</tt>
+<tt>atf150x_cells.v</tt>; compiled with <tt>FUSECRAFT_SDF_ANNOTATE</tt>
 defined, the netlist annotates itself from <tt><i>design</i>.sdo</tt>:</p>
-<pre class="shell">iverilog -g2012 -gspecify -DLINCUPL_SDF_ANNOTATE -o sim design_tb.v design.vo \
+<pre class="shell">iverilog -g2012 -gspecify -DFUSECRAFT_SDF_ANNOTATE -o sim design_tb.v design.vo \
   /usr/local/share/fusecraft/verilog/lc4k_cells.v</pre>
 <p>An output with an output enable has two sources: <tt>x.io</tt> reads
 its pin, which carries what drives it from outside while the output is

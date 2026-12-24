@@ -535,12 +535,12 @@ delays along a path add up to the path delays of the report. The cells
 of the netlist are in `share/fusecraft/verilog/lc4k_cells.v`, installed
 beside `atf150x_cells.v` and `xc95xl_cells.v`; they have no delays of
 their own, so without the SDF file the netlist simulates the logic
-only. The netlist compiled with `LINCUPL_SDF_ANNOTATE` annotates itself
-from `design.sdo`; with `LINCUPL_TIMING_CHECKS` the registers and
+only. The netlist compiled with `FUSECRAFT_SDF_ANNOTATE` annotates itself
+from `design.sdo`; with `FUSECRAFT_TIMING_CHECKS` the registers and
 latches also check their setup and hold times and print each violation:
 
 ```sh
-iverilog -g2012 -gspecify -DLINCUPL_SDF_ANNOTATE -DLINCUPL_TIMING_CHECKS \
+iverilog -g2012 -gspecify -DFUSECRAFT_SDF_ANNOTATE -DFUSECRAFT_TIMING_CHECKS \
   -o sim design_tb.v design.vo /usr/local/share/fusecraft/verilog/lc4k_cells.v
 vvp sim
 ```

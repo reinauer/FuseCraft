@@ -34,7 +34,7 @@
  * GCLR$glob and GOE<n>$glob for the global drivers.  Ports and buried
  * nodes keep the design's names, escaped where Verilog needs it.
  *
- * The netlist annotates itself only when LINCUPL_SDF_ANNOTATE is defined:
+ * The netlist annotates itself only when FUSECRAFT_SDF_ANNOTATE is defined:
  * a testbench usually annotates the instance itself, and an unconditional
  * $sdf_annotate would fail wherever the .sdo file is not in the current
  * directory.
@@ -995,31 +995,31 @@ static void so_write_preload(FILE *f, const SoCtx *c)
         if (m->q == NULL || m->pin == 0) continue;
         const FitSlot *slot = place_slot_of_pin(m->pin);
         if (slot != NULL && !so_is_free(slot->signal))
-            fprintf(f, "    // LINCUPL_PRELOAD %d %s\n", m->pin, slot->signal);
+            fprintf(f, "    // FUSECRAFT_PRELOAD %d %s\n", m->pin, slot->signal);
         else
-            fprintf(f, "    // LINCUPL_PRELOAD %d pin$%d\n", m->pin, m->pin);
+            fprintf(f, "    // FUSECRAFT_PRELOAD %d pin$%d\n", m->pin, m->pin);
     }
     for (int i = 0; i < LN(g_fit_slots); i++) {
         const FitSlot *slot = g_fit_slots->items[i];
         mc = slot->macrocell;
         if (mc < 1 || mc > g_dev->n_macrocells || c->mc[mc].q == NULL) continue;
         const char *name = !so_is_free(slot->buried) ? slot->buried : slot->signal;
-        if (!so_is_free(name)) fprintf(f, "    // LINCUPL_REGISTER MC%d$reg %s\n", mc, name);
+        if (!so_is_free(name)) fprintf(f, "    // FUSECRAFT_REGISTER MC%d$reg %s\n", mc, name);
     }
-    fprintf(f, "    task lincupl$preload_begin; begin\n");
+    fprintf(f, "    task fusecraft$preload_begin; begin\n");
     for (mc = 1; mc <= g_dev->n_macrocells; mc++)
         if (c->mc[mc].q != NULL) fprintf(f, "        MC%d$reg.preload_begin;\n", mc);
     fprintf(f, "    end endtask\n"
-               "    task lincupl$preload; input integer pin; input value; begin\n"
+               "    task fusecraft$preload; input integer pin; input value; begin\n"
                "        case (pin)\n");
     for (mc = 1; mc <= g_dev->n_macrocells; mc++) {
         const SoCell *m = &c->mc[mc];
         if (m->q != NULL && m->pin != 0)
             fprintf(f, "        %d: MC%d$reg.preload(value);\n", m->pin, mc);
     }
-    fprintf(f, "        default: $display(\"LINCUPL_PRELOAD_ERROR invalid pin %%0d\", pin);\n"
+    fprintf(f, "        default: $display(\"FUSECRAFT_PRELOAD_ERROR invalid pin %%0d\", pin);\n"
                "        endcase\n    end endtask\n"
-               "    task lincupl$preload_end; begin\n");
+               "    task fusecraft$preload_end; begin\n");
     for (mc = 1; mc <= g_dev->n_macrocells; mc++)
         if (c->mc[mc].q != NULL) fprintf(f, "        MC%d$reg.preload_end;\n", mc);
     fprintf(f, "    end endtask\n");
@@ -1048,7 +1048,7 @@ static int so_write_netlist(SoCtx *c, const char *out_base, const char *module, 
                "// instance names give the macrocell (MC<n>), block input (<block>$uim<n>)\n"
                "// or pin (P<n>) of each element.  Ports are pin levels.\n");
     if (with_sdf)
-        fprintf(f, "// The delays are in %s (SDF 3.0).  Define LINCUPL_SDF_ANNOTATE\n"
+        fprintf(f, "// The delays are in %s (SDF 3.0).  Define FUSECRAFT_SDF_ANNOTATE\n"
                    "// to have the module annotate itself from it, or annotate the instance\n"
                    "// from the testbench.\n", sdo);
     else
@@ -1085,7 +1085,7 @@ static int so_write_netlist(SoCtx *c, const char *out_base, const char *module, 
     fprintf(f, "\n%s", c->body.s != NULL ? c->body.s : "");
     so_write_preload(f, c);
     if (with_sdf)
-        fprintf(f, "\n`ifdef LINCUPL_SDF_ANNOTATE\n    initial $sdf_annotate(\"%s\");\n`endif\n", sdo);
+        fprintf(f, "\n`ifdef FUSECRAFT_SDF_ANNOTATE\n    initial $sdf_annotate(\"%s\");\n`endif\n", sdo);
     fprintf(f, "endmodule\n");
     fclose(f);
     free(path);

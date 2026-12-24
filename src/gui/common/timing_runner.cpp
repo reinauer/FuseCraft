@@ -377,8 +377,8 @@ void TimingSimulationRunner::consumeSimulationLine(const QString &line) {
                                              QRegularExpression::CaseInsensitiveOption);
     if (!(line.startsWith(QStringLiteral("SDF WARNING:")) && line.contains(QStringLiteral("TIMINGCHECK not supported."))) &&
         problem.match(line).hasMatch()) annotationFailed_ = true;
-    if (line == QStringLiteral("LINCUPL_TIMING_COMPLETE")) simulationComplete_ = true;
-    if (!line.startsWith(QStringLiteral("LINCUPL_TIMING_VIOLATION\t"))) return;
+    if (line == QStringLiteral("FUSECRAFT_TIMING_COMPLETE")) simulationComplete_ = true;
+    if (!line.startsWith(QStringLiteral("FUSECRAFT_TIMING_VIOLATION\t"))) return;
     const auto fields = line.split(QLatin1Char('\t'));
     bool timeOk = false, requiredOk = false, observedOk = false;
     TimingViolation violation;
@@ -537,15 +537,15 @@ bool TimingSimulationRunner::prepareSimulation(QString *errorOut) {
     if (cellPath.isEmpty() || !readFile(cellPath, &cells, errorOut))
         return fail(errorOut, QStringLiteral("The simulation cell library %1 was not found.").arg(cellName));
     QByteArray checks;
-    QString checksPath = QFileInfo(cellPath).dir().filePath(QStringLiteral("lincupl_timing_checks.v"));
+    QString checksPath = QFileInfo(cellPath).dir().filePath(QStringLiteral("fusecraft_timing_checks.v"));
     if (!QFileInfo(checksPath).isFile() && !options_.libraryPath.isEmpty())
-        checksPath = QFileInfo(options_.libraryPath).dir().filePath(QStringLiteral("verilog/lincupl_timing_checks.v"));
+        checksPath = QFileInfo(options_.libraryPath).dir().filePath(QStringLiteral("verilog/fusecraft_timing_checks.v"));
     if (!readFile(checksPath, &checks, errorOut) ||
-        !writeFile(QDir(workingDirectory_).filePath(QStringLiteral("lincupl_timing_checks.v")), checks, errorOut)) return false;
+        !writeFile(QDir(workingDirectory_).filePath(QStringLiteral("fusecraft_timing_checks.v")), checks, errorOut)) return false;
     const QRegularExpression annotation(QStringLiteral("\\$sdf_annotate\\s*\\(\\s*\"([^\"]+)\"\\s*\\)"));
     const auto annotate = annotation.match(netlistText);
     if (!annotate.hasMatch() || annotate.captured(1) != QFileInfo(sdfPath_).fileName() ||
-        !netlistText.contains(QStringLiteral("LINCUPL_SDF_ANNOTATE")))
+        !netlistText.contains(QStringLiteral("FUSECRAFT_SDF_ANNOTATE")))
         return fail(errorOut, QStringLiteral("The fitted netlist and SDF file do not have matching self-annotation metadata."));
     if (!sourceArgument_.isEmpty())
         stimulus_.loadCompanionMetadata(QDir(workingDirectory_).filePath(sourceArgument_));
@@ -556,13 +556,13 @@ bool TimingSimulationRunner::prepareSimulation(QString *errorOut) {
         !makeTimingStimulus(stimulus_, interface, {options_.vectorPeriodPs, dumpName_}, &generated, errorOut)) return false;
     registerNames_ = interface.registers;
     for (const QString &note : generated.notes) appendLog(note + QLatin1Char('\n'));
-    if (!writeFile(QDir(workingDirectory_).filePath(QStringLiteral("lincupl_tb.v")), generated.verilog.toUtf8(), errorOut) ||
+    if (!writeFile(QDir(workingDirectory_).filePath(QStringLiteral("fusecraft_tb.v")), generated.verilog.toUtf8(), errorOut) ||
         !writeFile(QDir(workingDirectory_).filePath(cellName), cells, errorOut)) return false;
-    QStringList arguments{QStringLiteral("-g2012"), QStringLiteral("-gspecify"), QStringLiteral("-DLINCUPL_SDF_ANNOTATE"),
-                           QStringLiteral("-DLINCUPL_TIMING_CHECKS"), QStringLiteral("-I"), QStringLiteral("."),
-                           QStringLiteral("-s"), QStringLiteral("lincupl_tb"), QStringLiteral("-o"), QStringLiteral("lincupl_timing.vvp")};
+    QStringList arguments{QStringLiteral("-g2012"), QStringLiteral("-gspecify"), QStringLiteral("-DFUSECRAFT_SDF_ANNOTATE"),
+                           QStringLiteral("-DFUSECRAFT_TIMING_CHECKS"), QStringLiteral("-I"), QStringLiteral("."),
+                           QStringLiteral("-s"), QStringLiteral("fusecraft_tb"), QStringLiteral("-o"), QStringLiteral("fusecraft_timing.vvp")};
     if (!options_.iverilogBase.isEmpty()) arguments << QStringLiteral("-B") << options_.iverilogBase;
-    arguments << QStringLiteral("lincupl_tb.v") << QFileInfo(netlistPath_).fileName() << cellName;
+    arguments << QStringLiteral("fusecraft_tb.v") << QFileInfo(netlistPath_).fileName() << cellName;
     launch(Phase::Prepare, options_.iverilogProgram, arguments);
     return true;
 }
@@ -584,7 +584,7 @@ void TimingSimulationRunner::processFinished(int code, QProcess::ExitStatus stat
     } else if (phase_ == Phase::Prepare) {
         QStringList arguments{QStringLiteral("-n")};
         if (!options_.iverilogBase.isEmpty()) arguments << QStringLiteral("-M") << options_.iverilogBase;
-        arguments.append(QStringLiteral("lincupl_timing.vvp"));
+        arguments.append(QStringLiteral("fusecraft_timing.vvp"));
         launch(Phase::Simulate, options_.vvpProgram, arguments);
     } else if (publishRecording(&error)) finish(true);
     else finish(false, error);

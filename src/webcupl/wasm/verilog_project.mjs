@@ -267,7 +267,7 @@ const quote = (value) =>
   '"' + value.replaceAll("\\", "\\\\").replaceAll('"', '\\"') + '"';
 export function synthesisScript(project, source, output) {
   const systemVerilog = project.sources.some((path) => /\.sv$/i.test(path));
-  const top = project.sources.some(isVhdl) ? "__lincupl_vhdl_top" : project.top;
+  const top = project.sources.some(isVhdl) ? "__fusecraft_vhdl_top" : project.top;
   return (
     [
       `read_verilog ${systemVerilog ? "-sv " : ""}${quote(source)}`,

@@ -44,8 +44,8 @@ def simulate(work, name, family, inverted, bindir):
     ports = {m[2]: (m[1], int(m[3])) for m in re.finditer(
         r'^\s*(input|output|inout) (\w+);\s*// pin P?(\d+)', vo, re.M)}
     preload = {m[2]: int(m[1]) for m in re.finditer(
-        r'// LINCUPL_PRELOAD (\d+) (\S+)', vo)}
-    registers = re.findall(r'// LINCUPL_REGISTER (\S+) (\S+)', vo)
+        r'// FUSECRAFT_PRELOAD (\d+) (\S+)', vo)}
+    registers = re.findall(r'// FUSECRAFT_REGISTER (\S+) (\S+)', vo)
     assert len(preload) == 1 and registers, (preload, registers)
     alias, pin = next(iter(preload.items()))
     # An inverted ATF output uses a buried register at the input pad.
@@ -89,15 +89,15 @@ def simulate(work, name, family, inverted, bindir):
     for row, expected in rows:
         is_preload = 'P' in row
         if is_preload and not active:
-            lines.append('dut.lincupl$preload_begin;')
+            lines.append('dut.fusecraft$preload_begin;')
         if active and not is_preload:
-            lines.append('dut.lincupl$preload_end;')
+            lines.append('dut.fusecraft$preload_end;')
         active = is_preload
         if is_preload:
             for key, token in zip(('clk', 'd', 'rst', 'q'), row):
                 if key == alias:
                     if token in '01X':
-                        lines.append(f"dut.lincupl$preload({pin},1'b{token.lower()});")
+                        lines.append(f"dut.fusecraft$preload({pin},1'b{token.lower()});")
                     if ports[key][0] == 'input':
                         lines.append(f"{key}=1'bz;")
                 elif ports[key][0] == 'input':
@@ -114,15 +114,15 @@ def simulate(work, name, family, inverted, bindir):
     lines += ['$display("COMPLETE"); $finish;', 'end', 'endmodule']
     (work / 'tb.v').write_text('\n'.join(lines))
     cells = ROOT / ('src/fit150x/atf150x_cells.v' if family == 'atf' else 'src/xc95fit/xc95xl_cells.v')
-    compile_args = [sys.argv[2], '-g2012', '-gspecify', '-DLINCUPL_SDF_ANNOTATE',
-                    '-DLINCUPL_TIMING_CHECKS', '-I', str(ROOT / 'src/shared'),
+    compile_args = [sys.argv[2], '-g2012', '-gspecify', '-DFUSECRAFT_SDF_ANNOTATE',
+                    '-DFUSECRAFT_TIMING_CHECKS', '-I', str(ROOT / 'src/shared'),
                     '-s', 'tb', '-o', 'preload.vvp', 'tb.v', f'{name}.vo', str(cells)]
     result = subprocess.run(compile_args, cwd=work, text=True, capture_output=True)
     assert result.returncode == 0, result.stdout + result.stderr
     result = subprocess.run([sys.argv[3], 'preload.vvp'], cwd=work, text=True, capture_output=True)
     assert result.returncode == 0 and 'COMPLETE' in result.stdout, result.stdout + result.stderr
     assert 'BAD_STATE' not in result.stdout, result.stdout
-    assert 'LINCUPL_TIMING_VIOLATION' not in result.stdout, result.stdout
+    assert 'FUSECRAFT_TIMING_VIOLATION' not in result.stdout, result.stdout
     assert (work / 'preload.vcd').stat().st_size > 200
 
     # SDF is causal: a reset asserted throughout preload remains active
@@ -138,10 +138,10 @@ def simulate(work, name, family, inverted, bindir):
     assert result.returncode == 0, result.stdout + result.stderr
     timed = ['`timescale 1ps/1ps', 'module tb;', 'reg clk,d,rst;', 'wire q;',
              f'{name} dut (.clk(clk), .d(d), .rst(rst), .q(q));', 'initial begin',
-             'clk=0;d=0;rst=0; #100000; dut.lincupl$preload_begin;',
-             f"dut.lincupl$preload({pin},1'b{raw}); clk=1'bz; rst=1;",
+             'clk=0;d=0;rst=0; #100000; dut.fusecraft$preload_begin;',
+             f"dut.fusecraft$preload({pin},1'b{raw}); clk=1'bz; rst=1;",
              "d=1'bz;" if buried else 'd=0;', '#100000;',
-             'dut.lincupl$preload_end; clk=0; d=1; rst=0; #100000;',
+             'dut.fusecraft$preload_end; clk=0; d=1; rst=0; #100000;',
              f'if(q!==1\'b{int(inverted)}) $display("BAD_STATE timed reset %b",q);',
              '$display("COMPLETE"); $finish;', 'end', 'endmodule']
     (work / 'tb.v').write_text('\n'.join(timed))
@@ -175,12 +175,12 @@ def main():
         # signals. Dollar signs are reserved to the emitted hardware.
         for family, run in [('atf', a), ('xc', x)]:
             name = f'namespace_{family}'
-            outputs = ['lincupl_preload', 'lincupl_preload_begin', 'lincupl_preload_end']
+            outputs = ['fusecraft_preload', 'fusecraft_preload_begin', 'fusecraft_preload_end']
             body = 'pin 43=clk; pin 4=d;\n' if family == 'atf' else 'pin=clk;pin=d;\n'
             body += ''.join(f'pin {16+i if family == "atf" else ""}={signal};\n'
                             for i, signal in enumerate(outputs))
-            body += ('lincupl_preload.d=d; lincupl_preload.ck=clk;\n'
-                     'lincupl_preload_begin=d; lincupl_preload_end=!d;\n')
+            body += ('fusecraft_preload.d=d; fusecraft_preload.ck=clk;\n'
+                     'fusecraft_preload_begin=d; fusecraft_preload_end=!d;\n')
             if family == 'atf':
                 work = run.cupl(name, 'f1502plcc44', 'legacy', body,
                                 'property atmel {timing_netlist=on};\n')

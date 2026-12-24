@@ -26,7 +26,7 @@ check that no installed program holds that path.
 | --- | --- | --- |
 | `fusecraft.dl` | Compiled at build time from `devices/` by `tools/devcompile.py` | cupl, csim, cbld, backpin and the device tools (default library); FuseCraft |
 | `fusecraft.cat` | Generated at build time from the device library by `tools/devcategories.py` | The device browser of FuseCraft (maker and family groups) |
-| `verilog/atf150x_cells.v`, `verilog/xc95xl_cells.v`, `verilog/lincupl_timing_checks.v` | FuseCraft (`src/fit150x/`, `src/xc95fit/`, `src/shared/`) | Simulation of the Verilog netlists the fitters write (`-str Verilog_sim`); the timing tests |
+| `verilog/atf150x_cells.v`, `verilog/xc95xl_cells.v`, `verilog/fusecraft_timing_checks.v` | FuseCraft (`src/fit150x/`, `src/xc95fit/`, `src/shared/`) | Simulation of the Verilog netlists the fitters write (`-str Verilog_sim`); the timing tests |
 | `verilog/lc4k_cells.v` | OpenMACHXL (`third_party/openmachxl`, BSD 2-Clause) | Simulation of machfitr's ispMACH 4000 netlists |
 | `help/` | FuseCraft (`doc/help/`) | Help in FuseCraft |
 | `help/examples/` | FuseCraft (`doc/help/examples/`) | The designs the help pages quote; FuseCraft's Open dialogs start there |

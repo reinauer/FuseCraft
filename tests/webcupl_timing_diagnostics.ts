@@ -5,7 +5,7 @@ import { timingDiagnostics } from "../src/webcupl/frontend/src/timing_diagnostic
 const vectors = "ORDER: a,q;\nVECTORS:\n0L\n$REPEAT 2;\n1H\n";
 test("cell timing checks identify time, required interval, pin and repeated SI row", () => {
   const output =
-    "normal output\nLINCUPL_TIMING_VIOLATION\t1500\tlincupl_tb.__lincupl_dut.FB1_1$ff\tsetup\td\t1000\t500\nLINCUPL_TIMING_VIOLATION\t2500\tlincupl_tb.__lincupl_dut.MC2$ff\thold\tce\t700\t250\n";
+    "normal output\nFUSECRAFT_TIMING_VIOLATION\t1500\tfusecraft_tb.__fusecraft_dut.FB1_1$ff\tsetup\td\t1000\t500\nFUSECRAFT_TIMING_VIOLATION\t2500\tfusecraft_tb.__fusecraft_dut.MC2$ff\thold\tce\t700\t250\n";
   const parsed = timingDiagnostics(output, "part.si", vectors, "", 1000);
   assert.equal(parsed.length, 2);
   assert.equal(parsed[0].line, 5);
@@ -27,7 +27,7 @@ test("malformed records fail explicitly while unrelated messages remain output",
   );
   assert.throws(() =>
     timingDiagnostics(
-      "LINCUPL_TIMING_VIOLATION\tbad",
+      "FUSECRAFT_TIMING_VIOLATION\tbad",
       "part.si",
       vectors,
       "",
@@ -36,7 +36,7 @@ test("malformed records fail explicitly while unrelated messages remain output",
   );
 });
 test("many violations keep bounded diagnostics and report the omitted count", () => {
-  const record = "LINCUPL_TIMING_VIOLATION\t1500\tdut.ff\thold\td\t1000\t500\n";
+  const record = "FUSECRAFT_TIMING_VIOLATION\t1500\tdut.ff\thold\td\t1000\t500\n";
   const parsed = timingDiagnostics(
     record.repeat(10003),
     "part.si",
@@ -52,7 +52,7 @@ test("many violations keep bounded diagnostics and report the omitted count", ()
 
 test("register metadata identifies the source signal without dropping the cell path", () => {
   const record =
-    "LINCUPL_TIMING_VIOLATION\t1500\tdut.FB1_1$reg.checked.timing_checks\tsetup\td\t1000\t500\n";
+    "FUSECRAFT_TIMING_VIOLATION\t1500\tdut.FB1_1$reg.checked.timing_checks\tsetup\td\t1000\t500\n";
   const parsed = timingDiagnostics(record, "part.si", vectors, "", 1000, [
     { instance: "FB1_1$reg", name: "q" },
   ]);

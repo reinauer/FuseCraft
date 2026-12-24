@@ -57,7 +57,7 @@ async function webcuplTimingWasmBrowserCheck(page, url, source) {
     await page.getByRole("tab", { name: "Output", exact: true }).click();
     const output = await page.locator(".output-pane pre").innerText();
     if (
-      !output.includes("LINCUPL_TIMING_COMPLETE") ||
+      !output.includes("FUSECRAFT_TIMING_COMPLETE") ||
       !output.includes("› timing")
     )
       throw new Error("The bundled timing tool did not complete");

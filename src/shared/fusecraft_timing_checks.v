@@ -4,10 +4,10 @@
 // Procedural setup/hold checks for simulators without SDF TIMINGCHECK
 // support. The fitter supplies the same integer picosecond limits that
 // it writes to the SDF file. Reports do not change the simulated state.
-`ifndef LINCUPL_TIMING_CHECK_CELL
-`define LINCUPL_TIMING_CHECK_CELL
+`ifndef FUSECRAFT_TIMING_CHECK_CELL
+`define FUSECRAFT_TIMING_CHECK_CELL
 `timescale 1ps/1ps
-module lincupl_timing_checks (data, clk, ce, ar, ap, inhibit);
+module fusecraft_timing_checks (data, clk, ce, ar, ap, inhibit);
     parameter SETUP_PS = 0, HOLD_PS = 0;
     parameter CE_SETUP_PS = 0, CE_HOLD_PS = 0;
     parameter CLOSING_LEVEL = 1'b1;
@@ -33,7 +33,7 @@ module lincupl_timing_checks (data, clk, ce, ar, ap, inhibit);
         time stamp;
         begin
             stamp = $time;
-            $display("LINCUPL_TIMING_VIOLATION\t%0d\t%0s\t%0s\t%0s\t%0d\t%0d",
+            $display("FUSECRAFT_TIMING_VIOLATION\t%0d\t%0s\t%0s\t%0s\t%0d\t%0d",
                      stamp, instance_name, kind, port_name,
                      required_ps, observed_ps);
         end

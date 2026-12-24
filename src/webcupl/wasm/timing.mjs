@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // Each stage has a fresh virtual filesystem. No project files leave the worker.
-export async function runTiming({ files, sources, top = "lincupl_tb", cwd = "", onOutput }) {
+export async function runTiming({ files, sources, top = "fusecraft_tb", cwd = "", onOutput }) {
   function projectPath(path) {
     if (typeof path !== "string" || !path || /[\\\0\r\n]/.test(path) ||
         path.split("/").some((part) => !part || part === "." || part === ".."))
@@ -40,7 +40,7 @@ export async function runTiming({ files, sources, top = "lincupl_tb", cwd = "", 
   }
   const preprocessor = (await import("./icarus-ivlpp.mjs")).default;
   let result = await stage(preprocessor, ["-L", "-F", "/defines", "-f", "/sources", "-o", "/preprocessed.v"], {
-    "/defines": "D:__ICARUS__=1\nD:LINCUPL_SDF_ANNOTATE=1\nD:LINCUPL_TIMING_CHECKS=1\n" + `I:${directory}\n`,
+    "/defines": "D:__ICARUS__=1\nD:FUSECRAFT_SDF_ANNOTATE=1\nD:FUSECRAFT_TIMING_CHECKS=1\n" + `I:${directory}\n`,
     "/sources": sourcePaths.join("\n") + "\n",
   });
   if (result.status) return { status: result.status, stdout, stderr, files: [] };

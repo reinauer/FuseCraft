@@ -12,7 +12,7 @@ async function webcuplTimingRunBrowserCheck(page) {
       phase: "simulate timing",
       action: "timing",
       source: "gate.pld",
-      output: "LINCUPL_TIMING_COMPLETE",
+      output: "FUSECRAFT_TIMING_COMPLETE",
       exitCode: 0,
       duration: 100,
       diagnostics: [],
@@ -32,7 +32,7 @@ async function webcuplTimingRunBrowserCheck(page) {
       return route.fallback();
     await route.fulfill({
       json: {
-        text: "$timescale 1 ps $end\n$scope module lincupl_tb $end\n$var wire 1 ! y $end\n$upscope $end\n$enddefinitions $end\n#0 0! #3000 1! #10000",
+        text: "$timescale 1 ps $end\n$scope module fusecraft_tb $end\n$var wire 1 ! y $end\n$upscope $end\n$enddefinitions $end\n#0 0! #3000 1! #10000",
         revision: "vcd",
         editable: false,
         encoding: "utf-8",
