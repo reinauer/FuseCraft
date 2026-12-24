@@ -440,7 +440,7 @@ static int vhdl_wrapper(const char *metadata, const char *verilog)
     long bytes = ftell(input);
     if (bytes < 0 || bytes > 1024 * 1024 || fseek(input, 0, SEEK_SET)) goto cleanup;
     if (vhdl_metadata_line(input, line, sizeof(line)) != 1 ||
-        strcmp(line, "LINCUPL_VHDL_PORTS\t1")) goto cleanup;
+        strcmp(line, "FUSECRAFT_VHDL_PORTS\t1")) goto cleanup;
     if (vhdl_metadata_line(input, line, sizeof(line)) != 1 || strncmp(line, "TOP\t", 4)) goto cleanup;
     size_t length = strlen(line + 4);
     if (length >= sizeof(top) || !vhdl_identifier(line + 4, length)) goto cleanup;

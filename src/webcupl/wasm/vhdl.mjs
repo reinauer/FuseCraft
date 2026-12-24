@@ -8,7 +8,7 @@ export function vhdlPortMetadata(data) {
   if (!(data instanceof Uint8Array) || data.byteLength > 1024 * 1024)
     throw new Error("VHDL synthesis produced invalid port metadata");
   const lines = text.decode(data).replaceAll("\r\n", "\n").split("\n");
-  if (lines.shift() !== "LINCUPL_VHDL_PORTS\t1" || lines.pop() !== "")
+  if (lines.shift() !== "FUSECRAFT_VHDL_PORTS\t1" || lines.pop() !== "")
     throw new Error("Unsupported VHDL port metadata format");
   const header = lines.shift()?.split("\t");
   const validName = (name) =>

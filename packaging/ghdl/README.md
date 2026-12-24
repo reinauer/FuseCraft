@@ -104,7 +104,7 @@ are not supported.
 
 `--fusecraft-ports=FILE` writes the elaborated top-level port interface after
 successful synthesis. The UTF-8, tab-separated format starts with
-`LINCUPL_VHDL_PORTS`, version `1`, then a `TOP` record naming the entity.
+`FUSECRAFT_VHDL_PORTS`, version `1`, then a `TOP` record naming the entity.
 Each `PORT` record contains the name, direction (`input`, `output`, `inout`),
 kind (`scalar`, `vector`) and original left and right array bounds.
 Scalar bounds are both zero. Records end with a newline.
