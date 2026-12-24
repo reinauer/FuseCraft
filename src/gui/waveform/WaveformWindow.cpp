@@ -81,8 +81,6 @@ QList<WaveformWindow *> &windowRegistry() {
 }
 
 // The settings of the waveform windows, in the application's settings.
-// Before FuseCraft took the waveform editor in, it was the program linsim,
-// whose settings importLinSimSettings() copies here.
 const QString kSettingsGroup = QStringLiteral("waveformEditor");
 
 WaveformWindow::Hooks &hooks() {
@@ -1040,11 +1038,7 @@ void WaveformWindow::loadSharedSettings() {
     }
     refreshAppearance();
 
-    const QString storedLibrary = s.value(QStringLiteral("Simulator/libraryPath")).toString();
-    customLibraryPath_ = LibrarySetting::migrate(storedLibrary, QCoreApplication::applicationDirPath());
-    if (customLibraryPath_ != storedLibrary.trimmed()) {
-        s.setValue(QStringLiteral("Simulator/libraryPath"), customLibraryPath_);
-    }
+    customLibraryPath_ = s.value(QStringLiteral("Simulator/libraryPath")).toString().trimmed();
     appendVectorsToJedec_ = s.value(QStringLiteral("Simulator/appendJedec"), false).toBool();
     usePldFilename_ = s.value(QStringLiteral("Simulator/usePldName"), false).toBool();
     simulateJedec_ = s.value(QStringLiteral("Simulator/simulateJedec"), false).toBool();
@@ -2424,38 +2418,4 @@ WaveformWindow *WaveformWindow::windowFor(const QString &path) {
         if (!current.isEmpty() && QFileInfo(current).canonicalFilePath() == canonical) return w;
     }
     return nullptr;
-}
-
-int WaveformWindow::importLinSimSettings() {
-    // The settings of the program linsim (organization LinCUPL, application
-    // linsim), where it kept them; the application itself was LinCUPL then.
-    QSettings old(QSettings::defaultFormat(), QSettings::UserScope, QStringLiteral("LinCUPL"),
-                  QStringLiteral("linsim"));
-    return importLinSimSettings(old);
-}
-
-int WaveformWindow::importLinSimSettings(QSettings &old) {
-    QSettings merged;
-    const QString done = kSettingsGroup + QStringLiteral("/importedLinSimSettings");
-    if (merged.value(done).toBool()) return 0;
-    // The old settings are read, never changed or removed, so an older
-    // version installed beside this one keeps them.
-    old.setFallbacksEnabled(false);
-    int copied = 0;
-    for (const QString &key : old.allKeys()) {
-        QString target;
-        if (key.startsWith(QStringLiteral("View/")) || key.startsWith(QStringLiteral("Colors/")) ||
-            key.startsWith(QStringLiteral("Simulator/")) || key.startsWith(QStringLiteral("Print/"))) {
-            target = kSettingsGroup + QLatin1Char('/') + key;
-        } else if (key == QStringLiteral("timing/vectorPeriodNs")) {
-            target = key; // shared with the timing simulation of the main window
-        } else {
-            continue;
-        }
-        if (merged.contains(target)) continue;
-        merged.setValue(target, old.value(key));
-        ++copied;
-    }
-    merged.setValue(done, true);
-    return copied;
 }

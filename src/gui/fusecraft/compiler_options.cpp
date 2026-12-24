@@ -147,55 +147,8 @@ void writeSimulatorOptions(QSettings &s, const SimulatorOptions &o) {
 
 } // namespace
 
-void CompilerOptions::migrateLegacySettings(QSettings &s) {
-    s.beginGroup(QStringLiteral("compiler"));
-    const bool hasLegacy = !s.childKeys().isEmpty();
-    s.endGroup();
-    if (!hasLegacy) {
-        return;
-    }
-    auto old = [&s](const char *key, bool def) {
-        return s.value(QStringLiteral("compiler/") + QLatin1String(key), def).toBool();
-    };
-
-    // Earlier versions labelled their check boxes after cupl's usage text,
-    // which often does not say what the flag does.  A box is carried over
-    // only where its label asked for what the flag did; "Gate-Level
-    // Equations" (-g, the security fuse), "Append Fuse Plot" (-d), "Create
-    // ALL Download Files" (-h), the DeMorgan mode that passed -kb,
-    // "Deactivate unused global OR gates" (-z, rejected by cupl), "Warning
-    // Messages OFF" (-w) and "Subtle Warnings OFF" (-q) are dropped and their
-    // new boxes start at the default.  "JEDEC without Fuse Numbers" passed
-    // -jx, which is -j and -x: it keeps the JEDEC file on.
-    CompilerOptions o;
-    o.minimization = qBound(0, s.value(QStringLiteral("compiler/minimizationLevel"), 1).toInt(), 4);
-    o.demorgan = s.value(QStringLiteral("compiler/demorganMode"), 0).toInt() == 2;
-    o.shareTerms = old("demorganShare", false);
-    o.noSharing = old("noExpandMacro", false);
-    o.oneHot = old("oneHotEncoding", false);
-    o.jedec = old("jedec", true) || old("jedecNoFuseNums", false);
-    o.absolute = old("absFile", true);
-    o.pla = old("plaFile", false);
-    o.palasm = old("centralFuseNums", false);
-    o.expandedMacro = old("expandedMacro", false);
-    o.hlFile = old("iflFile", false);
-    o.list = old("listingFile", true);
-    o.jedecNameIsPldName = old("useLogicFilename", false);
-    o.pdif = old("pdifFile", false);
-    o.edif = old("docTruthTable", false);
-    o.equations = old("docExtendedListing", true);
-    o.fusePlot = old("functionFile", false);   // "Chip Diagram / Function File", -f
-    o.simulate = old("simulateAfterCompile", false) || old("waveformAfterCompile", false);
-
-    s.remove(QStringLiteral("compiler"));
-    writeCompilerOptions(s, o);
-}
-
 void CompilerOptions::loadFromSettings() {
     QSettings s;
-    if (!s.contains(kCompilerGroup + kVersionKey)) {
-        migrateLegacySettings(s);
-    }
     const CompilerOptions defaults;
     minimization = qBound(0, s.value(kCompilerGroup + QStringLiteral("minimization"),
                                      defaults.minimization).toInt(), 4);
@@ -231,31 +184,8 @@ QStringList CompilerOptions::buildFlagArgs(bool deviceIndependent) const {
     return args;
 }
 
-void SimulatorOptions::migrateLegacySettings(QSettings &s) {
-    s.beginGroup(QStringLiteral("simulator"));
-    const bool hasLegacy = !s.childKeys().isEmpty();
-    s.endGroup();
-    if (!hasLegacy) {
-        return;
-    }
-    // csim's -l and -w both write the .so and the .wo file, and -v changes
-    // nothing (csim always prints to the console): the two file boxes become
-    // one and "Verbose" is dropped.
-    SimulatorOptions o;
-    o.writeListing = s.value(QStringLiteral("simulator/listingFile"), true).toBool() ||
-                     s.value(QStringLiteral("simulator/waveformFile"), true).toBool();
-    o.appendVectorsToJedec = s.value(QStringLiteral("simulator/appendVectorsToJedec"), false).toBool();
-    o.usePldFilename = s.value(QStringLiteral("simulator/usePldFilename"), false).toBool();
-    o.showWaveformsAfterSimulating = s.value(QStringLiteral("simulator/autoOpenLinSim"), false).toBool();
-    s.remove(QStringLiteral("simulator"));
-    writeSimulatorOptions(s, o);
-}
-
 void SimulatorOptions::loadFromSettings() {
     QSettings s;
-    if (!s.contains(kSimulatorGroup + kVersionKey)) {
-        migrateLegacySettings(s);
-    }
     const SimulatorOptions d;
     writeListing = s.value(kSimulatorGroup + QStringLiteral("writeListing"), d.writeListing).toBool();
     appendVectorsToJedec = s.value(kSimulatorGroup + QStringLiteral("appendVectorsToJedec"),

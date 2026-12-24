@@ -13,8 +13,8 @@ FuseCraft was called LinCUPL up to version 2.1. Version 3.0 renamed the
 application, its packages, its install folders and its environment
 variables; the command-line tools (`cupl`, `csim`, `jedsim`, ...) and file
 formats keep their names. Set `FUSECRAFT_*` instead of `LINCUPL_*` variables.
-LinCUPL's settings are taken over, but its data in `share/lincupl` is not
-used any more; see [Renamed from LinCUPL](#renamed-from-lincupl).
+FuseCraft does not read LinCUPL's settings or its data in `share/lincupl`;
+see [Renamed from LinCUPL](#renamed-from-lincupl).
 
 Verilog, SystemVerilog and VHDL projects use the same device mapper, including
 small GAL16V8, GAL20V8 and GAL22V10 designs, ATF150x and XC9500XL CPLDs.
@@ -284,10 +284,9 @@ cupl --new-design gates.spec --output-dir .   # writes gates.vhd and gates.pins
 **GUI.** Open designs with `fusecraft [file.pld …]`; a `.wo` file given to
 `fusecraft` opens in its waveform editor, and **Run > Waveform Editor** (F12)
 or **File > Open Waveforms** show the test vectors of a `.si` file as
-waveforms. (The waveform editor was the separate program `linsim` before;
-its settings are taken over the first time `fusecraft` starts.) The help pages (Help >
-Contents) describe the CUPL language, the simulator, the devices and every
-option. Their sources are in `doc/help`.
+waveforms. (The waveform editor was the separate program `linsim` before.)
+The help pages (Help > Contents) describe the CUPL language, the simulator,
+the devices and every option. Their sources are in `doc/help`.
 
 ## Renamed from LinCUPL
 
@@ -298,17 +297,15 @@ FuseCraft 3.0 is the release after LinCUPL 2.1. What changed:
 - Data is installed in `share/fusecraft` instead of `share/lincupl`.
   The tools and the GUI do not look in `share/lincupl` any more, nor for
   the files under their LinCUPL names (`lincupl.dl`, `lincupl.cat`, the
-  help's `lincupl.qch`). A saved library choice that names a `lincupl.dl`
-  becomes the `fusecraft.dl` beside it, else the library that comes with
-  FuseCraft.
+  help's `lincupl.qch`).
 - Environment variables are called `FUSECRAFT_*` (for example
   `FUSECRAFT_SHARE` instead of `LINCUPL_SHARE`); the `LINCUPL_*` names are
   not read any more. CMake options are called `FUSECRAFT_*` now.
 - Settings move from `LinCUPL` to `FuseCraft` (for example
   `~/.config/FuseCraft` on Linux, `HKCU\Software\FuseCraft` on Windows,
   `~/Library/Preferences/com.fusecraft.FuseCraft.plist` on macOS).
-  The first start copies the LinCUPL settings and leaves the old ones in
-  place.
+  Settings start fresh in 3.0: those of LinCUPL and of the former `linsim`
+  program are not read (nor changed or removed).
 - Release files are called `fusecraft-v<version>-*`. Projects saved in the
   browser by WebCUPL stay where they are in FuseCraft Web.
 - The Verilog netlists of the fitters take the macros `FUSECRAFT_SDF_ANNOTATE`

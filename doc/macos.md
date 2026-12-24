@@ -7,7 +7,7 @@ machine. Drag FuseCraft into Applications and open it from Finder. The
 waveform editor opens from **Run > Waveform Editor** (F12), and FuseCraft
 opens `.pld`, `.si`, `.so`, `.wo` and the other design files from Finder;
 a `.wo` file opens in the waveform editor. (Earlier versions had a separate
-`linsim` program; its settings are taken over the first time FuseCraft starts.)
+`linsim` program.)
 
 ## Release baseline
 
