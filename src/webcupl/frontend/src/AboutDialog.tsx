@@ -173,8 +173,8 @@ export default function AboutDialog({
         </details>
         <footer className="about-footer">
           <div>
-            <a className="about-website" href="https://cupl.dev/" target="_blank" rel="noreferrer">
-              cupl.dev <ArrowUpRight size={15} aria-hidden="true" />
+            <a className="about-website" href="https://fusecraft.dev/" target="_blank" rel="noreferrer">
+              fusecraft.dev <ArrowUpRight size={15} aria-hidden="true" />
             </a>
             <p className="about-license">FuseCraft: BSD-2-Clause</p>
           </div>
