@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_FLASH370_H
-#define LINCUPL_FLASH370_H
+#ifndef FUSECRAFT_FLASH370_H
+#define FUSECRAFT_FLASH370_H
 #include "sim_equations.h"
 
 int flash370_decode(sim_equations_t *e, const char *device, const char *header, const char *package,

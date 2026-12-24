@@ -33,11 +33,11 @@ def main():
             filename = name + '.dev'
             (archive / filename).write_text(source.read_text())
             entries.append(dict(name=name, file=filename, flags=entry['flags']))
-        archive_manifest = dict(format='lincupl-device-catalog-1', entries=entries)
+        archive_manifest = dict(format='fusecraft-device-catalog-1', entries=entries)
         (archive / 'manifest.json').write_text(json.dumps(archive_manifest))
         (root / 'hardware.dev').write_text((ROOT / 'devices/families/pal_simple.dev').read_text())
         (root / 'fitter.dev').write_text((ROOT / 'devices/fitters/mach110.dev').read_text())
-        manifest = dict(format='lincupl-device-catalog-set-4', catalogs=['source'],
+        manifest = dict(format='fusecraft-device-catalog-set-4', catalogs=['source'],
                         hardware=[dict(file='hardware.dev', devices=['p10l8', 'p12l6'])],
                         fitters=[dict(file='fitter.dev', devices=['mach110'])])
 
@@ -46,7 +46,7 @@ def main():
             return devcompile.compile_directory(root, selected, **kwargs)
 
         previous = compile_with(manifest)
-        manifest['format'] = 'lincupl-device-catalog-set-5'
+        manifest['format'] = 'fusecraft-device-catalog-set-5'
         assert compile_with(manifest) == previous
         expected = catalog.entries(previous)
         assert [e['name'] for e in expected] == names

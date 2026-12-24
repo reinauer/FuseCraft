@@ -17,8 +17,8 @@
  * returned are allocated with malloc() and freed by the caller; NULL means
  * the memory ran out.
  */
-#ifndef LINCUPL_NEWDESIGN_H
-#define LINCUPL_NEWDESIGN_H
+#ifndef FUSECRAFT_NEWDESIGN_H
+#define FUSECRAFT_NEWDESIGN_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -209,4 +209,4 @@ void nd_today(char *buf, size_t size);
 }
 #endif
 
-#endif /* LINCUPL_NEWDESIGN_H */
+#endif /* FUSECRAFT_NEWDESIGN_H */

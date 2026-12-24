@@ -18,8 +18,8 @@
  * preprocess, "ca" parse, "cb" expand, "cm" minimize, "cc" fusemap, "sa"
  * the simulator).
  */
-#ifndef LINCUPL_PHASE_H
-#define LINCUPL_PHASE_H
+#ifndef FUSECRAFT_PHASE_H
+#define FUSECRAFT_PHASE_H
 
 #include <stdarg.h>
 #include <stddef.h>
@@ -114,7 +114,7 @@ void phase_pool_free_all(phase_pool_t *pool);
 
 /* Directory part of path including its separator ("" if none), and
  * dir + the design's file name without "./" and ".pld" + ext
- * (lincupl_design_file_name), both in rt->allocs. */
+ * (fusecraft_design_file_name), both in rt->allocs. */
 char *phase_dir_prefix(struct phase_rt *rt, const char *path);
 char *phase_file_name(struct phase_rt *rt, const char *dir, const char *source, const char *ext);
 
@@ -124,7 +124,7 @@ void phase_temp_name(char *name, const char *pid);
 
 /* ---- Files -------------------------------------------------------------- */
 
-/* fopen with a case-insensitive name lookup (lincupl_fopen_ci), and the
+/* fopen with a case-insensitive name lookup (fusecraft_fopen_ci), and the
  * file is registered.  NULL if it cannot be opened or all slots are used. */
 FILE *phase_open(struct phase_rt *rt, const char *path, const char *mode);
 /* Register a file the phase opened itself; with all slots used it is
@@ -148,4 +148,4 @@ int phase_read_char(FILE *fp);
  * found too. */
 void phase_remove(const char *path, int any_case);
 
-#endif /* LINCUPL_PHASE_H */
+#endif /* FUSECRAFT_PHASE_H */

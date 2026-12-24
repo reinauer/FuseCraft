@@ -1,4 +1,4 @@
-Name fit_bidir; Partno none; Date 12/11/26; Revision 01; Designer LinCUPL; Company LinCUPL; Assembly none; Location none;
+Name fit_bidir; Partno none; Date 12/11/26; Revision 01; Designer FuseCraft; Company FuseCraft; Assembly none; Location none;
 Device xc9536xlvq44;
 /* A bidirectional pin read back by the logic, a register with a clock
    enable and an asynchronous preset, an output enable from a pin. */

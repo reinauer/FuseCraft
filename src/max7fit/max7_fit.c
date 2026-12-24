@@ -1496,8 +1496,8 @@ static int route_pair(F *f, int lab, int store, Pair *p, char miss[2][M7_NEED], 
     for (int a = 1; a < n; a++)
         for (int b = a; b > 0; b--) {
             int x = order[b - 1], y = order[b];
-            if (lincupl_popcount64(p->reach[x / M7_NEED][x % M7_NEED]) <=
-                lincupl_popcount64(p->reach[y / M7_NEED][y % M7_NEED]))
+            if (fusecraft_popcount64(p->reach[x / M7_NEED][x % M7_NEED]) <=
+                fusecraft_popcount64(p->reach[y / M7_NEED][y % M7_NEED]))
                 break;
             order[b - 1] = y;
             order[b] = x;

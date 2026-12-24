@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_DEVDECODE_PAL_V_H
-#define LINCUPL_DEVDECODE_PAL_V_H
+#ifndef FUSECRAFT_DEVDECODE_PAL_V_H
+#define FUSECRAFT_DEVDECODE_PAL_V_H
 
 #include "devdecode.h"
 
@@ -18,6 +18,6 @@ typedef struct {
     const devdecode_pal_v_mode_t *mode;
 } devdecode_pal_v_t;
 
-extern const devdecode_pal_v_t lincupl_pal_v_decoders[];
-extern const size_t lincupl_pal_v_decoder_count;
+extern const devdecode_pal_v_t fusecraft_pal_v_decoders[];
+extern const size_t fusecraft_pal_v_decoder_count;
 #endif

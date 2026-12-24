@@ -405,7 +405,7 @@ int parse_has_errors(void)
 /* file name without directory and extension */
 static void base_name(const char *path, char *out, size_t out_size)
 {
-    lincupl_split_path(path, NULL, 0, out, out_size, NULL, 0);
+    fusecraft_split_path(path, NULL, 0, out, out_size, NULL, 0);
 }
 
 /* directory part of a path including the separator */

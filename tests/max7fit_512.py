@@ -50,7 +50,7 @@ TPD = {'EPM7512AETC144-7': '7.5', 'EPM7512AEQC208-10': '10.0', 'EPM7512AEFC256-1
        'EPM7512BTC144-5': '5.5', 'EPM7512BUC169-7': '7.5', 'EPM7512BQC208-10': '10.0', 'EPM7512BFC256-5': '5.5',
        'EPM7512AEBC256-7': '7.5', 'EPM7512BBC256-10': '10.0'}
 
-HEAD = ('Name {name}; Partno none; Date 12/16/26; Revision 01; Designer LinCUPL; Company LinCUPL;\n'
+HEAD = ('Name {name}; Partno none; Date 12/16/26; Revision 01; Designer FuseCraft; Company FuseCraft;\n'
         'Assembly none; Location none;\nDevice epm7128splcc84;\n')
 
 # A design: its inputs (a leading ! marks an active-low pin), outputs,

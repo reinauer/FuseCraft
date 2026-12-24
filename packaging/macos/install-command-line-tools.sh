@@ -19,7 +19,7 @@ esac
 
 resources=$(CDPATH= cd -P "$(dirname "$0")" && pwd -P)
 contents=${resources%/*}
-channel=$(/usr/libexec/PlistBuddy -c 'Print :LinCUPLDistributionChannel' \
+channel=$(/usr/libexec/PlistBuddy -c 'Print :FuseCraftDistributionChannel' \
     "$contents/Info.plist" 2>/dev/null) || fail 'Run the installer from FuseCraft.app/Contents/Resources.'
 [ "$channel" = direct ] || fail 'Terminal tools require the direct-download app. Sandboxed helpers cannot run independently.'
 
@@ -33,7 +33,7 @@ if [ -e "$destination" ] || [ -L "$destination" ]; then
     [ -d "$destination" ] || fail "Not a directory: $destination"
 fi
 
-tools='@LINCUPL_TOOLS@'
+tools='@FUSECRAFT_TOOLS@'
 
 correct_link()
 {

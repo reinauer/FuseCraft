@@ -94,20 +94,20 @@ static char *main_find_fitter_dir(void)
     if (share != NULL && share[0] != '\0') {
         snprintf(cand, sizeof(cand), "%s/Fitters", share);
         snprintf(probe, sizeof(probe), "%s/atmel.std", cand);
-        if (lincupl_resolve_ci_path(probe, resolved, sizeof(resolved)) == 0)
+        if (fusecraft_resolve_ci_path(probe, resolved, sizeof(resolved)) == 0)
             return util_strdup(cand);
     }
-    if (lincupl_get_exe_dir(exe_dir, sizeof(exe_dir))) {
+    if (fusecraft_get_exe_dir(exe_dir, sizeof(exe_dir))) {
         for (size_t i = 0; i < sizeof(rel) / sizeof(rel[0]); i++) {
             snprintf(cand, sizeof(cand), "%s%s", exe_dir, rel[i]);
             snprintf(probe, sizeof(probe), "%s/atmel.std", cand);
-            if (lincupl_resolve_ci_path(probe, resolved, sizeof(resolved)) == 0)
+            if (fusecraft_resolve_ci_path(probe, resolved, sizeof(resolved)) == 0)
                 return util_strdup(cand);
         }
     }
     for (size_t i = 0; i < sizeof(fixed) / sizeof(fixed[0]); i++) {
         snprintf(probe, sizeof(probe), "%s/atmel.std", fixed[i]);
-        if (lincupl_resolve_ci_path(probe, resolved, sizeof(resolved)) == 0)
+        if (fusecraft_resolve_ci_path(probe, resolved, sizeof(resolved)) == 0)
             return util_strdup(fixed[i]);
     }
     return util_strdup("");
@@ -1015,7 +1015,7 @@ static void main_device_package(void)
         { "Q100", "PQFP100" }, { "T100", "TQFP100" }, { "Q160", "PQFP160" }
     };
 
-    lincupl_strupr(g_dev_package);
+    fusecraft_strupr(g_dev_package);
     if (strstr(g_dev_package, "CBGA132") || strstr(g_dev_package, "B132") ||
         strstr(g_dev_package, "C132")) {
         fprintf(g_msg, "CBGA132 requires ATF1508BE in extended mode\n");
@@ -1060,8 +1060,8 @@ static void main_device_package_ext(void)
     int is1502 = util_str_icmp(g_family, "1502") == 0;
     int is1504 = util_str_icmp(g_family, "1504") == 0;
 
-    lincupl_strupr(g_dev_package);
-    lincupl_strupr(g_tech_name);
+    fusecraft_strupr(g_dev_package);
+    fusecraft_strupr(g_tech_name);
     if (strstr(g_tech_name, "BE") != NULL)
         g_opt.be = 1;
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
@@ -1115,7 +1115,7 @@ static void main_tech_options(FitList *params)
         g_tech_name = util_strdup("AS");
     v = param_get(params, "tech");
     if (v != NULL) {
-        lincupl_strupr(v);
+        fusecraft_strupr(v);
         if (strstr(v, "BE") != NULL)
             g_opt.be = 1;
         if (strstr(v, "ASV") != NULL)
@@ -1925,7 +1925,7 @@ static int main_retry_without_foldbacks(FitList *params)
         free(option);
         return -1;
     }
-    if (!lincupl_get_exe_path(exe, sizeof(exe)))
+    if (!fusecraft_get_exe_path(exe, sizeof(exe)))
         return -1;
     while (g_main_argv[n])
         n++;
@@ -1965,7 +1965,7 @@ static int main_retry_fewer_terms(void)
     int r;
 
     if (n == 0 || g_fit_fewer_terms != 0 || g_fit_probe != 0 || g_main_argv == NULL
-        || lincupl_get_exe_path(exe, sizeof(exe)) == 0)
+        || fusecraft_get_exe_path(exe, sizeof(exe)) == 0)
         return -1;
     fprintf(g_msg, " Trying the polarity with fewer product terms for up to %d register%s"
             " ... \n", n, n == 1 ? "" : "s");
@@ -2001,7 +2001,7 @@ static int main_retry_without_xor_gate(void)
     if (g_tt2_gate_xors == NULL || g_tt2_gate_xors->count == 0 || g_fit_fewer_terms != 0
         || g_fit_probe != 0 || g_main_argv == NULL
         || (gate != NULL && util_str_icmp(gate, "off") == 0)
-        || lincupl_get_exe_path(exe, sizeof(exe)) == 0)
+        || fusecraft_get_exe_path(exe, sizeof(exe)) == 0)
         return -1;
     fprintf(g_msg, " Trying the XOR form without the XOR gates of the macrocells ... \n");
     main_set_env("FUSECRAFT_FIT150X_XOR_GATE", "off");
@@ -2212,6 +2212,6 @@ int fit150x_main(int argc, char **argv)
 
 int main(int argc, char **argv)
 {
-    lincupl_init_file_mode();
+    fusecraft_init_file_mode();
     return fit150x_main(argc, argv);
 }

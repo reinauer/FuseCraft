@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_PLD_MODEL_H
-#define LINCUPL_PLD_MODEL_H
+#ifndef FUSECRAFT_PLD_MODEL_H
+#define FUSECRAFT_PLD_MODEL_H
 #include "sim_equations.h"
 
 void pld_devices(FILE *out);

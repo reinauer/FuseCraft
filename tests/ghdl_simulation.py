@@ -318,7 +318,7 @@ def main():
         ghdl = ['arch', '-' + args.arch] + ghdl
     rows = vectors()
     want = [f'row {i} {row[4:]}' for i, row in enumerate(rows, 1)]
-    with tempfile.TemporaryDirectory(prefix='lincupl ghdl simulation ') as temporary:
+    with tempfile.TemporaryDirectory(prefix='fusecraft ghdl simulation ') as temporary:
         for standard in ('93', '08'):
             root = Path(temporary) / standard
             (root / 'parts').mkdir(parents=True)

@@ -5,4 +5,4 @@
 #include <QIcon>
 #include <QString>
 
-QIcon lincuplIcon(const QString &name);
+QIcon fusecraftIcon(const QString &name);

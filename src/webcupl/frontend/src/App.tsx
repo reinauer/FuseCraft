@@ -1734,7 +1734,7 @@ export default function App({
       )}
       {showAbout && (
         <AboutDialog
-          version={workspace?.version || __LINCUPL_VERSION__}
+          version={workspace?.version || __FUSECRAFT_VERSION__}
           library={workspace?.library}
           deviceCount={workspace?.deviceCount}
           onClose={() => setShowAbout(false)}

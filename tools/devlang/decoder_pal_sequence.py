@@ -69,7 +69,7 @@ def generate(models):
         devices.append(f'    {{"{model["mnemonic"]}", {model["fuses"]}, UINT64_C({signature}), '
                        f'{model["package"].pins}, {len(model["cells"])}, {len(cells)}, '
                        f'{initializer(products(model["controls"]["observation"]))}, pal_sequence_{index}}},')
-    out.append('const devdecode_pal_sequence_t lincupl_pal_sequences[] = {')
+    out.append('const devdecode_pal_sequence_t fusecraft_pal_sequences[] = {')
     out.extend(devices or ['    {0},'])
-    out.extend(['};', f'const size_t lincupl_pal_sequence_count = {len(devices)};', ''])
+    out.extend(['};', f'const size_t fusecraft_pal_sequence_count = {len(devices)};', ''])
     return '\n'.join(out)

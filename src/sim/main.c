@@ -26,7 +26,7 @@ static void csim_usage(int status) {
 }
 
 int main(int argc, char **argv) {
-    lincupl_init_file_mode();
+    fusecraft_init_file_mode();
     static struct csim_options opt;
 
     if (cli_version_option(argc, argv, "csim")) {
@@ -42,7 +42,7 @@ int main(int argc, char **argv) {
         printf("            Unable to read environment variable: LIBCUPL  \n");
         printf("  Please set this variable to point to the directory where the CUPL library \n");
         printf("  is installed or specify the library with the -u flag. \n");
-        printf("         (e.g. csim -u %s/fusecraft.dl design). \n", LINCUPL_DATADIR);
+        printf("         (e.g. csim -u %s/fusecraft.dl design). \n", FUSECRAFT_DATADIR);
         return 1;
     case CSIM_OPTIONS_NO_SOURCE:
         printf("Missing input file name\n\n");

@@ -118,7 +118,7 @@ class SiteTests(unittest.TestCase):
         self.assertNotIn("Latest release:", html)
         self.assertIn("Browse Mac downloads", html)
         self.assertNotIn("App Store", html)
-        store = "https://apps.apple.com/app/lincupl/id123456789"
+        store = "https://apps.apple.com/app/fusecraft/id123456789"
         self.assertIn(store, site.download_section(store))
         with self.assertRaisesRegex(ValueError, "public.*listing"):
             site.download_section(mac_app_store_url="https://example.com/id123")

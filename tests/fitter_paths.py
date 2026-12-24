@@ -37,7 +37,7 @@ def main():
              ('long ' + 'x' * 80, "logic's part")]
     if os.name != 'nt':
         cases.append(('short dir', 'logic"part'))
-    with tempfile.TemporaryDirectory(prefix='lincupl fitter ') as directory:
+    with tempfile.TemporaryDirectory(prefix='fusecraft fitter ') as directory:
         root = Path(directory)
 
         def run(tool, command):

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_RTL_DEVICES_H
-#define LINCUPL_RTL_DEVICES_H
+#ifndef FUSECRAFT_RTL_DEVICES_H
+#define FUSECRAFT_RTL_DEVICES_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -34,7 +34,7 @@ typedef struct {
     uint16_t nodes;
 } rtl_device_t;
 
-extern const rtl_device_t lincupl_rtl_devices[];
-extern const size_t lincupl_rtl_device_count;
+extern const rtl_device_t fusecraft_rtl_devices[];
+extern const size_t fusecraft_rtl_device_count;
 
 #endif

@@ -6,11 +6,11 @@ import App from './App';
 import { createLocalBackend } from './local_backend';
 import './style.css';
 const root = createRoot(document.getElementById('root')!);
-if (__LINCUPL_BROWSER__) {
+if (__FUSECRAFT_BROWSER__) {
   const { default: BrowserApp } = await import('./BrowserApp');
   root.render(<BrowserApp />);
 } else {
-  const backend = createLocalBackend(__LINCUPL_VERSION__, {
+  const backend = createLocalBackend(__FUSECRAFT_VERSION__, {
     url: new URL(location.href),
     fetch: window.fetch.bind(window),
     storage: {

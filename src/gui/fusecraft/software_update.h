@@ -8,7 +8,7 @@
 
 namespace SoftwareUpdate {
 
-#ifdef LINCUPL_HAS_SPARKLE
+#ifdef FUSECRAFT_HAS_SPARKLE
 // True inside an app bundle whose Info.plist names a feed and a key.
 bool available();
 // Starts the updater: Sparkle asks on the second launch whether to check

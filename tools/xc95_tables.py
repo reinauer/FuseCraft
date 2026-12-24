@@ -4,7 +4,7 @@
 
 The inputs are the XC9500XL and XC9500 databases of Project Combine in
 their text form, third_party/prjcombine/xc9500xl.txt and xc9500.txt (see
-third_party/prjcombine/README.lincupl.md):
+third_party/prjcombine/README.fusecraft.md):
 
     python3 tools/xc95_tables.py third_party/prjcombine/xc9500xl.txt \\
         third_party/prjcombine/xc9500.txt -o src/xc95fit/xc95_tables.c

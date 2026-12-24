@@ -287,7 +287,7 @@ static void load_device(dump_t *d, const uint8_t *hdr)
         return;
     }
     field_text(name, (const char *)abs_entry, DL_ENTRY_NAME_SIZE);
-    fp = lincupl_fopen_ci(d->lib_path, "rb");
+    fp = fusecraft_fopen_ci(d->lib_path, "rb");
     if (fp == NULL) {
         put(&d->out, "  library        %s cannot be opened: the output polarity is not shown\n", d->lib_path);
         return;
@@ -1131,7 +1131,7 @@ char *absdump_stream(FILE *fp, const char *lib_path, int *complete)
 
 char *absdump_file(const char *path, const char *lib_path, int *complete)
 {
-    FILE *fp = lincupl_fopen_ci(path, "rb");
+    FILE *fp = fusecraft_fopen_ci(path, "rb");
     char *text;
     if (fp == NULL) {
         size_t size = strlen(path) + 64;

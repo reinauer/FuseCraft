@@ -119,7 +119,7 @@ static void native_vhdl_reg(FILE *f, const storage_t *r)
 /* The native profile targets the XC9500 families in Xilinx ISE,
  * MAX 7000 in Quartus II and the GALs and PALs of FuseCraft's own Verilog
  * and VHDL front ends (cupl --top). */
-enum { PORTABLE, NATIVE_ISE, NATIVE_QUARTUS, NATIVE_LINCUPL };
+enum { PORTABLE, NATIVE_ISE, NATIVE_QUARTUS, NATIVE_FUSECRAFT };
 static int native_vendor(const graph_t *g)
 {
     return !strncmp(g->device, "xc95", 4) ? NATIVE_ISE : !strncmp(g->device, "epm7", 4) ? NATIVE_QUARTUS : 0;
@@ -158,7 +158,7 @@ static void write_hdl(FILE *f, const graph_t *g, int vhdl, int native, const uns
     if (native)
         fprintf(f, "%s %s synthesizable model for %s, package pins\n", vhdl ? "--" : "//",
                 g->device, native == NATIVE_QUARTUS ? "Quartus II" :
-                native == NATIVE_LINCUPL ? "FuseCraft (cupl --top recovered)" : "Xilinx ISE");
+                native == NATIVE_FUSECRAFT ? "FuseCraft (cupl --top recovered)" : "Xilinx ISE");
     else
         fprintf(f, "%s %s functional model, package pin levels\n", vhdl ? "--" : "//", g->device);
     int drains = 0;
@@ -197,7 +197,7 @@ static void write_hdl(FILE *f, const graph_t *g, int vhdl, int native, const uns
             int init = g->regs[n.a].init;
             /* An unknown power-up state has no synthesizable form;
              * FuseCraft takes the power-up state from the device. */
-            if (!native || (init != SIM_SEQ_X && native != NATIVE_LINCUPL))
+            if (!native || (init != SIM_SEQ_X && native != NATIVE_FUSECRAFT))
                 fprintf(f, vhdl ? " := '%c'" : " = 1'b%c", init == SIM_SEQ_X ? 'X' : '0'+init);
         }
         fputs(";\n", f);
@@ -677,8 +677,8 @@ enum { SOURCE_PALASM = 100, SOURCE_ABEL };
 int sim_library_entry(const char *library, const char *device)
 {
     char path[PATH_MAX];
-    int known = library && *library ? lincupl_resolve_explicit_dl(library, path, sizeof(path)) :
-                                      lincupl_find_default_dl(path, sizeof(path));
+    int known = library && *library ? fusecraft_resolve_explicit_dl(library, path, sizeof(path)) :
+                                      fusecraft_find_default_dl(path, sizeof(path));
     FILE *fp = known ? fopen(path, "rb") : NULL;
     uint8_t header[DL_HEADER_SIZE], entry[DL_ENTRY_SIZE];
     int found = fp && dl_read_header(fp, header) == DL_OK &&
@@ -850,9 +850,9 @@ int sim_ise_sources(FILE *hdl, FILE *ucf, const char *path, const char *library,
  * itself, without a CPLD fitter. */
 static const rtl_device_t *hdl_model(const char *device)
 {
-    for (size_t i = 0; device && i < lincupl_rtl_device_count; i++)
-        if (!strcasecmp(lincupl_rtl_devices[i].name, device))
-            return lincupl_rtl_devices[i].flags & RTL_FITTER ? NULL : &lincupl_rtl_devices[i];
+    for (size_t i = 0; device && i < fusecraft_rtl_device_count; i++)
+        if (!strcasecmp(fusecraft_rtl_devices[i].name, device))
+            return fusecraft_rtl_devices[i].flags & RTL_FITTER ? NULL : &fusecraft_rtl_devices[i];
     return NULL;
 }
 
@@ -1067,7 +1067,7 @@ static int shared_enable(graph_t *g, const rtl_device_t *d, char *error, size_t 
  * storage other than a rising-edge register (cupl --top rejects
  * latches), and registers that read a pad of their own cell (registered
  * bidirectional pad feedback). */
-static int lincupl_check(const graph_t *g, char *error, size_t size)
+static int fusecraft_check(const graph_t *g, char *error, size_t size)
 {
     for (unsigned i = 0; i < g->nregs; i++) {
         const storage_t *r = &g->regs[i];
@@ -1156,7 +1156,7 @@ static int rename_nets(FILE *in, FILE *out)
     return !ferror(in) && !ferror(out);
 }
 
-int sim_lincupl_hdl_sources(FILE *hdl, FILE *constraints, const char *path, const char *library,
+int sim_fusecraft_hdl_sources(FILE *hdl, FILE *constraints, const char *path, const char *library,
                             const char *device, unsigned flags, const char *pins, int vhdl,
                             char *target, size_t target_size, char *error, size_t size)
 {
@@ -1176,12 +1176,12 @@ int sim_lincupl_hdl_sources(FILE *hdl, FILE *constraints, const char *path, cons
         ok = 0;
     }
     if (ok) ok = prepare_names(&g, error, size) && shared_enable(&g, hdl_model(g.device), error, size) &&
-                 lincupl_check(&g, error, size);
+                 fusecraft_check(&g, error, size);
     if (ok) {
         snprintf(target, target_size, "%s", g.device);
         FILE *model = tmpfile();
         if (model) {
-            write_hdl(model, &g, vhdl, NATIVE_LINCUPL, NULL);
+            write_hdl(model, &g, vhdl, NATIVE_FUSECRAFT, NULL);
             ok = rename_nets(model, hdl);
             fclose(model);
         }

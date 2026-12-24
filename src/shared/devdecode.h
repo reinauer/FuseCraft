@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_DEVDECODE_H
-#define LINCUPL_DEVDECODE_H
+#ifndef FUSECRAFT_DEVDECODE_H
+#define FUSECRAFT_DEVDECODE_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -54,8 +54,8 @@ typedef struct {
     uint8_t power_option, keeper_option;
 } devdecode_device_t;
 
-extern const devdecode_device_t lincupl_decoders[];
-extern const size_t lincupl_decoder_count;
+extern const devdecode_device_t fusecraft_decoders[];
+extern const size_t fusecraft_decoder_count;
 
 typedef enum {
     DEVDECODE_BINDING_COMMON,

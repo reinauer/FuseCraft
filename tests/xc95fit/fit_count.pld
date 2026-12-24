@@ -1,4 +1,4 @@
-Name fit_count; Partno none; Date 12/11/26; Revision 01; Designer LinCUPL; Company LinCUPL; Assembly none; Location none;
+Name fit_count; Partno none; Date 12/11/26; Revision 01; Designer FuseCraft; Company FuseCraft; Assembly none; Location none;
 Device xc9572xltq100;
 /* An 8-bit counter of T flip-flops with an enable, an asynchronous reset
    and a terminal count; a 4-bit buried counter and an active-low output.

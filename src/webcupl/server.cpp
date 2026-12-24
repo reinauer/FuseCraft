@@ -510,7 +510,7 @@ class Workspace : public QObject {
             return json(socket, {{"name", QFileInfo(root).fileName()},
                                  {"root", root},
                                  {"files", files()},
-                                 {"version", LINCUPL_VERSION},
+                                 {"version", FUSECRAFT_VERSION},
                                  {"deviceCount", devices.devices().size()},
                                  {"library", devices.libraryName()},
                                  {"designer", defaultDesignerName()}});
@@ -874,7 +874,7 @@ int main(int argc, char **argv) {
     });
     shutdown.start(100);
     QCoreApplication::setApplicationName("webcupl");
-    QCoreApplication::setApplicationVersion(LINCUPL_VERSION);
+    QCoreApplication::setApplicationVersion(FUSECRAFT_VERSION);
     // The library installed beside the program.  LinCUPL called it
     // lincupl.dl, and LinCUPL 2.x put it in share/lincupl.
     QString defaultLibrary = QCoreApplication::applicationDirPath() + "/../share/fusecraft/fusecraft.dl";

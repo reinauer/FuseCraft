@@ -304,9 +304,9 @@ static const char *symbol_label(const symbol_t *s)
     memset(s_label, 0, sizeof(s_label));
     if (s->flags & SYMF_INVERTED) {
         s_label[0] = '!';
-        lincupl_strcpy_trunc(s_label + 1, 0x14, s->name);
+        fusecraft_strcpy_trunc(s_label + 1, 0x14, s->name);
     } else {
-        lincupl_strcpy_trunc(s_label, 0x15, s->name);
+        fusecraft_strcpy_trunc(s_label, 0x15, s->name);
     }
     s_label[0x14] = '\0';
     return s_label;

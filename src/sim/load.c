@@ -325,7 +325,7 @@ static void read_abs_header(void)
          * trailing .si (as for the other devices, the test file may be
          * named with or without its extension) */
         char *dir = dup_string(g_args[5], "initialization");
-        dir[lincupl_path_dir_len(dir)] = '\0';
+        dir[fusecraft_path_dir_len(dir)] = '\0';
         char *source = dup_string(g_args[5], "initialization");
         size_t len = strlen(source);
         if (len >= 3 && strcasecmp(source + len - 3, ".si") == 0) {

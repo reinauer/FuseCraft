@@ -96,7 +96,7 @@ int dev_parse_pin(FitList *params, const char *text, char **end)
     if (option == NULL)
         option = param_get(params, "dev");
     if (option != NULL) {
-        lincupl_strupr(option);
+        fusecraft_strupr(option);
         if (strstr(option, "CBGA132") || strstr(option, "B132") ||
             strstr(option, "C132"))
             pkg = dev_find_package("CBGA132");
@@ -315,7 +315,7 @@ FitList *dev_select_package(void)
         g_dev_package = util_strdup(g_dev_desc->default_package->name);   /* the old name is not freed */
     }
     pkg = dev_current_package();
-    lincupl_strupr(g_dev_package);
+    fusecraft_strupr(g_dev_package);
     for (i = 0; i < n_rows; i++) {
         FitPkgSlot *s = util_calloc(1, sizeof *s);
         s->block = pkg->rows[i].block;

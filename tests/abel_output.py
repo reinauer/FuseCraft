@@ -173,7 +173,7 @@ def main():
     unverified = []
     refusals = {}
     failures = []
-    with tempfile.TemporaryDirectory(prefix='lincupl abel output ') as directory:
+    with tempfile.TemporaryDirectory(prefix='fusecraft abel output ') as directory:
         root = Path(directory)
         for index, (name, text, include) in enumerate(cupl_designs()):
             if args.only and args.only not in name:

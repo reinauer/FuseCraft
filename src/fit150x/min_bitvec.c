@@ -54,7 +54,7 @@ int bitvec_count(const unsigned *v, int n_words)
     int n = 0;
 
     for (int i = n_words - 1; i >= 0; i--)
-        n += lincupl_popcount32(v[i]);
+        n += fusecraft_popcount32(v[i]);
     return n;
 }
 

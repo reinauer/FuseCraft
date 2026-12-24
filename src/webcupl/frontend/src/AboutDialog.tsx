@@ -145,13 +145,13 @@ export default function AboutDialog({
           <summary>Third-party software</summary>
           <table>
             <tbody>
-              {THIRD_PARTY.filter((item) => __LINCUPL_BROWSER__ || !item.browser).map((item) => (
+              {THIRD_PARTY.filter((item) => __FUSECRAFT_BROWSER__ || !item.browser).map((item) => (
                 <tr key={item.name}>
                   <td>{item.name}</td>
                   <td>{item.license}</td>
                   <td>
                     <a
-                      href={__LINCUPL_BROWSER__ ? (item.notice ?? NOTICES) : NOTICES}
+                      href={__FUSECRAFT_BROWSER__ ? (item.notice ?? NOTICES) : NOTICES}
                       target="_blank"
                       rel="noreferrer"
                     >

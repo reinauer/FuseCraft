@@ -258,9 +258,9 @@ python3 -m http.server 8766 --bind 127.0.0.1 --directory build/wasm
 In another terminal, using Playwright CLI:
 
 ```sh
-playwright-cli -s=lincupl-wasm open http://127.0.0.1:8766/
-playwright-cli -s=lincupl-wasm run-code --filename tests/wasm_browser.js
-playwright-cli -s=lincupl-wasm close
+playwright-cli -s=fusecraft-wasm open http://127.0.0.1:8766/
+playwright-cli -s=fusecraft-wasm run-code --filename tests/wasm_browser.js
+playwright-cli -s=fusecraft-wasm close
 ```
 
 The browser test compares the same native artifacts and checks that the

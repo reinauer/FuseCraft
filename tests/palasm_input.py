@@ -10,8 +10,8 @@ import tempfile
 HEADER = '''TITLE    {title}
 PATTERN  P1
 REVISION A
-AUTHOR   LinCUPL tests
-COMPANY  LinCUPL
+AUTHOR   FuseCraft tests
+COMPANY  FuseCraft
 DATE     12/14/26
 '''
 
@@ -427,7 +427,7 @@ def main():
         checks += 1
         return output
 
-    with tempfile.TemporaryDirectory(prefix='lincupl palasm ') as directory:
+    with tempfile.TemporaryDirectory(prefix='fusecraft palasm ') as directory:
         root = Path(directory)
         for name, palasm, cupl, sequential in CASES:
             print(f'Checking {name}', flush=True)

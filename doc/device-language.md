@@ -21,7 +21,7 @@ python3 tools/devcompile.py devices/Atmel -o /tmp/Atmel.dl
 python3 tools/devcompile.py devices/cupl -o /tmp/cupl.dl
 python3 tools/devcompile.py devices/Atmel/v750c.dev -o /tmp/v750c.dl
 python3 tools/devcompile.py devices/families/atf750c.dev -o /tmp/atf750-family.dl
-python3 tools/devcompile.py devices -o /tmp/lincupl-decoder.dl --decoder-output /tmp/device_decoders.c
+python3 tools/devcompile.py devices -o /tmp/fusecraft-decoder.dl --decoder-output /tmp/device_decoders.c
 ```
 
 `--device mnemonic` selects entries and may be repeated. `--compare file.dl`
@@ -433,7 +433,7 @@ python3 tools/devdecompile.py library.dl -o devices/new --catalog \
 
 Each description is compiled again and must reproduce the entry's records;
 bytes after text terminators are not retained. `--catalog` also writes a
-`lincupl-device-catalog-1` manifest with the source SHA-256 and directory
+`fusecraft-device-catalog-1` manifest with the source SHA-256 and directory
 positions. Existing files are never overwritten. Applied to `cupl.dl` and
 `Atmel.dl`, it reproduces the checked-in catalog descriptions byte for byte.
 
@@ -914,7 +914,7 @@ duplicating the hardware topology.
 
 ## Catalog manifests
 
-The default `devices/manifest.json` uses `lincupl-device-catalog-set-5`.
+The default `devices/manifest.json` uses `fusecraft-device-catalog-set-5`.
 It lists the `Atmel`, `cupl`, `eprom`, `cpld` and `pld` catalogs in precedence
 order, then registers 453 native/PROM descriptions under `hardware` and 334
 external-fitter contracts under `fitters`. Every selected catalog mnemonic must have exactly
@@ -923,23 +923,23 @@ archival-image fallback or `interfaces` field in this format. Catalogs still
 supply lookup order, directory flags and the compatibility metadata described
 below. `--catalog-only` explicitly builds the archival catalog instead.
 
-A `lincupl-device-catalog-1` manifest lists `.dev` files, mnemonics and active
+A `fusecraft-device-catalog-1` manifest lists `.dev` files, mnemonics and active
 directory flags in lookup order. Files must be inside that catalog directory.
 Duplicate mnemonics remain separate entries; `cupl/p16l8__2.dev` retains the
 second `p16l8` occurrence. Provenance fields are informational, not compiler
 inputs. `eprom`, `cpld` and `pld` hold only entries that the two complete
 catalogs lack.
 
-A `lincupl-device-catalog-set-1` manifest lists child catalog directories in
+A `fusecraft-device-catalog-set-1` manifest lists child catalog directories in
 precedence order. The first occurrence of each mnemonic wins.
 
-The older partial-replacement form uses `lincupl-device-catalog-set-2`. It first selects
+The older partial-replacement form uses `fusecraft-device-catalog-set-2`. It first selects
 `Atmel` before `cupl`, producing 660 entries from the 709 catalog descriptions,
 then replaces explicitly listed mnemonics with hardware descriptions:
 
 ```json
 {
-  "format": "lincupl-device-catalog-set-2",
+  "format": "fusecraft-device-catalog-set-2",
   "catalogs": ["Atmel", "cupl"],
   "hardware": [
     {"file": "families/atf750c.dev", "devices": ["v750c"]}
@@ -961,7 +961,7 @@ are mapped explicitly where the archive names a neighbouring pin or bank. Missin
 ambiguous metadata matches are errors. All hardware fields come from the
 family model, including its documented corrections.
 
-Legacy version `lincupl-device-catalog-set-3` additionally requires an `interfaces`
+Legacy version `fusecraft-device-catalog-set-3` additionally requires an `interfaces`
 field naming a direct child directory. Each JSON file there registers one
 interface source with `{"file": "family.dev", "devices": ["mnemonic"]}`.
 Its device list must exactly match the source's concrete devices. Registrations
@@ -970,7 +970,7 @@ selected catalog entries without changing flags or order; all their metadata
 comes from the interface source. `--catalog-only` disables both replacement
 kinds. Separate registration files allow independent family additions.
 
-Version `lincupl-device-catalog-set-4` adds a required `fitters` list of
+Version `fusecraft-device-catalog-set-4` adds a required `fitters` list of
 `file`/`devices` registrations and makes `interfaces` optional. Each fitter
 source must describe exactly its registered devices using
 `architecture = external_fitter`, and may replace only an external-fitter

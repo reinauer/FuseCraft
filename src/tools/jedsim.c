@@ -735,7 +735,7 @@ static void absolute_path(const char *path, char *out, size_t size)
 #else
     if (realpath(path, full)) {
 #endif
-        lincupl_normalize_slashes(full, out, size);
+        fusecraft_normalize_slashes(full, out, size);
     } else {
         snprintf(out, size, "%s", path);
     }
@@ -761,7 +761,7 @@ static int write_project(const char *project, const char *path, const char *libr
     snprintf(family, sizeof(family), "%s", found.family);
     snprintf(decoded, sizeof(decoded), "%s", found.device);
     sim_options_free(&found);
-    if (!lincupl_get_exe_dir(tools, sizeof(tools))) tools[0] = '\0';
+    if (!fusecraft_get_exe_dir(tools, sizeof(tools))) tools[0] = '\0';
     if (explicit_library) {
         absolute_path(explicit_library, absolute, sizeof(absolute));
         explicit_library = absolute;
@@ -884,7 +884,7 @@ static int write_project(const char *project, const char *path, const char *libr
 
 int main(int argc, char **argv)
 {
-    lincupl_init_file_mode();
+    fusecraft_init_file_mode();
     sim_set_builtin_reader(sim_builtin_device);
     sim_set_builtin_package(sim_builtin_package);
     const char *path = NULL, *device = "", *lib_arg = NULL;
@@ -1012,12 +1012,12 @@ int main(int argc, char **argv)
     }
     if (lib_arg) {
         if (strlen(lib_arg) >= sizeof(library)) goto bad_usage;
-        if (!lincupl_resolve_explicit_dl(lib_arg, library, sizeof(library)) || !lincupl_is_reg_file(library)) {
+        if (!fusecraft_resolve_explicit_dl(lib_arg, library, sizeof(library)) || !fusecraft_is_reg_file(library)) {
             fprintf(stderr, "jedsim: cannot locate library %s\n", lib_arg);
             free(script);
             return EXIT_ERROR;
         }
-    } else if (!lincupl_find_default_dl(library, sizeof(library)) || !lincupl_is_reg_file(library)) {
+    } else if (!fusecraft_find_default_dl(library, sizeof(library)) || !fusecraft_is_reg_file(library)) {
         library[0] = 0;
     }
     if (show_options) {

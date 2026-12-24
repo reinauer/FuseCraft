@@ -8,8 +8,8 @@
  * character from the STX to the ETX, both included, taken as 7 bits. The
  * output helpers expand LF to CR LF; the byte helper sums input as stored.
  */
-#ifndef LINCUPL_JEDSUM_H
-#define LINCUPL_JEDSUM_H
+#ifndef FUSECRAFT_JEDSUM_H
+#define FUSECRAFT_JEDSUM_H
 
 #include <stddef.h>
 
@@ -44,4 +44,4 @@ unsigned jedsum_text(unsigned sum, const char *text);
 }
 #endif
 
-#endif /* LINCUPL_JEDSUM_H */
+#endif /* FUSECRAFT_JEDSUM_H */

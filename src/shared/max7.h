@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_MAX7_H
-#define LINCUPL_MAX7_H
+#ifndef FUSECRAFT_MAX7_H
+#define FUSECRAFT_MAX7_H
 #include <stddef.h>
 
 typedef struct {

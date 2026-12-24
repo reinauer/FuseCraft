@@ -6,7 +6,7 @@
  * The cover is handed to espresso() as a single-output function without
  * don't-cares, over the variables it uses only; the off-set is its
  * complement. The library keeps its state in global variables and has its
- * symbols renamed (lincupl_embed.h), so this file is the only one of
+ * symbols renamed (fusecraft_embed.h), so this file is the only one of
  * xc95fit that sees them.
  */
 #include <stdint.h>
@@ -25,7 +25,7 @@ static void *grab(size_t size)
     return calloc(size ? size : 1, 1);
 }
 
-#include "../../third_party/espresso/lincupl_embed.h"
+#include "../../third_party/espresso/fusecraft_embed.h"
 #include "../../third_party/espresso/espresso/espresso.h"
 #include "xc95_esp.h"
 
@@ -123,7 +123,7 @@ static long g_ticks, g_tick_budget;
 
 static void tick(void)
 {
-    if (++g_ticks > g_tick_budget) lincupl_esp_exit(1);
+    if (++g_ticks > g_tick_budget) fusecraft_esp_exit(1);
 }
 
 static int by_value(const void *a, const void *b)
@@ -148,15 +148,15 @@ int xc95_esp_minimize(const XCover *in, XCover *out)
         return -1;
     }
     Job j = { in, vars, u, NULL, NULL, 0, 0 };
-    lincupl_esp_teardown();
+    fusecraft_esp_teardown();
     g_ticks = 0;
     g_tick_budget = ESP_BUDGET;
-    lincupl_esp_set_tick(tick);
-    int status = lincupl_esp_run(run, &j);
-    lincupl_esp_set_tick(NULL);
-    lincupl_esp_teardown();
+    fusecraft_esp_set_tick(tick);
+    int status = fusecraft_esp_run(run, &j);
+    fusecraft_esp_set_tick(NULL);
+    fusecraft_esp_teardown();
     int result = -1;
-    if (status == LINCUPL_ESP_OK && !j.failed) {
+    if (status == FUSECRAFT_ESP_OK && !j.failed) {
         xcover_clear(out);
         for (int c = 0; c < j.n_cubes; c++) xcover_add(out, j.lits + j.start[c], j.start[c + 1] - j.start[c]);
         result = j.n_cubes;

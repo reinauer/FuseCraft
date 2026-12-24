@@ -150,7 +150,7 @@ def generate(models):
         signature = model_binding(model)
         devices.append(f'    {{"{model["mnemonic"]}", {model["fuses"]}, UINT64_C({signature}), '
                        f'{families[model["architecture"]]}, {model["package"].pins}, {len(cells)}, pal_cells_{index}}},')
-    out.append('const devdecode_pal_controls_t lincupl_pal_controls[] = {')
+    out.append('const devdecode_pal_controls_t fusecraft_pal_controls[] = {')
     out.extend(devices or ['    {0},'])
-    out.extend(['};', f'const size_t lincupl_pal_control_count = {len(devices)};', ''])
+    out.extend(['};', f'const size_t fusecraft_pal_control_count = {len(devices)};', ''])
     return '\n'.join(out)

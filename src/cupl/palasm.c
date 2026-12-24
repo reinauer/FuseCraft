@@ -493,7 +493,7 @@ static void add_power(pal_t *p, const char *name, int pin, int line)
     p->signals = grow(p, p->signals, p->nsignals, &p->signals_cap, sizeof(*p->signals));
     pal_signal_t *s = &p->signals[p->nsignals++];
     memset(s, 0, sizeof(*s));
-    lincupl_strcpy_trunc(s->name, sizeof(s->name), name);
+    fusecraft_strcpy_trunc(s->name, sizeof(s->name), name);
     upper(s->name);
     s->pin = -pin;
     s->line = line;
@@ -692,7 +692,7 @@ static void parse_string(pal_t *p, char *rest, int line, const char *line_start)
     p->strings = grow(p, p->strings, p->nstrings, &p->strings_cap, sizeof(*p->strings));
     struct pal_string *str = &p->strings[p->nstrings++];
     /* check_name() limits the name to PAL_NAME_MAX - 1 characters */
-    lincupl_strcpy_trunc(str->name, sizeof(str->name), name);
+    fusecraft_strcpy_trunc(str->name, sizeof(str->name), name);
     upper(str->name);
     str->text = dup_text(p, open + 1, (size_t)(close - open - 1));
     str->line = line;
@@ -735,7 +735,7 @@ static void parse_declarations(pal_t *p, int *first_equation_line)
         cursor = next;
         if (!word) continue;
         char key[16];
-        lincupl_strcpy_trunc(key, sizeof(key), word);
+        fusecraft_strcpy_trunc(key, sizeof(key), word);
         upper(key);
         size_t key_length = strlen(key);
         if (key_length > 1 && key[key_length - 1] == ':') key[key_length - 1] = '\0';  /* TITLE: */
@@ -758,7 +758,7 @@ static void parse_declarations(pal_t *p, int *first_equation_line)
             char *device = next_word(&rest, &c2, line_start);
             if (!chip || !device || next_word(&rest, &c3, line_start))
                 fail_at(p, line, col, "CHIP needs a design name and a device: CHIP <name> <device>");
-            lincupl_strcpy_trunc(p->chip, sizeof(p->chip), chip);
+            fusecraft_strcpy_trunc(p->chip, sizeof(p->chip), chip);
             if (strlen(device) >= sizeof(p->chip_device))
                 fail_at(p, line, c2, "the device name is too long");
             strcpy(p->chip_device, device);
@@ -814,7 +814,7 @@ static void parse_declarations(pal_t *p, int *first_equation_line)
         for (int i = 0; i < nlisted; i++) {
             char upper_name[PAL_NAME_MAX + 1];
             const char *name = listed[i].name;
-            lincupl_strcpy_trunc(upper_name, sizeof(upper_name), name);
+            fusecraft_strcpy_trunc(upper_name, sizeof(upper_name), name);
             upper(upper_name);
             if (strcmp(upper_name, "NC") == 0 || is_power_pin(upper_name)) {
                 if (is_power_pin(upper_name)) add_power(p, upper_name, i + 1, listed[i].line);
@@ -2500,7 +2500,7 @@ static int sim_value(const pal_sim_t *sim, const char *word, int *column, int li
     pal_t *p = sim->p;
     int inverted = *word == '/';
     char name[PAL_NAME_MAX + 1];
-    lincupl_strcpy_trunc(name, sizeof(name), word + inverted);
+    fusecraft_strcpy_trunc(name, sizeof(name), word + inverted);
     upper(name);
     int signal = find_signal(p, name);
     *column = signal < 0 ? -1 : sim_column(sim, signal);
@@ -2603,7 +2603,7 @@ static char *translate_simulation(pal_t *p, char *text, int first_line)
         if (command == SIM_TRACE_ON || command == SIM_TRACE_OFF) continue;
         names++;
         char state_name[PAL_NAME_MAX + 1];
-        lincupl_strcpy_trunc(state_name, sizeof(state_name), word);
+        fusecraft_strcpy_trunc(state_name, sizeof(state_name), word);
         upper(state_name);
         int state = find_signal(p, state_name) < 0 ? find_state(p, state_name) : -1;
         if (state >= 0 && (command == SIM_CHECK || command == SIM_CHECKQ)) {
@@ -2759,7 +2759,7 @@ static int translate(const char *source, const char *library, const char *device
         parse_declarations(p, &first_equation_line);
         char mapped[DL_ENTRY_NAME_SIZE + 1];
         if (device && *device) {
-            lincupl_strcpy_trunc(mapped, sizeof(mapped), device);
+            fusecraft_strcpy_trunc(mapped, sizeof(mapped), device);
         } else if (!map_device(library, p->chip_device, mapped, sizeof(mapped))) {
             /* a part without its own entry that a library device can stand in for */
             const char *instead = strncasecmp(p->chip_device, "85C220", 6) == 0 ? "GAL16V8 (g16v8)" : NULL;
@@ -2786,7 +2786,7 @@ static int translate(const char *source, const char *library, const char *device
         write_cupl(p, source, name, output);
         if (vectors) write_vectors(p, source, name, vectors);
         result = complement ? p->complemented : 0;
-        if (done) lincupl_strcpy_trunc(done, done_size, p->complemented_names);
+        if (done) fusecraft_strcpy_trunc(done, done_size, p->complemented_names);
     } else if (complement) {
         result = -1;
     }
@@ -2817,13 +2817,13 @@ static int derived_path(const char *source, const char *suffix, char *out, size_
 {
     char norm[PATH_MAX], cwd[PATH_MAX];
     if (strlen(source) >= sizeof(norm)) return 0;
-    lincupl_normalize_slashes(source, norm, sizeof(norm));
+    fusecraft_normalize_slashes(source, norm, sizeof(norm));
     int absolute = norm[0] == '/' || (isalpha((unsigned char)norm[0]) && norm[1] == ':');
     if (absolute) {
         if (snprintf(out, size, "%s", norm) >= (int)size) return 0;
     } else {
         if (!getcwd(cwd, sizeof(cwd))) return 0;
-        lincupl_normalize_slashes(cwd, cwd, sizeof(cwd));
+        fusecraft_normalize_slashes(cwd, cwd, sizeof(cwd));
         if (snprintf(out, size, "%s/%s", cwd, norm) >= (int)size) return 0;
     }
     char *slash = strrchr(out, '/'), *dot = strrchr(out, '.');

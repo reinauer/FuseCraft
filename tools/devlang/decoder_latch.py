@@ -73,7 +73,7 @@ def generate(models):
         entries.append(f'    {{"{model["mnemonic"]}", {fuses}, UINT64_C({signature}), {pins}, '
                        f'{gate}, {gate_low}, {len(cells)}, {len(routes)}, '
                        f'latch_cell_{i}, latch_route_{i}}},')
-    out.append('const devdecode_latch_t lincupl_latch_decoders[] = {')
+    out.append('const devdecode_latch_t fusecraft_latch_decoders[] = {')
     out.extend(entries or ['    {0},'])
-    out.extend(['};', f'const size_t lincupl_latch_decoder_count = {len(entries)};', ''])
+    out.extend(['};', f'const size_t fusecraft_latch_decoder_count = {len(entries)};', ''])
     return '\n'.join(out)

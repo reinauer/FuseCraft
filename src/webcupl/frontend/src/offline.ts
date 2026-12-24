@@ -52,7 +52,7 @@ export async function startOffline(
     error: '',
   };
   const pageBuild =
-    document.querySelector<HTMLMetaElement>('meta[name="lincupl-build"]')?.content ?? '';
+    document.querySelector<HTMLMetaElement>('meta[name="fusecraft-build"]')?.content ?? '';
   const base = new URL('./', document.baseURI);
   let disposed = false;
   let applying = false;
@@ -69,7 +69,7 @@ export async function startOffline(
     if (!registration || disposed) return;
     const active = registration.active;
     const waiting = registration.waiting;
-    const status = active ? await message<WorkerStatus>(active, 'LINCUPL_STATUS') : undefined;
+    const status = active ? await message<WorkerStatus>(active, 'FUSECRAFT_STATUS') : undefined;
     if (disposed) return;
     state.ready = Boolean(status?.ready && status.build === pageBuild);
     state.version = status?.version ?? '';
@@ -128,7 +128,7 @@ export async function startOffline(
       }
       applying = true;
       try {
-        await message(waiting, 'LINCUPL_ACTIVATE');
+        await message(waiting, 'FUSECRAFT_ACTIVATE');
         await new Promise<void>((resolve, reject) => {
           const timeout = setTimeout(
             () => done(new Error('The update could not activate. Reload and try again.')),

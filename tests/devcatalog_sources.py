@@ -24,9 +24,9 @@ def main():
         assert {p.name for p in source.glob('*.dev')} == {e['file'] for e in declared}
         assert len({e['file'] for e in declared}) == count
         data = devcompile.compile_directory(source)
-        assert data[4:21].rstrip(b'\0') == b'LinCUPL'
+        assert data[4:21].rstrip(b'\0') == b'FuseCraft'
         assert data[21:38].rstrip(b'\0') == b'v1.0'
-        assert data[38:199].rstrip(b'\0') == b'LinCUPL device descriptions'
+        assert data[38:199].rstrip(b'\0') == b'FuseCraft device descriptions'
         entries = catalog.entries(data)
         assert len(entries) == count
         assert [(e['name'], e['flags']) for e in entries] == [

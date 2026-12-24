@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_GRAPH_H
-#define LINCUPL_GRAPH_H
+#ifndef FUSECRAFT_GRAPH_H
+#define FUSECRAFT_GRAPH_H
 #include <stdint.h>
 #include "sim_equations.h"
 #include "sim_seq.h"

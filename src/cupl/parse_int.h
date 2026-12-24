@@ -3,8 +3,8 @@
  * (parse.c, parse_*.c): tokens and lists, symbols and symbol tables, error
  * codes, limits, and the state and functions one file uses of another.
  */
-#ifndef LINCUPL_PARSE_INT_H
-#define LINCUPL_PARSE_INT_H
+#ifndef FUSECRAFT_PARSE_INT_H
+#define FUSECRAFT_PARSE_INT_H
 
 #include <stdint.h>
 #include <stdio.h>

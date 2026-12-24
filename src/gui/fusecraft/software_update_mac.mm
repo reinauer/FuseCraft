@@ -5,12 +5,12 @@
 
 // A user default that points the updater at another feed, for testing a
 // release before it is published. Updates from it must still be signed.
-static NSString *const kFeedOverride = @"LinCUPLUpdateFeedURL";
+static NSString *const kFeedOverride = @"FuseCraftUpdateFeedURL";
 
-@interface LinCUPLUpdaterDelegate : NSObject <SPUUpdaterDelegate>
+@interface FuseCraftUpdaterDelegate : NSObject <SPUUpdaterDelegate>
 @end
 
-@implementation LinCUPLUpdaterDelegate
+@implementation FuseCraftUpdaterDelegate
 - (nullable NSString *)feedURLStringForUpdater:(SPUUpdater *)updater {
     (void)updater;
     NSString *override = [[NSUserDefaults standardUserDefaults] stringForKey:kFeedOverride];
@@ -21,7 +21,7 @@ static NSString *const kFeedOverride = @"LinCUPLUpdateFeedURL";
 namespace SoftwareUpdate {
 namespace {
 SPUStandardUpdaterController *controller = nil;
-LinCUPLUpdaterDelegate *delegate = nil;
+FuseCraftUpdaterDelegate *delegate = nil;
 } // namespace
 
 bool available() {
@@ -33,7 +33,7 @@ bool available() {
 
 void start() {
     if (controller || !available()) return;
-    delegate = [[LinCUPLUpdaterDelegate alloc] init];
+    delegate = [[FuseCraftUpdaterDelegate alloc] init];
     controller = [[SPUStandardUpdaterController alloc] initWithStartingUpdater:YES
                                                                updaterDelegate:delegate
                                                             userDriverDelegate:nil];

@@ -3,7 +3,7 @@ PartNo   P;N;
 Date     12/22/2026;
 Revision 01;
 Designer Jürgen Müller;
-Company  LinCUPL;
+Company  FuseCraft;
 Device   g16v8a;
 
 /* pins the wizard reads, and those it leaves out */

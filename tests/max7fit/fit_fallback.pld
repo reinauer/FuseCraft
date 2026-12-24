@@ -6,7 +6,7 @@
  * ends with three signals still without a line. Packing the LABs (which
  * routes the enables), routing the cells within them and the search
  * within the LABs fit it. The logic is arbitrary (generated). */
-Name fallback; Partno none; Date 12/15/26; Revision 01; Designer LinCUPL; Company LinCUPL;
+Name fallback; Partno none; Date 12/15/26; Revision 01; Designer FuseCraft; Company FuseCraft;
 Assembly none; Location none;
 Device epm7128splcc84;
 pin 83 = clk;

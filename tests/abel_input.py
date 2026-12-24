@@ -1475,7 +1475,7 @@ def main():
     jedcompare = args.bin.resolve() / ('jedcompare' + suffix)
     library = args.library.resolve()
     failures = 0
-    with tempfile.TemporaryDirectory(prefix='lincupl abel ') as directory:
+    with tempfile.TemporaryDirectory(prefix='fusecraft abel ') as directory:
         root = Path(directory)
         for name, device, abel, body in CASES:
             work = root / name

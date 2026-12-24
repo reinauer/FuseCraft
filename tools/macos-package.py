@@ -259,7 +259,7 @@ def helper_identifier(contents, path, bundle_id):
 
 
 def verify_sandbox(app, info, binaries):
-    mode = info.get("LinCUPLDistributionChannel", "direct")
+    mode = info.get("FuseCraftDistributionChannel", "direct")
     if mode == "direct":
         return
     if mode not in ("sandbox", "app-store"):
@@ -274,7 +274,7 @@ def verify_sandbox(app, info, binaries):
     if mode == "app-store" and not profile.is_file():
         raise ValueError("The App Store bundle has no provisioning profile")
     if profile.is_file():
-        with tempfile.TemporaryDirectory(prefix="lincupl-certificate-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="fusecraft-certificate-") as temporary:
             prefix = Path(temporary) / "certificate"
             run("codesign", "--display", f"--extract-certificates={prefix}", app)
             certificate = hashlib.sha1(Path(str(prefix) + "0").read_bytes()).hexdigest()
@@ -368,12 +368,12 @@ def verify(app):
     if vendor:
         raise RuntimeError(f"WinCUPL files in the application: {vendor}")
     installer = contents / "Resources/install-command-line-tools.sh"
-    if info.get("LinCUPLDistributionChannel") == "direct" and not os.access(installer, os.X_OK):
+    if info.get("FuseCraftDistributionChannel") == "direct" and not os.access(installer, os.X_OK):
         raise RuntimeError("The direct-download app has no command-line installer")
-    if info.get("LinCUPLDistributionChannel") in ("sandbox", "app-store") and installer.exists():
+    if info.get("FuseCraftDistributionChannel") in ("sandbox", "app-store") and installer.exists():
         raise RuntimeError("A sandboxed app must not install standalone command-line helpers")
     if (contents / "Frameworks" / SPARKLE).exists():
-        if info.get("LinCUPLDistributionChannel") != "direct":
+        if info.get("FuseCraftDistributionChannel") != "direct":
             raise RuntimeError("Only the direct-download app may carry Sparkle")
         if not info.get("SUFeedURL", "").startswith("https://") or not info.get("SUPublicEDKey"):
             raise RuntimeError("Sparkle needs an https SUFeedURL and SUPublicEDKey in Info.plist")
@@ -389,7 +389,7 @@ def verify(app):
 def command_line_installer(resources):
     source = ROOT / "packaging/macos/install-command-line-tools.sh"
     installer = resources / source.name
-    installer.write_text(source.read_text().replace("@LINCUPL_TOOLS@", " ".join(TOOLS)))
+    installer.write_text(source.read_text().replace("@FUSECRAFT_TOOLS@", " ".join(TOOLS)))
     installer.chmod(0o755)
 
 
@@ -621,7 +621,7 @@ def bundle(args):
         "LSApplicationCategoryType": "public.app-category.developer-tools",
         "NSHighResolutionCapable": True,
         "NSHumanReadableCopyright": "Copyright 2026 FuseCraft team",
-        "LinCUPLDistributionChannel": args.distribution,
+        "FuseCraftDistributionChannel": args.distribution,
         **({"ITSAppUsesNonExemptEncryption": False} if args.distribution == "app-store" else {}),
         **({"SUFeedURL": args.update_feed,
             "SUPublicEDKey": SPARKLE_PUBLIC_KEY.read_text().strip()} if sparkle else {}),
@@ -656,7 +656,7 @@ def bundle(args):
     signing = ["--force", "--sign", certificate or args.identity]
     if args.identity != "-":
         signing += ["--options", "runtime", "--timestamp"]
-    with tempfile.TemporaryDirectory(prefix="lincupl-signing-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="fusecraft-signing-") as temporary:
         app_entitlements = Path(temporary) / "application.entitlements"
         if entitlements:
             app_entitlements.write_bytes(plistlib.dumps(entitlements))

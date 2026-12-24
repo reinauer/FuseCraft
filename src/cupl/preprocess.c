@@ -407,10 +407,10 @@ static void illegal_char_error(int code, int ch, int line)
  * directories.  Open files are tracked so that an abort can close them. */
 static FILE *open_file(const char *path, const char *mode)
 {
-    FILE *fp = lincupl_fopen_ci(path, mode);
+    FILE *fp = fusecraft_fopen_ci(path, mode);
     if (fp == NULL && mode[0] == 'r') {
         char norm[PATH_MAX];
-        lincupl_normalize_slashes(path, norm, sizeof(norm));
+        fusecraft_normalize_slashes(path, norm, sizeof(norm));
         if (strchr(norm, '/') == NULL) {
             char dirs[6][PATH_MAX + 32];
             int ndirs = 0;
@@ -431,7 +431,7 @@ static FILE *open_file(const char *path, const char *mode)
                 if (n < 0 || (size_t)n >= sizeof(candidate)) {
                     continue;
                 }
-                if (lincupl_resolve_ci_path(candidate, resolved, sizeof(resolved)) == 0) {
+                if (fusecraft_resolve_ci_path(candidate, resolved, sizeof(resolved)) == 0) {
                     fp = fopen(resolved, "r");
                 }
             }
@@ -2514,7 +2514,7 @@ static void reset_state(void)
 static void directory_of(const char *path, char *dir, size_t dir_size, const char *if_none)
 {
     char norm[PATH_MAX];
-    lincupl_normalize_slashes(path, norm, sizeof(norm));
+    fusecraft_normalize_slashes(path, norm, sizeof(norm));
     char *slash = strrchr(norm, '/');
     if (slash == NULL) {
         snprintf(dir, dir_size, "%s", if_none);

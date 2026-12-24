@@ -11,7 +11,7 @@ archives the same way with `tools/vendor_data.py`.
 
 Run from the build tree, FuseCraft also looks in the source tree: for the
 self-test designs in `tests/gui_designs/` and for the tools and data of a
-`build/` directory there. It reads its path from `lincupl.source-tree`,
+`build/` directory there. It reads its path from `fusecraft.source-tree`,
 which the build writes beside it. The path is not compiled into the
 program, and the file is neither installed nor packaged, so an installed or
 packaged FuseCraft never looks in the source tree of the machine that built it.

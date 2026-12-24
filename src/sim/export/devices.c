@@ -40,22 +40,22 @@ void sim_export_devices(FILE *out)
     for (size_t i = 0; i < (length); i++) \
         fprintf(out, "%s\t%u\t%u\tdecode,step,export\n", (table)[i].name, \
                 (unsigned)(table)[i].pins, (unsigned)(table)[i].fuses)
-    LIST(lincupl_decoders, lincupl_decoder_count);
-    LIST(lincupl_ecl_decoders, lincupl_ecl_decoder_count);
-    LIST(lincupl_feedback_decoders, lincupl_feedback_decoder_count);
-    LIST(lincupl_generic_decoders, lincupl_generic_decoder_count);
-    LIST(lincupl_latch_decoders, lincupl_latch_decoder_count);
-    LIST(lincupl_m16_decoders, lincupl_m16_decoder_count);
-    LIST(lincupl_pal_async, lincupl_pal_async_count);
-    LIST(lincupl_pal_controls, lincupl_pal_control_count);
-    LIST(lincupl_pal_sequences, lincupl_pal_sequence_count);
-    LIST(lincupl_pal_v_decoders, lincupl_pal_v_decoder_count);
-    LIST(lincupl_plane_decoders, lincupl_plane_decoder_count);
-    LIST(lincupl_plc_decoders, lincupl_plc_decoder_count);
-    LIST(lincupl_pls_decoders, lincupl_pls_decoder_count);
-    LIST(lincupl_v5000_decoders, lincupl_v5000_decoder_count);
-    LIST(lincupl_v8_decoders, lincupl_v8_decoder_count);
-    LIST(lincupl_xv_decoders, lincupl_xv_decoder_count);
+    LIST(fusecraft_decoders, fusecraft_decoder_count);
+    LIST(fusecraft_ecl_decoders, fusecraft_ecl_decoder_count);
+    LIST(fusecraft_feedback_decoders, fusecraft_feedback_decoder_count);
+    LIST(fusecraft_generic_decoders, fusecraft_generic_decoder_count);
+    LIST(fusecraft_latch_decoders, fusecraft_latch_decoder_count);
+    LIST(fusecraft_m16_decoders, fusecraft_m16_decoder_count);
+    LIST(fusecraft_pal_async, fusecraft_pal_async_count);
+    LIST(fusecraft_pal_controls, fusecraft_pal_control_count);
+    LIST(fusecraft_pal_sequences, fusecraft_pal_sequence_count);
+    LIST(fusecraft_pal_v_decoders, fusecraft_pal_v_decoder_count);
+    LIST(fusecraft_plane_decoders, fusecraft_plane_decoder_count);
+    LIST(fusecraft_plc_decoders, fusecraft_plc_decoder_count);
+    LIST(fusecraft_pls_decoders, fusecraft_pls_decoder_count);
+    LIST(fusecraft_v5000_decoders, fusecraft_v5000_decoder_count);
+    LIST(fusecraft_v8_decoders, fusecraft_v8_decoder_count);
+    LIST(fusecraft_xv_decoders, fusecraft_xv_decoder_count);
 #undef LIST
     pld_devices(out);
     classic_devices(out);

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_PALASM_INPUT_H
-#define LINCUPL_PALASM_INPUT_H
+#ifndef FUSECRAFT_PALASM_INPUT_H
+#define FUSECRAFT_PALASM_INPUT_H
 
 #include <stddef.h>
 #include <stdio.h>

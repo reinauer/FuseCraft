@@ -309,15 +309,15 @@ int cupl_parse_options(int argc, char **argv, struct cupl_options *opt)
         snprintf(opt->source, sizeof(opt->source), "%s", argv[pos_args[first]]);
     } else {
         snprintf(opt->device, sizeof(opt->device), "%s", argv[pos_args[first]]);
-        lincupl_strlwr(opt->device);
+        fusecraft_strlwr(opt->device);
         snprintf(opt->source, sizeof(opt->source), "%s", argv[pos_args[first + 1]]);
     }
     if (has_u) {
         char raw_lib[PATH_MAX];
         snprintf(raw_lib, sizeof(raw_lib), "%s", argv[pos_args[0]]);
-        have_lib = lincupl_resolve_explicit_dl(raw_lib, opt->library, sizeof(opt->library));
+        have_lib = fusecraft_resolve_explicit_dl(raw_lib, opt->library, sizeof(opt->library));
     } else {
-        have_lib = lincupl_find_default_dl(opt->library, sizeof(opt->library));
+        have_lib = fusecraft_find_default_dl(opt->library, sizeof(opt->library));
     }
     return have_lib ? CUPL_OPTIONS_OK : CUPL_OPTIONS_NO_LIBRARY;
 }
@@ -336,7 +336,7 @@ static int cuplk_device_uses_vsima(const char *dev_name, const char *lib_path)
     uint32_t sec_size = 0;
 
     if (!dev_name || !dev_name[0] || !lib_path || !lib_path[0]) return 0;
-    fp = lincupl_fopen_ci(lib_path, "rb");
+    fp = fusecraft_fopen_ci(lib_path, "rb");
     if (!fp) return 0;
     if (dl_read_header(fp, hdr) == DL_OK && dl_find_device(fp, dev_name, DL_IGNORE_CASE, entry)) {
         sec_size = dl_image_size(entry);
@@ -370,7 +370,7 @@ static void cuplk_select_simulator(void)
         use_vsima = cuplk_device_uses_vsima(g_na[4], g_na[2]);
     } else if (g_na[5] && strcmp(g_na[5], "&") != 0) {
         char norm[PATH_MAX];
-        lincupl_normalize_slashes(g_na[5], norm, sizeof(norm));
+        fusecraft_normalize_slashes(g_na[5], norm, sizeof(norm));
         const char *slash = strrchr(norm, '/');
         const char *fname = slash ? (slash + 1) : norm;
         const char *dot = strrchr(fname, '.');
@@ -385,11 +385,11 @@ static void cuplk_select_simulator(void)
         if (slash) {
             size_t dlen = (size_t)(slash - norm);
             snprintf(abs_cand, sizeof(abs_cand), "%.*s/%s.abs", (int)dlen, norm, stem);
-            fp = lincupl_fopen_ci(abs_cand, "rb");
+            fp = fusecraft_fopen_ci(abs_cand, "rb");
         }
         if (!fp) {
             snprintf(abs_cand, sizeof(abs_cand), "%s.abs", stem);
-            fp = lincupl_fopen_ci(abs_cand, "rb");
+            fp = fusecraft_fopen_ci(abs_cand, "rb");
         }
         if (fp) {
             uint8_t abs_hdr[CF_HEADER_SIZE];
@@ -525,7 +525,7 @@ static void lc4k_read_options(lc4k_fit_t *fit, const char *pla)
             strcasecmp(klass, "lattice") != 0) {
             continue;
         }
-        lincupl_strcpy_trunc(value, sizeof(value), line + used);
+        fusecraft_strcpy_trunc(value, sizeof(value), line + used);
         size_t n = strlen(value);
         while (n > 0 && (value[n - 1] == ';' || isspace((unsigned char)value[n - 1]))) {
             value[--n] = '\0';
@@ -538,7 +538,7 @@ static void lc4k_read_options(lc4k_fit_t *fit, const char *pla)
         if (i == LC4K_OPTIONS || n == 0) {
             continue;
         }
-        lincupl_strcpy_trunc(fit->value[i], sizeof(fit->value[i]), value);
+        fusecraft_strcpy_trunc(fit->value[i], sizeof(fit->value[i]), value);
     }
     fclose(fp);
 }
@@ -549,7 +549,7 @@ static int lc4k_prepare(lc4k_fit_t *fit, const char *pla, char **argv, int argc)
 {
     char dir[PATH_MAX], stem[PATH_MAX];
     memset(fit, 0, sizeof(*fit));
-    lincupl_split_path(pla, dir, sizeof(dir), stem, sizeof(stem), NULL, 0);
+    fusecraft_split_path(pla, dir, sizeof(dir), stem, sizeof(stem), NULL, 0);
     lc4k_read_options(fit, pla);
     for (int i = 0; i < LC4K_OPTIONS; i++) {
         if (fit->value[i][0] != '\0') {
@@ -607,7 +607,7 @@ static int cuplk_run_fitter(int *phase_ret, int *no_fit, int quiet)
     int pla_format = 0;
 
     *phase_ret = 0;
-    FILE *fp = lincupl_fopen_ci("runfit.$$$", "rt");
+    FILE *fp = fusecraft_fopen_ci("runfit.$$$", "rt");
     if (fp == NULL) {
         return 0;
     }
@@ -786,14 +786,14 @@ static void xf_setenv(const char *value)
 /* the source directory and the base names of the design's files */
 static void xf_names(void)
 {
-    const char *src = lincupl_skip_dot_dir(g_na[5]);
+    const char *src = fusecraft_skip_dot_dir(g_na[5]);
     size_t n = strlen(src);
     while (n > 0 && src[n - 1] != '/' && src[n - 1] != '\\' && src[n - 1] != ':') {
         n--;
     }
     snprintf(g_xf_dir, sizeof(g_xf_dir), "%.*s", (int)n, src);
-    lincupl_design_file_name(g_xf_base, sizeof(g_xf_base), "", src, "");
-    lincupl_design_file_name(g_xf_name, sizeof(g_xf_name), "", cupl_design_name, "");
+    fusecraft_design_file_name(g_xf_base, sizeof(g_xf_base), "", src, "");
+    fusecraft_design_file_name(g_xf_name, sizeof(g_xf_name), "", cupl_design_name, "");
 }
 
 /* name is base "." extension, the extension without a dot */
@@ -990,7 +990,7 @@ static void xf_measure(xf_result_t *r)
     r->cells = r->terms = -1;
     r->delay = -1;
     snprintf(path, sizeof(path), "%s%s.fit", g_xf_dir, g_xf_base);
-    FILE *fp = lincupl_fopen_ci(path, "rt");
+    FILE *fp = fusecraft_fopen_ci(path, "rt");
     if (fp != NULL) {
         while (fgets(line, sizeof(line), fp) != NULL) {
             long a, b, c;
@@ -1257,7 +1257,7 @@ int cupl_driver_run(const struct cupl_options *opt)
     char abs_lib_buf[PATH_MAX];
     char abs_work_buf[PATH_MAX];
     char short_src_buf[512];
-    int did_chdir = lincupl_enter_long_source_dir(
+    int did_chdir = fusecraft_enter_long_source_dir(
         &g_na[5],
         &g_na[2],
         NULL,
@@ -1396,7 +1396,7 @@ int cupl_driver_run(const struct cupl_options *opt)
                  * (doc/palasm.md); without any, compile once more to
                  * report the outputs */
                 char names[1024], done[1024] = "";
-                lincupl_strcpy_trunc(names, sizeof(names), fusemap_capacity_names());
+                fusecraft_strcpy_trunc(names, sizeof(names), fusemap_capacity_names());
                 retry_polarity = 0;
                 retry_minimize = 0;
                 int complemented = names[0] ? cupl_palasm_complement(palasm_options, names, done,
@@ -1430,7 +1430,7 @@ int cupl_driver_run(const struct cupl_options *opt)
             if (phase_ret != 0 || dispatch_err != 0) {
                 failed_phase = phase->id;
             }
-#ifdef LINCUPL_PHASE_TEST
+#ifdef FUSECRAFT_PHASE_TEST
             /* tests/phasediff: stop after the named phase and keep its files */
             {
                 const char *stop_after = fusecraft_getenv("FUSECRAFT_STOP_AFTER");

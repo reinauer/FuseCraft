@@ -32,7 +32,7 @@ const { availableFitters } = await import(
   pathToFileURL(join(wasmBin, "fitters.mjs"))
 );
 const epoch = 1767225600;
-const temporary = await mkdtemp(join(tmpdir(), "lincupl-wasm-parity-"));
+const temporary = await mkdtemp(join(tmpdir(), "fusecraft-wasm-parity-"));
 const artifacts = ["abs", "doc", "jed", "lst", "sim", "so", "wo"];
 const cases = [];
 const fixtures = new WeakMap();
@@ -465,7 +465,7 @@ async function hdlParity() {
         path: "sim.pds",
         data: Buffer.from(
           "TITLE    Simulation\nPATTERN  P1\nREVISION A\n" +
-            "AUTHOR   LinCUPL tests\nCOMPANY  LinCUPL\nDATE     12/14/26\n" +
+            "AUTHOR   FuseCraft tests\nCOMPANY  FuseCraft\nDATE     12/14/26\n" +
             "CHIP SIM PALCE22V10\n" +
             "PIN 1 CLK\nPIN 2 A\nPIN 3 /B\nPIN 4 RST\n" +
             "PIN 23 Q0\nPIN 22 /Q1\nPIN 21 Y\n" +

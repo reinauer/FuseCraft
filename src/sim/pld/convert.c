@@ -172,7 +172,7 @@ static void discard_equation_temporary(int fd, const char *path)
     int saved = errno;
     if (close(fd) != 0)
         fprintf(errors, "warning: cannot close temporary file '%s': %s\n", path, strerror(errno));
-    lincupl_discard_temp(path, errors);
+    fusecraft_discard_temp(path, errors);
     errno = saved;
 }
 
@@ -1067,11 +1067,11 @@ static int write_design(FILE *out, const struct conversion *c, const struct deco
     if (!decoder) {
         char library[PATH_MAX], message[256], device[80];
         if (library_arg) {
-            if (!lincupl_resolve_explicit_dl(library_arg, library, sizeof(library)) || !lincupl_is_reg_file(library)) {
+            if (!fusecraft_resolve_explicit_dl(library_arg, library, sizeof(library)) || !fusecraft_is_reg_file(library)) {
                 fprintf(c->err, "Cannot locate library %s.\n", library_arg);
                 return 0;
             }
-        } else if (!lincupl_find_default_dl(library, sizeof(library)) || !lincupl_is_reg_file(library)) {
+        } else if (!fusecraft_find_default_dl(library, sizeof(library)) || !fusecraft_is_reg_file(library)) {
             library[0] = 0;
         }
         snprintf(device, sizeof(device), "%s", c->device);
@@ -1186,7 +1186,7 @@ static int write_equation_file(const struct jedec *j, const char *device, const 
         ok = 0;
     }
     if (!ok)
-        lincupl_discard_temp(temporary_path, errors);
+        fusecraft_discard_temp(temporary_path, errors);
     return ok;
 }
 

@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-with tempfile.TemporaryDirectory(prefix="lincupl tools ") as tmp:
+with tempfile.TemporaryDirectory(prefix="fusecraft tools ") as tmp:
     source = Path(sys.argv[1]).resolve()
     program = Path(tmp) / ("fitter test" + source.suffix)
     shutil.copy2(source, program)

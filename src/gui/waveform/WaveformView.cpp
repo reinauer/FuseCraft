@@ -15,7 +15,7 @@
 
 #include <cmath>
 
-#ifdef LINCUPL_HAS_PRINTSUPPORT
+#ifdef FUSECRAFT_HAS_PRINTSUPPORT
 #include <QPageLayout>
 #include <QPageSize>
 #include <QPdfWriter>
@@ -1982,7 +1982,7 @@ bool WaveformEditorWidget::exportPng(const QString &path, QString *errorOut) con
 }
 
 bool WaveformEditorWidget::exportPdf(const QString &path, QString *errorOut, bool colors) const {
-#ifdef LINCUPL_HAS_PRINTSUPPORT
+#ifdef FUSECRAFT_HAS_PRINTSUPPORT
     QPdfWriter pdf(path);
     pdf.setPageSize(QPageSize(QPageSize::A4));
     pdf.setPageOrientation(QPageLayout::Landscape);

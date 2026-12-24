@@ -112,7 +112,7 @@ def generate(models):
                   package.number(m['global_enable']) if pla and m['global_enable'] else 0,
                   len(cells), len(banks), len(routes))
         emit(out, sets, devices, m, m['fuses'], cells, banks, routes, fields)
-    out.append('const devdecode_plane_t lincupl_plane_decoders[] = {')
+    out.append('const devdecode_plane_t fusecraft_plane_decoders[] = {')
     out.extend(devices or ['    {0},'])
-    out.extend(['};', f'const size_t lincupl_plane_decoder_count = {len(devices)};', ''])
+    out.extend(['};', f'const size_t fusecraft_plane_decoder_count = {len(devices)};', ''])
     return '\n'.join(out)

@@ -7,8 +7,8 @@
  * bytes from 0x80 up are in no class.  to_upper / to_lower keep EOF (-1) and
  * otherwise return the byte, changed only for ASCII letters.
  */
-#ifndef LINCUPL_ASCII_H
-#define LINCUPL_ASCII_H
+#ifndef FUSECRAFT_ASCII_H
+#define FUSECRAFT_ASCII_H
 
 static inline int is_digit(int c) { c &= 0xff; return c >= '0' && c <= '9'; }
 static inline int is_lower(int c) { c &= 0xff; return c >= 'a' && c <= 'z'; }

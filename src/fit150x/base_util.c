@@ -6,7 +6,7 @@
  * Helpers needed only by the equation reader or the simulation writers
  * are not implemented.
  *
- * Files are opened through lincupl_fopen_ci, so backslashes in paths become
+ * Files are opened through fusecraft_fopen_ci, so backslashes in paths become
  * slashes and existing files are found whatever the case of their name.
  * Bytes >= 0x80 belong to no character class.
  */
@@ -54,7 +54,7 @@ static double   g_timer_start;
  * without regard to case */
 FILE *util_fopen_raw(const char *path, const char *mode)
 {
-    return lincupl_fopen_ci(path, mode);
+    return fusecraft_fopen_ci(path, mode);
 }
 
 /* Text-mode read of one character: CR LF becomes LF, Ctrl-Z ends the file. */

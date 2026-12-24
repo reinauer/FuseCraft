@@ -55,12 +55,12 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
-#ifdef LINCUPL_HAS_PRINTSUPPORT
+#ifdef FUSECRAFT_HAS_PRINTSUPPORT
 #include <QPrintDialog>
 #include <QPrinter>
 #endif
 
-#ifdef LINCUPL_HAS_ABSDUMP
+#ifdef FUSECRAFT_HAS_ABSDUMP
 #include <cstdlib>
 #include "absdump.h"
 #endif
@@ -202,7 +202,7 @@ void MainWindow::buildUi() {
     headings->addWidget(m_workspaceSubtitle);
     headerLayout->addLayout(headings, 1);
     m_deviceButton = new QToolButton(header);
-    m_deviceButton->setIcon(lincuplIcon(QStringLiteral("devices")));
+    m_deviceButton->setIcon(fusecraftIcon(QStringLiteral("devices")));
     m_deviceButton->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     m_deviceButton->setToolTip(QStringLiteral("Inspect the target device and source pin assignments"));
     headerLayout->addWidget(m_deviceButton);
@@ -244,9 +244,9 @@ void MainWindow::buildUi() {
     description->setObjectName(QStringLiteral("WorkspaceSubtitle"));
     cardLayout->addWidget(description);
     auto *welcomeActions = new QHBoxLayout;
-    auto *newProject = new QPushButton(lincuplIcon(QStringLiteral("new")), QStringLiteral("New project"), card);
+    auto *newProject = new QPushButton(fusecraftIcon(QStringLiteral("new")), QStringLiteral("New project"), card);
     newProject->setProperty("primary", true);
-    auto *openProjectButton = new QPushButton(lincuplIcon(QStringLiteral("open")), QStringLiteral("Open project…"), card);
+    auto *openProjectButton = new QPushButton(fusecraftIcon(QStringLiteral("open")), QStringLiteral("Open project…"), card);
     welcomeActions->addWidget(newProject);
     welcomeActions->addWidget(openProjectButton);
     welcomeActions->addStretch();
@@ -446,27 +446,27 @@ void MainWindow::buildMenusAndToolbars() {
     // --- File Menu ---
     QMenu *fileMenu = menuBar()->addMenu(QStringLiteral("&File"));
     QAction *actNewWiz = fileMenu->addAction(
-        lincuplIcon(QStringLiteral("new")),
+        fusecraftIcon(QStringLiteral("new")),
         QStringLiteral("&New Project..."), QKeySequence::New,
         this, &MainWindow::actionNewProject);
     fileMenu->addAction(QStringLiteral("New Project from &JED/POF..."), this,
                         &MainWindow::actionNewProjectFromFuseMap);
     fileMenu->addAction(QStringLiteral("New &Empty PLD"), this, &MainWindow::actionNewEmptyPld);
     QAction *actNewSi = fileMenu->addAction(
-        lincuplIcon(QStringLiteral("new-si")),
+        fusecraftIcon(QStringLiteral("new-si")),
         QStringLiteral("New &Simulation (.SI)..."), QKeySequence(QStringLiteral("Ctrl+Shift+N")),
         this, &MainWindow::actionNewSimulationWizard);
     fileMenu->addSeparator();
 
     QAction *actOpen = fileMenu->addAction(
-        lincuplIcon(QStringLiteral("open")),
+        fusecraftIcon(QStringLiteral("open")),
         QStringLiteral("&Open..."), QKeySequence::Open,
         this, &MainWindow::actionOpenFile);
-    fileMenu->addAction(lincuplIcon(QStringLiteral("project")), QStringLiteral("Open Pro&ject..."),
+    fileMenu->addAction(fusecraftIcon(QStringLiteral("project")), QStringLiteral("Open Pro&ject..."),
                         QKeySequence(QStringLiteral("Ctrl+Shift+O")),
                         this, &MainWindow::actionOpenProject);
     // .si, .wo and .vcd files in a window of the waveform editor.
-    fileMenu->addAction(lincuplIcon(QStringLiteral("waveforms")), QStringLiteral("Open &Waveforms..."), this, [this] {
+    fileMenu->addAction(fusecraftIcon(QStringLiteral("waveforms")), QStringLiteral("Open &Waveforms..."), this, [this] {
         QString startDir;
         const QString current = designWaveformFile();
         if (!current.isEmpty()) startDir = QFileInfo(current).absolutePath();
@@ -503,7 +503,7 @@ void MainWindow::buildMenusAndToolbars() {
     fileMenu->addSeparator();
 
     QAction *actSave = fileMenu->addAction(
-        lincuplIcon(QStringLiteral("save")),
+        fusecraftIcon(QStringLiteral("save")),
         QStringLiteral("&Save"), QKeySequence::Save,
         this, &MainWindow::actionSave);
     fileMenu->addAction(QStringLiteral("Save &As..."), QKeySequence::SaveAs,
@@ -514,7 +514,7 @@ void MainWindow::buildMenusAndToolbars() {
     fileMenu->addSeparator();
 
     QAction *actPrint = fileMenu->addAction(
-        lincuplIcon(QStringLiteral("print")), QStringLiteral("&Print..."), QKeySequence::Print,
+        fusecraftIcon(QStringLiteral("print")), QStringLiteral("&Print..."), QKeySequence::Print,
         this, &MainWindow::actionPrint);
     fileMenu->addSeparator();
     fileMenu->addAction(QStringLiteral("&Close Tab"), QKeySequence::Close,
@@ -534,15 +534,15 @@ void MainWindow::buildMenusAndToolbars() {
         if (auto *e = currentEditor()) e->redo();
     });
     editMenu->addSeparator();
-    QAction *actCut = editMenu->addAction(lincuplIcon(QStringLiteral("cut")),
+    QAction *actCut = editMenu->addAction(fusecraftIcon(QStringLiteral("cut")),
                                           QStringLiteral("Cu&t"), QKeySequence::Cut, this, [this]() {
         if (auto *e = currentEditor()) e->cut();
     });
-    QAction *actCopy = editMenu->addAction(lincuplIcon(QStringLiteral("copy")),
+    QAction *actCopy = editMenu->addAction(fusecraftIcon(QStringLiteral("copy")),
                                            QStringLiteral("&Copy"), QKeySequence::Copy, this, [this]() {
         if (auto *e = currentEditor()) e->copy();
     });
-    QAction *actPaste = editMenu->addAction(lincuplIcon(QStringLiteral("paste")),
+    QAction *actPaste = editMenu->addAction(fusecraftIcon(QStringLiteral("paste")),
                                             QStringLiteral("&Paste"), QKeySequence::Paste, this, [this]() {
         if (auto *e = currentEditor()) e->paste();
     });
@@ -595,16 +595,16 @@ void MainWindow::buildMenusAndToolbars() {
     // --- Options Menu ---
     QMenu *optionsMenu = menuBar()->addMenu(QStringLiteral("&Options"));
     QAction *actDevices = optionsMenu->addAction(
-        lincuplIcon(QStringLiteral("devices")),
+        fusecraftIcon(QStringLiteral("devices")),
         QStringLiteral("&Devices..."), this, &MainWindow::actionSelectDevice);
     QAction *actCompOpts = optionsMenu->addAction(
-        lincuplIcon(QStringLiteral("options")),
+        fusecraftIcon(QStringLiteral("options")),
         QStringLiteral("&Compiler Options..."), this, &MainWindow::actionCompilerOptions);
     optionsMenu->addAction(QStringLiteral("RTL Project..."), this, &MainWindow::actionVerilogSettings);
     optionsMenu->addAction(QStringLiteral("&Simulator Options..."),
                            this, &MainWindow::actionSimulatorOptions);
     optionsMenu->addSeparator();
-    optionsMenu->addAction(lincuplIcon(QStringLiteral("font")), QStringLiteral("&Font..."),
+    optionsMenu->addAction(fusecraftIcon(QStringLiteral("font")), QStringLiteral("&Font..."),
                            this, &MainWindow::actionFont);
     optionsMenu->addAction(QStringLiteral("&Environment && Tool Paths..."),
                            this, &MainWindow::actionEnvironmentPaths);
@@ -629,32 +629,32 @@ void MainWindow::buildMenusAndToolbars() {
     // --- Run Menu ---
     QMenu *runMenu = menuBar()->addMenu(QStringLiteral("&Run"));
     QAction *actCompDep = runMenu->addAction(
-        lincuplIcon(QStringLiteral("compile")),
+        fusecraftIcon(QStringLiteral("compile")),
         QStringLiteral("&Device Dependent Compile"), QKeySequence(Qt::Key_F9),
         this, &MainWindow::actionCompileDependent);
     QAction *actCompIndep = runMenu->addAction(
-        lincuplIcon(QStringLiteral("compile-virtual")),
+        fusecraftIcon(QStringLiteral("compile-virtual")),
         QStringLiteral("Device &Independent Compile (virtual)"),
         QKeySequence(QStringLiteral("Shift+F9")),
         this, &MainWindow::actionCompileIndependent);
     runMenu->addSeparator();
     QAction *actSimDep = runMenu->addAction(
-        lincuplIcon(QStringLiteral("simulate")),
+        fusecraftIcon(QStringLiteral("simulate")),
         QStringLiteral("Device Dependent &Simulate"), QKeySequence(Qt::Key_F10),
         this, &MainWindow::actionSimulateDependent);
     QAction *actSimIndep = runMenu->addAction(
-        lincuplIcon(QStringLiteral("simulate-virtual")),
+        fusecraftIcon(QStringLiteral("simulate-virtual")),
         QStringLiteral("Device Independent Sim&ulate (virtual)"),
         QKeySequence(QStringLiteral("Shift+F10")),
         this, &MainWindow::actionSimulateIndependent);
     runMenu->addAction(
-        lincuplIcon(QStringLiteral("compile-simulate")),
+        fusecraftIcon(QStringLiteral("compile-simulate")),
         QStringLiteral("Compile && Simulate"), QKeySequence(Qt::Key_F11),
         this, &MainWindow::actionCompileAndSimulate);
     runMenu->addAction(m_runTimingAction);
     runMenu->addSeparator();
     QAction *actWaveforms = runMenu->addAction(
-        lincuplIcon(QStringLiteral("waveforms")),
+        fusecraftIcon(QStringLiteral("waveforms")),
         QStringLiteral("&Waveform Editor"), QKeySequence(Qt::Key_F12),
         this, &MainWindow::actionShowWaveforms);
     actWaveforms->setObjectName(QStringLiteral("ShowWaveforms"));
@@ -662,9 +662,9 @@ void MainWindow::buildMenusAndToolbars() {
     // --- Utilities Menu ---
     QMenu *utilMenu = menuBar()->addMenu(QStringLiteral("&Utilities"));
     utilMenu->addAction(QStringLiteral("&Backpin..."), this, &MainWindow::actionRunBackpin);
-    utilMenu->addAction(lincuplIcon(QStringLiteral("float-pins")), QStringLiteral("&Float All Pins and Nodes"),
+    utilMenu->addAction(fusecraftIcon(QStringLiteral("float-pins")), QStringLiteral("&Float All Pins and Nodes"),
                         this, [this]() { startPinPlacement(PinPlacement::FloatAll); });
-    utilMenu->addAction(lincuplIcon(QStringLiteral("assign-pins")), QStringLiteral("&Assign Pins and Pinnodes"),
+    utilMenu->addAction(fusecraftIcon(QStringLiteral("assign-pins")), QStringLiteral("&Assign Pins and Pinnodes"),
                         this, [this]() { startPinPlacement(PinPlacement::AssignPinsAndNodes); });
     utilMenu->addAction(QStringLiteral("Assign &Pins Only"),
                         this, [this]() { startPinPlacement(PinPlacement::AssignPinsOnly); });
@@ -696,7 +696,7 @@ void MainWindow::buildMenusAndToolbars() {
                            [this]() { actionErrorMessagesCatalog(); });
     helpMenu->addSeparator();
     QAction *actErrHelp = helpMenu->addAction(
-        lincuplIcon(QStringLiteral("error-help")),
+        fusecraftIcon(QStringLiteral("error-help")),
         QStringLiteral("&Error Messages..."),
         this, &MainWindow::actionErrorMessagesCatalog);
     helpMenu->addSeparator();
@@ -828,7 +828,7 @@ static bool isAbsFile(const QString &path) {
 // product terms and fields.  With the device library the text also says
 // which outputs csim complements.  Empty if the decoder is not built in.
 static QString absDecodedText(const QString &path, qsizetype size, const QString &libPath) {
-#ifdef LINCUPL_HAS_ABSDUMP
+#ifdef FUSECRAFT_HAS_ABSDUMP
     const QByteArray lib = QFile::encodeName(libPath);
     char *decoded = absdump_file(QFile::encodeName(path).constData(), lib.isEmpty() ? nullptr : lib.constData(),
                                  nullptr);
@@ -1048,7 +1048,7 @@ void MainWindow::updateTabTitle(int index) {
         closeButton = new QToolButton(m_tabWidget->tabBar());
         closeButton->setObjectName(QStringLiteral("TabCloseButton"));
         closeButton->setAutoRaise(true);
-        closeButton->setIcon(lincuplIcon(QStringLiteral("close")));
+        closeButton->setIcon(fusecraftIcon(QStringLiteral("close")));
         closeButton->setIconSize(QSize(12, 12));
         closeButton->setFixedSize(22, 22);
         const QPointer<CodeEditor> editor = ed;
@@ -1304,7 +1304,7 @@ void MainWindow::actionPrint() {
     if (!ed) {
         return;
     }
-#ifdef LINCUPL_HAS_PRINTSUPPORT
+#ifdef FUSECRAFT_HAS_PRINTSUPPORT
     QPrinter printer(QPrinter::HighResolution);
     QPrintDialog dlg(&printer, this);
     if (dlg.exec() == QDialog::Accepted) {
@@ -2157,7 +2157,7 @@ void MainWindow::updateCompanionSidebar() {
         item->setText(2, QStringLiteral("%1 B").arg(info.size()));
         item->setData(0, Qt::UserRole, found);
         item->setToolTip(0, QStringLiteral("%1\n%2\n%3 bytes").arg(spec.role, found).arg(info.size()));
-        item->setIcon(0, lincuplIcon(source ? (spec.ext == QStringLiteral("si")
+        item->setIcon(0, fusecraftIcon(source ? (spec.ext == QStringLiteral("si")
                                                ? QStringLiteral("new-si") : QStringLiteral("new"))
                                            : (spec.ext == QStringLiteral("wo")
                                                ? QStringLiteral("waveforms") : QStringLiteral("document"))));
@@ -2603,7 +2603,7 @@ void MainWindow::refreshWelcomeRecentProjects() {
     heading->setObjectName(QStringLiteral("WorkspaceSubtitle"));
     layout->addWidget(heading);
     for (const QString &path : paths) {
-        auto *button = new QPushButton(lincuplIcon(QStringLiteral("project")),
+        auto *button = new QPushButton(fusecraftIcon(QStringLiteral("project")),
                                       QFileInfo(path).completeBaseName(), m_welcomeRecent);
         button->setProperty("projectPath", path);
         button->setToolTip(path);
@@ -2712,7 +2712,7 @@ void MainWindow::rebuildRecentFilesMenu() {
     }
     for (const QString &p : projects) {
         QAction *act = m_recentMenu->addAction(
-            lincuplIcon(QStringLiteral("project")),
+            fusecraftIcon(QStringLiteral("project")),
             QStringLiteral("Project %1  —  %2").arg(QFileInfo(p).completeBaseName(), p));
         connect(act, &QAction::triggered, this, [this, p]() { openProject(p); });
     }

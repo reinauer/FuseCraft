@@ -121,7 +121,7 @@ static void driver_fatal(short code, const char *detail) {
  * library file).
  */
 static int lookup_device_in_lib(uint8_t *out_buf, const char *dev_name, const char *lib_path) {
-    FILE *fp = lincupl_fopen_ci(lib_path, "rb");
+    FILE *fp = fusecraft_fopen_ci(lib_path, "rb");
     if (!fp) {
         return 5;
     }
@@ -182,7 +182,7 @@ static int lookup_device_in_lib(uint8_t *out_buf, const char *dev_name, const ch
  * vsima (header byte +0x11 is 9), 1 for csima, 2 / 3 if the .abs file
  * cannot be opened / read, else the error code of the library lookup. */
 static int check_abs(const char *abs_path, const char *lib_path) {
-    FILE *fp = lincupl_fopen_ci(abs_path, "rb");
+    FILE *fp = fusecraft_fopen_ci(abs_path, "rb");
     if (!fp) {
         return 2;
     }
@@ -208,7 +208,7 @@ static int check_abs(const char *abs_path, const char *lib_path) {
 
 /* The device library must be readable */
 static void verify_lib(void) {
-    FILE *fp = lincupl_fopen_ci(g_na[2], "rb");
+    FILE *fp = fusecraft_fopen_ci(g_na[2], "rb");
     if (!fp) {
         driver_fatal(1, g_na[2]);
     }
@@ -239,9 +239,9 @@ static void init_args(const struct csim_options *opt) {
     /* Check if device is "&" (read from .abs) or specified explicitly */
     if (strcmp(g_na[4], "&") == 0) {
         char base_name[256];
-        lincupl_split_path(g_na[5], NULL, 0, base_name, sizeof(base_name), NULL, 0);
+        fusecraft_split_path(g_na[5], NULL, 0, base_name, sizeof(base_name), NULL, 0);
         char abs_path[PATH_MAX + sizeof(base_name) + sizeof(".abs")];
-        size_t dir_len = lincupl_path_dir_len(g_na[5]);
+        size_t dir_len = fusecraft_path_dir_len(g_na[5]);
         const char *separator = dir_len && g_na[5][dir_len - 1] != '/' &&
                                 g_na[5][dir_len - 1] != '\\' ? "/" : "";
         char *dot = strchr(base_name, '.');
@@ -448,7 +448,7 @@ int csim_parse_options(int argc, char **argv, struct csim_options *opt)
             return CSIM_OPTIONS_USAGE;
         }
     }
-    lincupl_strlwr(opt->device);
+    fusecraft_strlwr(opt->device);
 
     /* f, j, l, n, v and w are passed on once each, in the order first given,
      * and v in any case: the simulator always runs in console mode.  -d
@@ -464,9 +464,9 @@ int csim_parse_options(int argc, char **argv, struct csim_options *opt)
     }
 
     if (has_u) {
-        have_lib = lincupl_resolve_explicit_dl(lib, opt->library, sizeof(opt->library));
+        have_lib = fusecraft_resolve_explicit_dl(lib, opt->library, sizeof(opt->library));
     } else {
-        have_lib = lincupl_find_default_dl(opt->library, sizeof(opt->library));
+        have_lib = fusecraft_find_default_dl(opt->library, sizeof(opt->library));
     }
     if (!have_lib) {
         return CSIM_OPTIONS_NO_LIBRARY;
@@ -494,7 +494,7 @@ static int driver_main(const struct csim_options *opt) {
         const char *src_p = g_na[5];
         const char *lib_p = g_na[2];
         const char *work_p = g_na[1];
-        if (lincupl_enter_long_source_dir(
+        if (fusecraft_enter_long_source_dir(
                 &src_p,
                 &lib_p,
                 (work_p && strcmp(work_p, "&") != 0) ? &work_p : NULL,

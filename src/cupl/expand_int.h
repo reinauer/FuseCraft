@@ -14,8 +14,8 @@
  *   expand_frame.c   frames: the sum of products as rows of bit maps, row
  *                    merging, and everything written to the CM file
  */
-#ifndef LINCUPL_EXPAND_INT_H
-#define LINCUPL_EXPAND_INT_H
+#ifndef FUSECRAFT_EXPAND_INT_H
+#define FUSECRAFT_EXPAND_INT_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -654,4 +654,4 @@ extern int expand_xor_form_used;
  * output (expand_equation); its frame says so with FRAME_COMPLEMENT */
 extern int expand_complemented;
 
-#endif /* LINCUPL_EXPAND_INT_H */
+#endif /* FUSECRAFT_EXPAND_INT_H */

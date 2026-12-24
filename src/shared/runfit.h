@@ -3,8 +3,8 @@
  *
  * Used by the compiler kernel (the fitter phase) and by cfitr.
  */
-#ifndef LINCUPL_RUNFIT_H
-#define LINCUPL_RUNFIT_H
+#ifndef FUSECRAFT_RUNFIT_H
+#define FUSECRAFT_RUNFIT_H
 
 #include <stddef.h>
 
@@ -43,4 +43,4 @@ int runfit_spawn(const char *const *progs, char *const argv[], const char *fitte
 }
 #endif
 
-#endif /* LINCUPL_RUNFIT_H */
+#endif /* FUSECRAFT_RUNFIT_H */

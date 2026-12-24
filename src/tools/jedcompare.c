@@ -168,7 +168,7 @@ static int unknown_output(const char *path, const sim_truth_t *table, const jed_
 
 int main(int argc, char **argv)
 {
-    lincupl_init_file_mode();
+    fusecraft_init_file_mode();
     const char *paths[2] = {NULL, NULL}, *device = "", *lib_arg = NULL;
     char library[PATH_MAX], device_name[28], error[256];
     sim_truth_t tables[2] = {0};
@@ -259,8 +259,8 @@ int main(int argc, char **argv)
         device_name[i] = device[i] >= 'A' && device[i] <= 'Z' ? device[i] - 'A' + 'a' : device[i];
     if (lib_arg) {
         if (strlen(lib_arg) >= sizeof(library)) goto bad_usage;
-        lincupl_resolve_explicit_dl(lib_arg, library, sizeof(library));
-    } else if (!lincupl_find_default_dl(library, sizeof(library))) {
+        fusecraft_resolve_explicit_dl(lib_arg, library, sizeof(library));
+    } else if (!fusecraft_find_default_dl(library, sizeof(library))) {
         /* Built-in decoders need no library. Other devices report the
          * missing file when their decoder tries to open it. */
         snprintf(library, sizeof(library), "fusecraft.dl");

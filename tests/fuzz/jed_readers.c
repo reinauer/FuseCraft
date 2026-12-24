@@ -5,7 +5,7 @@
  * dies, and the Altera POF readers. Each reader must accept or refuse the
  * input without a memory error, and an accepted map must be well formed.
  *
- * With LINCUPL_LIBFUZZER this is a libFuzzer target. Otherwise main()
+ * With FUSECRAFT_LIBFUZZER this is a libFuzzer target. Otherwise main()
  * runs every file named on the command line once, which lets an ordinary
  * build replay the seed corpus and any saved crash inputs.
  */
@@ -153,7 +153,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     return 0;
 }
 
-#ifndef LINCUPL_LIBFUZZER
+#ifndef FUSECRAFT_LIBFUZZER
 int main(int argc, char **argv)
 {
     int count = 0;

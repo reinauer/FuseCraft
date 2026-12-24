@@ -6,8 +6,8 @@
  * sim_run(), building it uses simulator globals and must not run
  * concurrently with the simulator.
  */
-#ifndef LINCUPL_SIM_EQUATIONS_H
-#define LINCUPL_SIM_EQUATIONS_H
+#ifndef FUSECRAFT_SIM_EQUATIONS_H
+#define FUSECRAFT_SIM_EQUATIONS_H
 
 #include <stddef.h>
 #include <stdio.h>

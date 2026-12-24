@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_CLASSIC_H
-#define LINCUPL_CLASSIC_H
+#ifndef FUSECRAFT_CLASSIC_H
+#define FUSECRAFT_CLASSIC_H
 #include "jedread.h"
 #include "sim_equations.h"
 

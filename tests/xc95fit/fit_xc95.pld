@@ -1,4 +1,4 @@
-Name fit_xc95; Partno none; Date 12/12/26; Revision 01; Designer LinCUPL; Company LinCUPL; Assembly none; Location none;
+Name fit_xc95; Partno none; Date 12/12/26; Revision 01; Designer FuseCraft; Company FuseCraft; Assembly none; Location none;
 Device xc95144xltq100;
 /* Both edges of one clock, a clock enable, an output enable from a pin in
    both polarities, a register read back by the logic. */

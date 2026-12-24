@@ -166,12 +166,12 @@ FILE *open_file(const char *path, const char *mode_in)
         }
     }
     mode[n] = '\0';
-    if (lincupl_resolve_ci_path(path, resolved, sizeof(resolved)) == 0) {
+    if (fusecraft_resolve_ci_path(path, resolved, sizeof(resolved)) == 0) {
         fp = fopen(resolved, mode);
     } else if (mode[0] == 'r') {
         fp = NULL;
     } else {
-        fp = lincupl_fopen_ci(path, mode_in);
+        fp = fusecraft_fopen_ci(path, mode_in);
     }
     return phase_track(&g_rt, fp, path, mode);
 }
@@ -935,7 +935,7 @@ static void sim_main(void)
         }
     }
     g_dir_prefix = alloc_tracked(strlen(g_args[5]) + 1, "initialization");
-    lincupl_split_path(g_args[5], g_dir_prefix, strlen(g_args[5]) + 1, g_base_name, sizeof(g_base_name), NULL, 0);
+    fusecraft_split_path(g_args[5], g_dir_prefix, strlen(g_args[5]) + 1, g_base_name, sizeof(g_base_name), NULL, 0);
     if (g_options & OPT_LISTING) {
         open_listing_files();
     }
@@ -1146,7 +1146,7 @@ static int load_sequence(sim_equations_t *extra, graph_t *graph, int counted,
         if (flags & SIM_LOAD_PLD_NAMES) {
             /* The .pld next to the map, as csim -f finds it. */
             g_dir_prefix = alloc_tracked(strlen(path) + 1, "initialization");
-            lincupl_split_path(path, g_dir_prefix, strlen(path) + 1,
+            fusecraft_split_path(path, g_dir_prefix, strlen(path) + 1,
                                g_base_name, sizeof(g_base_name), NULL, 0);
         } else {
             g_dir_prefix = dup_string("", "initialization");
@@ -1210,7 +1210,7 @@ static void design_name(const char *path, char *name, size_t size)
 {
     char base[260];
     size_t n = 0;
-    lincupl_split_path(path, NULL, 0, base, sizeof(base), NULL, 0);
+    fusecraft_split_path(path, NULL, 0, base, sizeof(base), NULL, 0);
     for (const char *s = base; *s && n + 1 < size; s++)
         name[n++] = isalnum((unsigned char)*s) ? *s : '_';
     name[n] = '\0';
@@ -1255,7 +1255,7 @@ int sim_load_export(graph_t *graph, const char *path, const char *library, const
     if (setjmp(g_abort_jmp) == 0) {
         if (flags & SIM_LOAD_PLD_NAMES) {
             g_dir_prefix = alloc_tracked(strlen(path) + 1, "initialization");
-            lincupl_split_path(path, g_dir_prefix, strlen(path) + 1,
+            fusecraft_split_path(path, g_dir_prefix, strlen(path) + 1,
                                g_base_name, sizeof(g_base_name), NULL, 0);
         } else {
             g_dir_prefix = dup_string("", "initialization");

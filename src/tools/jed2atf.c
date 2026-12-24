@@ -476,8 +476,8 @@ static int run_cupl(const char *pld, const char *log, const char *library)
     char exe_dir[PATH_MAX], local[PATH_MAX];
     const char *progs[3] = {NULL, NULL, NULL};
     int n = 0;
-    if (lincupl_get_exe_dir(exe_dir, sizeof(exe_dir))) {
-        snprintf(local, sizeof(local), "%s/cupl%s", exe_dir, LINCUPL_EXE_SUFFIX);
+    if (fusecraft_get_exe_dir(exe_dir, sizeof(exe_dir))) {
+        snprintf(local, sizeof(local), "%s/cupl%s", exe_dir, FUSECRAFT_EXE_SUFFIX);
         if (!access(local, F_OK)) progs[n++] = local;
     }
     progs[n++] = "cupl";
@@ -580,7 +580,7 @@ static int on_off(const char *v, int *out)
 
 int main(int argc, char **argv)
 {
-    lincupl_init_file_mode();
+    fusecraft_init_file_mode();
     options_t o;
     memset(&o, 0, sizeof(o));
     o.jtag = -1;
@@ -642,8 +642,8 @@ int main(int argc, char **argv)
     char library[PATH_MAX], error[512], device[32] = "";
     if (lib_arg) {
         if (strlen(lib_arg) >= sizeof(library)) goto bad;
-        lincupl_resolve_explicit_dl(lib_arg, library, sizeof(library));
-    } else if (!lincupl_find_default_dl(library, sizeof(library))) {
+        fusecraft_resolve_explicit_dl(lib_arg, library, sizeof(library));
+    } else if (!fusecraft_find_default_dl(library, sizeof(library))) {
         snprintf(library, sizeof(library), "fusecraft.dl");
     }
     if (o.device) {
@@ -657,7 +657,7 @@ int main(int argc, char **argv)
     if (o.output) snprintf(output, sizeof(output), "%s", o.output);
     else {
         char dir[PATH_MAX], base[PATH_MAX];
-        lincupl_split_path(o.input, dir, sizeof(dir), base, sizeof(base), NULL, 0);
+        fusecraft_split_path(o.input, dir, sizeof(dir), base, sizeof(base), NULL, 0);
         snprintf(output, sizeof(output), "%s%s.atf.jed", dir, base);
     }
 
@@ -729,7 +729,7 @@ int main(int argc, char **argv)
     {
         char base[PATH_MAX];
         size_t n = 0;
-        lincupl_split_path(o.input, NULL, 0, base, sizeof(base), NULL, 0);
+        fusecraft_split_path(o.input, NULL, 0, base, sizeof(base), NULL, 0);
         for (const char *c = base; *c && n + 1 < sizeof(title); c++)
             title[n++] = isalnum((unsigned char)*c) ? *c : '_';
         title[n] = '\0';

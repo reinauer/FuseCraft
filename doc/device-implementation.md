@@ -5000,7 +5000,7 @@ CY37064.
 ### CoolRunner-II
 
 `tools/coolrunner2.py` reads the Project Combine database documented
-in `third_party/prjcombine/README.lincupl.md`. The interconnect selectors
+in `third_party/prjcombine/README.fusecraft.md`. The interconnect selectors
 appear least significant bit first in the JEDEC stream. Each block
 has 40 selectors, 56 pairs of 40-bit literal masks, a 56 by 16 OR
 plane and 16 macrocell records. Records are 27 bits on the small

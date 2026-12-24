@@ -18,7 +18,7 @@ def main():
     args = parser.parse_args()
     app = args.app.resolve()
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-    if info.get("LinCUPLDistributionChannel") != "sandbox":
+    if info.get("FuseCraftDistributionChannel") != "sandbox":
         parser.error("Use a local --distribution sandbox package")
     env = dict(os.environ)
     for key in tuple(env):

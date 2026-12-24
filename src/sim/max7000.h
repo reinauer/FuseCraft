@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_MAX7000_H
-#define LINCUPL_MAX7000_H
+#ifndef FUSECRAFT_MAX7000_H
+#define FUSECRAFT_MAX7000_H
 #include "max7.h"
 #include "sim_equations.h"
 void max7_devices(FILE *out);

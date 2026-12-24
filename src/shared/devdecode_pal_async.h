@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_DEVDECODE_PAL_ASYNC_H
-#define LINCUPL_DEVDECODE_PAL_ASYNC_H
+#ifndef FUSECRAFT_DEVDECODE_PAL_ASYNC_H
+#define FUSECRAFT_DEVDECODE_PAL_ASYNC_H
 
 #include "devdecode.h"
 
@@ -20,6 +20,6 @@ typedef struct {
     const devdecode_pal_async_cell_t *cells;
 } devdecode_pal_async_t;
 
-extern const devdecode_pal_async_t lincupl_pal_async[];
-extern const size_t lincupl_pal_async_count;
+extern const devdecode_pal_async_t fusecraft_pal_async[];
+extern const size_t fusecraft_pal_async_count;
 #endif

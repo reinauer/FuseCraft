@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_DEVDECODE_GENERIC_H
-#define LINCUPL_DEVDECODE_GENERIC_H
+#ifndef FUSECRAFT_DEVDECODE_GENERIC_H
+#define FUSECRAFT_DEVDECODE_GENERIC_H
 
 #include "devdecode.h"
 
@@ -25,7 +25,7 @@ typedef struct {
     devdecode_power_t power;
 } devdecode_generic_t;
 
-extern const devdecode_generic_t lincupl_generic_decoders[];
-extern const size_t lincupl_generic_decoder_count;
+extern const devdecode_generic_t fusecraft_generic_decoders[];
+extern const size_t fusecraft_generic_decoder_count;
 
 #endif

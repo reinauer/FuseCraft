@@ -123,7 +123,7 @@ static int parse_list(options_t *opt, edit_op_t op, const char *text)
 static int same_file(FILE *fp, const char *path)
 {
     char resolved[PATH_MAX];
-    if (lincupl_resolve_ci_path(path, resolved, sizeof(resolved)) == 0) {
+    if (fusecraft_resolve_ci_path(path, resolved, sizeof(resolved)) == 0) {
         path = resolved;
     }
 #ifdef _WIN32
@@ -303,7 +303,7 @@ static int config_map(const char *path, jed_map_t *map)
     const Lc4kDevice *device;
     const Lc4kPackage *package;
     uint8_t *fuses;
-    FILE *fp = lincupl_fopen_ci(path, "rb");
+    FILE *fp = fusecraft_fopen_ci(path, "rb");
     char *text;
     long size;
     if (fp == NULL || fseek(fp, 0, SEEK_END) != 0 || (size = ftell(fp)) < 0 ||
@@ -415,7 +415,7 @@ static int parse_options(int argc, char **argv, options_t *opt)
 
 int main(int argc, char **argv)
 {
-    lincupl_init_file_mode();
+    fusecraft_init_file_mode();
     options_t opt;
     jed_map_t map = {0};
     unsigned char *before = NULL;
@@ -456,8 +456,8 @@ int main(int argc, char **argv)
     }
 
     /* read the input */
-    if (lincupl_resolve_ci_path(opt.in, target, sizeof(target)) != 0) {
-        lincupl_normalize_slashes(opt.in, target, sizeof(target));
+    if (fusecraft_resolve_ci_path(opt.in, target, sizeof(target)) != 0) {
+        fusecraft_normalize_slashes(opt.in, target, sizeof(target));
     }
 #ifndef _WIN32
     if (opt.in_place) {
@@ -547,7 +547,7 @@ edits:
         fp = open_temporary(target, temporary, sizeof(temporary));
         written = temporary;
     } else {
-        fp = lincupl_fopen_ci(opt.out, "wb");
+        fp = fusecraft_fopen_ci(opt.out, "wb");
         written = opt.out;
     }
     if (fp == NULL) {

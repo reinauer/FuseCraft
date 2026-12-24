@@ -1,4 +1,4 @@
-Name fit_locks; Partno none; Date 12/11/26; Revision 01; Designer LinCUPL; Company LinCUPL; Assembly none; Location none;
+Name fit_locks; Partno none; Date 12/11/26; Revision 01; Designer FuseCraft; Company FuseCraft; Assembly none; Location none;
 Device xc95288xltq144;
 /* Locked pins on the largest device: inputs, outputs and the clock pin. */
 pin 30 = clk;

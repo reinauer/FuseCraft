@@ -148,7 +148,7 @@ def generate(models):
         devices.append(f'    {{"{m["mnemonic"]}", {fuses}, UINT64_C({signature}), '
                        + ', '.join(initializer(v) for v in fields) + ', '
                        + ', '.join(f'ecl_{kind}_{sets[kind][values[kind]]}' for kind in ('cell', 'route')) + '},')
-    out.append('const devdecode_ecl_t lincupl_ecl_decoders[] = {')
+    out.append('const devdecode_ecl_t fusecraft_ecl_decoders[] = {')
     out.extend(devices or ['    {0},'])
-    out.extend(['};', f'const size_t lincupl_ecl_decoder_count = {len(devices)};', ''])
+    out.extend(['};', f'const size_t fusecraft_ecl_decoder_count = {len(devices)};', ''])
     return '\n'.join(out)

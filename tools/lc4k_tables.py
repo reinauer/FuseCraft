@@ -5,7 +5,7 @@
     python3 tools/lc4k_tables.py RE4K PARTS ARRAYS BSDLDIR GRPDIR CFGDIR PINDIR \
         -o src/lc4k/lc4k_tables.c
 
-RE4K is a checkout of RE4k (see third_party/re4k/README.lincupl.md); the
+RE4K is a checkout of RE4k (see third_party/re4k/README.fusecraft.md); the
 fuse layout, the GLB input multiplexers and the pins of the packages of
 the LC4032, LC4064 and LC4128 dies come from its directories LC4032,
 LC4064 and LC4128. PARTS is the part list (an INI file whose section
@@ -120,7 +120,7 @@ INPUT_FIELDS = ['THRESHOLD', 'PULL', 'POWER_GUARD']
 # pin kinds (enum Lc4kPinKind)
 PIN_KINDS = {'no_connect': 'NC', 'gnd': 'GND', 'gndo': 'GNDIO', 'vcc_core': 'VCC', 'vcco': 'VCCIO',
              'tck': 'TCK', 'tdi': 'TDI', 'tdo': 'TDO', 'tms': 'TMS'}
-PACKAGES = {  # RE4k package -> (lincupl name, part list name, part number letters)
+PACKAGES = {  # RE4k package -> (FuseCraft name, part list name, part number letters)
     'TQFP44': ('tq44', '44TQFP', 'T'), 'TQFP48': ('tq48', '48TQFP', 'T'),
     'TQFP100': ('tq100', '100TQFP', 'T'), 'TQFP128': ('tq128', '128TQFP', 'T'),
     'TQFP144': ('tq144', '144TQFP', 'T'), 'csBGA56': ('cs56', '56csBGA', 'M'),
@@ -973,7 +973,7 @@ CLOCK_GLBS = {'4256ze': (0, 7, 8, 15)}
 # port of the pad (its place in the boundary register and the pin files)
 BSDL_ERRATA = {('4512', 'IOC1'): 'IOC2', ('4512_128', 'IOC1'): 'IOC2'}
 
-TABLE_PACKAGES = {  # part list package -> (lincupl name, part number letters)
+TABLE_PACKAGES = {  # part list package -> (FuseCraft name, part number letters)
     '100TQFP': ('tq100', 'T'), '144TQFP': ('tq144', 'T'), '176TQFP': ('tq176', 'T'),
     '100caBGA': ('ca100', 'C'), '132csBGA': ('cs132', 'M'), '144csBGA': ('cs144', 'M'),
     '256fpBGA': ('fp256', 'F'), '256ftBGA': ('ft256', 'FT'),

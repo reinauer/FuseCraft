@@ -360,8 +360,8 @@ static pcover compl_merge(pcover L, pcover R, pset cl, pset cr, int var)
     set_copy(minimize_cube.temp[0], minimize_cube.var_mask[var]);
     pset *L1 = minimize_sf_list(L);
     pset *R1 = minimize_sf_list(R);
-    lincupl_sort_sets(L1, L->count, minimize_d1_order);
-    lincupl_sort_sets(R1, R->count, minimize_d1_order);
+    fusecraft_sort_sets(L1, L->count, minimize_d1_order);
+    fusecraft_sort_sets(R1, R->count, minimize_d1_order);
     compl_d1merge(L1, R1);
     compl_lift(L1, R1, cr, var);
     compl_lift(R1, L1, cl, var);

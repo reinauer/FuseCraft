@@ -265,8 +265,8 @@ static void library(Lower *l, const char *path, const char *device)
         }
     } else fitter_binding = 0;
     int known = 0;
-    for (size_t i = 0; i < lincupl_rtl_device_count; i++) {
-        const rtl_device_t *d = &lincupl_rtl_devices[i];
+    for (size_t i = 0; i < fusecraft_rtl_device_count; i++) {
+        const rtl_device_t *d = &fusecraft_rtl_devices[i];
         if (!ed_ieq(d->name, device)) continue;
         known = 1;
         if (d->binding == (d->flags & RTL_FITTER ? fitter_binding : binding)) {
@@ -885,8 +885,8 @@ int rtl_edif_to_cupl(const char *edif_path, const char *pins_path,
     ed_release(&l->reader);
     free(l);
     if (failed) {
-        if (wrote_equations) lincupl_discard_temp(equations_path, msg);
-        if (wrote_map) lincupl_discard_temp(map_path, msg);
+        if (wrote_equations) fusecraft_discard_temp(equations_path, msg);
+        if (wrote_map) fusecraft_discard_temp(map_path, msg);
     }
     return failed ? 1 : 0;
 }

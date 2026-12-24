@@ -191,7 +191,7 @@ def prove(bindir, work, name, text, epm, atf):
     return fit, out
 
 
-LOCKED = """Name locked; Partno none; Date 12/15/26; Revision 01; Designer LinCUPL; Company LinCUPL;
+LOCKED = """Name locked; Partno none; Date 12/15/26; Revision 01; Designer FuseCraft; Company FuseCraft;
 Assembly none; Location none;
 Device epm7128splcc84;
 /* The clock on GCLK1, a clear on GCLRn, an enable on OE1 */
@@ -223,7 +223,7 @@ z.oe = !a3;
 v = z & a2;
 """
 
-EXPANDERS = """Name expanders; Partno none; Date 12/15/26; Revision 01; Designer LinCUPL; Company LinCUPL;
+EXPANDERS = """Name expanders; Partno none; Date 12/15/26; Revision 01; Designer FuseCraft; Company FuseCraft;
 Assembly none; Location none;
 Device epm7032splcc44;
 pin 43 = clk;
@@ -251,7 +251,7 @@ q.ce = a & !h;
 # spread over all LABs of the larger dies, whose LABs read many of their
 # signals through the lines of their partner LAB
 SPREAD = '\n'.join(
-    ['Name spread; Partno none; Date 12/15/26; Revision 01; Designer LinCUPL; Company LinCUPL;',
+    ['Name spread; Partno none; Date 12/15/26; Revision 01; Designer FuseCraft; Company FuseCraft;',
      'Assembly none; Location none;', 'Device epm7128stqfp100;', 'pin = clk;', 'pin = !clr;',
      'pin = [a0..7];', 'pin = [q0..47];'] +
     [f'q{i}.d = q{(i + 47) % 48} $ (a{i % 8} & q{(i + 16) % 48});' for i in range(48)] +
@@ -262,7 +262,7 @@ SPREAD = '\n'.join(
 # setting of MAX+PLUS II's fits (123e, its data rows 0 and 1, the second
 # through the XOR input), a wider sum the terms of the cell below, and a
 # T register 113d
-TERMCLK = """Name termclk; Partno none; Date 12/15/26; Revision 01; Designer LinCUPL; Company LinCUPL;
+TERMCLK = """Name termclk; Partno none; Date 12/15/26; Revision 01; Designer FuseCraft; Company FuseCraft;
 Assembly none; Location none;
 Device epm7032splcc44;
 pin = [a, b, c, d, e, k];

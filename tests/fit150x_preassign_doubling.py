@@ -7,7 +7,7 @@ without logic doubling fails to group, and the last retry switches
 LOGIC_DOUBLING on. The reference fitter left the route limit at its
 temporary 0x28 after the failed block fill, so that pass skipped the search
 over the limits: it filled block A with buried nodes, one of them in MC 16,
-the macrocell of a12's preassigned pin 21. lincupl restores the limit
+the macrocell of a12's preassigned pin 21. FuseCraft restores the limit
 (CID 1692669); a12 keeps its pin.
 """
 import os

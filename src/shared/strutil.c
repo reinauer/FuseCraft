@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-size_t lincupl_strcpy_trunc(char *dst, size_t size, const char *src)
+size_t fusecraft_strcpy_trunc(char *dst, size_t size, const char *src)
 {
     size_t len = strlen(src);
     if (size != 0) {
@@ -18,7 +18,7 @@ size_t lincupl_strcpy_trunc(char *dst, size_t size, const char *src)
     return len;
 }
 
-void lincupl_strlwr(char *s)
+void fusecraft_strlwr(char *s)
 {
     if (s == NULL) {
         return;
@@ -30,7 +30,7 @@ void lincupl_strlwr(char *s)
     }
 }
 
-void lincupl_strupr(char *s)
+void fusecraft_strupr(char *s)
 {
     if (s == NULL) {
         return;
@@ -42,7 +42,7 @@ void lincupl_strupr(char *s)
     }
 }
 
-const char *lincupl_path_sep(const char *path)
+const char *fusecraft_path_sep(const char *path)
 {
     const char *sep = strrchr(path, '/');
     if (sep == NULL) {
@@ -54,7 +54,7 @@ const char *lincupl_path_sep(const char *path)
     return sep;
 }
 
-const char *lincupl_path_sep_last(const char *path)
+const char *fusecraft_path_sep_last(const char *path)
 {
     const char *sep = strrchr(path, '\\');
     const char *slash = strrchr(path, '/');
@@ -67,9 +67,9 @@ const char *lincupl_path_sep_last(const char *path)
     return sep;
 }
 
-size_t lincupl_path_dir_len(const char *path)
+size_t fusecraft_path_dir_len(const char *path)
 {
-    const char *sep = lincupl_path_sep(path);
+    const char *sep = fusecraft_path_sep(path);
     return sep != NULL ? (size_t)(sep - path) + 1 : 0;
 }
 
@@ -86,10 +86,10 @@ static void copy_part(char *out, size_t out_size, const char *s, size_t n)
     out[n] = '\0';
 }
 
-void lincupl_split_path(const char *path, char *dir, size_t dir_size, char *base, size_t base_size,
+void fusecraft_split_path(const char *path, char *dir, size_t dir_size, char *base, size_t base_size,
                         char *ext, size_t ext_size)
 {
-    const char *sep = lincupl_path_sep_last(path);
+    const char *sep = fusecraft_path_sep_last(path);
     const char *name = sep != NULL ? sep + 1 : path;
     const char *dot = strrchr(name, '.');
     size_t base_len = dot != NULL ? (size_t)(dot - name) : strlen(name);
@@ -99,7 +99,7 @@ void lincupl_split_path(const char *path, char *dir, size_t dir_size, char *base
     copy_part(ext, ext_size, name + base_len, strlen(name + base_len));
 }
 
-const char *lincupl_skip_dot_dir(const char *name)
+const char *fusecraft_skip_dot_dir(const char *name)
 {
     if (name[0] == '.') {
         name += name[1] != '\0' ? 2 : 1;
@@ -116,7 +116,7 @@ static size_t after_last(const char *s, size_t n, char c)
     return n;
 }
 
-size_t lincupl_design_file_name(char *out, size_t out_size, const char *dir, const char *source,
+size_t fusecraft_design_file_name(char *out, size_t out_size, const char *dir, const char *source,
                                 const char *ext)
 {
     size_t len = strlen(source);

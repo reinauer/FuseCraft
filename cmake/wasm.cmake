@@ -1,7 +1,7 @@
 # Browser tools reuse the CLI entry points, phases and generated device data.
 # Each invocation owns its own module and virtual filesystem.
 set_target_properties(fit1502 PROPERTIES OUTPUT_NAME "fit150x")
-set(_wasm_tools cupl csim jedcompare fit1502 xc95fit ${LINCUPL_MACHFITR_PROGRAMS})
+set(_wasm_tools cupl csim jedcompare fit1502 xc95fit ${FUSECRAFT_MACHFITR_PROGRAMS})
 set(_wasm_fitters "\"fit150x\", \"xc95fit\"")
 if(TARGET machfitr)
     # The fitter reports invalid designs with C++ exceptions. Keep those
@@ -70,7 +70,7 @@ if(TARGET machfitr)
 endif()
 add_custom_target(webcupl_wasm ALL
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${LINCUPL_MERGED_DL}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/fusecraft.dl"
+        "${FUSECRAFT_MERGED_DL}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/fusecraft.dl"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         "${_wasm_runtime}/run.mjs" "${_wasm_runtime}/worker.mjs" "${_wasm_runtime}/timing.mjs"
         "${_wasm_runtime}/verilog.mjs" "${_wasm_runtime}/verilog_project.mjs"
@@ -126,7 +126,7 @@ install(FILES
     "${_wasm_runtime}/run.mjs" "${_wasm_runtime}/worker.mjs"
     "${_wasm_runtime}/verilog.mjs" "${_wasm_runtime}/verilog_project.mjs"
     "${_wasm_runtime}/vhdl.mjs"
-    "${LINCUPL_MERGED_DL}"
+    "${FUSECRAFT_MERGED_DL}"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/wasm")
 install(DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/yosys/"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/wasm/yosys")
@@ -147,7 +147,7 @@ if(FUSECRAFT_BUILD_WEB_STATIC)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/webcupl_assets.py"
             --tools "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}" "${_site}/wasm"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/webcupl_assets.py"
-            "${LINCUPL_MERGED_DL}" "${_site}"
+            "${FUSECRAFT_MERGED_DL}" "${_site}"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/src/webcupl/resources.py"
             "${_site}" "${CMAKE_SOURCE_DIR}/doc/help/examples" -
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/webcupl_assets.py"

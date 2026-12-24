@@ -243,7 +243,7 @@ static void counted(const char *library, const char *path, unsigned count)
 
 int main(int argc, char **argv)
 {
-    lincupl_init_file_mode();
+    fusecraft_init_file_mode();
     if (argc < 4) return 2;
     const char *library = argv[1], *mode = argv[2], *path = argv[3];
     if (!strcmp(mode, "bidirectional") && argc == 4) bidirectional(library, path);

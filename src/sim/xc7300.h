@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_XC7300_H
-#define LINCUPL_XC7300_H
+#ifndef FUSECRAFT_XC7300_H
+#define FUSECRAFT_XC7300_H
 #include "sim_equations.h"
 void xc73_devices(FILE *out);
 void xc73_ball(const char *name, unsigned pin, char *ball, size_t size);

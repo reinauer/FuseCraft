@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_ATV5000_H
-#define LINCUPL_ATV5000_H
+#ifndef FUSECRAFT_ATV5000_H
+#define FUSECRAFT_ATV5000_H
 #include <stdint.h>
 
 enum { V5000_CELLS = 241 };

@@ -25,8 +25,8 @@
  * The readers and writers return the result of the transfer and leave the
  * error handling to the caller.
  */
-#ifndef LINCUPL_CFILE_H
-#define LINCUPL_CFILE_H
+#ifndef FUSECRAFT_CFILE_H
+#define FUSECRAFT_CFILE_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -151,4 +151,4 @@ int cf_write_frame(FILE *fp, const cf_frame_t *frame);
 size_t cf_read_words(FILE *fp, uint16_t *words, size_t count);
 size_t cf_write_words(FILE *fp, const uint16_t *words, size_t count);
 
-#endif /* LINCUPL_CFILE_H */
+#endif /* FUSECRAFT_CFILE_H */

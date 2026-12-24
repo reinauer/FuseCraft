@@ -59,10 +59,10 @@ if(WIN32)
     # the account's display name for the designer of new designs (user_name.cpp)
     target_link_libraries(webcupl PRIVATE secur32 netapi32)
 endif()
-add_dependencies(webcupl cupl csim jedcompare xc95fit ${LINCUPL_MACHFITR_PROGRAMS}
-    ${LINCUPL_FIT150X_PROGRAMS} lincupl_data)
-if(TARGET lincupl_icarus)
-    add_dependencies(webcupl lincupl_icarus)
+add_dependencies(webcupl cupl csim jedcompare xc95fit ${FUSECRAFT_MACHFITR_PROGRAMS}
+    ${FUSECRAFT_FIT150X_PROGRAMS} fusecraft_data)
+if(TARGET fusecraft_icarus)
+    add_dependencies(webcupl fusecraft_icarus)
 endif()
 install(TARGETS webcupl RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 add_test(NAME webcupl_api COMMAND "${Python3_EXECUTABLE}"

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_DEVDECODE_XV_H
-#define LINCUPL_DEVDECODE_XV_H
+#ifndef FUSECRAFT_DEVDECODE_XV_H
+#define FUSECRAFT_DEVDECODE_XV_H
 #include "devdecode.h"
 
 typedef struct {
@@ -24,6 +24,6 @@ typedef struct {
     const devdecode_xv_route_t *routes;
 } devdecode_xv_t;
 
-extern const devdecode_xv_t lincupl_xv_decoders[];
-extern const size_t lincupl_xv_decoder_count;
+extern const devdecode_xv_t fusecraft_xv_decoders[];
+extern const size_t fusecraft_xv_decoder_count;
 #endif

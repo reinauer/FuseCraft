@@ -215,8 +215,8 @@ static void pass_through(void)
     minimize_close_file(g_in);
     g_in = NULL;
     phase_temp_name(g_cc_name, minimize_args[3]);
-    lincupl_normalize_slashes(minimize_cm_name, from, sizeof(from));
-    lincupl_normalize_slashes(g_cc_name, to, sizeof(to));
+    fusecraft_normalize_slashes(minimize_cm_name, from, sizeof(from));
+    fusecraft_normalize_slashes(g_cc_name, to, sizeof(to));
     if (rename(from, to) != 0) {
         unlink(to);
         if (rename(from, to) != 0) {
@@ -301,7 +301,7 @@ void minimize_close_files(void)
     check_output();
     minimize_close_file(g_out);
     g_out = NULL;
-    lincupl_normalize_slashes(minimize_cm_name, path, sizeof(path));
+    fusecraft_normalize_slashes(minimize_cm_name, path, sizeof(path));
     unlink(path);
 }
 

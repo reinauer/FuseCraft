@@ -160,7 +160,7 @@ def generate(models):
                            f'{len(graph.nodes)}, {len(graph.references)}, {len(endpoints)}, '
                            f'{model["package"].pins}, {len(columns)}, {model["complement_column"]}, {complement}, '
                            f'pls_expr_{index}, pls_refs_{index}, pls_ends_{index}, pls_cols_{index}, pls_pins_{index}}},')
-    out.append('const devdecode_pls_t lincupl_pls_decoders[] = {')
+    out.append('const devdecode_pls_t fusecraft_pls_decoders[] = {')
     out.extend(devices or ['    {0},'])
-    out.extend(['};', f'const size_t lincupl_pls_decoder_count = {len(devices)};', ''])
+    out.extend(['};', f'const size_t fusecraft_pls_decoder_count = {len(devices)};', ''])
     return '\n'.join(out).encode('ascii')

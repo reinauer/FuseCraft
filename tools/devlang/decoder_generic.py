@@ -13,7 +13,7 @@ ARCHITECTURES = {
 
 def generate(models):
     out = ['#include "devdecode_generic.h"', '',
-           'const devdecode_generic_t lincupl_generic_decoders[] = {']
+           'const devdecode_generic_t fusecraft_generic_decoders[] = {']
     count = 0
     for m in models:
         arch = m['architecture']
@@ -57,5 +57,5 @@ def generate(models):
             count += 1
     if not count:
         out.append('    {0},')
-    out.extend(['};', f'const size_t lincupl_generic_decoder_count = {count};', ''])
+    out.extend(['};', f'const size_t fusecraft_generic_decoder_count = {count};', ''])
     return '\n'.join(out)

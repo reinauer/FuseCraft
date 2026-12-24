@@ -78,7 +78,7 @@ def generate(models):
         family = 1 if model['architecture'] == 'pal32vx10' else 2
         devices.append(f'    {{"{model["mnemonic"]}", {model["fuses"]}, UINT64_C({model_binding(model)}), '
                        f'{family}, {model["package"].pins}, {len(cells)}, pal_async_{index}}},')
-    out.append('const devdecode_pal_async_t lincupl_pal_async[] = {')
+    out.append('const devdecode_pal_async_t fusecraft_pal_async[] = {')
     out.extend(devices or ['    {0},'])
-    out.extend(['};', f'const size_t lincupl_pal_async_count = {len(devices)};', ''])
+    out.extend(['};', f'const size_t fusecraft_pal_async_count = {len(devices)};', ''])
     return '\n'.join(out)

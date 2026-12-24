@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_GALASM_INPUT_H
-#define LINCUPL_GALASM_INPUT_H
+#ifndef FUSECRAFT_GALASM_INPUT_H
+#define FUSECRAFT_GALASM_INPUT_H
 
 #include <stddef.h>
 #include <stdio.h>

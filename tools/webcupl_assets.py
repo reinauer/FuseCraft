@@ -66,7 +66,7 @@ def offline_manifest(destination):
                         (root / 'CMakeLists.txt').read_text()).group(1)
     index = destination / 'index.html'
     # Exclude our own previous marker so regeneration is reproducible.
-    html = re.sub(r'<meta name="lincupl-build" content="[0-9a-f]+">\n?', '', index.read_text())
+    html = re.sub(r'<meta name="fusecraft-build" content="[0-9a-f]+">\n?', '', index.read_text())
     if '</head>' not in html:
         raise ValueError('The static application has no HTML head')
     excluded = {'service-worker.js', 'offline-manifest.json', '_headers', '_redirects', 'CNAME'}
@@ -86,10 +86,10 @@ def offline_manifest(destination):
     normalized = [describe(path, html.encode() if path == index else None) for path in files]
     identity = json.dumps(dict(version=version, assets=normalized, worker=template), sort_keys=True)
     build = hashlib.sha256(identity.encode()).hexdigest()
-    index.write_text(html.replace('</head>', f'<meta name="lincupl-build" content="{build}">\n</head>'))
+    index.write_text(html.replace('</head>', f'<meta name="fusecraft-build" content="{build}">\n</head>'))
     release = dict(version=version, build=build, assets=[describe(path) for path in files])
     serialized = json.dumps(release, separators=(',', ':'))
-    marker = '/* LINCUPL_RELEASE */ null'
+    marker = '/* FUSECRAFT_RELEASE */ null'
     if template.count(marker) != 1:
         raise ValueError('The service worker release marker is missing or repeated')
     (destination / 'service-worker.js').write_text(template.replace(marker, serialized))

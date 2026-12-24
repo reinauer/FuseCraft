@@ -191,7 +191,7 @@ def generate(models):
         devices.append(f'    {{"{model["mnemonic"]}", {fuses}, UINT64_C({signature}), '
                        f'{mode}, {pins}, {literals}, {stride}, {len(cells)}, {len(inputs)}, {len(fixed)}, '
                        f'm16_cells_{index}, m16_inputs_{index}, m16_fixed_{index}}},')
-    out.append('const devdecode_m16_t lincupl_m16_decoders[] = {')
+    out.append('const devdecode_m16_t fusecraft_m16_decoders[] = {')
     out.extend(devices or ['    {0},'])
-    out.extend(['};', f'const size_t lincupl_m16_decoder_count = {len(devices)};', ''])
+    out.extend(['};', f'const size_t fusecraft_m16_decoder_count = {len(devices)};', ''])
     return '\n'.join(out)

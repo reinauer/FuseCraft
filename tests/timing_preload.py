@@ -154,7 +154,7 @@ def simulate(work, name, family, inverted, bindir):
 
 def main():
     bindir = Path(sys.argv[1]).resolve()
-    with tempfile.TemporaryDirectory(prefix='lincupl-preload-') as temp:
+    with tempfile.TemporaryDirectory(prefix='fusecraft-preload-') as temp:
         root = Path(temp)
         a, x = atf.Run(bindir, root), xc.Run(bindir, root)
         for inverted in (False, True):

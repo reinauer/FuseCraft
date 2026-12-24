@@ -11,8 +11,8 @@
  * for each output whether csim complements its OR array (the polarity of
  * the output's node record), which the product terms alone do not show.
  */
-#ifndef LINCUPL_ABSDUMP_H
-#define LINCUPL_ABSDUMP_H
+#ifndef FUSECRAFT_ABSDUMP_H
+#define FUSECRAFT_ABSDUMP_H
 
 #include <stddef.h>
 #include <stdio.h>
@@ -36,4 +36,4 @@ char *absdump_stream(FILE *fp, const char *lib_path, int *complete);
 }
 #endif
 
-#endif /* LINCUPL_ABSDUMP_H */
+#endif /* FUSECRAFT_ABSDUMP_H */

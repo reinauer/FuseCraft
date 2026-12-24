@@ -20,8 +20,8 @@
  * open files) and decide what counts as a usable image: some insist on the
  * whole image, others are content with part of it.
  */
-#ifndef LINCUPL_DEVLIB_H
-#define LINCUPL_DEVLIB_H
+#ifndef FUSECRAFT_DEVLIB_H
+#define FUSECRAFT_DEVLIB_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -118,4 +118,4 @@ static inline int dl_first_block_read(size_t got, size_t size)
 }
 #endif
 
-#endif /* LINCUPL_DEVLIB_H */
+#endif /* FUSECRAFT_DEVLIB_H */

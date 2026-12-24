@@ -438,7 +438,7 @@ def main():
                 return output
         raise AssertionError((command, 'inconclusive', output[-4000:]))
 
-    with tempfile.TemporaryDirectory(prefix='lincupl galasm ') as directory:
+    with tempfile.TemporaryDirectory(prefix='fusecraft galasm ') as directory:
         root = Path(directory)
 
         print('Checking hand-written designs', flush=True)

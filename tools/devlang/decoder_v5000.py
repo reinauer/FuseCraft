@@ -160,7 +160,7 @@ def generate(models):
                            f'{min(pair[0] for pair in model["input_columns"].values())}, '
                            f'{model["universal_first"]}, {max(a.columns for a in model["arrays"].values())}, '
                            f'{len(model["io"])}, {len(model["buried"])}, v5_io_{index}, v5_buried_{index}}},')
-    out.append('const devdecode_v5000_t lincupl_v5000_decoders[] = {')
+    out.append('const devdecode_v5000_t fusecraft_v5000_decoders[] = {')
     out.extend(devices or ['    {0},'])
-    out.extend(['};', f'const size_t lincupl_v5000_decoder_count = {len(devices)};', ''])
+    out.extend(['};', f'const size_t fusecraft_v5000_decoder_count = {len(devices)};', ''])
     return '\n'.join(out).encode('ascii')

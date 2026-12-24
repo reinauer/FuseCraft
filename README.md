@@ -316,6 +316,9 @@ FuseCraft 3.0 is the release after LinCUPL 2.1. What changed:
   `share/fusecraft/verilog/fusecraft_timing_checks.v`.
 - The property that `cupl` reads itself is `PROPERTY FUSECRAFT { xor_form = ...; }`.
   `PROPERTY LINCUPL` is now an ordinary vendor property, which `cupl` ignores.
+- Device catalogs (`manifest.json` beside `.dev` files) name their format
+  `fusecraft-device-catalog-1` or `fusecraft-device-catalog-set-<n>`; the
+  `lincupl-device-catalog-*` names of LinCUPL are refused.
 
 ## Development
 

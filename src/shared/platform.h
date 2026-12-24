@@ -1,6 +1,6 @@
 /* Host C runtime differences used by the command-line tools. */
-#ifndef LINCUPL_PLATFORM_H
-#define LINCUPL_PLATFORM_H
+#ifndef FUSECRAFT_PLATFORM_H
+#define FUSECRAFT_PLATFORM_H
 
 #include <limits.h>
 #ifndef PATH_MAX
@@ -28,10 +28,10 @@
 #define W_OK 2
 #define S_ISREG(mode) (((mode) & _S_IFMT) == _S_IFREG)
 #define S_ISDIR(mode) (((mode) & _S_IFMT) == _S_IFDIR)
-#define LINCUPL_EXE_SUFFIX ".exe"
-#define LINCUPL_PATH_SEPARATOR ';'
+#define FUSECRAFT_EXE_SUFFIX ".exe"
+#define FUSECRAFT_PATH_SEPARATOR ';'
 
-static inline void lincupl_init_file_mode(void)
+static inline void fusecraft_init_file_mode(void)
 {
     /* The writers handle JEDEC CR/LF and checksums themselves. */
     _set_fmode(_O_BINARY);
@@ -39,10 +39,10 @@ static inline void lincupl_init_file_mode(void)
 #else
 #include <strings.h>
 #include <unistd.h>
-#define LINCUPL_EXE_SUFFIX ""
-#define LINCUPL_PATH_SEPARATOR ':'
+#define FUSECRAFT_EXE_SUFFIX ""
+#define FUSECRAFT_PATH_SEPARATOR ':'
 
-static inline void lincupl_init_file_mode(void) {}
+static inline void fusecraft_init_file_mode(void) {}
 #endif
 
 #endif

@@ -153,7 +153,7 @@ QIcon iconFor(const UserTool &tool) {
 #else
     Q_UNUSED(tool);
 #endif
-    return lincuplIcon(QStringLiteral("tool"));
+    return fusecraftIcon(QStringLiteral("tool"));
 }
 
 } // namespace UserTools

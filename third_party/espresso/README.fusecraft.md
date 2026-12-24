@@ -53,29 +53,29 @@ unit. Nothing else in `espresso/` differs from upstream.
 
 Files added by FuseCraft (not part of Espresso):
 
-- `lincupl_embed.c` includes the upstream `.c` files as a single translation
+- `fusecraft_embed.c` includes the upstream `.c` files as a single translation
   unit and adds what embedding in a long-running program needs:
   - a tracking allocator behind `malloc`/`realloc`/`free`, so that everything
     the library allocated can be released after a call, also when it stopped
     in the middle;
   - replacements for `exit()` and `abort()`, which the library calls on
     internal errors (`fatal()`, `fail()`, `assert`): they return to
-    `lincupl_esp_run()` instead of ending the process;
-  - `lincupl_esp_teardown()`, which also resets the library's global and
+    `fusecraft_esp_run()` instead of ending the process;
+  - `fusecraft_esp_teardown()`, which also resets the library's global and
     static variables (`cube`, `cdata`, the set family free list in `set.c`,
     the ordering switch `toggle` in `reduce.c`, `Rp_current` in `irred.c`).
     The static ones are only reachable from the same translation unit, which
     is the reason for the single unit. Without the reset the result of a
     minimization would depend on the calls before it.
-- `lincupl_embed.h` declares that interface and redirects the five C library
+- `fusecraft_embed.h` declares that interface and redirects the five C library
   names for the library and its caller.
-- `lincupl_rename.h` gives each of the 145 external symbols of the library
-  the prefix `lincupl_esp_` (`cube`, `expand`, `verify`, `fatal`, ... would
+- `fusecraft_rename.h` gives each of the 145 external symbols of the library
+  the prefix `fusecraft_esp_` (`cube`, `expand`, `verify`, `fatal`, ... would
   otherwise be global names of the program). It was generated from `nm -g`
   of the separately compiled upstream files. New upstream symbols must
   be added to this list so they are not exported without the prefix.
 
-Build: `lincupl_embed.c` is compiled into the library `lincupl_espresso`,
+Build: `fusecraft_embed.c` is compiled into the library `fusecraft_espresso`,
 which `cupl_phases` and `xc95fit` link, with
 `-fno-strict-aliasing -fwrapv` and without the warning flags of `src/`.
 `-fwrapv` is there because the set macros of Espresso (`set_insert`,
@@ -86,5 +86,5 @@ which `cupl_phases` and `xc95fit` link, with
 Replace the files under `espresso/` with the new upstream ones, re-apply the
 two include guards (and the pull requests, if they are still open), build,
 and check exported symbols with `nm`. Add any new upstream symbols to
-`lincupl_rename.h`. Reset any new static variables in
-`lincupl_esp_teardown()`.
+`fusecraft_rename.h`. Reset any new static variables in
+`fusecraft_esp_teardown()`.

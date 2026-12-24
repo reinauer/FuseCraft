@@ -307,9 +307,9 @@ def check_manifest(archive, definition, text, root):
         (source / (device + '.dev')).write_text(original.read_text())
         archive_entries.append(dict(name=device, flags=archive[device]['flags'], file=device + '.dev'))
     (source / 'manifest.json').write_text(json.dumps(dict(
-        format='lincupl-device-catalog-1', entries=archive_entries)))
+        format='fusecraft-device-catalog-1', entries=archive_entries)))
     (folder / 'hardware.dev').write_text((ROOT / 'devices/families/pal_simple.dev').read_text())
-    manifest = dict(format='lincupl-device-catalog-set-4', catalogs=['source'],
+    manifest = dict(format='fusecraft-device-catalog-set-4', catalogs=['source'],
         hardware=[dict(file='hardware.dev', devices=['p10l8'])], fitters=[good])
     (folder / 'manifest.json').write_text(json.dumps(manifest))
     result = catalog.entries(devcompile.compile_directory(folder))

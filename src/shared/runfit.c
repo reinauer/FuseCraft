@@ -35,9 +35,9 @@
 static int executable_file(const char *path)
 {
 #ifdef _WIN32
-    return lincupl_is_reg_file(path);
+    return fusecraft_is_reg_file(path);
 #else
-    return access(path, X_OK) == 0 && !lincupl_is_dir(path);
+    return access(path, X_OK) == 0 && !fusecraft_is_dir(path);
 #endif
 }
 
@@ -45,10 +45,10 @@ int runfit_find_in_path(const char *name, char *out, size_t out_sz)
 {
     const char *path = getenv("PATH");
     while (path != NULL && *path != '\0') {
-        const char *end = strchr(path, LINCUPL_PATH_SEPARATOR);
+        const char *end = strchr(path, FUSECRAFT_PATH_SEPARATOR);
         size_t len = end ? (size_t)(end - path) : strlen(path);
-        if (len > 0 && len + strlen(name) + sizeof(LINCUPL_EXE_SUFFIX) + 1 < out_sz) {
-            snprintf(out, out_sz, "%.*s/%s%s", (int)len, path, name, LINCUPL_EXE_SUFFIX);
+        if (len > 0 && len + strlen(name) + sizeof(FUSECRAFT_EXE_SUFFIX) + 1 < out_sz) {
+            snprintf(out, out_sz, "%.*s/%s%s", (int)len, path, name, FUSECRAFT_EXE_SUFFIX);
             if (executable_file(out)) {
                 return 1;
             }
@@ -63,8 +63,8 @@ int runfit_find_fitter(const char *name, const char *lib_path, char *out, size_t
     char dir[PATH_MAX];
     char cand[PATH_MAX + 512];
 
-    if (lincupl_get_exe_dir(dir, sizeof(dir))) {
-        snprintf(cand, sizeof(cand), "%s/%s%s", dir, name, LINCUPL_EXE_SUFFIX);
+    if (fusecraft_get_exe_dir(dir, sizeof(dir))) {
+        snprintf(cand, sizeof(cand), "%s/%s%s", dir, name, FUSECRAFT_EXE_SUFFIX);
         if (executable_file(cand)) {
             snprintf(out, out_sz, "%s", cand);
             return 1;
@@ -75,7 +75,7 @@ int runfit_find_fitter(const char *name, const char *lib_path, char *out, size_t
     }
 
     char lib_dir[PATH_MAX];
-    lincupl_normalize_slashes(lib_path ? lib_path : "", lib_dir, sizeof(lib_dir));
+    fusecraft_normalize_slashes(lib_path ? lib_path : "", lib_dir, sizeof(lib_dir));
     char *slash = strrchr(lib_dir, '/');
     if (slash != NULL) {
         *slash = '\0';
@@ -101,7 +101,7 @@ int runfit_find_fitter(const char *name, const char *lib_path, char *out, size_t
                 snprintf(cand, sizeof(cand), "%s/../WinCupl/Fitters/%s%s", lib_dir, name, k_ext[e]);
                 break;
             }
-            if (lincupl_resolve_ci_path(cand, out, out_sz) == 0 && !lincupl_is_dir(out)) {
+            if (fusecraft_resolve_ci_path(cand, out, out_sz) == 0 && !fusecraft_is_dir(out)) {
 #ifdef _WIN32
                 return 1;
 #else

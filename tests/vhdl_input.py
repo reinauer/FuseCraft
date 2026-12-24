@@ -82,7 +82,7 @@ def main():
     cupl = args.bin.resolve() / ('cupl' + suffix)
     csim = args.bin.resolve() / ('csim' + suffix)
     library = args.library.resolve()
-    with tempfile.TemporaryDirectory(prefix='lincupl vhdl ') as directory:
+    with tempfile.TemporaryDirectory(prefix='fusecraft vhdl ') as directory:
         root = Path(directory)
         checks = 0
 
