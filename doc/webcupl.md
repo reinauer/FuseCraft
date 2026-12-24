@@ -376,6 +376,6 @@ or incomplete downloads leave the current build in place. The product
 version remains the overall FuseCraft version; the cache hash is only an
 internal build identifier.
 
-To combine the project website and FuseCraft Web at `cupl.dev/playground/`, see
+To combine the project website and FuseCraft Web at `fusecraft.dev/playground/`, see
 [the static hosting setup](webcupl-hosting.md). The same application can be
 served at another directory without rebuilding it.

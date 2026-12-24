@@ -64,13 +64,14 @@ To publish a build yourself:
 3. Upload the complete directory to a new directory on your web server
    using your own transfer tools. Keep the previous build available, then
    switch the document root or symlink to the new directory atomically.
-4. Configure `cupl.dev` and `www.cupl.dev` for your server, with HTTPS for
-   both and a redirect from `www.cupl.dev` to `cupl.dev`.
+4. Configure `fusecraft.dev` and `www.fusecraft.dev` for your server, with
+   HTTPS for both and a redirect from `www.fusecraft.dev` to `fusecraft.dev`.
+   `fusecraft.org` and `cupl.dev` (and their `www.` hosts) redirect there too.
 5. Check the public landing page, `/playground/`, downloads, offline reload
    and application updates after the switch.
 
 `web.cupl.dev` is unnecessary. If it has already been advertised, configure
-an HTTPS redirect at that host to `https://cupl.dev/playground/`.
+an HTTPS redirect at that host to `https://fusecraft.dev/playground/`.
 
 ## Static server configuration
 
