@@ -318,6 +318,9 @@ FuseCraft 3.0 is the release after LinCUPL 2.1. What changed:
 - Device catalogs (`manifest.json` beside `.dev` files) name their format
   `fusecraft-device-catalog-1` or `fusecraft-device-catalog-set-<n>`; the
   `lincupl-device-catalog-*` names of LinCUPL are refused.
+- A checkout whose WinCUPL files were extracted before 3.0 has them in
+  `share/lincupl`; rename that folder to `share/fusecraft`, or run
+  `wincupl-extract-data` again.
 
 ## Development
 
