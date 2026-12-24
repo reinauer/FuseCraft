@@ -415,7 +415,7 @@ SETTINGS_DESIGNS = {
 
 
 def check_settings(bindir):
-    """auto, on and off from the environment and from PROPERTY LINCUPL"""
+    """auto, on and off from the environment and from PROPERTY FUSECRAFT"""
     failures = 0
     cases = [  # design, property, environment, XOR form in the fitter input, comparison line
         ('sx', None, None, False, True), ('px', None, None, True, True),
@@ -430,7 +430,7 @@ def check_settings(bindir):
             text = ('Name %s; PartNo 0; Date 0; Revision 0; Designer x; Company x; Assembly x; Location x;\n'
                     'Device %s;\n' % (name, device))
             if prop:
-                text += 'PROPERTY LINCUPL { xor_form = %s; };\n' % prop
+                text += 'PROPERTY FUSECRAFT { xor_form = %s; };\n' % prop
             (work / (name + '.pld')).write_text(text + body)
             ok, log = run_cupl(bindir, work, name, env)
             label = '%s property %s environment %s' % (name, prop, env)

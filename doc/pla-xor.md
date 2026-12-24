@@ -138,7 +138,7 @@ with every XOR multiplied out.
 The design can choose the form with a property that `cupl` reads itself:
 
 ```text
-PROPERTY LINCUPL { xor_form = off; };
+PROPERTY FUSECRAFT { xor_form = off; };
 ```
 
 The environment variable `FUSECRAFT_PLA_XOR` takes the same values and,
@@ -156,7 +156,7 @@ ignored.
 `flat` and `always`, the names of earlier versions, are taken for `off`
 and `on`.
 
-The other fitters ignore `PROPERTY LINCUPL`: `cupl` copies it into the
+The other fitters ignore `PROPERTY FUSECRAFT`: `cupl` copies it into the
 fitter input like any property, and the fitters read only their own
 vendor's (`ATMEL`, `XILINX`).
 
