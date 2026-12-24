@@ -291,7 +291,7 @@ q<=std_logic_vector(count); end;
             if 'module counter' not in result.stdout or '[3:0] q' not in result.stdout:
                 raise RuntimeError('Relocated GHDL did not synthesize the generic counter')
             ports = (folder / 'counter.ports').read_text()
-            if not ports.startswith('LINCUPL_VHDL_PORTS\t1\nTOP\tcounter\n') or \
+            if not ports.startswith('FUSECRAFT_VHDL_PORTS\t1\nTOP\tcounter\n') or \
                     'PORT\tq\toutput\tvector\t3\t0\n' not in ports:
                 raise RuntimeError('Relocated GHDL lost the elaborated port metadata')
             simulation_test(program, folder, standard, env)

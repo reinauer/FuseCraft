@@ -92,7 +92,7 @@ package body Fusecraft_Ports is
            ("cannot open VHDL port metadata '" & Filename.all & "'");
          return;
       end if;
-      Wr_Line ("LINCUPL_VHDL_PORTS" & ASCII.HT & "1");
+      Wr_Line ("FUSECRAFT_VHDL_PORTS" & ASCII.HT & "1");
       Wr_Line ("TOP" & ASCII.HT
                & Name_Table.Image (Get_Identifier (Entity)));
       Port := Get_Port_Chain (Entity);

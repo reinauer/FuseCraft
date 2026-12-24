@@ -27,7 +27,7 @@ const files = defaultVerilogFiles(source).map(({ path, text }) => ({
 }));
 const project = readVerilogProject(files, source);
 const metadata =
-  "LINCUPL_VHDL_PORTS\t1\nTOP\tcounter\n" +
+  "FUSECRAFT_VHDL_PORTS\t1\nTOP\tcounter\n" +
   "PORT\tclk\tinput\tscalar\t0\t0\n" +
   "PORT\tcount\toutput\tvector\t3\t0\n";
 
@@ -111,7 +111,7 @@ test("VHDL projects retain portable settings and reject language mismatches", ()
 
 test("GHDL port metadata preserves bounds and one-element vector identity", () => {
   const ports =
-    "LINCUPL_VHDL_PORTS\t1\nTOP\tmodule\n" +
+    "FUSECRAFT_VHDL_PORTS\t1\nTOP\tmodule\n" +
     "PORT\tinput\tinput\tvector\t7\t9\n" +
     "PORT\tdown\toutput\tvector\t9\t7\n" +
     "PORT\tone\tinout\tvector\t7\t7\n" +
@@ -149,7 +149,7 @@ test("GHDL port metadata preserves bounds and one-element vector identity", () =
     ports.replace("\t7\t9\n", "\t7e0\t9\n"),
     ports.replace("\tmodule", "\tinvalid__entity"),
     ports.replace("PORT\tflag\tinput", "PORT\tflag\tbuffer"),
-    ports.replace("LINCUPL_VHDL_PORTS\t1", "LINCUPL_VHDL_PORTS\t2"),
+    ports.replace("FUSECRAFT_VHDL_PORTS\t1", "FUSECRAFT_VHDL_PORTS\t2"),
     ports.slice(0, -1),
     ports.replace("\t7\t9\n", "\t0\t65536\n"),
   ])
@@ -160,7 +160,7 @@ test("GHDL port metadata preserves bounds and one-element vector identity", () =
 
 test("the VHDL wrapper connects to the netlist's spelling of names", () => {
   const ports =
-    "LINCUPL_VHDL_PORTS\t1\nTOP\tmixed_top\n" +
+    "FUSECRAFT_VHDL_PORTS\t1\nTOP\tmixed_top\n" +
     "PORT\ta\tinput\tvector\t1\t0\n" +
     "PORT\tdata_out\toutput\tscalar\t0\t0\n" +
     "PORT\tinput\tinput\tscalar\t0\t0\n";
