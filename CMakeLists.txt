@@ -77,8 +77,6 @@ if(EMSCRIPTEN)
     add_compile_definitions(FUSECRAFT_DATADIR="/library")
 else()
     add_compile_definitions(FUSECRAFT_DATADIR="${CMAKE_INSTALL_FULL_DATADIR}/fusecraft")
-    # Where LinCUPL 2.x installed it; searched after the new directory
-    add_compile_definitions(FUSECRAFT_LEGACY_DATADIR="${CMAKE_INSTALL_FULL_DATADIR}/lincupl")
 endif()
 
 # Place all CLI and GUI executables together in ${CMAKE_BINARY_DIR}/bin
@@ -1835,6 +1833,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}"
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_version.py"
                 "$<TARGET_FILE_DIR:cupl>")
+    add_test(NAME library_search
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/library_search.py"
+                "$<TARGET_FILE_DIR:cbld>")
     add_test(NAME jed_kept_on_failure
         COMMAND "${Python3_EXECUTABLE}"
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/jed_kept_on_failure.py"

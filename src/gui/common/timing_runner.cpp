@@ -120,9 +120,6 @@ void TimingSimulationRunner::discoverIcarus(TimingSimulationOptions *options) {
                                   app.filePath(QStringLiteral("../share/fusecraft/iverilog")),
                                   app.filePath(QStringLiteral("../Resources/iverilog")),
                                   app.filePath(QStringLiteral("../libexec/fusecraft/iverilog")),
-                                  // where LinCUPL 2.x installed it
-                                  app.filePath(QStringLiteral("../share/lincupl/iverilog")),
-                                  app.filePath(QStringLiteral("../libexec/lincupl/iverilog")),
                                   app.filePath(QStringLiteral("iverilog"))};
     for (const QString &prefix : prefixes) {
         const QString bin = QDir(prefix).filePath(QStringLiteral("bin"));

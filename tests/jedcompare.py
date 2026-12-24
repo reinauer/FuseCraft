@@ -15,7 +15,7 @@ def main():
     library = None
     for directory in [bindir.parent / 'share/fusecraft',
                       Path(os.environ.get('FUSECRAFT_SHARE', '/nonexistent'))]:
-        for name in ['fusecraft.dl', 'lincupl.dl', 'Atmel.dl', 'cupl.dl']:
+        for name in ['fusecraft.dl', 'Atmel.dl', 'cupl.dl']:
             if (directory / name).is_file():
                 library = directory / name
                 break

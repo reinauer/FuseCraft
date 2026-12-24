@@ -80,13 +80,9 @@ static char *main_find_fitter_dir(void)
 {
     static const char *const rel[] = {
         "", "/../share/fusecraft/Fitters", "/share/fusecraft/Fitters", "/../../share/fusecraft/Fitters", "/../Fitters",
-        "/../../../share/fusecraft/Fitters", "/../../../../share/fusecraft/Fitters",
-        /* where LinCUPL 2.x installed them */
-        "/../share/lincupl/Fitters", "/share/lincupl/Fitters", "/../../share/lincupl/Fitters",
-        "/../../../share/lincupl/Fitters", "/../../../../share/lincupl/Fitters"
+        "/../../../share/fusecraft/Fitters", "/../../../../share/fusecraft/Fitters"
     };
-    static const char *const fixed[] = { "/usr/local/share/fusecraft/Fitters", "/usr/share/fusecraft/Fitters",
-                                         "/usr/local/share/lincupl/Fitters", "/usr/share/lincupl/Fitters" };
+    static const char *const fixed[] = { "/usr/local/share/fusecraft/Fitters", "/usr/share/fusecraft/Fitters" };
     char cand[PATH_MAX], probe[PATH_MAX + 16], resolved[PATH_MAX], exe_dir[PATH_MAX];
     const char *share = getenv("FUSECRAFT_SHARE");
 

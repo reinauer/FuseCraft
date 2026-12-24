@@ -232,8 +232,7 @@ static int find_yosys(const struct cupl_options *opt, char *out, size_t size)
             "/yosys" FUSECRAFT_EXE_SUFFIX,
             "/../share/fusecraft/yosys/bin/yosys" FUSECRAFT_EXE_SUFFIX,
             "/../Resources/share/fusecraft/yosys/bin/yosys" FUSECRAFT_EXE_SUFFIX,
-            "/share/fusecraft/yosys/bin/yosys" FUSECRAFT_EXE_SUFFIX,
-            "/../share/lincupl/yosys/bin/yosys" FUSECRAFT_EXE_SUFFIX /* LinCUPL 2.x */
+            "/share/fusecraft/yosys/bin/yosys" FUSECRAFT_EXE_SUFFIX
         };
         for (size_t i = 0; i < sizeof(relative) / sizeof(relative[0]); i++) {
             if (snprintf(out, size, "%s%s", dir, relative[i]) < (int)size &&
@@ -268,8 +267,7 @@ static int find_ghdl(const struct cupl_options *opt, char *out, size_t size)
             "/ghdl" FUSECRAFT_EXE_SUFFIX,
             "/../share/fusecraft/ghdl/bin/ghdl" FUSECRAFT_EXE_SUFFIX,
             "/../Resources/share/fusecraft/ghdl/bin/ghdl" FUSECRAFT_EXE_SUFFIX,
-            "/share/fusecraft/ghdl/bin/ghdl" FUSECRAFT_EXE_SUFFIX,
-            "/../share/lincupl/ghdl/bin/ghdl" FUSECRAFT_EXE_SUFFIX /* LinCUPL 2.x */
+            "/share/fusecraft/ghdl/bin/ghdl" FUSECRAFT_EXE_SUFFIX
         };
         for (size_t i = 0; i < sizeof(relative) / sizeof(relative[0]); i++)
             if (snprintf(out, size, "%s%s", dir, relative[i]) < (int)size &&
@@ -624,8 +622,7 @@ static int find_iverilog(const struct cupl_options *opt, char *out, size_t size)
             "/iverilog" FUSECRAFT_EXE_SUFFIX,
             "/../share/fusecraft/iverilog/bin/iverilog" FUSECRAFT_EXE_SUFFIX,
             "/../Resources/iverilog/bin/iverilog" FUSECRAFT_EXE_SUFFIX,
-            "/iverilog/bin/iverilog" FUSECRAFT_EXE_SUFFIX,
-            "/../share/lincupl/iverilog/bin/iverilog" FUSECRAFT_EXE_SUFFIX /* LinCUPL 2.x */
+            "/iverilog/bin/iverilog" FUSECRAFT_EXE_SUFFIX
         };
         for (size_t i = 0; i < sizeof(relative) / sizeof(relative[0]); i++)
             if (snprintf(out, size, "%s%s", dir, relative[i]) < (int)size &&
@@ -685,8 +682,7 @@ static int find_ivlpp(const struct cupl_options *opt, char *out, size_t size)
         const char *relative[] = {
             "/../share/fusecraft/iverilog/lib/ivl/ivlpp" FUSECRAFT_EXE_SUFFIX,
             "/../Resources/iverilog/lib/ivl/ivlpp" FUSECRAFT_EXE_SUFFIX,
-            "/iverilog/lib/ivl/ivlpp" FUSECRAFT_EXE_SUFFIX,
-            "/../share/lincupl/iverilog/lib/ivl/ivlpp" FUSECRAFT_EXE_SUFFIX /* LinCUPL 2.x */
+            "/iverilog/lib/ivl/ivlpp" FUSECRAFT_EXE_SUFFIX
         };
         for (size_t i = 0; i < sizeof(relative) / sizeof(relative[0]); i++)
             if (snprintf(out, size, "%s%s", directory, relative[i]) < (int)size &&

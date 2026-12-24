@@ -53,8 +53,7 @@ which records where the device is in the library, differs.</p>
 <li>the <tt>LIBCUPL</tt> environment variable (a <tt>.dl</tt> file or a directory);</li>
 <li>the <tt>FUSECRAFT_SHARE</tt> environment variable (a directory);</li>
 <li>the <tt>share/fusecraft</tt> directory next to the programs, then the
-installed one.  These look for <tt>fusecraft.dl</tt> only, or where it
-is missing for <tt>lincupl.dl</tt>, its name in LinCUPL.</li>
+installed one.  These look for <tt>fusecraft.dl</tt> only.</li>
 </ol>
 <p>FuseCraft comes with <tt>fusecraft.dl</tt> only.  <tt>Atmel.dl</tt> and
 <tt>cupl.dl</tt> are WinCUPL's files: they are used when named with
@@ -70,9 +69,10 @@ that comes with FuseCraft is remembered as the default rather than by its
 path, so it is found again after FuseCraft is moved, updated or started
 from another copy of the disk image.  Another library is remembered by
 its path; when that file is gone, FuseCraft says so and uses the default
-library.  An empty field goes back to the default library.  A chosen
-<tt>lincupl.dl</tt> that is gone while a <tt>fusecraft.dl</tt> is beside it
-(the library's name since FuseCraft 3.0) is replaced by that file.
+library.  An empty field goes back to the default library.  A
+<tt>lincupl.dl</tt>, the library's name in LinCUPL, is not used: a
+library setting that names one is replaced by the <tt>fusecraft.dl</tt>
+beside it (the name since FuseCraft 3.0), else by the default library.
 <b>Simulator &gt; Set Library</b> of the waveform editor works the same way.</p>
 
 <h2 id="choose">Choosing a device in FuseCraft</h2>

@@ -875,15 +875,8 @@ int main(int argc, char **argv) {
     shutdown.start(100);
     QCoreApplication::setApplicationName("webcupl");
     QCoreApplication::setApplicationVersion(FUSECRAFT_VERSION);
-    // The library installed beside the program.  LinCUPL called it
-    // lincupl.dl, and LinCUPL 2.x put it in share/lincupl.
-    QString defaultLibrary = QCoreApplication::applicationDirPath() + "/../share/fusecraft/fusecraft.dl";
-    for (const char *older : {"/../share/fusecraft/lincupl.dl", "/../share/lincupl/lincupl.dl"}) {
-        if (QFileInfo::exists(defaultLibrary))
-            break;
-        if (QFileInfo::exists(QCoreApplication::applicationDirPath() + older))
-            defaultLibrary = QCoreApplication::applicationDirPath() + older;
-    }
+    // The library installed beside the program
+    const QString defaultLibrary = QCoreApplication::applicationDirPath() + "/../share/fusecraft/fusecraft.dl";
     QCommandLineParser parser;
     parser.setApplicationDescription("FuseCraft Web local logic workspace");
     parser.addHelpOption();

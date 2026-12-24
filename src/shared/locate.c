@@ -306,13 +306,12 @@ int fusecraft_get_exe_dir(char *dir_out, size_t dir_sz) {
 }
 
 /* Check `dir` for fusecraft.dl, FuseCraft's own library (compiled from
- * devices/ at build time), else lincupl.dl, its name in LinCUPL.  A
- * directory the user names explicitly (`explicit_dir`) may instead hold
- * WinCUPL's Atmel.dl or cupl.dl, which are tried after them; the default
- * search never picks them up. */
+ * devices/ at build time).  A directory the user names explicitly
+ * (`explicit_dir`) may instead hold WinCUPL's Atmel.dl or cupl.dl, which
+ * are tried after it; the default search never picks them up. */
 static int fusecraft_probe_dl_in_dir(const char *dir, int explicit_dir, char *out, size_t out_sz) {
-    static const char *const names[] = { "fusecraft.dl", "lincupl.dl", "Atmel.dl", "cupl.dl" };
-    const size_t count = explicit_dir ? sizeof(names) / sizeof(names[0]) : 2;
+    static const char *const names[] = { "fusecraft.dl", "Atmel.dl", "cupl.dl" };
+    const size_t count = explicit_dir ? sizeof(names) / sizeof(names[0]) : 1;
     char dir_res[PATH_MAX];
     if (!dir || !dir[0]) return 0;
     if (fusecraft_resolve_ci_path(dir, dir_res, sizeof(dir_res)) != 0 ||
@@ -339,7 +338,7 @@ static int fusecraft_probe_dl_in_dir(const char *dir, int explicit_dir, char *ou
  * Resolve an explicit library path (e.g. from `-u <lib>` or `LIBCUPL=<lib>`)
  * case-insensitively on POSIX filesystems. Supports either a `.dl` file path
  * (e.g. `/path/to/atmel.dl` -> `/path/to/Atmel.dl`) or a directory containing
- * `fusecraft.dl`, else `lincupl.dl`, `Atmel.dl` or `cupl.dl`. If not found on disk, preserves slash-normalized
+ * `fusecraft.dl`, else `Atmel.dl` or `cupl.dl`. If not found on disk, preserves slash-normalized
  * `raw_lib` so error diagnostics report the caller's path verbatim.
  */
 int fusecraft_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz) {
@@ -372,9 +371,7 @@ int fusecraft_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz)
  *      ../../share/fusecraft, ../Shared)
  *   5. The installed data directory (FUSECRAFT_DATADIR, from CMake), then the
  *      standard system share prefixes (/usr/local/share/fusecraft, /usr/share/fusecraft)
- *   6. The same places with share/lincupl, where LinCUPL 2.x installed them
- * Steps 2 to 6 look for fusecraft.dl, and in each directory without it for
- * lincupl.dl (its name in LinCUPL); WinCUPL's Atmel.dl and
+ * Steps 2 to 5 look for fusecraft.dl only; WinCUPL's Atmel.dl and
  * cupl.dl are used when named with LIBCUPL or -u.
  * Returns 1 when an existing library (or explicit LIBCUPL) is found, 0 otherwise.
  */
@@ -411,12 +408,7 @@ int fusecraft_find_default_dl(char *out, size_t out_sz) {
             "/../share/fusecraft",
             "/share/fusecraft",
             "/../../share/fusecraft",
-            "/../Shared",
-            /* where LinCUPL 2.x installed its data */
-            "/../Resources/share/lincupl",
-            "/../share/lincupl",
-            "/share/lincupl",
-            "/../../share/lincupl"
+            "/../Shared"
         };
         for (size_t i = 0; i < sizeof(rel_dirs) / sizeof(rel_dirs[0]); i++) {
             char dir_cand[PATH_MAX];
@@ -438,16 +430,7 @@ int fusecraft_find_default_dl(char *out, size_t out_sz) {
             FUSECRAFT_DATADIR,
 #endif
             "/usr/local/share/fusecraft",
-            "/usr/share/fusecraft",
-            /* where LinCUPL 2.x installed its data */
-            "../share/lincupl",
-            "share/lincupl",
-            "../../share/lincupl",
-#ifdef FUSECRAFT_LEGACY_DATADIR
-            FUSECRAFT_LEGACY_DATADIR,
-#endif
-            "/usr/local/share/lincupl",
-            "/usr/share/lincupl"
+            "/usr/share/fusecraft"
         };
         for (size_t i = 0; i < sizeof(cwd_dirs) / sizeof(cwd_dirs[0]); i++) {
             if (fusecraft_probe_dl_in_dir(cwd_dirs[i], 0, out, out_sz)) {

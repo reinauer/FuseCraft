@@ -77,6 +77,10 @@ int main(int argc, char **argv) {
     checkMigrate("/home/me/wincupl/Atmel.dl", "/home/me/wincupl/Atmel.dl");
     checkMigrate("/usr/local/share/lincupl/Atmel.dl", "/usr/local/share/lincupl/Atmel.dl");
     checkMigrate("/Volumes/Data/libs/cupl.dl", "/Volumes/Data/libs/cupl.dl");
+    // A lincupl.dl anywhere is LinCUPL's library, which is never used.
+    checkMigrate("/home/me/libs/lincupl.dl", "default");
+    checkMigrate("C:\\Users\\me\\LINCUPL.DL", "default");
+    checkMigrate("/usr/local/share/lincupl/LinCUPL.dl", "default");
     checkMigrate("/Users/me/Apps/Other.app/Contents/Resources/x.dl", "/Users/me/Apps/Other.app/Contents/Resources/x.dl",
                  "/Users/me/Apps/My Tools.app/Contents/MacOS");
     checkMigrate("C:/WinCUPL/Shared/Atmel.dl", "C:/WinCUPL/Shared/Atmel.dl");
@@ -140,52 +144,69 @@ int main(int argc, char **argv) {
     check(ToolPaths::missingDeviceLibrary().isEmpty() && ToolPaths::activeDeviceLibrary() == canonical,
           "an empty choice uses the bundled library");
 
-    // A chosen copy of the library under its LinCUPL name, lincupl.dl:
-    // used while it is there; once it is gone, the fusecraft.dl beside it
-    // is used and stored instead, and nothing is deleted.
+    // A copy of the library under its LinCUPL name, lincupl.dl, is never
+    // used, whether chosen now or stored by LinCUPL: the fusecraft.dl beside
+    // it takes its place, else the bundled library.  Nothing is deleted.
     const QDir copies(temp.filePath(QStringLiteral("copies")));
     QDir().mkpath(copies.path());
     const QString oldCopy = copies.filePath(QStringLiteral("lincupl.dl"));
-    const QString newCopy = copies.filePath(QStringLiteral("fusecraft.dl"));
+    const QString newCopy = QFileInfo(copies.filePath(QStringLiteral("fusecraft.dl"))).absoluteFilePath();
     check(QFile::copy(bundled, oldCopy) && QFile::copy(bundled, newCopy), "copy the library twice");
     ToolPaths::setActiveDeviceLibrary(oldCopy);
-    check(QSettings().value(key).toString() == QFileInfo(oldCopy).absoluteFilePath(),
-          "a lincupl.dl outside the installation is stored as its path", QSettings().value(key).toString());
-    check(ToolPaths::activeDeviceLibrary() == QFileInfo(oldCopy).canonicalFilePath(),
-          "an existing lincupl.dl stays chosen", ToolPaths::activeDeviceLibrary());
-    check(QFile::remove(oldCopy), "remove the lincupl.dl copy");
+    check(QSettings().value(key).toString() == newCopy, "choosing a lincupl.dl stores the fusecraft.dl beside it",
+          QSettings().value(key).toString());
     check(ToolPaths::activeDeviceLibrary() == QFileInfo(newCopy).canonicalFilePath(),
-          "a removed lincupl.dl is replaced by the fusecraft.dl beside it", ToolPaths::activeDeviceLibrary());
+          "the fusecraft.dl beside a chosen lincupl.dl is used", ToolPaths::activeDeviceLibrary());
+    QSettings().setValue(key, oldCopy);
+    check(ToolPaths::activeDeviceLibrary() == QFileInfo(newCopy).canonicalFilePath(),
+          "a stored lincupl.dl that is there is replaced by the fusecraft.dl beside it",
+          ToolPaths::activeDeviceLibrary());
     check(QSettings().value(key).toString() == newCopy, "the setting now names fusecraft.dl",
           QSettings().value(key).toString());
     check(ToolPaths::missingDeviceLibrary().isEmpty(), "the replaced library is not missing");
-    check(QFileInfo(newCopy).isFile() && QFileInfo(bundled).isFile(), "nothing is deleted");
     check(LibrarySetting::migrate(newCopy, appDir) == newCopy, "the stored fusecraft.dl stays as it is");
-    // Without a fusecraft.dl beside it, a missing lincupl.dl is reported.
+    check(QFile::remove(newCopy), "remove the fusecraft.dl copy");
+    QSettings().setValue(key, oldCopy);
+    check(ToolPaths::activeDeviceLibrary() == canonical,
+          "a stored lincupl.dl without a fusecraft.dl beside it uses the bundled library",
+          ToolPaths::activeDeviceLibrary());
+    check(QSettings().value(key).toString() == QStringLiteral("default"),
+          "a stored lincupl.dl without a fusecraft.dl beside it becomes default", QSettings().value(key).toString());
+    check(ToolPaths::missingDeviceLibrary().isEmpty(), "a replaced lincupl.dl is not missing");
+    check(QFileInfo(oldCopy).isFile() && QFileInfo(bundled).isFile(), "nothing is deleted");
+    check(!ToolPaths::findDeviceLibraries().contains(QFileInfo(oldCopy).canonicalFilePath()),
+          "a lincupl.dl is not offered");
+    ToolPaths::setActiveDeviceLibrary(oldCopy);
+    check(QSettings().value(key).toString() == QStringLiteral("default"),
+          "choosing a lone lincupl.dl stores default", QSettings().value(key).toString());
+    // A missing lincupl.dl is not reported: it would not be used anyway.
     const QString lonely = temp.filePath(QStringLiteral("lonely/lincupl.dl"));
     QSettings().setValue(key, lonely);
-    check(ToolPaths::missingDeviceLibrary() == lonely, "a lone missing lincupl.dl is reported missing",
+    check(ToolPaths::missingDeviceLibrary().isEmpty(), "a missing lincupl.dl is not reported missing",
           ToolPaths::missingDeviceLibrary());
-    check(QSettings().value(key).toString() == lonely, "a lone missing lincupl.dl stays stored");
+    check(QSettings().value(key).toString() == QStringLiteral("default"), "a missing lincupl.dl becomes default",
+          QSettings().value(key).toString());
     ToolPaths::setActiveDeviceLibrary(QString());
 
-    // An installation with the library under its LinCUPL names only
+    // An installation with the library under its LinCUPL names only: they
+    // are not found, FuseCraft 3.0 looks for fusecraft.dl and fusecraft.cat
     const QDir older(temp.filePath(QStringLiteral("older/share/fusecraft")));
     QDir().mkpath(older.path());
     const QString olderDl = older.filePath(QStringLiteral("lincupl.dl"));
+    const QString olderCat = older.filePath(QStringLiteral("lincupl.cat"));
     check(QFile::copy(bundled, olderDl), "stage lincupl.dl alone");
-    check(QFile::copy(QDir(share).filePath(QStringLiteral("fusecraft.cat")),
-                      older.filePath(QStringLiteral("lincupl.cat"))),
-          "stage lincupl.cat alone");
+    check(QFile::copy(QDir(share).filePath(QStringLiteral("fusecraft.cat")), olderCat), "stage lincupl.cat alone");
     qputenv("FUSECRAFT_SHARE", older.path().toLocal8Bit());
-    check(ToolPaths::activeDeviceLibrary() == QFileInfo(olderDl).canonicalFilePath(),
-          "lincupl.dl is used where there is no fusecraft.dl", ToolPaths::activeDeviceLibrary());
-    check(ToolPaths::findDeviceCategories() ==
-              QFileInfo(older.filePath(QStringLiteral("lincupl.cat"))).canonicalFilePath(),
-          "lincupl.cat is used where there is no fusecraft.cat", ToolPaths::findDeviceCategories());
+    check(QFileInfo(ToolPaths::activeDeviceLibrary()).fileName() != QStringLiteral("lincupl.dl"),
+          "lincupl.dl is not used where there is no fusecraft.dl", ToolPaths::activeDeviceLibrary());
+    check(!ToolPaths::findDeviceLibraries().contains(QFileInfo(olderDl).canonicalFilePath()),
+          "lincupl.dl is not offered where there is no fusecraft.dl");
+    check(ToolPaths::findDeviceCategories() != QFileInfo(olderCat).canonicalFilePath(),
+          "lincupl.cat is not used where there is no fusecraft.cat", ToolPaths::findDeviceCategories());
     check(QFile::copy(bundled, older.filePath(QStringLiteral("fusecraft.dl"))), "add fusecraft.dl");
-    check(QFileInfo(ToolPaths::activeDeviceLibrary()).fileName() == QStringLiteral("fusecraft.dl"),
-          "fusecraft.dl comes before lincupl.dl", ToolPaths::activeDeviceLibrary());
+    check(ToolPaths::activeDeviceLibrary() ==
+              QFileInfo(older.filePath(QStringLiteral("fusecraft.dl"))).canonicalFilePath(),
+          "the fusecraft.dl of FUSECRAFT_SHARE is used", ToolPaths::activeDeviceLibrary());
     qputenv("FUSECRAFT_SHARE", share.toLocal8Bit());
 
     if (g_failures) {

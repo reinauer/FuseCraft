@@ -10,8 +10,7 @@ namespace ToolPaths {
 QString findExecutable(const QString &toolName);
 
 // Return the device libraries to offer: the saved choice, LIBCUPL and the
-// fusecraft.dl files found near the programs (lincupl.dl where a place
-// has none: the library's LinCUPL name).
+// fusecraft.dl files found near the programs.
 QStringList findDeviceLibraries();
 
 // Return the active .dl library path (honoring QSettings override, LIBCUPL, else fusecraft.dl).
@@ -31,8 +30,7 @@ QString missingDeviceLibrary();
 QString findAtmelCat();
 
 // Locate the device category file of the device browser: fusecraft.cat,
-// generated with fusecraft.dl (or lincupl.cat, its LinCUPL name), else
-// WinCUPL's Atmel.cat.
+// generated with fusecraft.dl, else WinCUPL's Atmel.cat.
 QString findDeviceCategories();
 
 // Locate FuseCraft's example designs (where the Open dialogs start).
