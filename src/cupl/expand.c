@@ -406,7 +406,7 @@ int cupl_xor_form_value(const char *text)
 }
 
 /* How the equations of the current device treat XOR (doc/pla-xor.md):
- * $FUSECRAFT_PLA_XOR, else PROPERTY LINCUPL { xor_form = ...; }, else auto.
+ * $FUSECRAFT_PLA_XOR, else PROPERTY FUSECRAFT { xor_form = ...; }, else auto.
  * off multiplies every XOR out as for any fitter; on keeps every XOR the
  * fitter can take; auto keeps an XOR where its sum of products would be
  * large, and the driver also fits the design multiplied out and keeps the

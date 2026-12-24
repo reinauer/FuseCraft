@@ -315,6 +315,8 @@ FuseCraft 3.0 is the release after LinCUPL 2.1. What changed:
   `FUSECRAFT_TIMING_VIOLATION`, and the preload tasks are `fusecraft$preload_begin`,
   `fusecraft$preload` and `fusecraft$preload_end`. The shared checks are in
   `share/fusecraft/verilog/fusecraft_timing_checks.v`.
+- The property that `cupl` reads itself is `PROPERTY FUSECRAFT { xor_form = ...; }`.
+  `PROPERTY LINCUPL` is now an ordinary vendor property, which `cupl` ignores.
 
 ## Development
 

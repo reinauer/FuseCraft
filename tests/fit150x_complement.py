@@ -162,7 +162,7 @@ y4 = n1 & i2 # !n1 & i4;
     # in shape from the functions
     'hoisted_node': """\
 Name hoisted_node; Device f1504plcc84;
-PROPERTY LINCUPL { xor_form = on; };
+PROPERTY FUSECRAFT { xor_form = on; };
 pin 4 = i0; pin 5 = i1; pin 6 = i2; pin 8 = i3; pin 9 = i4; pin 10 = i5;
 pin 11 = i6; pin 12 = i7; pin 15 = i8; pin 16 = i9; pin 17 = i10; pin 18 = i11;
 pin 20 = i12; pin 21 = i13; pin 22 = y;
