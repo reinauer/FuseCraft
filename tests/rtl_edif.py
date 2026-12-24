@@ -48,7 +48,7 @@ def netlist(ports, cells, properties=''):
 
 def main():
     converter, library = map(str, map(Path, sys.argv[1:3]))
-    with tempfile.TemporaryDirectory(prefix='lincupl-rtl-edif-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='fusecraft-rtl-edif-') as tmp:
         root = Path(tmp)
         def run(ports, cells, device='g22v10', error=None, properties='', pins=None,
                 active_library=None):

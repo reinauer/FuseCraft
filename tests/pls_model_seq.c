@@ -40,7 +40,7 @@ int main(int argc, char **argv)
     fixture_t f[3] = {0};
     char error[256];
     if (argc != 5) return 2;
-    lincupl_init_file_mode();
+    fusecraft_init_file_mode();
     for (unsigned i = 0; i < 3; i++) {
         if (!sim_jed_seq_load(argv[i + 2], argv[1], "", &f[i].model, error, sizeof(error))) {
             fprintf(stderr, "load failed: %s\n", error);

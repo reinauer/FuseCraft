@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_DEVDECODE_V5000_H
-#define LINCUPL_DEVDECODE_V5000_H
+#ifndef FUSECRAFT_DEVDECODE_V5000_H
+#define FUSECRAFT_DEVDECODE_V5000_H
 
 #include "devdecode.h"
 
@@ -42,7 +42,7 @@ typedef struct {
     const devdecode_v5_buried_t *buried;
 } devdecode_v5000_t;
 
-extern const devdecode_v5000_t lincupl_v5000_decoders[];
-extern const size_t lincupl_v5000_decoder_count;
+extern const devdecode_v5000_t fusecraft_v5000_decoders[];
+extern const size_t fusecraft_v5000_decoder_count;
 
 #endif

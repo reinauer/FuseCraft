@@ -28,8 +28,8 @@
  * field), no L field may reach beyond QF, a C field must match the fuse map,
  * and a file that has neither an ETX nor a C field is taken as cut short.
  */
-#ifndef LINCUPL_JEDREAD_H
-#define LINCUPL_JEDREAD_H
+#ifndef FUSECRAFT_JEDREAD_H
+#define FUSECRAFT_JEDREAD_H
 
 #include <stddef.h>
 #include <stdio.h>
@@ -155,4 +155,4 @@ unsigned jed_header_items(const char *design, jed_header_item_t items[JED_HEADER
 }
 #endif
 
-#endif /* LINCUPL_JEDREAD_H */
+#endif /* FUSECRAFT_JEDREAD_H */

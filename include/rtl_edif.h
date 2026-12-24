@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_RTL_EDIF_H
-#define LINCUPL_RTL_EDIF_H
+#ifndef FUSECRAFT_RTL_EDIF_H
+#define FUSECRAFT_RTL_EDIF_H
 
 #include <stdio.h>
 

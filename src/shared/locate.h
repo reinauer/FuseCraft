@@ -5,8 +5,8 @@
  * normalization, case-insensitive lookup and fopen(), the directory of the
  * running executable, and the search for the device library (.dl).
  */
-#ifndef LINCUPL_LOCATE_H
-#define LINCUPL_LOCATE_H
+#ifndef FUSECRAFT_LOCATE_H
+#define FUSECRAFT_LOCATE_H
 
 #include <limits.h>
 #include <stddef.h>
@@ -21,11 +21,11 @@ extern "C" {
 #endif
 
 /* Copy a path, turning every backslash into a slash. */
-void lincupl_normalize_slashes(const char *in_path, char *out_path, size_t out_sz);
+void fusecraft_normalize_slashes(const char *in_path, char *out_path, size_t out_sz);
 
 /* 1 if path names an existing regular file / directory. */
-int lincupl_is_reg_file(const char *path);
-int lincupl_is_dir(const char *path);
+int fusecraft_is_reg_file(const char *path);
+int fusecraft_is_dir(const char *path);
 
 /*
  * Resolve `raw_path` case-insensitively component-by-component on POSIX
@@ -35,7 +35,7 @@ int lincupl_is_dir(const char *path);
  * Returns 0 on match (writing matched path to `resolved`), -1 if not found
  * (writing slash-normalized `raw_path` to `resolved`).
  */
-int lincupl_resolve_ci_path(const char *raw_path, char *resolved, size_t resolved_sz);
+int fusecraft_resolve_ci_path(const char *raw_path, char *resolved, size_t resolved_sz);
 
 /*
  * Portable fopen wrapper:
@@ -45,22 +45,22 @@ int lincupl_resolve_ci_path(const char *raw_path, char *resolved, size_t resolve
  * - For write/create modes where parent directories have different casing on
  *   Linux, resolves the parent directory case-insensitively.
  */
-FILE *lincupl_fopen_ci(const char *raw_path, const char *raw_mode);
+FILE *fusecraft_fopen_ci(const char *raw_path, const char *raw_mode);
 
 /* Move the file `from` to `to`, replacing a file `to` that exists.
  * Returns 0 on success, -1 with errno set otherwise. */
-int lincupl_replace_file(const char *from, const char *to);
+int fusecraft_replace_file(const char *from, const char *to);
 
 /* Warn about a leftover temporary output without replacing the original error. */
-void lincupl_discard_temp(const char *path, FILE *errors);
+void fusecraft_discard_temp(const char *path, FILE *errors);
 
 /* Path of the running executable (symbolic links resolved where the system
  * allows); 0 if it cannot be determined. */
-int lincupl_get_exe_path(char *path_out, size_t path_sz);
+int fusecraft_get_exe_path(char *path_out, size_t path_sz);
 
 /* Directory containing the running executable; 0 if it
  * cannot be determined. */
-int lincupl_get_exe_dir(char *dir_out, size_t dir_sz);
+int fusecraft_get_exe_dir(char *dir_out, size_t dir_sz);
 
 /*
  * Resolve an explicit library path (e.g. from `-u <lib>` or `LIBCUPL=<lib>`)
@@ -69,7 +69,7 @@ int lincupl_get_exe_dir(char *dir_out, size_t dir_sz);
  * `fusecraft.dl`, else `lincupl.dl`, `Atmel.dl` or `cupl.dl`. If not found on disk, preserves slash-normalized
  * `raw_lib` so error diagnostics report the caller's path verbatim.
  */
-int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz);
+int fusecraft_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz);
 
 /*
  * Locate the default CUPL device library (.dl) on the host system:
@@ -79,7 +79,7 @@ int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz);
  *      ../../share/fusecraft, ../Shared)
  *   4. Relative to working directory (., ../share/fusecraft, share/fusecraft,
  *      ../../share/fusecraft, ../Shared)
- *   5. The installed data directory (LINCUPL_DATADIR, from CMake), then the
+ *   5. The installed data directory (FUSECRAFT_DATADIR, from CMake), then the
  *      standard system share prefixes (/usr/local/share/fusecraft, /usr/share/fusecraft)
  *   6. The same places with share/lincupl, where LinCUPL 2.x installed them
  * Steps 2 to 6 look for fusecraft.dl, and in each directory without it for
@@ -87,7 +87,7 @@ int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz);
  * cupl.dl are used when named with LIBCUPL or -u.
  * Returns 1 when an existing library (or explicit LIBCUPL) is found, 0 otherwise.
  */
-int lincupl_find_default_dl(char *out, size_t out_sz);
+int fusecraft_find_default_dl(char *out, size_t out_sz);
 
 /*
  * Keep the source name short for the phases: when na[5] contains a directory
@@ -96,7 +96,7 @@ int lincupl_find_default_dl(char *out, size_t out_sz);
  * its basename.  Returns 1 if the directory was changed; the caller changes
  * back to saved_cwd when the phases are done.
  */
-int lincupl_enter_long_source_dir(const char **src_io, const char **lib_io, const char **work_io,
+int fusecraft_enter_long_source_dir(const char **src_io, const char **lib_io, const char **work_io,
                                   char *saved_cwd, size_t saved_cwd_sz,
                                   char *abs_lib_buf, size_t abs_lib_sz,
                                   char *abs_work_buf, size_t abs_work_sz,
@@ -106,4 +106,4 @@ int lincupl_enter_long_source_dir(const char **src_io, const char **lib_io, cons
 }
 #endif
 
-#endif /* LINCUPL_LOCATE_H */
+#endif /* FUSECRAFT_LOCATE_H */

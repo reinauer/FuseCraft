@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_DEVDECODE_PAL_SEQUENCE_H
-#define LINCUPL_DEVDECODE_PAL_SEQUENCE_H
+#ifndef FUSECRAFT_DEVDECODE_PAL_SEQUENCE_H
+#define FUSECRAFT_DEVDECODE_PAL_SEQUENCE_H
 
 #include "devdecode.h"
 
@@ -20,6 +20,6 @@ typedef struct {
     const devdecode_pal_sequence_cell_t *cells;
 } devdecode_pal_sequence_t;
 
-extern const devdecode_pal_sequence_t lincupl_pal_sequences[];
-extern const size_t lincupl_pal_sequence_count;
+extern const devdecode_pal_sequence_t fusecraft_pal_sequences[];
+extern const size_t fusecraft_pal_sequence_count;
 #endif

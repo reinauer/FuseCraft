@@ -111,7 +111,7 @@ def main():
     for name, text in texts.items():
         (args.output / f'{name}.dev').write_text(text, encoding='utf-8')
     if args.catalog:
-        manifest = dict(format='lincupl-device-catalog-1',
+        manifest = dict(format='fusecraft-device-catalog-1',
                         source_sha256=hashlib.sha256(data).hexdigest(),
                         entries=[dict(name=e['name'], occurrence=1, file=f'{e["name"]}.dev',
                                       directory_index=e['index'], flags=e['flags'])

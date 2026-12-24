@@ -584,7 +584,7 @@ static int max7_generate(const j2s_target *t, const uint8_t *fuses, const j2s_op
         snprintf(text, sizeof(text), "Programming file: %s", o->source);
         note(&g, text);
     }
-    snprintf(text, sizeof(text), "Written by jed2svf (FuseCraft %s); not tried on hardware", LINCUPL_VERSION);
+    snprintf(text, sizeof(text), "Written by jed2svf (FuseCraft %s); not tried on hardware", FUSECRAFT_VERSION);
     note(&g, text);
     if (g.ok) g.ok = jtag_frequency(s, 1e6) && jtag_trst_cmd(s, TRST_ABSENT) &&
                      jtag_end_states(s, JS_IRPAUSE, JS_IDLE) && jtag_state(s, JS_IDLE);

@@ -82,7 +82,7 @@ def tables(text):
             text, re.S):
         arrays[name] = literal('{' + body + '}')
     declarations = re.findall(
-        r'^const devdecode_v8_t lincupl_v8_decoders\[\] = \{\n(.*?)^\};$',
+        r'^const devdecode_v8_t fusecraft_v8_decoders\[\] = \{\n(.*?)^\};$',
         text, re.M | re.S)
     assert len(declarations) == 1, 'Expected exactly one V8 decoder table'
     result = {}

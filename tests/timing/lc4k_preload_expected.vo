@@ -1,5 +1,5 @@
 // An ispMACH 4000 netlist in the form machfitr writes, for the preload
-// tasks LinCUPL adds: a register (A13) and a latch (A14) drive pins 14 and
+// tasks FuseCraft adds: a register (A13) and a latch (A14) drive pins 14 and
 // 15, a combinatorial cell pin 16.  The expected result is
 // lc4k_preload_expected.vo, for the desktop and the browser alike.
 module m (a, q, l, y, clk);

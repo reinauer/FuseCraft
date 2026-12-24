@@ -2232,7 +2232,7 @@ int jed_write_file(const char *out_base)
     ok = fclose(g_jed_file) == 0 && ok;
     g_jed_file = NULL;
     if (ok)
-        ok = lincupl_replace_file(temp, name) == 0;
+        ok = fusecraft_replace_file(temp, name) == 0;
     if (!ok) {
         remove(temp);
         fprintf(g_msg, " cannot write %s\n", name);

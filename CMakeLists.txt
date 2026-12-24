@@ -15,11 +15,11 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 if(EMSCRIPTEN)
-    set(_lincupl_gui_default OFF)
+    set(_fusecraft_gui_default OFF)
 else()
-    set(_lincupl_gui_default ON)
+    set(_fusecraft_gui_default ON)
 endif()
-option(FUSECRAFT_BUILD_GUI "Build Qt6 GUI applications" ${_lincupl_gui_default})
+option(FUSECRAFT_BUILD_GUI "Build Qt6 GUI applications" ${_fusecraft_gui_default})
 option(FUSECRAFT_APP_STORE "Build the native apps for the macOS App Sandbox" OFF)
 if(FUSECRAFT_APP_STORE AND (NOT APPLE OR NOT FUSECRAFT_BUILD_GUI))
     message(FATAL_ERROR "FUSECRAFT_APP_STORE requires the macOS GUI build")
@@ -54,8 +54,8 @@ endif()
 # every target, OpenMACHXL's included, gets it.
 if(NOT MSVC)
     include(CheckCCompilerFlag)
-    check_c_compiler_flag("-ffile-prefix-map=${CMAKE_SOURCE_DIR}=." LINCUPL_HAVE_FILE_PREFIX_MAP)
-    if(LINCUPL_HAVE_FILE_PREFIX_MAP)
+    check_c_compiler_flag("-ffile-prefix-map=${CMAKE_SOURCE_DIR}=." FUSECRAFT_HAVE_FILE_PREFIX_MAP)
+    if(FUSECRAFT_HAVE_FILE_PREFIX_MAP)
         add_compile_options(
             "$<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:-ffile-prefix-map=${CMAKE_SOURCE_DIR}=.>"
             "$<$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>:-ffile-prefix-map=${CMAKE_BINARY_DIR}=.>")
@@ -69,16 +69,16 @@ endif()
 # Shared headers (cupl_phases.h, banner.h) for every CLI tool
 include_directories("${CMAKE_CURRENT_SOURCE_DIR}/include")
 # Version shown in every banner and file header (include/banner.h)
-set(LINCUPL_VERSION "${PROJECT_VERSION}")
-add_compile_definitions(LINCUPL_VERSION="${LINCUPL_VERSION}")
+set(FUSECRAFT_VERSION "${PROJECT_VERSION}")
+add_compile_definitions(FUSECRAFT_VERSION="${FUSECRAFT_VERSION}")
 # Installed data directory (device libraries); searched for the default
 # library and named in the "no library" message (src/shared/locate.c)
 if(EMSCRIPTEN)
-    add_compile_definitions(LINCUPL_DATADIR="/library")
+    add_compile_definitions(FUSECRAFT_DATADIR="/library")
 else()
-    add_compile_definitions(LINCUPL_DATADIR="${CMAKE_INSTALL_FULL_DATADIR}/fusecraft")
+    add_compile_definitions(FUSECRAFT_DATADIR="${CMAKE_INSTALL_FULL_DATADIR}/fusecraft")
     # Where LinCUPL 2.x installed it; searched after the new directory
-    add_compile_definitions(LINCUPL_LEGACY_DATADIR="${CMAKE_INSTALL_FULL_DATADIR}/lincupl")
+    add_compile_definitions(FUSECRAFT_LEGACY_DATADIR="${CMAKE_INSTALL_FULL_DATADIR}/lincupl")
 endif()
 
 # Place all CLI and GUI executables together in ${CMAKE_BINARY_DIR}/bin
@@ -93,7 +93,7 @@ endforeach()
 # ------------------------------------------------------------------------------
 # Compiler phases in pipeline order (cuplk drives cuplx..cuplc), then the
 # simulator (csimk drives csima or vsima, which share the sim_* sources).
-set(LINCUPL_PHASE_SOURCES
+set(FUSECRAFT_PHASE_SOURCES
     src/cupl/driver.c
     src/cupl/rtl_input.c
     src/cupl/abel_input.c
@@ -190,15 +190,15 @@ set(LINCUPL_PHASE_SOURCES
 )
 
 # Berkeley Espresso 2.5.1 for minimize level 4 (-m4) and xc95fit, see
-# third_party/espresso/README.lincupl.md.  lincupl_embed.c includes the
+# third_party/espresso/README.fusecraft.md.  fusecraft_embed.c includes the
 # unchanged upstream sources as one translation unit; it is third-party code
 # and is not built with the warning flags of src/.
-set(LINCUPL_ESPRESSO_SOURCES
-    third_party/espresso/lincupl_embed.c
+set(FUSECRAFT_ESPRESSO_SOURCES
+    third_party/espresso/fusecraft_embed.c
 )
-add_library(lincupl_espresso STATIC ${LINCUPL_ESPRESSO_SOURCES})
+add_library(fusecraft_espresso STATIC ${FUSECRAFT_ESPRESSO_SOURCES})
 
-add_library(cupl_phases STATIC ${LINCUPL_PHASE_SOURCES})
+add_library(cupl_phases STATIC ${FUSECRAFT_PHASE_SOURCES})
 set(FLASH370_DIR "${CMAKE_CURRENT_SOURCE_DIR}/devices/readback/flash370")
 set(FLASH370_HEADER "${CMAKE_CURRENT_BINARY_DIR}/flash370_data.h")
 add_custom_command(OUTPUT "${FLASH370_HEADER}"
@@ -247,7 +247,7 @@ target_sources(cupl_phases PRIVATE "${FLASH370_HEADER}" "${ULTRA37K_HEADER}" "${
 target_include_directories(cupl_phases PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 if(CMAKE_LIBRARY_ARCHITECTURE)
     set_property(SOURCE src/cupl/rtl_input.c APPEND PROPERTY COMPILE_DEFINITIONS
-        "LINCUPL_LIBRARY_ARCHITECTURE=\"${CMAKE_LIBRARY_ARCHITECTURE}\"")
+        "FUSECRAFT_LIBRARY_ARCHITECTURE=\"${CMAKE_LIBRARY_ARCHITECTURE}\"")
 endif()
 
 target_include_directories(cupl_phases PUBLIC
@@ -255,11 +255,11 @@ target_include_directories(cupl_phases PUBLIC
 )
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
-    set_source_files_properties(${LINCUPL_PHASE_SOURCES} PROPERTIES
+    set_source_files_properties(${FUSECRAFT_PHASE_SOURCES} PROPERTIES
         COMPILE_OPTIONS "-Wall;-Wextra;-Wno-unused-parameter;-fno-strict-aliasing"
     )
     # -fwrapv: the set macros of Espresso shift a signed 1 into the sign bit
-    set_source_files_properties(${LINCUPL_ESPRESSO_SOURCES} PROPERTIES
+    set_source_files_properties(${FUSECRAFT_ESPRESSO_SOURCES} PROPERTIES
         COMPILE_OPTIONS "-fno-strict-aliasing;-fwrapv"
     )
 endif()
@@ -275,7 +275,7 @@ endif()
 # netlists, the files the compiler phases hand on, the
 # absolute file as text (for the GUI), the runtime of the compiler phases
 # and the simulator
-set(LINCUPL_SHARED_SOURCES
+set(FUSECRAFT_SHARED_SOURCES
     src/shared/devdecode.c
     src/fit150x/dev_tables.c
     src/xc95fit/xc95_dev.c
@@ -302,10 +302,10 @@ set(LINCUPL_SHARED_SOURCES
     src/shared/setsort.c
     src/shared/strutil.c
 )
-add_library(lincupl_shared STATIC ${LINCUPL_SHARED_SOURCES})
-target_include_directories(lincupl_shared PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/shared")
-target_compile_options(lincupl_shared PRIVATE ${_cli_warn_flags})
-target_link_libraries(cupl_phases PUBLIC lincupl_shared lincupl_espresso)
+add_library(fusecraft_shared STATIC ${FUSECRAFT_SHARED_SOURCES})
+target_include_directories(fusecraft_shared PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/shared")
+target_compile_options(fusecraft_shared PRIVATE ${_cli_warn_flags})
+target_link_libraries(cupl_phases PUBLIC fusecraft_shared fusecraft_espresso)
 
 add_executable(cupl src/cupl/main.c src/cupl/new_design.c)
 target_link_libraries(cupl PRIVATE cupl_phases)
@@ -316,26 +316,26 @@ target_link_libraries(csim PRIVATE cupl_phases)
 target_compile_options(csim PRIVATE ${_cli_warn_flags})
 
 add_executable(cbld src/tools/cbld.c)
-target_link_libraries(cbld PRIVATE lincupl_shared)
+target_link_libraries(cbld PRIVATE fusecraft_shared)
 target_compile_options(cbld PRIVATE ${_cli_warn_flags})
 
 add_executable(jedinspect src/tools/jedinspect.c)
-target_link_libraries(jedinspect PRIVATE lincupl_shared)
+target_link_libraries(jedinspect PRIVATE fusecraft_shared)
 target_compile_options(jedinspect PRIVATE ${_cli_warn_flags})
 
 add_executable(jededit src/tools/jededit.c)
-target_link_libraries(jededit PRIVATE lincupl_shared)
+target_link_libraries(jededit PRIVATE fusecraft_shared)
 target_compile_options(jededit PRIVATE ${_cli_warn_flags})
 
 # The register matching of jedequiv.c uses the decision diagrams of xc95fit.
-set(LINCUPL_JEDEQUIV_SOURCES src/tools/jedequiv.c src/tools/jedrace.c src/xc95fit/xc95_bdd.c)
+set(FUSECRAFT_JEDEQUIV_SOURCES src/tools/jedequiv.c src/tools/jedrace.c src/xc95fit/xc95_bdd.c)
 add_executable(jedcompare src/tools/jedcompare.c src/tools/jedcompare_seq.c
-    ${LINCUPL_JEDEQUIV_SOURCES})
+    ${FUSECRAFT_JEDEQUIV_SOURCES})
 target_include_directories(jedcompare PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit")
 target_link_libraries(jedcompare PRIVATE cupl_phases)
 target_compile_options(jedcompare PRIVATE ${_cli_warn_flags})
 
-add_executable(jed2atf src/tools/jed2atf.c ${LINCUPL_JEDEQUIV_SOURCES})
+add_executable(jed2atf src/tools/jed2atf.c ${FUSECRAFT_JEDEQUIV_SOURCES})
 target_include_directories(jed2atf PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit")
 target_link_libraries(jed2atf PRIVATE cupl_phases)
 target_compile_options(jed2atf PRIVATE ${_cli_warn_flags})
@@ -370,7 +370,7 @@ add_library(jed2svf_core STATIC
     src/jed2svf/xsvf.c
 )
 target_include_directories(jed2svf_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src/jed2svf")
-target_link_libraries(jed2svf_core PUBLIC lincupl_shared)
+target_link_libraries(jed2svf_core PUBLIC fusecraft_shared)
 target_compile_options(jed2svf_core PRIVATE ${_cli_warn_flags})
 if(NOT WIN32)
     target_link_libraries(jed2svf_core PUBLIC m)
@@ -380,11 +380,11 @@ target_link_libraries(jed2svf PRIVATE jed2svf_core)
 target_compile_options(jed2svf PRIVATE ${_cli_warn_flags})
 
 add_executable(backpin src/tools/backpin.c)
-target_link_libraries(backpin PRIVATE lincupl_shared)
+target_link_libraries(backpin PRIVATE fusecraft_shared)
 target_compile_options(backpin PRIVATE ${_cli_warn_flags})
 
 add_executable(cfitr src/tools/cfitr.c)
-target_link_libraries(cfitr PRIVATE lincupl_shared)
+target_link_libraries(cfitr PRIVATE fusecraft_shared)
 target_compile_options(cfitr PRIVATE ${_cli_warn_flags})
 
 # ------------------------------------------------------------------------------
@@ -392,19 +392,19 @@ target_compile_options(cfitr PRIVATE ${_cli_warn_flags})
 # ------------------------------------------------------------------------------
 # One program for the three devices; the device is taken from the name it is
 # run under.  cupl starts it for these devices when it sits next to cupl.
-file(GLOB LINCUPL_FIT150X_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/fit150x/*.c")
-list(REMOVE_ITEM LINCUPL_FIT150X_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/fit150x/dev_tables.c")
-add_library(fit150x_objects OBJECT ${LINCUPL_FIT150X_SOURCES})
+file(GLOB FUSECRAFT_FIT150X_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/fit150x/*.c")
+list(REMOVE_ITEM FUSECRAFT_FIT150X_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/fit150x/dev_tables.c")
+add_library(fit150x_objects OBJECT ${FUSECRAFT_FIT150X_SOURCES})
 target_include_directories(fit150x_objects PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src/fit150x"
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 target_compile_options(fit150x_objects PRIVATE ${_cli_warn_flags})
-target_link_libraries(fit150x_objects PRIVATE lincupl_shared)
-set(LINCUPL_FIT150X_PROGRAMS fit1502 fit1504 fit1508)
-foreach(_fit IN LISTS LINCUPL_FIT150X_PROGRAMS)
+target_link_libraries(fit150x_objects PRIVATE fusecraft_shared)
+set(FUSECRAFT_FIT150X_PROGRAMS fit1502 fit1504 fit1508)
+foreach(_fit IN LISTS FUSECRAFT_FIT150X_PROGRAMS)
     add_executable(${_fit} $<TARGET_OBJECTS:fit150x_objects>)
-    target_link_libraries(${_fit} PRIVATE lincupl_shared)
+    target_link_libraries(${_fit} PRIVATE fusecraft_shared)
     if(NOT WIN32)
         target_link_libraries(${_fit} PRIVATE m)
     endif()
@@ -414,14 +414,14 @@ endforeach()
 # XC9500XL fitter
 # ------------------------------------------------------------------------------
 # xc95fit writes the fuse maps of the XC9500XL devices; the device tables
-# (xc95_dev.c, xc95_tables.c) are part of lincupl_shared.  cupl starts it for
+# (xc95_dev.c, xc95_tables.c) are part of fusecraft_shared.  cupl starts it for
 # these devices when it sits next to cupl.
-file(GLOB LINCUPL_XC95FIT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit/*.c")
-list(REMOVE_ITEM LINCUPL_XC95FIT_SOURCES
+file(GLOB FUSECRAFT_XC95FIT_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit/*.c")
+list(REMOVE_ITEM FUSECRAFT_XC95FIT_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit/xc95_dev.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit/xc95_tables.c")
-add_executable(xc95fit ${LINCUPL_XC95FIT_SOURCES})
-target_link_libraries(xc95fit PRIVATE lincupl_shared lincupl_espresso)
+add_executable(xc95fit ${FUSECRAFT_XC95FIT_SOURCES})
+target_link_libraries(xc95fit PRIVATE fusecraft_shared fusecraft_espresso)
 target_compile_options(xc95fit PRIVATE ${_cli_warn_flags})
 
 # ------------------------------------------------------------------------------
@@ -436,7 +436,7 @@ add_executable(max7fit src/max7fit/main.c src/max7fit/max7_cfg.c src/max7fit/max
     src/xc95fit/xc95_uim.c)
 target_include_directories(max7fit PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/sim")
-target_link_libraries(max7fit PRIVATE cupl_phases lincupl_espresso)
+target_link_libraries(max7fit PRIVATE cupl_phases fusecraft_espresso)
 if(NOT WIN32)
     target_link_libraries(max7fit PRIVATE m)
 endif()
@@ -449,7 +449,7 @@ target_compile_options(max7fit PRIVATE ${_cli_warn_flags})
 # writes for the MACH 1, 2, 3 and 4 devices.  cupl starts it when it sits next
 # to cupl.
 option(FUSECRAFT_BUILD_MACHFITR "Build machfitr from third_party/openmachxl" ON)
-set(LINCUPL_MACHFITR_PROGRAMS)
+set(FUSECRAFT_MACHFITR_PROGRAMS)
 if(FUSECRAFT_BUILD_MACHFITR)
     if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/openmachxl/CMakeLists.txt")
         message(FATAL_ERROR "third_party/openmachxl is empty: run "
@@ -459,7 +459,7 @@ if(FUSECRAFT_BUILD_MACHFITR)
     add_subdirectory(third_party/openmachxl)
     # Only machfitr is shipped; machxl, the MachXL compiler, is not built.
     set_target_properties(machxl PROPERTIES EXCLUDE_FROM_ALL ON)
-    set(LINCUPL_MACHFITR_PROGRAMS machfitr)
+    set(FUSECRAFT_MACHFITR_PROGRAMS machfitr)
 endif()
 
 # ------------------------------------------------------------------------------
@@ -475,8 +475,8 @@ if(FUSECRAFT_BUILD_GUI)
 
         if(APPLE)
             enable_language(OBJCXX)
-            set(_lincupl_prefix_search "${CMAKE_PREFIX_PATH};$ENV{CMAKE_PREFIX_PATH}")
-            if(NOT Qt6_DIR AND NOT _lincupl_prefix_search MATCHES "([Qq]t)")
+            set(_fusecraft_prefix_search "${CMAKE_PREFIX_PATH};$ENV{CMAKE_PREFIX_PATH}")
+            if(NOT Qt6_DIR AND NOT _fusecraft_prefix_search MATCHES "([Qq]t)")
                 foreach(_qt_prefix IN ITEMS "/opt/homebrew/opt/qt" "/usr/local/opt/qt")
                     if(EXISTS "${_qt_prefix}" AND NOT "${_qt_prefix}" IN_LIST CMAKE_PREFIX_PATH)
                         list(APPEND CMAKE_PREFIX_PATH "${_qt_prefix}")
@@ -495,25 +495,25 @@ if(FUSECRAFT_BUILD_GUI)
 
             # Qt Help is packaged separately on most Linux distributions, so
             # the help window falls back to a plain page viewer without it.
-            set(LINCUPL_HAVE_QTHELP FALSE)
+            set(FUSECRAFT_HAVE_QTHELP FALSE)
             if(FUSECRAFT_USE_QTHELP)
                 find_package(Qt6 COMPONENTS Help QUIET)
                 if(NOT TARGET Qt6::qhelpgenerator)
                     find_package(Qt6 COMPONENTS ToolsTools QUIET)
                 endif()
                 if(TARGET Qt6::qhelpgenerator)
-                    set(LINCUPL_QHELPGENERATOR "$<TARGET_FILE:Qt6::qhelpgenerator>")
+                    set(FUSECRAFT_QHELPGENERATOR "$<TARGET_FILE:Qt6::qhelpgenerator>")
                 else()
                     find_program(FUSECRAFT_QHELPGENERATOR_EXE qhelpgenerator
                         HINTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_LIBEXECS}"
                               "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}")
-                    set(LINCUPL_QHELPGENERATOR "${FUSECRAFT_QHELPGENERATOR_EXE}")
+                    set(FUSECRAFT_QHELPGENERATOR "${FUSECRAFT_QHELPGENERATOR_EXE}")
                 endif()
-                if(TARGET Qt6::Help AND LINCUPL_QHELPGENERATOR)
-                    set(LINCUPL_HAVE_QTHELP TRUE)
+                if(TARGET Qt6::Help AND FUSECRAFT_QHELPGENERATOR)
+                    set(FUSECRAFT_HAVE_QTHELP TRUE)
                 endif()
             endif()
-            if(LINCUPL_HAVE_QTHELP)
+            if(FUSECRAFT_HAVE_QTHELP)
                 message(STATUS "Found Qt Help and qhelpgenerator - help window uses Qt Help")
             else()
                 message(STATUS "Qt Help or qhelpgenerator not used - help window shows the plain pages")
@@ -544,48 +544,48 @@ if(FUSECRAFT_APP_STORE)
         message(FATAL_ERROR "FUSECRAFT_APP_STORE requires the Qt GUI application")
     endif()
     foreach(_sandbox_tool IN ITEMS cupl csim cbld backpin cfitr jedinspect jededit
-            jedcompare jedsim jed2atf jed2pld jed2svf ${LINCUPL_FIT150X_PROGRAMS} xc95fit max7fit
-            ${LINCUPL_MACHFITR_PROGRAMS})
-        lincupl_sandbox_helper(${_sandbox_tool})
+            jedcompare jedsim jed2atf jed2pld jed2svf ${FUSECRAFT_FIT150X_PROGRAMS} xc95fit max7fit
+            ${FUSECRAFT_MACHFITR_PROGRAMS})
+        fusecraft_sandbox_helper(${_sandbox_tool})
     endforeach()
 endif()
 
 # ------------------------------------------------------------------------------
 # Data Files Staging (${CMAKE_BINARY_DIR}/share/fusecraft/) & Installation
 # ------------------------------------------------------------------------------
-set(LINCUPL_SOURCE_SHARE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/share/fusecraft")
+set(FUSECRAFT_SOURCE_SHARE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/share/fusecraft")
 # A checkout whose reference files were extracted before the rename keeps
 # them in share/lincupl.
-if(NOT EXISTS "${LINCUPL_SOURCE_SHARE_DIR}" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/share/lincupl")
-    set(LINCUPL_SOURCE_SHARE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/share/lincupl")
+if(NOT EXISTS "${FUSECRAFT_SOURCE_SHARE_DIR}" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/share/lincupl")
+    set(FUSECRAFT_SOURCE_SHARE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/share/lincupl")
 endif()
-set(LINCUPL_BUILD_SHARE_DIR "${CMAKE_BINARY_DIR}/share/fusecraft")
+set(FUSECRAFT_BUILD_SHARE_DIR "${CMAKE_BINARY_DIR}/share/fusecraft")
 
 # Optional examples, macros and reference libraries are staged separately.
 # The default library always comes from the checked-in device descriptions.
-file(MAKE_DIRECTORY "${LINCUPL_BUILD_SHARE_DIR}")
-add_custom_target(lincupl_data ALL
-    COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${LINCUPL_SOURCE_SHARE_DIR}"
-            "-DDESTINATION=${LINCUPL_BUILD_SHARE_DIR}"
+file(MAKE_DIRECTORY "${FUSECRAFT_BUILD_SHARE_DIR}")
+add_custom_target(fusecraft_data ALL
+    COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${FUSECRAFT_SOURCE_SHARE_DIR}"
+            "-DDESTINATION=${FUSECRAFT_BUILD_SHARE_DIR}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/stage_data.cmake"
     COMMENT "Staging optional support data"
     VERBATIM
 )
 
-set(LINCUPL_MERGED_DL "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl")
-set(LINCUPL_DECODERS "${CMAKE_BINARY_DIR}/generated/device_decoders.c")
+set(FUSECRAFT_MERGED_DL "${FUSECRAFT_BUILD_SHARE_DIR}/fusecraft.dl")
+set(FUSECRAFT_DECODERS "${CMAKE_BINARY_DIR}/generated/device_decoders.c")
 file(GLOB_RECURSE _device_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/devices/*.dev"
     "${CMAKE_CURRENT_SOURCE_DIR}/devices/*.json")
 file(GLOB _device_compiler CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/devlang/*.py")
 add_custom_command(
-    OUTPUT "${LINCUPL_MERGED_DL}" "${LINCUPL_DECODERS}"
+    OUTPUT "${FUSECRAFT_MERGED_DL}" "${FUSECRAFT_DECODERS}"
     COMMAND "${CMAKE_COMMAND}" "-DPYTHON=${Python3_EXECUTABLE}"
             "-DCOMPILER=${CMAKE_CURRENT_SOURCE_DIR}/tools/devcompile.py"
             "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/devices"
-            "-DOUT=${LINCUPL_MERGED_DL}"
-            "-DDECODER=${LINCUPL_DECODERS}"
+            "-DOUT=${FUSECRAFT_MERGED_DL}"
+            "-DDECODER=${FUSECRAFT_DECODERS}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/compile_devices.cmake"
     DEPENDS ${_device_sources} ${_device_compiler}
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/devcompile.py"
@@ -594,26 +594,26 @@ add_custom_command(
     VERBATIM
 )
 # The device browser's groups, worked out from the names in fusecraft.dl
-set(LINCUPL_DEVICE_CATEGORIES "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.cat")
+set(FUSECRAFT_DEVICE_CATEGORIES "${FUSECRAFT_BUILD_SHARE_DIR}/fusecraft.cat")
 add_custom_command(
-    OUTPUT "${LINCUPL_DEVICE_CATEGORIES}"
+    OUTPUT "${FUSECRAFT_DEVICE_CATEGORIES}"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/devcategories.py"
-            "${LINCUPL_MERGED_DL}" -o "${LINCUPL_DEVICE_CATEGORIES}"
-    DEPENDS "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/devcategories.py"
+            "${FUSECRAFT_MERGED_DL}" -o "${FUSECRAFT_DEVICE_CATEGORIES}"
+    DEPENDS "${FUSECRAFT_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/devcategories.py"
     COMMENT "Grouping the devices of fusecraft.dl"
     VERBATIM
 )
 add_custom_target(fusecraft_dl ALL
-    DEPENDS "${LINCUPL_MERGED_DL}" "${LINCUPL_DECODERS}" "${LINCUPL_DEVICE_CATEGORIES}")
-target_sources(lincupl_shared PRIVATE "${LINCUPL_DECODERS}")
+    DEPENDS "${FUSECRAFT_MERGED_DL}" "${FUSECRAFT_DECODERS}" "${FUSECRAFT_DEVICE_CATEGORIES}")
+target_sources(fusecraft_shared PRIVATE "${FUSECRAFT_DECODERS}")
 # The GAL16V8, GAL20V8, 22V10 and GAL6001 layouts of the compatibility converter.
 set(_gal_layouts "${CMAKE_CURRENT_BINARY_DIR}/gal_v8_layouts.h" "${CMAKE_CURRENT_BINARY_DIR}/gal_v10_layouts.h"
     "${CMAKE_CURRENT_BINARY_DIR}/gal_6001_layout.h")
 add_custom_command(
     OUTPUT ${_gal_layouts}
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/gal_layouts.py"
-            "${LINCUPL_MERGED_DL}" ${_gal_layouts}
-    DEPENDS fusecraft_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/gal_layouts.py"
+            "${FUSECRAFT_MERGED_DL}" ${_gal_layouts}
+    DEPENDS fusecraft_dl "${FUSECRAFT_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/gal_layouts.py"
             ${_device_compiler}
     VERBATIM)
 target_sources(cupl_phases PRIVATE ${_gal_layouts})
@@ -621,8 +621,8 @@ set(_jed_models "${CMAKE_BINARY_DIR}/generated/jed_models.c")
 add_custom_command(
     OUTPUT "${_jed_models}"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_jed.py"
-            "${LINCUPL_MERGED_DL}" "${_jed_models}"
-    DEPENDS fusecraft_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_jed.py"
+            "${FUSECRAFT_MERGED_DL}" "${_jed_models}"
+    DEPENDS fusecraft_dl "${FUSECRAFT_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_jed.py"
             ${_device_compiler}
     VERBATIM)
 # The PAL layouts of the compatibility converter, from the same library.
@@ -630,8 +630,8 @@ set(_pal_layouts "${CMAKE_CURRENT_BINARY_DIR}/pal_layouts.h")
 add_custom_command(
     OUTPUT "${_pal_layouts}"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_layouts.py"
-            "${LINCUPL_MERGED_DL}" "${_pal_layouts}"
-    DEPENDS fusecraft_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_layouts.py"
+            "${FUSECRAFT_MERGED_DL}" "${_pal_layouts}"
+    DEPENDS fusecraft_dl "${FUSECRAFT_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_layouts.py"
             ${_device_compiler}
     VERBATIM)
 target_sources(cupl_phases PRIVATE "${_pal_layouts}")
@@ -644,8 +644,8 @@ set(_pld_geometry "${CMAKE_CURRENT_BINARY_DIR}/pld_geometry.h")
 add_custom_command(
     OUTPUT "${_pld_geometry}"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_geometry.py"
-            "${LINCUPL_MERGED_DL}" "${_pld_geometry}"
-    DEPENDS fusecraft_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_geometry.py"
+            "${FUSECRAFT_MERGED_DL}" "${_pld_geometry}"
+    DEPENDS fusecraft_dl "${FUSECRAFT_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/pld_geometry.py"
             ${_device_compiler}
     VERBATIM)
 target_sources(cupl_phases PRIVATE "${_pld_geometry}")
@@ -654,22 +654,22 @@ set(_mapl_layouts "${CMAKE_CURRENT_BINARY_DIR}/mapl_layouts.h")
 add_custom_command(
     OUTPUT "${_mapl_layouts}"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/mapl_layouts.py"
-            "${LINCUPL_MERGED_DL}" "${_mapl_layouts}"
-    DEPENDS fusecraft_dl "${LINCUPL_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/mapl_layouts.py"
+            "${FUSECRAFT_MERGED_DL}" "${_mapl_layouts}"
+    DEPENDS fusecraft_dl "${FUSECRAFT_MERGED_DL}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/mapl_layouts.py"
             ${_device_compiler}
     VERBATIM)
 target_sources(cupl_phases PRIVATE "${_mapl_layouts}")
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
     # Generated tables must also compile without zero-length array extensions.
-    set_source_files_properties("${LINCUPL_DECODERS}" PROPERTIES
+    set_source_files_properties("${FUSECRAFT_DECODERS}" PROPERTIES
         COMPILE_OPTIONS "-pedantic-errors")
 endif()
-add_dependencies(lincupl_shared fusecraft_dl)
-add_dependencies(lincupl_data fusecraft_dl)
-foreach(_tgt IN ITEMS cupl csim cbld backpin cfitr jedcompare jedsim jed2atf jed2pld ${LINCUPL_FIT150X_PROGRAMS} xc95fit max7fit
+add_dependencies(fusecraft_shared fusecraft_dl)
+add_dependencies(fusecraft_data fusecraft_dl)
+foreach(_tgt IN ITEMS cupl csim cbld backpin cfitr jedcompare jedsim jed2atf jed2pld ${FUSECRAFT_FIT150X_PROGRAMS} xc95fit max7fit
         fusecraft)
     if(TARGET ${_tgt})
-        add_dependencies(${_tgt} lincupl_data)
+        add_dependencies(${_tgt} fusecraft_data)
     endif()
 endforeach()
 set(_device_install_depends)
@@ -677,7 +677,7 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
     list(APPEND _device_install_depends BUILD_DEPENDS fusecraft_dl)
 endif()
 if(NOT EMSCRIPTEN)
-    install(FILES "${LINCUPL_MERGED_DL}" "${LINCUPL_DEVICE_CATEGORIES}"
+    install(FILES "${FUSECRAFT_MERGED_DL}" "${FUSECRAFT_DEVICE_CATEGORIES}"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft" ${_device_install_depends})
 endif()
 
@@ -685,16 +685,16 @@ endif()
 # machfitr (ispMACH 4000) write (-str Verilog_sim): staged beside the device
 # library, where the tests and the macOS bundle take them from, and
 # installed to share/fusecraft/verilog.
-set(LINCUPL_FIT150X_CELLS "${CMAKE_CURRENT_SOURCE_DIR}/src/fit150x/atf150x_cells.v")
-set(LINCUPL_XC95FIT_CELLS "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit/xc95xl_cells.v")
+set(FUSECRAFT_FIT150X_CELLS "${CMAKE_CURRENT_SOURCE_DIR}/src/fit150x/atf150x_cells.v")
+set(FUSECRAFT_XC95FIT_CELLS "${CMAKE_CURRENT_SOURCE_DIR}/src/xc95fit/xc95xl_cells.v")
 set(FUSECRAFT_TIMING_CHECKS "${CMAKE_CURRENT_SOURCE_DIR}/src/shared/fusecraft_timing_checks.v")
-configure_file("${LINCUPL_FIT150X_CELLS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/atf150x_cells.v" COPYONLY)
-configure_file("${LINCUPL_XC95FIT_CELLS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/xc95xl_cells.v" COPYONLY)
-configure_file("${FUSECRAFT_TIMING_CHECKS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/fusecraft_timing_checks.v" COPYONLY)
-set(_verilog_cells "${LINCUPL_FIT150X_CELLS}" "${LINCUPL_XC95FIT_CELLS}" "${FUSECRAFT_TIMING_CHECKS}")
+configure_file("${FUSECRAFT_FIT150X_CELLS}" "${FUSECRAFT_BUILD_SHARE_DIR}/verilog/atf150x_cells.v" COPYONLY)
+configure_file("${FUSECRAFT_XC95FIT_CELLS}" "${FUSECRAFT_BUILD_SHARE_DIR}/verilog/xc95xl_cells.v" COPYONLY)
+configure_file("${FUSECRAFT_TIMING_CHECKS}" "${FUSECRAFT_BUILD_SHARE_DIR}/verilog/fusecraft_timing_checks.v" COPYONLY)
+set(_verilog_cells "${FUSECRAFT_FIT150X_CELLS}" "${FUSECRAFT_XC95FIT_CELLS}" "${FUSECRAFT_TIMING_CHECKS}")
 if(FUSECRAFT_BUILD_MACHFITR)
     # OpenMACHXL names its cell library MACHXL_LC4K_CELLS.
-    configure_file("${MACHXL_LC4K_CELLS}" "${LINCUPL_BUILD_SHARE_DIR}/verilog/lc4k_cells.v" COPYONLY)
+    configure_file("${MACHXL_LC4K_CELLS}" "${FUSECRAFT_BUILD_SHARE_DIR}/verilog/lc4k_cells.v" COPYONLY)
     list(APPEND _verilog_cells "${MACHXL_LC4K_CELLS}")
 endif()
 if(NOT EMSCRIPTEN)
@@ -720,19 +720,19 @@ foreach(_notice IN LISTS _third_party_notices)
     list(GET _notice 0 _notice_source)
     list(GET _notice 1 _notice_name)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${_notice_source}"
-        "${LINCUPL_BUILD_SHARE_DIR}/licenses/${_notice_name}" COPYONLY)
-    list(APPEND _third_party_notice_files "${LINCUPL_BUILD_SHARE_DIR}/licenses/${_notice_name}")
+        "${FUSECRAFT_BUILD_SHARE_DIR}/licenses/${_notice_name}" COPYONLY)
+    list(APPEND _third_party_notice_files "${FUSECRAFT_BUILD_SHARE_DIR}/licenses/${_notice_name}")
 endforeach()
 if(NOT EMSCRIPTEN)
     install(FILES ${_third_party_notice_files} DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/licenses")
 endif()
 
 # Help pages of the GUI program (doc/help): staged into
-# ${LINCUPL_BUILD_SHARE_DIR}/help, with the Qt Help files made from them
+# ${FUSECRAFT_BUILD_SHARE_DIR}/help, with the Qt Help files made from them
 # when Qt Help is used, and installed to share/fusecraft/help.
 if(TARGET fusecraft)
     add_subdirectory(doc/help)
-    add_dependencies(fusecraft lincupl_help)
+    add_dependencies(fusecraft fusecraft_help)
 endif()
 
 # ------------------------------------------------------------------------------
@@ -758,16 +758,16 @@ if(FUSECRAFT_ICARUS_PREFIX)
 endif()
 add_test(NAME verilog_input COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/verilog_input.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${FUSECRAFT_BUILD_SHARE_DIR}/fusecraft.dl"
     ${_rtl_test_options})
 set_tests_properties(verilog_input PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
 add_test(NAME abel_input COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/abel_input.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl")
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${FUSECRAFT_BUILD_SHARE_DIR}/fusecraft.dl")
 set_tests_properties(abel_input PROPERTIES TIMEOUT 180)
 add_test(NAME abel_output COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/abel_output.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl")
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${FUSECRAFT_BUILD_SHARE_DIR}/fusecraft.dl")
 set_tests_properties(abel_output PROPERTIES TIMEOUT 1800)
 set(_vhdl_test_options)
 if(FUSECRAFT_GHDL_PREFIX)
@@ -778,12 +778,12 @@ if(FUSECRAFT_YOSYS_PREFIX)
 endif()
 add_test(NAME vhdl_input COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/vhdl_input.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${FUSECRAFT_BUILD_SHARE_DIR}/fusecraft.dl"
     ${_vhdl_test_options})
 set_tests_properties(vhdl_input PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 add_test(NAME vhdl_net_names COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/vhdl_net_names.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${FUSECRAFT_BUILD_SHARE_DIR}/fusecraft.dl"
     ${_vhdl_test_options})
 set_tests_properties(vhdl_net_names PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 if(UNIX)
@@ -800,32 +800,32 @@ if(UNIX)
 endif()
 add_test(NAME fitter_paths COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/fitter_paths.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${FUSECRAFT_BUILD_SHARE_DIR}/fusecraft.dl"
     ${_rtl_test_options})
 set_tests_properties(fitter_paths PROPERTIES TIMEOUT 180)
 add_executable(rtl_edif_test tests/rtl_edif_main.c src/cupl/rtl_edif.c)
-target_link_libraries(rtl_edif_test PRIVATE lincupl_shared)
+target_link_libraries(rtl_edif_test PRIVATE fusecraft_shared)
 target_include_directories(rtl_edif_test PRIVATE include)
-add_dependencies(rtl_edif_test lincupl_data)
+add_dependencies(rtl_edif_test fusecraft_data)
 add_test(NAME rtl_edif COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/rtl_edif.py"
-    "$<TARGET_FILE:rtl_edif_test>" "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl")
+    "$<TARGET_FILE:rtl_edif_test>" "${FUSECRAFT_BUILD_SHARE_DIR}/fusecraft.dl")
 set_tests_properties(rtl_edif PROPERTIES TIMEOUT 60)
 add_test(NAME palasm_input COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/palasm_input.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl")
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${FUSECRAFT_BUILD_SHARE_DIR}/fusecraft.dl")
 set_tests_properties(palasm_input PROPERTIES TIMEOUT 120)
 add_executable(galasm_detect_test tests/galasm_detect.c src/cupl/galasm.c)
-target_link_libraries(galasm_detect_test PRIVATE lincupl_shared)
+target_link_libraries(galasm_detect_test PRIVATE fusecraft_shared)
 target_include_directories(galasm_detect_test PRIVATE include)
 add_test(NAME galasm_input COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/galasm_input.py"
-    --bin "$<TARGET_FILE_DIR:cupl>" --library "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl"
+    --bin "$<TARGET_FILE_DIR:cupl>" --library "${FUSECRAFT_BUILD_SHARE_DIR}/fusecraft.dl"
     --detect "$<TARGET_FILE:galasm_detect_test>")
 set_tests_properties(galasm_input PROPERTIES TIMEOUT 300)
 add_test(NAME csim_physical_pins COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_physical_pins.py"
-    "$<TARGET_FILE_DIR:cupl>" "${LINCUPL_BUILD_SHARE_DIR}/fusecraft.dl")
+    "$<TARGET_FILE_DIR:cupl>" "${FUSECRAFT_BUILD_SHARE_DIR}/fusecraft.dl")
 set_tests_properties(csim_physical_pins PROPERTIES TIMEOUT 60)
 add_test(NAME yosys_runtime COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/yosys_runtime.py")
@@ -870,14 +870,14 @@ if(TARGET Qt6::Widgets)
     target_link_libraries(device_categories_test PRIVATE Qt6::Core)
     target_compile_features(device_categories_test PRIVATE cxx_std_17)
     add_dependencies(device_categories_test fusecraft_dl)
-    add_test(NAME device_categories COMMAND device_categories_test "${LINCUPL_BUILD_SHARE_DIR}")
+    add_test(NAME device_categories COMMAND device_categories_test "${FUSECRAFT_BUILD_SHARE_DIR}")
     add_executable(library_setting_test tests/library_setting_test.cpp
         src/gui/common/library_setting.cpp src/gui/fusecraft/tool_paths.cpp)
     target_include_directories(library_setting_test PRIVATE src/gui/common src/gui/fusecraft)
     target_link_libraries(library_setting_test PRIVATE Qt6::Core)
     target_compile_features(library_setting_test PRIVATE cxx_std_17)
     add_dependencies(library_setting_test fusecraft_dl)
-    add_test(NAME library_setting COMMAND library_setting_test "${LINCUPL_BUILD_SHARE_DIR}")
+    add_test(NAME library_setting COMMAND library_setting_test "${FUSECRAFT_BUILD_SHARE_DIR}")
     add_executable(timed_waveform_test tests/timed_waveform_test.cpp
         src/gui/common/vcd_document.cpp src/gui/waveform/TimedWaveformView.cpp)
     target_include_directories(timed_waveform_test PRIVATE src/gui/waveform)
@@ -896,8 +896,8 @@ if(TARGET Qt6::Widgets)
     target_compile_features(timing_simulation_test PRIVATE cxx_std_17)
     set_target_properties(timing_simulation_test PROPERTIES AUTOMOC ON)
     if(FUSECRAFT_ICARUS_PREFIX)
-        add_dependencies(timing_simulation_test cupl csim fit1502 xc95fit lincupl_data lincupl_icarus
-            ${LINCUPL_MACHFITR_PROGRAMS})
+        add_dependencies(timing_simulation_test cupl csim fit1502 xc95fit fusecraft_data fusecraft_icarus
+            ${FUSECRAFT_MACHFITR_PROGRAMS})
         add_test(NAME timing_simulation COMMAND timing_simulation_test
             "${CMAKE_SOURCE_DIR}" "$<TARGET_FILE_DIR:cupl>" "${FUSECRAFT_ICARUS_PREFIX}")
         set_tests_properties(timing_simulation PROPERTIES TIMEOUT 180)
@@ -931,7 +931,7 @@ if(APPLE AND TARGET Qt6::Widgets)
     if(Qt6_VERSION VERSION_GREATER_EQUAL 6.5)
         include(src/gui/common/qt_macos_accessibility.cmake)
         add_executable(macos_accessibility_test tests/macos_accessibility.mm)
-        lincupl_mac_accessibility(macos_accessibility_test)
+        fusecraft_mac_accessibility(macos_accessibility_test)
         target_link_libraries(macos_accessibility_test PRIVATE Qt6::Widgets)
         target_compile_features(macos_accessibility_test PRIVATE cxx_std_17)
         add_test(NAME macos_accessibility COMMAND macos_accessibility_test)
@@ -940,7 +940,7 @@ if(APPLE AND TARGET Qt6::Widgets)
     endif()
 endif()
 add_executable(devlib_normalize_test tests/devlib_normalize.c)
-target_link_libraries(devlib_normalize_test PRIVATE lincupl_shared)
+target_link_libraries(devlib_normalize_test PRIVATE fusecraft_shared)
 target_compile_options(devlib_normalize_test PRIVATE ${_cli_warn_flags})
 add_test(NAME devlib_normalize COMMAND devlib_normalize_test)
 add_executable(jed4k_fields_test tests/jed4k_fields.c)
@@ -948,13 +948,13 @@ target_link_libraries(jed4k_fields_test PRIVATE cupl_phases)
 target_compile_options(jed4k_fields_test PRIVATE ${_cli_warn_flags})
 add_test(NAME jed4k_fields COMMAND jed4k_fields_test)
 add_executable(devdecode_binding_test tests/devdecode_binding.c)
-target_link_libraries(devdecode_binding_test PRIVATE lincupl_shared)
+target_link_libraries(devdecode_binding_test PRIVATE fusecraft_shared)
 target_compile_options(devdecode_binding_test PRIVATE ${_cli_warn_flags})
 add_test(NAME devdecode_binding COMMAND devdecode_binding_test)
 add_executable(xc95fit_bounds_test tests/xc95fit_bounds.c
     src/xc95fit/xc95_bdd.c src/xc95fit/xc95_cfg.c)
 target_include_directories(xc95fit_bounds_test PRIVATE src/xc95fit)
-target_link_libraries(xc95fit_bounds_test PRIVATE lincupl_shared)
+target_link_libraries(xc95fit_bounds_test PRIVATE fusecraft_shared)
 target_compile_options(xc95fit_bounds_test PRIVATE ${_cli_warn_flags})
 add_test(NAME xc95fit_bounds COMMAND xc95fit_bounds_test)
 add_executable(jed2svf_map_test tests/jed2svf_map.c)
@@ -966,7 +966,7 @@ target_link_libraries(atf150x_words_test PRIVATE jed2svf_core)
 target_compile_options(atf150x_words_test PRIVATE ${_cli_warn_flags})
 add_test(NAME atf150x_words COMMAND atf150x_words_test)
 add_executable(devlib_read_test tests/devlib_read.c)
-target_link_libraries(devlib_read_test PRIVATE lincupl_shared)
+target_link_libraries(devlib_read_test PRIVATE fusecraft_shared)
 target_compile_options(devlib_read_test PRIVATE ${_cli_warn_flags})
 add_executable(ecl_model_context_test tests/ecl_model_context.c)
 target_link_libraries(ecl_model_context_test PRIVATE cupl_phases)
@@ -996,7 +996,7 @@ if(FUSECRAFT_BUILD_FUZZERS)
     if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
         message(FATAL_ERROR "FUSECRAFT_BUILD_FUZZERS requires Clang with libFuzzer")
     endif()
-    target_compile_definitions(jed_readers_fuzz PRIVATE LINCUPL_LIBFUZZER)
+    target_compile_definitions(jed_readers_fuzz PRIVATE FUSECRAFT_LIBFUZZER)
     target_compile_options(jed_readers_fuzz PRIVATE -fsanitize=fuzzer)
     target_link_options(jed_readers_fuzz PRIVATE -fsanitize=fuzzer)
 endif()
@@ -1009,7 +1009,7 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devcompile.py")
     add_test(NAME devcategories
         COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/devcategories.py"
-                "${LINCUPL_BUILD_SHARE_DIR}")
+                "${FUSECRAFT_BUILD_SHARE_DIR}")
     add_test(NAME devdecoders
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/devdecoders.py" "$<TARGET_FILE_DIR:csim>")
     set_tests_properties(devdecoders PROPERTIES TIMEOUT 300)
@@ -1760,7 +1760,7 @@ if(Python3_EXECUTABLE)
         set_tests_properties(devpackages devgal22v10 devatf2500 PROPERTIES SKIP_RETURN_CODE 77)
     endif()
     add_executable(runfit_test tests/runfit.c)
-    target_link_libraries(runfit_test PRIVATE lincupl_shared)
+    target_link_libraries(runfit_test PRIVATE fusecraft_shared)
     add_test(NAME runfit
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/runfit.py"
             "$<TARGET_FILE:runfit_test>")
@@ -1855,10 +1855,10 @@ if(Python3_EXECUTABLE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/csim_equal_range.py"
             "$<TARGET_FILE_DIR:csim>")
     set_tests_properties(csim_equal_range PROPERTIES TIMEOUT 120)
-    set(_fitter_test_sources ${LINCUPL_FIT150X_SOURCES})
+    set(_fitter_test_sources ${FUSECRAFT_FIT150X_SOURCES})
     list(REMOVE_ITEM _fitter_test_sources "${CMAKE_CURRENT_SOURCE_DIR}/src/fit150x/main.c")
     add_library(fit150x_test_objects OBJECT ${_fitter_test_sources})
-    target_link_libraries(fit150x_test_objects PRIVATE lincupl_shared)
+    target_link_libraries(fit150x_test_objects PRIVATE fusecraft_shared)
     target_compile_options(fit150x_test_objects PRIVATE ${_cli_warn_flags})
     if(MSVC)
         target_compile_options(fit150x_test_objects PRIVATE
@@ -1872,7 +1872,7 @@ if(Python3_EXECUTABLE)
             tests/fit150x_${_test}.c tests/fit150x_test_support.c
             $<TARGET_OBJECTS:fit150x_test_objects>)
         target_include_directories(fit150x_${_test}_test PRIVATE src/fit150x)
-        target_link_libraries(fit150x_${_test}_test PRIVATE lincupl_shared)
+        target_link_libraries(fit150x_${_test}_test PRIVATE fusecraft_shared)
         if(NOT WIN32)
             target_link_libraries(fit150x_${_test}_test PRIVATE m)
         endif()
@@ -2130,8 +2130,8 @@ if(Python3_EXECUTABLE)
     find_program(GHDL_EXECUTABLE ghdl)
     # VHDL replays prefer the bundled simulator to a GHDL on PATH.
     set(_ghdl_simulator "${GHDL_EXECUTABLE}")
-    if(LINCUPL_GHDL_SIMULATOR)
-        set(_ghdl_simulator "${LINCUPL_GHDL_SIMULATOR}")
+    if(FUSECRAFT_GHDL_SIMULATOR)
+        set(_ghdl_simulator "${FUSECRAFT_GHDL_SIMULATOR}")
     endif()
     if(FUSECRAFT_REQUIRE_EXPORT_TOOLS AND NOT
        (IVERILOG_EXECUTABLE AND VVP_EXECUTABLE AND _ghdl_simulator AND GALETTE_EXECUTABLE))
@@ -2629,8 +2629,8 @@ if(MSVC)
     include(InstallRequiredSystemLibraries)
 endif()
 set(_install_targets cupl csim cbld backpin cfitr jedinspect jededit jedcompare jedsim jed2atf jed2pld jed2svf
-    ${LINCUPL_FIT150X_PROGRAMS}
-    xc95fit max7fit ${LINCUPL_MACHFITR_PROGRAMS})
+    ${FUSECRAFT_FIT150X_PROGRAMS}
+    xc95fit max7fit ${FUSECRAFT_MACHFITR_PROGRAMS})
 if(TARGET fusecraft)
     list(APPEND _install_targets fusecraft)
 endif()

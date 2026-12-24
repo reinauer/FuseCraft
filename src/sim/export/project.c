@@ -642,7 +642,7 @@ int sim_hdl_project(const char *dest, const char *path, const char *library,
     const char *hdl_path = stage_file(&stage, source), *pins_path = stage_file(&stage, "recovered.pins");
     FILE *hdl = fopen(hdl_path, "wb"), *constraints = fopen(pins_path, "wb");
     if (!hdl || !constraints) snprintf(error, size, "cannot write project %s", dest);
-    else ok = sim_lincupl_hdl_sources(hdl, constraints, path, library, device, flags, pins, vhdl,
+    else ok = sim_fusecraft_hdl_sources(hdl, constraints, path, library, device, flags, pins, vhdl,
                                       target, sizeof(target), error, size);
     if (hdl && fclose(hdl)) ok = 0;
     if (constraints && fclose(constraints)) ok = 0;

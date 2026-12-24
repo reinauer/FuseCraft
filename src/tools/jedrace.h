@@ -4,8 +4,8 @@
  * A difference that jedcompare finds with combinational loops held as
  * state, stepped again with every cell of each loop as state.
  */
-#ifndef LINCUPL_JEDRACE_H
-#define LINCUPL_JEDRACE_H
+#ifndef FUSECRAFT_JEDRACE_H
+#define FUSECRAFT_JEDRACE_H
 
 #include <stddef.h>
 

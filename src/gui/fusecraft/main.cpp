@@ -28,8 +28,8 @@ int main(int argc, char *argv[]) {
     // The settings live under FuseCraft; LinCUPL's are taken over below.
     QApplication::setOrganizationName(QStringLiteral("FuseCraft"));
     QApplication::setApplicationName(QStringLiteral("FuseCraft"));
-    QApplication::setApplicationVersion(QStringLiteral(LINCUPL_VERSION));
-    lincuplSetAppIcon(QStringLiteral("fusecraft"));
+    QApplication::setApplicationVersion(QStringLiteral(FUSECRAFT_VERSION));
+    fusecraftSetAppIcon(QStringLiteral("fusecraft"));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(

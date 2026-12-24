@@ -180,7 +180,7 @@ FILE *open_output(const char *path, const char *mode)
     memcpy(p->temp, path, len);
     memcpy(p->temp + len, ".new", sizeof(".new"));
     /* line ends follow the name of the file it becomes */
-    FILE *fp = phase_track(&g_rt, lincupl_fopen_ci(p->temp, mode), path, mode);
+    FILE *fp = phase_track(&g_rt, fusecraft_fopen_ci(p->temp, mode), path, mode);
     if (fp != NULL) {
         p->next = s_pending;
         s_pending = p;
@@ -192,7 +192,7 @@ FILE *open_output(const char *path, const char *mode)
 static void discard_outputs(void)
 {
     for (pending_output_t *p = s_pending; p != NULL; p = p->next) {
-        lincupl_discard_temp(p->temp, stderr);
+        fusecraft_discard_temp(p->temp, stderr);
     }
     s_pending = NULL;
 }
@@ -203,8 +203,8 @@ static void commit_outputs(void)
     while (s_pending != NULL) {
         pending_output_t *p = s_pending;
         s_pending = p->next;
-        if (lincupl_replace_file(p->temp, p->path) != 0) {
-            lincupl_discard_temp(p->temp, stderr);
+        if (fusecraft_replace_file(p->temp, p->path) != 0) {
+            fusecraft_discard_temp(p->temp, stderr);
             fatal_error(ERR_DISK_WRITE, p->path);
         }
     }
@@ -248,7 +248,7 @@ void remove_file(const char *path)
 int file_exists(const char *path)
 {
     char resolved[PATH_MAX];
-    return lincupl_resolve_ci_path(path, resolved, sizeof(resolved)) == 0;
+    return fusecraft_resolve_ci_path(path, resolved, sizeof(resolved)) == 0;
 }
 
 void check_write(FILE *fp, const char *name)

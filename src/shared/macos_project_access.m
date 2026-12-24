@@ -14,7 +14,7 @@
 
 static NSArray<NSURL *> *projectURLs;
 
-CFArrayRef lincupl_project_access_urls(void) {
+CFArrayRef fusecraft_project_access_urls(void) {
     return (__bridge CFArrayRef)projectURLs;
 }
 

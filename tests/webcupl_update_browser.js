@@ -3,7 +3,7 @@
 // then run this through Playwright CLI without reloading the page first.
 async function webcuplUpdateCheck(page) {
   const before = await page.evaluate(
-    () => document.querySelector('meta[name="lincupl-build"]').content,
+    () => document.querySelector('meta[name="fusecraft-build"]').content,
   );
   const mac = await page.evaluate(() => navigator.platform.includes("Mac"));
   await page.getByRole("tab", { name: "counter.pld", exact: true }).click();
@@ -24,7 +24,7 @@ async function webcuplUpdateCheck(page) {
     .click();
   await page.waitForFunction(
     (before) =>
-      document.querySelector('meta[name="lincupl-build"]')?.content !== before,
+      document.querySelector('meta[name="fusecraft-build"]')?.content !== before,
     before,
   );
   await page

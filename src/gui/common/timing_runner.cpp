@@ -164,7 +164,7 @@ bool TimingSimulationRunner::start(const TimingSimulationOptions &options, const
     if (options_.outputPath == QFileInfo(options_.sourcePath).absoluteFilePath() ||
         options_.outputPath == QFileInfo(options_.simulationPath).absoluteFilePath())
         return fail(errorOut, QStringLiteral("The waveform output must be separate from project sources."));
-    workspace_ = std::make_unique<QTemporaryDir>(QDir::tempPath() + QStringLiteral("/lincupl-timing-XXXXXX"));
+    workspace_ = std::make_unique<QTemporaryDir>(QDir::tempPath() + QStringLiteral("/fusecraft-timing-XXXXXX"));
     if (!workspace_->isValid()) return fail(errorOut, QStringLiteral("Cannot create the temporary timing workspace."));
     stimulus_ = stimulus;
     workingDirectory_ = workspace_->path();

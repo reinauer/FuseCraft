@@ -14,7 +14,7 @@ async function webcuplOfflineBrowserCheck(page) {
         ),
       ),
     ]);
-    const build = document.querySelector('meta[name="lincupl-build"]').content;
+    const build = document.querySelector('meta[name="fusecraft-build"]').content;
     const channel = new MessageChannel();
     const status = await new Promise((resolve, reject) => {
       const timeout = setTimeout(
@@ -26,7 +26,7 @@ async function webcuplOfflineBrowserCheck(page) {
         channel.port1.close();
         resolve(data);
       };
-      registration.active.postMessage({ type: "LINCUPL_STATUS" }, [
+      registration.active.postMessage({ type: "FUSECRAFT_STATUS" }, [
         channel.port2,
       ]);
     });
@@ -52,7 +52,7 @@ async function webcuplOfflineBrowserCheck(page) {
       .getByRole("textbox", { name: "CUPL source editor", exact: true })
       .waitFor({ state: "attached" });
     const restored = await page.evaluate(() => ({
-      build: document.querySelector('meta[name="lincupl-build"]').content,
+      build: document.querySelector('meta[name="fusecraft-build"]').content,
       controlled: Boolean(navigator.serviceWorker.controller),
     }));
     if (restored.build !== offline.build || !restored.controlled)

@@ -576,10 +576,10 @@ static void add_control_fct(FitEntity *entity, FitEntity *orig, FitVariable *var
 /* base followed by suffix in dst, truncated to the size of dst */
 static void tt3_suffixed_name(char *dst, size_t size, const char *base, const char *suffix)
 {
-    size_t n = lincupl_strcpy_trunc(dst, size, base);
+    size_t n = fusecraft_strcpy_trunc(dst, size, base);
 
     if (n < size)
-        lincupl_strcpy_trunc(dst + n, size - n, suffix);
+        fusecraft_strcpy_trunc(dst + n, size - n, suffix);
 }
 
 /* for every function whose variable belongs to a netlist

@@ -868,8 +868,8 @@ static void add_linked_functions(void)
  * clocked such registers from pin 1. */
 static void note_default_clocks(void)
 {
-    for (size_t d = 0; d < lincupl_pal_control_count; d++) {
-        const devdecode_pal_controls_t *dev = &lincupl_pal_controls[d];
+    for (size_t d = 0; d < fusecraft_pal_control_count; d++) {
+        const devdecode_pal_controls_t *dev = &fusecraft_pal_controls[d];
         if (dev->family != DEVDECODE_PAL26 || !device_is(dev->name)) {
             continue;
         }

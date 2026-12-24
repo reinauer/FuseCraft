@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_ABEL_INPUT_H
-#define LINCUPL_ABEL_INPUT_H
+#ifndef FUSECRAFT_ABEL_INPUT_H
+#define FUSECRAFT_ABEL_INPUT_H
 
 #include <stddef.h>
 

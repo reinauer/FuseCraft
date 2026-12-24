@@ -39,7 +39,7 @@ int main(int argc, char **argv)
     fixture_t f[2] = {0};
     char error[256];
     if (argc != 10) return 2;
-    lincupl_init_file_mode();
+    fusecraft_init_file_mode();
     data_pin = (unsigned)atoi(argv[3]);
     pd_pin = (unsigned)atoi(argv[4]);
     oe_pin = (unsigned)atoi(argv[5]);

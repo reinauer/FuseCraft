@@ -159,8 +159,8 @@ the update must still be signed:
 
 ```sh
 defaults write ~/Library/Preferences/org.lincupl.LinCUPL.plist \
-    LinCUPLUpdateFeedURL https://example.org/appcast.xml
-defaults delete ~/Library/Preferences/org.lincupl.LinCUPL.plist LinCUPLUpdateFeedURL
+    FuseCraftUpdateFeedURL https://example.org/appcast.xml
+defaults delete ~/Library/Preferences/org.lincupl.LinCUPL.plist FuseCraftUpdateFeedURL
 ```
 
 Use the file path: if a sandbox container for `org.lincupl.LinCUPL` exists,

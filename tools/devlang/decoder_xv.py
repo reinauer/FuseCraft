@@ -52,7 +52,7 @@ def generate(models):
         devices.append(f'    {{"{model["mnemonic"]}", {model["fuses"]}, UINT64_C({signature}), '
                        + ', '.join(initializer(v) for v in fields)
                        + f', xv_cell_{cell_sets[cells]}, xv_route_{route_sets[routes]}}},')
-    out.append('const devdecode_xv_t lincupl_xv_decoders[] = {')
+    out.append('const devdecode_xv_t fusecraft_xv_decoders[] = {')
     out.extend(devices or ['    {0},'])
-    out.extend(['};', f'const size_t lincupl_xv_decoder_count = {len(devices)};', ''])
+    out.extend(['};', f'const size_t fusecraft_xv_decoder_count = {len(devices)};', ''])
     return '\n'.join(out)

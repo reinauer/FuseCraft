@@ -53,7 +53,7 @@ static void step(fixture_t *f, unsigned which, unsigned data,
 int main(int argc, char **argv)
 {
     if (argc != 8) return 2;
-    lincupl_init_file_mode();
+    fusecraft_init_file_mode();
     for (unsigned reverse = 0; reverse < 2; reverse++) {
         fixture_t f[6] = {0};
         for (unsigned j = 0; j < 6; j++) {

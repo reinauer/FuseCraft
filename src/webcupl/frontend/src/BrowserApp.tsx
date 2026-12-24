@@ -75,7 +75,7 @@ export default function BrowserApp() {
         }),
       );
       const project = await BrowserProject.open({
-        version: __LINCUPL_VERSION__,
+        version: __FUSECRAFT_VERSION__,
         seed: { name: 'Counter', files },
       });
       browserProject.current = project;
@@ -83,7 +83,7 @@ export default function BrowserApp() {
         const saved = await rememberedDirectory();
         if (saved && !disposed) {
           if ((await directoryPermission(saved.handle)) === 'granted') {
-            await mount(await DirectoryProject.open({ ...saved, version: __LINCUPL_VERSION__ }));
+            await mount(await DirectoryProject.open({ ...saved, version: __FUSECRAFT_VERSION__ }));
             return;
           }
           setReconnect(saved);
@@ -174,7 +174,7 @@ export default function BrowserApp() {
       const handle = await picker.call(window, { mode: 'readwrite' });
       setSwitching(true);
       await beforeOpen.current();
-      const folder = await DirectoryProject.open({ handle, version: __LINCUPL_VERSION__ });
+      const folder = await DirectoryProject.open({ handle, version: __FUSECRAFT_VERSION__ });
       await mount(folder);
       setFolderDialog(false);
       setReconnect(null);
@@ -197,7 +197,7 @@ export default function BrowserApp() {
       if (!(await permission))
         throw new Error('Folder permission was not granted. Your files have not been changed.');
       await save();
-      await mount(await DirectoryProject.open({ ...reconnect, version: __LINCUPL_VERSION__ }));
+      await mount(await DirectoryProject.open({ ...reconnect, version: __FUSECRAFT_VERSION__ }));
       setReconnect(null);
     } finally {
       setSwitching(false);

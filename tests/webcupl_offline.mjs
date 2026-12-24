@@ -18,7 +18,7 @@ const template = await readFile(
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const scope = "https://example.test/playground/";
 const files = new Map([
-  ["index.html", "<html>LinCUPL</html>"],
+  ["index.html", "<html>FuseCraft</html>"],
   ["assets/editor.js", "export default 1;"],
   ["wasm/cupl.wasm", "\x00asm"],
   ["fonts/font.woff2", "font"],
@@ -86,7 +86,7 @@ function worker(options = {}) {
   };
   runInNewContext(
     template.replace(
-      "/* LINCUPL_RELEASE */ null",
+      "/* FUSECRAFT_RELEASE */ null",
       JSON.stringify(options.release ?? release),
     ),
     {
@@ -151,9 +151,9 @@ function worker(options = {}) {
 
 test("a complete build is available offline only after every verified asset is cached", async () => {
   const instance = worker();
-  assert.equal((await instance.message("LINCUPL_STATUS")).ready, false);
+  assert.equal((await instance.message("FUSECRAFT_STATUS")).ready, false);
   await instance.event("install");
-  assert.equal((await instance.message("LINCUPL_STATUS")).ready, true);
+  assert.equal((await instance.message("FUSECRAFT_STATUS")).ready, true);
   assert.equal(instance.requests.length, files.size);
   assert.ok(
     instance.requests.every(
@@ -193,8 +193,8 @@ test("failed and mixed deployments never replace the installed build", async () 
     fetch: async () => new Response("different release"),
   });
   await assert.rejects(next.event("install"), /another build/);
-  assert.equal((await next.message("LINCUPL_STATUS")).ready, false);
-  assert.equal((await original.message("LINCUPL_STATUS")).ready, true);
+  assert.equal((await next.message("FUSECRAFT_STATUS")).ready, false);
+  assert.equal((await original.message("FUSECRAFT_STATUS")).ready, true);
   assert.deepEqual(await cache.keys(), [
     "lincupl-webcupl:/playground/:test-build",
   ]);
@@ -210,7 +210,7 @@ test("an evicted asset is not replaced with bytes from a newer release", async (
     cache,
     fetch: async () => new Response("new wasm"),
   });
-  assert.equal((await missing.message("LINCUPL_STATUS")).ready, false);
+  assert.equal((await missing.message("FUSECRAFT_STATUS")).ready, false);
   const response = await missing.event("fetch", {
     request: { method: "GET", url: scope + "wasm/cupl.wasm" },
   });
@@ -245,13 +245,13 @@ test("an incomplete application reload offers recovery without deleting survivin
     files.get("index.html"),
   );
   assert.match(
-    (await unavailable.message("LINCUPL_REPAIR")).error,
+    (await unavailable.message("FUSECRAFT_REPAIR")).error,
     /another build/,
   );
   assert.ok(await original.match(scope + "index.html"));
   const repaired = worker({ cache });
-  assert.equal((await repaired.message("LINCUPL_REPAIR")).repaired, true);
-  assert.equal((await repaired.message("LINCUPL_STATUS")).ready, true);
+  assert.equal((await repaired.message("FUSECRAFT_REPAIR")).repaired, true);
+  assert.equal((await repaired.message("FUSECRAFT_STATUS")).ready, true);
   assert.equal(
     repaired.requests.length,
     1,
@@ -269,7 +269,7 @@ test("an incomplete application reload offers recovery without deleting survivin
     addEventListener: (_, listener) => changed.add(listener),
     removeEventListener: (_, listener) => changed.delete(listener),
     postMessage: ({ type }, [port]) => {
-      assert.equal(type, "LINCUPL_ACTIVATE");
+      assert.equal(type, "FUSECRAFT_ACTIVATE");
       port.postMessage({ accepted: true });
       setTimeout(() => {
         waiting.state = "activated";
@@ -316,7 +316,7 @@ test("navigation repairs an evicted cache entry when the same build is still hos
   });
   assert.equal(response.status, 200);
   assert.equal(await response.text(), files.get("index.html"));
-  assert.equal((await instance.message("LINCUPL_STATUS")).ready, true);
+  assert.equal((await instance.message("FUSECRAFT_STATUS")).ready, true);
 });
 
 test("scope and method boundaries leave unrelated pages and project uploads alone", async () => {
@@ -334,7 +334,7 @@ test("scope and method boundaries leave unrelated pages and project uploads alon
 test("updates require a complete cache and a single application window", async () => {
   const cache = new CacheStorage();
   const empty = worker({ cache });
-  assert.match((await empty.message("LINCUPL_ACTIVATE")).error, /not finished/);
+  assert.match((await empty.message("FUSECRAFT_ACTIVATE")).error, /not finished/);
   const multiple = worker({
     cache,
     windows: [
@@ -344,7 +344,7 @@ test("updates require a complete cache and a single application window", async (
   });
   await multiple.event("install");
   assert.match(
-    (await multiple.message("LINCUPL_ACTIVATE")).error,
+    (await multiple.message("FUSECRAFT_ACTIVATE")).error,
     /other FuseCraft Web tabs/,
   );
   assert.equal(multiple.skipped, 0);
@@ -355,7 +355,7 @@ test("updates require a complete cache and a single application window", async (
       { id: "website", url: "https://example.test/" },
     ],
   });
-  assert.equal((await single.message("LINCUPL_ACTIVATE")).accepted, true);
+  assert.equal((await single.message("FUSECRAFT_ACTIVATE")).accepted, true);
   assert.equal(single.skipped, 1);
 });
 
@@ -468,7 +468,7 @@ test("large synthesis tools are verified and cached on first use", async () => {
   });
   await instance.event("install");
   assert.equal(instance.requests.length, files.size);
-  assert.equal((await instance.message("LINCUPL_STATUS")).ready, true);
+  assert.equal((await instance.message("FUSECRAFT_STATUS")).ready, true);
   const request = { method: "GET", mode: "cors", url: scope + asset.path };
   assert.equal(
     await (await instance.event("fetch", { request })).text(),

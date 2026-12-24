@@ -77,7 +77,7 @@ static int tt2_extension_code(const char *name)
     if (dot == NULL)
         return 0;
     ext = util_strdup(dot);
-    lincupl_strupr(ext);
+    fusecraft_strupr(ext);
     for (i = 0; i < sizeof table / sizeof table[0]; i++) {
         if (strcmp(ext, table[i].ext) == 0) {
             code = table[i].code;

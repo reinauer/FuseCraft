@@ -19,7 +19,7 @@ static void swap_sets(set_t *a, set_t *b)
 }
 
 /* quicksort of [base, max), down to parts smaller than SORT_THRESH */
-static void sort_partition(set_t *base, set_t *max, lincupl_set_compare_t compare)
+static void sort_partition(set_t *base, set_t *max, fusecraft_set_compare_t compare)
 {
     ptrdiff_t lo = max - base;
     ptrdiff_t hi;
@@ -92,7 +92,7 @@ static void sort_partition(set_t *base, set_t *max, lincupl_set_compare_t compar
     } while (lo >= SORT_THRESH);
 }
 
-void lincupl_sort_sets(uint32_t **base, int n, lincupl_set_compare_t compare)
+void fusecraft_sort_sets(uint32_t **base, int n, fusecraft_set_compare_t compare)
 {
     if (n <= 1) {
         return;

@@ -75,7 +75,7 @@ static void cupl_usage(void) {
 }
 
 int main(int argc, char **argv) {
-    lincupl_init_file_mode();
+    fusecraft_init_file_mode();
     static struct cupl_options opt;
 
     if (cli_version_option(argc, argv, "cupl")) {

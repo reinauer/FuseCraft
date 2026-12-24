@@ -1077,8 +1077,8 @@ static unsigned unselected_clock_pin(int sym)
     if (g_options & OPT_FUSEMAP) {
         return 0;               /* the fuse map has its own clock selectors */
     }
-    for (size_t i = 0; i < lincupl_pal_control_count; i++) {
-        const devdecode_pal_controls_t *d = &lincupl_pal_controls[i];
+    for (size_t i = 0; i < fusecraft_pal_control_count; i++) {
+        const devdecode_pal_controls_t *d = &fusecraft_pal_controls[i];
         if (d->family != DEVDECODE_PAL26 || d->pins != dev_header()[8] ||
             strcasecmp(d->name, g_device_name) != 0) {
             continue;

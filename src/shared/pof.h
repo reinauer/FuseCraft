@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_POF_H
-#define LINCUPL_POF_H
+#ifndef FUSECRAFT_POF_H
+#define FUSECRAFT_POF_H
 #include "jedread.h"
 
 typedef struct {

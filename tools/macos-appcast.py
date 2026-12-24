@@ -96,7 +96,7 @@ def ed25519_verify(public, message, signature):
 
 def app_info(dmg):
     """Info.plist of the FuseCraft.app inside the disk image."""
-    with tempfile.TemporaryDirectory(prefix="lincupl-appcast-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="fusecraft-appcast-") as temporary:
         mount = Path(temporary) / "mount"
         subprocess.run(["hdiutil", "attach", "-readonly", "-noautoopen", "-nobrowse",
                         "-mountpoint", str(mount), str(dmg)], check=True, stdout=subprocess.DEVNULL)

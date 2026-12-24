@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_SIM_PLD_H
-#define LINCUPL_SIM_PLD_H
+#ifndef FUSECRAFT_SIM_PLD_H
+#define FUSECRAFT_SIM_PLD_H
 
 #include <stdio.h>
 int jed2pld_cli(int argc, char **argv);

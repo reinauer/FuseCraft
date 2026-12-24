@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_DEVDECODE_PLANE_H
-#define LINCUPL_DEVDECODE_PLANE_H
+#ifndef FUSECRAFT_DEVDECODE_PLANE_H
+#define FUSECRAFT_DEVDECODE_PLANE_H
 #include "devdecode.h"
 
 typedef struct {
@@ -35,6 +35,6 @@ typedef struct {
     const devdecode_plane_route_t *routes;
 } devdecode_plane_t;
 
-extern const devdecode_plane_t lincupl_plane_decoders[];
-extern const size_t lincupl_plane_decoder_count;
+extern const devdecode_plane_t fusecraft_plane_decoders[];
+extern const size_t fusecraft_plane_decoder_count;
 #endif

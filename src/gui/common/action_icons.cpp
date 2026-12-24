@@ -11,7 +11,7 @@ class WorkspaceIcon final : public QIconEngine {
 public:
     explicit WorkspaceIcon(QString name) : name_(std::move(name)) {}
     QIconEngine *clone() const override { return new WorkspaceIcon(name_); }
-    QString key() const override { return QStringLiteral("LinCUPLWorkspace"); }
+    QString key() const override { return QStringLiteral("FuseCraftWorkspace"); }
     QPixmap pixmap(const QSize &size, QIcon::Mode mode, QIcon::State state) override {
         return scaledPixmap(size, mode, state, 1.0);
     }
@@ -149,6 +149,6 @@ private:
 };
 }
 
-QIcon lincuplIcon(const QString &name) {
+QIcon fusecraftIcon(const QString &name) {
     return QIcon(new WorkspaceIcon(name));
 }

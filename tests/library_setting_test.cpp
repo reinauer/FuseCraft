@@ -54,7 +54,7 @@ int main(int argc, char **argv) {
     checkMigrate("/Users/me/Apps/My Tools.app/Contents/Resources/custom.dl", "default",
                  "/Users/me/Apps/My Tools.app/Contents/MacOS");
     checkMigrate("/usr/local/lincupl/share/lincupl/lincupl.dl", "default");
-    checkMigrate("/home/me/lincupl/build/share/lincupl/lincupl.dl", "default");
+    checkMigrate("/home/me/fusecraft/build/share/lincupl/lincupl.dl", "default");
     checkMigrate("C:\\Program Files\\LinCUPL\\share\\lincupl\\LINCUPL.DL", "default");
     checkMigrate("default", "default");
     checkMigrate("", "");
@@ -97,7 +97,7 @@ int main(int argc, char **argv) {
     // ToolPaths with settings of their own
     QTemporaryDir temp;
     check(temp.isValid(), "temporary directory");
-    QCoreApplication::setOrganizationName(QStringLiteral("LinCUPLTest"));
+    QCoreApplication::setOrganizationName(QStringLiteral("FuseCraftTest"));
     QCoreApplication::setApplicationName(QStringLiteral("library_setting_test"));
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, temp.filePath(QStringLiteral("settings")));

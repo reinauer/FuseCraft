@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // The static build replaces this value after hashing every application asset.
-const RELEASE = /* LINCUPL_RELEASE */ null;
+const RELEASE = /* FUSECRAFT_RELEASE */ null;
 const scope = new URL(self.registration.scope);
 // Named before the rename to FuseCraft; it stays so updates replace the old caches.
 const prefix = `lincupl-webcupl:${scope.pathname}:`;
@@ -136,11 +136,11 @@ button.onclick = async () => {
     if (registration.installing) await settled(registration.installing, 'installed');
     if (registration.waiting) {
       const worker = registration.waiting;
-      await message(worker, 'LINCUPL_ACTIVATE');
+      await message(worker, 'FUSECRAFT_ACTIVATE');
       await settled(worker, 'activated');
     } else {
       if (!registration.active) throw new Error('Reload this page while connected to the internet.');
-      await message(registration.active, 'LINCUPL_REPAIR');
+      await message(registration.active, 'FUSECRAFT_REPAIR');
     }
     location.reload();
   } catch (error) {
@@ -223,7 +223,7 @@ self.addEventListener("fetch", (event) => {
 self.addEventListener("message", (event) => {
   const port = event.ports[0];
   if (!port) return;
-  if (event.data?.type === "LINCUPL_STATUS") {
+  if (event.data?.type === "FUSECRAFT_STATUS") {
     event.waitUntil(
       (async () => {
         port.postMessage({
@@ -233,7 +233,7 @@ self.addEventListener("message", (event) => {
         });
       })(),
     );
-  } else if (event.data?.type === "LINCUPL_ACTIVATE") {
+  } else if (event.data?.type === "FUSECRAFT_ACTIVATE") {
     event.waitUntil(
       (async () => {
         const windows = (
@@ -260,7 +260,7 @@ self.addEventListener("message", (event) => {
         }
       })(),
     );
-  } else if (event.data?.type === "LINCUPL_REPAIR") {
+  } else if (event.data?.type === "FUSECRAFT_REPAIR") {
     event.waitUntil(
       (async () => {
         try {

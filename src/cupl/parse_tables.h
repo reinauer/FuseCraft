@@ -6,8 +6,8 @@
  * token and keyword_t definitions and the prototypes of the semantic
  * actions are in parse_int.h).
  */
-#ifndef LINCUPL_PARSE_TABLES_H
-#define LINCUPL_PARSE_TABLES_H
+#ifndef FUSECRAFT_PARSE_TABLES_H
+#define FUSECRAFT_PARSE_TABLES_H
 
 /* Keywords and operators, searched with a binary search over the
  * lower-cased token text (parse_find_keyword).  The table is not quite

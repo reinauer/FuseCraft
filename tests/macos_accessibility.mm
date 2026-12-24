@@ -17,7 +17,7 @@
 
 // Query Qt's Cocoa bridge directly, as an accessibility client does. The
 // test uses the loaded plugin's class rather than linking its private API.
-@interface NSObject (LinCUPLAccessibilityTest)
+@interface NSObject (FuseCraftAccessibilityTest)
 + (id)elementWithId:(QAccessible::Id)accessibleId;
 - (NSArray *)accessibilitySelectedChildren;
 - (NSArray *)accessibilityChildren;

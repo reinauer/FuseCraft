@@ -35,7 +35,7 @@
 #endif
 
 /* Copy a path, turning every backslash into a slash. */
-void lincupl_normalize_slashes(const char *in_path, char *out_path, size_t out_sz) {
+void fusecraft_normalize_slashes(const char *in_path, char *out_path, size_t out_sz) {
     size_t i = 0;
     if (!out_path || out_sz == 0) return;
     if (!in_path) {
@@ -49,17 +49,17 @@ void lincupl_normalize_slashes(const char *in_path, char *out_path, size_t out_s
     out_path[i] = '\0';
 }
 
-int lincupl_is_reg_file(const char *path) {
+int fusecraft_is_reg_file(const char *path) {
     struct stat st;
     if (!path || !path[0]) return 0;
     return (stat(path, &st) == 0 && S_ISREG(st.st_mode)) ? 1 : 0;
 }
 
-int lincupl_replace_file(const char *from, const char *to) {
+int fusecraft_replace_file(const char *from, const char *to) {
     char src[PATH_MAX], dst[PATH_MAX];
     if (!from || !to) return -1;
-    lincupl_normalize_slashes(from, src, sizeof(src));
-    lincupl_normalize_slashes(to, dst, sizeof(dst));
+    fusecraft_normalize_slashes(from, src, sizeof(src));
+    fusecraft_normalize_slashes(to, dst, sizeof(dst));
 #ifdef _WIN32
     return MoveFileExA(src, dst, MOVEFILE_REPLACE_EXISTING) ? 0 : -1;
 #else
@@ -67,14 +67,14 @@ int lincupl_replace_file(const char *from, const char *to) {
 #endif
 }
 
-void lincupl_discard_temp(const char *path, FILE *errors) {
+void fusecraft_discard_temp(const char *path, FILE *errors) {
     int saved = errno;
     if (remove(path) != 0 && errno != ENOENT)
         fprintf(errors, "warning: cannot remove temporary file '%s': %s\n", path, strerror(errno));
     errno = saved;
 }
 
-int lincupl_is_dir(const char *path) {
+int fusecraft_is_dir(const char *path) {
     struct stat st;
     if (!path || !path[0]) return 0;
     return (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) ? 1 : 0;
@@ -88,7 +88,7 @@ int lincupl_is_dir(const char *path) {
  * Returns 0 on match (writing matched path to `resolved`), -1 if not found
  * (writing slash-normalized `raw_path` to `resolved`).
  */
-int lincupl_resolve_ci_path(const char *raw_path, char *resolved, size_t resolved_sz) {
+int fusecraft_resolve_ci_path(const char *raw_path, char *resolved, size_t resolved_sz) {
     char norm[PATH_MAX];
 #ifndef _WIN32
     char cur[PATH_MAX];
@@ -101,7 +101,7 @@ int lincupl_resolve_ci_path(const char *raw_path, char *resolved, size_t resolve
         return -1;
     }
 
-    lincupl_normalize_slashes(raw_path, norm, sizeof(norm));
+    fusecraft_normalize_slashes(raw_path, norm, sizeof(norm));
     if (access(norm, F_OK) == 0) {
         snprintf(resolved, resolved_sz, "%s", norm);
         return 0;
@@ -191,14 +191,14 @@ int lincupl_resolve_ci_path(const char *raw_path, char *resolved, size_t resolve
  * - For write/create modes where parent directories have different casing on
  *   Linux, resolves the parent directory case-insensitively.
  */
-FILE *lincupl_fopen_ci(const char *raw_path, const char *raw_mode) {
+FILE *fusecraft_fopen_ci(const char *raw_path, const char *raw_mode) {
     char norm[PATH_MAX];
     char mode[16];
     size_t mi = 0;
     FILE *fp;
 
     if (!raw_path || !raw_mode) return NULL;
-    lincupl_normalize_slashes(raw_path, norm, sizeof(norm));
+    fusecraft_normalize_slashes(raw_path, norm, sizeof(norm));
     for (size_t i = 0; raw_mode[i] && mi + 1 < sizeof(mode); i++) {
         if (raw_mode[i] != 't') mode[mi++] = raw_mode[i];
     }
@@ -209,7 +209,7 @@ FILE *lincupl_fopen_ci(const char *raw_path, const char *raw_mode) {
 
     if (mode[0] == 'r' || mode[0] == 'a' || strchr(mode, '+') != NULL) {
         char resolved[PATH_MAX];
-        if (lincupl_resolve_ci_path(norm, resolved, sizeof(resolved)) == 0) {
+        if (fusecraft_resolve_ci_path(norm, resolved, sizeof(resolved)) == 0) {
             fp = fopen(resolved, mode);
             if (fp) return fp;
         }
@@ -224,7 +224,7 @@ FILE *lincupl_fopen_ci(const char *raw_path, const char *raw_mode) {
             if (dlen < sizeof(parent_raw)) {
                 memcpy(parent_raw, norm, dlen);
                 parent_raw[dlen] = '\0';
-                if (lincupl_resolve_ci_path(parent_raw, parent_res, sizeof(parent_res)) == 0) {
+                if (fusecraft_resolve_ci_path(parent_raw, parent_res, sizeof(parent_res)) == 0) {
                     char full_out[PATH_MAX];
                     int n = snprintf(full_out, sizeof(full_out), "%s/%s", parent_res, slash + 1);
                     if (n >= 0 && (size_t)n < sizeof(full_out)) {
@@ -238,7 +238,7 @@ FILE *lincupl_fopen_ci(const char *raw_path, const char *raw_mode) {
 }
 
 /* Determine the path of the running executable on the host system. */
-int lincupl_get_exe_path(char *path_out, size_t path_sz) {
+int fusecraft_get_exe_path(char *path_out, size_t path_sz) {
     char raw_exe[PATH_MAX];
     char real_exe[PATH_MAX];
     const char *use_path = NULL;
@@ -250,7 +250,7 @@ int lincupl_get_exe_path(char *path_out, size_t path_sz) {
     {
         DWORD n = GetModuleFileNameA(NULL, raw_exe, sizeof(raw_exe));
         if (n > 0 && n < sizeof(raw_exe)) {
-            lincupl_normalize_slashes(raw_exe, real_exe, sizeof(real_exe));
+            fusecraft_normalize_slashes(raw_exe, real_exe, sizeof(real_exe));
             use_path = real_exe;
         }
     }
@@ -285,13 +285,13 @@ int lincupl_get_exe_path(char *path_out, size_t path_sz) {
 }
 
 /* Determine directory containing the running executable on the host system. */
-int lincupl_get_exe_dir(char *dir_out, size_t dir_sz) {
+int fusecraft_get_exe_dir(char *dir_out, size_t dir_sz) {
     char exe[PATH_MAX];
     const char *slash;
 
     if (!dir_out || dir_sz == 0) return 0;
     dir_out[0] = '\0';
-    if (!lincupl_get_exe_path(exe, sizeof(exe))) return 0;
+    if (!fusecraft_get_exe_path(exe, sizeof(exe))) return 0;
     slash = strrchr(exe, '/');
     if (!slash) return 0;
     if (slash == exe) {
@@ -310,13 +310,13 @@ int lincupl_get_exe_dir(char *dir_out, size_t dir_sz) {
  * directory the user names explicitly (`explicit_dir`) may instead hold
  * WinCUPL's Atmel.dl or cupl.dl, which are tried after them; the default
  * search never picks them up. */
-static int lincupl_probe_dl_in_dir(const char *dir, int explicit_dir, char *out, size_t out_sz) {
+static int fusecraft_probe_dl_in_dir(const char *dir, int explicit_dir, char *out, size_t out_sz) {
     static const char *const names[] = { "fusecraft.dl", "lincupl.dl", "Atmel.dl", "cupl.dl" };
     const size_t count = explicit_dir ? sizeof(names) / sizeof(names[0]) : 2;
     char dir_res[PATH_MAX];
     if (!dir || !dir[0]) return 0;
-    if (lincupl_resolve_ci_path(dir, dir_res, sizeof(dir_res)) != 0 ||
-        !lincupl_is_dir(dir_res)) {
+    if (fusecraft_resolve_ci_path(dir, dir_res, sizeof(dir_res)) != 0 ||
+        !fusecraft_is_dir(dir_res)) {
         return 0;
     }
     for (size_t i = 0; i < count; i++) {
@@ -326,8 +326,8 @@ static int lincupl_probe_dl_in_dir(const char *dir, int explicit_dir, char *out,
         if (n < 0 || (size_t)n >= sizeof(cand)) {
             continue;
         }
-        if (lincupl_resolve_ci_path(cand, resolved, sizeof(resolved)) == 0 &&
-            lincupl_is_reg_file(resolved)) {
+        if (fusecraft_resolve_ci_path(cand, resolved, sizeof(resolved)) == 0 &&
+            fusecraft_is_reg_file(resolved)) {
             snprintf(out, out_sz, "%s", resolved);
             return 1;
         }
@@ -342,23 +342,23 @@ static int lincupl_probe_dl_in_dir(const char *dir, int explicit_dir, char *out,
  * `fusecraft.dl`, else `lincupl.dl`, `Atmel.dl` or `cupl.dl`. If not found on disk, preserves slash-normalized
  * `raw_lib` so error diagnostics report the caller's path verbatim.
  */
-int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz) {
+int fusecraft_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz) {
     char resolved[PATH_MAX];
     if (!out || out_sz == 0) return 0;
     if (!raw_lib || !raw_lib[0]) {
         out[0] = '\0';
         return 0;
     }
-    if (lincupl_resolve_ci_path(raw_lib, resolved, sizeof(resolved)) == 0) {
-        if (lincupl_is_reg_file(resolved)) {
+    if (fusecraft_resolve_ci_path(raw_lib, resolved, sizeof(resolved)) == 0) {
+        if (fusecraft_is_reg_file(resolved)) {
             snprintf(out, out_sz, "%s", resolved);
             return 1;
         }
-        if (lincupl_is_dir(resolved) && lincupl_probe_dl_in_dir(resolved, 1, out, out_sz)) {
+        if (fusecraft_is_dir(resolved) && fusecraft_probe_dl_in_dir(resolved, 1, out, out_sz)) {
             return 1;
         }
     }
-    lincupl_normalize_slashes(raw_lib, out, out_sz);
+    fusecraft_normalize_slashes(raw_lib, out, out_sz);
     return 1;
 }
 
@@ -370,7 +370,7 @@ int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz) {
  *      ../../share/fusecraft, ../Shared)
  *   4. Relative to working directory (., ../share/fusecraft, share/fusecraft,
  *      ../../share/fusecraft, ../Shared)
- *   5. The installed data directory (LINCUPL_DATADIR, from CMake), then the
+ *   5. The installed data directory (FUSECRAFT_DATADIR, from CMake), then the
  *      standard system share prefixes (/usr/local/share/fusecraft, /usr/share/fusecraft)
  *   6. The same places with share/lincupl, where LinCUPL 2.x installed them
  * Steps 2 to 6 look for fusecraft.dl, and in each directory without it for
@@ -378,7 +378,7 @@ int lincupl_resolve_explicit_dl(const char *raw_lib, char *out, size_t out_sz) {
  * cupl.dl are used when named with LIBCUPL or -u.
  * Returns 1 when an existing library (or explicit LIBCUPL) is found, 0 otherwise.
  */
-int lincupl_find_default_dl(char *out, size_t out_sz) {
+int fusecraft_find_default_dl(char *out, size_t out_sz) {
     const char *env_lib;
     const char *env_share;
     char exe_dir[PATH_MAX];
@@ -387,24 +387,24 @@ int lincupl_find_default_dl(char *out, size_t out_sz) {
 
     env_lib = getenv("LIBCUPL");
     if (env_lib && env_lib[0]) {
-        return lincupl_resolve_explicit_dl(env_lib, out, out_sz);
+        return fusecraft_resolve_explicit_dl(env_lib, out, out_sz);
     }
 
     env_share = getenv("FUSECRAFT_SHARE");
     if (env_share && env_share[0]) {
         char resolved[PATH_MAX];
-        if (lincupl_resolve_ci_path(env_share, resolved, sizeof(resolved)) == 0) {
-            if (lincupl_is_dir(resolved) && lincupl_probe_dl_in_dir(resolved, 0, out, out_sz)) {
+        if (fusecraft_resolve_ci_path(env_share, resolved, sizeof(resolved)) == 0) {
+            if (fusecraft_is_dir(resolved) && fusecraft_probe_dl_in_dir(resolved, 0, out, out_sz)) {
                 return 1;
             }
-            if (lincupl_is_reg_file(resolved)) {
+            if (fusecraft_is_reg_file(resolved)) {
                 snprintf(out, out_sz, "%s", resolved);
                 return 1;
             }
         }
     }
 
-    if (lincupl_get_exe_dir(exe_dir, sizeof(exe_dir))) {
+    if (fusecraft_get_exe_dir(exe_dir, sizeof(exe_dir))) {
         static const char *const rel_dirs[] = {
             "",
             "/../Resources/share/fusecraft",
@@ -421,7 +421,7 @@ int lincupl_find_default_dl(char *out, size_t out_sz) {
         for (size_t i = 0; i < sizeof(rel_dirs) / sizeof(rel_dirs[0]); i++) {
             char dir_cand[PATH_MAX];
             snprintf(dir_cand, sizeof(dir_cand), "%s%s", exe_dir, rel_dirs[i]);
-            if (lincupl_probe_dl_in_dir(dir_cand, 0, out, out_sz)) {
+            if (fusecraft_probe_dl_in_dir(dir_cand, 0, out, out_sz)) {
                 return 1;
             }
         }
@@ -434,8 +434,8 @@ int lincupl_find_default_dl(char *out, size_t out_sz) {
             "share/fusecraft",
             "../../share/fusecraft",
             "../Shared",
-#ifdef LINCUPL_DATADIR
-            LINCUPL_DATADIR,
+#ifdef FUSECRAFT_DATADIR
+            FUSECRAFT_DATADIR,
 #endif
             "/usr/local/share/fusecraft",
             "/usr/share/fusecraft",
@@ -443,14 +443,14 @@ int lincupl_find_default_dl(char *out, size_t out_sz) {
             "../share/lincupl",
             "share/lincupl",
             "../../share/lincupl",
-#ifdef LINCUPL_LEGACY_DATADIR
-            LINCUPL_LEGACY_DATADIR,
+#ifdef FUSECRAFT_LEGACY_DATADIR
+            FUSECRAFT_LEGACY_DATADIR,
 #endif
             "/usr/local/share/lincupl",
             "/usr/share/lincupl"
         };
         for (size_t i = 0; i < sizeof(cwd_dirs) / sizeof(cwd_dirs[0]); i++) {
-            if (lincupl_probe_dl_in_dir(cwd_dirs[i], 0, out, out_sz)) {
+            if (fusecraft_probe_dl_in_dir(cwd_dirs[i], 0, out, out_sz)) {
                 return 1;
             }
         }
@@ -461,7 +461,7 @@ int lincupl_find_default_dl(char *out, size_t out_sz) {
 }
 
 /* cwd + '/' + rel (and a trailing '/' if asked for), truncated to out_sz */
-static void lincupl_join_cwd_path(const char *cwd, const char *rel,
+static void fusecraft_join_cwd_path(const char *cwd, const char *rel,
                                   int ensure_trailing_slash,
                                   char *out, size_t out_sz) {
     size_t clen, rlen, pos = 0;
@@ -496,7 +496,7 @@ static void lincupl_join_cwd_path(const char *cwd, const char *rel,
  * its basename.  Returns 1 if the directory was changed; the caller changes
  * back to saved_cwd when the phases are done.
  */
-int lincupl_enter_long_source_dir(
+int fusecraft_enter_long_source_dir(
     const char **src_io,
     const char **lib_io,
     const char **work_io,
@@ -513,12 +513,12 @@ int lincupl_enter_long_source_dir(
     int have_abs_work = 0;
 
     if (!src_io || !*src_io || strcmp(*src_io, "&") == 0) return 0;
-    lincupl_normalize_slashes(*src_io, norm_src, sizeof(norm_src));
+    fusecraft_normalize_slashes(*src_io, norm_src, sizeof(norm_src));
     slash = strrchr(norm_src, '/');
     if (!slash || slash[1] == '\0' || strlen(norm_src) < 80) return 0;
 
     if (!getcwd(saved_cwd, saved_cwd_sz)) return 0;
-    lincupl_normalize_slashes(saved_cwd, saved_cwd, saved_cwd_sz);
+    fusecraft_normalize_slashes(saved_cwd, saved_cwd, saved_cwd_sz);
 
     dlen = (size_t)(slash - norm_src);
     if (dlen == 0) {
@@ -530,31 +530,31 @@ int lincupl_enter_long_source_dir(
         return 0;
     }
 
-    lincupl_resolve_ci_path(dir_raw, dir_res, sizeof(dir_res));
-    if (!lincupl_is_dir(dir_res)) return 0;
+    fusecraft_resolve_ci_path(dir_raw, dir_res, sizeof(dir_res));
+    if (!fusecraft_is_dir(dir_res)) return 0;
 
     if (lib_io && *lib_io && strcmp(*lib_io, "&") != 0 && abs_lib_buf && abs_lib_sz > 0) {
         char res_lib[PATH_MAX];
         char real_lib[PATH_MAX];
         /* not found: res_lib holds the normalized name, handled below */
-        (void)lincupl_resolve_ci_path(*lib_io, res_lib, sizeof(res_lib));
+        (void)fusecraft_resolve_ci_path(*lib_io, res_lib, sizeof(res_lib));
 #ifdef _WIN32
         if (_fullpath(real_lib, res_lib, sizeof(real_lib)) != NULL) {
 #else
         if (realpath(res_lib, real_lib) != NULL) {
 #endif
-            lincupl_normalize_slashes(real_lib, abs_lib_buf, abs_lib_sz);
+            fusecraft_normalize_slashes(real_lib, abs_lib_buf, abs_lib_sz);
         } else if (res_lib[0] == '/') {
             snprintf(abs_lib_buf, abs_lib_sz, "%s", res_lib);
         } else {
-            lincupl_join_cwd_path(saved_cwd, res_lib, 0, abs_lib_buf, abs_lib_sz);
+            fusecraft_join_cwd_path(saved_cwd, res_lib, 0, abs_lib_buf, abs_lib_sz);
         }
         have_abs_lib = 1;
     }
 
     if (work_io && *work_io && strcmp(*work_io, "&") != 0 && abs_work_buf && abs_work_sz > 0) {
         char norm_w[PATH_MAX];
-        lincupl_normalize_slashes(*work_io, norm_w, sizeof(norm_w));
+        fusecraft_normalize_slashes(*work_io, norm_w, sizeof(norm_w));
         if (norm_w[0] == '/'
 #ifdef _WIN32
             || (norm_w[0] && norm_w[1] == ':' && norm_w[2] == '/')
@@ -562,7 +562,7 @@ int lincupl_enter_long_source_dir(
         ) {
             snprintf(abs_work_buf, abs_work_sz, "%s", norm_w);
         } else {
-            lincupl_join_cwd_path(saved_cwd, norm_w, 1, abs_work_buf, abs_work_sz);
+            fusecraft_join_cwd_path(saved_cwd, norm_w, 1, abs_work_buf, abs_work_sz);
         }
         have_abs_work = 1;
     }

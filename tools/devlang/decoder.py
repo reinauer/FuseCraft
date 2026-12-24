@@ -170,9 +170,9 @@ def generate(models):
                            f'{initializer(pd_selector)}, {initializer(keeper_selector)}, '
                            f'{pp[0]}, {pp[1]}, {pp[2]}, '
                            f'{options[0] if pd else 0}, {options[-1] if keeper else 0}}},')
-    out.append('const devdecode_device_t lincupl_decoders[] = {')
+    out.append('const devdecode_device_t fusecraft_decoders[] = {')
     out.extend(devices or ['    {0},'])
-    out.extend(['};', f'const size_t lincupl_decoder_count = {len(devices)};', ''])
+    out.extend(['};', f'const size_t fusecraft_decoder_count = {len(devices)};', ''])
     from .decoder_feedback import generate as generate_feedback
     from .decoder_v8 import generate as generate_v8
     from .decoder_generic import generate as generate_generic

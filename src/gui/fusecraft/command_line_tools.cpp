@@ -27,7 +27,7 @@
 namespace CommandLineTools {
 namespace {
 
-const char *const kMarker = "__LINCUPL_PATH__";
+const char *const kMarker = "__FUSECRAFT_PATH__";
 const char *const kNeverAsk = "commandLineTools/neverAsk";
 const char *const kShownFolder = "~/.local/bin";
 const char *const kSkippedPackage = "commandLineTools/skippedPackageVersion";

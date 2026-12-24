@@ -31,8 +31,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-HEADER = ('Name {name}; Partno x; Date 12/12/26; Revision 01; Designer LinCUPL; '
-          'Company LinCUPL; Assembly x; Location x;\nDevice {device};\n')
+HEADER = ('Name {name}; Partno x; Date 12/12/26; Revision 01; Designer FuseCraft; '
+          'Company FuseCraft; Assembly x; Location x;\nDevice {device};\n')
 
 
 def shift_register(name, device, pins, length):

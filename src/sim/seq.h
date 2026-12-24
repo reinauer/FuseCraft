@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_SEQ_INTERNAL_H
-#define LINCUPL_SEQ_INTERNAL_H
+#ifndef FUSECRAFT_SEQ_INTERNAL_H
+#define FUSECRAFT_SEQ_INTERNAL_H
 #include "sim_seq.h"
 
 /* Backend operations. step receives validated drive codes: 0, 1 or

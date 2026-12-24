@@ -1,5 +1,5 @@
 {
-  "format": "lincupl-device-catalog-set-5",
+  "format": "fusecraft-device-catalog-set-5",
   "catalogs": ["Atmel", "cupl", "eprom", "cpld", "pld"],
   "hardware": [
     {"file": "families/pal20p10.dev", "devices": ["p20p10"]},

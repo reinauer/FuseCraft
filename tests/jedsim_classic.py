@@ -27,7 +27,7 @@ def packet(tag, body):
 def image():
     # The first cell samples pin 2 on the dedicated clock at pin 13.
     data = b'POF\0' + struct.pack('<II', 65536, 7)
-    data += packet(1, b'LinCUPL\0') + packet(2, b'EP610\0') + packet(5, b'\0\0')
+    data += packet(1, b'FuseCraft\0') + packet(2, b'EP610\0') + packet(5, b'\0\0')
     matrix = bytearray(400)
     matrix[:40] = matrix[360:] = bytes([1])*40
     matrix[1] = 0

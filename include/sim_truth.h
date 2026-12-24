@@ -5,8 +5,8 @@
  * This is a result table, not a device description. Like sim_run(), the
  * operation uses simulator globals and must not run concurrently with it.
  */
-#ifndef LINCUPL_SIM_TRUTH_H
-#define LINCUPL_SIM_TRUTH_H
+#ifndef FUSECRAFT_SIM_TRUTH_H
+#define FUSECRAFT_SIM_TRUTH_H
 
 #include <stddef.h>
 #include <stdint.h>

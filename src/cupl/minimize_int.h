@@ -19,8 +19,8 @@
  *
  * The element-level set operations are inline functions below.
  */
-#ifndef LINCUPL_MINIMIZE_INT_H
-#define LINCUPL_MINIMIZE_INT_H
+#ifndef FUSECRAFT_MINIMIZE_INT_H
+#define FUSECRAFT_MINIMIZE_INT_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -164,8 +164,8 @@ typedef struct {
     int best;
 } cdata_t;
 
-/* comparison function of lincupl_sort_sets() */
-typedef lincupl_set_compare_t set_compare_t;
+/* comparison function of fusecraft_sort_sets() */
+typedef fusecraft_set_compare_t set_compare_t;
 
 /* -------------------------------------------------------------------------
  * Frames
@@ -329,7 +329,7 @@ static inline int set_ord(const uint32_t *a)
 {
     int sum = 0;
     for (int i = LOOP(a); i > 0; i--) {
-        sum += lincupl_popcount32(a[i]);
+        sum += fusecraft_popcount32(a[i]);
     }
     return sum;
 }
@@ -339,7 +339,7 @@ static inline int set_dist(const uint32_t *a, const uint32_t *b)
 {
     int sum = 0;
     for (int i = LOOP(a); i > 0; i--) {
-        sum += lincupl_popcount32(a[i] & b[i]);
+        sum += fusecraft_popcount32(a[i] & b[i]);
     }
     return sum;
 }
@@ -479,4 +479,4 @@ static inline void set_adjcnt(const uint32_t *a, int *count, int weight)
     }
 }
 
-#endif /* LINCUPL_MINIMIZE_INT_H */
+#endif /* FUSECRAFT_MINIMIZE_INT_H */

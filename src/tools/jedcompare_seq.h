@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_JEDCOMPARE_SEQ_H
-#define LINCUPL_JEDCOMPARE_SEQ_H
+#ifndef FUSECRAFT_JEDCOMPARE_SEQ_H
+#define FUSECRAFT_JEDCOMPARE_SEQ_H
 
 #include <stddef.h>
 #include <stdint.h>

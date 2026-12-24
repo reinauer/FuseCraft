@@ -3,8 +3,8 @@
  * equations of a fuse map: PALASM (palasm.c) and ABEL-HDL (abel.c).  Each
  * writes nothing and explains in error what it cannot express.
  */
-#ifndef LINCUPL_EXPORT_SOURCE_H
-#define LINCUPL_EXPORT_SOURCE_H
+#ifndef FUSECRAFT_EXPORT_SOURCE_H
+#define FUSECRAFT_EXPORT_SOURCE_H
 #include <stddef.h>
 #include <stdio.h>
 #include "sim_equations.h"

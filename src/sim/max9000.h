@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_MAX9000_H
-#define LINCUPL_MAX9000_H
+#ifndef FUSECRAFT_MAX9000_H
+#define FUSECRAFT_MAX9000_H
 #include "sim_equations.h"
 
 void max9_devices(FILE *out);

@@ -28,7 +28,7 @@ void MainWindow::buildToolsMenu() {
     m_userToolBar->setIconSize(QSize(24, 24));
     m_userToolBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
 
-    m_stopToolAction = new QAction(lincuplIcon(QStringLiteral("stop")), QStringLiteral("&Stop Running Tool"), this);
+    m_stopToolAction = new QAction(fusecraftIcon(QStringLiteral("stop")), QStringLiteral("&Stop Running Tool"), this);
     m_stopToolAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+F9")));
     m_stopToolAction->setToolTip(QStringLiteral("Stop Running Tool (%1)")
                                      .arg(m_stopToolAction->shortcut().toString(QKeySequence::NativeText)));
@@ -68,7 +68,7 @@ void MainWindow::rebuildUserToolActions() {
     m_toolsMenu->addSeparator();
     m_toolsMenu->addAction(m_stopToolAction);
     m_toolsMenu->addSeparator();
-    QAction *add = m_toolsMenu->addAction(lincuplIcon(QStringLiteral("tool")), QStringLiteral("&Add Tool..."),
+    QAction *add = m_toolsMenu->addAction(fusecraftIcon(QStringLiteral("tool")), QStringLiteral("&Add Tool..."),
                                           this, &MainWindow::actionAddTool);
     add->setEnabled(m_userTools.size() < UserTool::kMaxTools);
     m_toolsMenu->addAction(QStringLiteral("&Edit Tools..."), this, &MainWindow::actionEditTools);

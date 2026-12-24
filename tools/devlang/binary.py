@@ -417,9 +417,9 @@ def library(models):
     require(len(entries) <= DIRECTORY_COUNT, 'too many device entries')
     result = bytearray(DATA_START)
     struct.pack_into('<HH', result, 0, 0xd431, 0x28)
-    result[4:21] = text_field('LinCUPL', 17)
+    result[4:21] = text_field('FuseCraft', 17)
     result[21:38] = text_field('v1.0', 17)
-    result[38:199] = text_field('LinCUPL device descriptions', 161)
+    result[38:199] = text_field('FuseCraft device descriptions', 161)
     for index, (name, data) in enumerate(entries):
         start = HEADER_SIZE + index * ENTRY_SIZE
         result[start:start + 17] = text_field(name, 17)

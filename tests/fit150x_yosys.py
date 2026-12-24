@@ -226,7 +226,7 @@ def main():
     parser.add_argument('mode', nargs='?', choices=('legacy', 'extended'), default='legacy')
     parser.add_argument('--report', type=Path, help='write tool versions and per-fit validation results')
     args = parser.parse_args()
-    report = dict(format='lincupl-yosys-regression-1', mode=args.mode,
+    report = dict(format='fusecraft-yosys-regression-1', mode=args.mode,
                   started=datetime.now(timezone.utc).isoformat(), status='running', checks=[])
 
     def save_report():
@@ -250,7 +250,7 @@ def main():
     report['rtl_sha256'] = hashlib.sha256(source.read_bytes()).hexdigest()
     suffix = '.exe' if os.name == 'nt' else ''
     checks = 0
-    with tempfile.TemporaryDirectory(prefix='lincupl-edif-yosys-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='fusecraft-edif-yosys-') as tmp:
         root = Path(tmp)
         empty = root / 'empty'
         empty.mkdir()

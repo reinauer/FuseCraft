@@ -102,7 +102,7 @@ def main():
         archive.mkdir()
         original = ROOT / 'devices/cupl/p10l8.dev'
         (archive / original.name).write_bytes(original.read_bytes())
-        (archive / 'manifest.json').write_text(json.dumps(dict(format='lincupl-device-catalog-1', entries=[
+        (archive / 'manifest.json').write_text(json.dumps(dict(format='fusecraft-device-catalog-1', entries=[
             dict(name='p10l8', file=original.name, flags=3)])))
         family = root / 'base.dev'
         family.write_bytes((ROOT / 'devices/families/pal_simple.dev').read_bytes())
@@ -120,7 +120,7 @@ def main():
         definition = dict(file='example.dev', devices=['p12l6'])
         registration = interfaces / 'example.json'
         registration.write_text(json.dumps(definition))
-        (root / 'manifest.json').write_text(json.dumps(dict(format='lincupl-device-catalog-set-3',
+        (root / 'manifest.json').write_text(json.dumps(dict(format='fusecraft-device-catalog-set-3',
             catalogs=['archive'], hardware=[dict(file='base.dev', devices=['p10l8'])], interfaces='interfaces')))
         combined = catalog.entries(devcompile.compile_directory(root))
         assert [e['name'] for e in combined] == ['p10l8', 'p12l6']

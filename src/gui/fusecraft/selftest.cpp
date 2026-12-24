@@ -1005,7 +1005,7 @@ bool checkCommandLineTools() {
     using CommandLineTools::State;
     bool ok = true;
     ok &= check(CommandLineTools::parseShellPath(QStringLiteral(
-                    "Last login: today\n__LINCUPL_PATH__\n/usr/bin:/bin::/Users/x/.local/bin\n"))
+                    "Last login: today\n__FUSECRAFT_PATH__\n/usr/bin:/bin::/Users/x/.local/bin\n"))
                     == QStringList({QStringLiteral("/usr/bin"), QStringLiteral("/bin"),
                                     QStringLiteral("/Users/x/.local/bin")}),
                 "Read the shell's PATH after the marker line");
@@ -2172,7 +2172,7 @@ int run() {
         false);
     allOk &= checkHighlighting("CUPL highlighting of a simulator listing",
         QStringLiteral(
-            "FuseCraft " LINCUPL_VERSION " csim: CUPL Simulation Program\n" // 0
+            "FuseCraft " FUSECRAFT_VERSION " csim: CUPL Simulation Program\n" // 0
             "   1: Device g16v8; /* x */\n"                            // 1
             "===================\n"                                    // 2
             "0001: 0000  LLHH\n"                                       // 3

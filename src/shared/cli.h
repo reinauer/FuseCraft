@@ -8,8 +8,8 @@
  * the same inputs give byte-identical files
  * (https://reproducible-builds.org/specs/source-date-epoch/).
  */
-#ifndef LINCUPL_CLI_H
-#define LINCUPL_CLI_H
+#ifndef FUSECRAFT_CLI_H
+#define FUSECRAFT_CLI_H
 
 #include <time.h>
 
@@ -32,4 +32,4 @@ time_t cli_output_time(void);
  * time comes from SOURCE_DATE_EPOCH, else in local time. */
 const char *cli_output_ctime(time_t t);
 
-#endif /* LINCUPL_CLI_H */
+#endif /* FUSECRAFT_CLI_H */

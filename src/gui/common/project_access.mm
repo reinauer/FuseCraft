@@ -227,7 +227,7 @@ bool enabled() {
 void initialize() {
     if (initialized || !enabled()) return;
     initialized = true;
-    NSArray<NSURL *> *inherited = (__bridge NSArray *)lincupl_project_access_urls();
+    NSArray<NSURL *> *inherited = (__bridge NSArray *)fusecraft_project_access_urls();
     for (NSURL *url in inherited) {
         const bool duplicate = std::any_of(grants.begin(), grants.end(), [&](const Grant &grant) {
             return pathOf(grant.url) == pathOf(url);

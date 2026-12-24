@@ -102,7 +102,7 @@ endmodule
 
 def main():
     count = 0
-    with tempfile.TemporaryDirectory(prefix="lincupl-cell-checks-") as temp:
+    with tempfile.TemporaryDirectory(prefix="fusecraft-cell-checks-") as temp:
         work = Path(temp)
         for cell in ("atf150x_dff", "atf150x_tff", "atf150x_latch",
                      "xc95xl_dff", "xc95xl_tff"):

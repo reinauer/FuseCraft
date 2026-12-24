@@ -14,8 +14,8 @@
  * caller of ed_load (and of every function that may fail) does the setjmp.
  * All memory of a netlist belongs to the reader and is freed by ed_release.
  */
-#ifndef LINCUPL_EDIF_H
-#define LINCUPL_EDIF_H
+#ifndef FUSECRAFT_EDIF_H
+#define FUSECRAFT_EDIF_H
 
 #include <setjmp.h>
 #include <stddef.h>

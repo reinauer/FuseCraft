@@ -343,7 +343,7 @@ class QtSourceTests(unittest.TestCase):
 @unittest.skipUnless(sys.platform == "darwin", "requires Mach-O build tools")
 class UniversalRpathTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="lincupl rpaths ")
+        self.temporary = tempfile.TemporaryDirectory(prefix="fusecraft rpaths ")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 

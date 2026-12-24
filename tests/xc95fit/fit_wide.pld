@@ -1,4 +1,4 @@
-Name fit_wide; Partno none; Date 12/11/26; Revision 01; Designer LinCUPL; Company LinCUPL; Assembly none; Location none;
+Name fit_wide; Partno none; Date 12/11/26; Revision 01; Designer FuseCraft; Company FuseCraft; Assembly none; Location none;
 Device xc95144xltq100;
 /* Functions wider than a macrocell: the primes below 256 take their terms
    from the export chains; a 6-input parity; a multiplexer. */

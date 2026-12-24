@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_ISPLSI_H
-#define LINCUPL_ISPLSI_H
+#ifndef FUSECRAFT_ISPLSI_H
+#define FUSECRAFT_ISPLSI_H
 #include "sim_equations.h"
 #include "sim_export.h"
 void lsi_devices(FILE *out);

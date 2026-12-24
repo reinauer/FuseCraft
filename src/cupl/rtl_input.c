@@ -119,12 +119,12 @@ static int absolute_path(const char *path, char *out, size_t size)
 {
     char norm[PATH_MAX], cwd[PATH_MAX];
     if (!path || strlen(path) >= sizeof(norm)) return 0;
-    lincupl_normalize_slashes(path, norm, sizeof(norm));
+    fusecraft_normalize_slashes(path, norm, sizeof(norm));
     int absolute = norm[0] == '/' ||
         (isalpha((unsigned char)norm[0]) && norm[1] == ':');
     if (absolute) return snprintf(out, size, "%s", norm) < (int)size;
     if (!getcwd(cwd, sizeof(cwd))) return 0;
-    lincupl_normalize_slashes(cwd, cwd, sizeof(cwd));
+    fusecraft_normalize_slashes(cwd, cwd, sizeof(cwd));
     return snprintf(out, size, "%s/%s", cwd, norm) < (int)size;
 }
 
@@ -164,14 +164,14 @@ static FILE *temporary_file(char *path, size_t size)
     if (!length || length >= sizeof(directory) ||
         !GetTempFileNameA(directory, "lcr", 0, name)) return NULL;
     if (strlen(name) >= size) { DeleteFileA(name); return NULL; }
-    lincupl_normalize_slashes(name, path, size);
+    fusecraft_normalize_slashes(name, path, size);
     FILE *result = fopen(path, "wb");
     if (!result) unlink(path);
     return result;
 #else
     const char *directory = getenv("TMPDIR");
     if (!directory || !directory[0]) directory = "/tmp";
-    if (snprintf(path, size, "%s/lincupl-rtl-XXXXXX", directory) >= (int)size)
+    if (snprintf(path, size, "%s/fusecraft-rtl-XXXXXX", directory) >= (int)size)
         return NULL;
     int fd = mkstemp(path);
     if (fd < 0) return NULL;
@@ -223,31 +223,31 @@ static int find_yosys(const struct cupl_options *opt, char *out, size_t size)
     const char *specified = opt->rtl_yosys;
     if (!specified || !specified[0]) specified = getenv("FUSECRAFT_YOSYS");
     if (specified && specified[0]) {
-        if (lincupl_is_reg_file(specified)) return absolute_path(specified, out, size);
+        if (fusecraft_is_reg_file(specified)) return absolute_path(specified, out, size);
         return program_on_path(specified, out, size);
     }
     char dir[PATH_MAX];
-    if (lincupl_get_exe_dir(dir, sizeof(dir))) {
+    if (fusecraft_get_exe_dir(dir, sizeof(dir))) {
         const char *relative[] = {
-            "/yosys" LINCUPL_EXE_SUFFIX,
-            "/../share/fusecraft/yosys/bin/yosys" LINCUPL_EXE_SUFFIX,
-            "/../Resources/share/fusecraft/yosys/bin/yosys" LINCUPL_EXE_SUFFIX,
-            "/share/fusecraft/yosys/bin/yosys" LINCUPL_EXE_SUFFIX,
-            "/../share/lincupl/yosys/bin/yosys" LINCUPL_EXE_SUFFIX /* LinCUPL 2.x */
+            "/yosys" FUSECRAFT_EXE_SUFFIX,
+            "/../share/fusecraft/yosys/bin/yosys" FUSECRAFT_EXE_SUFFIX,
+            "/../Resources/share/fusecraft/yosys/bin/yosys" FUSECRAFT_EXE_SUFFIX,
+            "/share/fusecraft/yosys/bin/yosys" FUSECRAFT_EXE_SUFFIX,
+            "/../share/lincupl/yosys/bin/yosys" FUSECRAFT_EXE_SUFFIX /* LinCUPL 2.x */
         };
         for (size_t i = 0; i < sizeof(relative) / sizeof(relative[0]); i++) {
             if (snprintf(out, size, "%s%s", dir, relative[i]) < (int)size &&
-                lincupl_is_reg_file(out)) return 1;
+                fusecraft_is_reg_file(out)) return 1;
         }
     }
     /* Build trees and explicit data directories use the same staged layout. */
     if (opt->library[0]) {
-        lincupl_normalize_slashes(opt->library, dir, sizeof(dir));
+        fusecraft_normalize_slashes(opt->library, dir, sizeof(dir));
         char *slash = strrchr(dir, '/');
         if (slash) {
             *slash = '\0';
             if (snprintf(out, size, "%s/yosys/bin/yosys%s", dir,
-                         LINCUPL_EXE_SUFFIX) < (int)size && lincupl_is_reg_file(out))
+                         FUSECRAFT_EXE_SUFFIX) < (int)size && fusecraft_is_reg_file(out))
                 return 1;
         }
     }
@@ -259,28 +259,28 @@ static int find_ghdl(const struct cupl_options *opt, char *out, size_t size)
     const char *specified = opt->vhdl_ghdl;
     if (!specified || !specified[0]) specified = getenv("FUSECRAFT_GHDL");
     if (specified && specified[0]) {
-        if (lincupl_is_reg_file(specified)) return absolute_path(specified, out, size);
+        if (fusecraft_is_reg_file(specified)) return absolute_path(specified, out, size);
         return program_on_path(specified, out, size);
     }
     char dir[PATH_MAX];
-    if (lincupl_get_exe_dir(dir, sizeof(dir))) {
+    if (fusecraft_get_exe_dir(dir, sizeof(dir))) {
         const char *relative[] = {
-            "/ghdl" LINCUPL_EXE_SUFFIX,
-            "/../share/fusecraft/ghdl/bin/ghdl" LINCUPL_EXE_SUFFIX,
-            "/../Resources/share/fusecraft/ghdl/bin/ghdl" LINCUPL_EXE_SUFFIX,
-            "/share/fusecraft/ghdl/bin/ghdl" LINCUPL_EXE_SUFFIX,
-            "/../share/lincupl/ghdl/bin/ghdl" LINCUPL_EXE_SUFFIX /* LinCUPL 2.x */
+            "/ghdl" FUSECRAFT_EXE_SUFFIX,
+            "/../share/fusecraft/ghdl/bin/ghdl" FUSECRAFT_EXE_SUFFIX,
+            "/../Resources/share/fusecraft/ghdl/bin/ghdl" FUSECRAFT_EXE_SUFFIX,
+            "/share/fusecraft/ghdl/bin/ghdl" FUSECRAFT_EXE_SUFFIX,
+            "/../share/lincupl/ghdl/bin/ghdl" FUSECRAFT_EXE_SUFFIX /* LinCUPL 2.x */
         };
         for (size_t i = 0; i < sizeof(relative) / sizeof(relative[0]); i++)
             if (snprintf(out, size, "%s%s", dir, relative[i]) < (int)size &&
-                lincupl_is_reg_file(out)) return 1;
+                fusecraft_is_reg_file(out)) return 1;
     }
-    lincupl_normalize_slashes(opt->library, dir, sizeof(dir));
+    fusecraft_normalize_slashes(opt->library, dir, sizeof(dir));
     char *slash = strrchr(dir, '/');
     if (slash) {
         *slash = '\0';
         if (snprintf(out, size, "%s/ghdl/bin/ghdl%s", dir,
-                     LINCUPL_EXE_SUFFIX) < (int)size && lincupl_is_reg_file(out))
+                     FUSECRAFT_EXE_SUFFIX) < (int)size && fusecraft_is_reg_file(out))
             return 1;
     }
     return runfit_find_in_path("ghdl", out, size);
@@ -531,7 +531,7 @@ static int vhdl_argument(char **args, size_t *count, size_t capacity,
     char *text = malloc(length);
     if (!text) return 0;
     snprintf(text, length, "%s%s", prefix, value);
-    if (lower) lincupl_strlwr(text + strlen(prefix));
+    if (lower) fusecraft_strlwr(text + strlen(prefix));
     args[(*count)++] = text;
     args[*count] = NULL;
     return 1;
@@ -615,28 +615,28 @@ static int find_iverilog(const struct cupl_options *opt, char *out, size_t size)
 {
     const char *specified = getenv("FUSECRAFT_IVERILOG");
     if (specified && specified[0]) {
-        if (lincupl_is_reg_file(specified)) return absolute_path(specified, out, size);
+        if (fusecraft_is_reg_file(specified)) return absolute_path(specified, out, size);
         return program_on_path(specified, out, size);
     }
     char dir[PATH_MAX];
-    if (lincupl_get_exe_dir(dir, sizeof(dir))) {
+    if (fusecraft_get_exe_dir(dir, sizeof(dir))) {
         const char *relative[] = {
-            "/iverilog" LINCUPL_EXE_SUFFIX,
-            "/../share/fusecraft/iverilog/bin/iverilog" LINCUPL_EXE_SUFFIX,
-            "/../Resources/iverilog/bin/iverilog" LINCUPL_EXE_SUFFIX,
-            "/iverilog/bin/iverilog" LINCUPL_EXE_SUFFIX,
-            "/../share/lincupl/iverilog/bin/iverilog" LINCUPL_EXE_SUFFIX /* LinCUPL 2.x */
+            "/iverilog" FUSECRAFT_EXE_SUFFIX,
+            "/../share/fusecraft/iverilog/bin/iverilog" FUSECRAFT_EXE_SUFFIX,
+            "/../Resources/iverilog/bin/iverilog" FUSECRAFT_EXE_SUFFIX,
+            "/iverilog/bin/iverilog" FUSECRAFT_EXE_SUFFIX,
+            "/../share/lincupl/iverilog/bin/iverilog" FUSECRAFT_EXE_SUFFIX /* LinCUPL 2.x */
         };
         for (size_t i = 0; i < sizeof(relative) / sizeof(relative[0]); i++)
             if (snprintf(out, size, "%s%s", dir, relative[i]) < (int)size &&
-                lincupl_is_reg_file(out)) return 1;
+                fusecraft_is_reg_file(out)) return 1;
     }
-    lincupl_normalize_slashes(opt->library, dir, sizeof(dir));
+    fusecraft_normalize_slashes(opt->library, dir, sizeof(dir));
     char *slash = strrchr(dir, '/');
     if (slash) {
         *slash = '\0';
         if (snprintf(out, size, "%s/iverilog/bin/iverilog%s", dir,
-                     LINCUPL_EXE_SUFFIX) < (int)size && lincupl_is_reg_file(out)) return 1;
+                     FUSECRAFT_EXE_SUFFIX) < (int)size && fusecraft_is_reg_file(out)) return 1;
     }
     return runfit_find_in_path("iverilog", out, size);
 }
@@ -644,21 +644,21 @@ static int find_iverilog(const struct cupl_options *opt, char *out, size_t size)
 static int ivlpp_at_prefix(const char *iverilog, char *out, size_t size)
 {
     char directory[PATH_MAX];
-    lincupl_normalize_slashes(iverilog, directory, sizeof(directory));
+    fusecraft_normalize_slashes(iverilog, directory, sizeof(directory));
     char *slash = strrchr(directory, '/');
     if (!slash) return 0;
     *slash = '\0';
     const char *relative[] = {
-        "/../lib/ivl/ivlpp" LINCUPL_EXE_SUFFIX,
-        "/../lib64/ivl/ivlpp" LINCUPL_EXE_SUFFIX,
-        "/../Resources/iverilog/lib/ivl/ivlpp" LINCUPL_EXE_SUFFIX,
-#ifdef LINCUPL_LIBRARY_ARCHITECTURE
-        "/../lib/" LINCUPL_LIBRARY_ARCHITECTURE "/ivl/ivlpp" LINCUPL_EXE_SUFFIX,
+        "/../lib/ivl/ivlpp" FUSECRAFT_EXE_SUFFIX,
+        "/../lib64/ivl/ivlpp" FUSECRAFT_EXE_SUFFIX,
+        "/../Resources/iverilog/lib/ivl/ivlpp" FUSECRAFT_EXE_SUFFIX,
+#ifdef FUSECRAFT_LIBRARY_ARCHITECTURE
+        "/../lib/" FUSECRAFT_LIBRARY_ARCHITECTURE "/ivl/ivlpp" FUSECRAFT_EXE_SUFFIX,
 #endif
     };
     for (size_t i = 0; i < sizeof(relative) / sizeof(relative[0]); i++)
         if (snprintf(out, size, "%s%s", directory, relative[i]) < (int)size &&
-                lincupl_is_reg_file(out)) return 1;
+                fusecraft_is_reg_file(out)) return 1;
     return 0;
 }
 
@@ -666,7 +666,7 @@ static int find_ivlpp(const struct cupl_options *opt, char *out, size_t size)
 {
     const char *specified = getenv("FUSECRAFT_IVLPP");
     if (specified && specified[0]) {
-        if (lincupl_is_reg_file(specified)) return absolute_path(specified, out, size);
+        if (fusecraft_is_reg_file(specified)) return absolute_path(specified, out, size);
         return program_on_path(specified, out, size);
     }
     char program[PATH_MAX], directory[PATH_MAX];
@@ -681,23 +681,23 @@ static int find_ivlpp(const struct cupl_options *opt, char *out, size_t size)
     }
     specified = getenv("FUSECRAFT_IVERILOG");
     if (specified && specified[0]) return 0;
-    if (lincupl_get_exe_dir(directory, sizeof(directory))) {
+    if (fusecraft_get_exe_dir(directory, sizeof(directory))) {
         const char *relative[] = {
-            "/../share/fusecraft/iverilog/lib/ivl/ivlpp" LINCUPL_EXE_SUFFIX,
-            "/../Resources/iverilog/lib/ivl/ivlpp" LINCUPL_EXE_SUFFIX,
-            "/iverilog/lib/ivl/ivlpp" LINCUPL_EXE_SUFFIX,
-            "/../share/lincupl/iverilog/lib/ivl/ivlpp" LINCUPL_EXE_SUFFIX /* LinCUPL 2.x */
+            "/../share/fusecraft/iverilog/lib/ivl/ivlpp" FUSECRAFT_EXE_SUFFIX,
+            "/../Resources/iverilog/lib/ivl/ivlpp" FUSECRAFT_EXE_SUFFIX,
+            "/iverilog/lib/ivl/ivlpp" FUSECRAFT_EXE_SUFFIX,
+            "/../share/lincupl/iverilog/lib/ivl/ivlpp" FUSECRAFT_EXE_SUFFIX /* LinCUPL 2.x */
         };
         for (size_t i = 0; i < sizeof(relative) / sizeof(relative[0]); i++)
             if (snprintf(out, size, "%s%s", directory, relative[i]) < (int)size &&
-                    lincupl_is_reg_file(out)) return 1;
+                    fusecraft_is_reg_file(out)) return 1;
     }
-    lincupl_normalize_slashes(opt->library, directory, sizeof(directory));
+    fusecraft_normalize_slashes(opt->library, directory, sizeof(directory));
     char *slash = strrchr(directory, '/');
     if (slash) {
         *slash = '\0';
         if (snprintf(out, size, "%s/iverilog/lib/ivl/ivlpp%s", directory,
-                     LINCUPL_EXE_SUFFIX) < (int)size && lincupl_is_reg_file(out)) return 1;
+                     FUSECRAFT_EXE_SUFFIX) < (int)size && fusecraft_is_reg_file(out)) return 1;
     }
     return runfit_find_in_path("ivlpp", out, size);
 }
@@ -918,7 +918,7 @@ int cupl_prepare_rtl(const struct cupl_options *opt, char *input, size_t size)
         return 1;
     }
     const char *pinfile = opt->rtl_pins ? opt->rtl_pins :
-        (lincupl_is_reg_file(pins) ? pins : NULL);
+        (fusecraft_is_reg_file(pins) ? pins : NULL);
     const char *netlist = opt->rtl_edif;
     if (!netlist) {
 #ifdef __EMSCRIPTEN__

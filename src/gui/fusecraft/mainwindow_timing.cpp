@@ -35,7 +35,7 @@
 
 void MainWindow::buildTimingWorkbench() {
     m_timingRunner = new TimingSimulationRunner(this);
-    m_runTimingAction = new QAction(lincuplIcon(QStringLiteral("simulate")),
+    m_runTimingAction = new QAction(fusecraftIcon(QStringLiteral("simulate")),
                                    QStringLiteral("Run Timing Simulation…"), this);
     m_runTimingAction->setObjectName(QStringLiteral("RunTimingSimulation"));
     m_runTimingAction->setToolTip(QStringLiteral("Fit a saved design and simulate its Verilog netlist with SDF delays"));

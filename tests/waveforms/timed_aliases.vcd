@@ -1,5 +1,5 @@
 $date December 2026 $end
-$version LinCUPL waveform regression $end
+$version FuseCraft waveform regression $end
 $timescale
   10 ps
 $end

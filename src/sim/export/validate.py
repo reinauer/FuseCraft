@@ -41,7 +41,7 @@ import subprocess
 import sys
 
 HERE = Path(__file__).resolve().parent
-LINCUPL = {'cupl', 'jedsim', 'jedcompare', 'xc95fit', 'max7fit', 'machfitr', 'jed2pld', 'csim'}
+FUSECRAFT = {'cupl', 'jedsim', 'jedcompare', 'xc95fit', 'max7fit', 'machfitr', 'jed2pld', 'csim'}
 # toolchain: the variable that names the vendor programs, the programs,
 # the product and where the variable points.
 VENDORS = {
@@ -71,7 +71,7 @@ class Validation:
 
     def command(self, tool):
         """The argument vector that starts tool, or None if it is missing."""
-        if tool in LINCUPL:
+        if tool in FUSECRAFT:
             for d in self.dirs:
                 path = Path(d) / (tool + SUFFIX)
                 if path.is_file():

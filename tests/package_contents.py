@@ -44,7 +44,7 @@ def cache_value(build, name):
 def main():
     build = Path(sys.argv[1]).resolve()
     config = sys.argv[2] if len(sys.argv) > 2 else ""
-    with tempfile.TemporaryDirectory(prefix="lincupl install ") as temporary:
+    with tempfile.TemporaryDirectory(prefix="fusecraft install ") as temporary:
         prefix = Path(temporary)
         command = ["cmake", "--install", str(build), "--prefix", str(prefix)]
         if config:

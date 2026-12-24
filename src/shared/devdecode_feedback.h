@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_DEVDECODE_FEEDBACK_H
-#define LINCUPL_DEVDECODE_FEEDBACK_H
+#ifndef FUSECRAFT_DEVDECODE_FEEDBACK_H
+#define FUSECRAFT_DEVDECODE_FEEDBACK_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -29,7 +29,7 @@ typedef struct {
     const devdecode_feedback_cell_t *cells;
 } devdecode_feedback_device_t;
 
-extern const devdecode_feedback_device_t lincupl_feedback_decoders[];
-extern const size_t lincupl_feedback_decoder_count;
+extern const devdecode_feedback_device_t fusecraft_feedback_decoders[];
+extern const size_t fusecraft_feedback_decoder_count;
 
 #endif

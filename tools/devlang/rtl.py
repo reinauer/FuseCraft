@@ -143,7 +143,7 @@ def generate(models):
             devices.append(f'    {{"{name}", UINT64_C({signature}), '
                            f'{package.pins}, {clock}, {enable}, {flags}, '
                            f'{len(rows)}, rtl_pins_{tables[rows]}, 0}},')
-    out.append('const rtl_device_t lincupl_rtl_devices[] = {')
+    out.append('const rtl_device_t fusecraft_rtl_devices[] = {')
     out.extend(devices or ['    {0},'])
-    out.extend(['};', f'const size_t lincupl_rtl_device_count = {len(devices)};', ''])
+    out.extend(['};', f'const size_t fusecraft_rtl_device_count = {len(devices)};', ''])
     return '\n'.join(out)

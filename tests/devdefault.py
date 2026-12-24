@@ -489,14 +489,14 @@ def main():
         for name in ('v750c', 'p16l8'):
             origin = ROOT / 'devices' / ('Atmel' if name == 'v750c' else 'cupl') / (name + '.dev')
             (archive / origin.name).write_bytes(origin.read_bytes())
-        (archive / 'manifest.json').write_text(json.dumps(dict(format='lincupl-device-catalog-1', entries=[
+        (archive / 'manifest.json').write_text(json.dumps(dict(format='fusecraft-device-catalog-1', entries=[
             dict(name='v750c', file='v750c.dev', flags=3),
             dict(name='v750c', file='v750c.dev', flags=1),
             dict(name='p16l8', file='p16l8.dev', flags=1)])))
         source_path = root / 'family.dev'
         text = (ROOT / 'devices/families/atf750c.dev').read_text()
         source_path.write_text(text)
-        manifest = dict(format='lincupl-device-catalog-set-2', catalogs=['archive'],
+        manifest = dict(format='fusecraft-device-catalog-set-2', catalogs=['archive'],
                         hardware=[dict(file='family.dev', devices=['v750c'])])
         manifest_path = root / 'manifest.json'
         manifest_path.write_text(json.dumps(manifest))
@@ -515,11 +515,11 @@ def main():
         archival = devcompile.compile_directory(root, hardware=False)
         assert catalog.entries(archival)[0]['image'] == expected['v750c']['image']
         # Existing version-1 manifests may carry informational metadata.
-        manifest_path.write_text(json.dumps(dict(format='lincupl-device-catalog-set-1',
+        manifest_path.write_text(json.dumps(dict(format='fusecraft-device-catalog-set-1',
             catalogs=['archive'], description='archival catalog')))
         assert devcompile.compile_directory(root) == archival
         source_path.write_text(text)
-        malformed = [dict(manifest, format='lincupl-device-catalog-set-1'),
+        malformed = [dict(manifest, format='fusecraft-device-catalog-set-1'),
                      {k: v for k, v in manifest.items() if k != 'hardware'}]
         for definitions in ([], None, {}, [None], [dict(file='family.dev', devices=[])],
                             [dict(file='family.dev', devices=[1])],

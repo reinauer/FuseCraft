@@ -535,7 +535,7 @@ static void pdif_classify(void)
         const symbol_t *s = &g.syms[i];
         if (s->type == 2 && s->pin < s_npins && strlen(s->name) < 9) {
             strcpy(s_pins[s->pin].name, s->name);
-            lincupl_strupr(s_pins[s->pin].name);
+            fusecraft_strupr(s_pins[s->pin].name);
         }
     }
     for (int i = 0; i < g.nsyms; i++) {
@@ -555,12 +555,12 @@ static void pdif_classify(void)
                 char digits[16];
                 memcpy(name, s->name, (size_t)len - 2);
                 snprintf(digits, sizeof(digits), "%d", number);
-                lincupl_strcpy_trunc(name + len - 2, sizeof(s_pins[0].name) - (size_t)(len - 2), digits);
+                fusecraft_strcpy_trunc(name + len - 2, sizeof(s_pins[0].name) - (size_t)(len - 2), digits);
             }
             len--;
             unique = pdif_name_is_unique(name, s->pin);
         } while (!unique && len > 2);
-        lincupl_strupr(name);
+        fusecraft_strupr(name);
     }
     for (int pin = 1; pin <= device_pin_numbers(0); pin++) {
         int len = (int)strlen(s_pins[pin].name);
@@ -815,7 +815,7 @@ static void pdif_picture(FILE *fp)
     stream_printf(fp, "   [Tj \"CT\"]\n");
     char device[40];
     snprintf(device, sizeof(device), "%s", (const char *)g.lib.dir_entry);
-    lincupl_strupr(device);
+    fusecraft_strupr(device);
     stream_printf(fp, "   {T \"%s\" %d %d}\n", device, (s_width >> 1) + (s_width & 1) + 0x82, s_base - 10);
     stream_printf(fp, "  }\n\n");
 }
@@ -888,7 +888,7 @@ void write_pdif(void)
     s_pins = alloc_zeroed((size_t)s_npins + 1, sizeof(pdif_pin_t), "Building PDIF file");
     pdif_classify();
     char *component = dup_string(g.args[5], "Building PDIF file");
-    lincupl_strupr(component);
+    fusecraft_strupr(component);
     stream_printf(fp, "{COMPONENT %s.SYM\n\n", component);
     pdif_environment(fp);
     pdif_symbol(fp, component);
@@ -1141,7 +1141,7 @@ static void edif_write_contents(void)
         } else if (strcmp(ext, "byp") == 0) {
             p->cell += 0x32;
         } else if (type == 2 || type == 9) {
-            lincupl_strcpy_trunc(p->name, sizeof(p->name), s->name);
+            fusecraft_strcpy_trunc(p->name, sizeof(p->name), s->name);
             snprintf(p->instance, sizeof(p->instance), "PIN%d", (int)s->pin);
             if (s->node_index < 0) {
                 p->cell = (s->flags & SYMF_INVERTED) != 0;

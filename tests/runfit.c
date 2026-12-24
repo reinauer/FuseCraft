@@ -29,7 +29,7 @@ int main(int argc, char **argv)
     char program[PATH_MAX];
     CHECK(runfit_find_fitter("fitter test", NULL, program, sizeof(program)) == 1);
     CHECK(runfit_find_in_path("fitter test", program, sizeof(program)) == 1);
-    const char *progs[] = {"no-such-lincupl-fitter", program, NULL};
+    const char *progs[] = {"no-such-fusecraft-fitter", program, NULL};
     char *args[] = {program, "child", "", "two words", "a\"b",
                     "path with spaces\\", "slash\\\"quote", (char *)directory, NULL};
     CHECK(runfit_spawn(progs, args, "support directory") == 127);

@@ -6,8 +6,8 @@
  * words at arbitrary byte offsets.  These helpers read and write them
  * independently of the host's byte order and alignment.
  */
-#ifndef LINCUPL_LE_H
-#define LINCUPL_LE_H
+#ifndef FUSECRAFT_LE_H
+#define FUSECRAFT_LE_H
 
 #include <stdint.h>
 
@@ -41,4 +41,4 @@ static inline void wr32(uint8_t *p, uint32_t v)
     p[3] = (uint8_t)(v >> 24);
 }
 
-#endif /* LINCUPL_LE_H */
+#endif /* FUSECRAFT_LE_H */

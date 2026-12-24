@@ -28,11 +28,11 @@ static int absolute_path(const char *path, char *out, size_t size)
 {
     char norm[PATH_MAX], cwd[PATH_MAX];
     if (!path || strlen(path) >= sizeof(norm)) return 0;
-    lincupl_normalize_slashes(path, norm, sizeof(norm));
+    fusecraft_normalize_slashes(path, norm, sizeof(norm));
     int absolute = norm[0] == '/' || (isalpha((unsigned char)norm[0]) && norm[1] == ':');
     if (absolute) return snprintf(out, size, "%s", norm) < (int)size;
     if (!getcwd(cwd, sizeof(cwd))) return 0;
-    lincupl_normalize_slashes(cwd, cwd, sizeof(cwd));
+    fusecraft_normalize_slashes(cwd, cwd, sizeof(cwd));
     return snprintf(out, size, "%s/%s", cwd, norm) < (int)size;
 }
 
@@ -112,23 +112,23 @@ int cupl_prepare_abel(const struct cupl_options *opt, char *input, size_t size, 
         if (fclose(out)) failed = 1;
         if (si && fclose(si)) failed = 1;
         if (failed) {
-            lincupl_discard_temp(temp, stderr);
-            if (si) lincupl_discard_temp(si_temp, stderr);
+            fusecraft_discard_temp(temp, stderr);
+            if (si) fusecraft_discard_temp(si_temp, stderr);
         } else {
-            if (lincupl_replace_file(temp, input)) {
+            if (fusecraft_replace_file(temp, input)) {
                 fprintf(stderr, "ABEL-HDL: cannot write %s.\n", input);
-                lincupl_discard_temp(temp, stderr);
+                fusecraft_discard_temp(temp, stderr);
                 failed = 1;
             }
-            if (si && lincupl_replace_file(si_temp, si_path)) {
+            if (si && fusecraft_replace_file(si_temp, si_path)) {
                 fprintf(stderr, "ABEL-HDL: cannot write %s.\n", si_path);
-                lincupl_discard_temp(si_temp, stderr);
+                fusecraft_discard_temp(si_temp, stderr);
                 failed = 1;
             }
         }
     } else if (out) {
         fclose(out);
-        lincupl_discard_temp(temp, stderr);
+        fusecraft_discard_temp(temp, stderr);
     }
     abel_design_free(&design);
     if (failed) {

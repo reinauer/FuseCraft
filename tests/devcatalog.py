@@ -179,18 +179,18 @@ def main():
         (destination / 'v750c.dev').write_text(text, encoding='utf-8')
         (destination / 'v750c__2.dev').write_text(edited, encoding='utf-8')
         manifest_path = destination / 'manifest.json'
-        manifest = dict(format='lincupl-device-catalog-1', entries=[
+        manifest = dict(format='fusecraft-device-catalog-1', entries=[
             dict(name='v750c', file='v750c.dev', flags=3),
             dict(name='v750c', file='v750c__2.dev', flags=1)])
         manifest_path.write_text(json.dumps(manifest))
         # This directory contains only descriptions and a manifest.
         assert devcompile.compile_directory(destination) == duplicates
         root_manifest = root / 'manifest.json'
-        root_manifest.write_text(json.dumps(dict(format='lincupl-device-catalog-set-1', catalogs=['catalog'])))
+        root_manifest.write_text(json.dumps(dict(format='fusecraft-device-catalog-set-1', catalogs=['catalog'])))
         first, = catalog.entries(devcompile.compile_directory(root))
         assert first['flags'] == 3 and first['image'] == item['image']
         for children in ([], None, {}, [1], ['..'], ['.'], ['absent']):
-            root_manifest.write_text(json.dumps(dict(format='lincupl-device-catalog-set-1', catalogs=children)))
+            root_manifest.write_text(json.dumps(dict(format='fusecraft-device-catalog-set-1', catalogs=children)))
             rejected(lambda: devcompile.compile_directory(root))
         results = catalog.compare_libraries(duplicates, duplicates)
         assert set(results) == {'v750c', 'v750c#2'}

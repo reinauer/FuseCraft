@@ -312,7 +312,7 @@ static pset *sf_sort(pcover A, set_compare_t compare)
         *pdest++ = p;
     }
     *pdest = NULL;
-    lincupl_sort_sets(A1, A->count, compare);
+    fusecraft_sort_sets(A1, A->count, compare);
     return A1;
 }
 

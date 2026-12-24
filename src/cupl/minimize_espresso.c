@@ -10,7 +10,7 @@
  *
  * Espresso keeps the description of the cube structure and several work
  * areas in global variables.  They are set up for every call and released
- * afterwards, and the library's symbols are renamed (lincupl_embed.h), so
+ * afterwards, and the library's symbols are renamed (fusecraft_embed.h), so
  * this file is the only place in the program that sees them.
  */
 #include <stdint.h>
@@ -22,7 +22,7 @@ static void release(void *block)
     free(block);
 }
 
-#include "../third_party/espresso/lincupl_embed.h"
+#include "../third_party/espresso/fusecraft_embed.h"
 #include "../third_party/espresso/espresso/espresso.h"
 #include "minimize_espresso.h"
 
@@ -195,7 +195,7 @@ static void minimize(void *arg)
     setdown_cube();
     sf_cleanup();
     sm_cleanup();
-    job->leaked = lincupl_esp_live_blocks();
+    job->leaked = fusecraft_esp_live_blocks();
 }
 
 int minimize_espresso_minimize(const minimize_espresso_problem_t *problem, uint32_t **result, int *result_count)
@@ -211,25 +211,25 @@ int minimize_espresso_minimize(const minimize_espresso_problem_t *problem, uint3
     job.input_of = calloc((size_t)problem->num_inputs + 1, sizeof(int));
     job.output_of = calloc((size_t)problem->num_outputs + 1, sizeof(int));
     if (job.input_of == NULL || job.output_of == NULL) {
-        status = LINCUPL_ESP_NO_MEMORY;
+        status = FUSECRAFT_ESP_NO_MEMORY;
     } else {
-        lincupl_esp_teardown();
-        lincupl_esp_set_tick(problem->tick);
-        status = lincupl_esp_run(minimize, &job);
-        lincupl_esp_set_tick(NULL);
-        if (status == LINCUPL_ESP_OK && job.leaked > g_leaked_blocks) {
+        fusecraft_esp_teardown();
+        fusecraft_esp_set_tick(problem->tick);
+        status = fusecraft_esp_run(minimize, &job);
+        fusecraft_esp_set_tick(NULL);
+        if (status == FUSECRAFT_ESP_OK && job.leaked > g_leaked_blocks) {
             g_leaked_blocks = job.leaked;
         }
-        lincupl_esp_teardown();
+        fusecraft_esp_teardown();
     }
     release(job.input_of);
     release(job.output_of);
-    if (status == LINCUPL_ESP_OK && job.out_of_memory) {
-        status = LINCUPL_ESP_NO_MEMORY;
+    if (status == FUSECRAFT_ESP_OK && job.out_of_memory) {
+        status = FUSECRAFT_ESP_NO_MEMORY;
     }
-    if (status != LINCUPL_ESP_OK) {
+    if (status != FUSECRAFT_ESP_OK) {
         release(job.result);
-        return status == LINCUPL_ESP_NO_MEMORY ? MINIMIZE_ESPRESSO_NO_MEMORY : MINIMIZE_ESPRESSO_FAILED;
+        return status == FUSECRAFT_ESP_NO_MEMORY ? MINIMIZE_ESPRESSO_NO_MEMORY : MINIMIZE_ESPRESSO_FAILED;
     }
     *result = job.result;
     *result_count = job.result_count;

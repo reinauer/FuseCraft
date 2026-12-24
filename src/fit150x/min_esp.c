@@ -181,7 +181,7 @@ static int esp_set_ord(pset a)
 
     for (i = ESP_LOOP(a); i > 0; i--) {
         if ((val = a[i]) != 0)
-            sum += lincupl_popcount32(val);
+            sum += fusecraft_popcount32(val);
     }
     return sum;
 }
@@ -495,13 +495,13 @@ static int esp_cdist01(pset a, pset b)
     if ((last = cube.inword) != -1) {
         x = a[last] & b[last];
         if ((x = ~(x | x >> 1) & cube.inmask) != 0) {
-            if ((dist = lincupl_popcount32(x)) > 1)
+            if ((dist = fusecraft_popcount32(x)) > 1)
                 return 2;
         }
         for (w = 1; w < last; w++) {
             x = a[w] & b[w];
             if ((x = ~(x | x >> 1) & ESP_DISJOINT) != 0) {
-                if (dist == 1 || (dist += lincupl_popcount32(x)) > 1)
+                if (dist == 1 || (dist += fusecraft_popcount32(x)) > 1)
                     return 2;
             }
         }
@@ -607,7 +607,7 @@ static pset *esp_sf_sort(pcover A, EspCompare compare)
         *pdest++ = p;
     }
     *pdest = NULL;
-    lincupl_sort_sets(A1, A->count, compare);
+    fusecraft_sort_sets(A1, A->count, compare);
     return A1;
 }
 
@@ -1285,9 +1285,9 @@ static pcover esp_compl_merge(pcube *T1, pcover L, pcover R, pcube cl, pcube cr,
 
     (void)esp_set_copy(cube.temp[0], cube.var_mask[var]);
     L1 = esp_sf_list(L);
-    lincupl_sort_sets(L1, L->count, esp_d1_order);
+    fusecraft_sort_sets(L1, L->count, esp_d1_order);
     R1 = esp_sf_list(R);
-    lincupl_sort_sets(R1, R->count, esp_d1_order);
+    fusecraft_sort_sets(R1, R->count, esp_d1_order);
 
     esp_compl_d1merge(L1, R1);
 

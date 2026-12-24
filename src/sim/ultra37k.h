@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_ULTRA37K_H
-#define LINCUPL_ULTRA37K_H
+#ifndef FUSECRAFT_ULTRA37K_H
+#define FUSECRAFT_ULTRA37K_H
 #include "sim_equations.h"
 int ultra37k_decode(sim_equations_t *e, const char *device, const char *header, const char *package_note,
                     const unsigned char *bits, unsigned count, unsigned pins);

@@ -101,7 +101,7 @@ def main():
     cupl = args.bin.resolve() / ('cupl' + suffix)
     csim = args.bin.resolve() / ('csim' + suffix)
     library = args.library.resolve()
-    with tempfile.TemporaryDirectory(prefix='lincupl net names ') as directory:
+    with tempfile.TemporaryDirectory(prefix='fusecraft net names ') as directory:
         root = Path(directory)
         source = root / 'net_names.vhd'
         source.write_text(SOURCE)

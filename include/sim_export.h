@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_SIM_EXPORT_H
-#define LINCUPL_SIM_EXPORT_H
+#ifndef FUSECRAFT_SIM_EXPORT_H
+#define FUSECRAFT_SIM_EXPORT_H
 #include <stdio.h>
 
 enum { SIM_EXPORT_LABELS = 1u << 2 };
@@ -77,7 +77,7 @@ int sim_hdl_project(const char *dest, const char *path, const char *library,
                     const sim_project_env_t *env, char *error, size_t size);
 /* The HDL and the pin constraints (NAME : PIN) of one design; target
  * receives the device mnemonic that cupl takes. */
-int sim_lincupl_hdl_sources(FILE *hdl, FILE *constraints, const char *path, const char *library,
+int sim_fusecraft_hdl_sources(FILE *hdl, FILE *constraints, const char *path, const char *library,
                             const char *device, unsigned flags, const char *pins, int vhdl,
                             char *target, size_t target_size, char *error, size_t size);
 

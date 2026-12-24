@@ -4,8 +4,8 @@
  * Deterministic transitions of a decoded JEDEC design. These operations
  * share simulator internals and must not run concurrently with csim.
  */
-#ifndef LINCUPL_SIM_SEQ_H
-#define LINCUPL_SIM_SEQ_H
+#ifndef FUSECRAFT_SIM_SEQ_H
+#define FUSECRAFT_SIM_SEQ_H
 
 #include "sim_truth.h"
 

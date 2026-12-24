@@ -67,7 +67,7 @@ static void usage(FILE *out)
 
 static uint8_t *read_file(const char *path, size_t *size)
 {
-    FILE *fp = lincupl_fopen_ci(path, "rb");
+    FILE *fp = fusecraft_fopen_ci(path, "rb");
     uint8_t *data = NULL;
     size_t n = 0, cap = 0;
     if (!fp) {
@@ -308,7 +308,7 @@ static int write_pof(const char *path, const char *part, const char *source, con
     len += 6;
     put16(data + len, pof_crc16(data, len));
     len += 2;
-    fp = lincupl_fopen_ci(path, "wb");
+    fp = fusecraft_fopen_ci(path, "wb");
     if (!fp) {
         j2s_error("%s: %s", path, strerror(errno));
         free(data);
@@ -391,7 +391,7 @@ static int to_jed(const options *o)
             fields[map.nfields++] = ufield;
         }
         if (info.protect) fields[map.nfields++] = gfield;
-        fp = strcmp(o->out, "-") ? lincupl_fopen_ci(o->out, "wb") : stdout;
+        fp = strcmp(o->out, "-") ? fusecraft_fopen_ci(o->out, "wb") : stdout;
         if (!fp) {
             j2s_error("%s: %s", o->out, strerror(errno));
             goto done;
@@ -431,7 +431,7 @@ static int trace(const options *o)
 
 static int to_svf(const options *o)
 {
-    FILE *fp = lincupl_fopen_ci(o->in, "rb");
+    FILE *fp = fusecraft_fopen_ci(o->in, "rb");
     jed_map_t map;
     char err[256];
     j2s_target t;
@@ -528,7 +528,7 @@ static int to_svf(const options *o)
     m = t.family->model_new(&t);
     p = jtag_player_new(m, out);
     {
-        FILE *ofp = strcmp(out, "-") ? lincupl_fopen_ci(out, "wb") : stdout;
+        FILE *ofp = strcmp(out, "-") ? fusecraft_fopen_ci(out, "wb") : stdout;
         svf_writer *sw = NULL;
         xsvf_writer *xw = NULL;
         jtag_tee tee;
@@ -546,7 +546,7 @@ static int to_svf(const options *o)
         else close_ok = fflush(ofp) == 0 && close_ok;
         if (!gen_ok || !close_ok) {
             if (gen_ok) j2s_error("%s: write error", out);
-            if (ofp != stdout) lincupl_discard_temp(out, stderr);
+            if (ofp != stdout) fusecraft_discard_temp(out, stderr);
             goto done;
         }
     }
@@ -604,7 +604,7 @@ int main(int argc, char **argv)
 {
     options o;
     int options_end = 0;
-    lincupl_init_file_mode();
+    fusecraft_init_file_mode();
     if (cli_version_option(argc, argv, "jed2svf")) return 0;
     memset(&o, 0, sizeof(o));
     o.mode = J2S_PROGRAM;

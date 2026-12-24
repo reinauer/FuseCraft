@@ -209,7 +209,7 @@ static char *build_path(const char *dir_prefix, const char *base_path, const cha
 /* raw_path (slashes normalised) with its extension replaced by ".dl" */
 static char *build_dl_filepath(const char *raw_path) {
     char norm[PATH_MAX];
-    lincupl_normalize_slashes(raw_path, norm, sizeof(norm));
+    fusecraft_normalize_slashes(raw_path, norm, sizeof(norm));
     const char *slash = strrchr(norm, '/');
     const char *base = (slash != NULL) ? (slash + 1) : norm;
     const char *dot = strrchr(base, '.');
@@ -311,7 +311,7 @@ static int open_and_check_lib(int16_t interface_ver, const char *path, dl_handle
     if (path == NULL || path[0] == '\0') {
         return DL_CANNOT_OPEN;
     }
-    lib->fp = lincupl_fopen_ci(path, "rb");
+    lib->fp = fusecraft_fopen_ci(path, "rb");
     if (lib->fp == NULL) {
         return DL_CANNOT_OPEN;
     }
@@ -406,7 +406,7 @@ static const uint8_t *list_section(unsigned index, unsigned min_size) {
 
 /* find device in directory (the name is lower-cased in place) */
 static int find_device_in_dir(char *dev_name, dl_handle_t *lib) {
-    lincupl_strlwr(dev_name);
+    fusecraft_strlwr(dev_name);
     uint8_t *entry = lib->dir_buf;
     for (int i = 0; i < DL_MAX_ENTRIES; i++, entry += DL_ENTRY_SIZE) {
         if ((entry[DL_ENTRY_FLAGS] & 1u) != 0 && strcmp(dev_name, (const char *)entry) == 0) {
@@ -478,13 +478,13 @@ static void init_target_lib(const char *target_name) {
     }
     g_target_path = build_dl_filepath(target_name);
     if (g_build_pass == 0) {
-        g_target_hdr_fp = lincupl_fopen_ci(g_target_path, "wb");
+        g_target_hdr_fp = fusecraft_fopen_ci(g_target_path, "wb");
         if (g_target_hdr_fp == NULL) {
             fatal_error(2, g_target_path);
         }
         fclose(g_target_hdr_fp);
     } else {
-        g_target_fp = lincupl_fopen_ci(g_target_path, "ab");
+        g_target_fp = fusecraft_fopen_ci(g_target_path, "ab");
         if (g_target_fp == NULL) {
             fatal_error(2, g_target_path);
         }
@@ -635,7 +635,7 @@ static void copy_all_devices(void) {
 static void flush_target_lib(void) {
     if (g_target_dev_cnt != 0 && g_target_dir != NULL) {
         if (g_build_pass == 0) {
-            g_target_hdr_fp = lincupl_fopen_ci(g_target_path, "ab");
+            g_target_hdr_fp = fusecraft_fopen_ci(g_target_path, "ab");
             if (g_target_hdr_fp == NULL) {
                 fatal_error(2, g_target_path);
             }
@@ -715,7 +715,7 @@ static void print_ext_device_row(const char *dev_name) {
         if (memchr(ext_ptr, '\0', sizeof(buf)) == NULL)
             fatal_error(6, g_lib_path);
         memcpy(buf, ext_ptr, sizeof(buf));
-        lincupl_strupr(buf);
+        fusecraft_strupr(buf);
         printf("%s ", buf);
         ext_ptr += g_list_lib.sections[4].rsize;
     }
@@ -918,7 +918,7 @@ static void open_scan_file(const char *path, int max_tok_len) {
         fatal_error(2, "");
     }
     push_scan_ctx();
-    g_scan_cur->fp = lincupl_fopen_ci(path, "r");
+    g_scan_cur->fp = fusecraft_fopen_ci(path, "r");
     if (g_scan_cur->fp == NULL) {
         fatal_error(2, path);
     }
@@ -1101,7 +1101,7 @@ static int scan_next_token(char *out_tok, size_t out_cap, char raw_mode) {
 }
 
 static int lookup_build_keyword(char *tok) {
-    lincupl_strlwr(tok);
+    fusecraft_strlwr(tok);
     for (int i = 0; k_build_keywords[i] != NULL; i++) {
         if (strcmp(tok, k_build_keywords[i]) == 0) {
             return i;
@@ -1285,7 +1285,7 @@ static void parse_cli(int argc, char **argv) {
             if ((g_flags & 0x04u) != 0) {
                 last_flag_idx++;
                 if (last_flag_idx < argc) {
-                    lincupl_resolve_ci_path(argv[last_flag_idx], g_lib_resolved, sizeof(g_lib_resolved));
+                    fusecraft_resolve_ci_path(argv[last_flag_idx], g_lib_resolved, sizeof(g_lib_resolved));
                     g_lib_path = g_lib_resolved;
                 }
             }
@@ -1295,7 +1295,7 @@ static void parse_cli(int argc, char **argv) {
                 while (slot < 16 && last_flag_idx < argc - 1) {
                     last_flag_idx++;
                     snprintf(g_dev_filter_buf[slot], sizeof(g_dev_filter_buf[slot]), "%s", argv[last_flag_idx]);
-                    lincupl_strlwr(g_dev_filter_buf[slot]);
+                    fusecraft_strlwr(g_dev_filter_buf[slot]);
                     g_dev_filter[slot] = g_dev_filter_buf[slot];
                     slot++;
                 }
@@ -1310,7 +1310,7 @@ static void parse_cli(int argc, char **argv) {
 
 /* the default device library when -u is not given; exits if there is none */
 static void resolve_default_lib(void) {
-    if (lincupl_find_default_dl(g_default_lib, sizeof(g_default_lib))) {
+    if (fusecraft_find_default_dl(g_default_lib, sizeof(g_default_lib))) {
         g_lib_path = g_default_lib;
     } else {
         const char *env = getenv("LIBCUPL");
@@ -1325,7 +1325,7 @@ static void resolve_default_lib(void) {
 }
 
 int main(int argc, char **argv) {
-    lincupl_init_file_mode();
+    fusecraft_init_file_mode();
     init_globals();
 
     if (cli_version_option(argc, argv, "cbld")) {

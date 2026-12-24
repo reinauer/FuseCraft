@@ -70,7 +70,7 @@ def generate(models):
             signature = binding(binary.sections(model, options), profile='common')
             devices.append(f'    {{"{name}", {model["fuses"]}, UINT64_C({signature}), '
                            f'{model["package"].pins}, {len(cells)}, feedback_cells_{index}}},')
-    out.append('const devdecode_feedback_device_t lincupl_feedback_decoders[] = {')
+    out.append('const devdecode_feedback_device_t fusecraft_feedback_decoders[] = {')
     out.extend(devices or ['    {0},'])
-    out.extend(['};', f'const size_t lincupl_feedback_decoder_count = {len(devices)};', ''])
+    out.extend(['};', f'const size_t fusecraft_feedback_decoder_count = {len(devices)};', ''])
     return '\n'.join(out).encode('ascii')

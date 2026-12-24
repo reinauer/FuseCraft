@@ -8,13 +8,13 @@ if(FUSECRAFT_ICARUS_PREFIX)
             message(FATAL_ERROR "Incomplete Icarus bundle: ${FUSECRAFT_ICARUS_PREFIX}/${_required}")
         endif()
     endforeach()
-    add_custom_target(lincupl_icarus ALL
+    add_custom_target(fusecraft_icarus ALL
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
-            "${FUSECRAFT_ICARUS_PREFIX}" "${LINCUPL_BUILD_SHARE_DIR}/iverilog"
+            "${FUSECRAFT_ICARUS_PREFIX}" "${FUSECRAFT_BUILD_SHARE_DIR}/iverilog"
         COMMENT "Staging Icarus with its corresponding sources and licenses"
         VERBATIM)
     if(TARGET fusecraft)
-        add_dependencies(fusecraft lincupl_icarus)
+        add_dependencies(fusecraft fusecraft_icarus)
     endif()
     install(DIRECTORY "${FUSECRAFT_ICARUS_PREFIX}/"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/iverilog"

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_SIM_EQUATIONS_INTERNAL_H
-#define LINCUPL_SIM_EQUATIONS_INTERNAL_H
+#ifndef FUSECRAFT_SIM_EQUATIONS_INTERNAL_H
+#define FUSECRAFT_SIM_EQUATIONS_INTERNAL_H
 #include "sim_equations.h"
 
 /* Products beyond this many in one sum are dropped and the equation is

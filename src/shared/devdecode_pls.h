@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_DEVDECODE_PLS_H
-#define LINCUPL_DEVDECODE_PLS_H
+#ifndef FUSECRAFT_DEVDECODE_PLS_H
+#define FUSECRAFT_DEVDECODE_PLS_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -50,7 +50,7 @@ typedef struct {
     const uint8_t *pin_kinds;
 } devdecode_pls_t;
 
-extern const devdecode_pls_t lincupl_pls_decoders[];
-extern const size_t lincupl_pls_decoder_count;
+extern const devdecode_pls_t fusecraft_pls_decoders[];
+extern const size_t fusecraft_pls_decoder_count;
 
 #endif

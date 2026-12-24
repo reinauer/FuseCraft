@@ -40,7 +40,7 @@
 #include <QVBoxLayout>
 #include <QXmlStreamReader>
 
-#ifdef LINCUPL_HAS_QTHELP
+#ifdef FUSECRAFT_HAS_QTHELP
 #include <QHelpContentWidget>
 #include <QHelpEngine>
 #include <QHelpIndexWidget>
@@ -65,7 +65,7 @@ QString helpFile(const QString &dir, const QString &suffix) {
 }
 
 bool isHelpDir(const QString &dir) {
-#ifdef LINCUPL_HAS_QTHELP
+#ifdef FUSECRAFT_HAS_QTHELP
     if (QFileInfo::exists(helpFile(dir, QStringLiteral("qch")))) {
         return true;
     }
@@ -74,7 +74,7 @@ bool isHelpDir(const QString &dir) {
            && QFileInfo::exists(QDir(dir).filePath(QStringLiteral("index.html")));
 }
 
-#ifdef LINCUPL_HAS_QTHELP
+#ifdef FUSECRAFT_HAS_QTHELP
 QString canonical(const QString &path) {
     const QString c = QFileInfo(path).canonicalFilePath();
     return c.isEmpty() ? QFileInfo(path).absoluteFilePath() : c;
@@ -107,14 +107,14 @@ QString helpDirectory() {
                    << app.filePath(QStringLiteral("../share/fusecraft/help"))
                    << app.filePath(QStringLiteral("../../share/fusecraft/help"));
     }
-#ifdef LINCUPL_DATADIR
-    candidates << QStringLiteral(LINCUPL_DATADIR "/help");
+#ifdef FUSECRAFT_DATADIR
+    candidates << QStringLiteral(FUSECRAFT_DATADIR "/help");
 #endif
     // Where LinCUPL 2.x installed the pages
     if (QCoreApplication::instance())
         candidates << QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("../share/lincupl/help"));
-#ifdef LINCUPL_LEGACY_DATADIR
-    candidates << QStringLiteral(LINCUPL_LEGACY_DATADIR "/help");
+#ifdef FUSECRAFT_LEGACY_DATADIR
+    candidates << QStringLiteral(FUSECRAFT_LEGACY_DATADIR "/help");
 #endif
     for (const QString &dir : candidates) {
         if (isHelpDir(dir)) {
@@ -317,7 +317,7 @@ HelpBrowser::HelpBrowser(QHelpEngine *engine, QWidget *parent)
 }
 
 QVariant HelpBrowser::loadResource(int type, const QUrl &name) {
-#ifdef LINCUPL_HAS_QTHELP
+#ifdef FUSECRAFT_HAS_QTHELP
     if (m_engine != nullptr && name.scheme() == QLatin1String("qthelp")) {
         const QByteArray data = m_engine->fileData(name);
         if (type == QTextDocument::HtmlResource || type == QTextDocument::StyleSheetResource) {
@@ -346,7 +346,7 @@ HelpWindow::HelpWindow(QWidget *parent)
     setObjectName(QStringLiteral("HelpWindow"));
     setWindowTitle(QStringLiteral("FuseCraft Help"));
     m_dir = Help::helpDirectory();
-#ifdef LINCUPL_HAS_QTHELP
+#ifdef FUSECRAFT_HAS_QTHELP
     if (!m_dir.isEmpty() && QFileInfo::exists(helpFile(m_dir, QStringLiteral("qch")))) {
         setupQtHelp();
     }
@@ -387,7 +387,7 @@ bool HelpWindow::usesQtHelp() const {
 }
 
 void HelpWindow::setupQtHelp() {
-#ifdef LINCUPL_HAS_QTHELP
+#ifdef FUSECRAFT_HAS_QTHELP
     const QString qch = helpFile(m_dir, QStringLiteral("qch"));
 
     // The engine writes to its collection (registration, search index), so
@@ -575,7 +575,7 @@ void HelpWindow::buildUi() {
     // Contents / Index / Search beside the page
     m_sideTabs = new QTabWidget(this);
     m_sideTabs->setDocumentMode(true);
-#ifdef LINCUPL_HAS_QTHELP
+#ifdef FUSECRAFT_HAS_QTHELP
     if (m_engine != nullptr) {
         QHelpContentWidget *contents = m_engine->contentWidget();
         m_sideTabs->addTab(contents, QStringLiteral("Contents"));
@@ -712,7 +712,7 @@ QUrl HelpWindow::pageUrl(const QString &page) const {
         path.truncate(hash);
     }
     QUrl url;
-#ifdef LINCUPL_HAS_QTHELP
+#ifdef FUSECRAFT_HAS_QTHELP
     if (m_engine != nullptr) {
         url.setScheme(QStringLiteral("qthelp"));
         url.setHost(m_namespace);
@@ -746,7 +746,7 @@ QUrl HelpWindow::currentUrl() const {
 }
 
 void HelpWindow::onLinkClicked(const QUrl &url) {
-    if (url.scheme() == QLatin1String("lincupl")) {
+    if (url.scheme() == QLatin1String("fusecraft")) {
         const QString name = url.path();
         const auto it = g_actions.constFind(name);
         if (it != g_actions.constEnd() && it.value()) {
@@ -784,7 +784,7 @@ void HelpWindow::chooseTopic(const QList<QUrl> &urls, const QStringList &titles)
 
 QList<QUrl> HelpWindow::topicsForKeyword(const QString &keyword) const {
     QList<QUrl> urls;
-#ifdef LINCUPL_HAS_QTHELP
+#ifdef FUSECRAFT_HAS_QTHELP
     if (m_engine != nullptr) {
         for (const QHelpLink &link : m_engine->documentsForKeyword(keyword)) {
             urls << link.url;
@@ -821,7 +821,7 @@ int HelpWindow::contentsEntryCount() {
 
 QList<QUrl> HelpWindow::contentsUrls() {
     QList<QUrl> urls;
-#ifdef LINCUPL_HAS_QTHELP
+#ifdef FUSECRAFT_HAS_QTHELP
     if (m_engine != nullptr) {
         QHelpContentModel *model = m_engine->contentModel();
         if (model->isCreatingContents()) {
@@ -852,7 +852,7 @@ QList<QUrl> HelpWindow::contentsUrls() {
 }
 
 int HelpWindow::indexEntryCount() {
-#ifdef LINCUPL_HAS_QTHELP
+#ifdef FUSECRAFT_HAS_QTHELP
     if (m_engine != nullptr) {
         QHelpIndexModel *model = m_engine->indexModel();
         if (model->isCreatingIndex()) {
@@ -868,7 +868,7 @@ int HelpWindow::indexEntryCount() {
 }
 
 int HelpWindow::searchBlocking(const QString &query, int timeoutMs) {
-#ifdef LINCUPL_HAS_QTHELP
+#ifdef FUSECRAFT_HAS_QTHELP
     if (m_engine != nullptr) {
         QHelpSearchEngine *search = m_engine->searchEngine();
         QElapsedTimer timer;

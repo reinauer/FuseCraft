@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_MAX5000_H
-#define LINCUPL_MAX5000_H
+#ifndef FUSECRAFT_MAX5000_H
+#define FUSECRAFT_MAX5000_H
 #include "jedread.h"
 #include "sim_equations.h"
 void max5_devices(FILE *out);

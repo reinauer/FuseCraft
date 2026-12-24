@@ -198,7 +198,7 @@ void phase_pool_free_all(phase_pool_t *pool)
 
 char *phase_dir_prefix(struct phase_rt *rt, const char *path)
 {
-    size_t len = lincupl_path_dir_len(path);
+    size_t len = fusecraft_path_dir_len(path);
     char *dir = phase_alloc(rt, len + 1, "initialization");
     memcpy(dir, path, len);
     dir[len] = '\0';
@@ -207,10 +207,10 @@ char *phase_dir_prefix(struct phase_rt *rt, const char *path)
 
 char *phase_file_name(struct phase_rt *rt, const char *dir, const char *source, const char *ext)
 {
-    source = lincupl_skip_dot_dir(source);
-    size_t len = lincupl_design_file_name(NULL, 0, dir, source, ext);
+    source = fusecraft_skip_dot_dir(source);
+    size_t len = fusecraft_design_file_name(NULL, 0, dir, source, ext);
     char *name = phase_alloc(rt, len + 1, "initialization");
-    lincupl_design_file_name(name, len + 1, dir, source, ext);
+    fusecraft_design_file_name(name, len + 1, dir, source, ext);
     return name;
 }
 
@@ -261,7 +261,7 @@ FILE *phase_track(struct phase_rt *rt, FILE *fp, const char *path, const char *m
 
 FILE *phase_open(struct phase_rt *rt, const char *path, const char *mode)
 {
-    return phase_track(rt, lincupl_fopen_ci(path, mode), path, mode);
+    return phase_track(rt, fusecraft_fopen_ci(path, mode), path, mode);
 }
 
 void phase_close(struct phase_rt *rt, FILE *fp)
@@ -345,9 +345,9 @@ void phase_remove(const char *path, int any_case)
     char name[PATH_MAX];
     if (any_case) {
         /* not found: name holds the normalized path, which unlink() reports */
-        (void)lincupl_resolve_ci_path(path, name, sizeof(name));
+        (void)fusecraft_resolve_ci_path(path, name, sizeof(name));
     } else {
-        lincupl_normalize_slashes(path, name, sizeof(name));
+        fusecraft_normalize_slashes(path, name, sizeof(name));
     }
     unlink(name);
 }

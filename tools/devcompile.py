@@ -237,9 +237,9 @@ def directory_entries(source, selected, depth=0, hardware=True, declared=None, d
     if not isinstance(manifest, dict):
         raise Error('unsupported catalog manifest')
     format_name = manifest.get('format')
-    if format_name in ('lincupl-device-catalog-set-1', 'lincupl-device-catalog-set-2',
-                       'lincupl-device-catalog-set-3', 'lincupl-device-catalog-set-4',
-                       'lincupl-device-catalog-set-5'):
+    if format_name in ('fusecraft-device-catalog-set-1', 'fusecraft-device-catalog-set-2',
+                       'fusecraft-device-catalog-set-3', 'fusecraft-device-catalog-set-4',
+                       'fusecraft-device-catalog-set-5'):
         complete = format_name.endswith('-5')
         expected_fields = {'format', 'catalogs', 'hardware'}
         if format_name.endswith('-3') or (format_name.endswith('-4') and 'interfaces' in manifest):
@@ -281,7 +281,7 @@ def directory_entries(source, selected, depth=0, hardware=True, declared=None, d
             if format_name.endswith(('-3', '-4')) and 'interfaces' in manifest:
                 entries = interface_entries(source, manifest['interfaces'], entries, selected, reserved)
         return entries
-    if manifest.get('format') != 'lincupl-device-catalog-1':
+    if manifest.get('format') != 'fusecraft-device-catalog-1':
         raise Error('unsupported catalog manifest')
     if not isinstance(manifest.get('entries'), list) or not manifest['entries']:
         raise Error('catalog manifest requires a nonempty entries list')

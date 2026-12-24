@@ -3,8 +3,8 @@
  *
  * Equivalence of two decoded fuse maps by matching their registers.
  */
-#ifndef LINCUPL_JEDEQUIV_H
-#define LINCUPL_JEDEQUIV_H
+#ifndef FUSECRAFT_JEDEQUIV_H
+#define FUSECRAFT_JEDEQUIV_H
 
 #include <stdio.h>
 

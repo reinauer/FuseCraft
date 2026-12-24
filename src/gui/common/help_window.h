@@ -4,7 +4,7 @@
 //
 // The pages come from doc/help and are found in share/fusecraft/help next to
 // the program (build tree or installation).  Built with Qt Help
-// (LINCUPL_HAS_QTHELP), the window reads them from fusecraft.qch through a
+// (FUSECRAFT_HAS_QTHELP), the window reads them from fusecraft.qch through a
 // QHelpEngine and offers contents, index and full-text search.  Without it
 // the window shows the plain HTML pages and takes the contents and index
 // from the help project fusecraft.qhp.
@@ -58,8 +58,8 @@ QString keywordAt(const QString &line, int column);
 // word has no topic, the F1 shortcut of the Help menu applies.
 void installContextHelp();
 
-// Links of the form lincupl:<name> in the pages ask the program to do
-// something, e.g. lincupl:error-messages opens the error message viewer.
+// Links of the form fusecraft:<name> in the pages ask the program to do
+// something, e.g. fusecraft:error-messages opens the error message viewer.
 // A program that offers such an action registers a handler for it.
 void setActionHandler(const QString &name, std::function<void()> handler);
 

@@ -53,7 +53,7 @@ static int32_t run_child(const char *prog, char **params) {
 }
 
 int main(int argc, char **argv) {
-    lincupl_init_file_mode();
+    fusecraft_init_file_mode();
     if (argc < 3) {
         return 1;
     }

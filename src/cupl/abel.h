@@ -9,8 +9,8 @@
  * bit; the writer combines them, resolves feedback and polarity for the
  * selected device and writes CUPL source for the compiler phases.
  */
-#ifndef LINCUPL_ABEL_H
-#define LINCUPL_ABEL_H
+#ifndef FUSECRAFT_ABEL_H
+#define FUSECRAFT_ABEL_H
 
 #include <stddef.h>
 #include <stdint.h>

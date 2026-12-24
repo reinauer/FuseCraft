@@ -58,7 +58,7 @@
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
-#ifdef LINCUPL_HAS_PRINTSUPPORT
+#ifdef FUSECRAFT_HAS_PRINTSUPPORT
 #include <QPrintDialog>
 #include <QPrinter>
 #endif
@@ -658,14 +658,14 @@ void WaveformWindow::setupMenusAndToolbar() {
 
     // 1. File menu
     QMenu *fileMenu = menuBar()->addMenu(QStringLiteral("&File"));
-    QAction *actNew = fileMenu->addAction(lincuplIcon(QStringLiteral("new")), QStringLiteral("&New..."), QKeySequence::New, this, &WaveformWindow::onFileNew);
+    QAction *actNew = fileMenu->addAction(fusecraftIcon(QStringLiteral("new")), QStringLiteral("&New..."), QKeySequence::New, this, &WaveformWindow::onFileNew);
     fileMenu->addAction(QStringLiteral("New &Window"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N), this, [this]() {
         newWindow(this);
     });
-    QAction *actOpen = fileMenu->addAction(lincuplIcon(QStringLiteral("open")), QStringLiteral("&Open..."), QKeySequence::Open, this, &WaveformWindow::onFileOpen);
+    QAction *actOpen = fileMenu->addAction(fusecraftIcon(QStringLiteral("open")), QStringLiteral("&Open..."), QKeySequence::Open, this, &WaveformWindow::onFileOpen);
     auto *importVcd = fileMenu->addAction(QStringLiteral("Import &VCD Recording..."), this, &WaveformWindow::onImportVcd);
     importVcd->setObjectName(QStringLiteral("ImportVcd"));
-    QAction *actSave = fileMenu->addAction(lincuplIcon(QStringLiteral("save")), QStringLiteral("&Save (.SI)"), QKeySequence::Save, this, &WaveformWindow::onFileSave);
+    QAction *actSave = fileMenu->addAction(fusecraftIcon(QStringLiteral("save")), QStringLiteral("&Save (.SI)"), QKeySequence::Save, this, &WaveformWindow::onFileSave);
     vectorActions_.append(actSave);
     vectorActions_.append(fileMenu->addAction(QStringLiteral("Save &As (.SI)..."), QKeySequence::SaveAs, this, &WaveformWindow::onFileSaveAs));
     fileMenu->addAction(QStringLiteral("Save A&ll"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_S), this, []() {
@@ -676,7 +676,7 @@ void WaveformWindow::setupMenusAndToolbar() {
     fileMenu->addSeparator();
     fileMenu->addAction(QStringLiteral("Export Waveform &PNG..."), this, &WaveformWindow::onExportPng);
     fileMenu->addAction(QStringLiteral("Export Waveform P&DF..."), this, &WaveformWindow::onExportPdf);
-    fileMenu->addAction(lincuplIcon(QStringLiteral("print")), QStringLiteral("&Print..."), QKeySequence::Print, this, &WaveformWindow::onPrint);
+    fileMenu->addAction(fusecraftIcon(QStringLiteral("print")), QStringLiteral("&Print..."), QKeySequence::Print, this, &WaveformWindow::onPrint);
     // Print and PDF export in colour, or in black and white when unchecked.
     actPrintColors_ = fileMenu->addAction(QStringLiteral("Print &Colors"));
     actPrintColors_->setCheckable(true);
@@ -698,16 +698,16 @@ void WaveformWindow::setupMenusAndToolbar() {
     actUndo_->setEnabled(false);
     actRedo_->setEnabled(false);
     editMenu->addSeparator();
-    editMenu->addAction(lincuplIcon(QStringLiteral("cut")), QStringLiteral("Cu&t Vectors"), QKeySequence::Cut, this, [this, deleteSelectedVectors]() {
+    editMenu->addAction(fusecraftIcon(QStringLiteral("cut")), QStringLiteral("Cu&t Vectors"), QKeySequence::Cut, this, [this, deleteSelectedVectors]() {
         copySelectedVectors();
         deleteSelectedVectors();
     });
-    editMenu->addAction(lincuplIcon(QStringLiteral("copy")), QStringLiteral("&Copy Vectors"), QKeySequence::Copy, this, &WaveformWindow::copySelectedVectors);
-    editMenu->addAction(lincuplIcon(QStringLiteral("paste")), QStringLiteral("&Paste Vectors"), QKeySequence::Paste, this, &WaveformWindow::pasteVectors);
+    editMenu->addAction(fusecraftIcon(QStringLiteral("copy")), QStringLiteral("&Copy Vectors"), QKeySequence::Copy, this, &WaveformWindow::copySelectedVectors);
+    editMenu->addAction(fusecraftIcon(QStringLiteral("paste")), QStringLiteral("&Paste Vectors"), QKeySequence::Paste, this, &WaveformWindow::pasteVectors);
     editMenu->addAction(QStringLiteral("Select &All"), QKeySequence::SelectAll, waveformEditor_, &WaveformEditorWidget::selectAll);
     vectorActions_.append(editMenu->actions());
     editMenu->addSeparator();
-    editMenu->addAction(lincuplIcon(QStringLiteral("find")), QStringLiteral("&Find..."), QKeySequence::Find, this, &WaveformWindow::onFind);
+    editMenu->addAction(fusecraftIcon(QStringLiteral("find")), QStringLiteral("&Find..."), QKeySequence::Find, this, &WaveformWindow::onFind);
     // The platform's Find Next / Find Previous keys, and F3 / Shift+F3 everywhere.
     auto withKey = [](QKeySequence::StandardKey standard, const QKeySequence &extra) {
         QList<QKeySequence> keys = QKeySequence::keyBindings(standard);
@@ -721,20 +721,20 @@ void WaveformWindow::setupMenusAndToolbar() {
 
     // 3. View menu (WinSim.cnt: Signal Definitions, Grid, Grid Size, Wide Signals, Colors + Zoom)
     QMenu *viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
-    QAction *actZoomIn = viewMenu->addAction(lincuplIcon(QStringLiteral("zoom-in")), QStringLiteral("Zoom &In"), QKeySequence::ZoomIn, this, [this] {
+    QAction *actZoomIn = viewMenu->addAction(fusecraftIcon(QStringLiteral("zoom-in")), QStringLiteral("Zoom &In"), QKeySequence::ZoomIn, this, [this] {
         if (timedWaveformsActive()) timedWaveform_->zoomIn(); else waveformEditor_->zoomIn();
     });
-    QAction *actZoomOut = viewMenu->addAction(lincuplIcon(QStringLiteral("zoom-out")), QStringLiteral("Zoom &Out"), QKeySequence::ZoomOut, this, [this] {
+    QAction *actZoomOut = viewMenu->addAction(fusecraftIcon(QStringLiteral("zoom-out")), QStringLiteral("Zoom &Out"), QKeySequence::ZoomOut, this, [this] {
         if (timedWaveformsActive()) timedWaveform_->zoomOut(); else waveformEditor_->zoomOut();
     });
-    QAction *actZoomFit = viewMenu->addAction(lincuplIcon(QStringLiteral("zoom-fit")), QStringLiteral("Zoom &Fit"), QKeySequence(Qt::CTRL | Qt::Key_0), this, [this] {
+    QAction *actZoomFit = viewMenu->addAction(fusecraftIcon(QStringLiteral("zoom-fit")), QStringLiteral("Zoom &Fit"), QKeySequence(Qt::CTRL | Qt::Key_0), this, [this] {
         if (timedWaveformsActive()) timedWaveform_->zoomFit(); else waveformEditor_->zoomFit();
     });
-    vectorActions_.append(viewMenu->addAction(lincuplIcon(QStringLiteral("rows-taller")), QStringLiteral("&Taller Rows"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Equal), this, [this]() {
+    vectorActions_.append(viewMenu->addAction(fusecraftIcon(QStringLiteral("rows-taller")), QStringLiteral("&Taller Rows"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Equal), this, [this]() {
         waveformEditor_->setRowHeight(waveformEditor_->rowHeight() + 4);
         settingsChanged();
     }));
-    vectorActions_.append(viewMenu->addAction(lincuplIcon(QStringLiteral("rows-shorter")), QStringLiteral("S&horter Rows"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Minus), this, [this]() {
+    vectorActions_.append(viewMenu->addAction(fusecraftIcon(QStringLiteral("rows-shorter")), QStringLiteral("S&horter Rows"), QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Minus), this, [this]() {
         waveformEditor_->setRowHeight(waveformEditor_->rowHeight() - 4);
         settingsChanged();
     }));
@@ -782,11 +782,11 @@ void WaveformWindow::setupMenusAndToolbar() {
 
     // 4. Signal menu (WinSim.cnt: Add/Delete/Rename Signal, Bus Members, Set Bus, Add/Insert/Delete Vector, Message)
     QMenu *sigMenu = menuBar()->addMenu(QStringLiteral("&Signal"));
-    QAction *actAddSig = sigMenu->addAction(lincuplIcon(QStringLiteral("add-signal")), QStringLiteral("&Add Signal / Bus..."), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), this, &WaveformWindow::onAddSignal);
+    QAction *actAddSig = sigMenu->addAction(fusecraftIcon(QStringLiteral("add-signal")), QStringLiteral("&Add Signal / Bus..."), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_S), this, &WaveformWindow::onAddSignal);
     sigMenu->addAction(QStringLiteral("&Rename Signal..."), this, [this]() {
         onRenameSignal(waveformEditor_->selectedSignalIndex());
     });
-    sigMenu->addAction(lincuplIcon(QStringLiteral("delete-signal")), QStringLiteral("&Delete Signal"), this, [this]() {
+    sigMenu->addAction(fusecraftIcon(QStringLiteral("delete-signal")), QStringLiteral("&Delete Signal"), this, [this]() {
         onDeleteSignal(waveformEditor_->selectedSignalIndex());
     });
     sigMenu->addAction(QStringLiteral("Move Signal &Up"), QKeySequence(Qt::ALT | Qt::Key_Up), this, [this]() {
@@ -818,7 +818,7 @@ void WaveformWindow::setupMenusAndToolbar() {
     });
 
     sigMenu->addSeparator();
-    QAction *actAddVec = sigMenu->addAction(lincuplIcon(QStringLiteral("add-vector")), QStringLiteral("Add &Vectors..."), QKeySequence(Qt::CTRL | Qt::Key_I), this, &WaveformWindow::onAddVectorsDialog);
+    QAction *actAddVec = sigMenu->addAction(fusecraftIcon(QStringLiteral("add-vector")), QStringLiteral("Add &Vectors..."), QKeySequence(Qt::CTRL | Qt::Key_I), this, &WaveformWindow::onAddVectorsDialog);
     sigMenu->addAction(QStringLiteral("D&uplicate Current Vector"), QKeySequence(Qt::CTRL | Qt::Key_D), this, [this]() {
         if (!doc_.vectors.isEmpty()) {
             pushUndoSnapshot(QStringLiteral("Duplicate Vector"));
@@ -827,7 +827,7 @@ void WaveformWindow::setupMenusAndToolbar() {
             refreshWindowTitle();
         }
     });
-    sigMenu->addAction(lincuplIcon(QStringLiteral("delete-vector")), QStringLiteral("De&lete Selected Vector(s)"), this, deleteSelectedVectors);
+    sigMenu->addAction(fusecraftIcon(QStringLiteral("delete-vector")), QStringLiteral("De&lete Selected Vector(s)"), this, deleteSelectedVectors);
     sigMenu->addAction(QStringLiteral("Edit Vector &Message / Comment..."), this, [this]() {
         if (!doc_.vectors.isEmpty()) onEditVectorAnnotation(waveformEditor_->cursorVector());
     });
@@ -857,13 +857,13 @@ void WaveformWindow::setupMenusAndToolbar() {
 
     // 5. Simulator menu (WinSim.cnt: Simulate F9, Compile & Simulate, Assign Simulator Results, Set Library)
     QMenu *simMenu = menuBar()->addMenu(QStringLiteral("S&imulator"));
-    actSimulate_ = simMenu->addAction(lincuplIcon(QStringLiteral("simulate")), QStringLiteral("&Simulate"), QKeySequence(Qt::Key_F9), this, [this]() {
+    actSimulate_ = simMenu->addAction(fusecraftIcon(QStringLiteral("simulate")), QStringLiteral("&Simulate"), QKeySequence(Qt::Key_F9), this, [this]() {
         runSimulation(false, true);
     });
-    actCompileSimulate_ = simMenu->addAction(lincuplIcon(QStringLiteral("compile-simulate")), QStringLiteral("&Compile && Simulate"), QKeySequence(Qt::SHIFT | Qt::Key_F9), this, [this]() {
+    actCompileSimulate_ = simMenu->addAction(fusecraftIcon(QStringLiteral("compile-simulate")), QStringLiteral("&Compile && Simulate"), QKeySequence(Qt::SHIFT | Qt::Key_F9), this, [this]() {
         runSimulation(true, true);
     });
-    actTimingSimulate_ = simMenu->addAction(lincuplIcon(QStringLiteral("simulate")), QStringLiteral("Run &Timing Simulation..."),
+    actTimingSimulate_ = simMenu->addAction(fusecraftIcon(QStringLiteral("simulate")), QStringLiteral("Run &Timing Simulation..."),
         QKeySequence(Qt::CTRL | Qt::Key_F9), this, &WaveformWindow::onRunTimingSimulation);
     actTimingSimulate_->setObjectName(QStringLiteral("RunTimingSimulation"));
     actCancelTiming_ = simMenu->addAction(QStringLiteral("Cancel Timing Simulation"), this, [this] {
@@ -937,7 +937,7 @@ void WaveformWindow::setupMenusAndToolbar() {
     // rebuildWindowList().
     winMenu->addSeparator();
     windowListEnd_ = winMenu->addSeparator();
-    QAction *actRetCupl = winMenu->addAction(lincuplIcon(QStringLiteral("app-fusecraft")), QStringLiteral("Open Design in &Editor"), this, &WaveformWindow::onOpenDesignInEditor);
+    QAction *actRetCupl = winMenu->addAction(fusecraftIcon(QStringLiteral("app-fusecraft")), QStringLiteral("Open Design in &Editor"), this, &WaveformWindow::onOpenDesignInEditor);
     actRetCupl->setObjectName(QStringLiteral("OpenDesignInEditor"));
     windowMenu_ = winMenu;
     connect(winMenu, &QMenu::aboutToShow, this, &WaveformWindow::rebuildWindowList);
@@ -994,8 +994,8 @@ void WaveformWindow::setupMenusAndToolbar() {
         QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_E), this, [this] { navigateMismatch(true); });
     actNextMismatch_ = viewMenu->addAction(QStringLiteral("Next Mismatch"),
         QKeySequence(Qt::CTRL | Qt::Key_E), this, [this] { navigateMismatch(false); });
-    actPreviousMismatch_->setIcon(lincuplIcon(QStringLiteral("previous")));
-    actNextMismatch_->setIcon(lincuplIcon(QStringLiteral("next")));
+    actPreviousMismatch_->setIcon(fusecraftIcon(QStringLiteral("previous")));
+    actNextMismatch_->setIcon(fusecraftIcon(QStringLiteral("next")));
     for (QAction *a : {actPreviousMismatch_, actNextMismatch_}) {
         waveformToolbar_->addAction(a);
         if (auto *button = qobject_cast<QToolButton *>(waveformToolbar_->widgetForAction(a)))
@@ -2136,7 +2136,7 @@ QImage WaveformWindow::currentWaveformImage(bool monochrome) {
 }
 
 void WaveformWindow::onPrint() {
-#ifdef LINCUPL_HAS_PRINTSUPPORT
+#ifdef FUSECRAFT_HAS_PRINTSUPPORT
     QPrinter printer(QPrinter::HighResolution);
     printer.setPageOrientation(QPageLayout::Landscape);
     QPrintDialog dlg(&printer, this);

@@ -236,7 +236,7 @@ static int parse_args(char **argv, int argc) {
         return 0;
     }
     snprintf(g_device_buf, sizeof(g_device_buf), "%s", words[0]);
-    lincupl_strlwr(g_device_buf);
+    fusecraft_strlwr(g_device_buf);
     g_device = g_device_buf;
     g_source = words[1];
     return 1;
@@ -281,7 +281,7 @@ static void append_str(char *dst, size_t cap, const char *src) {
 static int classify_ident(const char *s) {
     char buf[1024];
     snprintf(buf, sizeof(buf), "%s", s);
-    lincupl_strupr(buf);
+    fusecraft_strupr(buf);
     if (strcmp(buf, "PINNODE") == 0) return TOK_PINNODE;
     if (strcmp(buf, "NODE") == 0)    return TOK_NODE;
     if (strcmp(buf, "PIN") == 0)     return TOK_PIN;
@@ -412,12 +412,12 @@ static void copy_list_space(char *dst, size_t cap) {
 /* resolve library path from -u, LIBCUPL, FUSECRAFT_SHARE, or relative to binary */
 static void resolve_lib_file(void) {
     if (strcmp(g_lib_arg, "&") == 0) {
-        if (!lincupl_find_default_dl(g_lib_resolved, sizeof(g_lib_resolved))) {
+        if (!fusecraft_find_default_dl(g_lib_resolved, sizeof(g_lib_resolved))) {
             fatal_error(12, "", 0);
         }
         g_lib_arg = g_lib_resolved;
     } else {
-        lincupl_resolve_explicit_dl(g_lib_arg, g_lib_resolved, sizeof(g_lib_resolved));
+        fusecraft_resolve_explicit_dl(g_lib_arg, g_lib_resolved, sizeof(g_lib_resolved));
         g_lib_arg = g_lib_resolved;
     }
     if (access_check(g_lib_arg, R_OK) != 0) {
@@ -427,7 +427,7 @@ static void resolve_lib_file(void) {
 
 /* read device pin count and fitter type from .dl */
 static int read_device_library(const char *dev_name, const char *lib_path) {
-    FILE *fp = lincupl_fopen_ci(lib_path, "rb");
+    FILE *fp = fusecraft_fopen_ci(lib_path, "rb");
     if (fp == NULL) {
         fatal_error(1, g_lib_arg, 0);
     }
@@ -543,7 +543,7 @@ static int lookup_pin_by_name(const char *sig_name) {
 
 /* open log file */
 static void open_log_file(void) {
-    g_fp_log = lincupl_fopen_ci(g_log_arg, "w");
+    g_fp_log = fusecraft_fopen_ci(g_log_arg, "w");
     if (g_fp_log == NULL) {
         fatal_error(1, g_log_arg, 0);
     }
@@ -565,7 +565,7 @@ static void out_printf(const char *fmt, ...) {
 
 /* extract directory prefix (including trailing separator) or "" */
 static char *extract_dir(const char *path) {
-    size_t len = lincupl_path_dir_len(path);
+    size_t len = fusecraft_path_dir_len(path);
     if (len == 0) {
         return "";
     }
@@ -583,19 +583,19 @@ static char *make_filepath(const char *dir, const char *src, const char *ext) {
     if (src[0] == '.' && (src[1] == '/' || src[1] == '\\')) {
         src += 2;
     }
-    size_t len = lincupl_design_file_name(NULL, 0, dir, src, ext);
+    size_t len = fusecraft_design_file_name(NULL, 0, dir, src, ext);
     char *res = (char *)malloc(len + 1);
     if (res == NULL) {
         fatal_error(4, "initialization", 0);
     }
-    lincupl_design_file_name(res, len + 1, dir, src, ext);
+    fusecraft_design_file_name(res, len + 1, dir, src, ext);
     return res;
 }
 
 static char *resolve_existing_filepath(const char *dir, const char *src, const char *ext) {
     char *cand = make_filepath(dir, src, ext);
     char resolved[PATH_MAX];
-    if (lincupl_resolve_ci_path(cand, resolved, sizeof(resolved)) == 0) {
+    if (fusecraft_resolve_ci_path(cand, resolved, sizeof(resolved)) == 0) {
         free(cand);
         char *dup = (char *)malloc(strlen(resolved) + 1);
         if (dup == NULL) {
@@ -611,7 +611,7 @@ static char *resolve_existing_filepath(const char *dir, const char *src, const c
  * empty it when the backup is created.) */
 static int same_file(FILE *fp, const char *path) {
     char resolved[PATH_MAX];
-    if (lincupl_resolve_ci_path(path, resolved, sizeof(resolved)) == 0) {
+    if (fusecraft_resolve_ci_path(path, resolved, sizeof(resolved)) == 0) {
         path = resolved;
     }
 #ifdef _WIN32
@@ -654,7 +654,7 @@ static void create_backup(const char *dir, const char *src) {
         fatal_error(4, "file buffer allocation", 0);
     }
     char *pld_path = resolve_existing_filepath(dir, src, ".pld");
-    FILE *fp_pld = lincupl_fopen_ci(pld_path, "r");
+    FILE *fp_pld = fusecraft_fopen_ci(pld_path, "r");
     if (fp_pld == NULL) {
         fatal_error(1, pld_path, 0);
     }
@@ -663,7 +663,7 @@ static void create_backup(const char *dir, const char *src) {
         fclose(fp_pld);
         fatal_error(19, bak_path, 0);
     }
-    FILE *fp_bak = lincupl_fopen_ci(bak_path, "w");
+    FILE *fp_bak = fusecraft_fopen_ci(bak_path, "w");
     if (fp_bak == NULL) {
         fclose(fp_pld);
         fatal_error(1, bak_path, 0);
@@ -1110,7 +1110,7 @@ static void process_file(void) {
 }
 
 int main(int argc, char **argv) {
-    lincupl_init_file_mode();
+    fusecraft_init_file_mode();
     g_had_error = 0;
     if (cli_version_option(argc, argv, "backpin")) {
         return 0;
@@ -1149,7 +1149,7 @@ int main(int argc, char **argv) {
         }
         if (plc_dir[0] != '\0') free(plc_dir);
 
-        g_fp_plc = lincupl_fopen_ci(g_plc_path, "r");
+        g_fp_plc = fusecraft_fopen_ci(g_plc_path, "r");
         if (g_fp_plc == NULL) {
             fatal_error(1, g_plc_path, 0);
         }
@@ -1186,7 +1186,7 @@ int main(int argc, char **argv) {
     g_bak_path = make_backup_filepath(bak_dir, g_source);
     if (bak_dir[0] != '\0') free(bak_dir);
 
-    g_fp_bak = lincupl_fopen_ci(g_bak_path, "r");
+    g_fp_bak = fusecraft_fopen_ci(g_bak_path, "r");
     if (g_fp_bak == NULL) {
         fatal_error(1, g_bak_path, 0);
     }
@@ -1198,7 +1198,7 @@ int main(int argc, char **argv) {
     process_file();
     fclose(g_fp_bak);
 
-    g_fp_pld = lincupl_fopen_ci(g_pld_path, "w");
+    g_fp_pld = fusecraft_fopen_ci(g_pld_path, "w");
     if (g_fp_pld == NULL) {
         fatal_error(1, g_pld_path, 0);
     }

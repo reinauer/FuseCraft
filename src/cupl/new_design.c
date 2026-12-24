@@ -456,8 +456,8 @@ static int spec_number_pins(struct spec_file *s, const char *library)
         }
     }
     if (automatic[0] + automatic[1] == 0) return 0;
-    if (library ? !lincupl_resolve_explicit_dl(library, path, sizeof(path))
-                : !lincupl_find_default_dl(path, sizeof(path))) {
+    if (library ? !fusecraft_resolve_explicit_dl(library, path, sizeof(path))
+                : !fusecraft_find_default_dl(path, sizeof(path))) {
         fprintf(stderr, "cupl: no device library to number the pins marked * "
                         "(name one with -u)\n");
         return 1;

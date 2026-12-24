@@ -37,7 +37,7 @@ class CommandLineInstallTests(unittest.TestCase):
         self.installer = self.resources / "install-command-line-tools.sh"
 
     def set_channel(self, channel):
-        value = {} if channel is None else {"LinCUPLDistributionChannel": channel}
+        value = {} if channel is None else {"FuseCraftDistributionChannel": channel}
         (self.contents / "Info.plist").write_bytes(plistlib.dumps(value))
 
     def install(self, directory=None):

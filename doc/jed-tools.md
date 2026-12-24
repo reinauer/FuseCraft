@@ -3356,7 +3356,7 @@ flash layout of these devices but have not yet been tried on hardware.
 
 The instruction codes, the flash layout, the order of the words and the
 mapping between JEDEC fuses and flash bits follow the documentation of
-Project Bureau (`third_party/prjbureau/README.lincupl.md`).
+Project Bureau (`third_party/prjbureau/README.fusecraft.md`).
 
 ### XC9500XL and XC9500 files
 
@@ -3388,7 +3388,7 @@ protection of every function block after the verify; a read-protected
 device cannot be verified, so `--mode verify --protect` is refused.
 
 The instruction set, the registers and the programming times follow the
-documentation of Project Combine (`third_party/prjcombine/README.lincupl.md`).
+documentation of Project Combine (`third_party/prjcombine/README.fusecraft.md`).
 
 ### ispMACH 4000 files
 

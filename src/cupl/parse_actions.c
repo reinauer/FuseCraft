@@ -1268,14 +1268,14 @@ static void load_declare_defs(void)
         if (read_def_word(fp, word, sizeof(word)) == -1) {
             break;
         }
-        lincupl_strcpy_trunc(g_declare[g_declare_count].name, sizeof(g_declare[0].name), word);
+        fusecraft_strcpy_trunc(g_declare[g_declare_count].name, sizeof(g_declare[0].name), word);
         read_def_word(fp, word, sizeof(word));
         g_declare[g_declare_count].items = NULL;
         int result;
         do {
             read_def_word(fp, word, sizeof(word));
             declare_item_t *item = parse_alloc_tracked(sizeof(*item), "");
-            lincupl_strcpy_trunc(item->name, sizeof(item->name), word);
+            fusecraft_strcpy_trunc(item->name, sizeof(item->name), word);
             read_def_word(fp, word, sizeof(word));
             item->kind = (int)strtol(word, NULL, 10);
             if (item->kind == 3) {

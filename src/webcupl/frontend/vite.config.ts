@@ -10,8 +10,8 @@ if (!version) throw new Error('Missing FuseCraft project version in CMakeLists.t
 export default defineConfig(({ mode }) => ({
   base: './',
   define: {
-    __LINCUPL_VERSION__: JSON.stringify(version),
-    __LINCUPL_BROWSER__: mode === 'browser',
+    __FUSECRAFT_VERSION__: JSON.stringify(version),
+    __FUSECRAFT_BROWSER__: mode === 'browser',
   },
   build: { emptyOutDir: true, chunkSizeWarningLimit: 4500 },
 }));

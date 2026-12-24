@@ -128,7 +128,7 @@ def check_payload(root, version=None):
 
 def stage(build, root, version):
     """Install the build, then keep the command-line part of it."""
-    with tempfile.TemporaryDirectory(prefix="lincupl-cli-install-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="fusecraft-cli-install-") as temporary:
         installed = Path(temporary)
         run("cmake", "--install", build, "--prefix", installed)
         prefix = root / PREFIX
@@ -172,7 +172,7 @@ def build_package(args):
     signing = ["--force", "--sign", args.identity]
     if args.identity != "-":
         signing += ["--options", "runtime", "--timestamp"]
-    with tempfile.TemporaryDirectory(prefix="lincupl-cli-pkg-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="fusecraft-cli-pkg-") as temporary:
         work = Path(temporary)
         root = work / "root"
         stage(args.build, root, version)
@@ -206,7 +206,7 @@ def build_package(args):
 
 
 def verify_package(path):
-    with tempfile.TemporaryDirectory(prefix="lincupl-cli-verify-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="fusecraft-cli-verify-") as temporary:
         expanded = Path(temporary) / "expanded"
         run("pkgutil", "--expand-full", path, expanded)
         payload = expanded / "component.pkg/Payload"

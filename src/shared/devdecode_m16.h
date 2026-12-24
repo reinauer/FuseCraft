@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-2-Clause */
-#ifndef LINCUPL_DEVDECODE_M16_H
-#define LINCUPL_DEVDECODE_M16_H
+#ifndef FUSECRAFT_DEVDECODE_M16_H
+#define FUSECRAFT_DEVDECODE_M16_H
 
 #include "devdecode.h"
 
@@ -44,6 +44,6 @@ typedef struct {
     const devdecode_m16_fixed_t *fixed;
 } devdecode_m16_t;
 
-extern const devdecode_m16_t lincupl_m16_decoders[];
-extern const size_t lincupl_m16_decoder_count;
+extern const devdecode_m16_t fusecraft_m16_decoders[];
+extern const size_t fusecraft_m16_decoder_count;
 #endif

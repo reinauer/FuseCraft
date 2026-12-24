@@ -8,7 +8,7 @@ and LC4128 dies. The LC4256, LC4384 and LC4512 dies come from other
 inputs of the generator, which must agree with RE4k on the small dies.
 The JEDEC decoder of the simulator (`src/sim/jed4k.c`),
 `jedinspect` and `jededit` use the tables. Nothing reads RE4k at run time,
-and no file of RE4k is copied into lincupl.
+and no file of RE4k is copied into FuseCraft.
 
 ## Origin
 

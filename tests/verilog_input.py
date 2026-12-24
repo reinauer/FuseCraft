@@ -37,7 +37,7 @@ def main():
     cupl = args.bin.resolve() / ('cupl' + suffix)
     csim = args.bin.resolve() / ('csim' + suffix)
     library = args.library.resolve()
-    with tempfile.TemporaryDirectory(prefix='lincupl rtl ') as directory:
+    with tempfile.TemporaryDirectory(prefix='fusecraft rtl ') as directory:
         root = Path(directory)
 
         def compile_design(stem, device, source, pins, extra=(), error=None):

@@ -25,8 +25,8 @@
  * STX through ETX.  A map whose transmission checksum was 0000 (disabled)
  * keeps it when `keep_disabled` is set.
  */
-#ifndef LINCUPL_JEDWRITE_H
-#define LINCUPL_JEDWRITE_H
+#ifndef FUSECRAFT_JEDWRITE_H
+#define FUSECRAFT_JEDWRITE_H
 
 #include "jedread.h"
 
@@ -57,4 +57,4 @@ int jed_field_is(const char *field, const char *id);
 }
 #endif
 
-#endif /* LINCUPL_JEDWRITE_H */
+#endif /* FUSECRAFT_JEDWRITE_H */

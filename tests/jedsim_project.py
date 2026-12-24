@@ -4,7 +4,7 @@
 ATF150x maps become CUPL projects, fitted by the integrated fitter and
 proved equal to the original by validate.py (jedsim --validate), device
 options included. XC9500 maps become Xilinx ISE projects; their fit
-needs ISE (LinCUPL-private tests/jedsim/ise_roundtrip.py), so here only
+needs ISE (a separate round trip with ISE checks it), so here only
 the sources and the refusal of validate.py without ISE are checked.
 A CoolRunner-II map, which is decoded only, is refused.
 """

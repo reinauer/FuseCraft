@@ -3,7 +3,7 @@
 """An ORDER range with equal ends ("y2..2") names one signal.
 
 The original csim counted from first + 1 through the whole int range there
-and hung; lincupl treats the range as its first name alone.
+and hung; FuseCraft treats the range as its first name alone.
 """
 import os
 from pathlib import Path

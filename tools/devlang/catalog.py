@@ -183,9 +183,9 @@ def pack_library(items):
     require(0 < len(items) <= binary.DIRECTORY_COUNT, 'expected 1..1000 device entries')
     result = bytearray(binary.DATA_START)
     struct.pack_into('<HH', result, 0, 0xd431, 0x28)
-    result[4:21] = binary.text_field('LinCUPL', 17)
+    result[4:21] = binary.text_field('FuseCraft', 17)
     result[21:38] = binary.text_field('v1.0', 17)
-    result[38:199] = binary.text_field('LinCUPL device descriptions', 161)
+    result[38:199] = binary.text_field('FuseCraft device descriptions', 161)
     for index, item in enumerate(items):
         name, data = item['name'], item['image']
         p = binary.HEADER_SIZE + index * binary.ENTRY_SIZE

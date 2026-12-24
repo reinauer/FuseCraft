@@ -92,7 +92,7 @@ static void search(Search *s, const uint64_t *unc, int depth)
     for (int k = 0; k < nc; k++) {
         int p = s->by_mt[pick][k], g = 0;
         for (int w = 0; w < s->words; w++)
-            g += lincupl_popcount64(s->cov[(size_t)p * s->words + w] & unc[w]);
+            g += fusecraft_popcount64(s->cov[(size_t)p * s->words + w] & unc[w]);
         /* insertion by gain, the earlier prime first among equals */
         int j = k;
         while (j > 0 && gain[j - 1] < g) {

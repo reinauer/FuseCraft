@@ -987,13 +987,13 @@ static int derived_path(const char *source, const char *suffix, char *out, size_
 {
     char norm[PATH_MAX], cwd[PATH_MAX];
     if (strlen(source) >= sizeof(norm)) return 0;
-    lincupl_normalize_slashes(source, norm, sizeof(norm));
+    fusecraft_normalize_slashes(source, norm, sizeof(norm));
     int absolute = norm[0] == '/' || (isalpha((unsigned char)norm[0]) && norm[1] == ':');
     if (absolute) {
         if (snprintf(out, size, "%s", norm) >= (int)size) return 0;
     } else {
         if (!getcwd(cwd, sizeof(cwd))) return 0;
-        lincupl_normalize_slashes(cwd, cwd, sizeof(cwd));
+        fusecraft_normalize_slashes(cwd, cwd, sizeof(cwd));
         if (snprintf(out, size, "%s/%s", cwd, norm) >= (int)size) return 0;
     }
     char *slash = strrchr(out, '/'), *dot = strrchr(out, '.');

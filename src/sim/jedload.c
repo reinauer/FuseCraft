@@ -408,26 +408,26 @@ static unsigned fuse_bits(uint32_t first, int count)
 
 static const devdecode_pal_v_t *pal_v_named(const char *name)
 {
-    for (size_t i = 0; i < lincupl_pal_v_decoder_count; i++)
-        if (!strcasecmp(name, lincupl_pal_v_decoders[i].name))
-            return &lincupl_pal_v_decoders[i];
+    for (size_t i = 0; i < fusecraft_pal_v_decoder_count; i++)
+        if (!strcasecmp(name, fusecraft_pal_v_decoders[i].name))
+            return &fusecraft_pal_v_decoders[i];
     return NULL;
 }
 
 /* The generated gated-latch model of the named interface. */
 static const devdecode_latch_t *latch_named(const char *name)
 {
-    for (size_t i = 0; i < lincupl_latch_decoder_count; i++)
-        if (!strcasecmp(name, lincupl_latch_decoders[i].name))
-            return &lincupl_latch_decoders[i];
+    for (size_t i = 0; i < fusecraft_latch_decoder_count; i++)
+        if (!strcasecmp(name, fusecraft_latch_decoders[i].name))
+            return &fusecraft_latch_decoders[i];
     return NULL;
 }
 
 static const devdecode_m16_t *m16_named(const char *name)
 {
-    for (size_t i = 0; i < lincupl_m16_decoder_count; i++)
-        if (!strcasecmp(name, lincupl_m16_decoders[i].name))
-            return &lincupl_m16_decoders[i];
+    for (size_t i = 0; i < fusecraft_m16_decoder_count; i++)
+        if (!strcasecmp(name, fusecraft_m16_decoders[i].name))
+            return &fusecraft_m16_decoders[i];
     return NULL;
 }
 
@@ -535,10 +535,10 @@ static void admit_v5000_model(void)
             dev_section_count(DEV_SEC_NODES), dev_section(SEC_CONNECTIONS),
             dev_section_count(SEC_CONNECTIONS), DEVDECODE_BINDING_COMMON);
     int named = 0;
-    for (size_t i = 0; i < lincupl_v5000_decoder_count; i++)
-        if (!strcasecmp(lincupl_v5000_decoders[i].name, g_device_name)) named = 1;
-    for (size_t i = 0; i < lincupl_v5000_decoder_count; i++) {
-        const devdecode_v5000_t *d = &lincupl_v5000_decoders[i];
+    for (size_t i = 0; i < fusecraft_v5000_decoder_count; i++)
+        if (!strcasecmp(fusecraft_v5000_decoders[i].name, g_device_name)) named = 1;
+    for (size_t i = 0; i < fusecraft_v5000_decoder_count; i++) {
+        const devdecode_v5000_t *d = &fusecraft_v5000_decoders[i];
         if (named && strcasecmp(d->name, g_device_name)) continue;
         if (d->fuses == g_jed.nfuses &&
             d->pins == dev_header()[HDR_PINS] &&
@@ -886,16 +886,16 @@ static void prepare_plc(void)
 static int atf_family(void)
 {
     uint32_t count = rd32(dev_header() + HDR_FUSES);
-    for (size_t i = 0; i < lincupl_decoder_count; i++)
-        if (lincupl_decoders[i].fuses == count)
-            return lincupl_decoders[i].family;
+    for (size_t i = 0; i < fusecraft_decoder_count; i++)
+        if (fusecraft_decoders[i].fuses == count)
+            return fusecraft_decoders[i].family;
     return 0;
 }
 
 static int atf_option_fuse(uint32_t count, uint32_t first)
 {
-    for (size_t i = 0; i < lincupl_decoder_count; i++) {
-        const devdecode_device_t *d = &lincupl_decoders[i];
+    for (size_t i = 0; i < fusecraft_decoder_count; i++) {
+        const devdecode_device_t *d = &fusecraft_decoders[i];
         if (d->fuses == count &&
             ((d->power_down.bits && first == d->power_down.first) ||
              (d->keeper.bits && first == d->keeper.first)))
@@ -913,10 +913,10 @@ static void admit_atf_model(void)
             dev_section_count(DEV_SEC_NODES), dev_section(SEC_CONNECTIONS),
             dev_section_count(SEC_CONNECTIONS));
     int named = 0;
-    for (size_t i = 0; i < lincupl_decoder_count; i++)
-        if (!strcasecmp(lincupl_decoders[i].name, g_device_name)) named = 1;
-    for (size_t i = 0; i < lincupl_decoder_count; i++) {
-        const devdecode_device_t *d = &lincupl_decoders[i];
+    for (size_t i = 0; i < fusecraft_decoder_count; i++)
+        if (!strcasecmp(fusecraft_decoders[i].name, g_device_name)) named = 1;
+    for (size_t i = 0; i < fusecraft_decoder_count; i++) {
+        const devdecode_device_t *d = &fusecraft_decoders[i];
         if (d->family != family) continue;
         if (named && strcasecmp(d->name, g_device_name)) continue;
         if (d->power_down.first != UINT32_MAX &&
@@ -936,8 +936,8 @@ static void admit_feedback_model(void)
 {
     uint32_t count = rd32(dev_header() + HDR_FUSES);
     int family = 0, named = 0;
-    for (size_t i = 0; i < lincupl_feedback_decoder_count; i++) {
-        const devdecode_feedback_device_t *d = &lincupl_feedback_decoders[i];
+    for (size_t i = 0; i < fusecraft_feedback_decoder_count; i++) {
+        const devdecode_feedback_device_t *d = &fusecraft_feedback_decoders[i];
         if (d->fuses == count) family = 1;
         if (!strcasecmp(d->name, g_device_name)) named = 1;
     }
@@ -947,8 +947,8 @@ static void admit_feedback_model(void)
             dev_section(DEV_SEC_NODES), dev_section_count(DEV_SEC_NODES),
             dev_section(SEC_CONNECTIONS), dev_section_count(SEC_CONNECTIONS),
             DEVDECODE_BINDING_COMMON);
-    for (size_t i = 0; i < lincupl_feedback_decoder_count; i++) {
-        const devdecode_feedback_device_t *d = &lincupl_feedback_decoders[i];
+    for (size_t i = 0; i < fusecraft_feedback_decoder_count; i++) {
+        const devdecode_feedback_device_t *d = &fusecraft_feedback_decoders[i];
         if (named && strcasecmp(d->name, g_device_name)) continue;
         if (d->fuses == count && d->pins == dev_header()[HDR_PINS] &&
             d->binding == binding) {
@@ -967,16 +967,16 @@ static int model_choice(devdecode_select_t selector)
 
 static const devdecode_generic_t *generic_named(const char *name)
 {
-    for (size_t i = 0; i < lincupl_generic_decoder_count; i++)
-        if (!strcasecmp(lincupl_generic_decoders[i].name, name))
-            return &lincupl_generic_decoders[i];
+    for (size_t i = 0; i < fusecraft_generic_decoder_count; i++)
+        if (!strcasecmp(fusecraft_generic_decoders[i].name, name))
+            return &fusecraft_generic_decoders[i];
     return NULL;
 }
 
 static const devdecode_power_t *generic_power(uint32_t fuses, unsigned pins)
 {
-    for (size_t i = 0; i < lincupl_generic_decoder_count; i++) {
-        const devdecode_generic_t *d = &lincupl_generic_decoders[i];
+    for (size_t i = 0; i < fusecraft_generic_decoder_count; i++) {
+        const devdecode_generic_t *d = &fusecraft_generic_decoders[i];
         if (d->fuses == fuses && d->pins == pins && d->power.option.first != UINT32_MAX)
             return &d->power;
     }
@@ -996,9 +996,9 @@ static int family_fuses_match(size_t index, uint32_t fuses, int map)
 
 static const devdecode_v8_t *v8_named(const char *name)
 {
-    for (size_t i = 0; i < lincupl_v8_decoder_count; i++)
-        if (!strcasecmp(lincupl_v8_decoders[i].name, name))
-            return &lincupl_v8_decoders[i];
+    for (size_t i = 0; i < fusecraft_v8_decoder_count; i++)
+        if (!strcasecmp(fusecraft_v8_decoders[i].name, name))
+            return &fusecraft_v8_decoders[i];
     return NULL;
 }
 
@@ -1124,8 +1124,8 @@ static void admit_v8_model(void)
 {
     unsigned fuses = rd32(dev_header() + HDR_FUSES);
     int known = 0;
-    for (size_t i = 0; i < lincupl_v8_decoder_count; i++)
-        if (lincupl_v8_decoders[i].fuses == fuses) known = 1;
+    for (size_t i = 0; i < fusecraft_v8_decoder_count; i++)
+        if (fusecraft_v8_decoders[i].fuses == fuses) known = 1;
     if (!known && !g_jed.v8) return;
     const devdecode_v8_t *named = v8_named(g_device_name);
     uint8_t *pins = alloc_tracked(dev_section_count(DEV_SEC_PINS) * DEV_PIN_REC_SIZE,
@@ -1148,8 +1148,8 @@ static void admit_v8_model(void)
                 wr16(group, (uint16_t)(rd16(group) - 1));
             }
     }
-    for (size_t i = 0; i < lincupl_v8_decoder_count; i++) {
-        const devdecode_v8_t *d = &lincupl_v8_decoders[i];
+    for (size_t i = 0; i < fusecraft_v8_decoder_count; i++) {
+        const devdecode_v8_t *d = &fusecraft_v8_decoders[i];
         if ((named && named != d) || d->fuses != fuses || d->pins != dev_header()[HDR_PINS] ||
             (d->power.option.first != UINT32_MAX && !model_choice(d->power.option)))
             continue;
@@ -1218,10 +1218,10 @@ static void admit_pal_controls(void)
             dev_section_count(DEV_SEC_NODES), dev_section(SEC_CONNECTIONS),
             dev_section_count(SEC_CONNECTIONS), DEVDECODE_BINDING_COMMON);
     int named = 0;
-    for (size_t i = 0; i < lincupl_pal_control_count; i++)
-        if (!strcasecmp(lincupl_pal_controls[i].name, g_device_name)) named = 1;
-    for (size_t i = 0; i < lincupl_pal_control_count; i++) {
-        const devdecode_pal_controls_t *d = &lincupl_pal_controls[i];
+    for (size_t i = 0; i < fusecraft_pal_control_count; i++)
+        if (!strcasecmp(fusecraft_pal_controls[i].name, g_device_name)) named = 1;
+    for (size_t i = 0; i < fusecraft_pal_control_count; i++) {
+        const devdecode_pal_controls_t *d = &fusecraft_pal_controls[i];
         if (d->family != family || (named && strcasecmp(d->name, g_device_name))) continue;
         if (d->fuses == rd32(dev_header() + HDR_FUSES) && d->pins == dev_header()[HDR_PINS] &&
             d->binding == binding) {
@@ -1239,8 +1239,8 @@ static void admit_pal_sequence(void)
             dev_section_count(DEV_SEC_PINS), dev_section(DEV_SEC_NODES),
             dev_section_count(DEV_SEC_NODES), dev_section(SEC_CONNECTIONS),
             dev_section_count(SEC_CONNECTIONS), DEVDECODE_BINDING_COMMON);
-    for (size_t i = 0; i < lincupl_pal_sequence_count; i++) {
-        const devdecode_pal_sequence_t *d = &lincupl_pal_sequences[i];
+    for (size_t i = 0; i < fusecraft_pal_sequence_count; i++) {
+        const devdecode_pal_sequence_t *d = &fusecraft_pal_sequences[i];
         if (!strcasecmp(d->name, g_device_name) && d->binding == binding &&
             d->fuses == rd32(dev_header() + HDR_FUSES) && d->pins == dev_header()[HDR_PINS]) {
             g_jed.pal_sequence = d;
@@ -1310,8 +1310,8 @@ static void admit_pal_async(void)
     uint64_t binding = devdecode_binding_profile(header, pins, count,
             dev_section(DEV_SEC_NODES), dev_section_count(DEV_SEC_NODES),
             dev_section(SEC_CONNECTIONS), dev_section_count(SEC_CONNECTIONS), DEVDECODE_BINDING_COMMON);
-    for (size_t i = 0; i < lincupl_pal_async_count; i++) {
-        const devdecode_pal_async_t *d = &lincupl_pal_async[i];
+    for (size_t i = 0; i < fusecraft_pal_async_count; i++) {
+        const devdecode_pal_async_t *d = &fusecraft_pal_async[i];
         if (!strcasecmp(d->name, g_device_name) && d->binding == binding &&
             d->fuses == rd32(dev_header() + HDR_FUSES) && d->pins == dev_header()[HDR_PINS]) {
             g_jed.pal_async = d;
@@ -1368,15 +1368,15 @@ static void admit_plc_model(void)
     unsigned fuses = rd32(dev_header() + HDR_FUSES), nnodes = dev_section_count(DEV_SEC_NODES);
     const devdecode_plc_t *named = NULL;
     int known = 0;
-    for (size_t i = 0; i < lincupl_plc_decoder_count; i++) {
-        const devdecode_plc_t *d = &lincupl_plc_decoders[i];
+    for (size_t i = 0; i < fusecraft_plc_decoder_count; i++) {
+        const devdecode_plc_t *d = &fusecraft_plc_decoders[i];
         if (!strcasecmp(d->name, g_device_name)) named = d;
         if (d->fuses == fuses) known = 1;
     }
     if (!known && !named) return;
     uint8_t *nodes = alloc_tracked(nnodes * DEV_NODE_REC_SIZE, "PLC interface admission");
-    for (size_t i = 0; i < lincupl_plc_decoder_count; i++) {
-        const devdecode_plc_t *d = &lincupl_plc_decoders[i];
+    for (size_t i = 0; i < fusecraft_plc_decoder_count; i++) {
+        const devdecode_plc_t *d = &fusecraft_plc_decoders[i];
         if ((named && named != d) || d->fuses != fuses || d->pins != dev_header()[HDR_PINS]) continue;
         uint8_t header[152];
         memcpy(header, dev_header(), sizeof(header));
@@ -1416,8 +1416,8 @@ static void admit_plc_model(void)
 static const devdecode_xv_t *xv_candidate(const char *name)
 {
     const devdecode_xv_t *shape = NULL;
-    for (size_t i = 0; i < lincupl_xv_decoder_count; i++) {
-        const devdecode_xv_t *d = &lincupl_xv_decoders[i];
+    for (size_t i = 0; i < fusecraft_xv_decoder_count; i++) {
+        const devdecode_xv_t *d = &fusecraft_xv_decoders[i];
         if (!strcasecmp(d->name, name)) return d;
         if (d->fuses == rd32(dev_header() + HDR_FUSES) && d->pins == dev_header()[HDR_PINS] &&
             model_choice(d->routing)) shape = d;
@@ -1441,8 +1441,8 @@ static void admit_xv_model(void)
 static const devdecode_plane_t *plane_candidate(const char *name)
 {
     const devdecode_plane_t *shape = NULL;
-    for (size_t i = 0; i < lincupl_plane_decoder_count; i++) {
-        const devdecode_plane_t *d = &lincupl_plane_decoders[i];
+    for (size_t i = 0; i < fusecraft_plane_decoder_count; i++) {
+        const devdecode_plane_t *d = &fusecraft_plane_decoders[i];
         if (!strcasecmp(d->name, name)) return d;
         if (d->fuses == rd32(dev_header() + HDR_FUSES) && d->pins == dev_header()[HDR_PINS] &&
             dev_header()[HDR_TYPE] == d->family) shape = d;
@@ -1466,8 +1466,8 @@ static void admit_plane_model(void)
             if (j != 36 && n[j]) empty = 0;
         if (empty) memset(n, 0, 4);
     }
-    for (size_t i = 0; i < lincupl_plane_decoder_count; i++) {
-        const devdecode_plane_t *d = &lincupl_plane_decoders[i];
+    for (size_t i = 0; i < fusecraft_plane_decoder_count; i++) {
+        const devdecode_plane_t *d = &fusecraft_plane_decoders[i];
         if (!strcasecmp(g_jed.plane->name, g_device_name) && d != g_jed.plane) continue;
         if (d->fuses != rd32(dev_header() + HDR_FUSES) || d->pins != dev_header()[HDR_PINS]) continue;
         memcpy(pins, dev_section(DEV_SEC_PINS), (size_t)npins * DEV_PIN_REC_SIZE);
@@ -1531,8 +1531,8 @@ static void prepare_plane_rows(void)
 static const devdecode_ecl_t *ecl_candidate(const char *name)
 {
     const devdecode_ecl_t *shape = NULL;
-    for (size_t i = 0; i < lincupl_ecl_decoder_count; i++) {
-        const devdecode_ecl_t *d = &lincupl_ecl_decoders[i];
+    for (size_t i = 0; i < fusecraft_ecl_decoder_count; i++) {
+        const devdecode_ecl_t *d = &fusecraft_ecl_decoders[i];
         if (!strcasecmp(d->name, name)) return d;
         if (d->fuses == rd32(dev_header() + HDR_FUSES) && d->pins == dev_header()[HDR_PINS]) shape = d;
     }
@@ -1556,8 +1556,8 @@ static void admit_ecl_model(void)
             if ((n[NODE_TYPE] == NT_ARRAY) == (int)arrays)
                 memcpy(nodes + count++ * DEV_NODE_REC_SIZE, n, DEV_NODE_REC_SIZE);
         }
-    for (size_t i = 0; i < lincupl_ecl_decoder_count; i++) {
-        const devdecode_ecl_t *d = &lincupl_ecl_decoders[i];
+    for (size_t i = 0; i < fusecraft_ecl_decoder_count; i++) {
+        const devdecode_ecl_t *d = &fusecraft_ecl_decoders[i];
         if (!strcasecmp(g_jed.ecl->name, g_device_name) && d != g_jed.ecl) continue;
         if (d->fuses != rd32(dev_header() + HDR_FUSES) || d->pins != dev_header()[HDR_PINS]) continue;
         memcpy(pins, dev_section(DEV_SEC_PINS), (size_t)npins * DEV_PIN_REC_SIZE);
@@ -1622,8 +1622,8 @@ static void admit_ecl_model(void)
  * the exact interface, with the fuse count and package of its entry. */
 static const devdecode_ecl_t *ecl_named(void)
 {
-    for (size_t i = 0; i < lincupl_ecl_decoder_count; i++) {
-        const devdecode_ecl_t *d = &lincupl_ecl_decoders[i];
+    for (size_t i = 0; i < fusecraft_ecl_decoder_count; i++) {
+        const devdecode_ecl_t *d = &fusecraft_ecl_decoders[i];
         if (!strcasecmp(d->name, g_device_name))
             return d->fuses == rd32(dev_header() + HDR_FUSES) &&
                    d->pins == dev_header()[HDR_PINS] ? d : NULL;
@@ -2070,8 +2070,8 @@ static int mode_fuses_match(void)
  * that extended map with the corresponding non-CP library entry. */
 static int extra_power_down_disabled(uint32_t fuses)
 {
-    for (size_t i = 0; i < lincupl_v8_decoder_count; i++) {
-        const devdecode_power_t *power = &lincupl_v8_decoders[i].power;
+    for (size_t i = 0; i < fusecraft_v8_decoder_count; i++) {
+        const devdecode_power_t *power = &fusecraft_v8_decoders[i].power;
         if (power->option.first == fuses && g_jed.nfuses == fuses + 1 &&
             !model_choice(power->option)) return 1;
     }
@@ -2084,9 +2084,9 @@ static int extra_power_down_disabled(uint32_t fuses)
  * Accept named maps, but never infer their output polarity from QF. */
 static int generic_fuse_capability(uint32_t fuses, unsigned flag)
 {
-    for (size_t i = 0; i < lincupl_generic_decoder_count; i++)
-        if ((lincupl_generic_decoders[i].flags & flag) &&
-            lincupl_generic_decoders[i].fuses == fuses) return 1;
+    for (size_t i = 0; i < fusecraft_generic_decoder_count; i++)
+        if ((fusecraft_generic_decoders[i].flags & flag) &&
+            fusecraft_generic_decoders[i].fuses == fuses) return 1;
     return 0;
 }
 
@@ -2301,8 +2301,8 @@ static void load_jed_device(const char *name)
      * candidate supplies capabilities only; admission still checks its
      * complete live structure before any design is built. */
     if (!g_jed.v8)
-        for (size_t i = 0; i < lincupl_v8_decoder_count; i++) {
-            const devdecode_v8_t *d = &lincupl_v8_decoders[i];
+        for (size_t i = 0; i < fusecraft_v8_decoder_count; i++) {
+            const devdecode_v8_t *d = &fusecraft_v8_decoders[i];
             if (d->fuses == rd32(dev_header() + HDR_FUSES) && d->pins == dev_header()[HDR_PINS] &&
                 model_choice(d->mode_select) &&
                 (d->power.option.first == UINT32_MAX || model_choice(d->power.option))) {
@@ -4373,8 +4373,8 @@ static const devdecode_pls_t *pls_model(void)
             dev_section_count(DEV_SEC_PINS), dev_section(DEV_SEC_NODES),
             dev_section_count(DEV_SEC_NODES), dev_section(SEC_CONNECTIONS),
             dev_section_count(SEC_CONNECTIONS), DEVDECODE_BINDING_COMMON);
-    for (size_t i = 0; i < lincupl_pls_decoder_count; i++) {
-        const devdecode_pls_t *d = &lincupl_pls_decoders[i];
+    for (size_t i = 0; i < fusecraft_pls_decoder_count; i++) {
+        const devdecode_pls_t *d = &fusecraft_pls_decoders[i];
         if (!strcasecmp(d->name, g_device_name) && d->fuses == g_jed.nfuses &&
             d->pins == dev_header()[HDR_PINS] && d->binding == binding)
             return d;
@@ -5779,7 +5779,7 @@ void load_jed_logic(const char *jed_name, int flags, sim_equations_t *extra, cha
     /* RM4 ORs a common clock with each register bank's local clock. */
     g_dev_is_isp1016 = g_jed.ecl && g_jed.ecl->combined_clock;
     /* option j adds the vectors to the file that was read */
-    lincupl_strcpy_trunc(g_abs_jedec_name, sizeof(g_abs_jedec_name), g_base_name);
+    fusecraft_strcpy_trunc(g_abs_jedec_name, sizeof(g_abs_jedec_name), g_base_name);
     g_options |= OPT_N;
     read_header_items(design);
     g_jed.v5000 = g_jed.nfuses == 163164;

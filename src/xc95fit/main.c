@@ -35,8 +35,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifndef LINCUPL_VERSION
-#define LINCUPL_VERSION "unknown"
+#ifndef FUSECRAFT_VERSION
+#define FUSECRAFT_VERSION "unknown"
 #endif
 
 static void usage(FILE *fp)
@@ -118,11 +118,11 @@ static char *temp_name(const char *name)
 static int finish_output(char *temp, int created, const char *name, int ok)
 {
     if (temp) {
-        if (ok && lincupl_replace_file(temp, name) != 0) {
+        if (ok && fusecraft_replace_file(temp, name) != 0) {
             fprintf(stderr, "xc95fit: cannot write %s\n", name);
             ok = 0;
         }
-        if (!ok && created) lincupl_discard_temp(temp, stderr);
+        if (!ok && created) fusecraft_discard_temp(temp, stderr);
         free(temp);
     }
     return ok;
@@ -172,7 +172,7 @@ static int write_config_jed(const char *config, const char *output)
     char *temp = temp_name(target);
     FILE *out = target ? open_output(temp ? temp : target, "wb") : NULL;
     int created = out != NULL;
-    ok = out && xc95_jed_write(out, &cfg, fuses, "xc95fit " LINCUPL_VERSION);
+    ok = out && xc95_jed_write(out, &cfg, fuses, "xc95fit " FUSECRAFT_VERSION);
     ok = out && close_output(out, target) && ok;
     ok = finish_output(temp, created, target, ok);
     free(name);
@@ -466,7 +466,7 @@ static int write_fit(const char *design, const char *output, XNet *net, const XM
     char *temp = temp_name(target);
     FILE *out = ok ? open_output(temp ? temp : target, "wb") : NULL;
     int created = out != NULL;
-    ok = out && xc95_jed_write(out, &cfg, fuses, "xc95fit " LINCUPL_VERSION);
+    ok = out && xc95_jed_write(out, &cfg, fuses, "xc95fit " FUSECRAFT_VERSION);
     ok = out && close_output(out, target) && ok;
     free(fuses);
     char *fit = with_extension(output ? output : design, ".fit");
@@ -495,7 +495,7 @@ static int write_fit(const char *design, const char *output, XNet *net, const XM
     if (ok && timing && netlist) {
         char *base = with_extension(output ? output : design, "");
         const char *slash = strrchr(base, '/');
-        ok = xc95_simout_write(timing, base, slash ? slash + 1 : base, netlist == 2, LINCUPL_VERSION);
+        ok = xc95_simout_write(timing, base, slash ? slash + 1 : base, netlist == 2, FUSECRAFT_VERSION);
         free(base);
     }
     /* $FUSECRAFT_FIT_SUMMARY: cupl compares two fits of a design by it

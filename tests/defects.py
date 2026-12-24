@@ -116,7 +116,7 @@ def main():
         return 77
     case = json.loads(args.case.read_text())
     failed = 0
-    with tempfile.TemporaryDirectory(prefix="lincupl-defect-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="fusecraft-defect-") as temporary:
         work = args.keep.resolve() if args.keep else Path(temporary)
         work.mkdir(parents=True, exist_ok=True)
         for number, variant in enumerate(case["variants"]):

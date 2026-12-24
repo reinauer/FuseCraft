@@ -1,4 +1,4 @@
-Name fit_gsrgts; Partno none; Date 12/13/26; Revision 01; Designer LinCUPL; Company LinCUPL; Assembly none; Location none;
+Name fit_gsrgts; Partno none; Date 12/13/26; Revision 01; Designer FuseCraft; Company FuseCraft; Assembly none; Location none;
 Device xc95144xltq100;
 /* One input as asynchronous reset and preset and as output enable in
    both polarities: it takes one pin. */

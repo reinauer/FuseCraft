@@ -422,7 +422,7 @@ static int load_declarations(void)
         if (def_next(fp, text, sizeof(text)) == -1) {
             break;
         }
-        lincupl_strcpy_trunc(s_decls[s_ndecls].name, sizeof(s_decls[0].name), text);
+        fusecraft_strcpy_trunc(s_decls[s_ndecls].name, sizeof(s_decls[0].name), text);
         def_next(fp, text, sizeof(text));
         s_decls[s_ndecls].items = NULL;
         decl_item_t **link = &s_decls[s_ndecls].items;
@@ -430,7 +430,7 @@ static int load_declarations(void)
         do {
             def_next(fp, text, sizeof(text));
             decl_item_t *item = alloc_zeroed(1, sizeof(*item), "");
-            lincupl_strcpy_trunc(item->name, sizeof(item->name), text);
+            fusecraft_strcpy_trunc(item->name, sizeof(item->name), text);
             def_next(fp, text, sizeof(text));
             item->kind = (int)strtol(text, NULL, 10);
             if (item->kind == 3) {
@@ -614,7 +614,7 @@ static FILE *open_oed(void)
     char dir[PATH_MAX];
     char base[PATH_MAX];
     char path[2 * PATH_MAX + 8];
-    lincupl_split_path(g.args[5], dir, sizeof(dir), base, sizeof(base), NULL, 0);
+    fusecraft_split_path(g.args[5], dir, sizeof(dir), base, sizeof(base), NULL, 0);
     snprintf(path, sizeof(path), "%s%s.oed", dir, base);
     return open_file(path, "rt");
 }

@@ -90,7 +90,7 @@ def generate(models):
         signature = binding(binary.sections(model, ()), profile='common')
         entries.append(f'    {{"{model["mnemonic"]}", {fuses}, UINT64_C({signature}), '
                        f'{pins}, {len(modes)}, {table}}},')
-    out.append('const devdecode_pal_v_t lincupl_pal_v_decoders[] = {')
+    out.append('const devdecode_pal_v_t fusecraft_pal_v_decoders[] = {')
     out.extend(entries or ['    {0},'])
-    out.extend(['};', f'const size_t lincupl_pal_v_decoder_count = {len(entries)};', ''])
+    out.extend(['};', f'const size_t fusecraft_pal_v_decoder_count = {len(entries)};', ''])
     return '\n'.join(out)

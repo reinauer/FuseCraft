@@ -7,12 +7,12 @@ if(FUSECRAFT_YOSYS_PREFIX)
             message(FATAL_ERROR "Incomplete Yosys bundle: ${FUSECRAFT_YOSYS_PREFIX}/${_required}")
         endif()
     endforeach()
-    add_custom_target(lincupl_yosys ALL
+    add_custom_target(fusecraft_yosys ALL
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
-            "${FUSECRAFT_YOSYS_PREFIX}" "${LINCUPL_BUILD_SHARE_DIR}/yosys"
+            "${FUSECRAFT_YOSYS_PREFIX}" "${FUSECRAFT_BUILD_SHARE_DIR}/yosys"
         COMMENT "Staging the Yosys synthesis runtime and notices"
         VERBATIM)
-    add_dependencies(cupl lincupl_yosys)
+    add_dependencies(cupl fusecraft_yosys)
     install(DIRECTORY "${FUSECRAFT_YOSYS_PREFIX}/"
         DESTINATION "${CMAKE_INSTALL_DATADIR}/fusecraft/yosys"
         USE_SOURCE_PERMISSIONS)
