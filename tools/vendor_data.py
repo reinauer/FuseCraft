@@ -46,10 +46,7 @@ def in_examples(path):
 def local_digests(share=None):
     """SHA-256 of the extracted files present in this checkout, by size."""
     if share is None:
-        # Files extracted before the rename are in share/lincupl.
         share = ROOT / "share/fusecraft"
-        if not share.is_dir():
-            share = ROOT / "share/lincupl"
     digests = {}
     if not share.is_dir():
         return digests

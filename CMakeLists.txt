@@ -552,11 +552,6 @@ endif()
 # Data Files Staging (${CMAKE_BINARY_DIR}/share/fusecraft/) & Installation
 # ------------------------------------------------------------------------------
 set(FUSECRAFT_SOURCE_SHARE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/share/fusecraft")
-# A checkout whose reference files were extracted before the rename keeps
-# them in share/lincupl.
-if(NOT EXISTS "${FUSECRAFT_SOURCE_SHARE_DIR}" AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/share/lincupl")
-    set(FUSECRAFT_SOURCE_SHARE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/share/lincupl")
-endif()
 set(FUSECRAFT_BUILD_SHARE_DIR "${CMAKE_BINARY_DIR}/share/fusecraft")
 
 # Optional examples, macros and reference libraries are staged separately.
