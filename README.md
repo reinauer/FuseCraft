@@ -49,7 +49,7 @@ title and toolbar differ slightly now):
 ![The waveform editor showing the counter waveforms in dark mode](doc/images/linsim.png)
 
 FuseCraft Web brings source editing, compilation, simulation and waveform
-inspection into a browser workspace. Run the native `webcupl` launcher
+inspection into a browser workspace. Run the native `fusecraft-web` launcher
 locally, or build the static WebAssembly application to keep compilation
 and project files entirely in the browser. See the [FuseCraft Web guide](doc/webcupl.md)
 and [static hosting setup](doc/webcupl-hosting.md).
@@ -294,6 +294,8 @@ FuseCraft 3.0 is the release after LinCUPL 2.1. What changed:
 
 - The application is `fusecraft` (`FuseCraft.app` on macOS); there is no
   `lincupl` command any more. The command-line tools keep their names.
+- The FuseCraft Web launcher is `fusecraft-web` (`webcupl` before); there is
+  no `webcupl` command any more.
 - Data is installed in `share/fusecraft` instead of `share/lincupl`.
   The tools and the GUI do not look in `share/lincupl` any more, nor for
   the files under their LinCUPL names (`lincupl.dl`, `lincupl.cat`, the

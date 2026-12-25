@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory(prefix="FuseCraft package ") as tmp:
     run("fusecraft", "--quit-after", "100")
     run("jedinspect", "--help")
     run("jedcompare", "--help")
-    run("webcupl", "--version")
+    run("fusecraft-web", "--version")
 
     # Compile and simulate with the library shipped in the archive.
     assert (package / "share/fusecraft/fusecraft.dl").is_file()

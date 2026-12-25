@@ -12,7 +12,7 @@ No server-side compiler, project upload endpoint, database or account
 service is required. The compiler, simulator, equivalence checker, and
 ATF150x and MACH fitters run in browser workers. HDL synthesis also runs
 locally, using Yosys and GHDL. All fonts, editor files and tool assets are bundled.
-The native `webcupl /path/to/project` launcher remains available separately.
+The native `fusecraft-web /path/to/project` launcher remains available separately.
 
 The browser bundle includes all fitter engines built from this repository
 and its submodule. Catalog entries that require other vendor executables

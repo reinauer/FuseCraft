@@ -4,7 +4,7 @@ Extract the Windows x64 ZIP to a directory of your choice. Start
 `bin/fusecraft.exe` for the editor and its waveform editor (**Run > Waveform Editor**).
 The command-line tools are in the same directory and run from PowerShell
 or Command Prompt. Keep the DLLs and plugin directories beside them.
-Run `bin/webcupl.exe C:\path\to\project` for the browser workspace.
+Run `bin/fusecraft-web.exe C:\path\to\project` for the browser workspace.
 Its Stop button terminates the compiler and its fitter subprocesses;
 Ctrl+C or Ctrl+Break in the launching console shuts down the workspace.
 

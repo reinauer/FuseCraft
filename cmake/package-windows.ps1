@@ -12,13 +12,13 @@ Move-Item package/stage $package
 
 $tools = 'cupl', 'csim', 'cbld', 'backpin', 'cfitr', 'jedinspect',
          'jededit', 'jedcompare', 'jedsim', 'jed2atf', 'jed2pld', 'jed2svf', 'fit1502', 'fit1504', 'fit1508', 'xc95fit', 'max7fit', 'machfitr',
-         'fusecraft', 'webcupl'
+         'fusecraft', 'fusecraft-web'
 foreach ($tool in $tools) {
     if (!(Test-Path "$package/bin/$tool.exe")) {
         throw "Missing executable: $tool.exe"
     }
 }
-foreach ($gui in 'fusecraft', 'webcupl') {
+foreach ($gui in 'fusecraft', 'fusecraft-web') {
     & "$env:QT_ROOT/bin/windeployqt.exe" --release --no-translations `
         --no-compiler-runtime --include-plugins qsvgicon,qsvg "$package/bin/$gui.exe"
 }

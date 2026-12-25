@@ -16,14 +16,14 @@ npm lockfile. Node.js is only used during the build.
 
 ```sh
 cmake -S . -B build -DFUSECRAFT_BUILD_WEB=ON
-cmake --build build --target webcupl -j
-build/bin/webcupl /path/to/project
+cmake --build build --target fusecraft-web -j
+build/bin/fusecraft-web /path/to/project
 ```
 
 On macOS, add `-DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt` if Qt is not
 already discoverable. The default build leaves FuseCraft Web disabled.
 
-`webcupl --demo` creates an editable counter example under the system
+`fusecraft-web --demo` creates an editable counter example under the system
 temporary directory. It prints the directory and launch URL and opens the
 browser. `--no-browser` only prints the URL. `--port` selects a fixed port;
 `--tools` and `--library` override the sibling executables and installed
@@ -170,7 +170,7 @@ other operating systems also need separate validation.
 
 `tests/webcupl_browser.js` exercises the editor, tab undo, real diagnostics,
 waveform controls, themes and quick-open through Playwright CLI. Run it
-only against a dedicated `webcupl --demo` workspace: it deliberately
+only against a dedicated `fusecraft-web --demo` workspace: it deliberately
 introduces and then removes a compiler error. Open the printed URL in a
 named Playwright session, create `output/playwright`, and run:
 
@@ -298,7 +298,7 @@ any ordinary static HTTP host can serve it. No compiler service, account,
 project upload or server-side execution is used. Serve the directory as a
 unit, including `assets`, `wasm`, `devices.json`, `examples` and notices.
 The frontend needs Node.js/npm only at build time. Its version still comes
-from the root FuseCraft project. The native `webcupl /path/to/project`
+from the root FuseCraft project. The native `fusecraft-web /path/to/project`
 launcher remains available and continues to use native tool processes.
 
 The first visit opens the counter example. **New project** opens the New
