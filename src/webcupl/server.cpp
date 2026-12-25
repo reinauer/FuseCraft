@@ -873,7 +873,7 @@ int main(int argc, char **argv) {
             app.quit();
     });
     shutdown.start(100);
-    QCoreApplication::setApplicationName("webcupl");
+    QCoreApplication::setApplicationName("fusecraft-web");
     QCoreApplication::setApplicationVersion(FUSECRAFT_VERSION);
     // The library installed beside the program
     const QString defaultLibrary = QCoreApplication::applicationDirPath() + "/../share/fusecraft/fusecraft.dl";
@@ -896,7 +896,7 @@ int main(int argc, char **argv) {
         parser.showHelp(1);
     QString root = parser.positionalArguments().value(0, QDir::currentPath());
     if (parser.isSet("demo")) {
-        root = QDir::tempPath() + "/webcupl-demo-" +
+        root = QDir::tempPath() + "/fusecraft-web-demo-" +
                QString::number(QDateTime::currentMSecsSinceEpoch()) + "/counter";
         if (!QDir().mkpath(root))
             return 1;
