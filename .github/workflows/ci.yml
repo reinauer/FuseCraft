@@ -871,8 +871,12 @@ jobs:
           done
           gzip -9n < "$work/source.tar" > "dist/$name.tar.gz"
           rm -rf "$work"
-          tar -tzf "dist/$name.tar.gz" | grep -qx "$name/third_party/openmachxl/CMakeLists.txt"
-          tar -tzf "dist/$name.tar.gz" | grep -qx "$name/CMakeLists.txt"
+          # List to a file: grep -q stops reading at the first match, and tar
+          # writing on into the closed pipe fails the step (pipefail).
+          tar -tzf "dist/$name.tar.gz" > "$work.list"
+          grep -qx "$name/third_party/openmachxl/CMakeLists.txt" "$work.list"
+          grep -qx "$name/CMakeLists.txt" "$work.list"
+          rm -f "$work.list"
 
       - name: Download binary archives
         uses: actions/download-artifact@v8
