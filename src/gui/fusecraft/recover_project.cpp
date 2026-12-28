@@ -127,6 +127,10 @@ RecoverJob::~RecoverJob() {
 QString RecoverJob::folderProblem(const QString &folder) {
     if (folder.trimmed().isEmpty()) return QStringLiteral("Choose a folder for the project.");
     const QFileInfo info(folder);
+    // Not a folder relative to the process's current directory, which is
+    // / from the Finder and the private container in the App Sandbox.
+    if (info.isRelative())
+        return QStringLiteral("Choose the project folder with Browse, or enter its full path.");
     if (info.exists() && !info.isDir())
         return QStringLiteral("%1 is a file. Choose a new or empty folder.").arg(QDir::toNativeSeparators(folder));
     if (info.isDir() &&
@@ -693,14 +697,16 @@ RecoverProjectDialog::RecoverProjectDialog(DeviceLibrary *library, const Recover
 
     connect(browseMap, &QPushButton::clicked, this, [this] {
         const QString start = m_fuseMap->text().isEmpty() ? QString() : QFileInfo(m_fuseMap->text()).absolutePath();
-        const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Open Fuse Map"), start,
+        const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Open Fuse Map"),
+            ProjectAccess::startFolder(start),
             QStringLiteral("Fuse Maps (*.jed *.JED *.jedec *.JEDEC *.pof *.POF);;All Files (*)"));
         if (!path.isEmpty()) m_fuseMap->setText(path);
     });
     connect(browseFolder, &QPushButton::clicked, this, [this] {
         const QString current = m_folder->text().trimmed();
         const QString start = current.isEmpty() ? QString() : QFileInfo(current).absolutePath();
-        QString folder = QFileDialog::getExistingDirectory(this, QStringLiteral("Project Folder"), start);
+        QString folder = QFileDialog::getExistingDirectory(this, QStringLiteral("Project Folder"),
+                                                           ProjectAccess::startFolder(start));
         if (folder.isEmpty()) return;
         // A folder with files gets the project in a new folder inside it.
         if (!RecoverJob::folderProblem(folder).isEmpty()) {

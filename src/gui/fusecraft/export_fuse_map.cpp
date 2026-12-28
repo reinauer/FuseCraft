@@ -244,7 +244,7 @@ ExportFuseMapDialog::ExportFuseMapDialog(DeviceLibrary *library, const QString &
     connect(browseMap, &QPushButton::clicked, this, [this] {
         const QString current = fuseMapPath();
         const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Open Fuse Map"),
-            current.isEmpty() ? QString() : QFileInfo(current).absolutePath(),
+            ProjectAccess::startFolder(current.isEmpty() ? QString() : QFileInfo(current).absolutePath()),
             QStringLiteral("Fuse Maps (*.jed *.JED *.jedec *.JEDEC *.pof *.POF);;All Files (*)"));
         if (!path.isEmpty()) m_fuseMap->setText(QDir::toNativeSeparators(path));
     });
@@ -260,9 +260,10 @@ ExportFuseMapDialog::ExportFuseMapDialog(DeviceLibrary *library, const QString &
         if (!ext.isEmpty())
             filter = QStringLiteral("%1 (*.%2);;").arg(m_format->currentText(), ext) + filter;
         const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Export Fuse Map As"),
-                                                          outputPath(), filter);
+                                                          ProjectAccess::startPath(outputPath()), filter);
         if (path.isEmpty()) return;
         ProjectAccess::selectedSaveFile(path);
+        ProjectAccess::rememberFolder(path);
         m_confirmed = QFileInfo(path).absoluteFilePath();
         m_output->setText(QDir::toNativeSeparators(path));
     });
@@ -484,10 +485,24 @@ void ExportFuseMapDialog::formatChanged() {
 void ExportFuseMapDialog::exportClicked() {
     if (isBusy() || m_format->currentIndex() < 0) return;
     const FuseMapFormat format = m_formats.value(m_format->currentData().toInt());
-    const QString path = outputPath();
-    if (path.isEmpty()) {
+    const QString typed = QDir::fromNativeSeparators(m_output->text().trimmed());
+    if (typed.isEmpty()) {
         QMessageBox::warning(this, windowTitle(), QStringLiteral("Choose the file to write."));
         return;
+    }
+    // A typed name, or in the App Sandbox a file outside the folders the
+    // app may write, is confirmed in the Save panel.
+    QString filter = QStringLiteral("All Files (*)");
+    if (!format.extension().isEmpty())
+        filter = QStringLiteral("%1 (*.%2);;").arg(m_format->currentText(), format.extension()) + filter;
+    const QString path = ProjectAccess::saveLocation(this, QStringLiteral("Export Fuse Map As"), typed,
+                                                     m_confirmed,
+                                                     fuseMapPath().isEmpty() ? QString() : QFileInfo(fuseMapPath()).absolutePath(),
+                                                     filter);
+    if (path.isEmpty()) return;
+    if (QDir::cleanPath(path) != QDir::cleanPath(QFileInfo(typed).absoluteFilePath())) {
+        m_confirmed = QFileInfo(path).absoluteFilePath();
+        setOutputPath(path);
     }
     if (QFileInfo(path) == QFileInfo(fuseMapPath())) {
         QMessageBox::warning(this, windowTitle(), QStringLiteral("Choose another file: this is the fuse map."));

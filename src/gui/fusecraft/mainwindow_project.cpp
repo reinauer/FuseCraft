@@ -231,33 +231,36 @@ bool MainWindow::confirmCompileTarget() {
 // The New Project dialog for every source language; its result is saved
 // (asking for a file name if the dialog was given none) and opened as the
 // new project.
-void MainWindow::actionNewProject() {
-    QString defDir = QDir::currentPath();
+QString MainWindow::documentFolder() const {
+    QString folder;
     if (!m_projectPld.isEmpty()) {
-        defDir = QFileInfo(m_projectPld).absolutePath();
+        folder = QFileInfo(m_projectPld).absolutePath();
     } else if (CodeEditor *ed = currentEditor(); ed && !ed->filePath().isEmpty()) {
-        defDir = QFileInfo(ed->filePath()).absolutePath();
-    } else {
-        const QString exDir = ToolPaths::findExamplesDir();
-        if (!exDir.isEmpty()) defDir = exDir;
+        folder = QFileInfo(ed->filePath()).absolutePath();
     }
+    const QString examples = ToolPaths::findExamplesDir();
+    if (!folder.isEmpty() && !examples.isEmpty() && ProjectAccess::containsPath(examples, folder)) folder.clear();
+    return ProjectAccess::startFolder(folder);
+}
 
+void MainWindow::actionNewProject() {
+    const QString defDir = documentFolder();
     NewDesignDialog dlg(&m_deviceLib, defDir, this);
     if (dlg.exec() != QDialog::Accepted) {
         return;
     }
     const NewDesignSpec s = dlg.spec();
-    QString path = s.saveFilePath;
     const QString suffix = NewDesignDialog::sourceSuffix(s.language);
+    // The File field only suggests where to save: a name or a path the
+    // user did not choose in the Save panel is confirmed there (in the App
+    // Sandbox the panel is what lets the app write the file).
+    QString path = ProjectAccess::saveLocation(
+        this, QStringLiteral("Save New Project Design"),
+        s.saveFilePath.isEmpty() ? QFileInfo(s.name + QLatin1Char('.') + suffix).fileName() : s.saveFilePath,
+        dlg.chosenSavePath(), defDir,
+        NewDesignDialog::sourceFilter(s.language) + QStringLiteral(";;All Files (*)"));
     if (path.isEmpty()) {
-        path = QFileDialog::getSaveFileName(
-            this, QStringLiteral("Save New Project Design"),
-            QDir(defDir).filePath(s.name + QLatin1Char('.') + suffix),
-            NewDesignDialog::sourceFilter(s.language) + QStringLiteral(";;All Files (*)"));
-        if (path.isEmpty()) {
-            return;
-        }
-        ProjectAccess::selectedSaveFile(path);
+        return;
     }
     // The compiler picks the language by the suffix of the source.
     bool suffixOk = true;
@@ -271,8 +274,9 @@ void MainWindow::actionNewProject() {
     case NewDesignLanguage::Palasm: suffixOk = VerilogProject::isPalasm(path); break;
     }
     if (!suffixOk) {
+        // Not the file chosen in the Save panel: the sandboxed edition asks
+        // for it before writing.
         path += QLatin1Char('.') + suffix;
-        ProjectAccess::selectedSaveFile(path);
     }
     QString error;
     if (!createNewProject(s, path, &error) && !error.isEmpty()) {
@@ -334,9 +338,10 @@ void MainWindow::actionOpenProject() {
         }
     }
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("Open Project"), startDir,
+        this, QStringLiteral("Open Project"), ProjectAccess::startFolder(startDir),
         QStringLiteral("Logic Designs (*.pld *.PLD *.pds *.PDS *.abl *.ABL *.v *.sv *.vhd *.vhdl);;All Files (*)"));
     if (!path.isEmpty()) {
+        ProjectAccess::rememberFolder(path);
         openProject(path);
     }
 }

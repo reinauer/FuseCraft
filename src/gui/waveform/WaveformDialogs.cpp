@@ -1,5 +1,7 @@
 #include "WaveformDialogs.h"
 
+#include "../common/project_access.h"
+
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -557,7 +559,7 @@ SetLibraryDialog::SetLibraryDialog(const QString &currentLib, const QStringList 
     connect(browseBtn, &QPushButton::clicked, this, [this]() {
         QString fn = QFileDialog::getOpenFileName(
             this, QStringLiteral("Select CUPL Device Library (.dl)"),
-            QString(), QStringLiteral("CUPL Device Libraries (*.dl *.DL);;All Files (*)"));
+            ProjectAccess::startFolder(), QStringLiteral("CUPL Device Libraries (*.dl *.DL);;All Files (*)"));
         if (!fn.isEmpty()) {
             libCombo_->setEditText(fn);
         }

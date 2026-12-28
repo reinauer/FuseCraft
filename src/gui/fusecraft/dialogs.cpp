@@ -78,6 +78,10 @@ bool looksLikeClock(const QString &name, const QString &pin) {
 // Marks the pin number of a New Project pin row that the user typed.
 constexpr int kPinEditedRole = Qt::UserRole + 1;
 
+QString macroLibraryFilter() {
+    return QStringLiteral("CUPL Macro Files (*.m *.M *.mac *.MAC);;All Files (*)");
+}
+
 } // namespace
 
 // ===========================================================================
@@ -258,7 +262,7 @@ void DeviceBrowserDialog::onLibraryComboChanged(int index) {
 void DeviceBrowserDialog::browseCustomLibrary() {
     const QString path = QFileDialog::getOpenFileName(
         this, QStringLiteral("Open CUPL .dl Device Library"),
-        selectedLibraryPath(),
+        ProjectAccess::startPath(selectedLibraryPath()),
         QStringLiteral("CUPL Device Library (*.dl *.DL);;All Files (*)"));
     if (path.isEmpty()) {
         return;
@@ -604,13 +608,17 @@ void NewDesignDialog::browseDevice() {
 
 void NewDesignDialog::browseSavePath() {
     const NewDesignLanguage language = spec().language;
-    const QString suggested = QDir(m_defaultDir).filePath(
-        m_nameEdit->text().trimmed() + QLatin1Char('.') + sourceSuffix(language));
+    const QString typed = m_filePathEdit->text().trimmed();
+    const QString suggested = ProjectAccess::startPath(
+        typed.isEmpty() ? m_nameEdit->text().trimmed() + QLatin1Char('.') + sourceSuffix(language) : typed,
+        m_defaultDir);
     const QString path = QFileDialog::getSaveFileName(
         this, QStringLiteral("Save New %1 Design").arg(languageName(language)), suggested,
         sourceFilter(language) + QStringLiteral(";;All Files (*)"));
     if (!path.isEmpty()) {
         ProjectAccess::selectedSaveFile(path);
+        ProjectAccess::rememberFolder(path);
+        m_chosenSavePath = path;
         m_filePathEdit->setText(path);
         const QString stem = QFileInfo(path).completeBaseName();
         if (!stem.isEmpty()) {
@@ -1111,10 +1119,14 @@ PldDesignSummary NewSimDialog::currentSummaryFromUi() const {
 
 void NewSimDialog::browseSavePath() {
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("Save Simulation (.SI) File"), m_savePathEdit->text(),
+        this, QStringLiteral("Save Simulation (.SI) File"),
+        ProjectAccess::startPath(m_savePathEdit->text().trimmed().isEmpty() ? QStringLiteral("Untitled.si")
+                                                                            : m_savePathEdit->text()),
         QStringLiteral("CUPL Simulation Files (*.si *.SI);;All Files (*)"));
     if (!path.isEmpty()) {
         ProjectAccess::selectedSaveFile(path);
+        ProjectAccess::rememberFolder(path);
+        m_chosenSiPath = path;
         m_savePathEdit->setText(path);
     }
 }
@@ -1385,7 +1397,7 @@ BackpinDialog::BackpinDialog(DeviceLibrary *library,
 
 void BackpinDialog::browsePld() {
     const QString f = QFileDialog::getOpenFileName(
-        this, QStringLiteral("Select Source .PLD File"), m_pldEdit->text(),
+        this, QStringLiteral("Select Source .PLD File"), ProjectAccess::startPath(m_pldEdit->text()),
         QStringLiteral("CUPL Source Files (*.pld *.PLD);;All Files (*)"));
     if (!f.isEmpty()) m_pldEdit->setText(f);
 }
@@ -1399,7 +1411,7 @@ void BackpinDialog::browseDevice() {
 
 void BackpinDialog::browseLib() {
     const QString f = QFileDialog::getOpenFileName(
-        this, QStringLiteral("Select Device Library (.dl)"), m_libEdit->text(),
+        this, QStringLiteral("Select Device Library (.dl)"), ProjectAccess::startPath(m_libEdit->text()),
         QStringLiteral("CUPL Libraries (*.dl *.DL);;All Files (*)"));
     if (!f.isEmpty()) m_libEdit->setText(f);
 }
@@ -1725,13 +1737,14 @@ QList<CuplMacroDef> MacroDialog::discoverMacros(const QString &currentText, cons
         }
     };
 
-    // Files referenced via $include, resolved case-insensitively next to the design
+    // Files referenced via $include, resolved case-insensitively next to the
+    // design; an unsaved design has no folder to resolve them in.
     static const QRegularExpression incRe(
         QStringLiteral("^\\s*\\$include\\s+\"?([^\"\\s;]+)\"?"),
         QRegularExpression::CaseInsensitiveOption | QRegularExpression::MultilineOption);
     QRegularExpressionMatchIterator it = incRe.globalMatch(currentText);
-    const QDir dir(baseDir.isEmpty() ? QDir::currentPath() : baseDir);
-    while (it.hasNext()) {
+    const QDir dir(baseDir);
+    while (!baseDir.isEmpty() && it.hasNext()) {
         const QString inc = it.next().captured(1);
         QFileInfo direct(dir.filePath(inc));
         if (direct.exists()) {
@@ -1819,8 +1832,10 @@ MacroDialog::MacroDialog(Mode mode, const QString &currentText, const QString &b
         form->addRow(QStringLiteral("Parameters:"), m_paramsEdit);
         if (mode == Mode::Create) {
             auto *libRow = new QHBoxLayout();
-            m_libEdit = new QLineEdit(QDir(baseDir.isEmpty() ? QDir::currentPath() : baseDir)
-                                          .filePath(QStringLiteral("macros.m")), this);
+            // Next to the design; an unsaved design's library is placed
+            // with the Save panel on OK.
+            m_libEdit = new QLineEdit(baseDir.isEmpty() ? QStringLiteral("macros.m")
+                                                        : QDir(baseDir).filePath(QStringLiteral("macros.m")), this);
             auto *btn = new QPushButton(QStringLiteral("Browse..."), this);
             connect(btn, &QPushButton::clicked, this, &MacroDialog::browseLibrary);
             libRow->addWidget(m_libEdit, 1);
@@ -1859,9 +1874,22 @@ MacroDialog::MacroDialog(Mode mode, const QString &currentText, const QString &b
             return;
         }
         if (m_mode == Mode::Create) {
-            const QString lib = m_libEdit->text().trimmed();
+            // The library is appended to: a file the user named but did not
+            // choose in the Save panel is confirmed there first.
+            const QString typed = m_libEdit->text().trimmed();
+            if (typed.isEmpty()) {
+                QMessageBox::warning(this, windowTitle(), QStringLiteral("Please enter a macro library file."));
+                return;
+            }
+            const QString lib = ProjectAccess::saveLocation(this, QStringLiteral("Macro Library File"), typed,
+                                                            m_chosenLibrary, QString(), macroLibraryFilter(), false);
+            if (lib.isEmpty()) return;
+            if (lib != typed) {
+                m_chosenLibrary = lib;
+                m_libEdit->setText(lib);
+            }
             QFile f(lib);
-            if (lib.isEmpty() || !f.open(QIODevice::Append | QIODevice::Text)) {
+            if (!f.open(QIODevice::Append | QIODevice::Text)) {
                 QMessageBox::warning(this, windowTitle(), QStringLiteral("Cannot write macro library:\n%1").arg(lib));
                 return;
             }
@@ -1883,9 +1911,15 @@ MacroDialog::MacroDialog(Mode mode, const QString &currentText, const QString &b
 }
 
 void MacroDialog::browseLibrary() {
-    const QString f = QFileDialog::getSaveFileName(this, QStringLiteral("Macro Library File"), m_libEdit->text(),
-                                                   QStringLiteral("CUPL Macro Files (*.m *.M *.mac *.MAC);;All Files (*)"));
-    if (!f.isEmpty()) m_libEdit->setText(f);
+    // An existing library is appended to, not replaced.
+    const QString f = QFileDialog::getSaveFileName(this, QStringLiteral("Macro Library File"),
+                                                   ProjectAccess::startPath(m_libEdit->text()), macroLibraryFilter(),
+                                                   nullptr, QFileDialog::DontConfirmOverwrite);
+    if (f.isEmpty()) return;
+    ProjectAccess::selectedSaveFile(f);
+    ProjectAccess::rememberFolder(f);
+    m_chosenLibrary = f;
+    m_libEdit->setText(f);
 }
 
 void MacroDialog::onMacroChanged(int index) {

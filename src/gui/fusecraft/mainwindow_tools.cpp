@@ -134,7 +134,10 @@ void MainWindow::runUserTool(int index) {
     QStringList args = UserTools::expandArguments(tool.arguments, ctx);
     QString workDir = tool.workingDir.isEmpty() ? ctx.dir : UserTools::expandPlaceholders(tool.workingDir, ctx);
     if (workDir.isEmpty() || !QFileInfo(workDir).isDir()) {
-        workDir = QDir::currentPath();
+        // Without a design, a tool starts in the home folder, as in a new
+        // Terminal window; the process's own directory is / when started
+        // from the Finder.  (The sandboxed edition runs no user tools.)
+        workDir = QDir::homePath();
     }
 #ifdef Q_OS_MACOS
     // An application bundle is started through open(1); -W waits for it

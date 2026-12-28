@@ -19,7 +19,8 @@ function(fusecraft_sandbox_helper target)
 endfunction()
 function(fusecraft_gui_project_access target)
     get_property(FUSECRAFT_SANDBOX_DIR GLOBAL PROPERTY FUSECRAFT_SANDBOX_DIR)
-    target_sources(${target} PRIVATE "${FUSECRAFT_SANDBOX_DIR}/project_access_paths.cpp")
+    target_sources(${target} PRIVATE "${FUSECRAFT_SANDBOX_DIR}/project_access_paths.cpp"
+        "${FUSECRAFT_SANDBOX_DIR}/project_locations.cpp")
     if(FUSECRAFT_APP_STORE)
         target_sources(${target} PRIVATE "${FUSECRAFT_SANDBOX_DIR}/project_access.mm")
         set_source_files_properties("${FUSECRAFT_SANDBOX_DIR}/project_access.mm"

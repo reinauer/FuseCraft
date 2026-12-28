@@ -138,8 +138,10 @@ void MainWindow::buildTimingWorkbench() {
         else refreshTimingWorkbench();
     });
     toolbar->addAction(QStringLiteral("Open VCD…"), this, [this] {
+        const QString design = activeDesignPldPath();
         const auto path = QFileDialog::getOpenFileName(this, QStringLiteral("Open VCD recording"),
-            QFileInfo(activeDesignPldPath()).absolutePath(), QStringLiteral("VCD recordings (*.vcd *.VCD)"));
+            ProjectAccess::startFolder(design.isEmpty() ? QString() : QFileInfo(design).absolutePath()),
+            QStringLiteral("VCD recordings (*.vcd *.VCD)"));
         if (path.isEmpty()) return;
         QString error;
         if (!openRecording(path, &error) && !error.isEmpty())

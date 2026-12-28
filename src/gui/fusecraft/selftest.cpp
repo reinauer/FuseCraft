@@ -29,7 +29,9 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QDir>
+#include <QFileDialog>
 #include <QDockWidget>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -1725,6 +1727,154 @@ bool checkNewProjectTemplates() {
     return ok;
 }
 
+// App Review guideline 2.4.5: in the App Sandbox the current directory is
+// the app's private container.  File dialogs start in the folder last
+// chosen or the home folder, never there, and a file named in a dialog
+// field without the Save panel is confirmed in the Save panel instead of
+// being written relative to the current directory.
+bool checkSaveLocations(const QString &workspace) {
+    bool ok = true;
+    const QDir work(workspace);
+    work.mkpath(QStringLiteral("cwd"));
+    work.mkpath(QStringLiteral("chosen"));
+    const QString cwd = work.filePath(QStringLiteral("cwd"));
+    const QString chosen = work.filePath(QStringLiteral("chosen"));
+    const QString previous = QDir::currentPath();
+    QDir::setCurrent(cwd);
+    const auto canonical = [](const QString &path) { return QFileInfo(path).canonicalFilePath(); };
+    QSettings().remove(QStringLiteral("dialogs/lastFolder"));
+    const QString home = ProjectAccess::homeFolder();
+    ok &= check(!ProjectAccess::enabled() && home == QDir::cleanPath(QDir::homePath()) &&
+                    ProjectAccess::startFolder() == home &&
+                    ProjectAccess::startFolder(QStringLiteral("cwd")) == home &&
+                    ProjectAccess::startPath(QStringLiteral("counter.pld")) ==
+                        QDir(home).filePath(QStringLiteral("counter.pld")) &&
+                    ProjectAccess::startPath(QDir(chosen).filePath(QStringLiteral("x.pld"))) ==
+                        QDir::cleanPath(QDir(chosen).filePath(QStringLiteral("x.pld"))),
+                "File dialogs start in the home folder, not in the current directory",
+                ProjectAccess::startPath(QStringLiteral("counter.pld")));
+    ProjectAccess::rememberFolder(QDir(chosen).filePath(QStringLiteral("new.pld")));
+    ok &= check(ProjectAccess::startFolder() == QDir::cleanPath(chosen) &&
+                    ProjectAccess::saveLocation(nullptr, QStringLiteral("Save"), QDir(chosen).filePath(QStringLiteral("typed.pld")),
+                                                QString(), QString(), QString()) ==
+                        QDir::cleanPath(QDir(chosen).filePath(QStringLiteral("typed.pld"))),
+                "File dialogs start in the folder last chosen; a full path typed outside the sandbox is used as is");
+    ok &= check(!RecoverJob::folderProblem(QStringLiteral("recovered")).isEmpty(),
+                "New Project from JED/POF refuses a folder relative to the current directory");
+
+    // The next file dialog: the folder and file it suggests, then answered
+    // with `answer` (cancelled when empty).
+    struct Panel {
+        bool seen = false;
+        QString folder;
+        QString file;
+    };
+    const auto answerPanel = [](QFileDialog *dialog, Panel &panel, const QString &answer) {
+        panel.seen = true;
+        panel.folder = dialog->directory().absolutePath();
+        panel.file = dialog->selectedFiles().value(0);
+        if (answer.isEmpty()) {
+            dialog->reject();
+            return;
+        }
+        dialog->selectFile(answer);
+        static_cast<QDialog *>(dialog)->accept(); // QFileDialog::accept() is protected
+    };
+
+    {
+        // New Project with a bare name typed in its File field.
+        MainWindow window;
+        QAction *newProject = nullptr;
+        for (QAction *action : window.findChildren<QAction *>())
+            if (action->text() == QStringLiteral("&New Project...")) newProject = action;
+        Panel panel;
+        QString unexpected;
+        bool filled = false;
+        const QString target = QDir(chosen).filePath(QStringLiteral("counter.pld"));
+        QTimer poll;
+        poll.setInterval(20);
+        QObject::connect(&poll, &QTimer::timeout, [&] {
+            QWidget *modal = QApplication::activeModalWidget();
+            if (auto *design = qobject_cast<NewDesignDialog *>(modal); design && !filled) {
+                filled = true;
+                if (auto *file = design->findChild<QLineEdit *>(QStringLiteral("NewProjectFile")))
+                    file->setText(QStringLiteral("counter.pld"));
+                design->accept();
+            } else if (auto *files = qobject_cast<QFileDialog *>(modal); files && !panel.seen) {
+                answerPanel(files, panel, target);
+            } else if (modal && modal != design && !qobject_cast<QFileDialog *>(modal)) {
+                unexpected += modal->windowTitle() + QLatin1Char(' ');
+                modal->close();
+            }
+        });
+        poll.start();
+        if (newProject) newProject->trigger();
+        poll.stop();
+        ok &= check(newProject && filled && panel.seen && canonical(panel.folder) == canonical(chosen) &&
+                        QFileInfo(panel.file).fileName() == QStringLiteral("counter.pld") &&
+                        QFileInfo(target).isFile() &&
+                        !QFileInfo::exists(QDir(cwd).filePath(QStringLiteral("counter.pld"))),
+                    "New Project confirms a typed file name in the Save panel, not the current directory",
+                    panel.folder + QLatin1Char('\n') + panel.file + QLatin1Char('\n') + unexpected);
+    }
+
+    {
+        // Create Macro in Library for an unsaved design: its library file
+        // is placed with the Save panel.
+        MainWindow window;
+        QAction *emptyPld = nullptr;
+        QAction *createMacro = nullptr;
+        for (QAction *action : window.findChildren<QAction *>()) {
+            if (action->text() == QStringLiteral("New &Empty PLD")) emptyPld = action;
+            if (action->text() == QStringLiteral("&Create Macro in Library...")) createMacro = action;
+        }
+        if (emptyPld) emptyPld->trigger();
+        Panel panel;
+        QString unexpected;
+        QString suggestedLibrary;
+        bool clicked = false;
+        const QString library = QDir(chosen).filePath(QStringLiteral("macros.m"));
+        QTimer poll;
+        poll.setInterval(20);
+        QObject::connect(&poll, &QTimer::timeout, [&] {
+            QWidget *modal = QApplication::activeModalWidget();
+            if (auto *macro = qobject_cast<MacroDialog *>(modal); macro && !clicked) {
+                clicked = true;
+                for (auto *edit : macro->findChildren<QLineEdit *>())
+                    if (edit->text().endsWith(QStringLiteral("macros.m"))) suggestedLibrary = edit->text();
+                // Queued: a timer does not fire again inside its own slot,
+                // and OK opens the Save panel's event loop.
+                if (auto *buttons = macro->findChild<QDialogButtonBox *>())
+                    QMetaObject::invokeMethod(buttons->button(QDialogButtonBox::Ok), "click", Qt::QueuedConnection);
+                else
+                    macro->reject();
+            } else if (macro && panel.seen) {
+                macro->reject(); // still open after the Save panel: the library was not written
+            } else if (auto *files = qobject_cast<QFileDialog *>(modal); files && !panel.seen) {
+                answerPanel(files, panel, library);
+            } else if (modal && !qobject_cast<MacroDialog *>(modal) && !qobject_cast<QFileDialog *>(modal)) {
+                unexpected += modal->windowTitle() + QLatin1Char(':') +
+                              (qobject_cast<QMessageBox *>(modal) ? qobject_cast<QMessageBox *>(modal)->text() : QString()) +
+                              QLatin1Char(' ');
+                modal->close();
+            }
+        });
+        poll.start();
+        if (createMacro && window.currentEditor()) createMacro->trigger();
+        poll.stop();
+        QFile written(library);
+        ok &= check(emptyPld && createMacro && suggestedLibrary == QStringLiteral("macros.m") && panel.seen &&
+                        canonical(panel.folder) == canonical(chosen) && written.open(QIODevice::ReadOnly) &&
+                        written.readAll().contains("$MACRO MyMacro") &&
+                        !QFileInfo::exists(QDir(cwd).filePath(QStringLiteral("macros.m"))),
+                    "Create Macro in Library places an unsaved design's library with the Save panel",
+                    suggestedLibrary + QLatin1Char('\n') + panel.folder + QLatin1Char('\n') + unexpected);
+    }
+
+    QDir::setCurrent(previous);
+    return ok;
+}
+
 // Run > Waveform Editor, File > Open of a .wo and "Show the waveforms after
 // simulating" open the design's waveforms in a window of the application;
 // the window's Open Design in Editor comes back to the main window.  The
@@ -1967,6 +2117,7 @@ int run() {
                        generatedPld.contains(QStringLiteral("y = a & b")),
                    "NewDesignDialog generates valid CUPL .PLD template");
     allOk &= checkNewProjectTemplates();
+    allOk &= checkSaveLocations(tempDir.path());
     allOk &= check(designerNameFrom(QStringLiteral("Stefan Reinauer"), QStringLiteral("stepan"), true) ==
                            QStringLiteral("Stefan Reinauer") &&
                        designerNameFrom(QStringLiteral("J\u00fcrgen M\u00fcller,Room 2,555-1234,"),
@@ -3312,6 +3463,19 @@ int runSandboxWorkflow(const QString &folder, bool restoreOnly) {
                "Authorized folder probe is readable")) return 1;
     QFile outside(folder + QStringLiteral("-unrelated/permission-probe"));
     if (!check(!outside.open(QIODevice::ReadOnly), "Unrelated folder remains inaccessible")) return 1;
+    // App Review guideline 2.4.5: HOME is the private container, which
+    // users do not see; no document or build result is written there, and
+    // file dialogs start in the real home folder instead.
+    const QString container = QDir::cleanPath(QDir::homePath());
+    if (!check(!ProjectAccess::ensureFile(QDir(container).filePath(QStringLiteral("untitled.pld")), &window,
+                                          nullptr, false, true) &&
+               !ProjectAccess::ensureDirectory(container, &window, nullptr, false, true) &&
+               ProjectAccess::ensureFile(QDir(container).filePath(QStringLiteral("untitled.pld")), &window,
+                                         nullptr, false, false) &&
+               ProjectAccess::ensureDirectory(QDir::tempPath(), &window, nullptr, false, true) &&
+               ProjectAccess::privateFolder() == container && ProjectAccess::homeFolder() != container &&
+               !ProjectAccess::containsPath(container, ProjectAccess::startFolder()),
+               "Documents are not written to the private container", ProjectAccess::startFolder())) return 1;
 
     const QString pld = directory.filePath(QStringLiteral("workflow.pld"));
     auto create = [&](const QString &name, const QByteArray &text) {

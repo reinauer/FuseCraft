@@ -30,7 +30,7 @@ void MainWindow::actionNewProjectFromFuseMap() {
         if (CodeEditor *ed = currentEditor(); ed && !ed->filePath().isEmpty())
             start = QFileInfo(ed->filePath()).absolutePath();
     const QString path = QFileDialog::getOpenFileName(
-        this, QStringLiteral("New Project from JED/POF"), start,
+        this, QStringLiteral("New Project from JED/POF"), ProjectAccess::startFolder(start),
         QStringLiteral("Fuse Maps (*.jed *.JED *.jedec *.JEDEC *.pof *.POF);;All Files (*)"));
     if (path.isEmpty()) return;
     RecoverRequest request;

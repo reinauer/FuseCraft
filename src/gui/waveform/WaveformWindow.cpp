@@ -1991,12 +1991,20 @@ void WaveformWindow::onFileNew() {
     target->adoptDocument(std::move(fresh));
 }
 
+QString WaveformWindow::documentFolder() const {
+    return ProjectAccess::startFolder(doc_.filePath.isEmpty() ? QString() : QFileInfo(doc_.filePath).absolutePath());
+}
+
+QString WaveformWindow::exportName(const QString &suffix) const {
+    return (doc_.header.name.isEmpty() ? QStringLiteral("waveform") : doc_.header.name) + suffix;
+}
+
 void WaveformWindow::onFileOpen() {
-    const QString startDir = doc_.filePath.isEmpty() ? QString() : QFileInfo(doc_.filePath).absolutePath();
     const QString fn = QFileDialog::getOpenFileName(
-        this, QStringLiteral("Open Simulation or Waveform File"), startDir,
+        this, QStringLiteral("Open Simulation or Waveform File"), documentFolder(),
         QStringLiteral("Simulation & Waveform Files (*.si *.SI *.wo *.WO *.vcd *.VCD);;Simulation Input (*.si *.SI);;Waveform Output (*.wo *.WO);;Timed Recording (*.vcd *.VCD);;All Files (*)"));
     if (fn.isEmpty()) return;
+    ProjectAccess::rememberFolder(fn);
 
     QString err;
     if (!openInWindow(fn, this, &err)) {
@@ -2005,10 +2013,10 @@ void WaveformWindow::onFileOpen() {
 }
 
 void WaveformWindow::onImportVcd() {
-    const QString startDir = doc_.filePath.isEmpty() ? QString() : QFileInfo(doc_.filePath).absolutePath();
-    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Import VCD Recording"), startDir,
+    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Import VCD Recording"), documentFolder(),
                                                     QStringLiteral("VCD Recordings (*.vcd *.VCD);;All Files (*)"));
     if (path.isEmpty()) return;
+    ProjectAccess::rememberFolder(path);
     QString error;
     if (!importVcd(path, &error)) QMessageBox::critical(this, QStringLiteral("Import Error"), error);
 }
@@ -2036,10 +2044,11 @@ bool WaveformWindow::onFileSaveAs() {
     }
 
     const QString fn = QFileDialog::getSaveFileName(
-        this, QStringLiteral("Save Simulation Input (.SI)"), suggested,
+        this, QStringLiteral("Save Simulation Input (.SI)"), ProjectAccess::startPath(suggested, documentFolder()),
         QStringLiteral("CUPL Simulation Files (*.si *.SI);;All Files (*)"));
     if (fn.isEmpty()) return false;
     ProjectAccess::selectedSaveFile(fn);
+    ProjectAccess::rememberFolder(fn);
 
     QString err;
     if (!saveDocumentAs(fn, &err)) {
@@ -2066,9 +2075,10 @@ void WaveformWindow::onDesignProperties() {
 void WaveformWindow::onExportPng() {
     const QString fn = QFileDialog::getSaveFileName(
         this, QStringLiteral("Export Waveform Image (PNG)"),
-        (doc_.header.name.isEmpty() ? QStringLiteral("waveform") : doc_.header.name) + QStringLiteral(".png"),
+        ProjectAccess::startPath(exportName(QStringLiteral(".png")), documentFolder()),
         QStringLiteral("PNG Images (*.png);;All Files (*)"));
     if (fn.isEmpty()) return;
+    ProjectAccess::rememberFolder(fn);
 
     QString err;
     const bool ok = timedWaveformsActive() ? currentWaveformImage(false).save(fn, "PNG")
@@ -2084,9 +2094,10 @@ void WaveformWindow::onExportPng() {
 void WaveformWindow::onExportPdf() {
     const QString fn = QFileDialog::getSaveFileName(
         this, QStringLiteral("Export Waveform Document (PDF)"),
-        (doc_.header.name.isEmpty() ? QStringLiteral("waveform") : doc_.header.name) + QStringLiteral(".pdf"),
+        ProjectAccess::startPath(exportName(QStringLiteral(".pdf")), documentFolder()),
         QStringLiteral("PDF Documents (*.pdf);;All Files (*)"));
     if (fn.isEmpty()) return;
+    ProjectAccess::rememberFolder(fn);
 
     QString err;
     bool ok;

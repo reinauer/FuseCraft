@@ -42,6 +42,20 @@ bool fail(QWidget *parent, QString *error, bool interactive, const QString &mess
     if (interactive) QMessageBox::warning(parent, QStringLiteral("File Access"), message);
     return false;
 }
+// The container holds settings and caches.  Users do not see it, so no
+// document or build result is written there (App Review guideline 2.4.5):
+// files are saved where the user chose in a Save panel or folder picker.
+bool inTemporary(const QString &path) {
+    return ProjectAccess::containsPath(QString::fromNSString(NSTemporaryDirectory()), path);
+}
+bool inContainer(const QString &path) {
+    return ProjectAccess::containsPath(QString::fromNSString(NSHomeDirectory()), path);
+}
+bool refusePrivate(QWidget *parent, QString *error, bool interactive, const QString &path) {
+    return fail(parent, error, interactive,
+                QStringLiteral("%1 is in the app's private storage, which is not shown in the Finder. "
+                               "Use Save As to save it in a folder of your choice.").arg(path));
+}
 bool persist(NSURL *url, bool directory, QString *error) {
     NSError *problem = nil;
     NSData *bookmark = [url bookmarkDataWithOptions:NSURLBookmarkCreationWithSecurityScope
@@ -279,8 +293,9 @@ bool ensureDirectory(const QString &directory, QWidget *parent, QString *error, 
     if (!enabled()) return true;
     initialize();
     const QString path = QDir::cleanPath(QFileInfo(directory).absoluteFilePath());
-    if (containsPath(QString::fromNSString(NSHomeDirectory()), path) ||
-        containsPath(QString::fromNSString(NSTemporaryDirectory()), path) || granted(path, writing)) return true;
+    if (inTemporary(path)) return true;
+    if (inContainer(path)) return writing ? refusePrivate(parent, error, interactive, path) : true;
+    if (granted(path, writing)) return true;
     const QString bundle = QString::fromNSString(NSBundle.mainBundle.bundlePath);
     if (containsPath(bundle, path))
         return fail(parent, error, interactive, QStringLiteral("Save a copy of this example in your project folder before compiling or changing it."));
@@ -301,8 +316,8 @@ bool ensureFile(const QString &file, QWidget *parent, QString *error, bool inter
     initialize();
     const QString path = QDir::cleanPath(QFileInfo(file).absoluteFilePath());
     if (!writing && containsPath(QString::fromNSString(NSBundle.mainBundle.bundlePath), path)) return true;
-    if (containsPath(QString::fromNSString(NSHomeDirectory()), path) ||
-        containsPath(QString::fromNSString(NSTemporaryDirectory()), path)) return true;
+    if (inTemporary(path)) return true;
+    if (inContainer(path)) return writing ? refusePrivate(parent, error, interactive, path) : true;
     if (granted(path, writing) || granted(QFileInfo(path).absolutePath(), writing)) return true;
     if (writing && pendingSaves.contains(path)) return true;
     if (readableFile(path, writing)) {
@@ -349,7 +364,9 @@ bool writeFile(const QString &file, const QByteArray &contents, QString *error) 
 
 QString chooseDirectory(QWidget *parent, const QString &initial) {
     initialize();
-    return selectDirectory(initial, {}, parent);
+    const QString folder = selectDirectory(startFolder(initial), {}, parent);
+    rememberFolder(folder);
+    return folder;
 }
 
 bool prepareChild(QProcessEnvironment &environment, QString *error) {

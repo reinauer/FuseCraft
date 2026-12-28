@@ -250,6 +250,10 @@ private:
     bool maybeSaveAllBeforeClose();
     bool ensureActiveSourceSaved(const QStringList &allowedExts, QString *resolvedPathOut);
     QString activeDesignPldPath() const;
+    // The folder a file dialog for a new file starts in: the project's,
+    // else the current file's, else ProjectAccess::startFolder().  Never
+    // the process's current directory or the examples shipped in the app.
+    QString documentFolder() const;
     QString activeDesignSiPath() const;
     QString extractPldDeviceMnemonic(const QString &text) const;
     QString extractPldHeaderName(const QString &text) const;

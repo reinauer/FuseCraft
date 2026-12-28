@@ -1,5 +1,6 @@
 #include "compiler_options.h"
 #include "tool_paths.h"
+#include "../common/project_access.h"
 
 #include <QAbstractButton>
 #include <QButtonGroup>
@@ -482,7 +483,7 @@ QString EnvironmentPathsDialog::customBinDir() const {
 void EnvironmentPathsDialog::browseLibrary() {
     const QString f = QFileDialog::getOpenFileName(
         this, QStringLiteral("Select CUPL Device Library"),
-        m_libEdit->text(), QStringLiteral("CUPL Device Libraries (*.dl *.DL);;All Files (*)"));
+        ProjectAccess::startPath(m_libEdit->text()), QStringLiteral("CUPL Device Libraries (*.dl *.DL);;All Files (*)"));
     if (!f.isEmpty()) {
         m_libEdit->setText(f);
     }
@@ -490,7 +491,7 @@ void EnvironmentPathsDialog::browseLibrary() {
 
 void EnvironmentPathsDialog::browseBinDir() {
     const QString d = QFileDialog::getExistingDirectory(
-        this, QStringLiteral("Select Tool Binary Directory"), m_binDirEdit->text());
+        this, QStringLiteral("Select Tool Binary Directory"), ProjectAccess::startFolder(m_binDirEdit->text()));
     if (!d.isEmpty()) {
         m_binDirEdit->setText(d);
     }
