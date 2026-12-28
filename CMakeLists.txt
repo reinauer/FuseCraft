@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(fusecraft
-    VERSION 3.0.0
+    VERSION 3.0.1
     DESCRIPTION "Native CUPL compiler, simulator and ATF150x fitters"
     LANGUAGES C
 )
