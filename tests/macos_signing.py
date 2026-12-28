@@ -234,6 +234,8 @@ class SigningTests(unittest.TestCase):
         self.assertTrue(actual["beta-reports-active"])
         self.assertNotIn("com.apple.security.inherit", actual)
         self.assertNotIn("com.apple.security.get-task-allow", actual)
+        # File > Print in the editor and the waveform window
+        self.assertTrue(actual["com.apple.security.print"])
 
     def test_rejects_profile_for_another_app_or_team(self):
         for key, value in (("com.apple.application-identifier", "OLDPREFIX1.org.example.Other"),
