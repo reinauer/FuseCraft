@@ -45,9 +45,6 @@ ln -s fusecraft-9999.ebuild fusecraft-X.Y.Z.ebuild
 ebuild fusecraft-X.Y.Z.ebuild manifest
 ```
 
-The manifest of fusecraft-3.0.0 gets the checksum of its source archive once
-v3.0.0 is released.
-
 The package supports the following USE flags:
 
 - doc: Build and install the QTHelp based documentation (depends on USE="gui")
