@@ -108,6 +108,9 @@ public:
                              QWidget *parent = nullptr);
 
     NewDesignSpec spec() const;
+    // The file chosen with Save As... in the system Save panel; spec()'s
+    // saveFilePath is what the File field holds, perhaps typed.
+    QString chosenSavePath() const { return m_chosenSavePath; }
     static QString generatePldTemplate(const NewDesignSpec &spec);
 
     // The language's name, the suffix of its source files without the dot
@@ -152,6 +155,7 @@ private slots:
 private:
     DeviceLibrary *m_library = nullptr;
     QString m_defaultDir;
+    QString m_chosenSavePath;
 
     QLineEdit *m_nameEdit = nullptr;
     QLineEdit *m_partnoEdit = nullptr;
@@ -219,6 +223,8 @@ public:
                           const QHash<QString, QString> &signalLabels = {});
 
     QString siFilePath() const;
+    // The file chosen with Browse in the system Save panel.
+    QString chosenSiFilePath() const { return m_chosenSiPath; }
     QString generatedSiText() const;
 
     static PldDesignSummary parsePldForSimulation(const QString &pldText);
@@ -233,6 +239,7 @@ private:
     PldDesignSummary currentSummaryFromUi() const;
 
     PldDesignSummary m_parsed;
+    QString m_chosenSiPath;
     QLineEdit *m_savePathEdit = nullptr;
     QSpinBox *m_vecCountSpin = nullptr;
     QTableWidget *m_sigTable = nullptr;
@@ -380,6 +387,7 @@ private:
     QString m_currentText;
     QList<CuplMacroDef> m_macros;
     QString m_writtenLibrary;
+    QString m_chosenLibrary;
 
     QLineEdit *m_nameEdit = nullptr;
     QLineEdit *m_paramsEdit = nullptr;

@@ -1,6 +1,7 @@
 #include "user_tools.h"
 
 #include "../common/action_icons.h"
+#include "../common/project_access.h"
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
@@ -181,7 +182,7 @@ UserToolEditor::UserToolEditor(const ToolContext &ctx, QWidget *parent)
     auto *cmdBrowse = new QPushButton(QStringLiteral("Browse..."), this);
     connect(cmdBrowse, &QPushButton::clicked, this, [this]() {
         const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Select Program"),
-                                                       QFileInfo(m_commandEdit->text()).absolutePath());
+                                                       ProjectAccess::startPath(m_commandEdit->text()));
         if (!f.isEmpty()) m_commandEdit->setText(f);
     });
     cmdRow->addWidget(m_commandEdit, 1);
@@ -214,7 +215,7 @@ UserToolEditor::UserToolEditor(const ToolContext &ctx, QWidget *parent)
     auto *dirBrowse = new QPushButton(QStringLiteral("Browse..."), this);
     connect(dirBrowse, &QPushButton::clicked, this, [this]() {
         const QString d = QFileDialog::getExistingDirectory(this, QStringLiteral("Working Directory"),
-                                                            m_dirEdit->text());
+                                                            ProjectAccess::startFolder(m_dirEdit->text()));
         if (!d.isEmpty()) m_dirEdit->setText(d);
     });
     dirRow->addWidget(m_dirEdit, 1);

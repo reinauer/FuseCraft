@@ -123,6 +123,11 @@ protected:
     void changeEvent(QEvent *event) override;
 
 private:
+    // The folder file dialogs start in: the document's, else the one last
+    // chosen, else the home folder (ProjectAccess::startFolder()).
+    QString documentFolder() const;
+    // The file name an export suggests: the design's name with suffix.
+    QString exportName(const QString &suffix) const;
     void setupUi();
     void setupMenusAndToolbar();
     // Settings are kept in QSettings as soon as they change.  The colours,

@@ -473,10 +473,11 @@ void MainWindow::buildMenusAndToolbars() {
         else if (CodeEditor *ed = currentEditor(); ed && !ed->filePath().isEmpty())
             startDir = QFileInfo(ed->filePath()).absolutePath();
         const QStringList files = QFileDialog::getOpenFileNames(
-            this, QStringLiteral("Open Simulation or Waveform File"), startDir,
+            this, QStringLiteral("Open Simulation or Waveform File"), ProjectAccess::startFolder(startDir),
             QStringLiteral("Simulation & Waveform Files (*.si *.SI *.wo *.WO *.vcd *.VCD);;"
                            "Simulation Input (*.si *.SI);;Waveform Output (*.wo *.WO);;"
                            "Timed Recording (*.vcd *.VCD);;All Files (*)"));
+        if (!files.isEmpty()) ProjectAccess::rememberFolder(files.first());
         for (const QString &file : files) {
             QString error;
             if (!openWaveforms(file, &error) && !error.isEmpty())
@@ -1069,16 +1070,21 @@ bool MainWindow::saveTab(int tabIndex, bool saveAs) {
 
     QString targetPath = ed->filePath();
     if (saveAs || targetPath.isEmpty()) {
-        const QString defaultName = targetPath.isEmpty()
-                                        ? ed->property("untitledName").toString()
-                                        : targetPath;
+        QString defaultName = targetPath.isEmpty()
+                                  ? ed->property("untitledName").toString()
+                                  : targetPath;
+        // A copy of an example shipped in the app is saved elsewhere.
+        const QString examples = ToolPaths::findExamplesDir();
+        if (!targetPath.isEmpty() && !examples.isEmpty() && ProjectAccess::containsPath(examples, targetPath))
+            defaultName = QFileInfo(targetPath).fileName();
         targetPath = QFileDialog::getSaveFileName(
-            this, QStringLiteral("Save CUPL File"), defaultName,
+            this, QStringLiteral("Save CUPL File"), ProjectAccess::startPath(defaultName, documentFolder()),
             QStringLiteral("Logic Sources (*.pld *.PLD *.pds *.PDS *.abl *.ABL *.v *.sv *.vhd *.vhdl *.vh *.svh *.pins *.json *.si *.SI *.m *.mac);;All Files (*)"));
         if (targetPath.isEmpty()) {
             return false;
         }
         ProjectAccess::selectedSaveFile(targetPath);
+        ProjectAccess::rememberFolder(targetPath);
     }
 
     if (!ProjectAccess::ensureFile(targetPath, this, nullptr, true, true)) return false;
@@ -1240,24 +1246,33 @@ void MainWindow::actionNewSimulationWizard() {
     if (dlg.exec() != QDialog::Accepted) {
         return;
     }
+    // The file field only suggests where to save: the Save panel confirms
+    // a file that is not in a folder the app may write.  Cancelled, the
+    // vectors open unsaved.
+    QString siPath = dlg.siFilePath();
+    if (!siPath.isEmpty()) {
+        siPath = ProjectAccess::saveLocation(this, QStringLiteral("Save Simulation (.SI) File"), siPath,
+                                             dlg.chosenSiFilePath(), documentFolder(),
+                                             QStringLiteral("CUPL Simulation Files (*.si *.SI);;All Files (*)"));
+    }
     createNewTabWithContent(
-        dlg.siFilePath().isEmpty() ? QStringLiteral("Untitled.si") : QFileInfo(dlg.siFilePath()).fileName(),
+        siPath.isEmpty() ? QStringLiteral("Untitled.si") : QFileInfo(siPath).fileName(),
         dlg.generatedSiText(),
-        dlg.siFilePath());
+        siPath);
 }
 
 void MainWindow::actionOpenFile() {
-    QString startDir = QDir::currentPath();
+    QString startDir;
     if (CodeEditor *ed = currentEditor(); ed && !ed->filePath().isEmpty()) {
         startDir = QFileInfo(ed->filePath()).absolutePath();
     } else {
-        const QString ex = ToolPaths::findExamplesDir();
-        if (!ex.isEmpty()) startDir = ex;
+        startDir = ToolPaths::findExamplesDir();
     }
 
     const QStringList files = QFileDialog::getOpenFileNames(
-        this, QStringLiteral("Open CUPL / Simulation File"), startDir,
+        this, QStringLiteral("Open CUPL / Simulation File"), ProjectAccess::startFolder(startDir),
         QStringLiteral("Logic & Simulation Files (*.v *.sv *.vhd *.vhdl *.vh *.svh *.pins *.json *.pld *.PLD *.si *.SI *.vcd *.VCD *.m *.mac *.doc *.jed *.lst *.so *.pla *.abs *.sim);;All Files (*)"));
+    if (!files.isEmpty()) ProjectAccess::rememberFolder(files.first());
     for (const QString &f : files) {
         openFile(f, true);
     }
@@ -1415,8 +1430,9 @@ void MainWindow::runMacroDialog(int mode) {
                                  QStringLiteral("Open an editable .PLD file first."));
         return;
     }
-    const QString baseDir = ed->filePath().isEmpty() ? QDir::currentPath()
-                                                     : QFileInfo(ed->filePath()).absolutePath();
+    // An unsaved design has no folder: its macro library is placed with
+    // the Save panel.
+    const QString baseDir = ed->filePath().isEmpty() ? QString() : QFileInfo(ed->filePath()).absolutePath();
     MacroDialog dlg(static_cast<MacroDialog::Mode>(mode), ed->toPlainText(), baseDir, this);
     if (dlg.exec() == QDialog::Accepted) {
         const QString text = dlg.generatedText();
@@ -2415,9 +2431,11 @@ void MainWindow::actionInspectLibraryToc() {
                                  QStringLiteral("Ensure 'cbld' and a .dl device library are configured."));
         return;
     }
+    // Listing writes no file; it runs in the temporary folder, not in the
+    // process's current directory (the private container in the App Sandbox).
     runToolCommand(JobKind::CbldToc, cbldExe,
                    {QStringLiteral("-l"), QStringLiteral("-u"), libPath},
-                   QDir::currentPath(), QString());
+                   QDir::tempPath(), QString());
 }
 
 void MainWindow::actionErrorMessagesCatalog() {
