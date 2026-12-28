@@ -318,6 +318,24 @@ Upload the `.pkg` with Apple's Transporter,
 test it through TestFlight, then select the build for App Review in App Store
 Connect. Direct-download releases continue to use the DMG workflow above.
 
+The **App Store package** workflow (`.github/workflows/appstore.yml`) does
+the same in CI, with the Qt, Icarus, Yosys and GHDL builds that the release
+workflow caches. Run it by hand from the Actions tab on `main` or a tag and
+give it the new build number; the signed `.pkg` is the run's artifact. It
+needs five repository secrets:
+
+| Secret | Contents |
+| --- | --- |
+| `MACOS_APPSTORE_CERTIFICATE_P12_BASE64` | Apple Distribution certificate and private key, exported from Keychain Access as `.p12`, base64-encoded |
+| `MACOS_APPSTORE_CERTIFICATE_PASSWORD` | the password of that `.p12` |
+| `MACOS_APPSTORE_INSTALLER_P12_BASE64` | Mac Installer Distribution certificate and private key, as `.p12`, base64-encoded |
+| `MACOS_APPSTORE_INSTALLER_PASSWORD` | the password of that `.p12` |
+| `MACOS_APPSTORE_PROFILE_BASE64` | the Mac App Store provisioning profile, base64-encoded |
+
+For example `base64 -i distribution.p12 | gh secret set MACOS_APPSTORE_CERTIFICATE_P12_BASE64`.
+The team identifier is read from the Apple Distribution identity. The
+workflow uploads nothing to Apple.
+
 Both distribution channels include the same Qt notices, source-download
 instructions and build recipe. Store packaging does not change the licenses
 of FuseCraft or its dependencies. The direct-download app also carries
