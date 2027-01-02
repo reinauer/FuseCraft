@@ -46,7 +46,7 @@ jobs:
           submodules: true
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.13'
 
@@ -60,7 +60,7 @@ jobs:
       # The same caches as the macOS application job of ci.yml.
       - name: Cache universal timing simulator
         id: icarus
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/icarus-native/install
           key: icarus-macos-universal-${{ steps.sdk.outputs.version }}-${{ hashFiles('tools/icarus_source.py', 'tools/build_icarus_native.py', 'packaging/icarus/native.patch', 'packaging/icarus/README.md') }}
@@ -71,7 +71,7 @@ jobs:
 
       - name: Cache universal synthesis tools
         id: yosys
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/yosys-native/install
           key: yosys-macos-universal-${{ steps.sdk.outputs.version }}-${{ hashFiles('tools/yosys_source.py', 'tools/build_yosys_native.py') }}
@@ -82,7 +82,7 @@ jobs:
 
       - name: Cache universal VHDL synthesis tools
         id: ghdl
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/ghdl-native/install
           key: ghdl-macos-universal-${{ steps.sdk.outputs.version }}-${{ hashFiles('tools/ghdl_source.py', 'tools/build_ghdl_native.py', 'packaging/ghdl/**') }}
@@ -93,7 +93,7 @@ jobs:
 
       - name: Cache private Qt runtime and sources
         id: qt
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/macos-qt/install
           key: macos-qt-${{ steps.sdk.outputs.version }}-${{ hashFiles('cmake/macos-qt.json', 'tools/macos-build-qt.py', 'cmake/qt-notices.py') }}

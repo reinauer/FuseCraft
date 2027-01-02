@@ -47,7 +47,7 @@ jobs:
         run: test "$(uname -m)" = "$EXPECTED_ARCH"
 
       - name: Set up build Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.13'
 
@@ -65,7 +65,7 @@ jobs:
 
       - name: Cache native timing simulator
         id: icarus
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/icarus-native/install
           key: icarus-${{ runner.os }}-${{ matrix.architecture }}-${{ hashFiles('tools/icarus_source.py', 'tools/build_icarus_native.py', 'packaging/icarus/native.patch', 'packaging/icarus/README.md') }}
@@ -80,7 +80,7 @@ jobs:
 
       - name: Cache native synthesis tools
         id: yosys
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/yosys-native/install
           key: yosys-${{ runner.os }}-${{ matrix.architecture }}-${{ hashFiles('tools/yosys_source.py', 'tools/build_yosys_native.py') }}
@@ -95,7 +95,7 @@ jobs:
 
       - name: Cache native VHDL synthesis tools
         id: ghdl
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/ghdl-native/install
           key: ghdl-${{ runner.os }}-${{ matrix.architecture }}-${{ hashFiles('tools/ghdl_source.py', 'tools/build_ghdl_native.py', 'packaging/ghdl/**') }}
@@ -294,7 +294,7 @@ jobs:
 
       - name: Cache Windows timing simulator
         id: icarus
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/icarus-native/install
           key: icarus-windows-x86_64-${{ hashFiles('tools/icarus_source.py', 'tools/build_icarus_native.py', 'packaging/icarus/native.patch', 'packaging/icarus/README.md') }}
@@ -322,13 +322,13 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up build Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.13'
 
       - name: Cache Windows synthesis tools
         id: yosys
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/yosys-native/install
           key: yosys-windows-msvc2022-x86_64-${{ hashFiles('tools/yosys_source.py', 'tools/build_yosys_native.py') }}
@@ -364,7 +364,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up build Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.13'
 
@@ -374,7 +374,7 @@ jobs:
 
       - name: Cache Windows VHDL synthesis tools
         id: ghdl
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/ghdl-native/install
           key: ghdl-windows-x86_64-${{ hashFiles('tools/ghdl_source.py', 'tools/build_ghdl_native.py', 'packaging/ghdl/**') }}
@@ -405,7 +405,7 @@ jobs:
           submodules: true
 
       - name: Set up build Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.13'
 
@@ -527,7 +527,7 @@ jobs:
           submodules: true
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: '3.13'
 
@@ -540,7 +540,7 @@ jobs:
 
       - name: Cache universal timing simulator
         id: icarus
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/icarus-native/install
           key: icarus-macos-universal-${{ steps.sdk.outputs.version }}-${{ hashFiles('tools/icarus_source.py', 'tools/build_icarus_native.py', 'packaging/icarus/native.patch', 'packaging/icarus/README.md') }}
@@ -551,7 +551,7 @@ jobs:
 
       - name: Cache universal synthesis tools
         id: yosys
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/yosys-native/install
           key: yosys-macos-universal-${{ steps.sdk.outputs.version }}-${{ hashFiles('tools/yosys_source.py', 'tools/build_yosys_native.py') }}
@@ -562,7 +562,7 @@ jobs:
 
       - name: Cache universal VHDL synthesis tools
         id: ghdl
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/ghdl-native/install
           key: ghdl-macos-universal-${{ steps.sdk.outputs.version }}-${{ hashFiles('tools/ghdl_source.py', 'tools/build_ghdl_native.py', 'packaging/ghdl/**') }}
@@ -573,7 +573,7 @@ jobs:
 
       - name: Cache private Qt runtime and sources
         id: qt
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: build/macos-qt/install
           key: macos-qt-${{ steps.sdk.outputs.version }}-${{ hashFiles('cmake/macos-qt.json', 'tools/macos-build-qt.py', 'cmake/qt-notices.py') }}
